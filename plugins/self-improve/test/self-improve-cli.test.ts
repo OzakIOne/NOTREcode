@@ -31,12 +31,16 @@ describe('self-improve: a built-in, on by default, recording only', () => {
         assert.match(signals.stdout, /^HITS\s+THREADS\s+RECURRING\s+KEY$/mu)
         assert.match(signals.stdout, /^1\s+1\s+-\s+failure:runs\.reject:\w+$/mu)
         assert.notInclude(signals.stdout, 'runs.get')
+        assert.match(signals.output, /Oldest matching event kept: .+\. Gaps are possible\./u)
+        assert.include(signals.output, 'First day with matching counts (UTC):')
         yield* recordOutput({ name: 'improve-signals', command: 'notre improve signals', text: signals.output, replace: [] })
 
         // No model review by default: nothing recurs yet, and the review says why instead of an empty list.
         const review = yield* notre('improve', 'review')
         assert.isTrue(review.success, review.output)
         assert.include(review.stdout, 'no proposals')
+        assert.include(review.output, 'Oldest matching event kept:')
+        assert.include(review.output, 'First day with matching counts (UTC):')
         assert.include(review.stderr, 'warning: no signal is recurring yet: 1 key(s)')
         yield* recordOutput({ name: 'improve-review', command: 'notre improve review', text: review.output, replace: [] })
 

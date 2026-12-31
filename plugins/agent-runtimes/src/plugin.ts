@@ -82,7 +82,6 @@ import { codexGuardHook } from './codex-hook-trust.ts'
 import type { StartedCli } from './process.ts'
 import { artifactScheme, decodeArtifactBytes, externalTurnBody, resolveTurnPreset, type TurnDeps } from './turn.ts'
 import { cannotHoldAgentToolList, heldToolList } from './tool-list.ts'
-import { sweepEnded } from './ended-session.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { cliInstalled } from './cli-installed.ts'
 import { CliLedger, makeCliLedger } from './cli-ledger.ts'
@@ -113,7 +112,7 @@ import { OutputGuard } from './output-guard.ts'
 import { SessionLines } from './session-lines.ts'
 import { profileOf } from './profile-accounts.ts'
 import { threadRoute } from './thread-route.ts'
-import { unreadNotResumed, unreadRefusal } from './unread-not-resumed.ts'
+import { unreadNotResumed, unreadRefusal, WaitingMail } from './unread-not-resumed.ts'
 import { UnreadMail, unreadMailMaxAgeDefaultMs, unreadMailSkipsDefault } from './unread-mail.ts'
 import { UnreadNotice } from './unread-notice.ts'
 import { NothingUnread } from './nothing-unread.ts'
@@ -1229,7 +1228,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         return yield* probe
       })
       const kind = externalTurnKindOf(definition.id)
-      const wakesTurn = (message: Message) => UnreadMail.wakes(message, ExternalThreadHistory.participantIdOf(definition.id))
+      const wakesTurn = (message: Message) => TurnMessages.wakes(message, ExternalThreadHistory.participantIdOf(definition.id))
       const backgroundKind = `${kind}.background`
       /** Held by the one wake run that reads a warm session at a time, whichever server started it: two would post its lines twice. */
       const wakeKeyOf = (keeperId: string) => `${kind}.wake:${keeperId}`
@@ -1268,35 +1267,6 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       /** The output files of this runtime's background commands; none is followed with the notice off. */
       const outputs =
         keeperHome === null || protocol.id !== claudeCodeProtocolId || definition.backgroundOutputNotice === false ? undefined : OutputGuard.of(keeperHome)
-      /**
-       * The boot sweep, once `runs.recover` re-drove the runs this home left running (each settles from its keeper or its
-       * spool): a spool whose run of this runtime has settled, or no longer exists, is the leftover of a crash between the
-       * receipt and `finish`, and is removed with its record.
-       */
-      const sweepSpools = Effect.gen(function* () {
-        if (keeperHome === null) return
-        const kernel = yield* Kernel
-        yield* KeeperClient.pruneEndLogs({ home: keeperHome })
-        const directory = path.dirname(KeeperClient.spoolOf({ path, home: keeperHome, runId: 'any' }))
-        const names = yield* fileSystem.readDirectory(directory).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-        if (protocol.id === claudeCodeProtocolId && host.isGone !== undefined) yield* Effect.forkIn(sweepEnded(directory, names, kind, host.isGone), forkScope)
-        const runIds = names.filter(name => name.endsWith('.spool.jsonl') && !name.startsWith('session-')).map(name => name.slice(0, -'.spool.jsonl'.length))
-        yield* Effect.forEach(
-          runIds,
-          runId =>
-            Effect.gen(function* () {
-              if (Option.isSome(yield* KeeperClient.find({ home: keeperHome, runId }))) return
-              const detail = yield* kernel.invoke(runsGet, { runId }).pipe(Effect.option)
-              if (Option.isSome(detail) && (detail.value.kind !== kind || !RunStates.isTerminal(detail.value.state))) return
-              yield* KeeperClient.finish({ home: keeperHome, runId })
-            }),
-          { discard: true },
-        )
-      }).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.catchCause(cause => Effect.logWarning('the keeper spool sweep did not finish; it runs again at the next boot', { cause })),
-      )
       /**
        * Whether this thread wants the follow-up: its own `agent-runtimes.quotaResume`, else the value the generation was
        * built with (the project's or the installation's). A kernel without `config.resolve` keeps the latter.
@@ -1567,7 +1537,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const waking = unread.filter(wakesTurn)
           if (pending === null || waking.length === 0) return
           if (yield* UnreadNotice.readElsewhere({ threadId: turn.threadId, kind, unread: waking })) return
-          if (settled.state === 'cancelled' && (yield* waitsForRoom(turn.threadId))) return
+          if (settled.state === 'cancelled' && (yield* waitsForRoom(turn.threadId, waking))) return
           yield* startReading(unread, {
             threadId: turn.threadId,
             agent: definition.id,
@@ -1594,11 +1564,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
        * now would fail at once and park a new resume in place of the one a person just stopped (2026-12-25: three times on
        * one thread). It stays unread, and the retry rounds start its turn once there is room.
        */
-      const waitsForRoom = (threadId: string) =>
+      const waitsForRoom = (threadId: string, waking: ReadonlyArray<Message>) =>
         Effect.gen(function* () {
           const { waitsUntil } = yield* roomFor(definition, threadId)
           if (waitsUntil === null || waitsUntil <= (yield* Clock.currentTimeMillis)) return false
           yield* UnreadRetry.keep({ agent: definition.id, threadId, reason: 'every account of the thread is spent', model: null })
+          yield* WaitingMail.notify(threadId, waking, 'spent')
 
           return true
         }).pipe(
@@ -1606,12 +1577,13 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           Effect.catchCause(cause => Effect.as(Effect.logDebug('the room for unread input could not be read', { threadId }, cause), false)),
         )
       /** Whether the native turn that ran a thread last waits for room, as the message queue answers for it (`agent.turn.room`). */
-      const nativeWaits = (runId: string, threadId: string) =>
+      const nativeWaits = (runId: string, threadId: string, waking: ReadonlyArray<Message>) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const { waitsUntil } = yield* kernel.invoke(agentTurnRoom, { runId })
           if (waitsUntil === null || waitsUntil <= (yield* Clock.currentTimeMillis)) return false
           yield* UnreadRetry.keep({ agent: definition.id, threadId, reason: 'the agent of the last turn has no room', model: null })
+          yield* WaitingMail.notify(threadId, waking, 'spent')
 
           return true
         }).pipe(
@@ -1694,8 +1666,10 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const present = yield* UnreadNotice.latestTurn(latest.threadId)
           if (present !== undefined && present.kind === turnRunKind) {
             if (mailOnly && UnreadMail.startsByName(definition.id, mailSkips)) return yield* settled
-            if (yield* nativeWaits(present.runId, latest.threadId)) return false
-            const run = yield* startReading(unread, yield* nativeStartOf(present.runId, latest.threadId), { asWriter: true })
+            if (yield* nativeWaits(present.runId, latest.threadId, waking)) return false
+            const run = yield* startReading(unread, yield* nativeStartOf(present.runId, latest.threadId), { asWriter: true }).pipe(
+              Effect.tapCause(cause => (unreadRefusal(cause) === null ? Effect.void : WaitingMail.notify(latest.threadId, waking, 'failed'))),
+            )
             yield* settled
 
             return run.started
@@ -1711,6 +1685,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 yield* settled
                 return moved.value.started
               }
+              if (unreadRefusal(moved.cause) !== null) yield* WaitingMail.notify(latest.threadId, waking, 'failed')
               yield* Effect.logWarning(
                 'a mail a turn never read could not start one on the model of its thread',
                 { threadId: latest.threadId, model },
@@ -1722,8 +1697,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             return false
           }
           if (mailOnly && UnreadMail.startsByName(definition.id, mailSkips)) return yield* settled
-          if (yield* waitsForRoom(latest.threadId)) return false
-          const run = yield* startReading(unread, { threadId: latest.threadId, agent: definition.id, ...profileOf(turn), ...continuation }, { asWriter: true })
+          if (yield* waitsForRoom(latest.threadId, waking)) return false
+          const run = yield* startReading(
+            unread,
+            { threadId: latest.threadId, agent: definition.id, ...profileOf(turn), ...continuation },
+            { asWriter: true },
+          ).pipe(Effect.tapCause(cause => (unreadRefusal(cause) === null ? Effect.void : WaitingMail.notify(latest.threadId, waking, 'failed'))))
           yield* settled
 
           return run.started
@@ -2299,7 +2278,6 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         keeperHome,
         fileSystem,
         path,
-        sweepSpools,
         rearmWakes,
         resumeUnread,
         recoverWarmSessions: warmRecovery,

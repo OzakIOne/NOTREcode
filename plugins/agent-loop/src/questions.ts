@@ -231,6 +231,14 @@ const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    // Restart and sweep reads have no recipient or thread. SQLite breaks creation time ties by rowid.
+    // migration-guard-allow: building it over 20,000 made-up questions takes 4 ms in memory (2026-12-31), once
+    id: '010-questions-open',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`CREATE INDEX inbox_questions_open ON inbox_questions (created_at) WHERE status = 'open'`),
+    ),
+  },
 ]
 
 /** How long an answer waits to be heard before the sweep tells it again, and for how long it keeps trying. */
@@ -1942,6 +1950,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
    * The outcome of each is stored with the pass, so it can be read back.
    */
   const earlierPass = Effect.gen(function* () {
+    // whole-table-read: it holds one row once the one-time pass has run, none before.
     const ran = yield* sql<{ readonly total: number }>`SELECT COUNT(*) AS total FROM inbox_questions_earlier_pass`.pipe(
       Effect.flatMap(found => Schema.decodeUnknownEffect(AnchorTotalRows)(found)),
       Effect.mapError(storageFailure),
@@ -2013,6 +2022,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
     const now = yield* Clock.currentTimeMillis
     yield* tellAgain(now)
     const open = (yield* rows(
+      // whole-table-read: the index of open questions holds only those, and the sweep needs each one.
       sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'open' ORDER BY created_at ASC, rowid ASC`,
     )).filter(question => question.detached === true || !pending.has(question.id))
     const presence = new Map(
@@ -2762,13 +2772,18 @@ export const questionContributions = Effect.fn('question contributions')(functio
         status: 'answered',
         answer: { selected, custom, by: held.by, at: yield* Clock.currentTimeMillis, via: 'parent' },
       }
-      if (!(yield* settle(answered, 'held')))
+      const send = yield* newSend
+      if (!(yield* settle(answered, 'held', undefined, send)))
         return yield* new QuestionRefused({
           message: `question ${question.id} was answered or passed up to the person meanwhile`,
           hint: 'Read it with `notre questions get`.',
         })
       const waiter = pending.get(question.id)
       if (waiter !== undefined) yield* Deferred.succeed(waiter, undefined)
+
+      // A waiting call clears the delivery mark when it reads the answer. Otherwise the thread needs a message.
+      const turn = yield* askingTurn(answered)
+      if (answered.detached === true || turn.state === 'stopped' || turn.state === 'ended') yield* deliver(send.id, [answered])
 
       return answered
     })

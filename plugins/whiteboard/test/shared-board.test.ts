@@ -9,7 +9,7 @@ import { sharedPanelsGet } from '@notrecode/shared-panels/contracts'
 import { threadsPlugin } from '@notrecode/threads'
 import { threadsArchive, threadsCreate, threadsPurge } from '@notrecode/threads/contracts'
 import { Effect, Exit, type Schema } from 'effect'
-import { whiteboardCreate, whiteboardDraw, whiteboardOpen, whiteboardRead, whiteboardUpdate } from '../src/contracts.ts'
+import { whiteboardCreate, whiteboardDraw, whiteboardList, whiteboardOpen, whiteboardRead, whiteboardUpdate } from '../src/contracts.ts'
 import { whiteboardPlugin } from '../src/index.ts'
 import { database } from './harness.ts'
 
@@ -158,6 +158,43 @@ describe('a board whose thread is deleted for good', () => {
       const panels = yield* kernel.invoke(sharedPanelsGet, { kind: 'whiteboard', panel: board.id }).pipe(person)
       const shapes = before.scene.elements.map(each => `shape:${String(each['id'])}`)
       assert.deepStrictEqual(Object.keys(panels.panels[0]?.values ?? {}).toSorted(), shapes.toSorted())
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('is named by the preview of the deletion, which changes nothing', () =>
+    Effect.gen(function* () {
+      const bus = yield* EventBuses.inProcess()
+      const kernel = yield* makeKernel([threadsPlugin, sharedPanelsPlugin(), whiteboardPlugin()]).pipe(Effect.provideService(EventBus, bus))
+      const person = withInvocation({ participant: localParticipant, scope: {}, correlationId: 'test' })
+      const thread = yield* kernel.invoke(threadsCreate, { title: 'Gone' }).pipe(person)
+      yield* kernel.invoke(whiteboardCreate, { title: 'Pipeline', thread: thread.id, shapes: [{ kind: 'rectangle', id: 'start', text: 'Start' }] }).pipe(person)
+      yield* kernel.invoke(threadsArchive, { thread: thread.id }).pipe(person)
+
+      const preview = yield* kernel.invoke(threadsPurge, { threads: [thread.id] }).pipe(person)
+      assert.deepStrictEqual(preview.purged, [])
+      assert.deepStrictEqual(preview.preview?.[0]?.moves, ['The whiteboard “Pipeline” stays and moves to the installation, for whoever manages it.'])
+      assert.strictEqual((yield* kernel.invoke(whiteboardList, {}).pipe(person)).boards[0]?.thread, thread.id, 'still in its thread')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('whose thread is gone already moves to the installation when it is copied, and is drawn on there', () =>
+    Effect.gen(function* () {
+      const bus = yield* EventBuses.inProcess()
+      const kernel = yield* makeKernel([threadsPlugin, sharedPanelsPlugin(), whiteboardPlugin()]).pipe(Effect.provideService(EventBus, bus))
+      const person = withInvocation({ participant: localParticipant, scope: {}, correlationId: 'test' })
+      const board = yield* kernel
+        .invoke(whiteboardCreate, { title: 'Pipeline', thread: 'a-thread-already-gone', shapes: [{ kind: 'rectangle', id: 'start', text: 'Start' }] })
+        .pipe(person)
+
+      const opened = yield* kernel.invoke(whiteboardOpen, { boardId: board.id }).pipe(person)
+      assert.deepStrictEqual([opened.shared, opened.notice, opened.thread, opened.project], [true, null, undefined, undefined])
+      const read = yield* kernel.invoke(whiteboardRead, { boardId: board.id }).pipe(person)
+      assert.deepStrictEqual([read.board.thread, read.board.project], [null, null])
+      const panels = yield* kernel.invoke(sharedPanelsGet, { kind: 'whiteboard', panel: board.id }).pipe(person)
+      // The rectangle's own text is a bound label element with a generated id, so the panel holds it beside the rectangle.
+      const keys = Object.keys(panels.panels[0]?.values ?? {})
+      assert.include(keys, 'shape:start', 'the rectangle is copied into the installation')
+      assert.strictEqual(keys.length, 2, 'the rectangle and its label, and nothing else')
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 })

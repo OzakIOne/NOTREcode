@@ -1,9 +1,9 @@
 # 40 — Simple storage for small plugins
 
-Status: `CANDIDATE` (2026-12-30) until the owner validates. Building block 5 of 5. Audit row D17 in
+Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 5 of 5. Audit row D17 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: nothing built. K1 first.
+Resume here: K1 (`packages/storage/src/plugin-kv.ts`, `makePluginKv(plugin)`) is handed over (change uqzrosws). Next K2, the quota.
 
 ## 1. The question
 
@@ -32,21 +32,22 @@ Settings go through `config` (Schema, defaults, export), which is for options, n
 
 ## 4. Decisions
 
-| Id  | Decision                                                                                                 | Status      |
-| --- | -------------------------------------------------------------------------------------------------------- | ----------- |
-| PS1 | A separate key-value table, not a non-shared kind of the sync engine: no change log, no fan-out, cheaper | `CANDIDATE` |
-| PS2 | Plugin-scoped, owner-scoped; another plugin cannot read it                                               | `CANDIDATE` |
-| PS3 | 5 MB per plugin by default, configurable                                                                 | `CANDIDATE` |
-| PS4 | Part of plugin export/import; deleted only with an explicit opt-in on removal                            | `CANDIDATE` |
+| Id  | Decision                                                                                                                                                                                                                                       | Status                          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| PS1 | A separate key-value table, not a non-shared kind of the sync engine: no change log, no fan-out, cheaper                                                                                                                                       | `CANDIDATE`                     |
+| PS2 | Plugin-scoped, owner-scoped; another plugin cannot read it                                                                                                                                                                                     | `CANDIDATE`                     |
+| PS3 | 5 MB per plugin by default, configurable                                                                                                                                                                                                       | `CANDIDATE`                     |
+| PS4 | Part of plugin export/import; deleted only with an explicit opt-in on removal                                                                                                                                                                  | `CANDIDATE`                     |
+| PS5 | K1 binds the handle to the plugin id in the plugin's own setup, since a call carries no plugin identity today (`packages/kernel/src/invocation.ts`); the refusal of a call naming another plugin moves to K4, where operations reach the store | `DECIDED` (planner, 2026-12-31) |
 
 ## 5. Slices
 
-| Slice | What                                                         | Proof                                                                                                                                          |
-| ----- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| K1    | Table, service, get/set/delete/scan, plugin and owner scopes | unit: scan by prefix pages with `after`; plugin B cannot read plugin A's key; a call naming another plugin or owner than its caller is refused |
-| K2    | Quota and the recovery message                               | unit: a write past the quota is refused with the setting's name; nothing partial is kept                                                       |
-| K3    | Export, import, removal preview                              | unit: export then import into a scratch home gives the same keys; removal without the opt-in returns a preview only                            |
-| K4    | Installed plugins' server code and the read-only agent query | unit with a test plugin loaded from a folder: it stores and reads back; an agent's write without the user's ask is refused by its guard        |
+| Slice | What                                                                                                                          | Proof                                                                                                                                                                                                     |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| K1    | Table and a handle bound to one plugin id (`makePluginKv(plugin)` in `@notrecode/storage`): get/set/delete/scan, owner scopes | unit: scan by prefix pages with `after`; plugin B's handle cannot read plugin A's key; one key under two owners is two values                                                                             |
+| K2    | Quota and the recovery message                                                                                                | unit: a write past the quota is refused with the setting's name; nothing partial is kept                                                                                                                  |
+| K3    | Export, import, removal preview                                                                                               | unit: export then import into a scratch home gives the same keys; removal without the opt-in returns a preview only                                                                                       |
+| K4    | Installed plugins' server code and the read-only agent query                                                                  | unit with a test plugin loaded from a folder: it stores and reads back; an agent's write without the user's ask is refused by its guard; a call naming another plugin or owner than its caller is refused |
 
 Moving small existing stores onto it is plan 41 R12.
 

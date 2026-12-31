@@ -9,6 +9,9 @@ import { turnRunKind } from './contracts.ts'
 import { Conversation } from './history.ts'
 import { answersAs, joinsTurn } from './own-turn.ts'
 
+/** Extension kinds that carry `wake: false` when their message belongs in the next prompt but must not start one. */
+const quietKinds: ReadonlySet<string> = new Set(['agent-mail', 'thread-notify.notice'])
+
 /** Who a running turn reads its thread for. */
 export interface TurnReader {
   readonly user: Participant
@@ -87,6 +90,23 @@ export class TurnMessages {
   static readonly isInput = (message: Message, selfId: string) =>
     contextInjectionRecipient(message) === undefined &&
     (message.author.kind !== 'agent' || (message.author.id !== selfId && Conversation.stepOf(message) === undefined))
+
+  /** A quiet post belongs in the next prompt, but cannot request that prompt itself. */
+  static readonly wakes = (message: Message, selfId: string) =>
+    TurnMessages.isInput(message, selfId) &&
+    !message.parts.some(
+      part =>
+        part._tag === 'Extension' &&
+        quietKinds.has(part.kind) &&
+        typeof part.data === 'object' &&
+        part.data !== null &&
+        'wake' in part.data &&
+        part.data.wake === false,
+    )
+
+  /** Inputs left by the last model call that can start a follow-up turn. */
+  static readonly leftBy = (messages: ReadonlyArray<Message>, selfId: string, seenThrough: number, unread: ReadonlyArray<number>) =>
+    messages.filter(message => (message.seq > seenThrough || unread.includes(message.seq)) && TurnMessages.wakes(message, selfId))
 
   /** The messages of `candidates` whose writers may not join the turn `reader` reads for. */
   static readonly closedTo = Effect.fn('turn messages closed to')(function* (

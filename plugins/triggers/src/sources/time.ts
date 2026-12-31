@@ -1,5 +1,6 @@
+import type { MissedPolicy } from '@notrecode/runtime-contracts/trigger-spec'
 import { Clock, Cron, Duration, Effect, Option, Result, Schema, Stream } from 'effect'
-import type { MissedPolicy, SourceEvent } from '../contracts.ts'
+import type { SourceEvent } from '../contracts.ts'
 import { Durations } from '../duration.ts'
 import { SourceEnd, triggerSource } from '../source.ts'
 import { TimeSchedule } from '../time-schedule.ts'

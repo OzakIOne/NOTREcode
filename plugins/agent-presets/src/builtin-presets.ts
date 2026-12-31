@@ -298,7 +298,8 @@ export const builtinPresets: ReadonlyArray<AgentPreset> = [
         ...executorRules,
         ...['fs.write', 'fs.edit', 'fs.applyPatch'].map(tool => ({
           tool,
-          match: tool === 'fs.applyPatch' ? '' : String.raw`"path":"(?!plans/|\.tmp/|(?:[^"]*/)?artifacts/)`,
+          match: '',
+          ...(tool === 'fs.applyPatch' ? {} : { unlessPath: String.raw`^(?:plans/|\.tmp/|(?:.*/)?artifacts/)` }),
           reason: 'a QA tester never edits product code; findings go under plans/, evidence under artifacts/',
           grant: `write it under plans/ or artifacts/, or ${widen}`,
         })),
@@ -335,7 +336,8 @@ export const builtinPresets: ReadonlyArray<AgentPreset> = [
       allow: [...readOnlyTools, 'web.fetch', 'web.search', 'fs.write', 'fs.edit'],
       rules: ['fs.write', 'fs.edit'].map(tool => ({
         tool,
-        match: String.raw`"path":"(?!plans/)`,
+        match: '',
+        unlessPath: '^plans/',
         reason: 'a researcher writes only under plans/',
         grant: `move the note under plans/, or ${widen}`,
       })),

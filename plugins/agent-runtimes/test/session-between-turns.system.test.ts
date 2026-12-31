@@ -218,6 +218,32 @@ describe('what a warm session prints while no turn reads it', () => {
   )
 
   onServer(
+    'the first message on a fresh reader keeps the report in the running session’s intact spool exactly once',
+    Effect.gen(function* () {
+      const home = yield* scene()
+      const thread = yield* leftBeforeReport(home)
+      yield* home.report
+      yield* printedAlone(home.dirs.home)
+      const record = Option.getOrThrow(yield* recordOf(home.dirs.home))
+      const reader = { keeperId: record.runId, token: record.token }
+      // A fresh process has no cursor for this keeper. Only the scratch reader forgets it, never the spool.
+      assert.isDefined(ClaudeSessions.lastRead(reader))
+      ClaudeSessions.read({ keeperId: record.runId, token: 'different-generation', seq: 0 })
+      assert.isUndefined(ClaudeSessions.lastRead(reader))
+      yield* session(
+        home.options,
+        Effect.gen(function* () {
+          yield* asked(thread, 'right after the start')
+          yield* arrives(thread, noted)
+          assert.strictEqual(countOf(yield* messagesOf(thread), 'echo: right after the start'), 1)
+          yield* onceForGood(thread, noted)
+        }),
+      )
+      assert.lengthOf(yield* home.starts, 1, 'the same CLI answered both questions')
+    }),
+  )
+
+  onServer(
     "a report reaches the thread with the next turn when the running session's file is gone",
     Effect.gen(function* () {
       const home = yield* scene()

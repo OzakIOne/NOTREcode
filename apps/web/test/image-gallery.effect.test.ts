@@ -4,7 +4,8 @@ import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { ImageGallery } from '@notrecode/threads/web/image-gallery-component'
-import { GalleryKeys, ZoomImage } from '@notrecode/threads/web/image-zoom'
+import { GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
+import { ZoomImage } from '@notrecode/threads/web/image-zoom'
 
 /**
  * DSH's gallery strip (owner round 5, r5-img3): under the open image, one thumbnail per image the thread holds — sent or

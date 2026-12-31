@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./domain-guard": "./src/domain-guard.ts",
     "./object": "./src/object.ts",
     "./state-store": "./src/state-store.ts",
     "./throttle": "./src/throttle.ts",

@@ -79,10 +79,29 @@ const field = css.class({
   },
 })
 
+/**
+ * The composer's card, shared by the thread composer, the question form's own-answer box: one raised box with the
+ * attachments above the field, the field borderless inside it, and the bar under it. A host adds its own states on top
+ * (the thread card's quiet and tinted ones); it never draws a second card.
+ */
+const card = css.class({
+  position: 'relative',
+  display: 'flex',
+  flexDirection: 'column',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border-strong',
+  borderRadius: 'xl',
+  backgroundColor: 'bg-raised',
+  boxShadow: 'raised',
+  _focusWithin: { borderColor: 'fg-subtle', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
+})
+
 export const PluginComposer = {
   Editor,
   Completion,
   field,
+  card,
   /** The page lends its composer; a second loan replaces the first (a hot reload of the shell). */
   lend: (next: ComposerLoan): void => {
     loan = next

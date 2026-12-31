@@ -66,7 +66,7 @@ import { storeLossNotice } from './store-loss.ts'
 import { Pictures } from '@notrecode/leftovers/pictures'
 import { type MediaDraft, MediaIndex } from './media.ts'
 import { makeMediaReads } from './media-reads.ts'
-import { artifactLeftovers } from './leftovers.ts'
+import { artifactLeftovers, CleanupArtifact } from './leftovers.ts'
 import { ArtifactLocalSource, makeLocalSource, makeUploads } from './local-source.ts'
 import { maxResolvedBytes, modelsAttachments } from './model-attachments.ts'
 import { artifactPages } from './pages.ts'
@@ -317,9 +317,15 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: artifactsPrune.id,
       destructive: true,
-      title: 'Delete expired files',
+      title: 'Preview or delete expired files',
       cli: { capabilities: [] },
-      render: { _tag: 'Text', lines: [{ status: 'removed {removed} expired file(s), freed {freedBytes} bytes' }] },
+      render: {
+        _tag: 'Text',
+        lines: [
+          { each: 'preview', lines: ['{id}  {bytes} bytes[[  kept by {references|join:, }]]'] },
+          { status: 'removed {removed} expired file(s), freed {freedBytes} bytes' },
+        ],
+      },
     },
     {
       _tag: 'Tool',
@@ -400,7 +406,7 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
       yield* migrate({ plugin: 'artifacts', migrations: catalogMigrations })
       const entries = makeCatalog(sql)
       const mediaReads = yield* makeMediaReads(sql)
-      const pages = yield* artifactPages
+      const pages = yield* artifactPages(entries, { hearsPageErrors: settings.agentHearsPageErrors })
       const root = options.root
       const kind = config.store ?? (root === undefined ? 'sqlite' : 'filesystem')
       if (kind === 'sqlite') yield* migrate({ plugin: 'artifacts-blobs', migrations: blobMigrations })
@@ -548,15 +554,17 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
         const now = yield* Clock.currentTimeMillis
         const expired = yield* entries.expired(now)
         let freedBytes = 0
+        let removed = 0
         for (const artifact of expired) {
-          yield* entries.remove(artifact.id)
+          if (!(yield* entries.removeUnheld(artifact.id, now))) continue
+          removed += 1
           yield* store.remove(artifact.id).pipe(Effect.mapError(blobFailure))
           freedBytes += artifact.size
         }
 
         yield* mediaReads.dropUnused
 
-        return { removed: expired.length, freedBytes }
+        return { removed, freedBytes }
       }).pipe(Effect.withSpan('artifacts prune'))
 
       yield* prune.pipe(Effect.catchCause(cause => Effect.logWarning('artifacts: pruning expired artifacts at start failed; run artifacts.prune', cause)))
@@ -1019,13 +1027,33 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
                   message: `visual review ${review} still waits for an answer and shows ${artifact.name ?? artifact.id}, so it was not deleted`,
                   hint: `Read it with \`notre questions get ${review}\`; once a person answers it, the file can be deleted.`,
                 })
-              yield* entries.remove(artifact.id)
+              const cleanup = yield* CleanupArtifact
+              if (cleanup === null) yield* entries.remove(artifact.id)
+              else if (cleanup !== artifact.id || !(yield* entries.removeUnheld(artifact.id, null)))
+                return yield* new ArtifactStorageFailure({
+                  message: 'This file changed or is now held. It was kept.',
+                  hint: 'Refresh Leftovers to see which files can still be removed.',
+                })
               yield* store.remove(artifact.id).pipe(Effect.mapError(blobFailure))
 
               return { removed: artifact }
             }).pipe(Effect.withSpan('artifacts remove')),
         }),
-        contribute(artifactsPrune).impl({ name: 'store', strength: 'default', run: () => prune }),
+        contribute(artifactsPrune).impl({
+          name: 'store',
+          strength: 'default',
+          run: input =>
+            input.confirm === true
+              ? prune
+              : Effect.gen(function* () {
+                  const expired = yield* entries.expired(yield* Clock.currentTimeMillis, true)
+                  const preview = yield* Effect.forEach(expired, artifact =>
+                    Effect.map(entries.holdersOf(artifact.id, ''), references => ({ id: artifact.id, bytes: artifact.size, references })),
+                  )
+
+                  return { removed: 0, freedBytes: 0, preview }
+                }),
+        }),
         contribute(artifactsReveal).impl({
           name: 'store',
           strength: 'default',
@@ -1236,4 +1264,5 @@ const configOf = (options: ArtifactsPluginOptions): ArtifactsOptions => ({
   ...(options.toolAttachments === undefined ? {} : { toolAttachments: options.toolAttachments }),
   ...(options.uploadEarly === undefined ? {} : { uploadEarly: options.uploadEarly }),
   ...(options.materializeUploads === undefined ? {} : { materializeUploads: options.materializeUploads }),
+  ...(options.agentHearsPageErrors === undefined ? {} : { agentHearsPageErrors: options.agentHearsPageErrors }),
 })

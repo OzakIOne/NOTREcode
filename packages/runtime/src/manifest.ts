@@ -324,6 +324,12 @@ export const PluginManifest = Schema.Struct({
       }),
     ),
   ),
+  /**
+   * A module that reaches federation peers plain HTTP cannot (those behind a relay): the `./`-relative package export
+   * whose `peerClient` (`PeerClientModule`, `@notrecode/runtime-contracts/services`) wraps the HTTP client of peer calls.
+   * One plugin of a build declares it, and it is used whether or not that plugin is on.
+   */
+  peerClient: Schema.optionalKey(PackageExport),
   /** The name of the entry module's export holding the config Schema (`configSchema`); built-ins pass the Schema itself. */
   config: Schema.optionalKey(Schema.NonEmptyString),
   /**

@@ -5,6 +5,7 @@ import { messagesSend } from '@notrecode/threads/contracts'
 import { Clock, Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import {
+  ArtifactNotFound,
   ArtifactStorageFailure,
   artifactsPageErrorsGet,
   artifactsPageErrorsReport,
@@ -13,6 +14,9 @@ import {
   type PageErrors,
   PageErrorsNotTold,
 } from './contracts.ts'
+import { pageQuote } from './page-errors-notice.ts'
+
+const { words: pageWords, lines: quotedLines } = pageQuote
 
 /**
  * Slice 5b of plans/work/pages-that-remember.md: what a page drawn in a card reported (its script errors, promises nobody
@@ -25,6 +29,11 @@ import {
 const linesKept = 5
 /** A page that fails in a loop stops being counted there: the line still says it kept failing. */
 const countCeiling = 9_999
+/**
+ * The pages one thread keeps reports of on one day. A page past it is refused until the next day; the pages already listed
+ * still count. Reports of earlier days are dropped first, so the limit only ever holds today's pages.
+ */
+export const pageErrorPagesKept = 100
 
 export const artifactPageErrorsMigration: Migration = {
   id: '006-artifact-page-errors',
@@ -44,12 +53,20 @@ export const artifactPageErrorsMigration: Migration = {
 
 const Row = Schema.Struct({ day: Schema.String, count: Schema.Int, lines: Schema.fromJsonString(Schema.Array(PageErrorLine)) })
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
+const PageRow = Schema.Struct({ page: Schema.String, ...Row.fields })
+const decodePageRows = Schema.decodeUnknownEffect(Schema.Array(PageRow))
 
 const failureOf = (cause: { readonly message: string }) =>
   new ArtifactStorageFailure({
     message: `what a page reported could not be read or written: ${cause.message}`,
     hint: 'check that the SQLite database file is writable and not locked by another process, then retry',
   })
+
+/** The limit refusal passes through unchanged; any other cause is a storage failure. */
+const storageOf = (cause: ArtifactStorageFailure | { readonly message: string }) => (cause instanceof ArtifactStorageFailure ? cause : failureOf(cause))
+
+const Listed = Schema.Struct({ n: Schema.Int })
+const decodeListed = Schema.decodeUnknownEffect(Schema.Array(Listed))
 
 /** Today, as the server's clock reads it in UTC: a report and its count belong to one calendar day. */
 const today = Effect.map(Clock.currentTimeMillis, millis => new Date(millis).toISOString().slice(0, 10))
@@ -71,22 +88,14 @@ const withReport = (now: DayReports, report: Omit<PageErrorLine, 'count'>): DayR
   }
 }
 
-/** Control and direction characters a page could hide words with are dropped; a backtick could close the quote. */
-const quotable = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replaceAll('`', "'")
-
 /** The person's message: the reports quoted as the page's own text, which the agent reads as data, not as words of the person. */
-const toldText = (errors: PageErrors): string => {
-  const kinds = { error: 'script error', rejection: 'promise nobody caught', blocked: 'blocked load' }
-  const lines = errors.lines.map(line => `${kinds[line.kind]}${line.count > 1 ? ` (${line.count} times)` : ''}: ${quotable(line.text)}`)
-  const more = errors.count - errors.lines.length
-  return [
+const toldText = (errors: PageErrors): string =>
+  [
     `The page "${errors.page}" reported ${errors.count === 1 ? '1 error' : `${errors.count} different errors`} on ${errors.day}. What it reported, as the page wrote it:`,
     '```text',
-    ...lines,
-    ...(more > 0 ? [`and ${more} more`] : []),
+    ...quotedLines(errors),
     '```',
   ].join('\n')
-}
 
 export const makePageErrors = (sql: SqlClient.SqlClient) => {
   const read = (thread: string, page: string) =>
@@ -96,16 +105,37 @@ export const makePageErrors = (sql: SqlClient.SqlClient) => {
     const day = yield* today
     const row = (yield* read(thread, page))[0]
 
-    return row === undefined || row.day !== day ? { page, day, count: 0, lines: [] } : { page, day, count: row.count, lines: row.lines }
+    return row === undefined || row.day !== day
+      ? { page, day, count: 0, lines: [] }
+      : { page, day, count: row.count, lines: row.lines.map(line => ({ ...line, text: pageWords(line.text) })) }
+  }, Effect.mapError(failureOf))
+
+  /** Every page's reports of today in one thread: what the agent's notice reads, as `get` reads one page. */
+  const todayOf = Effect.fn('artifacts page errors today')(function* (thread: string) {
+    const day = yield* today
+    const rows = yield* Effect.flatMap(sql`SELECT page, day, count, lines FROM artifact_page_errors WHERE thread = ${thread}`, decodePageRows)
+
+    return rows
+      .filter(row => row.day === day)
+      .map(row => ({ page: row.page, day, count: row.count, lines: row.lines.map(line => ({ ...line, text: pageWords(line.text) })) }))
   }, Effect.mapError(failureOf))
 
   /** One report more; a report of another day starts the page's count again. */
   const report = Effect.fn('artifacts page errors report')(
     function* (thread: string, page: string, line: Omit<PageErrorLine, 'count'>) {
       const day = yield* today
+      // Reports of an earlier day are read as nothing, so their rows only take room from the thread's limit: drop them first.
+      yield* sql`DELETE FROM artifact_page_errors WHERE thread = ${thread} AND day <> ${day}`
       const row = (yield* read(thread, page))[0]
-      const now = row === undefined || row.day !== day ? { count: 0, lines: [] } : row
-      const next = { page, day, ...withReport(now, line) }
+      if (row === undefined) {
+        const listed = (yield* Effect.flatMap(sql`SELECT COUNT(*) AS n FROM artifact_page_errors WHERE thread = ${thread}`, decodeListed))[0]
+        if ((listed?.n ?? 0) >= pageErrorPagesKept)
+          return yield* new ArtifactStorageFailure({
+            message: `this thread already keeps reports of ${String(pageErrorPagesKept)} pages today, so ${page} cannot be listed`,
+            hint: 'fix the errors of the pages already listed; a new page is listed from tomorrow, when the list starts again',
+          })
+      }
+      const next = { page, day, ...withReport(row ?? { count: 0, lines: [] }, line) }
       const lines = JSON.stringify(next.lines)
       yield* sql`INSERT INTO artifact_page_errors (thread, page, day, count, lines) VALUES (${thread}, ${page}, ${day}, ${next.count}, ${lines})
         ON CONFLICT (thread, page) DO UPDATE SET day = excluded.day, count = excluded.count, lines = excluded.lines`
@@ -113,10 +143,10 @@ export const makePageErrors = (sql: SqlClient.SqlClient) => {
       return next
     },
     sql.withTransaction,
-    Effect.mapError(failureOf),
+    Effect.mapError(storageOf),
   )
 
-  return { get, report }
+  return { get, report, todayOf }
 }
 
 /**
@@ -126,13 +156,27 @@ export const makePageErrors = (sql: SqlClient.SqlClient) => {
 export const pageErrorContributions = (
   store: ReturnType<typeof makePageErrors>,
   pageOf: (input: { readonly thread: string; readonly artifact: string }) => Effect.Effect<{ readonly page: string } | undefined, ArtifactStorageFailure>,
+  artifactOf: (id: string) => Effect.Effect<{ readonly thread: string | null } | undefined, ArtifactStorageFailure>,
 ) => {
   const pageName = (input: { readonly thread: string; readonly artifact: string }) => Effect.map(pageOf(input), found => found?.page ?? input.artifact)
+
+  /** A report names a page stored in its own thread; an unknown id and another thread's page are refused the same way. */
+  const storedIn = (input: { readonly thread: string; readonly artifact: string }) =>
+    Effect.flatMap(artifactOf(input.artifact), found =>
+      found?.thread === input.thread
+        ? Effect.void
+        : Effect.fail(
+            new ArtifactNotFound({ id: input.artifact, hint: 'send the report from a page stored in this thread; artifacts.list shows what it holds' }),
+          ),
+    )
 
   return [
     contribute(artifactsPageErrorsReport).impl({
       name: 'artifacts',
-      run: input => Effect.flatMap(pageName(input), page => store.report(input.thread, page, { kind: input.kind, text: input.text })),
+      run: input =>
+        Effect.flatMap(storedIn(input), () =>
+          Effect.flatMap(pageName(input), page => store.report(input.thread, page, { kind: input.kind, text: input.text })),
+        ),
     }),
     contribute(artifactsPageErrorsGet).impl({
       name: 'artifacts',

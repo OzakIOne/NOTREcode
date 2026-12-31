@@ -46,6 +46,8 @@ const styles = {
   // The compact list: pictures stand side by side, and a file without one takes a line of its own.
   rows: css.class({ display: 'flex', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.5, margin: 0, padding: 0, listStyle: 'none' }),
   row: css.class({ display: 'flex', alignItems: 'center', flexBasis: '100%', gap: 1, minWidth: 0 }),
+  // A compact chip: its own width, so chips sit side by side in the row and wrap when the row is full.
+  chip: css.class({ display: 'flex', alignItems: 'center', flex: 'none', gap: 1, minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }),
   rowBody: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }),
   rowSize: css.class({ flexShrink: 0 }),
   tray: css.class({ flexBasis: '100%', minWidth: 0, paddingTop: 1.5, marginBottom: '-1' }),
@@ -258,6 +260,8 @@ export const ComposerTray = TrayDef.make({
 
 const AnswerTrayProps = Schema.Struct({
   compact: Schema.optionalKey(Schema.Boolean),
+  /** Compact files as chips in one wrapping row, a file without a picture too (the form's own answer box). */
+  chips: Schema.optionalKey(Schema.Boolean),
   scope: Schema.String,
   pending: Schema.Array(Pending),
   arriving: Schema.Array(Arriving),
@@ -336,7 +340,7 @@ const attachmentTray = <M>(h: Html.H<M>, facts: typeof AnswerTrayProps.Type, sen
     }
     return h.li
       .key(`${index}:${file.name}`)
-      .class(facts.compact ? styles.row : styles.card)
+      .class(facts.compact ? (facts.chips === true ? styles.chip : styles.row) : styles.card)
       .attr('data-part', 'pending-file')
       .attr('aria-busy', arriving === undefined ? undefined : 'true')
       .attr('data-tip', `${file.name} · ${size}`)

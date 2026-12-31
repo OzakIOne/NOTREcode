@@ -29,7 +29,10 @@ const toolRows = (tools: ToolPolicy | undefined) => {
     allow: policy.allow === undefined ? "All of the agent's tools" : listed(policy.allow, 'None'),
     deny: listed(policy.deny ?? [], 'None'),
     rules: listed(
-      (policy.rules ?? []).map(rule => `${rule.tool}${rule.match === '' ? '' : ` matching ${rule.match}`} (${rule.reason}; to allow it: ${rule.grant})`),
+      (policy.rules ?? []).map(
+        rule =>
+          `${rule.tool}${rule.match === '' ? '' : ` matching ${rule.match}`}${rule.unlessPath === undefined ? '' : ` except paths matching ${rule.unlessPath}`} (${rule.reason}; to allow it: ${rule.grant})`,
+      ),
       'None',
     ),
   }

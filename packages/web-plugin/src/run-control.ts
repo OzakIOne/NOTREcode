@@ -115,6 +115,8 @@ export const WaitingQuestion = Schema.Struct({
   allowCustom: Schema.Boolean,
   /** The ask asked several questions in one form: its count, never a single question's choices. */
   batch: Schema.optionalKey(Schema.Struct({ total: Schema.Int })),
+  /** A batch the question form above the message box draws (open, not held by an agent above): this card then leaves it out. */
+  formAbove: Schema.optionalKey(Schema.Boolean),
 })
 export type WaitingQuestion = typeof WaitingQuestion.Type
 

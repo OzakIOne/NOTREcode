@@ -68,8 +68,9 @@ its first `note`, so a new version is one more file, no new code):
 3. The Codex app-server counts the lines it cannot decode (`CodexAppServerSession.unhandledLines`, on the turn's
    output like Claude's); `codex-app-server.test.ts` proves it with `--fake-newer-lines`.
 
-Left for a later slice: a uuid-settles-once assertion per capture (the steer/interrupt captures need their stdin
-timing replayed, which the turn path does not drive yet).
+4. `conformance.test.ts` checks each capture's message IDs through the runtime decoder. A message has one result
+   or was withdrawn unanswered. Sending it again under a second name cannot earn a second result. The focused file
+   passed all four tests. Replaying steer and interrupt stdin timing on the turn path remains unverified.
 
 ### 2.2 Chaos matrix
 
@@ -256,7 +257,8 @@ decided in [09-decisions.md](../09-decisions.md); how others do it is in
 - [x] A run of `claude-live.system.test.ts` left keepers with their stand-in CLI working, ended only by the test-leaks guard. Two tests did it (2026-12-24, run `7b1ff8b4dea51e81`): "what it printed while no turn read the session reaches its own thread once" and "a message sent while a wake run reads the session starts a turn". Both end with a background task at work, and a keeper keeps such a session from a reap. The cleanup now stops the session, and a case that leaves one fails ^r7hx3nqc
 - [ ] Say for Antigravity, Copilot, OpenCode, Pi and Vibe whether a long command holds the turn, and cover the ones where it does ^4j6j3qc0
 - [ ] A plan step that waits for a named event after its declared work was cut off says so where the event is awaited; today only an approval does (left out of t4wc8rk3) ^cw7he4rn
-- [ ] A plan step whose declared operation fails says why: today its record reads only `OperationFailed: `, because `describe` in `plugins/plans/src/condition-probes.ts` reads the outer error and not the one inside it. Found on 26 December while testing the visual review, left out of that change; it can start at any time ^pnrsn4wk
+- [x] A plan step whose declared operation fails shows the underlying reason. Source inspection on main `aa5a25fc` confirmed the error handling in `plugins/plans/src/step-runner.ts:721,765,773` and assertions in `plugins/plans/test/starter.test.ts:280,290,300`. No tests run. ^pnrsn4wk
+- [ ] When the checks, the guard or the judge of a plan step cannot run, the step names the underlying reason too: `describe` in `plugins/plans/src/condition-probes.ts` still reads only the outer error, while a step's own actions already unwrap it (^pnrsn4wk). Read from the code, not reproduced: first show with a test whether a wrapped `OperationFailed` reaches it; it can start at any time ^pnrsc7kw
 - [ ] A plan step whose action refuses with an error of its own because a person has to do it waits for that person, as it does for an operation marked for a person; today the action counts as failed and the plan names it. Waits for the owner's answer on what automations may do; that answer starts it ^pw6ns3dt
 - [ ] An approval asked after a step's declared work failed, not cut off, says what failed before a person approves it (left out of t4wc8rk3) ^d3fa9kpx
 - [x] A run the live server takes back after its process died reaches the inbox like any other: today an approval it then waits on, or its failure, shows on its thread and in Plans but in nobody's inbox, because the sweep (`settleLapsed` in `plugins/runs/src/runs-plugin.ts`) resumes it outside every operation the inbox follows (seen with t4wc8rk3) ^r8wn4jxc
@@ -349,7 +351,7 @@ sandbox than it applies; the run waits with the reason and the command that runs
 - [ ] What is compared when an agent saves an agent; recorded, not started ^apmhdfwt
 - [ ] `--safe` starts no triggers and resumes, stalls or fails no runs, and says how many it left alone; today it only skips the profile, project config and plugin files. On a copy of the database (2026-12-24) a safe server ran the copied poll commands, posted 42 messages and marked 36 open runs failed; on a real home it would do the same. Done with a test that fails first: a home with a due poll and an open run, both unchanged after `serve --safe` ^sfcpy7rn state:open owner:agent #internal
 - [ ] One thread never has two turns on one CLI session: on 2026-12-24 the same mails (messages 4781 to 4819) created two runs 16 s apart (fbdba0ec, bfd46b68) while the session was in a turn it had started itself; both then ran for over 20 minutes in one checkout, each resuming the same session in its own process and writing the same transcript. Find why the second run was made and why it did not wait, with a test that fails first ^tw2trn5s
-- [ ] A mail to `run:<id>` reaches that run: with two turns in the thread, a mail to run bfd46b68 was handed to run fbdba0ec, the one that sent it (mail 706f8777) ^m4rnad7r
+- [x] A mail to `run:<id>` reaches that run: with two turns in the thread, a mail to run bfd46b68 was handed to run fbdba0ec, the one that sent it (mail 706f8777) (verified by agent-mail.test.ts, two turns, 34 passed) ^m4rnad7r
 - [ ] The thread list row of a held turn says why like its card does: "Waits for you: project not trusted" when only trust is missing, instead of always "run it in its project". The row's facts (`threads.facts`, `waitingOn: 'held'`) do not carry that difference yet; the two other places with the same words (subagent list, `runs` status line) follow ^hw4tr8sk
 - [ ] Two small test helpers wait on local bookmarks: `keep/served-build-output` (a failed bundle build also says what it printed; today its message is empty) and `keep/notify-first-start` (the first start of a thread-notify test file no longer counts against its first test; `notify.test.ts` and `restart.test.ts` conflict with main). Starts when one of those tests fails without a reason again ^tsthkp4w
 - [ ] A process started for a held turn that waits for an approval does not hold one of the places (`runs.hostedRuns`, default 4) for ever: with four such turns waiting on a person, no other project's held turn starts ^hw7pq2sd
@@ -417,12 +419,12 @@ every line is applied again as before, each message still posted once.
 
 - [ ] One call saves a person's message and starts its turn, so the page asks once. Not built: waits for the send tables, and is worth it only if the page's second request is a large part of the time from saved to queued. Conditions: "saved" is reported apart from "started"; the idempotency key stays today's; `messages.send` knows nothing of agents (the operation belongs to agent-loop); a new thread that first sets up a workspace or settings keeps today's path. ^h4sk9twm
 - [ ] A Claude Code turn that an agent or a wake starts can wait 0.1 to 2 s between its stored message and its queued run: 29 of the turns recorded on 2026-12-25 did, 3 of them touched a recorded server stop, and 26 are unexplained. After the person's own messages (orchestrator, 2026-12-25). First name the step that takes the time. ^c7rn2wqx
-- [ ] A background report printed just before a person's turn is kept when the server restarted in between. The new process does not know how far the session was read, so that turn takes nothing from the earlier lines and the watcher drops its wake. Read in the code, not reproduced; without a restart the same loss was measured in 17 of 40 rounds on 2026-12-25. First a test that shows it. ^d5xk7rnb
+- [ ] **PARTIAL** A background report printed just before a person's turn survives a server restart. In `plugins/agent-runtimes/test/session-between-turns.system.test.ts` (14 passed), a fresh reader with no cursor joins the same running CLI with its spool intact. The person writes immediately and the report appears once, including after another turn. The scratch case did not reproduce a loss. Left for a restart exercise when authorized: verify with a fresh process. ^d5xk7rnb
 
 ## A message sent while the server restarts (2026-12-24)
 
 - [x] An agent's message sent while the server hands over is posted once and its turn starts on the next server; before, the sender was told it lacked permission (orchestrator, mail 0fe45ee4) ^d8wk3rzn
-- [ ] When no account can handle a leftover message, the sender is told, not only the receiving thread (orchestrator, 25 Dec 22:10). Today a start that fails is only logged (`plugins/agent-runtimes/src/unread-not-resumed.ts`) and the wait for a spent account (`waitsForRoom` in its `plugin.ts`) says nothing; neither writes to the sender. Read in the code on main 37c5c91b1aeb, not run ^ndrvm4k7
+- [x] When no account can handle a leftover message, the sender is told, not only the receiving thread (orchestrator, 25 Dec 22:10). Sender delivery and retry deduplication with 101 pending messages checked by unread-not-resumed.test.ts ^ndrvm4k7
 
 ## What a resumed Codex thread runs with (2026-12-26, mail d76c1879)
 
@@ -470,8 +472,8 @@ is given them, or for what their line names.
 
 ## Open work from the December 7 list
 
-- [ ] **PARTIAL** Images reach Claude Code and Codex turns (B2) — queue C; no workspace — vision.look is the workaround today (`fef0e5fe28`); a native image part to Claude Code/Codex is still open ^n3khr430
-- [ ] **PARTIAL** No length or image limit on a message: long text split or turned into an attachment, images batched (r19.13) — image size limits landed (`wtqksuqs`); long-text split and image batching still open; no plan row (§4) ^gwnweaxm
+- [x] **DONE** Images reach Claude Code and Codex turns (B2). Native delivery landed in `57b0758adfca`. On 31 December, `plugins/agent-runtimes/test/attachment-prompt.test.ts` passed all five tests, including Claude Code image blocks and Codex CLI image arguments. The pasted-picture test in `codex-app-server.test.ts` also passed with a readable scratch file in a `localImage` part. ^n3khr430
+- [ ] **PARTIAL** No length or image limit on a message: long text split or turned into an attachment, images batched (r19.13) — image size limits landed (`wtqksuqs`); model prompts split long user text and inline files within one turn (`plugins/artifacts/test/message-limits.test.ts`, 11 passed). Image batching remains open ^gwnweaxm
 - [ ] **PARTIAL** Hardening the wrapped-CLI + keeper runtime (`plans/work/runtime-hardening.md`) — R1–R4 landed (`3f348d24`, `936507b3`, `492f6fcb`, `b58c3b4b`), R7 grants (`a74737e08e`, `a3580598eb`), warm unposted answers (`0b420b0123`, `862262ec8d`), R9 (`ccd4ef19dd`), truth pass (`5e79d57ca6`); open: remote, quota/routing and warm rows, F6 capture ^7yhqr7fr
 - [ ] **IN FLIGHT** Empty `~/.codex/*.sqlite-{shm,wal}` directories no longer break a Codex turn — dshfiles `ai-accounts` skips SQLite sidecars (`b7198a44`), the app-server names the directories (`f45a739d`), and a notrecode codex-home mirror is ruled out (`8f26c59740`); the DSH on that commit must still restart ^w7pn2m4q
 - [ ] **IN FLIGHT** Update harness CLIs and notrecode on every machine (`plans/work/README.md` row 10) — A–D landed (inventory, local update through npm, brew and Nix profiles, release trust and receipts, a fleet update over a peer) and `notre upgrade --run` runs a devClis launcher's `notre-update` (`sqvvwmkq`); open: pairing or federation as a maintenance channel, restarting a managed service after an update, the 390 px evidence ^y2hm5vsc
@@ -540,6 +542,6 @@ is given them, or for what their line names.
 
 ### Earlier decisions
 
-- OW3. No felt length or image limit on a message — r19.13 (2026-12-05), VISION 10.128, `DECIDED` (owner ask)
+- OW3. No felt length or image limit on a message. Keep one user turn and split text at the existing 50,000 UTF-16 unit bound without cutting surrogate pairs — r19.13 (2026-12-05), VISION 10.128, `DECIDED` (owner ask)
 - OQ1. Server restart that interrupts nothing — VISION 7.20, `DECIDED` (owner, queue C)
 - OQ6. Daily-driver set: images to CLI agents, composer keeps model, orphan codex exec, Claude Code per-call approvals, stale thread list — this row (r51-daily not started), `DECIDED` (owner, queue C)

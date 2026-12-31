@@ -93,6 +93,35 @@ describe('the lander keeps its known reds', () => {
     ])
   })
 
+  it('takes main-check’s rows: a red goes only when its own file ran and passed, and a file nobody ran keeps its red', () => {
+    const rows = ['checked tooling/a/test/a.test.ts', 'red tooling/a/test/a.test.ts > a > still red', 'checked tooling/c/test/c.test.ts']
+    const run = { knownReds, time: '2026-12-24 10:00:00', rows }
+    const reds = ['red tooling/a/test/a.test.ts > a > still red', 'red tooling/b/test/b.test.ts > b > never ran']
+    // On a later commit nothing the older one checked still counts as checked.
+    assert.strictEqual(
+      LanderKnownReds.mainRun({ ...run, main: '2222222', newer: false }),
+      ['main 2222222 2026-12-24 10:00:00', ...reds, 'checked tooling/a/test/a.test.ts', 'checked tooling/c/test/c.test.ts', ''].join('\n'),
+    )
+    assert.strictEqual(
+      LanderKnownReds.mainRun({ ...run, main: '1111111', newer: false }),
+      ['main 1111111 2026-12-18 09:00:00', 'checked tooling/a/test/a.test.ts', ...reds, 'checked tooling/c/test/c.test.ts', ''].join('\n'),
+    )
+  })
+
+  it('a record a later landing wrote keeps its commit and gains nothing from an older run', () => {
+    const next = LanderKnownReds.mainRun({
+      knownReds,
+      main: '0000000',
+      time: '2026-12-24 10:00:00',
+      rows: ['checked tooling/c/test/c.test.ts', 'checked tooling/d/test/d.test.ts', 'red tooling/d/test/d.test.ts > d'],
+      newer: true,
+    })
+    assert.strictEqual(LanderKnownReds.mainOf(next), '1111111')
+    assert.notInclude(next, 'tooling/c/test/c.test.ts')
+    assert.notInclude(next, 'tooling/d/test/d.test.ts')
+    assert.include(next, 'red tooling/b/test/b.test.ts > b > never ran\n')
+  })
+
   it.effect(
     'answers land-git.sh from the command line: kr-drop-passed rewrites the list, kr-reds prints the ids whose file exists',
     () =>

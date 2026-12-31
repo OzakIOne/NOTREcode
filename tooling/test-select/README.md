@@ -190,11 +190,10 @@ top comment is the definition.
   through Vite's source map, and writes `node_modules/.vitest/coverage/<file>.json`: whether the file passed, and per
   module it loaded the blob hash plus what it observed (skeleton, called functions, the bindings its code read). The run
   must isolate: with a shared module graph a file can call a closure another file created. Isolating the whole project
-  takes several times as long as main-check has, so main-check records a slice after each verdict
-  (`main_check_coverage_seconds` in landq.conf, off by default) with `coverage-upkeep.ts`: `prune` drops the rows the
-  commits since the last check may have made untrue, `pick` takes the files without one that load the most modules, and
-  `fold` adds what `shard-unit.ts` recorded for them to `coverage.json` beside `reads.json`, each module record stored once.
-  It stays off because it shortens a small gate, not a batch: with 203 files recorded right before each of main's last 400
+  takes far too long, so `coverage-upkeep.ts` kept a slice of it: `prune` drops the rows the commits since the last check
+  may have made untrue, `pick` takes the files without one that load the most modules, and `fold` adds what was recorded
+  for them to `coverage.json` beside `reads.json`. Nothing runs it since 2026-12-31, and a gate and `fleet-map.ts` no longer
+  read `coverage.json`: rows nobody prunes could drop a test wrongly. It was never on because it shortens a small gate, not a batch: with 203 files recorded right before each of main's last 400
   commits, the carry drops 26 % of the recorded seconds a single commit reaches, 21 % for 5 commits together, 13 % for
   10 and 1 % for 20 (calculated 2026-12-24 from main's history, no test ran). Most losses are a changed import list or
   load-time statement.
@@ -224,8 +223,8 @@ top comment is the definition.
   missing read trace carries nothing: coverage cannot see a file read through `fs` (a generated source a test compares
   against), so only a file whose trace proves it read nothing changed may be dropped. The answer lists dropped files in `Selected.carried`, and `--why` prints them.
 
-`coverageOf` reads a merged `coverage.json` beside the record, or the `coverage/` folder. Until main-check has written
-one, the selector answers exactly as before. What it still selects: a new import (it loads a
+`coverageOf` reads a merged `coverage.json` beside the record, or the `coverage/` folder. Without one, as in every
+gate, nothing is carried. What it still selects: a new import (it loads a
 module the recording never ran), a new or changed top-level call to the checkout's own code, and an edit inside a
 function the run called.
 
@@ -247,7 +246,7 @@ They were tree guards until 2026-12-08, which cost the landed gate their 43 reco
 | is the scene tooling or a declaration | `packages/ui-scenes/**`, `plugins/*/ui/scenes.ts`    |
 
 `webBuildInputs` and `webBuildTests` in `plugins/project-checks/src/test-select.ts` hold them; the receipt says
-`web-build-readers`, and every other landing leaves them to main-check's whole unit project after the push. A page source
+`web-build-readers`, and every other landing leaves them out. A page source
 no record names is still `unrecorded-input` and runs the whole project, which covers them too.
 
 ## After an edit: `node --run t`
@@ -300,8 +299,8 @@ files, unrecorded files and tree guards always, then files that read a changed f
 first, 15 % of the budget at most), then the files of a package the change touched, then the other readers, then files whose own source imports a changed module or that are at most two imports from
 one, then files that import its package, then the rest, then the files `--related` calls far, each tier shortest first, until `<s>` recorded seconds (`--durations`, a
 Vitest `results.json`) are spent; `--file-overhead <s>` adds what each file costs beyond its recorded time (import,
-transform, setup; the lander passes 1 s). `--sample-unrecorded` (with `--budget`; `node --run test` passes it) treats the answer as no record when there is no record, or one that leaves out too many unit files: if its unrecorded files alone would cost more than `<s>`, touched tests and the tree guards run first, while unrecorded tests of a touched package and what the record connects to the change run within the budget, before the sampled rest. No file over `--max-file` (90 s) runs. What is left is `Selected.deferred`, which the
-whole unit project main-check runs after the push covers.
+transform, setup; the lander passes 1 s). `--sample-unrecorded` (with `--budget`; `node --run test` passes it) treats the answer as no record when there is no record, or one that leaves out too many unit files: if its unrecorded files alone would cost more than `<s>`, touched tests and the tree guards run first, while unrecorded tests of a touched package and what the record connects to the change run within the budget, before the sampled rest. No file over `--max-file` (90 s) runs. What is left is `Selected.deferred`; the run
+after the push takes the files of it that are linked to the change, at most 300 a landing.
 
 Three test files go first whenever the change selects them (`cutThenRed`): `compaction.test.ts`, `agent-presets.test.ts` and
 `runs-storage.test.ts`, which hold prompt text word for word. They were chosen knowing the answer: landing 3287 turned
@@ -319,14 +318,14 @@ the order without it until its first refusals.
 and the far files reach the change only through a boot. `Selected.deferred.refill` names those the budget still had room for,
 so a red main-check finds in one of them can be counted. A change the record cannot carry (`Selected.bounded`) fills the
 budget as before: there, nobody knows what is connected. The lander passes it unless `test_refill=on` in `landq.conf`
-(`LAND_REFILL=on` for one gate). main-check's first round never does.
+(`LAND_REFILL=on` for one gate).
 
 `--related` takes out the files no name of the change reaches (`plugins/project-checks/src/related.ts`). Most of a
 landing's files loaded the changed module only because they boot the runtime: this follows the statements that moved
 through the statements, imports and re-exports that read them. It leaves out only a file whose every reason is `imports …`,
 and keeps the file whenever the names cannot answer: a statement that runs at load, a computed `import()`, a module that
 does not parse, a changed `.css` or `.json`, a refused selection. They are listed in `Selected.unrelated`, apart from
-`deferred`, and main-check runs them after the push. The filter runs before the budget cut: after it, the budget spent itself
+`deferred`, and nobody runs them after the push. The filter runs before the budget cut: after it, the budget spent itself
 on files the filter then dropped, and deferred files the change does reach. A file that stays only because it loaded the
 change through a computed `import()` (every test that boots the built-in plugins does) is named in `Selected.far`, and the
 budget runs it last; one that is one or two written imports from the change (a direct test) is in `Selected.close` with that number, and runs first,
@@ -350,11 +349,12 @@ the change (`Full.why`), and `Selected.bounded` keeps the reason `Full` would ha
 
 After each gate the lander folds the rows its run recorded for unit files the map lacks into the map
 (`node tooling/test-select/merge-record.ts --into <map> --from <record dir> --reads <trace folder>`), with what each file
-read: a test file added since main-check's last full run stops running as unrecorded after its first gate. A file whose
-modules are known and whose reads are not still counts as unrecorded. Rows the map has stay main-check's.
+read: a new test file stops running as unrecorded after its first gate. A file whose
+modules are known and whose reads are not still counts as unrecorded. Rows the map has are renewed by
+the run after the push, which adds what it saw to them (`--unite`).
 
-Before main-check installs a fresh map it logs the unit files that grew slow (`sizes:` lines in `main-check.log`,
-`tooling/test-select/size-report.ts`): a known file whose recorded time passes 7.5 s, and a file added since the last
+`tooling/test-select/size-report.ts` names the unit files that grew slow between two records (nothing starts it since the
+full run on main was removed): a known file whose recorded time passes 7.5 s, and a file added since the last
 run that takes over 1 s, with the commit that added it. It refuses nothing.
 
 `--base` names the revision the change is read against; it defaults to `@-` in a jj workspace and `HEAD` in a git
@@ -460,7 +460,7 @@ read, probed or listed, ranked by the recorded seconds of the unit files that wo
 node --run test:select -- --advise [--json] [--durations <results.json>]
 ```
 
-The read trace is main-check's `node_modules/.vitest/reads.json`; a file no full run recorded counts 3 s, the budget's
+The read trace is the map's `reads.json`; a file no run recorded counts 3 s, the budget's
 default, and a listed folder counts as one input because a file added there is a change no trace names. A checkout with no
 trace says so and names `node --run test:record`, never an empty table. On the lander's record of 2026-12-08 10:56 the top
 is `apps/cli/build.ts` (463 files, 2 073.7 s), then `apps/cli/src/exposed/manifest.ts` and the runtime-contracts tables:

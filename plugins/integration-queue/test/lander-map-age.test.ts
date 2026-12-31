@@ -31,19 +31,25 @@ const run = (command: string, args: ReadonlyArray<string>, cwd?: string) =>
 describe('LanderMapAge', () => {
   it('names a map with no sha, one the clone lacks, and one past the stale count; a fresh map adds nothing', () => {
     assert.strictEqual(
-      LanderMapAge.note({ recorded: undefined, inClone: false, behind: undefined, stale: 20, date: '' }),
-      '; test map has no sha: main-check never recorded one, every unit file is unrecorded',
+      LanderMapAge.note({ recorded: undefined, inClone: false, behind: undefined, stale: 20, date: '', foldedAgo: undefined }),
+      '; test map has no sha: every unit file is unrecorded',
     )
     assert.strictEqual(
-      LanderMapAge.note({ recorded, inClone: false, behind: undefined, stale: 20, date: '' }),
-      '; test map sha 0123456789ab is not in this clone: main-check is not refreshing it',
+      LanderMapAge.note({ recorded, inClone: false, behind: undefined, stale: 20, date: '', foldedAgo: undefined }),
+      '; test map sha 0123456789ab is not in this clone',
     )
-    assert.strictEqual(LanderMapAge.note({ recorded, inClone: true, behind: 20, stale: 20, date: '2026-12-08' }), '')
-    assert.strictEqual(LanderMapAge.note({ recorded, inClone: true, behind: undefined, stale: 20, date: '' }), '')
+    assert.strictEqual(LanderMapAge.note({ recorded, inClone: true, behind: 20, stale: 20, date: '2026-12-08', foldedAgo: undefined }), '')
+    assert.strictEqual(LanderMapAge.note({ recorded, inClone: true, behind: undefined, stale: 20, date: '', foldedAgo: undefined }), '')
     assert.strictEqual(
-      LanderMapAge.note({ recorded, inClone: true, behind: 21, stale: 20, date: '2026-12-08' }),
-      '; test map 21 commits behind main (0123456789ab, 2026-12-08): main-check is not refreshing it',
+      LanderMapAge.note({ recorded, inClone: true, behind: 21, stale: 20, date: '2026-12-08', foldedAgo: undefined }),
+      '; test map 21 commits behind main (0123456789ab, 2026-12-08) and no run was added to it for a day',
     )
+  })
+
+  it('adds nothing while runs are folded into the map, however old its sha is', () => {
+    const note = (foldedAgo: number) => LanderMapAge.note({ recorded, inClone: true, behind: 300, stale: 20, date: '2026-12-08', foldedAgo })
+    assert.strictEqual(note(3_600_000), '')
+    assert.include(note(90_000_000), '300 commits behind main')
   })
 
   it.effect('answers land-git.sh from the command line: map-age-note reads the clone and the map', () =>
@@ -72,7 +78,7 @@ describe('LanderMapAge', () => {
       assert.deepStrictEqual(yield* lander('20'), { stdout: '', code: 0 })
       yield* run('git', ['update-ref', 'refs/remotes/origin/main', main], work)
       assert.deepStrictEqual(yield* lander('20'), {
-        stdout: '; test map has no sha: main-check never recorded one, every unit file is unrecorded\n',
+        stdout: '; test map has no sha: every unit file is unrecorded\n',
         code: 0,
       })
       yield* fs.writeFileString(path.join(map, 'sha'), `${record}\n`)
@@ -80,11 +86,11 @@ describe('LanderMapAge', () => {
       const date = (yield* run('git', ['log', '-1', '--format=%cs', record], work)).stdout.trim()
       assert.deepStrictEqual(yield* callLander(['map-age-note', work, map, '2'], { cwd: root }), {
         stderr: '',
-        stdout: `; test map 3 commits behind main (${record.slice(0, 12)}, ${date}): main-check is not refreshing it\n`,
+        stdout: `; test map 3 commits behind main (${record.slice(0, 12)}, ${date}) and no run was added to it for a day\n`,
         code: 0,
       })
       yield* fs.writeFileString(path.join(map, 'sha'), `${recorded}\n`)
-      assert.deepStrictEqual(yield* lander('20'), { stdout: '; test map sha 0123456789ab is not in this clone: main-check is not refreshing it\n', code: 0 })
+      assert.deepStrictEqual(yield* lander('20'), { stdout: '; test map sha 0123456789ab is not in this clone\n', code: 0 })
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

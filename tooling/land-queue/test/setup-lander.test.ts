@@ -217,16 +217,8 @@ describe('setup-lander', () => {
           path.join(dir, 'wt'),
           '--main-check-out',
           path.join(dir, 'out'),
-          '--main-check-reserve',
-          'm1|m2',
           '--main-check-leads',
           'lead-a lead-b',
-          '--main-check-total-minutes',
-          '45',
-          '--main-check-coverage-seconds',
-          '600',
-          '--main-check-first-seconds',
-          '300',
           '--main-system-workers',
           path.join(dir, 'workers.json'),
           '--retake-main',
@@ -239,8 +231,6 @@ describe('setup-lander', () => {
           'git@example.invalid:org/repo.git',
           '--hold-on-red',
           'shadow',
-          '--post-merge',
-          'revert',
           '--batch',
           '4',
           '--test-refill',
@@ -279,18 +269,13 @@ describe('setup-lander', () => {
         assert.strictEqual(yield* shellValue(conf, 'main_check'), path.join(dir, 'fleet', 'main-check.ts'))
         assert.strictEqual(yield* shellValue(conf, 'main_check_wt'), path.join(dir, 'wt'))
         assert.strictEqual(yield* shellValue(conf, 'main_check_out'), path.join(dir, 'out'))
-        assert.strictEqual(yield* shellValue(conf, 'main_check_reserve'), 'm1|m2')
         assert.strictEqual(yield* shellValue(conf, 'main_check_leads'), 'lead-a lead-b')
-        assert.strictEqual(yield* shellValue(conf, 'main_check_total_minutes'), '45')
-        assert.strictEqual(yield* shellValue(conf, 'main_check_coverage_seconds'), '600')
-        assert.strictEqual(yield* shellValue(conf, 'main_check_first_seconds'), '300')
         assert.strictEqual(yield* shellValue(conf, 'main_system_workers'), path.join(dir, 'workers.json'))
         assert.strictEqual(yield* shellValue(conf, 'retake_main'), retake)
         assert.strictEqual(yield* shellValue(conf, 'stats_cmd'), stats)
         assert.strictEqual(yield* shellValue(conf, 'never'), 'wsl-box wsl-box')
         assert.strictEqual(yield* shellValue(conf, 'origin'), 'git@example.invalid:org/repo.git')
         assert.strictEqual(yield* shellValue(conf, 'hold_on_red'), 'shadow')
-        assert.strictEqual(yield* shellValue(conf, 'post_merge'), 'revert')
         assert.strictEqual(yield* shellValue(conf, 'batch'), '4')
         assert.strictEqual(yield* shellValue(conf, 'test_refill'), 'on')
         assert.strictEqual(yield* shellValue(conf, 'hand_back'), '450')

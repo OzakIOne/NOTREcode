@@ -1,7 +1,6 @@
 import * as NodeCrypto from '@effect/platform-node/NodeCrypto'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import * as NodeSocket from '@effect/platform-node/NodeSocket'
-import { inProcessComputePlugin } from '@notrecode/compute-local'
 import { type Coordinator, fleetPlugin } from '@notrecode/fleet'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
@@ -15,6 +14,7 @@ import { Effect, FileSystem, Layer, Path } from 'effect'
 import type { ChildProcessSpawner } from 'effect/process'
 import type { SqlClient } from 'effect/sql'
 import { computePlugin, type ComputeOptions } from '../src/index.ts'
+import { inProcessComputePlugin } from './in-process.ts'
 import { makeTestCoordinator } from '@notrecode/fleet/testing'
 
 /** Provided once per test, as an entry point would. */

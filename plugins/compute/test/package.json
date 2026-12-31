@@ -9,7 +9,6 @@
     "@effect/vitest": "catalog:",
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/compute": "workspace:*",
-    "@notrecode/compute-local": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/tools-core": "workspace:*",

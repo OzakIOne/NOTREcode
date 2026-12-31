@@ -263,3 +263,23 @@ it('keeps own, cut, near, unit and reached in that order, and removes a file ser
     ['r.system.test.ts', 'u.test.ts', 'c.system.test.ts', 'o.system.test.ts'],
   )
 })
+
+it('writes the run as rows of the known reds: a file that ended is checked, one that only failed as a file says nothing', () => {
+  const rows = SystemDeferred.mainRows({
+    cached: ['kept.test.ts'],
+    done: ['green.test.ts', 'red.test.ts', 'stopped.test.ts', 'import.test.ts'],
+    reds: [
+      { file: 'red.test.ts', id: 'red.test.ts > group > breaks' },
+      { file: 'import.test.ts', id: 'import.test.ts' },
+      { file: 'stopped.test.ts', id: 'the file ran over its limit' },
+    ],
+  })
+  assert.deepStrictEqual(rows, [
+    'checked kept.test.ts',
+    'checked green.test.ts',
+    'checked red.test.ts',
+    'checked import.test.ts',
+    'red red.test.ts > group > breaks',
+    'red import.test.ts',
+  ])
+})

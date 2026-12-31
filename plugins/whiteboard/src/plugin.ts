@@ -25,6 +25,25 @@ import { SharedBoard } from './shared.ts'
 import { makeBoards, migrations } from './store.ts'
 import { boardsPanel } from './ui-metadata.ts'
 
+/** What the preview of a thread's deletion says about the boards it holds: they stay, and move to the installation. */
+interface PurgeOutput {
+  readonly preview?: ReadonlyArray<{ readonly thread: string; readonly moves: ReadonlyArray<string> }>
+}
+
+const shortTitle = (title: string) => (title.length > 60 ? `${title.slice(0, 59)}…` : title)
+
+const movesSentence = (held: ReadonlyArray<{ readonly title: string }>): ReadonlyArray<string> => {
+  if (held.length === 0) return []
+  const shown = held.slice(0, 3).map(board => `“${shortTitle(board.title)}”`)
+  const rest = held.length - shown.length
+  const names = [...shown, ...(rest > 0 ? [`${rest} more`] : [])].join(', ')
+  return [
+    held.length === 1
+      ? `The whiteboard ${names} stays and moves to the installation, for whoever manages it.`
+      : `${held.length} whiteboards, ${names}, stay and move to the installation, for whoever manages it.`,
+  ]
+}
+
 /**
  * Excalidraw whiteboards over SQLite, ported from `@dshfiles/whiteboard` (MIT). Setup needs the `SqlClient` the entry
  * point provides; every verb is an operation, so agents, the CLI, MCP and the web panel call the same behavior.
@@ -74,6 +93,28 @@ export const whiteboardPlugin = (options: WhiteboardOptions = {}) =>
 
               return { format: 'png' as const, mimeType: 'image/png' as const, ...png }
             }),
+        }),
+        // The deletion preview names the boards that move to the installation with their thread (`threads.purge`, finalize).
+        // Selected by id, as the threads contracts are not a dependency of this plugin; a deletion itself adds nothing.
+        contributeEach({
+          select: operation => operation.id === 'threads.purge',
+          build: () => ({
+            phase: 'finalize',
+            name: 'whiteboard-purge-moves',
+            map: (output: PurgeOutput) =>
+              Effect.gen(function* () {
+                if (output.preview === undefined) return output
+                const held = yield* boards.ofThreads(output.preview.map(each => each.thread))
+
+                return {
+                  ...output,
+                  preview: output.preview.map(each => ({
+                    ...each,
+                    moves: [...each.moves, ...movesSentence(held.filter(board => board.thread === each.thread))],
+                  })),
+                }
+              }),
+          }),
         }),
         // Its panel: selected by id, not through `@notrecode/docklayout/contracts`, so a kernel without the layout plugin
         // keeps this entry and the plugin never depends on the layout package.

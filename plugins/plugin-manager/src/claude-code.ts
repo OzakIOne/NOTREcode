@@ -1,7 +1,7 @@
+import type { TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import type { ServerConfig } from '@notrecode/mcp/contracts/servers'
 import { maxSkillFileBytes, maxSkillFiles } from '@notrecode/skills/contracts'
 import { Frontmatter } from '@notrecode/skills/frontmatter'
-import type { TriggerSpec } from '@notrecode/triggers/contracts'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { packFormat, packSchema, type PackAgent, type PackDocument, type PackMcpServer, type PackPlugin, type PackSkill, type Unmapped } from './contracts.ts'
 import { Store } from './store.ts'

@@ -18,7 +18,6 @@
 #   landq.sh system-run                         one system-test run on main (tooling/land-queue/main-system.ts)
 #   landq.sh base-status                        main's tip's static steps and base-status record (main-check.ts --static-only)
 #   landq.sh deferred-system                    the system files gates left out, on a lander with no gate (main-check.ts --deferred-system)
-#   landq.sh post-merge                         X1 scoped post-merge backstop on main (post_merge=shadow by default)
 #
 # Everything the queue does lives in that TypeScript tool (the plugin README, "The landing queue CLI"); this file only
 # finds it. LANDQ_CONFIG names landq.conf (default: beside this script, else the main checkout's; written by

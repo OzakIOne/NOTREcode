@@ -14,7 +14,6 @@ import { agent, human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedTurn } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { inboxList, inboxMarkAllRead, inboxMarkRead, inboxReadCommitted, inboxSnooze } from '@notrecode/inbox/contracts'
 import { runsList, runsStart } from '@notrecode/runs/contracts'
 import { drainGateContribution } from '@notrecode/runtime-contracts/serve-restart'
@@ -105,6 +104,7 @@ const noticeGate = (gate: { readonly entered: Deferred.Deferred<void>; readonly 
 
 /** The thread whose next steer meets a busy turn; null once it did. */
 interface Steers {
+  received?: string
   thread: string | null
 }
 
@@ -122,6 +122,7 @@ const busyOnce = (steers: Steers) =>
         name: 'busy-once',
         wrap: next => input =>
           Effect.gen(function* () {
+            steers.received = input.runId
             const threadId = steers.thread
             if (threadId === null) return yield* next(input)
             steers.thread = null
@@ -355,12 +356,12 @@ const session = <A, E>(
         ],
       }),
     ]
-    // What the cases call; the plugins under test and their stand-ins are added below.
-    const booted = onlyBuiltins(['threads', 'runs', 'inbox', 'usage', 'ui-host'])
+    // Handed to the runtime below with the settings of the case, or stood in for there.
+    const ownPlugins = new Set(['agent-mail', 'budgets', 'decide', 'delegation'])
     const runtime = local({
       project: null,
       pluginLoad: 'off',
-      builtins: distribution => withConfigBuiltin([...booted.entries(distribution), ...extra]),
+      builtins: distribution => withConfigBuiltin([...distribution.filter(entry => !ownPlugins.has(entry.id)), ...extra]),
       plugins: [
         agentMailPlugin(options.mail),
         ...(options.budgets === undefined ? [] : [budgetsPlugin(options.budgets)]),
@@ -375,7 +376,7 @@ const session = <A, E>(
       ],
     })
     const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
-    return yield* use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named)
+    return yield* use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provideService(CurrentInvocation, alice))
 
 const alice = human('alice', { correlationId: 'test' })
@@ -511,6 +512,26 @@ describe('agent mail', () => {
     // Boots the local runtime (SQLite) and runs four scripted agent turns.
     15_000,
   )
+
+  it.live('run mail steers the addressed turn even when another turn came later', () => {
+    const steers: Steers = { thread: null }
+    return session(
+      { pingPong: false, steers },
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'two turns' })
+        const turn = Effect.gen(function* () {
+          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'FYI: hello.' }] })
+          return yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'beta', wait: true })
+        })
+        const first = yield* turn
+        const second = yield* turn
+        assert.notStrictEqual(first.runId, second.runId)
+        yield* kernel.invoke(agentsSend, { to: `run:${first.runId}`, body: 'FYI: directed.', wake: true })
+        assert.strictEqual(steers.received, first.runId)
+      }),
+    )
+  })
 
   it.live(
     'a mail reads the few newest runs of a thread to find its last turn, and more only when background runs hide it',
@@ -1396,6 +1417,13 @@ describe('agent mail', () => {
             }),
           )
           if (posted === undefined) return assert.fail('the mail was posted to the recipient’s thread')
+          const envelope = posted.parts.find(part => part._tag === 'Extension' && part.kind === 'agent-mail')
+          assert(envelope?._tag === 'Extension' && typeof envelope.data === 'object' && envelope.data !== null)
+          const message = textOf(posted)
+          assert.deepInclude(envelope.data, {
+            headerLength: message.indexOf('Thanks, landed.'),
+            footerLength: message.length - message.indexOf('\n\nAnswer it with'),
+          })
           const last = textOf(posted).split('\n').at(-1) ?? ''
           assert.match(last, /^Answer it with agents_send \{ .*\}\. A thanks or a plain status goes with "wake": false\.$/u)
         }),

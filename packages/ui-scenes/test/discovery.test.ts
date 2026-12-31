@@ -1,8 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, Option, Schema } from 'effect'
+import { Context, Effect, Layer, Option, Schema } from 'effect'
 import type { PluginScenes } from '../src/contracts.ts'
-import { SceneIndex, SceneIndexError } from '../src/discovery.ts'
+import { SceneIndex, type SceneIndexEntry, SceneIndexError } from '../src/discovery.ts'
 
 /**
  * Discovery reads the repository's declarations as data: a plugin's `ui/scenes.ts` is imported by path, an id declared
@@ -12,6 +12,8 @@ import { SceneIndex, SceneIndexError } from '../src/discovery.ts'
 
 /** The repository root: `packages/ui-scenes/test/…` is three directories below it. */
 const root = new URL('../../..', import.meta.url).pathname
+const RepositoryScenes = Context.Service<ReadonlyArray<SceneIndexEntry>>('test/RepositoryScenes')
+const repository = Layer.effect(RepositoryScenes, SceneIndex.discover(root)).pipe(Layer.provideMerge(NodeServices.layer))
 
 const scenes = (plugin: string, ids: ReadonlyArray<string>): PluginScenes => ({
   plugin,
@@ -51,10 +53,12 @@ describe('scene discovery', () => {
     assert.include(repeated, 'also declared in plugins/zebra/ui/scenes.ts')
   })
 
-  it.layer(NodeServices.layer)(it => {
+  // Cold imports exceeded 10 s on a loaded worker. Build once before the tests, allowing for the full repository scan.
+  it.layer(repository, { timeout: '30 seconds' })('repository declarations', it => {
     it.effect('finds every in-repo declaration, reads it as data and lists each scene id once, sorted', () =>
       Effect.gen(function* () {
-        const index = yield* SceneIndex.discover(root)
+        const index = yield* RepositoryScenes
+        assert.isNotEmpty(index, 'the repository contains scene declarations')
         // A declaration sits beside the UI that owns it: the file under `plugins/<folder>/ui/scenes.ts` for that folder.
         for (const found of index) assert.match(found.file, /^plugins\/[a-z\d-]+\/ui\/scenes\.ts$/u)
         assert.deepStrictEqual(SceneIndex.ids(index), [...SceneIndex.ids(index)].sort())
@@ -77,7 +81,7 @@ describe('scene discovery', () => {
 
     it.effect('never imports a component: the index names each scene and its fixtures, not a UI module', () =>
       Effect.gen(function* () {
-        const text = SceneIndex.toJson(yield* SceneIndex.discover(root))
+        const text = SceneIndex.toJson(yield* RepositoryScenes)
         assert.notInclude(text, '-component.ts')
         assert.notInclude(text, 'Html.component')
         assert.isArray(readIndex(text))

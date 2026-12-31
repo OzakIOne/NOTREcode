@@ -1,4 +1,5 @@
 import { type FileAction, Draft as AnswerDraft, FileEvent, filesView, fileDrop, fileInput, UploadAnswer, DraftFiles } from './answer-files.ts'
+import { PluginComposer } from '@notrecode/web-plugin/composer'
 import { handFiles } from '@notrecode/web-plugin/composer-answers'
 import { Command, Component, Mount, Subscription, UiSchema, type View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
@@ -25,7 +26,7 @@ import { scopedId } from '@notrecode/web-plugin/id-scope'
 import { TimelineRead } from '@notrecode/threads/timeline'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { Pending, PickedFile } from '@notrecode/threads/web/attachments'
-import { QueueChange, sendsQueued } from '@notrecode/threads/web/queue-change'
+import { QueueChange, queueVersion, sendsQueued } from '@notrecode/threads/web/queue-change'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { pageAddFlow } from '@notrecode/web-plugin/add-flow'
 import { pageThreadViews, type QueueEvent } from '@notrecode/web-plugin/thread-views'
@@ -1200,9 +1201,6 @@ const leavesCommand = (view: ThreadPanelModel['threadView']): boolean =>
 const landedNow = (view: ThreadPanelModel['threadView']): ReadonlyArray<string> =>
   view.messages.slice(-30).flatMap(item => (item.author.kind === 'human' && item.correlationId !== '' ? [item.correlationId] : []))
 
-/** The states of a turn that ends well: none of them holds the queue of a thread at rest. */
-const wentWell: ReadonlyArray<ThreadPanelModel['runControl']['state']> = ['queued', 'running', 'completed']
-
 /** A stopped or failed turn sends nothing from the queue on its own (owner, council decision 9): the queue says so. */
 const queuePausedBy = (state: ThreadPanelModel['runControl']['state']): 'stopped' | 'failed' | null =>
   state === 'cancelled' ? 'stopped' : state === 'failed' ? 'failed' : null
@@ -1697,6 +1695,9 @@ const styles = {
     paneNarrow: { scrollPaddingBottom: '52px', $raw: { marginBottom: '-52px' } },
     phoneLayout: { scrollPaddingBottom: '52px', $raw: { marginBottom: '-52px' } },
     '[data-thread-empty="true"] &': { $raw: { marginBottom: '0' } },
+    // While Show less can scroll past Newest, stop the pane above the jump row.
+    // Keep the trailing spacer so reaching Show less still leaves room to jump to the end.
+    '&:has([data-part="message-lines"][aria-expanded="true"])': { scrollPaddingBottom: 0, $raw: { marginBottom: '0' } },
   }),
   /** The row's height after the last message, so the buttons cover no word of the newest one. */
   clearOfJumps: css.class({
@@ -1814,18 +1815,8 @@ const styles = {
     'input:checked + &': { color: 'accent', borderColor: 'accent' },
     'input:focus-visible + &': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
   }),
-  /** DSH's composer card: the field on top, one control row under it, one focus ring around both. */
+  /** DSH's composer card (its chrome is `PluginComposer.card`, shared with the question form): this card's states only. */
   card: css.class({
-    position: 'relative',
-    display: 'flex',
-    flexDirection: 'column',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border-strong',
-    borderRadius: 'xl',
-    backgroundColor: 'bg-raised',
-    boxShadow: 'raised',
-    _focusWithin: { borderColor: 'fg-subtle', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
     // While the run card asks a question, its choices are the field that counts: the composer steps back (flat, hairline)
     // until the person reaches for it.
     '&[data-quiet="true"]:not(:focus-within)': { borderColor: 'border', backgroundColor: 'bg', boxShadow: 'none' },
@@ -1976,8 +1967,14 @@ const styles = {
     // A form's answers stay at the foot of this box: what takes the focus scrolls clear of them. A field scrolls to its
     // caret, not to its edge, so this is the answers' 62 px and the field's own room under the line.
     '&:has([data-dock-approval])': { scrollPaddingBottom: '80px' },
-    // A phone keeps the context strip below the banner rows instead of letting it cover the last row.
-    phone: { '&:has([data-part="context-strip"] button)': { maxHeight: '40dvh' } },
+    // A batch of questions: the dock takes the room its whole current question needs (`question-card.ts`, `batch`).
+    '&:has([data-question-batch])': { maxHeight: 'min(50dvh, calc(100dvh - 360px))' },
+    // A phone keeps the context strip below the banner rows instead of letting it cover the last row; a phone's batch of
+    // questions takes 58dvh (`question-card.ts`, `batch`).
+    phone: {
+      '&:has([data-part="context-strip"] button)': { maxHeight: '40dvh' },
+      '&:has([data-question-batch])': { maxHeight: '58dvh' },
+    },
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     // 6 px between its rows (owner 2026-12-19): apart enough to read as rows, closer than the subagents block above them.
@@ -2526,9 +2523,12 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
       threadId: model.threadView.threadId,
       wrap: message => inputs.wrap(fromRunControl(message)),
     })
+    // The form above the box answers a question it draws (a batch, or one question as a batch of one), files included: this
+    // card keeps its files and Send only for a question no form above draws (an agent above holds it).
     if (
       question === null ||
       question.batch !== undefined ||
+      question.formAbove === true ||
       !ThreadAccess.may(model.threadView.rights, 'approve') ||
       model.runControl.answeredWait === model.runControl.pendingApproval?.key
     )
@@ -2684,10 +2684,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                       return null
                                     const sends = Record.filter(view.steers, steer => steer.row === true)
                                     const going = view.sendingAll !== null || Record.some(sends, steer => steer.taking !== undefined)
-                                    // The turn's state too: one that starts to wait for a refill, or goes on after it, changes why the queue waits.
-                                    // A thread opened at rest hears its last turn go by again (queued, running, completed): that is no change.
-                                    const turn = !view.busy && wentWell.includes(model.runControl.state) ? '' : model.runControl.state
-                                    const version = `${view.queued}:${model.queue}:${view.busy ? view.runId : 'idle'}:${turn}`
+                                    const version = queueVersion(view, model.queue, model.runControl.state)
                                     return h.div.key(`queue:${inputs.panel}:${view.threadId}`).children(
                                       pageThreadViews.of().queue(h, {
                                         key: `queue:${inputs.panel}:${view.threadId}`,
@@ -2773,7 +2770,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                               !hasComposer(model)
                                 ? null
                                 : h.div
-                                    .class(classes(styles.card, tinted && styles.cardTinted))
+                                    .class(classes(PluginComposer.card, styles.card, tinted && styles.cardTinted))
                                     .attr('id', scopedId('composer-card'))
                                     .attr('data-part', 'composer-card')
                                     .attr('data-quiet', model.threadView.answerWait ? 'true' : undefined)
@@ -3179,7 +3176,8 @@ const addFlow = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThre
           Match.typeTags<typeof event, M>()({
             Closed: event => toThreadView(ThreadViewMessage.ClosedAdd({ result: event.name, machineDraft: event.draft })),
             WentBack: event => toThreadView(ThreadViewMessage.ClosedAdd({ result: '', machineDraft: event.draft, back: true })),
-            Connecting: event => toThreadView(ThreadViewMessage.ConnectMachine({ name: event.name, url: event.url, code: event.code, draft: event.draft })),
+            Connecting: event =>
+              toThreadView(ThreadViewMessage.ConnectMachine({ name: event.name, url: event.url, code: event.code, token: event.token, draft: event.draft })),
           })(event),
       })
 }

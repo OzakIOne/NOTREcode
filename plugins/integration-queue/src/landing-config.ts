@@ -38,7 +38,6 @@ const FleetBudgets = Schema.Struct({
   heartbeat: budgetPart('Seconds between consumer heartbeats (LANDQ_HEARTBEAT, default 60).'),
   heartbeatStale: budgetPart('Seconds after which a consumer heartbeat is stale (LANDQ_HEARTBEAT_STALE, default 300).'),
   handoverWatch: budgetPart('Seconds the old consumer watches its successor after a handover (LANDQ_HANDOVER_WATCH, default 60).'),
-  mainCheckEvery: budgetPart('Seconds between two main-check starts from the consumer (LANDQ_MAIN_CHECK_EVERY, default 300).'),
   readTimeout: budgetPart('Seconds a composition-side read may hold a consumer turn (LANDQ_READ_TIMEOUT, default 60).'),
   selfUpdateEvery: budgetPart('Seconds between two reads of the consumer checkout against main@origin (LANDQ_SELF_UPDATE_EVERY, default 60).'),
   selfUpdateLimit: budgetPart(
@@ -221,8 +220,6 @@ export interface QueueConfig {
     readonly downTtl: number
     readonly pushWait: number
     readonly filesTtl: number
-    /** Seconds between two main-check starts from the consumer loop (`LANDQ_MAIN_CHECK_EVERY`, 300). */
-    readonly mainCheckEvery: number
     /**
      * Seconds a composition-side read (clone facts, a probe, `ls-remote`, a copy) may hold a consumer turn
      * (`LANDQ_READ_TIMEOUT`, 60): past it the read answers none and leaves its reason in `land-queue.log`.
@@ -256,14 +253,6 @@ export interface QueueConfig {
    * is off): hold lines while main is red on what they touch.
    */
   readonly hold: { readonly mode: 'off' | 'shadow' | 'on'; readonly maxSeconds: number }
-  /**
-   * X1, the scoped post-merge backstop (`post_merge`: `shadow` logs what it would revert and records the escape,
-   * `revert` reverts the confirmed culprit, `off` does nothing; anything else is `shadow`). The default is `shadow` so
-   * the first line only reports. `maxRedMinutes` is the daily red-tree-minutes cap that halts a revert rollout.
-   */
-  readonly postMerge: { readonly mode: 'off' | 'shadow' | 'revert'; readonly every: number; readonly maxRedMinutes: number }
-  /** The `main_check_leads` sessions, in rotation order for a post-merge incident's owner (`main-check` when none). */
-  readonly leads: ReadonlyArray<string>
   /** The `main_check_notify` log: one line per new red on main, and one per day for a red on one host only. */
   readonly notify: Option.Option<string>
   /**
@@ -331,7 +320,6 @@ export const configEnvironmentNames = [
   'LANDQ_LANE_TRY',
   'LANDQ_LAUNCHER',
   'LANDQ_MAIN_CHECK',
-  'LANDQ_MAIN_CHECK_EVERY',
   'LANDQ_MAIN_FETCH_EVERY',
   'LANDQ_MAIN_SYSTEM_EVERY',
   'LANDQ_MAIN_SYSTEM_LINES',
@@ -339,9 +327,6 @@ export const configEnvironmentNames = [
   'LANDQ_MAX_SELECTED',
   'LANDQ_ORIGIN_URL',
   'LANDQ_POLL',
-  'LANDQ_POST_MERGE',
-  'LANDQ_POST_MERGE_EVERY',
-  'LANDQ_POST_MERGE_RED_MINUTES',
   'LANDQ_PROBE_TTL',
   'LANDQ_PUSH_WAIT',
   'LANDQ_READ_TIMEOUT',
@@ -377,10 +362,8 @@ const confKeys = new Set([
   'delete_landed_local',
   'delete_landed_untouched',
   'main_check',
-  'main_check_leads',
   'main_check_notify',
   'main_system_workers',
-  'post_merge',
   'batch',
   'test_refill',
   'gate_seconds',
@@ -686,7 +669,6 @@ export class QueueConfigRules {
         downTtl: budget('downTtl', 'LANDQ_DOWN_TTL', 300),
         pushWait: budget('pushWait', 'LANDQ_PUSH_WAIT', 120),
         filesTtl: budget('filesTtl', 'LANDQ_LANE_FILES_TTL', 600),
-        mainCheckEvery: budget('mainCheckEvery', 'LANDQ_MAIN_CHECK_EVERY', 300),
         readTimeout: budget('readTimeout', 'LANDQ_READ_TIMEOUT', 60),
         selfUpdateEvery: budget('selfUpdateEvery', 'LANDQ_SELF_UPDATE_EVERY', 60),
         selfUpdateLimit: budget('selfUpdateLimit', 'LANDQ_SELF_UPDATE_LIMIT', 7200),
@@ -716,18 +698,6 @@ export class QueueConfigRules {
         ),
         maxSeconds: positive('LANDQ_HOLD_MAX', 7200),
       },
-      postMerge: {
-        mode: Option.match(
-          Option.filter(value('LANDQ_POST_MERGE', 'post_merge'), found => found !== ''),
-          {
-            onNone: (): 'off' | 'shadow' | 'revert' => 'shadow',
-            onSome: (found): 'off' | 'shadow' | 'revert' => (found === 'off' ? 'off' : found === 'revert' ? 'revert' : 'shadow'),
-          },
-        ),
-        every: positive('LANDQ_POST_MERGE_EVERY', 300),
-        maxRedMinutes: positive('LANDQ_POST_MERGE_RED_MINUTES', 30),
-      },
-      leads: words(Option.getOrElse(Option.fromNullishOr(keys.get('main_check_leads')), () => '')),
       notify: Option.filter(Option.fromNullishOr(keys.get('main_check_notify')), found => found !== ''),
       sharedStore: Option.map(
         Option.filter(Option.fromNullishOr(keys.get('landing_store')), found => found !== ''),

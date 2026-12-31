@@ -45,7 +45,7 @@ describe('Add a machine…', () => {
       assert.strictEqual(s.model.name, 'box')
       // Connect hands the pairing to the page, which runs it in the background (the add-flow council, r37 #7).
       s.send(AddMachineMessage.PressedPair()).emitted(
-        AddMachineEvents.Connecting({ name: 'box', url: link, code: '', draft: { address: link, code: '', name: 'box' } }),
+        AddMachineEvents.Connecting({ name: 'box', url: link, code: '', token: '', draft: { address: link, code: '', name: 'box' } }),
       )
     }),
   )
@@ -71,12 +71,45 @@ describe('Add a machine…', () => {
           name: 'studio',
           url: 'http://box:7340',
           code: 'spent-code',
+          token: '',
           draft: { address: 'http://box:7340', code: 'spent-code', name: 'studio' },
         }),
       )
       // Closing (✕, Escape or a press outside the popover) keeps what was typed for the next open (r37 item 7).
       s.send(AddMachineMessage.PressedClose()).emitted(
         AddMachineEvents.Closed({ name: '', draft: { address: 'http://box:7340', code: 'spent-code', name: 'studio' } }),
+      )
+    }),
+  )
+
+  it.effect('a deployed Worker connects with its token: masked, handed to the page, and never kept in the draft', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(AddMachineDialogNoDeps, { id: 'machine', anchor: 'start-host', draft: blank, error: '' })
+      s.resolve(Suggest, AddMachineMessage.Suggested({ machines: [], notes: [] }))
+      s.resolve(ListPaired, AddMachineMessage.Listed({ servers: [] }))
+      s.send(AddMachineMessage.TypedAddress({ value: 'https://threads.example.com' }))
+      s.send(AddMachineMessage.PressedTest()).expectExact(Test.make({ url: 'https://threads.example.com' }))
+      s.resolve(Test, AddMachineMessage.Tested({ result: { url: 'https://threads.example.com', code: false, name: 'threads' }, error: '' }))
+      s.send(AddMachineMessage.PressedCredential({ kind: 'token' }))
+      s.send(AddMachineMessage.PressedPair()).expectNone()
+      assert.include(s.model.error, 'token the server was deployed with')
+      s.send(AddMachineMessage.TypedToken({ value: ' deploy-token ' }))
+      const draft = { address: 'https://threads.example.com', code: '', name: 'threads' }
+      s.send(AddMachineMessage.PressedPair()).emitted(
+        AddMachineEvents.Connecting({ name: 'threads', url: 'https://threads.example.com', code: '', token: 'deploy-token', draft }),
+      )
+      s.send(AddMachineMessage.PressedClose()).emitted(AddMachineEvents.Closed({ name: '', draft }))
+      // Back to a code: the token is not sent with it.
+      s.send(AddMachineMessage.PressedCredential({ kind: 'code' }))
+      s.send(AddMachineMessage.TypedCode({ value: 'one-time' }))
+      s.send(AddMachineMessage.PressedPair()).emitted(
+        AddMachineEvents.Connecting({
+          name: 'threads',
+          url: 'https://threads.example.com',
+          code: 'one-time',
+          token: '',
+          draft: { ...draft, code: 'one-time' },
+        }),
       )
     }),
   )
@@ -172,7 +205,9 @@ describe('Add a machine…', () => {
       s.resolve(ListPaired, AddMachineMessage.Listed({ servers: [] }))
       s.resolve(Test, AddMachineMessage.Tested({ result: { url: 'http://box:7340', code: false, name: 'box' }, error: '' }))
       assert.strictEqual(s.model.name, 'studio', 'the name typed before is kept over the machine’s own')
-      s.send(AddMachineMessage.PressedPair()).emitted(AddMachineEvents.Connecting({ name: 'studio', url: 'http://box:7340', code: 'spent-code', draft }))
+      s.send(AddMachineMessage.PressedPair()).emitted(
+        AddMachineEvents.Connecting({ name: 'studio', url: 'http://box:7340', code: 'spent-code', token: '', draft }),
+      )
     }),
   )
 

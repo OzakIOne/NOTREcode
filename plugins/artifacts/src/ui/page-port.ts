@@ -12,6 +12,12 @@ interface PagePort {
   readonly notice: Stream.Stream<string | null>
   /** The person may only look at this page's thread, so the notice under it offers Ask to edit. */
   readonly lookOnly: Stream.Stream<boolean>
+  /** Whether the notice holds values of the person that gave way: then it offers Use mine and Dismiss. */
+  readonly givenWay: Stream.Stream<boolean>
+  /** Saves the values that gave way again, as one group. */
+  readonly useMine: Effect.Effect<void>
+  /** Drops the values that gave way; nothing is saved. */
+  readonly dismissGaveWay: Effect.Effect<void>
   /** What the page reported today, as the server counts it; null until it was read, or when it could not be. */
   readonly errors: Stream.Stream<PageErrors | null>
   /** The message the page prepared for the person, cleaned; null when there is none or it was taken. */
@@ -103,6 +109,12 @@ export const openPagePort = Effect.fnUntraced(function* (at: {
       Stream.map(notice => notice?.kind === 'read-only'),
       Stream.changes,
     ),
+    givenWay: panel.notice.pipe(
+      Stream.map(notice => notice?.kind === 'gave-way'),
+      Stream.changes,
+    ),
+    useMine: panel.useMine,
+    dismissGaveWay: panel.dismissGaveWay,
     errors: SubscriptionRef.changes(errors),
     prepared: SubscriptionRef.changes(prepared),
     takePrepared: SubscriptionRef.set(prepared, null),

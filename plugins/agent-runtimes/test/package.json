@@ -22,6 +22,7 @@
     "@notrecode/inbox": "workspace:*",
     "@notrecode/instructions": "workspace:*",
     "@notrecode/kernel": "workspace:*",
+    "@notrecode/leftovers": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/mcp-test": "workspace:*",
     "@notrecode/notification-routing": "workspace:*",

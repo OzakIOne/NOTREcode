@@ -1,7 +1,7 @@
 import type { KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
-import { ServerConnections } from '@notrecode/server-clients/contracts'
+import { ServerConnections } from '@notrecode/runtime-contracts/server-connections'
 import { Authenticate, serveSocket, Unauthenticated } from '@notrecode/transport/server'
 import { Cause, Clock, Duration, Effect, Match, Option, type PubSub, Queue, Ref, Schedule, Schema, Stream } from 'effect'
 import { Digest, Signature } from 'effect/crypto'

@@ -11,7 +11,6 @@ import { modelsPlugin, scriptedModels, type ScriptedStep, type ScriptedTurn } fr
 import { type ModelRequest, modelsInvoke } from '@notrecode/models/contracts'
 import { runsCancel, runsWatch } from '@notrecode/runs/contracts'
 import { builtin, local } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { type Message, messagesList, messagesSend, messagesWatch, threadsCreate } from '@notrecode/threads/contracts'
 import { triggersPlugin, triggersRun } from '@notrecode/triggers'
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Schedule, Schema, type Scope, Stream } from 'effect'
@@ -19,6 +18,9 @@ import { SqlClient } from 'effect/sql'
 import { agentMailPlugin, agentsSend } from '../src/index.ts'
 import { agentChildren } from '@notrecode/delegation/contracts'
 import { delegationPlugin } from '@notrecode/delegation'
+
+/** This file hands these to the runtime itself, with settings of its own. */
+const ownPlugins = new Set(['agent-mail', 'delegation', 'triggers'])
 
 const NoConfig = Schema.Struct({})
 
@@ -101,11 +103,10 @@ const session = <A, E>(
       ],
     }),
   ]
-  const booted = onlyBuiltins(['threads', 'runs', 'usage', 'decide', 'inbox'])
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => withConfigBuiltin([...booted.entries(distribution), ...extra]),
+    builtins: distribution => withConfigBuiltin([...distribution.filter(entry => !ownPlugins.has(entry.id)), ...extra]),
     plugins: [
       triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' }),
       delegationPlugin({ limitResume: options.limitResume ?? { enabled: false } }),
@@ -117,7 +118,7 @@ const session = <A, E>(
   return Effect.gen(function* () {
     yield* Effect.forkScoped(Stream.runDrain((yield* Kernel).stream(triggersRun, {})))
     return yield* use
-  }).pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named)
+  }).pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 
 const textPart = (message: Message) => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n')

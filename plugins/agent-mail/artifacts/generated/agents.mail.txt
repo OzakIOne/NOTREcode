@@ -2,7 +2,7 @@
 
 $ notre agents mail --help
 DESCRIPTION
-  One message between agents with its delivery state and the time it reached each state. Read-only.
+  One message between agents with its delivery state and the time it reached each state. The id may be shortened to 8 or more characters. Read-only.
 
 Calls agents.mail (read-only).
 

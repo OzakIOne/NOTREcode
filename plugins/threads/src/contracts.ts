@@ -689,6 +689,11 @@ const PurgePreview = Schema.Struct({
       kind: Schema.NullOr(LinkKind),
     }),
   ),
+  /**
+   * What other plugins keep for the thread and move to the installation when it goes, a sentence each for the reader (a
+   * board drawn together, `whiteboard`). Empty when nothing of theirs is kept here.
+   */
+  moves: Schema.Array(Schema.String.check(Schema.isMaxLength(500))),
 })
 type PurgePreview = typeof PurgePreview.Type
 

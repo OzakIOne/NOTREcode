@@ -122,6 +122,29 @@ const receipt: LeftoverPreview = {
 }
 
 describe('the Leftovers panel', () => {
+  it.effect('groups unavailable kinds, preserves failures and treats a zero timestamp as unknown', () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(PanelNoDeps, {})
+      scene.resolve(OpenLeftovers, PanelMessage.Opened(url.defaults)).resolve(
+        LoadLeftovers,
+        PanelMessage.Loaded({
+          items: [{ ...safeCopy, since: 0 }],
+          kinds: [
+            ...['keeper-spool', 'keeper-log', 'claude-transcript'].map(kind => ({ kind, state: 'unavailable' as const, count: 0, message: null })),
+            { kind: 'run', state: 'failed', count: 0, message: 'Retry' },
+          ],
+          overBudget: [],
+          asOf: now,
+          cached: false,
+          now,
+        }),
+      )
+      scene.expect(Locator.text('3 kinds skipped. Enable their plugins in Settings.')).toExist()
+      scene.expect(Locator.text('run · failed: Retry')).toExist()
+      scene.expect(Locator.text('unknown')).toExist()
+    }),
+  )
+
   it.effect('scene: while the read is in flight, the table draws row-shaped skeletons and no count says 0', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(PanelNoDeps, {})

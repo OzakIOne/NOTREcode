@@ -1,4 +1,6 @@
 $ notre improve signals
 HITS  THREADS  RECURRING  KEY
 1     1        -          failure:runs.reject:RunNotFound
+Oldest matching event kept: <time>. Gaps are possible.
+First day with matching counts (UTC): <time>
 1 signal(s) from 1 event(s); `notre improve review` turns the recurring ones into proposals

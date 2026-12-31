@@ -495,20 +495,30 @@ describe('artifacts retention', () => {
       const fs = yield* FileSystem.FileSystem
       const kernel = yield* artifactsKernel({ scratch: dir, artifacts: { retentionDays: 1 } })
       const output = yield* kernel.invoke(artifactsPut, { text: 'tool output', ttlSeconds: 60 })
+      const held = yield* kernel.invoke(artifactsPut, { text: 'referenced', ttlSeconds: 60, holder: 'run:active' })
       const attachment = yield* kernel.invoke(artifactsPut, { text: 'keep me', pinned: true })
       const retained = yield* kernel.invoke(artifactsPut, { text: 'one day' })
       assert.strictEqual(retained.expiresAt, retained.createdAt + 86_400_000)
       assert.isNull(attachment.expiresAt)
       assert.deepStrictEqual(yield* kernel.invoke(artifactsPrune, { confirm: true }), { removed: 0, freedBytes: 0 })
       yield* TestClock.adjust('61 seconds')
+      const preview = yield* kernel.invoke(artifactsPrune, {})
+      assert.strictEqual(preview.removed, 0)
+      assert.sameDeepMembers(
+        [...(preview.preview ?? [])],
+        [
+          { id: output.id, bytes: 11, references: [] },
+          { id: held.id, bytes: held.size, references: ['run:active'] },
+        ],
+      )
       assert.deepStrictEqual(yield* kernel.invoke(artifactsPrune, { confirm: true }), { removed: 1, freedBytes: 11 })
       const hex = output.id.slice('sha256:'.length)
       assert.isFalse(yield* fs.exists(dir.join('artifacts', 'sha256', hex.slice(0, 2), hex)))
       yield* TestClock.adjust('1 day')
       assert.deepStrictEqual(yield* kernel.invoke(artifactsPrune, { confirm: true }), { removed: 1, freedBytes: 7 })
-      assert.deepStrictEqual(
+      assert.sameMembers(
         (yield* kernel.invoke(artifactsList, {})).artifacts.map(artifact => artifact.id),
-        [attachment.id],
+        [attachment.id, held.id],
       )
     }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
   )

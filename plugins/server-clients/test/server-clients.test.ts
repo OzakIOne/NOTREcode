@@ -18,9 +18,10 @@ import {
   makeServerClientsPlugin,
   serverActivity,
   serverClients,
-  ServerConnections,
   serverHistory,
 } from '@notrecode/server-clients'
+import { ServerClientsOptions } from '@notrecode/server-clients/settings'
+import { HttpIdle, ServerConnections } from '@notrecode/runtime-contracts/server-connections'
 import { serverClientNotificationKinds } from '@notrecode/server-clients/notification'
 import { notifyPublish, PublishReceipt } from '@notrecode/runtime-contracts/notifications'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
@@ -794,4 +795,15 @@ describe('clients.rename', () => {
       assert.deepInclude(nobody, { _tag: 'ClientActionRefused', reason: 'not-connected' })
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
+})
+
+describe('how long the registry keeps a quiet HTTP client', () => {
+  it('is the option of this plugin when set, and the default of the registry when it is absent or refused', () => {
+    assert.strictEqual(HttpIdle.from({ httpIdleMillis: 5_000 }), 5_000)
+    assert.isUndefined(HttpIdle.from(undefined))
+    assert.isUndefined(HttpIdle.from({}))
+    const tooShort = { httpIdleMillis: 1 }
+    assert.isUndefined(HttpIdle.from(tooShort))
+    assert.isTrue(Option.isNone(Schema.decodeUnknownOption(ServerClientsOptions)(tooShort)), 'the plugin refuses the same value')
+  })
 })

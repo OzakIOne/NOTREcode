@@ -454,6 +454,25 @@ describe('timeline', () => {
     assert.strictEqual(short.earlier, 0)
   })
 
+  it('reads the sender, reply and body from the mail part independently of the agent wording', () => {
+    const mailer = { id: 'mail:agent:lead', kind: 'automation', installation: null } as const
+    const text = 'Header\nLanded.\nInstructions'
+    const data = { mailId: 'm1', from: 'agent:lead', replyTo: 'm0', headerLength: 7, footerLength: 13 }
+    const [item] = rows(
+      input({
+        messages: [
+          message(1, mailer, [
+            { _tag: 'Text', text },
+            { _tag: 'Extension', kind: 'agent-mail', data },
+          ]),
+        ],
+      }),
+    )
+    assert(item?._tag === 'User')
+    assert.strictEqual(item.text, text)
+    assert.deepStrictEqual(item.mail, { id: 'm1', from: 'agent:lead', replyTo: 'm0', body: 'Landed.' })
+  })
+
   it("draws another agent's mail, posted by mail:<sender> as an automation, as its mail card on the person's side, not as this thread's answer", () => {
     const mailer = { id: 'mail:agent:lead', kind: 'automation', installation: null } as const
     const text = 'Message mail-1 from agent:lead:\n\nLanded.\n\nAnswer it with agents_send { "replyTo": "mail-1", "body": "…" }.'

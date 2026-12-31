@@ -136,6 +136,33 @@ describe('collectors', () => {
     }).pipe(Effect.provide(database)),
   )
 
+  it.effect('excludes spent accounts from run failures but keeps genuine errors in the same report', () =>
+    Effect.gen(function* () {
+      const failing = definePlugin({
+        id: 'failing',
+        version: '1.0.0',
+        setup: Effect.succeed(
+          runKind({
+            kind: 'fixture.fail',
+            description: 'Fails with the supplied reason.',
+            input: Schema.String,
+            output: Schema.String,
+            run: reason => Effect.fail(new Error(reason)),
+          }),
+        ),
+      })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, runsPlugin(), failing, selfImprovePlugin])
+      for (const input of ['Account is spent', 'Disk full']) {
+        const run = yield* kernel.invoke(runsStart, { kind: 'fixture.fail', input })
+        assert.strictEqual(run.state, 'failed')
+      }
+      const report = yield* kernel.invoke(improveSignals, {})
+      const failure = report.signals.find(signal => signal.key === 'failure:runs.body:RunBodyFailed')
+      assert.strictEqual(failure?.hits, 1)
+      assert.include(failure?.samples[0] ?? '', 'Disk full')
+    }).pipe(Effect.provide(database)),
+  )
+
   it.effect('records rejected approvals and retried runs by run kind', () =>
     Effect.gen(function* () {
       const gated = definePlugin({
@@ -175,6 +202,7 @@ describe('collectors', () => {
       )
       const result = yield* kernel.invoke(improveSignals, { limit: 200 })
       assert.strictEqual(result.events, 10)
+      assert.strictEqual(result.oldestEventAt, Math.min(...result.signals.map(signal => signal.firstAt)))
       assert.isFalse(result.signals.some(signal => signal.key === 'reported:0'))
       assert.isTrue(result.signals.some(signal => signal.key === 'reported:14'))
     }).pipe(Effect.provide(database)),
@@ -186,12 +214,20 @@ describe('collectors', () => {
       const kernel = yield* makeKernelWithBus([makeSelfImprovePlugin({ maxEvents: 10 })])
       const report = (key: string) => Effect.andThen(TestClock.adjust(1), kernel.invoke(improveRecord, { kind: 'reported', key, excerpt: key }))
       yield* report('reported:rare')
+      const rareAt = yield* Clock.currentTimeMillis
       yield* Effect.forEach(
         Array.from({ length: 30 }, () => 'reported:flood'),
         report,
         { discard: true },
       )
       const result = yield* kernel.invoke(improveSignals, { limit: 200 })
+      const limited = yield* kernel.invoke(improveSignals, { limit: 1, recurring: true })
+      assert.strictEqual(limited.oldestEventAt, rareAt)
+      assert.strictEqual(limited.events, 10)
+      assert.deepStrictEqual(limited.daily, [{ day: 0, operationId: null, outcome: 'reported', count: 31 }])
+      const recent = yield* kernel.invoke(improveSignals, { since: rareAt + 1 })
+      assert.strictEqual(recent.oldestEventAt, rareAt + 22)
+      assert.isNull((yield* kernel.invoke(improveSignals, { kind: 'slow' })).oldestEventAt)
       assert.deepStrictEqual(
         result.signals.map(signal => [signal.key, signal.hits]),
         [
@@ -199,6 +235,46 @@ describe('collectors', () => {
           ['reported:rare', 1],
         ],
       )
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('counts evicted and raw events by operation and outcome for 14 UTC days', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([makeSelfImprovePlugin({ maxEvents: 10 })])
+      const day = 86_400_000
+      const start = Math.floor((yield* Clock.currentTimeMillis) / day) * day
+      const empty = yield* kernel.invoke(improveSignals, {})
+      assert.isNull(empty.oldestDailyAt)
+      assert.deepStrictEqual(empty.daily, [])
+      const record = (operationId: string, kind: 'failure' | 'slow') =>
+        kernel.invoke(improveRecord, { kind, operationId, key: `${kind}:${operationId}`, excerpt: 'sample' })
+      yield* record('demo.a', 'failure')
+      yield* TestClock.adjust(day)
+      yield* record('demo.a', 'slow')
+      yield* record('demo.b', 'failure')
+      yield* Effect.forEach(Array.from({ length: 12 }), () => record('demo.a', 'failure'), { discard: true })
+      const result = yield* kernel.invoke(improveSignals, { limit: 1 })
+      assert.strictEqual(result.events, 10)
+      assert.strictEqual(result.oldestDailyAt, start)
+      assert.deepStrictEqual(result.daily, [
+        { day: start, operationId: 'demo.a', outcome: 'failure', count: 1 },
+        { day: start + day, operationId: 'demo.a', outcome: 'failure', count: 12 },
+        { day: start + day, operationId: 'demo.a', outcome: 'slow', count: 1 },
+        { day: start + day, operationId: 'demo.b', outcome: 'failure', count: 1 },
+      ])
+      const filtered = yield* kernel.invoke(improveSignals, { kind: 'slow', since: start + day + 1 })
+      assert.isNull(filtered.oldestEventAt)
+      assert.deepStrictEqual(filtered.daily, result.daily.slice(2, 3))
+      const review = yield* kernel.invoke(improveReview, {})
+      assert.strictEqual(review.oldestEventAt, result.oldestEventAt)
+      assert.strictEqual(review.oldestDailyAt, start)
+      assert.deepStrictEqual(review.daily, result.daily)
+      yield* TestClock.adjust(12 * day)
+      assert.strictEqual((yield* kernel.invoke(improveSignals, {})).oldestDailyAt, start)
+      yield* TestClock.adjust(day)
+      assert.deepStrictEqual((yield* kernel.invoke(improveSignals, {})).daily, result.daily.slice(1))
+      yield* TestClock.adjust(day)
+      assert.isNull((yield* kernel.invoke(improveSignals, {})).oldestDailyAt)
     }).pipe(Effect.provide(database)),
   )
 

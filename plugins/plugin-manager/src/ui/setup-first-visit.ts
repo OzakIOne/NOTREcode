@@ -24,7 +24,11 @@ const SettingRead = Schema.Struct({ settings: Schema.Array(Schema.Struct({ value
  * The checklist as a starting page reads it: the first-visit check and the first-run card mount one after the other, so
  * the second takes the first's answer. A write in between drops it, as for every read the client keeps.
  */
-const report = (client: Kernel) => client.invoke(onboardingStatus, {}, { maxAge: 5_000 })
+const report = (client: Kernel, input: { readonly required?: boolean } = {}) => client.invoke(onboardingStatus, input, { maxAge: 5_000 })
+
+/** A remote notice shows only the first blocking step. The local checklist also offers optional steps. */
+const cardInput = (options: { readonly dismissed: boolean; readonly remote: boolean }) =>
+  options.dismissed ? undefined : options.remote ? { required: true } : {}
 
 /**
  * Whether this page speaks for the installation's owner: an invitation's guest (`guest:<invite>:<n>`) never does, and a
@@ -77,6 +81,7 @@ const handOver = (client: Kernel, options: { readonly remote: boolean; readonly 
 const settle = (client: Kernel) => client.invokeById('config.set', { key, value: 'never' }).pipe(Effect.asVoid)
 
 export class SetupFirstVisit {
+  static readonly cardInput = cardInput
   static readonly owner = owner
   static readonly opens = opens
   static readonly report = report

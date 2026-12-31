@@ -97,8 +97,6 @@ export interface RuntimeSources {
   readonly keeperHome: string | null
   readonly fileSystem: FileSystem.FileSystem
   readonly path: Path.Path
-  /** The boot sweep of the keeper's spools, run once `runs.recover` re-drove this home's runs. */
-  readonly sweepSpools: Effect.Effect<void, never, Kernel>
   /** Re-arms the warm sessions a previous server was waiting on, as each recovery pass opens and ends. */
   readonly rearmWakes: Effect.Effect<void, never, Kernel>
   /** Starts the turns a handed-off server refused: input left unread on threads whose latest turn settled since boot. */

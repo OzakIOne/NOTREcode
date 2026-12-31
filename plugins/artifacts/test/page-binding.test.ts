@@ -4,6 +4,7 @@ import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { SharedPanelRefused, sharedPanelsSet, sharedPanelsWatch } from '@notrecode/runtime-contracts/shared-panel-feed'
+import { sharedPanelsKinds } from '@notrecode/runtime-contracts/shared-panels'
 import { sharedPanelsPlugin } from '@notrecode/shared-panels'
 import { sharedPanelsGet } from '@notrecode/shared-panels/contracts'
 import { migrate } from '@notrecode/storage'
@@ -123,8 +124,30 @@ describe('a page stored with artifacts.put', () => {
         Stream.drop(1),
         Stream.runHead,
       )
-      // A page keeps no values, so its panel has no revision yet: `upTo` is 0.
-      assert.deepStrictEqual(Option.getOrThrow(told), { _tag: 'Values', panel: 'trip', closed: older, all: false, entries: [], you: null, upTo: 0 })
+      // A page keeps no values, so its panel has no revision yet: `upTo` is 0. It keeps values per person, so a person
+      // who watches is told which keys are their own.
+      const element = Option.getOrThrow(told)
+      assert.match(element.you ?? '', /^person\/[^/]+\/$/u)
+      assert.deepStrictEqual({ ...element, you: null }, { _tag: 'Values', panel: 'trip', closed: older, all: false, entries: [], you: null, upTo: 0 })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('keeps what it writes as me/ under the own person key, and its kind is personal', () =>
+    Effect.gen(function* () {
+      const { kernel, thread } = yield* withPages
+      const stored = yield* put(kernel, { text: pageHtml('vote'), mediaType: 'text/html', thread })
+      const kinds = yield* kernel.invoke(sharedPanelsKinds, {}).pipe(withInvocation(alice))
+      assert.strictEqual(kinds.find(each => each.kind === 'page')?.personal, true)
+
+      yield* setValue(kernel, { thread, artifact: stored.id, key: 'me/vote', value: 'B' })
+      const element = yield* kernel
+        .stream(sharedPanelsWatch, { thread, kind: 'page', id: stored.id })
+        .pipe(Stream.provideService(CurrentInvocation, alice), Stream.runHead, Effect.map(Option.getOrThrow))
+      assert.isNotNull(element.you)
+      assert.deepStrictEqual(
+        element.entries.map(entry => [entry.key, entry.value]),
+        [[`${element.you}vote`, 'B']],
+      )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

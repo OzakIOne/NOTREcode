@@ -124,9 +124,21 @@ export const cloudPreview = defineOperation({
 /**
  * Where a cloud session stands, as far as this installation can prove. `sending`: the message was handed to the official
  * CLI. `unsure`: it may or may not have arrived. `unfollowed`: it arrived, and nothing here follows the turn any more.
- * `waiting`: the provider asks a person something. `stop-asked`: a stop was asked and nobody confirmed it.
+ * `waiting`: the provider asks a person something. `stop-asked`: a stop was asked and nobody confirmed it. `queued`: the
+ * provider took the last message into its queue; nothing here follows what it does with it.
  */
-export const CloudSessionState = Schema.Literals(['sending', 'running', 'unfollowed', 'unsure', 'waiting', 'stop-asked', 'finished', 'failed', 'not-sent'])
+export const CloudSessionState = Schema.Literals([
+  'sending',
+  'running',
+  'unfollowed',
+  'unsure',
+  'waiting',
+  'stop-asked',
+  'queued',
+  'finished',
+  'failed',
+  'not-sent',
+])
 export type CloudSessionState = typeof CloudSessionState.Type
 
 export const CloudSession = Schema.Struct({
@@ -178,6 +190,28 @@ export const cloudSessions = defineOperation({
     limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))).annotate({ description: 'How many. Default: 50.' }),
   }),
   output: Schema.Struct({ sessions: Schema.Array(CloudSessionView) }),
+  error: CloudSessionRefused,
+})
+
+export const cloudAdd = defineOperation({
+  id: 'cloud.add',
+  kind: 'mutation',
+  asksAs: 'records a Claude Code cloud session and the account that will send to it',
+  exposure: ['ui'],
+  description:
+    'Adds a Claude Code cloud session that a person started on claude.ai/code, by its id or its link, to this installation’s record, with the Claude account that will send to it. It contacts no provider and sends nothing: the session stays unfollowed until a message is sent. Adding a session that is already recorded returns that one. Runs only when the user asked.',
+  input: Schema.Struct({
+    session: Schema.NonEmptyString.check(Schema.isMaxLength(300)).annotate({
+      description: 'The session id (`session_…` or `cse_…`) or its `claude.ai/code/<id>` link.',
+    }),
+    account: Schema.optionalKey(Schema.NonEmptyString).annotate({
+      description: 'The Claude account that sends to it and keeps it. Default: the only one that is turned on here.',
+    }),
+    path: Schema.optionalKey(Schema.NonEmptyString).annotate({
+      description: 'Absolute path of a checkout of the session’s repository, to record its origin, branch and commit. Read through git; nothing is sent.',
+    }),
+  }),
+  output: CloudSessionView,
   error: CloudSessionRefused,
 })
 
@@ -254,7 +288,7 @@ export const cloudSend = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   description:
-    'Sends another message to a Codex cloud session whose last turn is over, with the account that started it and no other, and follows the turn. Refused while the last message may still be running or may have arrived. Without `confirm` it sends nothing and answers with the plan. Only a person confirms, each time. Runs only when the user asked.',
+    'Sends another message to a Codex or Claude Code cloud session whose last turn is over, with the account that started it and no other. A Codex turn is followed to its end; a Claude Code message is queued by the provider, which answers at once and does not wait, so the session reads `queued` and never done. Refused while the last message may still be running or may have arrived. Without `confirm` it sends nothing and answers with the plan. Only a person confirms, each time. Runs only when the user asked.',
   input: Schema.Struct({ session: Schema.NonEmptyString.annotate({ description: 'The id `cloud.sessions` shows.' }), message, wait, confirm }),
   output: Sent,
   error: CloudSessionRefused,
@@ -265,7 +299,7 @@ export const cloudStop = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   description:
-    'Asks a Codex cloud session that is followed here to stop its turn, the way Ctrl-C does. The session then reads `stop-asked` until its end is known: asking is not proof that it stopped. Runs only when the user asked.',
+    'Asks a Codex cloud session that is followed here to stop its turn, the way Ctrl-C does. The session then reads `stop-asked` until its end is known: asking is not proof that it stopped. A Claude Code session is stopped on its own page: this answers with that link. Runs only when the user asked.',
   input: Schema.Struct({ session: Schema.NonEmptyString.annotate({ description: 'The id `cloud.sessions` shows.' }) }),
   output: CloudSessionView,
   error: CloudSessionRefused,

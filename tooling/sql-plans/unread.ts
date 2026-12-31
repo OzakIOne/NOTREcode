@@ -345,6 +345,11 @@ export const unread: ReadonlyArray<Unread> = [
       'SELECT account, COUNT(*), SUM(calls) FROM usage_hours WHERE at >= ? AND at < ? GROUP BY account',
     ],
   },
+  {
+    file: 'packages/storage/src/migrated-tables.ts',
+    begins: 'SELECT * FROM ?',
+    why: 'The names are those of the tables a migration list just made in an empty database; it reads the few rows the migrations wrote.',
+  },
   { file: 'plugins/usage/src/usage-refill.ts', begins: 'WITH calls AS', why: 'It adds up lines of an archive file, 100 at a time, and reads no table.' },
   {
     file: 'plugins/usage/src/usage-refill.ts',

@@ -72,7 +72,7 @@ Read first, do not repeat here:
 13. Kit first: before writing a chip, row, picker, empty state, hover card or popover, look it up in the kit
     (`kit.catalog`, `packages/web-plugin/src/*.kit.ts`): a status-bar segment is `statusChip`, a panel's nothing-to-show
     is `PanelParts.empty`. A shape you are about to copy from another plugin goes into `@notrecode/web-plugin` with its
-    `<component>.kit.ts` entry in the same change, then both sites import it (`plugins/ui-kit/test/kit-reuse.test.ts`).
+    `<component>.kit.ts` entry in the same change, then both sites import it (`tooling/tree-rules/test/kit-reuse.test.ts`).
 
 ## 4. Register
 

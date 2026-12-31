@@ -10,7 +10,7 @@ import { ShortcutKeys } from '@notrecode/web-plugin/shortcut-keys'
 import { ComposerEditor, defineComposerEditor, inFront } from '@notrecode/threads/web/composer-editor'
 import { ComposerFacts, composerChannels } from '@notrecode/threads/web/composer-facts'
 import { ComposerScroll } from '@notrecode/threads/web/composer-scroll'
-import { type AskedQuestion, composerAnswers, sendAnswer } from '@notrecode/web-plugin/composer-answers'
+import { composerAnswers, sendAnswer } from '@notrecode/web-plugin/composer-answers'
 import { RecallStep } from '@notrecode/threads/web/composer-recall'
 import { RunControlFacts, runControlChannels } from '@notrecode/web-plugin/run-control'
 import { adoptDrawn } from '@notrecode/threads/web/echoes'
@@ -34,21 +34,12 @@ const ComposerProps = Schema.Struct({
   panel: Schema.String,
 })
 
-/** `AskedQuestion` as the message box keeps it. */
-const Asked = Schema.Struct({
-  id: Schema.String,
-  as: Schema.String,
-  options: Schema.Number,
-  allowCustom: Schema.Boolean,
-  held: Schema.optionalKey(Schema.String),
-})
-
 export const ComposerMessage = UiSchema.TaggedEnum({
   Received: { facts: ComposerFacts },
   /** The tab's run control drew: the question it waits on decides whether this field answers it. */
   ReceivedRun: { run: RunControlFacts },
   /** The tab's answer channel moved (`composerAnswers`): the chip closed, maybe from the page's command. */
-  ReceivedAnswer: { dismissed: Schema.String, asked: Schema.NullOr(Asked) },
+  ReceivedAnswer: { dismissed: Schema.String },
   /** `gone`: how many sent drafts the field had given up when it said so (`reported`). */
   Typed: { value: Schema.String, gone: Schema.optionalKey(Schema.Number) },
   Recalled: { step: RecallStep },
@@ -263,8 +254,6 @@ const ComposerModel = Schema.Struct({
   gone: SentDrafts,
   /** The tab's run control, as its card reads it (`run-control-facts.ts`). */
   run: RunControlFacts,
-  /** The question docked on the message box (`composerAnswers`); the run's own is in `run`. */
-  asked: Schema.NullOr(Asked),
   /** The question whose Answering chip was closed (`composerAnswers`). */
   dismissed: Schema.String,
   /** The last question this field met: whether it answers that one was settled on arrival (`meets`). */
@@ -345,14 +334,22 @@ const type = (model: Pick<ComposerModel, Received>, latest: ComposerFacts, messa
 }
 
 /**
- * The question the composer's words can answer: the run's own when it takes them, the reader may answer and no answer is
- * on its way, else the one docked on the message box; null writes a normal message.
+ * The question the composer's words can answer: the run's own when it takes them and the form above the box does not show
+ * it (that form answers it, Submit sends) and the reader may answer with no answer on its way; null writes a normal message.
  */
-const answerable = (model: Pick<ComposerModel, 'facts' | 'run' | 'asked'>): Omit<AskedQuestion, 'allowCustom'> | null => {
+const answerable = (model: Pick<ComposerModel, 'facts' | 'run'>): Waiting | null => {
   const { question, pendingApproval, mayDecide, answering } = model.run
-  if (model.facts.answerWait && mayDecide && !answering && question?.allowCustom === true)
+  if (model.facts.answerWait && mayDecide && !answering && question?.allowCustom === true && question.formAbove !== true)
     return { id: question.id, as: pendingApproval?.request?.agent || 'the agent', options: question.options.length, held: model.run.answerWaits ?? '' }
-  return model.asked?.allowCustom === true ? model.asked : null
+  return null
+}
+
+/** The question the composer's words would answer, as its Answering chip and the card read it. */
+interface Waiting {
+  readonly id: string
+  readonly as: string
+  readonly options: number
+  readonly held: string
 }
 
 /** Tells the tab whose Answering chip is closed, for the page's commands and the composer's next mount. */
@@ -366,16 +363,8 @@ const publishDismissed = (panel: string, dismissed: string): void => {
  * and a send cannot turn them into the answer; the chip's own button does (RM-9). Settled once per question: one that is
  * read again leaves the person's choice, and an answer half typed, alone.
  */
-const meets = (options: {
-  readonly run: RunControlFacts
-  readonly asked: AskedQuestion | null
-  readonly draft: string
-  readonly met: string
-  readonly dismissed: string
-}) => {
-  const own = options.run.question
-  // The docked one counts when the run's own takes no typed words, as in `answerable`.
-  const id = own?.allowCustom !== true && options.asked?.allowCustom === true ? options.asked.id : (own?.id ?? '')
+const meets = (options: { readonly run: RunControlFacts; readonly draft: string; readonly met: string; readonly dismissed: string }) => {
+  const id = options.run.question?.id ?? ''
   if (id === '' || id === options.met) return { met: options.met, dismissed: options.dismissed }
   return { met: id, dismissed: options.draft.trim() === '' ? options.dismissed : id }
 }
@@ -402,8 +391,8 @@ export const Composer = ComposerDef.make({
     const facts = composerChannels.of($.props.panel).current()
     const panel = $.props.panel
     const run = runControlChannels.of(panel).current()
-    const { dismissed: closed, asked } = composerAnswers.of(panel).current()
-    const question = meets({ run, asked, draft: facts.draft, met: '', dismissed: closed })
+    const { dismissed: closed } = composerAnswers.of(panel).current()
+    const question = meets({ run, draft: facts.draft, met: '', dismissed: closed })
     if (question.dismissed !== closed) publishDismissed(panel, question.dismissed)
     return $.set({
       facts,
@@ -411,7 +400,6 @@ export const Composer = ComposerDef.make({
       echoes: [],
       gone: { count: 0, texts: [] },
       run,
-      asked,
       ...question,
       registry: 0,
       modifierHeld: false,
@@ -423,9 +411,7 @@ export const Composer = ComposerDef.make({
     Subscription.make('run', runControlChannels.of($.props.panel).changes.pipe(Stream.map(run => ComposerMessage.ReceivedRun({ run })))),
     Subscription.make(
       'answer',
-      composerAnswers
-        .of($.props.panel)
-        .changes.pipe(Stream.map(answer => ComposerMessage.ReceivedAnswer({ dismissed: answer.dismissed, asked: answer.asked }))),
+      composerAnswers.of($.props.panel).changes.pipe(Stream.map(answer => ComposerMessage.ReceivedAnswer({ dismissed: answer.dismissed }))),
     ),
     Subscription.make('registry', registryVersions.pipe(Stream.map(version => ComposerMessage.RegistryChanged({ version })))),
     Subscription.make(
@@ -438,21 +424,21 @@ export const Composer = ComposerDef.make({
       const { typed, ...field } = receive($.model, facts)
       // Another thread's draft meets the question afresh, whichever of the two arrived first.
       const question = opensAnother($.model.facts, facts)
-        ? meets({ run: $.model.run, asked: $.model.asked, draft: field.draft, met: '', dismissed: $.model.dismissed })
+        ? meets({ run: $.model.run, draft: field.draft, met: '', dismissed: $.model.dismissed })
         : { met: $.model.met, dismissed: $.model.dismissed }
       if (question.dismissed !== $.model.dismissed) publishDismissed($.model.panel, question.dismissed)
       const drawn = $.evolve({ ...field, ...question })
       return typed === undefined ? drawn : drawn.emit(ComposerEvents.Typed({ value: typed }))
     },
     ReceivedRun: ($, { run }) => {
-      const question = meets({ run, asked: $.model.asked, draft: $.model.draft, met: $.model.met, dismissed: $.model.dismissed })
+      const question = meets({ run, draft: $.model.draft, met: $.model.met, dismissed: $.model.dismissed })
       if (question.dismissed !== $.model.dismissed) publishDismissed($.model.panel, question.dismissed)
       return $.evolve({ run, ...question })
     },
-    ReceivedAnswer: ($, { dismissed, asked }) => {
-      const question = meets({ run: $.model.run, asked, draft: $.model.draft, met: $.model.met, dismissed })
+    ReceivedAnswer: ($, { dismissed }) => {
+      const question = meets({ run: $.model.run, draft: $.model.draft, met: $.model.met, dismissed })
       if (question.dismissed !== dismissed) publishDismissed($.model.panel, question.dismissed)
-      return $.evolve({ asked, ...question })
+      return $.evolve(question)
     },
     RegistryChanged: ($, { version }) => $.evolve({ registry: version }),
     ModifierHeld: ($, { held }) =>

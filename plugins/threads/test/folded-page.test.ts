@@ -76,6 +76,17 @@ describe('a folded page of messages', () => {
     assert.strictEqual(droppedAt(folded, 1, 1), long.length - 237, 'the text its view stands for')
   })
 
+  it('folds the typed mail body without copying hidden lines into the envelope', () => {
+    const lines = Array.from({ length: 40 }, (_, index) => `line ${index} ${'words '.repeat(20)}`)
+    const data = { mailId: 'm', from: 'agent:a', replyTo: null, headerLength: 4, footerLength: 3 }
+    const [folded] = page([message(1, [text(`head${lines.join('\n')}end`), { _tag: 'Extension', kind: 'agent-mail', data }])])
+    const part = folded?.parts[0]
+    assert(folded !== undefined && part?._tag === 'Text')
+    assert.strictEqual(part.lines, 40)
+    assert.strictEqual(MailTexts.envelopeOf(folded.parts, part.text)?.body, lines.slice(0, MailTexts.fold).join('\n'))
+    assert.notInclude(JSON.stringify(folded.parts), 'line 39')
+  })
+
   it('folds a long mail to its first lines, still a mail, and leaves prose, a short mail and a person’s words whole', () => {
     const [folded] = page([message(1, [text(mail(40))])])
     const part = folded?.parts[0]

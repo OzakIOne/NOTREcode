@@ -1,5 +1,5 @@
 import { ProposedChange } from '@notrecode/kernel/errors'
-import { migrate } from '@notrecode/storage'
+import { type Migration, migrate } from '@notrecode/storage'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { SandboxUnavailable } from './contracts.ts'
@@ -39,23 +39,23 @@ const journalFailure = (error: { readonly message: string }) =>
     hint: 'The installation database could not be read or written; check disk space and permissions of the NOTREcode home, then run the program again.',
   })
 
+const migrations: ReadonlyArray<Migration> = [
+  {
+    id: '001-paused-programs',
+    run: Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`CREATE TABLE codemode_paused (participant TEXT NOT NULL, correlation TEXT NOT NULL, code TEXT NOT NULL, journal TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (participant, correlation, code))`
+    }),
+  },
+]
+
 /**
  * Remembers paused programs so a resumed program does not repeat its completed calls. A re-run of the same program
  * (same participant, correlation and source) answers those calls from the journal, in any order, each at most once.
  */
 export const makeJournal = Effect.fn('journal make')(function* (options: { readonly retentionMs: number }) {
   const sql = yield* SqlClient.SqlClient
-  yield* migrate({
-    plugin: 'codemode',
-    migrations: [
-      {
-        id: '001-paused-programs',
-        run: Effect.asVoid(
-          sql`CREATE TABLE codemode_paused (participant TEXT NOT NULL, correlation TEXT NOT NULL, code TEXT NOT NULL, journal TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (participant, correlation, code))`,
-        ),
-      },
-    ],
-  })
+  yield* migrate({ plugin: 'codemode', migrations })
 
   const load = (key: ProgramKey) =>
     Effect.gen(function* () {

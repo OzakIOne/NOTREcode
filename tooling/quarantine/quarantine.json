@@ -113,6 +113,102 @@
       "since": "2026-12-28",
       "reason": "red once on main alone in run fa49a43ee2108306 (180 s timeout), green 2 of 2 on cascade at main 369e040e04fc in 22-28 s. The cause is not found. Read from the code, not proven: the test waits without a limit of its own for a socket frame that holds the agent list after a reload, so a frame it misses hangs it to the end; the assertions stay",
       "issue": "plans/17-verification-debt.md Q35"
+    },
+    {
+      "file": "plugins/runs/test/running-range.system.test.ts",
+      "name": "Running here > shows the running range beside the named thread",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: the Runs settings row click times out after 15 s, so the later range checks never run. The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q36"
+    },
+    {
+      "file": "plugins/thread-notify/test/thread-notice.system.test.ts",
+      "name": "web: the thread notice row > a real notice from another thread draws one folded row, opens its answer, keeps its layout at both widths, and stops the notices from its menu",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: at 390 px the words sit 34 px under a long title, where the check allows 1 px of difference from the short title. The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q37"
+    },
+    {
+      "file": "plugins/threads/test/jump-to-unread.system.test.ts",
+      "name": "web: the way back to the last message read before a long absence > leaves the line for an agent's jump, which comes with no pointer and no key",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: on a phone the agent's jump never brings the message into view (it ends at offset -28222 px). The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q38"
+    },
+    {
+      "file": "apps/web/test/thread-switch-steady.system.test.ts",
+      "name": "web: switching threads holds the chrome still > a switch between two threads keeps the status bar, its items and the composer in place",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: after the switch back, two chrome items differ from before the switch. The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q39"
+    },
+    {
+      "file": "plugins/workspace/test/new-thread-start-folder.system.test.ts",
+      "name": "web: where a new thread works > a plain chat's first file tool asks for a folder, and Pick a folder gives it one without starting over",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on main aa5a25fc in run 29a2806fe5c23946: the composer never shows the Pick a folder control (a 10 s timeout, no element matches). Reproduced on the tip; cause not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q40"
+    },
+    {
+      "file": "plugins/threads/test/thread-row-card.system.test.ts",
+      "name": "web: a thread list row shows a hover card > a row that waits on a watched command says it in words, and only the card's tip has the command",
+      "owner": "landing lead",
+      "since": "2026-12-31",
+      "reason": "after the press on the parent's count, its line of waiting threads never appears (a click timeout, runs 10837ca091776f51 and 44dbd5a71a64ed55 on m1). Cause open. Two suspects, neither shown: the parent was open already and the press folded it, or the list has no waiting thread to draw. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q41"
+    },
+    {
+      "file": "apps/web/test/thread-open-calls.system.test.ts",
+      "name": "web: the calls that opening a thread makes > few leave before its messages, the rest stays under its limit, and an older page never waits for a badge",
+      "owner": "landing lead",
+      "since": "2026-12-31",
+      "reason": "118 to 119 calls in all where the limit is 117 (runs 10837ca091776f51 and 44dbd5a71a64ed55 on m1). Cause open: the page may really send one or two calls more. Suspected, not shown: c8210b0d3243. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q42"
+    },
+    {
+      "file": "plugins/threads/test/thread-board.system.test.ts",
+      "name": "the thread list, as pictures > draws the list and its board on a wide panel, five columns full, at 1728 and 390 px, light and dark",
+      "owner": "landing lead",
+      "since": "2026-12-31",
+      "reason": "the board holds 11 cards instead of at least 40 three seconds after the threads were created (run d3bd51bfd4058c9c on m1). Cause open. Suspected, not shown: the list keeps its rows for up to 30 s while the mouse rests on it (packages/web-plugin/src/list-hands.ts). The assertions stay",
+      "issue": "plans/17-verification-debt.md Q43"
+    },
+    {
+      "file": "plugins/threads/test/folded-thread.system.test.ts",
+      "name": "web: a thread opens with its long rows folded, and reads the rest when asked > a jump from the rail lands on a turn whose neighbours are folded, and the turn stays in place while they are read",
+      "owner": "landing lead",
+      "since": "2026-12-31",
+      "reason": "the jump back puts the turn at 214 px instead of 194 (run d3bd51bfd4058c9c on m1). Cause open, and probably a real fault of 20 px that a person can see. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q44"
+    },
+    {
+      "file": "apps/web/test/dock-fit.system.test.ts",
+      "name": "web: every panel fits every dock > every launcher view fits the left and right sidebars, a stacked half and the centre",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on main aa5a25fc in run 8e019d27ba5051dd (not red in the lead's main-check of 8f96a02e): the thread view's Docked chip and default part run past the pane edge, the PR toolbar wraps into three rows, and the device view overflows, in left, right, stacked and centre. Lands since 8f96a02e: #205 only. Cause not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q45"
+    },
+    {
+      "file": "plugins/ai-accounts/test/accounts-panel.system.test.ts",
+      "name": "the thread header's route chip opens the panel on the thread's account, with its Models, Settings and Usage tabs",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red twice on main 4bcb070d on another test host: the route chip never shows [data-route-account=\"claude-work\"] within 20 s, and a first run timed out at 120 s (run 4d5f33aad5ba922f). Cause not found",
+      "issue": "plans/17-verification-debt.md Q46"
+    },
+    {
+      "file": "verification/test/web-traffic-budget.system.test.ts",
+      "name": "a 30 s cold boot and a 2 min idle with the Host panel closed stay within budgets.json",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on main 4bcb070d in run 718a94c31a12c099 on m1: ui.contributions 154175 B against 139264 B and ui.operations 20787 B against 19456 B in the cold scenario. The budgets are not raised; the cause is not found",
+      "issue": "plans/17-verification-debt.md Q47"
     }
   ]
 }

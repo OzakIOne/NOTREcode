@@ -85,6 +85,47 @@
           "recordings": ["plugins/cloud-sessions/artifacts/cloud-sessions.txt"]
         }
       }
+    },
+    {
+      "id": "cloud-claude-sessions",
+      "title": "A Claude Code cloud session a person started, recorded and sent to",
+      "summary": "cloud.add records a Claude Code session by its id or claude.ai/code link, with the Claude account that keeps it; it contacts no provider. With personal confirmation, cloud.send queues one message with `claude -p --cloud`, from an empty folder, on the account's own sign-in, and the session shows queued, never done. A message whose answer does not come within a minute is unsure and is never sent again by itself. cloud.stop names the session's page instead of stopping it. The next step offers the teleport command. Tested with a fake claude command only; the real service was not used.",
+      "surfaces": ["cli", "agent", "mcp"],
+      "operations": ["cloud.add", "cloud.sessions", "cloud.send", "cloud.stop"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/claude-cloud.test.ts",
+          "test": "refuses another host, another path, a sign-in in the link, flag-like text and anything with a space or a shell character"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/claude-cloud.test.ts",
+          "test": "sending settles as queued, not-sent, failed or unsure, and never as finished"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/cloud-sessions/test/claude-cloud.system.test.ts",
+          "test": "is added by its link or its bare id, once: the same session comes back and nothing is held"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/cloud-sessions/test/claude-cloud.system.test.ts",
+          "test": "stop is refused with the page to stop it on, and nothing is sent"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/cloud-sessions/test/claude-cloud.system.test.ts",
+          "test": "an unknown failure is unsure, and no other message goes out by itself"
+        }
+      ],
+      "evidence": {
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": []
+        }
+      }
     }
   ]
 }

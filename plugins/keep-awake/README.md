@@ -73,6 +73,9 @@ answers the status that follows, and calling it with nothing held changes nothin
 
 1. `mode`: `auto` (default) holds only while the watched work runs, so a one-shot `notre threads list` holds nothing; `on`
    holds for the whole process (a machine left to serve); `off` never holds, while the status still reports what runs.
+   On a Mac, `on` holds on AC power only: between two pieces of work it runs `caffeinate -s -w <pid>` alone, which macOS
+   ignores on battery, so a Mac on battery behaves as with `auto`. It needs no `systemSleepOnAc`, and `keepDisplayAwake`
+   applies while work runs. `systemd-inhibit` and Windows have no hold for AC power only: there `on` holds on battery too.
 2. `keepDisplayAwake`: macOS `-d`, Windows `ES_DISPLAY_REQUIRED`. Default false.
 3. `systemSleepOnAc`: macOS `-s` only, which macOS applies on AC power. Default false.
 4. `watched`: the operation ids that mean "this machine is working", with their labels.

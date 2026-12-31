@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import { TurnMessages } from '@notrecode/agent-loop/turn-messages'
 import { Message } from '@notrecode/threads/contracts'
 import { Schema } from 'effect'
 import { UnreadMail, unreadMailMaxAgeDefaultMs, unreadMailSkipsDefault } from '../src/unread-mail.ts'
@@ -27,11 +28,23 @@ describe('UnreadMail', () => {
   it('is fresh when one mail came in lately, on a thread that ended long ago', () => assert.isFalse(isOld([mail(120), mail(1)], 119)))
   it('is fresh when it waited for a long turn the restart cut off', () => assert.isFalse(isOld([mail(30)], 0)))
   it('still counts after a wait for a five-hour plan window', () => assert.isFalse(isOld([mail(5)], 5)))
+  it('keeps quiet input for the next prompt without starting a native turn after the last call', () => {
+    const notice = quietNotice('thread-notify.notice', { _tag: 'Turn', wake: false })
+    const post = { ...quietNotice('agent-mail', { wake: false }), seq: 2 }
+    const question = { ...quietNotice('thread-notify.notice', { _tag: 'Question' }), seq: 3 }
+    const self = 'agent:native'
+    assert.isTrue(TurnMessages.isInput(notice, self))
+    assert.isTrue(TurnMessages.isInput(post, self))
+    assert.deepStrictEqual(TurnMessages.leftBy([notice, post], self, 0, []), [])
+    assert.deepStrictEqual(TurnMessages.leftBy([notice, post, question], self, 1, [1]), [question])
+    assert.deepStrictEqual(TurnMessages.leftBy([question], self, 3, []), [])
+    assert.deepStrictEqual(TurnMessages.leftBy([question], self, 3, [3]), [question])
+  })
   it('treats a thread-notify notice marked wake:false as quiet, and one without the mark as waking', () => {
-    assert.isFalse(UnreadMail.wakes(quietNotice('thread-notify.notice', { _tag: 'Turn', wake: false }), 'agent:claude-code'))
-    assert.isTrue(UnreadMail.wakes(quietNotice('thread-notify.notice', { _tag: 'Turn', runId: 'r1' }), 'agent:claude-code'))
-    assert.isFalse(UnreadMail.wakes(quietNotice('agent-mail', { wake: false }), 'agent:claude-code'))
-    assert.isTrue(UnreadMail.wakes(quietNotice('other.extension', { wake: false }), 'agent:claude-code'))
+    assert.isFalse(TurnMessages.wakes(quietNotice('thread-notify.notice', { _tag: 'Turn', wake: false }), 'agent:claude-code'))
+    assert.isTrue(TurnMessages.wakes(quietNotice('thread-notify.notice', { _tag: 'Turn', runId: 'r1' }), 'agent:claude-code'))
+    assert.isFalse(TurnMessages.wakes(quietNotice('agent-mail', { wake: false }), 'agent:claude-code'))
+    assert.isTrue(TurnMessages.wakes(quietNotice('other.extension', { wake: false }), 'agent:claude-code'))
   })
   it('never starts Vibe by itself by default, by model or by runtime id', () => {
     assert.isTrue(UnreadMail.startsByName('vibe/some-model', unreadMailSkipsDefault))

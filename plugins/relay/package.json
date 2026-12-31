@@ -16,6 +16,7 @@
     "./channel": "./src/channel.ts",
     "./config": "./src/config.ts",
     "./peer": "./src/peer.ts",
+    "./peer-client": "./src/peer-client.ts",
     "./pair-options": "./src/pair-options.ts",
     "./cli/relay": "./src/cli/relay.ts",
     "./tui/devices": "./src/tui/devices.ts",
@@ -36,7 +37,6 @@
     "@notrecode/kernel": "workspace:*",
     "@notrecode/pairing": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
-    "@notrecode/server-clients": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/transport": "workspace:*",
     "@notrecode/web-auth": "workspace:*",
@@ -64,6 +64,7 @@
   },
   "notrecode": {
     "id": "relay",
+    "peerClient": "./peer-client",
     "cli": [
       {
         "path": [

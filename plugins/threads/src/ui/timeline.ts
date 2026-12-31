@@ -142,6 +142,7 @@ const namedMediaFields = {
 /** One row the timeline draws, as data: what `timelineItems` answers and the Effect UI timeline decodes. */
 export const TimelineItem = Schema.Union([
   Schema.TaggedStruct('User', {
+    mail: Schema.optionalKey(MailTexts.schema),
     key: Schema.String,
     messageId: Schema.String,
     /** Its place in the thread, which names its turn (`threads.turns`); absent until the server gave it one. */
@@ -739,7 +740,9 @@ const postedRows = (input: PostedInput) => {
     }
     // Another agent's mail is posted by `mail:<sender>`, an automation, yet reads as a message to this thread: its card
     // (sender, the mail it answers, the body) is drawn on the person's side, not as this thread's own answer.
-    if (isHuman || MailTexts.parse(text) !== null) {
+    const envelope = MailTexts.envelopeOf(message.parts, text)
+    const mail = envelope === null ? MailTexts.parse(text) : { id: envelope.id, from: envelope.from, replyTo: envelope.replyTo, body: envelope.body }
+    if (isHuman || mail !== null) {
       const files = message.parts.flatMap(part => (part._tag === 'AttachmentRef' ? [fileOf(part)] : []))
       const quotes = Quotes.of(message.parts)
       const echo = isHuman && sending !== undefined && !echoed && echoesSend(message, input.me, sending)
@@ -756,6 +759,7 @@ const postedRows = (input: PostedInput) => {
           author,
           authorName,
           text,
+          ...(mail === null ? {} : { mail }),
           ...foldOf(message),
           steer: input.steers?.[message.id],
           files,

@@ -55,6 +55,13 @@ const installation = (options: {
 describe('the setup page opens by itself', () => {
   const fresh = { setting: 'first-visit', complete: false, threads: 0, remote: false, owner: true } as const
 
+  it('only the local checklist needs optional checks and a dismissed card needs no report', () => {
+    assert.deepStrictEqual(SetupFirstVisit.cardInput({ remote: false, dismissed: false }), {})
+    assert.deepStrictEqual(SetupFirstVisit.cardInput({ remote: true, dismissed: false }), { required: true })
+    assert.isUndefined(SetupFirstVisit.cardInput({ remote: false, dismissed: true }))
+    assert.isUndefined(SetupFirstVisit.cardInput({ remote: true, dismissed: true }))
+  })
+
   it('on a brand-new installation’s first visit, the default included', () => {
     assert.isTrue(SetupFirstVisit.opens(fresh))
     assert.isTrue(SetupFirstVisit.opens({ ...fresh, setting: undefined }), 'an unset setting is its default')

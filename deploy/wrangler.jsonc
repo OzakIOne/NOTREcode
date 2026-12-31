@@ -17,6 +17,8 @@
     "NOTRECODE_TOKEN": "local-test-token",
     "NOTRECODE_PARTICIPANT": "local-test",
     "NOTRECODE_PROBE": "1",
+    // The commit id `GET /health` answers as `build`; a deploy sets the real one (alchemy.cloudflare.ts).
+    "NOTRECODE_BUILD": "0123456789ab",
     // Installations this local Worker serves; any other name is answered 404 (src/worker.ts).
     "NOTRECODE_INSTALLATIONS": "default,other-installation,another-installation",
   },

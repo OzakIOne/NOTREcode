@@ -295,3 +295,15 @@ type Late = import('./late.ts').Late
     assert.isFalse(SystemOwn.onlySpecifiers('it(', "it('x', () => {})"), 'an old text that does not parse')
   })
 })
+
+it("reads unit seconds from Vitest's results cache, and none from a file it cannot read", () => {
+  const results = '{"projects":{"unit":{"files":{"a.test.ts":{"duration":1500,"failed":false},"b.test.ts":{"duration":20,"failed":true}}}}}'
+  assert.deepStrictEqual(
+    [...SystemPlan.unitSeconds(results)],
+    [
+      ['a.test.ts', 1.5],
+      ['b.test.ts', 0.02],
+    ],
+  )
+  assert.strictEqual(SystemPlan.unitSeconds('not json').size, 0)
+})

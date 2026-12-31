@@ -15,6 +15,7 @@ import type { SceneFixtureEntry, SceneReply } from '@notrecode/web-testing/scene
 import { Drafts } from '@notrecode/threads/web/draft-store'
 import { StripFold } from '@notrecode/web-plugin/strip-fold'
 import { threadHeaderChannels } from '@notrecode/web-plugin/thread-header-channels'
+import { ThreadRegions } from '@notrecode/threads/web/thread-regions'
 import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
@@ -90,8 +91,13 @@ const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelMo
         onboarding: () => null,
         landing: () => null,
         // The panel's three regions (`thread-regions.ts`), drawn as the shell draws them: each core item in its own wrapper.
+        // `threadControls` draws the folder and auto-retry in one place: this host keeps them in the row, so its meter line is empty.
         region: (name, core) =>
-          h.div.attr('data-ui-region', name).children(Object.entries(core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw()))),
+          h.div
+            .attr('data-ui-region', name)
+            .children(
+              Object.entries(name === ThreadRegions.composerMeter ? {} : core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw())),
+            ),
         panel,
         // The shell hands the bar the listed title and whether this page is a phone's; these tests draw neither door.
         phone,

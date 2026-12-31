@@ -14,7 +14,6 @@ import type { ModelRequest } from '@notrecode/models/contracts'
 import { runsGet, runsKinds, runsList } from '@notrecode/runs/contracts'
 import { turnUserOf } from '@notrecode/runs/turn-user'
 import { builtin, local } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { type Message, messagesList, messagesSend, messagesWatch, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { triggersCreate, triggersPlugin, triggersRun } from '@notrecode/triggers'
@@ -23,6 +22,9 @@ import { SqlClient } from 'effect/sql'
 import { agentMailPlugin, agentsSend } from '../src/index.ts'
 import { agentChildren, agentDelegate, delegationUnresolved } from '@notrecode/delegation/contracts'
 import { delegationPlugin } from '@notrecode/delegation'
+
+/** This file hands these to the runtime itself, with settings of its own. */
+const ownPlugins = new Set(['agent-mail', 'delegation', 'triggers'])
 
 const NoConfig = Schema.Struct({})
 
@@ -75,12 +77,10 @@ const session = <A, E>(
       ],
     }),
   ]
-  // Only what these cases call: a boot of every built-in imports the whole distribution first.
-  const booted = onlyBuiltins(['threads', 'runs', 'usage', 'decide', 'inbox'])
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => withConfigBuiltin([...booted.entries(distribution), ...extra]),
+    builtins: distribution => withConfigBuiltin([...distribution.filter(entry => !ownPlugins.has(entry.id)), ...extra]),
     // Every minute in a live installation; the sweep's own clock here, so the test reads the resume without waiting.
     plugins: [
       triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' }),
@@ -90,7 +90,7 @@ const session = <A, E>(
     ],
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
-  return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named)
+  return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 
 const textPart = (message: Message) => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n')

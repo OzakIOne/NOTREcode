@@ -33,7 +33,7 @@ const usage = [
   '--run         run what it selected with `vitest run`, which records the map again (or the whole unit project when it',
   '              selected a full run); no file selected starts no Vitest at all, and `0` exits mean that',
   '--budget <s>  run the files closest to the change until <s> recorded seconds are spent (touched tests and tree guards',
-  '              always), and list the rest as `deferred` for the full run after the push',
+  '              always), and list the rest as `deferred`',
   '--sample-unrecorded  with --budget, treat a record whose unrecorded files alone would cost more than <s> as no record:',
   '              touched tests and the tree guards run first; unrecorded tests of a touched package and what the record',
   '              connects to the change run within the budget, before the sampled rest (`node --run test` passes it)',
@@ -200,12 +200,12 @@ const summary = (selection: Selection) =>
           ...(selection.deferred === undefined
             ? []
             : [
-                `test-select: ${String(selection.deferred.files.length)} more deferred to the full run after the push (${String(selection.deferred.seconds)} recorded s over the ${String(selection.deferred.budgetSeconds)} s budget${selection.deferred.slow.length > 0 ? `; over the per-file cap: ${selection.deferred.slow.join(', ')}` : ''})`,
+                `test-select: ${String(selection.deferred.files.length)} more deferred (${String(selection.deferred.seconds)} recorded s over the ${String(selection.deferred.budgetSeconds)} s budget${selection.deferred.slow.length > 0 ? `; over the per-file cap: ${selection.deferred.slow.join(', ')}` : ''})`,
               ]),
           ...(selection.unrelated === undefined
             ? []
             : [
-                `test-select: ${String(selection.unrelated.files.length)} not related: they load what moved and read none of it (${String(selection.unrelated.seconds)} recorded s, left to the full run after the push)`,
+                `test-select: ${String(selection.unrelated.files.length)} not related: they load what moved and read none of it (${String(selection.unrelated.seconds)} recorded s, left out)`,
               ]),
           ...selection.files,
         ].join('\n')
@@ -344,7 +344,7 @@ const related = Effect.fn('test-select related')(function* (input: {
 
 /**
  * A refusal (`Full`) as a selection the budget can cut: every unit file, with the refusal named in `bounded` (owner,
- * 2026-12-13: nothing ever selects the whole project; main-check runs it after the push).
+ * 2026-12-13: nothing ever selects the whole project).
  */
 const boundedOf = Effect.fn('test-select bounded')(function* (input: { readonly root: string; readonly refused: Extract<Selection, { _tag: 'Full' }> }) {
   const universe = yield* TestSelectCore.unitFiles(input.root).pipe(

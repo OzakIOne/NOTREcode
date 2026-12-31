@@ -38,7 +38,7 @@ const preview: Preview = {
   unknownPlugins: [{ id: 'acme', hint: 'acme is not installed here: install it.' }],
   pendingGrants: [],
   missingSecrets: ['CLI_TOKEN'],
-  hint: 'Nothing was written. 4 changes would apply.',
+  hint: 'Nothing was written. 4 changes would apply: re-run with apply and confirm (`notre config import <file> --apply --yes`).',
 }
 
 describe('Export and import on Effect UI', () => {
@@ -78,11 +78,15 @@ describe('Export and import on Effect UI', () => {
         .toHaveText('acme is not installed here: install it.Provide NOTRECODE_SECRET_CLI_TOKEN: the import names secret:CLI_TOKEN.')
         .expect(byId('portable-apply'))
         .toHaveText('Apply 4 changes')
+        .expect(byId('portable-import-hint'))
+        .toHaveText('Nothing was written. 4 changes would apply.')
         .expect(Locator.attr('data-portable-section', 'skills'))
         .toBeChecked()
         .click(Locator.attr('data-portable-section', 'skills'))
         .expect(byId('portable-apply'))
         .toHaveText('Apply 3 changes')
+        .expect(byId('portable-import-hint'))
+        .toHaveText('Nothing was written. 3 changes would apply.')
         .click(byId('portable-apply'))
         .expectExact(ImportSetup.make({ text: 'notre1.abc', apply: true, sections: ['layouts', 'compositions'] }))
         .resolve(ImportSetup, PortableMessage.Previewed({ preview: { ...preview, applied: true, hint: 'Wrote 2 changes.' } }))

@@ -546,7 +546,7 @@ const restartWith = Effect.fn('serve restart prepare')(function* (options: {
     const underWay = yield* stillBooting(build)
     if (underWay !== undefined) return underWay
     const path = yield* Path.Path
-    const offset = yield* RestartFailures.logSize(path.join(options.home, 'logs', 'serve.log'))
+    const offset = yield* RestartFailures.prepareLog(path.join(options.home, 'logs', 'serve.log'))
     const started = yield* startSuccessor({
       home: options.home,
       url,

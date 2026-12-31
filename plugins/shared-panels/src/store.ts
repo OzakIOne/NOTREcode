@@ -13,7 +13,8 @@ import { SqlClient } from 'effect/sql'
 /**
  * Panel values in SQLite: one row per key, with a revision counted per panel. A removed key keeps its row without a
  * value, so a client that was away learns of the removal. `shared_panel_write` holds the last call of each client, which
- * is how a call whose answer was lost is known when it comes again.
+ * is how a call whose answer was lost is known when it comes again. `shared_panel_change` is the log of every accepted
+ * change, one row per key with the inverse that gives the key back as it was, so resume, history and undo read one log.
  *
  * `scope` is whose panel it is: `thread` or `project` with its id in `owner`, or `installation` with an empty `owner`.
  */
@@ -76,6 +77,30 @@ export const migrations: ReadonlyArray<Migration> = [
       Effect.asVoid(sql`ALTER TABLE shared_panel_value ADD COLUMN unpressed INTEGER NOT NULL DEFAULT 0`),
     ),
   },
+  {
+    // Every change a write or a seed accepted. The revision is the panel's own, so it is the log's sequence; a removal has no value.
+    id: '004-shared-panel-change',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(
+        sql`CREATE TABLE shared_panel_change (
+          scope TEXT NOT NULL,
+          owner TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          panel TEXT NOT NULL,
+          revision INTEGER NOT NULL,
+          key TEXT NOT NULL,
+          value TEXT,
+          before TEXT,
+          before_revision INTEGER NOT NULL,
+          client TEXT NOT NULL,
+          count INTEGER,
+          unpressed INTEGER NOT NULL DEFAULT 0,
+          at INTEGER NOT NULL,
+          PRIMARY KEY (scope, owner, kind, panel, revision)
+        )`,
+      ),
+    ),
+  },
 ]
 
 /** How long the last call of a client is known: a call sent again after this counts as a new one. */
@@ -95,6 +120,17 @@ const EntryRow = Schema.Struct({ key: Schema.String, value: Schema.NullOr(Schema
 const StoredRow = Schema.Struct({ ...EntryRow.fields, client: Schema.String })
 const ListedRow = Schema.Struct({ ...EntryRow.fields, kind: Schema.String, panel: Schema.String, updated_at: Schema.Int })
 
+const ChangeRow = Schema.Struct({
+  revision: Schema.Int,
+  key: Schema.String,
+  value: Schema.NullOr(Schema.String),
+  before: Schema.NullOr(Schema.String),
+  before_revision: Schema.Int,
+  writer: Schema.String,
+  count: Schema.NullOr(Schema.Int),
+  at: Schema.Int,
+})
+
 const HeardRow = Schema.Struct({
   kind: Schema.String,
   panel: Schema.String,
@@ -108,6 +144,7 @@ const HeardRow = Schema.Struct({
 export type HeardRow = typeof HeardRow.Type
 
 const decodeEntries = Schema.decodeUnknownEffect(Schema.Array(EntryRow))
+const decodeChanges = Schema.decodeUnknownEffect(Schema.Array(ChangeRow))
 const decodeHeard = Schema.decodeUnknownEffect(Schema.Array(HeardRow))
 const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredRow))
 const decodeListed = Schema.decodeUnknownEffect(Schema.Array(ListedRow))
@@ -175,6 +212,31 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       decodeEntries,
     )
     return yield* Effect.forEach(rows, toEntry)
+  }, Effect.mapError(failureOf))
+
+  /**
+   * The log of a panel after a revision: every accepted change, one row per key, with the inverse that gives the key back as
+   * it was. `value` and `before` are absent when NULL: a removal has no value, a key that had no row has no `before`.
+   */
+  const changes = Effect.fn('shared-panels changes')(function* (input: PanelAt & { readonly after: number }) {
+    const rows = yield* Effect.flatMap(
+      sql`SELECT revision, key, value, before, before_revision, json_extract(client, '$[0]') AS writer, count, at
+        FROM shared_panel_change WHERE ${within(input)} AND revision > ${input.after} ORDER BY revision`,
+      decodeChanges,
+    )
+    const text = (json: string | null) => (json === null ? Effect.succeed(undefined) : decodeValue(json))
+    return yield* Effect.forEach(rows, row =>
+      Effect.map(Effect.all([text(row.value), text(row.before)]), ([value, before]) => ({
+        revision: row.revision,
+        key: row.key,
+        ...(value === undefined ? {} : { value }),
+        ...(before === undefined ? {} : { before }),
+        beforeRevision: row.before_revision,
+        writer: row.writer,
+        count: row.count,
+        at: row.at,
+      })),
+    )
   }, Effect.mapError(failureOf))
 
   /** The newest revision of a panel, 0 when it holds nothing. A removed key keeps its row, so the newest never goes back. */
@@ -352,11 +414,16 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         for (const [index, { key, text }] of texts.entries()) {
           revision += 1
           const unpressed = fresh[index]?.pressed === false ? 1 : 0
+          // Taken before the row is replaced: it is the inverse the log keeps for this change.
+          const previous = stored.get(key)?.row
           yield* sql`INSERT INTO shared_panel_value (scope, owner, kind, panel, key, value, revision, client, unpressed, updated_at)
             VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${key}, ${text}, ${revision}, ${client}, ${unpressed}, ${input.at})
             ON CONFLICT (scope, owner, kind, panel, key) DO UPDATE SET
               value = excluded.value, revision = excluded.revision, client = excluded.client, unpressed = excluded.unpressed,
               updated_at = excluded.updated_at`
+          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, client, count, unpressed, at)
+            VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${revision}, ${key}, ${text},
+              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${client}, ${input.count}, ${unpressed}, ${input.at})`
           const value = fresh[index]?.value
           stored.set(key, {
             row: { key, value: text, revision, client },
@@ -422,6 +489,9 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         revision += 1
         yield* sql`INSERT INTO shared_panel_value (scope, owner, kind, panel, key, value, revision, client, updated_at)
           VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${key}, ${text}, ${revision}, ${client}, ${input.at})`
+        // A seed has no call, so no count; the key had no row before, so its inverse removes it.
+        yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, client, count, unpressed, at)
+          VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${revision}, ${key}, ${text}, NULL, 0, ${client}, NULL, 0, ${input.at})`
       }
 
       return { seeded: true, revision }
@@ -460,12 +530,15 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       if (Array.isReadonlyArrayNonEmpty(moved)) {
         yield* sql`UPDATE shared_panel_value SET scope = 'installation', owner = ''
           WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
+        yield* sql`UPDATE shared_panel_change SET scope = 'installation', owner = ''
+          WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
         // The values that moved still say whose they are. An id stands for one person everywhere, so one row is enough.
         yield* sql`INSERT INTO shared_panel_person (scope, owner, person, participant, installation)
           SELECT 'installation', '', person, participant, installation FROM shared_panel_person WHERE scope = 'thread' AND owner = ${thread}
           ON CONFLICT (scope, owner, person) DO NOTHING`
       }
       yield* sql`DELETE FROM shared_panel_value WHERE scope = 'thread' AND owner = ${thread}`
+      yield* sql`DELETE FROM shared_panel_change WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_person WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_write WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_purging WHERE thread = ${thread}`
@@ -497,7 +570,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     )
   }, Effect.mapError(failureOf))
 
-  return { entries, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
+  return { entries, changes, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
 }
 
 export type SharedPanelStore = ReturnType<typeof makeSharedPanelStore>

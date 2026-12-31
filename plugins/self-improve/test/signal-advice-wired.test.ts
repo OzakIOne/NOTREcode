@@ -1,9 +1,14 @@
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
+import { Kernel } from '@notrecode/kernel/kernel-service'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
-import type { ModelRequest } from '@notrecode/models/contracts'
-import { Effect } from 'effect'
+import { contribute } from '@notrecode/kernel/contribution'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { CurrentModelDecision, type ModelDecision } from '@notrecode/runtime-contracts/decision-advice'
+import { SignalAdvice } from '../src/signal-advice.ts'
+import { modelsInvoke, type ModelRequest } from '@notrecode/models/contracts'
+import { Effect, Stream } from 'effect'
 import { improvePatterns, improveRecord, improveSignals, type PatternObservation } from '../src/contracts.ts'
 import { makeSelfImprovePlugin } from '../src/plugin.ts'
 import { database, inThread } from './harness.ts'
@@ -111,3 +116,41 @@ describe('the classify step asks the judge when signalAdvice says decide', () =>
     }).pipe(Effect.provide(database)),
   )
 })
+
+it.effect('marks only readable signal verdicts as answered without retaining the prompt', () =>
+  Effect.gen(function* () {
+    const samples: Array<ModelDecision> = []
+    const reader = definePlugin({
+      id: 'signal-reader',
+      version: '0.0.0',
+      setup: Effect.succeed([
+        contribute(modelsInvoke).around({
+          name: 'read',
+          wrap: next => input =>
+            Stream.unwrap(
+              Effect.map(CurrentModelDecision, sample => {
+                if (sample !== undefined) samples.push(sample)
+                return next(input)
+              }),
+            ),
+        }),
+      ]),
+    })
+    const kernel = yield* makeKernel([
+      reader,
+      modelsPlugin({ usage: false }),
+      scriptedModels({ turns: [{ text: ['{"verdict":"near-miss"}'] }, { text: ['invalid'] }] }),
+    ])
+    const ask = SignalAdvice.judge({ model: 'scripted/default' })({ system: 'rule', user: 'private' }).pipe(
+      Effect.provideService(Kernel, kernel),
+      withInvocation(inThread('a')),
+    )
+    yield* ask
+    yield* ask
+    assert.deepStrictEqual(
+      samples.map(sample => sample.decidedBy),
+      ['self-improve/signal', null],
+    )
+    assert.notInclude(JSON.stringify(samples), 'private')
+  }).pipe(Effect.provide(database)),
+)

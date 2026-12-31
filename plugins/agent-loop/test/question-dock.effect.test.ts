@@ -1,13 +1,14 @@
-import { type FileAction, fileInput, UploadAnswer } from '@notrecode/threads/web/answer-files'
+import { fileInput, UploadAnswer } from '@notrecode/threads/web/answer-files'
 import { Subscription } from '@effect/ui'
-import { askCard, AskNumbers } from '@notrecode/web-plugin/ask-card'
+import { AskNumbers } from '@notrecode/web-plugin/ask-card'
+import { PluginComposer } from '@notrecode/web-plugin/composer'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
-import { RadioGroup, RadioGroupEvents } from '@effect/ui-kit'
+import { Checkbox, CheckboxEvents, RadioGroup, RadioGroupEvents } from '@effect/ui-kit'
 import { assert, describe, it } from '@effect/vitest'
 import { ThreadBands } from '@notrecode/runtime-contracts/thread-bands'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, Struct } from 'effect'
 import { questionBoardOf, questionRowOf } from '../src/question-board.ts'
 import { Question } from '../src/question-contracts.ts'
 import { questionBand, questionDockItem, questionStatusItem, reviewBand } from '../src/ui-metadata.ts'
@@ -16,6 +17,9 @@ import { answerPlace, AnswerQuestion, QuestionCardMessage, QuestionCardNoDeps } 
 /**
  * Owner ask 5421a423 item 1: the thread's waiting questions dock above the composer and answer there. Since RM-1 and RM-4
  * (plans/work/web-thread-ux.md) the composer holds those a run is parked on, Status those nobody waits for.
+ *
+ * One question alone is answered in the form above the message box too, as a batch of one: the number keys pick its choice,
+ * its own answer box takes typed text, pasted text, images and files, and Submit sends it. The message box never answers it.
  */
 
 /** The card's own live read, as a scene feeds it. */
@@ -51,12 +55,11 @@ describe('the questions dock above the composer', () => {
     }),
   )
 
-  it('holds what a run or a subagent is parked on; Status holds what an agent works on without; the run card its own', () => {
+  it('holds what a run or a subagent is parked on, a CLI run’s single question too; Status holds what an agent works on without', () => {
     assert.strictEqual(answerPlace(question()), 'composer')
     assert.strictEqual(answerPlace(question({ threadId: 't-child', relayThreadId: 't-1' })), 'composer')
     assert.strictEqual(answerPlace(question({ detached: true })), 'status')
-    assert.isNull(answerPlace(question({ onRunCard: true })))
-    assert.strictEqual(answerPlace(question({ onRunCard: true, batch: { id: 'q-1', index: 0, total: 2 } })), 'composer', 'a batch needs the form')
+    assert.strictEqual(answerPlace(question({ batch: { id: 'q-1', index: 0, total: 2 } })), 'composer', 'a batch needs the form')
     assert.isNull(answerPlace(question({ heldBy: { threadId: 't-1', until: 1_796_490_600_000 } })))
     assert.isNull(answerPlace(question({ status: 'answered' })))
   })
@@ -102,6 +105,7 @@ describe('the questions dock above the composer', () => {
       const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
       s.subscription(reading, QuestionCardMessage.Read({ questions: [question({ detached: true })], thread: 't-1', place: 'status' }))
         .expectMount(fileInput({}))
+        .expectMount(AskNumbers({}))
         .expect(Locator.attr('data-question', 'open'))
         .toHaveAttribute('data-dock-approval', false)
         .expect(Locator.attr('data-question-choice', 'Postgres'))
@@ -123,6 +127,7 @@ describe('the questions dock above the composer', () => {
       const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
       s.subscription(reading, QuestionCardMessage.Read({ questions: [question()], thread: 't-1', place: 'composer' }))
         .expectMount(fileInput({}))
+        .expectMount(AskNumbers({}))
         .expect(Locator.attr('data-question', 'open'))
         .toHaveAttribute('data-dock-approval', '')
         .childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'Postgres' }))
@@ -134,58 +139,66 @@ describe('the questions dock above the composer', () => {
     }),
   )
 
-  // The owner's picture of 2026-12-24: over a composer the card has no field, no Answer button and no fold.
+  // The owner's picture of 2026-12-24: over a composer the card is the form above the box, one question as a batch of one.
+  // Every scene here acknowledges what the form mounts: its file input, its number keys, and the lent composer when it takes text.
   const docked = (over: Partial<Question> = {}) =>
-    Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), s =>
-      s
+    Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), s => {
+      const shown = s
         .subscription(reading, QuestionCardMessage.Read({ questions: [question(over)], thread: 't-1', place: 'composer', panel: 'p-dock' }))
         .expectMount(fileInput({}))
-        .expectMount(AskNumbers({})),
-    )
+        .expectMount(AskNumbers({}))
+      return over.allowCustom === true ? shown.expectMount(PluginComposer.Completion({})) : shown
+    })
 
   // The thread panel around the card is a drop target too: the innermost one takes the file, so it is attached once.
-  it.effect('scene: a file dropped on the card is its own answer’s', () =>
+  it.effect('scene: a file dropped on the form is its own answer’s, and the choices wait for the upload', () =>
     Effect.gen(function* () {
       const file = new File(['a'], 'run.log', { type: 'text/plain' })
       const s = yield* docked({ allowCustom: true })
       s.drop(Locator.attr('data-question-choice', 'Postgres'), { files: [file] })
         .expectHas(UploadAnswer.make({ files: [file], threadId: 't-1' }))
+        // While the file arrives the form cannot send: Submit waits for it, as the composer's send did.
+        .expect(Locator.attr('data-question-submit', 'q-1'))
+        .toBeDisabled()
         .resolve(UploadAnswer, { stored: [], failed: [file], notice: '' })
         .expect(Locator.attr('data-question-choice', 'Postgres'))
-        .toBeDisabled()
+        .toBeDisabled(false)
     }),
   )
 
-  it.effect('scene: over a composer one press answers, and the card has no field and no fold', () =>
+  // Owner, 2026-12-30: a single question is answered in its form, so a choice is only picked until Submit sends it.
+  it.effect('scene: in the form one choice is picked, and only Submit sends it', () =>
     Effect.gen(function* () {
       const s = yield* docked({ allowCustom: true, options: [{ label: 'Postgres', recommended: true }, { label: 'SQLite' }] })
       s.expect(Locator.attr('data-question', 'open'))
-        .toHaveAttribute('class', askCard.card)
-        .expect(Locator.attr('data-ask-choices'))
-        .toHaveText('1Postgres · recommended2SQLite')
-        .expect(Locator.attr('data-question-own-answer'))
-        .toBeAbsent()
-        .expect(Locator.attr('data-question-fold'))
-        .toBeAbsent()
-        .expect(Locator.attr('data-question-submit'))
-        .toBeAbsent()
-        .click(Locator.attr('data-question-choice', 'SQLite'))
+        .toExist()
+        .expect(Locator.attr('data-question-own-answer', 'q-1'))
+        .toExist()
+        .childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'SQLite' }))
+        .expect(Locator.attr('data-question-choice', 'SQLite'))
+        .toHaveAttribute('aria-checked', 'true')
+        .expect(Locator.attr('data-question-submit', 'q-1'))
+        .toHaveAttribute('disabled', false)
+      assert.deepStrictEqual(s.pending, [], 'a pick alone sends nothing')
+      s.click(Locator.attr('data-question-submit', 'q-1'))
         .expectHas(AnswerQuestion.make({ id: 'q-1', draft: { selected: ['SQLite'], custom: '' } }))
-        .expect(Locator.attr('data-question-choice', 'Postgres'))
-        .toBeDisabled()
         .resolve(AnswerQuestion, QuestionCardMessage.Loaded({ questions: [], thread: 't-1', place: 'composer' }))
         .expect(Locator.attr('data-question'))
         .toBeAbsent()
     }),
   )
 
-  it.effect('scene: a number key answers with the choice in that place', () =>
+  it.effect('scene: a number key picks the choice in the form, and Submit sends it', () =>
     Effect.gen(function* () {
       const s = yield* docked()
       s.mounted(AskNumbers, 7)
         .expect(Locator.attr('data-question-choice', 'Postgres'))
-        .toBeDisabled(false)
+        .toHaveAttribute('aria-checked', 'false')
         .mounted(AskNumbers, 0)
+        .expect(Locator.attr('data-question-choice', 'Postgres'))
+        .toHaveAttribute('aria-checked', 'true')
+      assert.deepStrictEqual(s.pending, [], 'the number key alone sends nothing')
+      s.click(Locator.attr('data-question-submit', 'q-1'))
         .expectHas(AnswerQuestion.make({ id: 'q-1', draft: { selected: ['Postgres'], custom: '' } }))
         .resolve(AnswerQuestion, QuestionCardMessage.Loaded({ questions: [], thread: 't-1', place: 'composer' }))
     }),
@@ -196,49 +209,53 @@ describe('the questions dock above the composer', () => {
       const s = yield* docked({ multiSelect: true })
       s.expect(Locator.attr('data-question-submit', 'q-1'))
         .toBeDisabled()
-        .click(Locator.attr('data-question-choice', 'Postgres'))
-        .click(Locator.attr('data-question-choice', 'SQLite'))
+        .childEmit(Checkbox, 'choice:q-1:Postgres', CheckboxEvents.Toggled({ checked: true }))
+        .childEmit(Checkbox, 'choice:q-1:SQLite', CheckboxEvents.Toggled({ checked: true }))
         .click(Locator.attr('data-question-submit', 'q-1'))
         .expectHas(AnswerQuestion.make({ id: 'q-1', draft: { selected: ['Postgres', 'SQLite'], custom: '' } }))
         .resolve(AnswerQuestion, QuestionCardMessage.Loaded({ questions: [], thread: 't-1', place: 'composer' }))
     }),
   )
 
-  it.effect('scene: the composer’s words answer it, and a refused answer keeps them to send again', () =>
+  // The form's own answer box takes the typed words (the lent composer: text, `@` references, pasted images and files).
+  // The message box never answers the question: its words go out as an ordinary message, so nothing here reads them.
+  it.effect('scene: typed words in the form’s own answer box are sent by Submit, and a refused answer keeps them to send again', () =>
     Effect.gen(function* () {
-      const composed = Subscription.keyOf('composed', ['p-dock', 'q-1'])
       const s = yield* docked({ allowCustom: true })
-      s.subscription(composed, QuestionCardMessage.Composed({ id: 'q-1', typing: true, custom: null }))
-        .expect(Locator.attr('data-question-choice', 'Postgres'))
-        .toHaveAttribute('data-behind', 'true')
-        .subscription(composed, QuestionCardMessage.Composed({ id: 'q-1', typing: false, custom: 'A flat file' }))
+      s.expect(Locator.attr('data-question-submit', 'q-1'))
+        .toBeDisabled()
+        .fireElement(PluginComposer.Editor, Locator.attr('data-question-own-answer', 'q-1'), 'draft-input', { value: 'A flat file' })
+        .expect(Locator.attr('data-question-submit', 'q-1'))
+        .toHaveAttribute('disabled', false)
+        .click(Locator.attr('data-question-submit', 'q-1'))
         .expectHas(AnswerQuestion.make({ id: 'q-1', draft: { selected: [], custom: 'A flat file' } }))
         .resolve(AnswerQuestion, QuestionCardMessage.Failed({ error: 'No connection' }))
         .expect(Locator.attr('role', 'alert'))
         .toHaveText('No connection')
-        .expect(Locator.attr('data-question-kept', 'q-1'))
-        .toHaveText('“A flat file”')
+        .expect(Locator.attr('data-question-submit', 'q-1'))
+        .toHaveAttribute('disabled', false)
         .click(Locator.attr('data-question-submit', 'q-1'))
         .expectHas(AnswerQuestion.make({ id: 'q-1', draft: { selected: [], custom: 'A flat file' } }))
         .resolve(AnswerQuestion, QuestionCardMessage.Loaded({ questions: [], thread: 't-1', place: 'composer' }))
     }),
   )
 
-  it.effect('scene: files handed from the message box join the answer, which waits for them', () =>
+  // Files dropped on the form's own answer box join the answer, which waits for the upload before a choice can be sent.
+  it.effect('scene: files dropped on the form’s own answer box join the answer, which waits for them', () =>
     Effect.gen(function* () {
       const file = new File(['log'], 'run.log', { type: 'text/plain' })
-      const attachment = { _tag: 'AttachmentRef' as const, name: file.name, mediaType: file.type, uri: `artifact:sha256:${'a'.repeat(64)}` }
-      const event = (action: FileAction) => QuestionCardMessage.Files({ id: 'q-1', threadId: 't-1', action })
-      const preview = { name: file.name, mediaType: file.type, size: file.size, dataUrl: 'data:text/plain,' }
-      const stored = { stored: [{ file, attachment, preview }], failed: [], notice: '' }
       const s = yield* docked({ allowCustom: true })
-      s.subscription(Subscription.keyOf('handed', ['p-dock', 'q-1', 't-1']), event({ _tag: 'Add', files: [file] }))
-        .expect(Locator.attr('data-question-choice', 'Postgres'))
-        .toBeDisabled()
-        .resolve(UploadAnswer, stored)
-        .expect(Locator.attr('data-question-choice', 'Postgres'))
-        .toBeDisabled(false)
-        .click(Locator.attr('data-question-choice', 'Postgres'))
+      s.drop(Locator.attr('data-question-own-answer', 'q-1'), { files: [file] })
+        .expectHas(UploadAnswer.make({ files: [file], threadId: 't-1' }))
+        .resolve(UploadAnswer, { stored: [], failed: [], notice: '' })
+        .childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'Postgres' }))
+        .click(Locator.attr('data-question-submit', 'q-1'))
+        .expectHas(
+          AnswerQuestion.make({
+            id: 'q-1',
+            draft: { selected: ['Postgres'], custom: '', attachments: [], previews: [], arriving: [], failed: [], notice: '' },
+          }),
+        )
         .resolve(AnswerQuestion, QuestionCardMessage.Loaded({ questions: [], thread: 't-1', place: 'composer' }))
     }),
   )
@@ -248,6 +265,7 @@ describe('the questions dock above the composer', () => {
       const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
       s.subscription(reading, QuestionCardMessage.Read({ questions: [question()], thread: 't-1', place: 'composer' }))
         .expectMount(fileInput({}))
+        .expectMount(AskNumbers({}))
         .click(Locator.attr('data-question-fold', 'open'))
         .expect(Locator.attr('data-question-dock', 'folded'))
         .toHaveAttribute('data-dock-approval', false)
@@ -257,6 +275,7 @@ describe('the questions dock above the composer', () => {
         .toBeAbsent()
         .click(Locator.attr('data-question-fold', 'folded'))
         .expectMount(fileInput({}))
+        .expectMount(AskNumbers({}))
         .expect(Locator.attr('data-question-choice', 'Postgres'))
         .toExist()
     }),
@@ -264,10 +283,14 @@ describe('the questions dock above the composer', () => {
 
   it.effect('scene: a folded question reads its words, never its preview fence markup', () =>
     Effect.gen(function* () {
-      const asked = question({ question: 'Which header?\n\n```html preview Header\n<div>Short header mock</div>\n```\n\nPick **one**.' })
+      // No header: a docked question with one shows its header in the form, not its text (the thread line carries it).
+      const asked = Struct.omit(question({ question: 'Which header?\n\n```html preview Header\n<div>Short header mock</div>\n```\n\nPick **one**.' }), [
+        'header',
+      ])
       const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
       s.subscription(reading, QuestionCardMessage.Read({ questions: [asked], thread: 't-1', place: 'composer' }))
         .expectMount(fileInput({}))
+        .expectMount(AskNumbers({}))
         // Open, the fence draws in its sandboxed frame.
         .expectMount(SandboxedPage.drawn({ label: 'Header', html: '<div>Short header mock</div>', fit: { min: 48, max: 320 } }))
         .click(Locator.attr('data-question-fold', 'open'))

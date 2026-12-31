@@ -1,4 +1,5 @@
 import { fileInput } from '@notrecode/threads/web/answer-files'
+import { AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { Component, Subscription } from '@effect/ui'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
@@ -61,24 +62,36 @@ const answered = question({ status: 'answered', answer: { selected: ['Yes'], cus
 
 /** The shown question's own-answer field mounts the lent composer's completion: a scene acknowledges it running. */
 const composing = <
-  S extends { expectMount: (mount: ReturnType<typeof fileInput> | ReturnType<typeof PluginComposer.Completion> | ReturnType<typeof SandboxedPage.drawn>) => S },
+  S extends {
+    expectMount: (
+      mount:
+        | ReturnType<typeof fileInput>
+        | ReturnType<typeof PluginComposer.Completion>
+        | ReturnType<typeof SandboxedPage.drawn>
+        | ReturnType<typeof AskNumbers>,
+    ) => S
+  },
 >(
   s: S,
   values: ReadonlyArray<Question>,
 ): S => {
   const shown = values.filter(value => value.status === 'open' && value.heldBy === undefined)
-  return shown.reduce((scene, value) => {
-    const fences = QuestionAnswer.richParts(value.question).flatMap(part =>
-      part._tag === 'Html' ? [{ label: part.title || 'Preview', html: part.html, fit: { min: 48, max: 320 } }] : [],
-    )
-    const choices = value.options.flatMap(option =>
-      option.preview == null ? [] : [{ label: `Preview: ${option.label}`, html: option.preview, fit: { min: 48, max: 200 } }],
-    )
-    // Each sandboxed preview fits its page: a fence up to 320 px, a choice's up to 200 px.
-    const framed = [...fences, ...choices].reduce((next, frame) => next.expectMount(SandboxedPage.drawn(frame)), scene)
-    const files = framed.expectMount(fileInput(shown.length > 1 ? { id: value.id } : {}))
-    return value.allowCustom ? files.expectMount(PluginComposer.Completion({})) : files
-  }, s)
+  // One question alone is the form above the box: the card mounts `AskNumbers` for it, with or without choices.
+  const numbered = shown.length === 1 ? (scene: S) => scene.expectMount(AskNumbers({})) : (scene: S) => scene
+  return numbered(
+    shown.reduce((scene, value) => {
+      const fences = QuestionAnswer.richParts(value.question).flatMap(part =>
+        part._tag === 'Html' ? [{ label: part.title || 'Preview', html: part.html, fit: { min: 48, max: 320 } }] : [],
+      )
+      const choices = value.options.flatMap(option =>
+        option.preview == null ? [] : [{ label: `Preview: ${option.label}`, html: option.preview, fit: { min: 48, max: 200 } }],
+      )
+      // Each sandboxed preview fits its page: a fence up to 320 px, a choice's up to 200 px.
+      const framed = [...fences, ...choices].reduce((next, frame) => next.expectMount(SandboxedPage.drawn(frame)), scene)
+      const files = framed.expectMount(fileInput(shown.length > 1 ? { id: value.id } : {}))
+      return value.allowCustom ? files.expectMount(PluginComposer.Completion({})) : files
+    }, s),
+  )
 }
 
 const loaded = (value: Question) =>
@@ -104,7 +117,7 @@ describe('the question card', () => {
       assert.isFalse(QuestionAnswer.ready({ ...draft, failed: [file] }))
       assert.deepStrictEqual(QuestionAnswer.inputOf({ id: 'q', draft }), { id: 'q', selected: [], attachments })
       const scene = yield* loaded(question())
-      scene.expect(Locator.text('Attach files')).toHaveAttribute('type', 'button')
+      scene.expect(Locator.attr('data-question-attach', 'q-1')).toHaveAttribute('type', 'button')
     }),
   )
 
@@ -125,6 +138,7 @@ describe('the question card', () => {
         .subscription(reading, QuestionCardMessage.Read({ questions: [question()] }))
         .expectMount(fileInput({}))
         .expectMount(PluginComposer.Completion({}))
+        .expectMount(AskNumbers({}))
         .expectMount(SandboxedPage.drawn({ label: 'Preview: Yes', html: '<p>Today: ship the card</p>', fit: { min: 48, max: 200 } }))
         .expectMount(SandboxedPage.drawn({ label: 'Preview: No', html: '<p>Review first</p>', fit: { min: 48, max: 200 } }))
         .expect(Locator.attr('data-question', 'open'))
@@ -674,9 +688,9 @@ describe('a question rendered rich, recommended and gathered', () => {
     }),
   )
 
-  it.effect('scene: one CLI question parked on the run card leaves the timeline card waiting; a batch is one form on the composer', () =>
+  it.effect('scene: one question the timeline card holds only says it waits; a batch is one form on the composer', () =>
     Effect.gen(function* () {
-      const parked = question({ id: 'q-run', header: 'Layout', question: 'Which layout?', onRunCard: true })
+      const parked = question({ id: 'q-run', header: 'Layout', question: 'Which layout?' })
       const card = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
         scene.subscription(reading, QuestionCardMessage.Read({ questions: [parked], thread: 't-1' })),
       )
@@ -686,7 +700,6 @@ describe('a question rendered rich, recommended and gathered', () => {
         header: 'Database',
         question: 'Which database?',
         allowCustom: false,
-        onRunCard: true,
         batch: { id: 'q-b1', index: 0, total: 2 },
       })
       const second = question({
@@ -694,7 +707,6 @@ describe('a question rendered rich, recommended and gathered', () => {
         header: 'Runtime',
         question: 'Which runtime?',
         options: [{ label: 'Node' }],
-        onRunCard: true,
         batch: { id: 'q-b1', index: 1, total: 2 },
       })
       const batch = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
@@ -716,10 +728,56 @@ describe('a question rendered rich, recommended and gathered', () => {
     }),
   )
 
+  it.effect('scene: one question on the message box is the form above it, as a batch of one: its own answer box, no Skip all, no count', () =>
+    Effect.gen(function* () {
+      const parked = question({ id: 'q-run', header: 'Layout', question: 'Which layout?' })
+      const single = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
+        composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [parked], thread: 't-1', place: 'composer' })), [parked]),
+      )
+      single
+        .expect(Locator.attr('data-question-own-answer', 'q-run'))
+        .toExist()
+        .expect(Locator.attr('data-question-answer', 'q-run'))
+        .toExist()
+        .expect(Locator.attr('data-question-skip-form'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-question-count'))
+        .toBeAbsent()
+    }),
+  )
+
+  // In a thread panel the message box is the panel's: the single question docked over it must still draw its own answer box.
+  it.effect('scene: in a thread panel one question over the message box draws its own answer box, as a batch of one', () =>
+    Effect.gen(function* () {
+      const parked = question({ id: 'q-panel', header: 'Layout', question: 'Which layout?' })
+      const single = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
+        composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [parked], thread: 't-1', place: 'composer', panel: 'panel-1' })), [parked]),
+      )
+      single.expect(Locator.attr('data-question-own-answer', 'q-panel')).toExist().expect(Locator.attr('data-question-answer', 'q-panel')).toExist()
+    }),
+  )
+
+  // The thread line above the docked form already states a single question's text ("<agent> asks: …"): the form repeats only its header.
+  it.effect('scene: a single question docked over the message box shows its text once, in the thread line, and its header in the form', () =>
+    Effect.gen(function* () {
+      const stated = question({ id: 'q-once', header: 'Release', question: 'claude-code asks: Ship the release?' })
+      const docked = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
+        composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [stated], thread: 't-1', place: 'composer' })), [stated]),
+      )
+      docked
+        .expect(Locator.attr('data-question-prompt', 'q-once'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-question-header'))
+        .toHaveText('Release')
+        .expect(Locator.attr('data-question-answer', 'q-once'))
+        .toExist()
+    }),
+  )
+
   // The picture of 2026-12-25: on a phone "2 of 3" stood alone on a line, right under the Skip of the question before it.
   it.effect('scene: on the message box a question of a form with no header shares its line with its place in the form', () =>
     Effect.gen(function* () {
-      const plain = { question: 'Which database?', allowCustom: false, onRunCard: true, options: [{ label: 'Postgres' }, { label: 'SQLite' }] } as const
+      const plain = { question: 'Which database?', allowCustom: false, options: [{ label: 'Postgres' }, { label: 'SQLite' }] } as const
       const first = question({ ...plain, id: 'q-p1', batch: { id: 'q-p1', index: 0, total: 2 } })
       const second = question({ ...plain, id: 'q-p2', header: 'Runtime', batch: { id: 'q-p1', index: 1, total: 2 } })
       const form = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
@@ -970,6 +1028,7 @@ describe('a visual review on the question card', () => {
       s.subscription(reading, QuestionCardMessage.Read({ questions: [plain, review] }))
         .expectMount(fileInput({}))
         .expectMount(PluginComposer.Completion({}))
+        .expectMount(AskNumbers({}))
         .expect(Locator.attr('data-question-look', 'q-9'))
         .toExist()
         .childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'Yes' }))

@@ -13,9 +13,12 @@ import { Effect, Fiber, FileSystem, Path, Schema } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { SqlClient } from 'effect/sql'
 import { accessFor, checkPublished } from './access.ts'
+import { parseClaudeSession } from './claude-id.ts'
+import { claudeAs, runClaude } from './claude-send.ts'
 import { readCodeState } from './code-state.ts'
 import { checkFlags, codexAs, codexCommand, runCodex } from './codex-launch.ts'
 import {
+  cloudAdd,
   cloudCheck,
   CloudPreviewFailed,
   cloudPreview,
@@ -105,6 +108,13 @@ const exposures = exposeTools({
     },
     {
       _tag: 'Tool',
+      operation: cloudAdd.id,
+      title: 'Add a Claude Code cloud session',
+      cli: { path: ['cloud', 'add'], positional: ['session'], capabilities: ['ai-accounts'] },
+      render: { _tag: 'Text', lines: sessionLines },
+    },
+    {
+      _tag: 'Tool',
       operation: cloudCheck.id,
       title: 'Say what a cloud session shows',
       cli: { path: ['cloud', 'check'], positional: ['session'], capabilities: ['ai-accounts'] },
@@ -141,7 +151,7 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
   definePlugin({
     id: 'cloud-sessions',
     version: '0.1.0',
-    operations: [cloudPreview, cloudSessions, cloudCheck, cloudStart, cloudSend, cloudStop],
+    operations: [cloudPreview, cloudSessions, cloudAdd, cloudCheck, cloudStart, cloudSend, cloudStop],
     setup: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       yield* migrate({ plugin: 'cloud-sessions', migrations })
@@ -244,7 +254,7 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
             message: 'The cloud start request is invalid. Nothing was sent.',
             hint: 'Check the arguments with `notre cloud start --help`.',
           })
-        const account = yield* chooseAccount(yield* accountsNow, input.account)
+        const account = yield* chooseAccount(yield* accountsNow, 'codex', input.account)
         const code = yield* readCode(input.path ?? '.').pipe(
           Effect.catch(error =>
             input.path === undefined ? Effect.succeed(null) : Effect.fail(new CloudSessionRefused({ message: error.message, hint: error.hint })),
@@ -302,6 +312,44 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
         return { sent: true, plan: { ...plan, next: view.next }, session: view }
       })
 
+      const add = Effect.fn('cloud session add')(function* (input: typeof cloudAdd.input.Type) {
+        yield* ownerOnly
+        if (!Schema.is(cloudAdd.input)(input))
+          return yield* new CloudSessionRefused({
+            message: 'The cloud add request is invalid. Nothing was recorded.',
+            hint: 'Check the arguments with `notre cloud add --help`.',
+          })
+        const remote = parseClaudeSession(input.session)
+        if (remote === null)
+          return yield* new CloudSessionRefused({
+            message: `${input.session} is not a Claude Code session id or link.`,
+            hint: 'Pass the id that starts with `session_` or `cse_`, or its `https://claude.ai/code/<id>` link.',
+          })
+        const account = yield* chooseAccount(yield* accountsNow, 'claude', input.account)
+        const code =
+          input.path === undefined
+            ? null
+            : yield* readCode(input.path).pipe(
+                Effect.catch(error => Effect.fail(new CloudSessionRefused({ message: error.message, hint: error.hint }))),
+                Effect.provideContext(files),
+              )
+        const { scope: caller } = yield* CurrentInvocation
+        const session = yield* records.add({
+          id: `cloud-${globalThis.crypto.randomUUID()}`,
+          provider: 'claude',
+          account,
+          remote,
+          url: `https://claude.ai/code/${remote}`,
+          origin: code?.origin ?? null,
+          branch: code?.branch ?? null,
+          commit: code?.commit ?? null,
+          thread: caller.thread ?? null,
+          run: null,
+        })
+
+        return (yield* viewer)(session)
+      })
+
       const send = Effect.fn('cloud session send')(function* (input: typeof cloudSend.input.Type) {
         yield* ownerOnly
         if (!Schema.is(cloudSend.input)(input))
@@ -313,8 +361,22 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
         const { remote } = session
         const { canSend, next } = nextStep(session, yield* accountsNow)
         if (!canSend || remote === null) return yield* new CloudSessionRefused({ message: `Nothing is sent to ${session.id} now.`, hint: next })
-        if (session.provider !== 'codex')
-          return yield* new CloudSessionRefused({ message: 'Only Codex sessions take a message from here so far.', hint: 'Send it on the session’s own page.' })
+
+        if (session.provider === 'claude') {
+          const plan = sendPlan(session)
+          if (input.confirm === undefined) return { sent: false, plan, session: (yield* viewer)(session) }
+
+          // The lease is proven before the message is queued: a refusal leaves the session as it was.
+          const cli = yield* claudeAs(session.account, session.thread ?? session.id)
+          const problem = accountProblem(session, yield* accountsNow)
+          if (problem !== null) return yield* new CloudSessionRefused({ message: `Nothing is sent to ${session.id} now.`, hint: problem })
+          const claimed = yield* records.claimNext(session.id)
+          yield* follow(runClaude(records, claimed, cli, remote, input.message), input.wait !== false)
+          const view = (yield* viewer)(yield* records.get(session.id))
+
+          return { sent: true, plan: { ...plan, next: view.next }, session: view }
+        }
+
         const plan = sendPlan(session)
         if (input.confirm === undefined) return { sent: false, plan, session: (yield* viewer)(session) }
 
@@ -335,11 +397,18 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
         contribute(cloudStart).impl({ name: 'official-cli', run: start }),
         contribute(cloudSend).admit({ name: 'person-confirms', guard: personConfirms('notre cloud send <session> "<message>" --confirm') }),
         contribute(cloudSend).impl({ name: 'official-cli', run: send }),
+        contribute(cloudAdd).impl({ name: 'record', run: add }),
         contribute(cloudStop).impl({
           name: 'follower',
           run: input =>
             Effect.gen(function* () {
               yield* ownerOnly
+              const session = yield* records.get(input.session)
+              if (session.provider === 'claude')
+                return yield* new CloudSessionRefused({
+                  message: `${session.id} is a Claude Code session, and notre cannot stop it.`,
+                  hint: `Stop it on the session's page: ${session.url ?? 'https://claude.ai/code'}`,
+                })
               const view = yield* viewer
 
               return view(yield* records.askStop(input.session))

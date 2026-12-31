@@ -36,8 +36,8 @@ describe('federation: who may move a thread here', () => {
     'a bundle signed by an owner this installation never accepted a grant from is refused and leaves no thread, setting or attachment',
     () =>
       Effect.gen(function* () {
-        const stranger = yield* startAgentInstallation({ name: 'stranger', turns: [], uses: ['artifacts'], withConfig: true })
-        const target = yield* startAgentInstallation({ name: 'target', turns: [], uses: ['artifacts'], withConfig: true })
+        const stranger = yield* startAgentInstallation({ name: 'stranger', turns: [], withConfig: true })
+        const target = yield* startAgentInstallation({ name: 'target', turns: [], withConfig: true })
         const thread = yield* stranger.kernel.invoke(threadsCreate, { title: 'unannounced' })
         const resource = ResourceIds.of({ owner: stranger.did, thread: thread.id })
         const stored = yield* stranger.kernel.invoke(artifactsPut, { text: 'carried bytes', name: 'notes.txt', thread: thread.id, pinned: true })

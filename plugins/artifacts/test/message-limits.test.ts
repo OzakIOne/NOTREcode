@@ -171,6 +171,33 @@ describe('what one message may carry', () => {
     }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
+  it.live('long user text stays in one turn and never splits a surrogate pair between parts', () =>
+    Effect.gen(function* () {
+      const prompts: Array<Prompt.Prompt> = []
+      const kernel = yield* visionKernel(prompts)
+      const text = `${'a'.repeat(49_999)}😀${'b'.repeat(50_000)}END`
+      yield* run(kernel, { model: 'scripted/default', messages: [{ role: 'user', content: text }] })
+      assert.strictEqual(prompts[0]!.content.filter(message => message.role === 'user').length, 1)
+      const parts = userParts(prompts[0]!)
+      assert.strictEqual(parts.length, 3)
+      assert.isTrue(parts.every(part => part.length <= 50_000 && part.isWellFormed()))
+      assert.strictEqual(parts.join(''), text)
+    }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('inline text files keep their tail after the first part', () =>
+    Effect.gen(function* () {
+      const prompts: Array<Prompt.Prompt> = []
+      const kernel = yield* visionKernel(prompts)
+      const text = `${'x'.repeat(50_000)}TAIL`
+      const file = { _tag: 'File', name: 'notes.txt', mediaType: 'text/plain', data: Base64.encode(new TextEncoder().encode(text)) } as const
+      yield* run(kernel, { model: 'scripted/default', messages: [{ role: 'user', content: 'read', attachments: [file] }] })
+      const parts = userParts(prompts[0]!)
+      assert.strictEqual(parts.length, 3)
+      assert.strictEqual(parts.join(''), `read<file name="notes.txt" type="text/plain">\n${text}\n</file>`)
+    }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('a 200 KB text attachment reaches the model whole', () =>
     Effect.gen(function* () {
       const prompts: Array<Prompt.Prompt> = []
@@ -181,7 +208,7 @@ describe('what one message may carry', () => {
         model: 'scripted/default',
         messages: [{ role: 'user', content: 'read this', attachments: [{ _tag: 'Ref', uri: pasted.uri, mediaType: pasted.mediaType, name: 'pasted.txt' }] }],
       })
-      const [content] = userParts(prompts[0]!)
+      const content = userParts(prompts[0]!).join('')
       assert.include(content, `${text}\n</file>`)
     }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
   )
@@ -201,7 +228,7 @@ describe('what one message may carry', () => {
         model: 'scripted/default',
         messages: [{ role: 'user', content: 'why?', attachments: [{ _tag: 'Ref', uri: log.uri, mediaType: log.mediaType, name: 'build.log' }] }],
       })
-      const [content] = userParts(prompts[0]!)
+      const content = userParts(prompts[0]!).join('')
       assert.include(content, `artifacts.get ${log.id} with include "text" and offset 1000`)
       const next = yield* kernel.invoke(artifactsGet, { id: log.id, include: 'text', offset: 1_000 })
       assert.deepInclude(next, { text: 'b'.repeat(1_000), truncated: true })

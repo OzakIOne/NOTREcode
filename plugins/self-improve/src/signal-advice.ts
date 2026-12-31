@@ -1,6 +1,7 @@
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { modelsInvoke } from '@notrecode/models/contracts'
-import { Effect, Exit, Schema, Stream } from 'effect'
+import { CurrentModelDecision, type ModelDecision } from '@notrecode/runtime-contracts/decision-advice'
+import { Clock, Effect, Exit, Schema, Stream } from 'effect'
 import type { PatternKind, PatternObservation } from './contracts.ts'
 import type { SignalAdviceMode } from './settings.ts'
 
@@ -102,6 +103,7 @@ export class SignalAdvice {
     prompt =>
       Effect.gen(function* () {
         const kernel = yield* Kernel
+        const sample: ModelDecision = { caller: 'self-improve/signal', at: yield* Clock.currentTimeMillis, elapsedMs: 0, decidedBy: null, costMicros: 0 }
         const parts = yield* Stream.runCollect(
           kernel.stream(modelsInvoke, {
             model: input.model,
@@ -109,10 +111,20 @@ export class SignalAdvice {
             messages: [{ role: 'user', content: prompt.user }],
             maxOutputTokens: input.maxOutputTokens ?? defaultAdviceTokens,
           }),
+        ).pipe(
+          Effect.provideService(CurrentModelDecision, sample),
+          Effect.onExit(() =>
+            Effect.map(Clock.currentTimeMillis, end => {
+              sample.elapsedMs = Math.max(0, end - sample.at)
+            }),
+          ),
         )
 
-        return Array.from(parts)
+        sample.costMicros = parts.find(part => part._tag === 'Finish')?.costMicros ?? 0
+        const text = Array.from(parts)
           .flatMap(part => (part._tag === 'TextDelta' ? [part.delta] : []))
           .join('')
+        if (parseVerdict(text) !== undefined) sample.decidedBy = sample.caller
+        return text
       })
 }

@@ -58,9 +58,12 @@ describe('Discover in the URL', () => {
       panel.send(DiscoverMessage.ReadUrl(Effect.runSync(discoverUrl.read)))
       assert.deepInclude(panel.model, { query: 'git', categories: [] })
 
-      globalThis.history.replaceState(null, '', '/?p.discover.q=review&p.discover.categories=agents&p.discover.states=off')
+      globalThis.history.replaceState(null, '', '/?p.discover.q=review&p.discover.categories=agents&p.discover.states=off&p.discover.badges=verified')
+      panel.send(DiscoverMessage.ReadUrl(Effect.runSync(discoverUrl.read)))
+      const filters = { query: 'review', categories: ['agents'], states: ['off'], badges: ['verified'] }
+      assert.deepInclude(panel.model, filters)
       const reloaded = yield* opened()
-      assert.deepInclude(reloaded.model, { query: 'review', categories: ['agents'], states: ['off'] })
+      assert.deepInclude(reloaded.model, filters)
     }),
   )
 

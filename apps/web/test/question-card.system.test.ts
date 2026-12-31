@@ -208,8 +208,9 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* seeVisible(page, form, 30_000)
           yield* seeText(page, form, asked)
 
-          // The one answer, from the card the remount drew: a press on a choice sends it.
+          // The one answer, from the card the remount drew: a choice, then Submit, sends it (the form above the box, as a batch of one).
           yield* Effect.promise(() => page.locator('[data-question-choice="Yes"]').click())
+          yield* Effect.promise(() => page.locator(form).locator('button', { hasText: 'Submit' }).click())
           yield* seeAttached(page, `${card}[data-question="answered"]`)
           yield* seeText(page, card, 'Answered: Yes')
           yield* seeText(page, '#messages', 'Noted the answer.')
@@ -238,8 +239,8 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* Effect.promise(() => page.close())
 
           // The same session also drives CLI turns: a batch of 3 answered inline (desktop and 390 px) and one question
-          // kept on the run card. `NOTRECODE_SCREENSHOTS=1` writes the captures to `.tmp/question-form/2026-12-22/`.
-          const shots = path.resolve(import.meta.dirname, '..', '..', '..', '.tmp', 'question-form', '2026-12-22')
+          // kept on the run card. `NOTRECODE_SCREENSHOTS=1` writes the captures to the tracked `plugins/agent-loop/artifacts/question-form/`.
+          const shots = path.resolve(import.meta.dirname, '../../../plugins/agent-loop/artifacts/question-form')
           const shoot = shootInto({ directory: shots })
           const shootRow = shootInto({ directory: path.resolve(import.meta.dirname, '../../../plugins/agent-loop/artifacts/question-row') })
           /** The batch's row in the messages: its words closed, then each question whole, never the call's JSON. */
@@ -305,6 +306,9 @@ describe('web: the question card after leaving the thread and coming back', () =
           const server = yield* meta(first, 'notrecode-server')
           const token = yield* meta(first, 'notrecode-token')
           const call = (operation: string, input: Schema.Json) => invoke({ server, token, operation, input })
+          // Light, as the before pictures: the installation's theme mode "system" followed the host's dark scheme.
+          yield* call('config.set', { key: 'web.theme', value: { mode: 'light', name: 'default' }, scope: 'installation' })
+          yield* Effect.promise(() => first.reload({ timeout: 120_000 }))
           const show = (target: Page, threadId: string) =>
             Effect.promise(() => target.goto(`${target.url().split('?')[0] ?? ''}?thread=${encodeURIComponent(threadId)}`, { timeout: 120_000 }))
           const startTurn = (text: string) =>
@@ -322,8 +326,8 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* seeText(first, form, 'Which database?')
           yield* seeText(first, form, 'Which runtime?')
           yield* seeText(first, form, 'Which cache?')
-          yield* waitText(first, '[id^="approval-title"]', '3 questions')
-          yield* waitText(first, '[id^="approval-declared-0"]', 'Skip all')
+          yield* waitText(first, `${form} [data-question-count]`, '3 questions')
+          yield* waitText(first, `${form} [data-question-skip-form]`, 'Skip all')
           assert.strictEqual(yield* Effect.promise(() => first.locator(form).count()), 1, 'one form holds the batch')
           assert.strictEqual(
             yield* Effect.promise(() => first.locator(`${form} [data-question-answer]`).count()),
@@ -336,12 +340,10 @@ describe('web: the question card after leaving the thread and coming back', () =
             'the run card offers no Answer button that would open a side panel or do nothing in the thread',
           )
           assert.strictEqual(
-            yield* Effect.promise(() => first.locator(':is([id="approval"], [id^="approval--"]) [data-question-answer]').count()),
+            yield* Effect.promise(() => first.locator('[id^="approval-title"], [id="approval"]').count()),
             0,
-            'the run card draws no second answer form for the batch',
+            'the run card draws no second card for the batch: the form card is the one card',
           )
-          yield* Effect.promise(() => first.locator('[id^="approval-title"]').evaluate(element => element.scrollIntoView({ block: 'center' })))
-          yield* shoot(first, 'batch-desktop-04-run-card.png')
           yield* rowTold(first, { size: 'desktop', state: 'waiting', words: 'Waiting for you' })
           yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(first, 'batch-desktop-01-open.png')
@@ -368,45 +370,70 @@ describe('web: the question card after leaving the thread and coming back', () =
 
           const single = yield* startTurn('ask single')
           yield* show(first, single.threadId)
-          yield* seeVisible(first, '[data-question="waiting"]', 45_000)
-          yield* waitText(first, '[id^="approval-title"]', 'Ship the release?')
-          yield* waitText(first, '[id^="approval-declared-0"]', 'Skip')
-          yield* waitText(first, '[id^="approval-choice-0"]', 'Yes')
+          // One question is the form above the box, as a batch of one: the run card only says where the answer is.
+          yield* seeVisible(first, '[data-question="open"] [data-question-own-answer]', 45_000)
+          yield* waitText(first, '[id^="approval-waiting"]', 'Waiting for your answers')
           assert.strictEqual(
-            yield* Effect.promise(() => first.locator('[data-question] [data-question-answer]').count()),
+            yield* Effect.promise(() => first.locator('[id^="approval-title"]').count()),
             0,
-            'the timeline card draws no second answer form for the single question answered on the run card',
+            'the run card draws no question of its own while the form above the box draws it',
+          )
+          assert.strictEqual(
+            yield* Effect.promise(() => first.locator('[data-question="waiting"] [data-question-answer]').count()),
+            0,
+            'the timeline card draws no second answer form for the single question',
           )
           // The in-process page's DragEvent carries no files (happy-dom: `DragEvent = Event`): a real browser's run proves the drop.
           if (inBrowser) {
             yield* Effect.promise(() =>
-              first.locator('[id^="approval-choice-0"]').evaluate(node => {
+              first.locator('[data-question="open"] [data-question-answer]').evaluate(node => {
                 const transfer = new DataTransfer()
                 transfer.items.add(new File(['ship evidence'], 'release.txt', { type: 'text/plain' }))
                 node.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
               }),
             )
-            yield* seeVisible(first, 'button[aria-label="Remove release.txt"]', 10_000)
+            yield* seeVisible(first, '[data-question="open"] button[aria-label="Remove release.txt"]', 10_000)
           }
-          // Under the Answering chip the message box writes the answer, so a file pasted there joins it, not a message.
-          yield* seeVisible(first, '[data-part="composer-answering"]', 10_000)
           yield* Effect.promise(() =>
-            first.locator('#message-draft').evaluate(node => {
+            first.locator('[data-question="open"] [data-question-own-answer]').evaluate(node => {
               const transfer = new DataTransfer()
               // Not text/plain: happy-dom's `getData('text/plain')` hands back a file of that type, where a browser skips files.
               transfer.items.add(new File(['pasted evidence'], 'pasted.md', { type: 'text/markdown' }))
               node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
             }),
           )
-          yield* seeVisible(first, 'button[aria-label="Remove pasted.md"]', 10_000)
+          yield* seeVisible(first, '[data-question="open"] button[aria-label="Remove pasted.md"]', 10_000)
+          // The picture shows the files once their upload is done, not "Preparing…" or "Uploading…".
+          yield* Effect.promise(() =>
+            first.waitForFunction(() => !/Uploading|Preparing/u.test(document.querySelector('[data-question="open"]')?.textContent ?? ''), undefined, {
+              timeout: 30_000,
+            }),
+          )
           yield* shoot(first, 'single-desktop-01-open.png')
-          yield* Effect.promise(() => first.locator('[id^="approval-choice-0"]').click())
+          yield* Effect.promise(() => first.locator('[data-question="open"] [data-question-choice="Yes"]').click())
+          yield* Effect.promise(() => first.locator('[data-question="open"] button', { hasText: 'Submit' }).click())
           yield* waitText(first, '#messages', 'answers:')
           yield* seeAttached(first, '#run-state[data-state="completed"]')
           yield* seeText(first, '#messages', '"Ship the release?":"Yes')
           if (inBrowser) yield* seeText(first, '#messages', 'ship evidence')
           yield* seeText(first, '#messages', 'pasted evidence')
           yield* shoot(first, 'single-desktop-02-answered.png')
+          // The chat composer, once the question is answered: the look the own-answer box must match.
+          yield* shoot(first, 'chat-composer-desktop.png')
+
+          const narrowSingle = yield* open(phone, { navigationTimeout: 120_000 })
+          const singlePhone = yield* startTurn('ask single')
+          yield* show(narrowSingle, singlePhone.threadId)
+          yield* seeVisible(narrowSingle, '[data-question="open"] [data-question-own-answer]', 45_000)
+          yield* waitText(narrowSingle, '[id^="approval-waiting"]', 'Waiting for your answers')
+          yield* shoot(narrowSingle, 'single-phone-01-open.png')
+          yield* Effect.promise(() => narrowSingle.locator('[data-question="open"] [data-question-choice="Yes"]').click())
+          yield* Effect.promise(() => narrowSingle.locator('[data-question="open"] button', { hasText: 'Submit' }).click())
+          yield* waitText(narrowSingle, '#messages', 'answers:')
+          yield* seeAttached(narrowSingle, '#run-state[data-state="completed"]')
+          yield* shoot(narrowSingle, 'single-phone-02-answered.png')
+          yield* shoot(narrowSingle, 'chat-composer-phone.png')
+          yield* Effect.promise(() => narrowSingle.close())
 
           const narrow = yield* open(phone, { navigationTimeout: 120_000 })
           const batchPhone = yield* startTurn('ask batch')
@@ -414,10 +441,47 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* seeVisible(narrow, form, 45_000)
           yield* seeText(narrow, form, 'Which database?')
           yield* seeText(narrow, form, 'Which cache?')
-          yield* waitText(narrow, '[id^="approval-title"]', '3 questions')
-          yield* waitText(narrow, '[id^="approval-declared-0"]', 'Skip all')
+          yield* waitText(narrow, `${form} [data-question-count]`, '3 questions')
+          yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(narrow, 'batch-phone-01-open.png')
+          // Positions need a layout, which the in-process page has not: a real browser's run measures them.
+          if (inBrowser) {
+            // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
+            // larger gap is a regression in the run card's own spacing, not the card's.
+            const gap = yield* Effect.promise(() =>
+              narrow.evaluate(() => {
+                const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+                const line = document.querySelector<HTMLElement>('#approval-waiting')
+                if (!card || !line) return null
+                return Math.round(card.getBoundingClientRect().top - line.getBoundingClientRect().bottom)
+              }),
+            )
+            assert.isNotNull(gap)
+            assert.isAtMost(gap ?? Infinity, 32)
+            // The questions scroll inside the card; its head and its Submit row stay in view, and the whole card sits in the dock.
+            const clipped = yield* Effect.promise(() =>
+              narrow.evaluate(() => {
+                const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+                const body = card?.querySelector<HTMLElement>('[data-question-body]')
+                const submit = card?.querySelector<HTMLElement>('[data-question-submit]')
+                const dock = card?.closest<HTMLElement>('[data-part="composer-dock"]')
+                if (!card || !body || !submit || !dock) return null
+                body.scrollTop = body.scrollHeight
+                const cardRect = card.getBoundingClientRect()
+                return {
+                  cardBottom: Math.round(cardRect.bottom),
+                  dockBottom: Math.round(dock.getBoundingClientRect().bottom),
+                  submitBottom: Math.round(submit.getBoundingClientRect().bottom),
+                  viewport: window.innerHeight,
+                }
+              }),
+            )
+            assert.isNotNull(clipped)
+            assert.isAtMost(clipped?.cardBottom ?? Infinity, (clipped?.dockBottom ?? 0) + 1)
+            assert.isAtMost(clipped?.submitBottom ?? Infinity, clipped?.cardBottom ?? 0)
+            assert.isAtMost(clipped?.cardBottom ?? Infinity, clipped?.viewport ?? 0)
+          }
           yield* rowTold(narrow, { size: 'phone', state: 'waiting', words: 'Waiting for you' })
           const phoneItems = narrow.locator('[data-question-item]')
           yield* Effect.promise(() => phoneItems.nth(0).locator('[data-question-choice="SQLite"]').click())

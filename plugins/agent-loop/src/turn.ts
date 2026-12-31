@@ -353,14 +353,15 @@ const presetRefusal = Effect.fn('preset refusal')(function* (
   agent: ResolvedAgent,
   call: { readonly operationId: string; readonly input: typeof Schema.Json.Type },
 ) {
-  const own = AgentPresets.refusal(agent, call.operationId, call.input)
+  const own = yield* AgentPresets.refusal(agent, call.operationId, call.input)
   if (own !== undefined || agent.preset === undefined) return own
   const kernel = yield* Kernel
   const operation = Option.getOrUndefined(yield* Effect.option(kernel.operation(call.operationId)))
 
-  return carriedBy(operation, call.input)
-    .map(carried => AgentPresets.refusal(agent, carried.operation, carried.input))
-    .find(refused => refused !== undefined)
+  for (const carried of carriedBy(operation, call.input)) {
+    const refused = yield* AgentPresets.refusal(agent, carried.operation, carried.input)
+    if (refused !== undefined) return refused
+  }
 })
 
 const runTool = Effect.fn('tool run')(function* (call: ToolCallRecord, as: Invocation, agent: ResolvedAgent, mode: AgentMode) {

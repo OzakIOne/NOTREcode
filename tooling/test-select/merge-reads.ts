@@ -1,4 +1,4 @@
-import { Record, Schema } from 'effect'
+import { Schema } from 'effect'
 
 const TraceFields = {
   read: Schema.Array(Schema.String),
@@ -41,11 +41,39 @@ export class MergeReads {
     ),
   ]
 
-  /** `into` with the traces of the taken unit rows; `from` is the newer one for those, whatever `into` says of them. */
-  static readonly merge = (input: { readonly into: ReadsFile; readonly from: ReadsFile['files']; readonly taken: ReadonlyArray<string> }): ReadsFile => ({
-    ...input.into,
-    files: { ...input.into.files, ...Record.filter(input.from, (_, file) => input.taken.includes(`unit:${file}`)) },
-  })
+  /**
+   * `into` with the traces of the taken unit rows. A file both know keeps what either saw, as its row keeps the modules of
+   * both. It is complete only when both are: the selection trusts a complete trace over the modules, and a line that is
+   * refused may have dropped the child process main's version still starts.
+   */
+  static readonly merge = (input: { readonly into: ReadsFile; readonly from: ReadsFile['files']; readonly taken: ReadonlyArray<string> }): ReadsFile => {
+    const files = { ...input.into.files }
+    for (const id of input.taken) {
+      if (!id.startsWith('unit:')) continue
+      const file = id.slice('unit:'.length)
+      const trace = input.from[file]
+      // An older trace cannot cover new dependencies. Leave the row untraced until a run supplies its reads.
+      if (trace === undefined) delete files[file]
+      else files[file] = MergeReads.united(input.into.files[file], trace)
+    }
+
+    return { ...input.into, files }
+  }
+
+  static readonly united = (known: ReadsFile['files'][string] | undefined, trace: ReadsFile['files'][string]): ReadsFile['files'][string] => {
+    if (known === undefined) return trace
+    const both = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) => [...new Set([...left, ...right])]
+
+    return {
+      ...trace,
+      read: both(known.read, trace.read),
+      listed: both(known.listed, trace.listed),
+      // A trace without `walked` walked every folder it listed.
+      walked: both(known.walked ?? known.listed, trace.walked ?? trace.listed),
+      probed: both(known.probed, trace.probed),
+      complete: known.complete === true && trace.complete === true,
+    }
+  }
 
   /** The per-file traces of a run, in `reads.json`'s form; a failed file may have stopped before a read it would have made. */
   static readonly own = (input: { readonly traces: ReadonlyArray<typeof OwnTrace.Type>; readonly failed: ReadonlySet<string> }): ReadsFile['files'] =>

@@ -29,8 +29,8 @@ describe('the invites built-in', () => {
     assert.include(invites.description, 'Invitations', 'the settings catalog explains what the built-in is for')
     assert.deepStrictEqual(
       invites.manifest?.requires?.plugins,
-      ['threads', 'members', 'web-app', 'web-auth', 'participants'],
-      'the grant, the browser link, the guest profile and the member rule are requirements, not notes',
+      ['threads', 'members', 'web-app', 'web-auth'],
+      'the grant, the browser link and the member rule are requirements; without Participants a guest only has no name',
     )
     for (const required of ['threads', 'members', 'participants', 'web-app', 'web-auth']) assert.isBelow(ids.indexOf(required), ids.indexOf('invites'))
   })

@@ -173,4 +173,27 @@ describe('plugin islands', () => {
       assert.notInclude(unsupported, '@fixture/panels/ui/')
     }).pipe(Effect.provide(NodeServices.layer)),
   )
+
+  // A plugin whose island the table lists but the web app does not depend on builds, then fails in the browser with
+  // "Failed to resolve import": the page Vite serves never draws (2026-12-31, a new slot item's island).
+  it.effect('the web app depends on every plugin whose island the table lists', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const web = yield* path.fromFileUrl(new URL('../', import.meta.url))
+      const manifest = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(
+          Schema.Struct({ dependencies: Schema.Record(Schema.String, Schema.String), devDependencies: Schema.Record(Schema.String, Schema.String) }),
+        ),
+      )(yield* fs.readFileString(path.join(web, 'package.json')))
+      const table = yield* fs.readFileString(path.join(web, 'src/web/plugin-islands.gen.ts'))
+      const packages = new Set([...table.matchAll(/import\('(@[^/]+\/[^/']+)\//gu)].map(match => match[1] ?? ''))
+      assert.isAbove(packages.size, 0)
+      assert.deepStrictEqual(
+        [...packages].filter(name => manifest.dependencies[name] === undefined && manifest.devDependencies[name] === undefined),
+        [],
+        'add each to apps/web/package.json dependencies',
+      )
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
 })

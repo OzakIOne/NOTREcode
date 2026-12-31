@@ -310,6 +310,20 @@ describe('web: the Agents panel', () => {
           yield* seeText(large, `${route} [data-route-harness="2"]`, 'Mistral Vibe')
           yield* seeText(large, `${route} [data-route-account-chip="2"]`, 'Mistral plan')
           yield* paths.shoot(large, 'cli-fallback-open-desktop.png')
+          yield* clickOn(large, `${route} [data-route-account-chip="2"]`)
+          const popup = '[data-route-account-popover="2"]'
+          const any = `${popup} [data-route-account-any="2"]`
+          const plan = `${popup} [data-route-account-option="vibe-cli-1"]`
+          yield* seeVisible(large, plan)
+          yield* frame(large)
+          const initial = yield* boxOf(large, popup)
+          for (const row of [any, plan, any]) {
+            const before = yield* boxOf(large, row)
+            yield* Effect.promise(() => large.locator(row).hover())
+            yield* frame(large)
+            assert.deepStrictEqual(yield* boxOf(large, popup), initial, 'the account popover stays anchored on hover')
+            assert.deepStrictEqual(yield* boxOf(large, row), before, 'the hovered account stays under the pointer')
+          }
 
           const small = yield* open(phone)
           yield* paletteRow({ page: small, query: 'Open Agents', value: 'action:panel.open:agents' })

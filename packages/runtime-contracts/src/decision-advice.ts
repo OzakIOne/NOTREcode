@@ -115,3 +115,14 @@ export class DecisionCallers {
       }),
     )
 }
+
+/** One model-backed decision with its own response format. Only aggregate fields cross the plugin boundary. */
+export interface ModelDecision {
+  readonly caller: string
+  readonly at: number
+  elapsedMs: number
+  decidedBy: string | null
+  costMicros: number
+}
+
+export const CurrentModelDecision = Context.Reference<ModelDecision | undefined>('notrecode/CurrentModelDecision', { defaultValue: () => undefined })

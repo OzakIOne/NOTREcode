@@ -36,7 +36,12 @@ const encodeRecord = Schema.encodeEffect(Schema.fromJsonString(CloudSession))
 /** What a session starts from; the rest of its record is learned from the CLI. */
 export type CloudSessionStart = Pick<CloudSession, 'id' | 'provider' | 'account' | 'environment' | 'origin' | 'branch' | 'commit' | 'thread' | 'run'>
 
-export interface CloudSessionChange extends Partial<Pick<CloudSession, 'remote' | 'message' | 'detail' | 'usage' | 'answer'>> {
+/** A session a person started elsewhere: its provider's id and link, and the code it was added with. */
+export type CloudSessionAdd = Pick<CloudSession, 'id' | 'provider' | 'account' | 'url' | 'origin' | 'branch' | 'commit' | 'thread' | 'run'> & {
+  readonly remote: string
+}
+
+export interface CloudSessionChange extends Partial<Pick<CloudSession, 'remote' | 'url' | 'message' | 'detail' | 'usage' | 'answer'>> {
   readonly event?: CloudSessionEvent
 }
 
@@ -58,7 +63,7 @@ const storageFailure = (cause: { readonly message: string }) =>
  */
 export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
   const settled = ({ record, followed_until }: Row, now: number): CloudSession => {
-    const state = followed_until < now ? cloudStep(record.state, 'lost') : null
+    const state = followed_until < now ? cloudStep(record.state, 'lost', record.provider) : null
     return state === null ? record : { ...record, state, detail: record.detail ?? lostWords }
   }
 
@@ -95,6 +100,46 @@ export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
       )
 
       return rows.map(row => settled(row, now))
+    })
+
+  /**
+   * Records a session a person started, which nothing here has sent to yet: unfollowed, no message, and no lease held. A
+   * session already recorded under the same provider and remote id is returned as it is.
+   */
+  const add = (start: CloudSessionAdd) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const record: CloudSession = {
+        ...start,
+        message: null,
+        environment: null,
+        state: 'unfollowed',
+        detail: null,
+        answer: null,
+        usage: null,
+        turn: 0,
+        createdAt: now,
+        updatedAt: now,
+      }
+      const json = yield* Effect.mapError(encodeRecord(record), storageFailure)
+      const inserted = yield* sql`INSERT INTO cloud_sessions (id, provider, remote, record, revision, followed_until, created_at)
+        VALUES (${record.id}, ${record.provider}, ${record.remote}, ${json}, 1, ${now}, ${now}) ON CONFLICT DO NOTHING RETURNING id`.pipe(
+        Effect.mapError(storageFailure),
+      )
+      if (inserted.length === 1) return record
+
+      const existing =
+        yield* sql`SELECT record, revision, followed_until FROM cloud_sessions WHERE provider = ${record.provider} AND remote = ${record.remote}`.pipe(
+          Effect.flatMap(decodeRows),
+          Effect.mapError(storageFailure),
+        )
+      if (existing[0] === undefined)
+        return yield* new CloudSessionRefused({
+          message: `The record of ${record.remote} could not be read after it was refused as a duplicate.`,
+          hint: '`notre cloud sessions` lists what is recorded.',
+        })
+
+      return settled(existing[0], now)
     })
 
   /** Saves the session before its CLI starts. The same id twice is one session: the second call is refused. */
@@ -134,7 +179,7 @@ export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
       const now = yield* Clock.currentTimeMillis
       const stored = yield* row(id)
       const current = settled(stored, now)
-      const state = cloudStep(current.state, 'send')
+      const state = cloudStep(current.state, 'send', current.provider)
       const next: CloudSession = {
         ...current,
         state: state ?? current.state,
@@ -163,7 +208,7 @@ export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
       const stored = yield* row(id)
       if (stored.record.turn !== turn) return settled(stored, now)
       const { event, ...facts } = change
-      const state = event === undefined ? null : cloudStep(stored.record.state, event)
+      const state = event === undefined ? null : cloudStep(stored.record.state, event, stored.record.provider)
       const next: CloudSession = { ...stored.record, ...facts, state: state ?? stored.record.state, updatedAt: now }
 
       if (yield* write(next, stored.revision, now + lease)) return next
@@ -181,7 +226,7 @@ export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
       const now = yield* Clock.currentTimeMillis
       const stored = yield* row(id)
       const current = settled(stored, now)
-      const state = cloudStep(current.state, event)
+      const state = cloudStep(current.state, event, current.provider)
       const next: CloudSession = { ...current, state: state ?? current.state, detail: null, updatedAt: now }
       if (state === null || !(yield* write(next, stored.revision, stored.followed_until)))
         return yield* new CloudSessionRefused({
@@ -200,7 +245,7 @@ export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
       const now = yield* Clock.currentTimeMillis
       const stored = yield* row(id)
       const current = settled(stored, now)
-      const state = cloudStep(current.state, 'stopAsked')
+      const state = cloudStep(current.state, 'stopAsked', current.provider)
       const next: CloudSession = { ...current, state: state ?? current.state, updatedAt: now }
       if (state === null || !(yield* write(next, stored.revision, stored.followed_until)))
         return yield* new CloudSessionRefused({
@@ -221,7 +266,7 @@ export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
       yield* sql`UPDATE cloud_sessions SET followed_until = ${now + lease} WHERE id = ${id} AND json_extract(record, '$.turn') = ${turn}`
     })
 
-  return { list, get, begin, claimNext, learn, saw, askStop, stopAsked, renew }
+  return { list, get, add, begin, claimNext, learn, saw, askStop, stopAsked, renew }
 }
 
 export type CloudRecords = ReturnType<typeof makeCloudRecords>

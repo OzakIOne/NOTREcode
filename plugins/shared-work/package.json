@@ -7,14 +7,21 @@
   "exports": {
     "./builtin": "./src/builtin.ts",
     "./client": "./src/client.ts",
-    "./contracts": "./src/contracts.ts"
+    "./contracts": "./src/contracts.ts",
+    "./ui/shared": "./src/ui/shared.ts"
   },
   "dependencies": {
+    "@effect/ui": "catalog:",
+    "@notrecode/design": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "@notrecode/work-service-contract": "workspace:*",
     "@notrecode/workstream": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@notrecode/ui-scenes": "workspace:*"
   },
   "notrecode": {
     "id": "shared-work",

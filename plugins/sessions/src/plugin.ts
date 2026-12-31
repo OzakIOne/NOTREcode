@@ -171,6 +171,17 @@ export const sessionsPlugin = (options: SessionsSettings = {}) =>
           return status
         })
 
+      const loadThread = (kernel: KernelShape, thread: Parameters<typeof threadSession>[0]) =>
+        Effect.gen(function* () {
+          const after = (yield* store.threadPosition(`notrecode:${thread.id}`))?.last_seq ?? null
+          const messages = yield* threadMessages(kernel, thread.id, after ?? undefined)
+
+          return {
+            ...threadSession(thread, messages),
+            threadRange: { after, last: messages.at(-1)?.seq ?? after },
+          }
+        })
+
       /** notrecode threads, newest first, through the threads contract (never its tables). */
       const threadCandidates = Effect.gen(function* () {
         const kernel = yield* Kernel
@@ -187,17 +198,18 @@ export const sessionsPlugin = (options: SessionsSettings = {}) =>
               path: `notrecode:${thread.id}`,
               fingerprint: String(thread.updatedAt),
               modifiedAt: thread.updatedAt,
-              load: Effect.map(threadMessages(kernel, thread.id), messages => threadSession(thread, messages)),
+              load: loadThread(kernel, thread),
             })
           if (page.next === null) return candidates
           cursor = page.next
         }
       }).pipe(Effect.mapError(error => ({ message: `threads could not be listed: ${error._tag}` })))
 
-      const threadMessages = (kernel: KernelShape, threadId: string) =>
+      const threadMessages = (kernel: KernelShape, threadId: string, after?: number) =>
         MessagePages.whole(input => kernel.invoke(messagesList, input), {
           query: { thread: threadId },
-          why: 'the session index holds every message of a changed thread',
+          after,
+          why: 'read the conversation from the archive cursor, or from the start for a full transcript',
         }).pipe(Effect.mapError(error => ({ message: `thread ${threadId} could not be read: ${error._tag}` })))
 
       const toIndexed = (source: SessionSource, candidate: Candidate, parsed: ParsedSession): IndexedSession => {
@@ -208,6 +220,7 @@ export const sessionsPlugin = (options: SessionsSettings = {}) =>
           source,
           path: candidate.path,
           fingerprint: candidate.fingerprint,
+          threadRange: parsed.threadRange,
           title: redact(title === '' ? `${labels[source]} session ${parsed.nativeId}` : title.slice(0, 200)),
           cwd: parsed.cwd ?? null,
           startedAt: parsed.startedAt ?? null,

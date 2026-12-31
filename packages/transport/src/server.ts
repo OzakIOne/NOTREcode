@@ -62,6 +62,8 @@ export interface TransportOptions {
   readonly credentialRecheck?: Duration.Input | undefined
   /** Answer `GET /health` with `{ status: 'ok' }` (no auth, no data). Off by default; the runtime's server profile turns it on. */
   readonly health?: boolean | undefined
+  /** The commit id this server was built from: `GET /health` answers it as `build`. Nothing else about the deployment. */
+  readonly build?: string | undefined
   /**
    * A secret a caller on this machine knows too: `GET /health?nonce=<nonce>` then answers a `proof` that this server holds
    * it (`./health.ts`), so the caller can check who listens before it sends any credential.
@@ -1341,7 +1343,9 @@ export const makeTransportApp = Effect.fn('transport app')(function* (options: T
     if (options.health === true && request.method === 'GET' && path === '/health') {
       const proof = options.healthSecret === undefined ? undefined : yield* HealthProof.answer(options.healthSecret, request.url)
 
-      return toJsonResponse(200, proof === undefined ? { status: 'ok' } : { status: 'ok', proof })
+      const build = options.build === undefined || options.build === '' ? {} : { build: options.build }
+
+      return toJsonResponse(200, proof === undefined ? { status: 'ok', ...build } : { status: 'ok', ...build, proof })
     }
     if (request.headers.upgrade?.toLowerCase() !== 'websocket')
       return yield* serveHttp({

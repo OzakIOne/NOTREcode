@@ -11,6 +11,7 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { modelsInvoke } from '@notrecode/models/contracts'
 import { type RunSummary, runsReject, runsRetry } from '@notrecode/runs/contracts'
+import { RunReason } from '@notrecode/runs/run-control'
 import { migrate } from '@notrecode/storage'
 import { type Message, messagesSend } from '@notrecode/threads/contracts'
 import { fsApplyPatch } from '@notrecode/tools-core/contracts'
@@ -47,7 +48,7 @@ import { makeRetroWake, retroWakeMigrations } from './retro-wake.ts'
 import { SignalAdvice } from './signal-advice.ts'
 import { Friction } from './signals.ts'
 import { defaultThresholds, SelfImproveOptions, wholeTurnOperations } from './settings.ts'
-import { makeStore, migrations, type Store } from './store.ts'
+import { dayMillis, makeStore, migrations, type SignalQuery, type Store, utcDayStart } from './store.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 export { SelfImproveOptions } from './settings.ts'
@@ -63,10 +64,10 @@ const decodeOptions = Schema.decodeUnknownEffect(SelfImproveOptions)
  */
 const retroParticipant: Participant = { id: 'self-improve:retro', kind: 'service' }
 
-const dayMillis = 86_400_000
-
-/** The UTC day `now` falls in, the same window `budgets` calls `day`. */
-const utcDayStart = (now: number) => Math.floor(now / dayMillis) * dayMillis
+const coverageLines = [
+  { status: 'Oldest matching event kept: {oldestEventAt|time|default:none}. Gaps are possible.' },
+  { status: 'First day with matching counts (UTC): {oldestDailyAt|time|default:none}' },
+]
 
 /** `usage.report` is another plugin's operation, so it is called by id and read as the two fields the ceiling needs. */
 const RetroUsage = Schema.Struct({ groups: Schema.Array(Schema.Struct({ costMicros: Schema.Number })) })
@@ -146,7 +147,10 @@ const exposures = exposeTools({
           { label: 'KEY', value: '{key}' },
         ],
         empty: 'no friction recorded yet: failed and slow calls, rejected approvals, retries and corrections show up here.',
-        after: [{ status: '[[{@count|unless:0} signal(s) from {events} event(s); `notre improve review` turns the recurring ones into proposals]]' }],
+        after: [
+          ...coverageLines,
+          { status: '[[{@count|unless:0} signal(s) from {events} event(s); `notre improve review` turns the recurring ones into proposals]]' },
+        ],
       },
     },
     {
@@ -173,6 +177,7 @@ const exposures = exposeTools({
         _tag: 'Text' as const,
         lines: [
           ...proposalLines,
+          ...coverageLines,
           {
             when: 'skipped.reason',
             lines: [
@@ -252,6 +257,13 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
         ),
       )
       const store = makeStore({ sql, maxEvents: options.maxEvents ?? 5_000, tablesReady })
+      const frictionReport = (query: SignalQuery) =>
+        Effect.gen(function* () {
+          const raw = yield* store.signals(query)
+          const daily = yield* store.daily(query)
+
+          return { signals: raw.signals, events: raw.events, oldestEventAt: raw.oldestEventAt, daily, oldestDailyAt: daily[0]?.day ?? null }
+        })
       const kernelHandle = yield* KernelHandle
       const retroWake =
         retroThread === undefined ? undefined : makeRetroWake({ kernel: kernelHandle.current, sql, tablesReady, threadId: retroThread, thresholds })
@@ -340,7 +352,8 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
               const durationMs = (yield* Clock.currentTimeMillis) - started
               if (Exit.isFailure(exit)) {
                 const error = Cause.squash(exit.cause)
-                if (collectors.failures !== false && !Cause.hasInterruptsOnly(exit.cause) && !ignoredErrors.has(errorTagOf(error))) {
+                const limited = operationId === 'runs.body' && errorTagOf(error) === 'RunBodyFailed' && RunReason.namesLimit(errorTextOf(error))
+                if (collectors.failures !== false && !Cause.hasInterruptsOnly(exit.cause) && !ignoredErrors.has(errorTagOf(error)) && !limited) {
                   yield* quietly(
                     record({
                       kind: 'failure',
@@ -508,7 +521,12 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
           const invocation = yield* CurrentInvocation
           const warnings: Array<string> = []
           yield* demoteHelped({ now, watchDays: reviewOptions?.watchDays ?? 14, warnings })
-          const { signals } = yield* store.signals({ since: reviewInput.since, recurringOnly: true, limit: reviewInput.limit ?? 20, thresholds })
+          const { signals, oldestEventAt, oldestDailyAt, daily } = yield* frictionReport({
+            since: reviewInput.since,
+            recurringOnly: true,
+            limit: reviewInput.limit ?? 20,
+            thresholds,
+          })
           const reviewed = yield* Effect.forEach(signals, signal =>
             Effect.gen(function* () {
               const prior = yield* store.latestForKey(signal.key)
@@ -643,7 +661,7 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
               )
           }
 
-          return { proposals: stored, model: usedModel, skipped, warnings }
+          return { proposals: stored, model: usedModel, skipped, warnings, oldestEventAt, oldestDailyAt, daily }
         }).pipe(Effect.withSpan('self-improve review'))
 
       /**
@@ -867,7 +885,7 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
         contribute(improveSignals).impl({
           name: 'sqlite',
           strength: 'default',
-          run: query => store.signals({ kind: query.kind, since: query.since, recurringOnly: query.recurring === true, limit: query.limit ?? 20, thresholds }),
+          run: query => frictionReport({ kind: query.kind, since: query.since, recurringOnly: query.recurring === true, limit: query.limit ?? 20, thresholds }),
         }),
         contribute(improvePatterns).impl({
           name: 'sqlite',

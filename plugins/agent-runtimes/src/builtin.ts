@@ -3,7 +3,10 @@ import { settingKindKey } from '@notrecode/runtime-contracts/settings'
 import { LaunchPriority } from '@notrecode/host'
 import { Effect, Schema } from 'effect'
 
+import { transcriptSettings } from './transcript-settings.ts'
+
 export const AgentRuntimesConfig = Schema.Struct({
+  ...transcriptSettings,
   auth: Schema.Literals(['cli', 'oidc'])
     // Annotated before the decoding default: annotating after it leaves both on the decoded side, where the settings
     // registry's JSON Schema read drops them (`notre config search` then shows `agent-runtimes auth.`).

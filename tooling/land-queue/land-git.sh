@@ -254,23 +254,18 @@ kr_reds() { lander kr-reds "$KR"; }
 FLAKES=$LANDER_FLAKES
 # The 3-minute gate (owner, 2026-12-06: "CI or local project checks before landing shouldn't take more than 3 minutes").
 # Unit tests = test-select over the stack's diff against origin/main (Vitest's dependency map) plus the tree guards it
-# always adds; the static checks and the unit files ask the signed result cache first. The map comes from main-check.sh
-# (the full unit project on cascade after every push) and is restored before each selection, because any vitest run in
+# always adds; the static checks and the unit files ask the signed result cache first. The map comes from the gates
+# and the run after the push (each folds in what its files read) and is restored before each selection, because any vitest run in
 # the lander worktree rewrites it with only the files it ran. When the selector refuses, the whole unit project runs on
 # cascade (12 cores) and the verdict says why. The full gate of the afternoon is land-git.sh.bak-3min.
 MAP=$LANDER_TEST_MAP/dependencies.json
-# 2026-12-07 (previous version: land-git.sh.bak-r67): main-check's traced run keeps reads.json beside the map (what each
+# 2026-12-07 (previous version: land-git.sh.bak-r67): reads.json is kept beside the map (what each
 # unit file read, listed and probed); the selector answers added, deleted and unrecorded paths from it, and names every
 # data path no trace covered in `fallbacks`, which the verdict prints. A selection whose recorded work is over
-# LAND_SHARD_ABOVE seconds on this host (host_times, and 2 more to start each file, over MAX_WORKERS)
-# runs sharded like a full run,
+# LAND_SHARD_ABOVE seconds on this host (host_times, and 2 more to start each file, over MAX_WORKERS) runs sharded,
 # without the per-file cache (0 hits in 99 gates): 400-900 selected files took 180-520 s here alone, the sharded whole
 # project about 215 s. Branch deletion after a push moved to the queue host with the push itself (2026-12-07).
 READS=$LANDER_TEST_MAP/reads.json
-# 2026-12-22: main-check's recording also keeps coverage.json (per unit file, the functions and top-level bindings its
-# run executed, tooling/vitest/trace-coverage.ts); the selector drops a file only an import reached when everything it
-# ran is unchanged at the gated tree, and lists it as `carried`.
-COVERAGE=$LANDER_TEST_MAP/coverage.json
 SHARD_ABOVE=${LAND_SHARD_ABOVE:-60}
 # What a unit file costs is this host's own time for it (host_times): FILE_TIMES is the file every step below prices by. Until a
 # gate has written its own, and when that fails, it is the shared record, another host's seconds.
@@ -278,7 +273,7 @@ FILE_TIMES=$LANDER_TEST_MAP/results.json; HOST_TIMES=$STATE/host-times
 # 2026-12-08 (owner: "a landing (a batch of 4) must take 3–6 minutes at most; we don't need to run all these tests every
 # time"): the selection is cut to LAND_TEST_BUDGET recorded seconds (900, results.json time), nearest files first, and no
 # file over LAND_FILE_MAX recorded seconds (90) runs in a gate; the rest is `deferred` in select.json and the verdict, and
-# main-check.sh runs it with the whole unit project after the push. Before: tests p50 418 s, selections p50 775 files
+# what the change is linked to runs after the push (main-check.ts --deferred-system). Before: tests p50 418 s, selections p50 775 files
 # (tooling/land-queue/README.md). LAND_TEST_BUDGET=off runs the whole selection.
 # LANDER_TEST_BUDGET in lander.conf sizes it for one host: the seconds are its own, so a faster host needs fewer.
 TEST_BUDGET=${LAND_TEST_BUDGET:-${LANDER_TEST_BUDGET:-900}}; FILE_MAX=${LAND_FILE_MAX:-90}
@@ -295,7 +290,7 @@ RELATED=${LAND_RELATED:-on}
 # then in the usual order (test-select --red-before). LAND_RED_BEFORE=off keeps the usual order alone.
 RED_BEFORE=${LAND_RED_BEFORE:-on}
 # What is left of the budget stays unspent instead of going to files nothing connects to the change (test-select
-# --no-refill); `deferred.refill` in select.json names those that would have fitted, and main-check runs them.
+# --no-refill); `deferred.refill` in select.json names those that would have fitted; nobody runs them later.
 # LAND_REFILL=on fills it again; the queue passes it for `test_refill=on` in landq.conf.
 REFILL=${LAND_REFILL:-off}
 MAPDIR=node_modules/.vitest/vitest/da39a3ee5e6b4b0d3255bfef95601890afd80709
@@ -432,8 +427,8 @@ planned() { # planned <filter>... → $G/cache-plan.json, and the files with no 
 }
 
 # drop_slow <file>...: the files whose recorded time (results.json) is at most FILE_MAX seconds, one per line; the others
-# go to $G/slow.files as `<file> <seconds>`. A full gate runs no file over the cap either: main-check runs those after the
-# push (2026-12-08: docs/test/catalog-projection.test.ts, two site builds, 296 s, was the floor of every FULL gate).
+# go to $G/slow.files as `<file> <seconds>`. A full gate runs no file over the cap either: the run after
+# the push takes the linked ones (2026-12-08: docs/test/catalog-projection.test.ts, two site builds, 296 s, was the floor of every FULL gate).
 drop_slow() {
   : >"$G/slow.files"
   [ "$TEST_BUDGET" = off ] || [ "$FULL_BUDGET" = off ] && { printf '%s\n' "$@"; return 0; }
@@ -444,8 +439,8 @@ slownote() { [ -s "$G/slow.files" ] && echo "; slow over ${FILE_MAX}s, not run: 
 # budget_full <file>... → the files a refused-selection gate runs. The gate NEVER runs the whole unit project (owner
 # target, 2026-12-13: 3–6 min a batch): the line's own test files and the tree guards always run, then the shortest of the
 # rest until LAND_FULL_BUDGET recorded seconds (180) and at most LAND_FULL_MAX files (60). Everything else goes to
-# $G/deferred.full and $G/deferred.unknown, named in the verdict as `untested N`, and main-check runs it on main after the
-# push (report-only, it opens a fix line). Before, this filled the selection's 900 s budget — about 700 files, and ~900 of
+# $G/deferred.full and $G/deferred.unknown, named in the verdict as `untested N`; the run on main after the push takes the
+# files linked to the change, and nobody runs the others. Before, this filled the selection's 900 s budget — about 700 files, and ~900 of
 # them at 0 s each when the record was missing — which is what made a 25-min batch and the queue's 1 500 s kill.
 # LAND_FULL_BUDGET=off keeps every file, for a replay that wants the old whole-project run.
 FULL_BUDGET=${LAND_FULL_BUDGET:-180}; FULL_MAX=${LAND_FULL_MAX:-60}
@@ -455,7 +450,7 @@ FULL_BUDGET=${LAND_FULL_BUDGET:-180}; FULL_MAX=${LAND_FULL_MAX:-60}
 # overhead let ~900 of them through, and a gate promised a cut ran the whole project: ~25 min on m1-prime, past the
 # queue's 1 500 s full budget, killed, requeued and killed again (17 batches, 71 line-attempts over 2026-12-11..12). Now
 # a file the record does not name costs LAND_UNKNOWN_FILE_COST seconds (25), and a record that names nothing at all runs
-# the line's own test files and the tree guards only, deferring the rest to main-check with one clause in the verdict.
+# the line's own test files and the tree guards only, leaving the rest out with one clause in the verdict.
 UNKNOWN_FILE_COST=${LAND_UNKNOWN_FILE_COST:-25}
 budget_full() {
   [ "$FULL_BUDGET" = off ] && { printf '%s\n' "$@"; return 0; }
@@ -492,8 +487,8 @@ floor_split() { # floor_split <file>... → $G/floor.files (the floor among them
 # red_first (2026-12-23): the LAND_RED_FIRST_FILES (24, 0 is off) files most likely red run first: at the head of the
 # rest beside an early floor (late_to_rest), of the floor without one. Scored from the line's paths and the reds of the gates
 # kept under LANDER_GATE_LOGS. Replayed over 59 red gates with these files ahead of the whole floor (calculated, before
-# floor_early): first red at p50 2 s instead of 77 s, and 7 reds instead of 15 past the 300 s deadline that hands the rest
-# to main-check.
+# floor_early): first red at p50 2 s instead of 77 s, and 7 reds instead of 15 past the 300 s deadline that leaves the rest
+# out.
 # A tree whose lander has no `red-first` keeps today's order.
 red_first() {
   unset LAND_RED_FIRST
@@ -642,7 +637,7 @@ floor_alone() {
 # away (2026-12-23): the line's own unit files whose tests may skip on this host (`skipIf`, `runIf`) ran here only, so a gate
 # on m1 landed a changed case no gate had run. They also run on another host that answers: with the shards' own files, or
 # alone beside the floor of an unsharded gate. Their red is the line's; no host for them is a clause of the verdict, not a
-# red: main-check runs a host-bound file where its cases run.
+# red: the run after the push takes it when it is on the gate's list.
 away_files() { # → $G/away.files
   local own; own=$(printf '%s\n' $TESTS | grep -Fx -f <(unit_files))
   rm -f "$G/shards/away.note"; : >"$G/away.files"
@@ -718,7 +713,7 @@ RECORD=""
 record_copy() {
   RECORD=node_modules/.land-record; rm -rf "$RECORD"; mkdir -p "$RECORD"
   cp -R node_modules/.vitest/vitest "$RECORD/" 2>/dev/null
-  cp node_modules/.vitest/reads.json node_modules/.vitest/coverage.json "$RECORD/" 2>/dev/null
+  cp node_modules/.vitest/reads.json "$RECORD/" 2>/dev/null
   return 0
 }
 
@@ -759,7 +754,8 @@ unit_tests() { # → tests.log; SELECTNOTE says what ran and why
   date +%s >"$G/tests.start"; rm -f "$G/unit.cut"
   mkdir -p "$MAPDIR" && [ -f "$MAP" ] && cp "$MAP" "$MAPDIR/dependencies.json"
   rm -rf node_modules/.vitest/reads node_modules/.vitest/reads.json; [ -f "$READS" ] && cp "$READS" node_modules/.vitest/reads.json
-  rm -rf node_modules/.vitest/coverage node_modules/.vitest/coverage.json; [ -f "$COVERAGE" ] && cp "$COVERAGE" node_modules/.vitest/coverage.json
+  # A record of executed functions would let the selector drop files (`carried`), and no run on main keeps one true.
+  rm -rf node_modules/.vitest/coverage node_modules/.vitest/coverage.json
   record_copy
   : >"$G/phases.tsv"; phase start
   tree_guards || { { echo "plugins/project-checks/src/tree-guards.ts does not load, so no tree guard can run:"; cat "$G/guards.err"; } | tee "$G/tests.log" >&2; return 1; }
@@ -845,7 +841,7 @@ unit_tests() { # → tests.log; SELECTNOTE says what ran and why
   local reason; reason=$(lander select-reason "$G")
   # The selector refused, so it could not name the readers. The gate still never runs the whole unit project (owner target,
   # 2026-12-13): the line's own test files and the tree guards always run, then the shortest fill up to LAND_FULL_BUDGET
-  # recorded seconds and LAND_FULL_MAX files (budget_full), and the rest are `untested N`, main-check's. The list runs here,
+  # recorded seconds and LAND_FULL_MAX files (budget_full), and the rest are `untested N`. The list runs here,
   # unsharded: ≤60 files at ≤180 recorded seconds is a local run, and sharding it across hosts cost the minutes a small
   # list does not save (2026-12-13: shard 5m11s for a 224-file selection on cascade). Before, this branch filled 900 s
   # (~700 files) or, at 0 s each when the record was missing, ~900 files — a 25-min gate killed by the queue's 1 500 s
@@ -895,9 +891,8 @@ unit_tests() { # → tests.log; SELECTNOTE says what ran and why
 
 # 2026-12-08 (tooling/land-queue/README.md): triage used to answer "is this test red on main?" by
 # installing and rerunning the files in a worktree at origin/main — 4 minutes in one gate, and main has to be installed
-# again for a question a full run already answered. main-check runs the whole unit project on main after every push and
-# leaves results.json (a `failed` flag per file) beside the sha it ran: a file recorded green cannot be red on main, a
-# file recorded red is. Which files the record still answers for on today's main is plugins/integration-queue's
+# again for a question an earlier run already answered. A run on main leaves results.json (a `failed` flag per file)
+# beside the sha it ran: a file recorded green cannot be red on main, a file recorded red is. Which files the record still answers for on today's main is plugins/integration-queue's
 # base-reds (2026-12-13: a record that trusted "the test file did not change" answered green for two tree guards main had
 # turned red, and 15 of 22 refusals that evening were main's): only its own sha answers a tree guard, and an older one
 # answers only a file whose imports, reads and listed folders main left alone.
@@ -1601,8 +1596,8 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE/REDS set other
   # The gate ends itself before the queue's budget can (owner target, 2026-12-13: a batch lands in ≤5 min, ≤10 on a busy
   # host). LAND_GATE_DEADLINE seconds after the unit test step STARTED (install, regen and the static steps never spend
   # it), the rest of the selection is stopped once the floor passed (floor_split: the tree guards and the line's own test
-  # files, which always run to completion), and the batch lands with `untested N` in the verdict; main-check runs those
-  # files on main after the push and opens a fix line. The system step (the bundle smoke and the line's own system files)
+  # files, which always run to completion), and the batch lands with `untested N` in the verdict; the run on main after
+  # the push takes those linked to the change (main-check.ts --deferred-system). The system step (the bundle smoke and the line's own system files)
   # is floor too. Never a refusal for time, never a second identical job (before: 17 batches killed at the queue's 1 500 s
   # full budget and requeued into the same run, 71 line-attempts over 2026-12-11..12). The static steps keep no deadline
   # of their own: the queue's budget kill is their bound.
@@ -1761,7 +1756,7 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE/REDS set other
       floor_triage
       [ -n "$FLOOR_TRIAGE" ] && [ ! -f "$G/floor.stop" ] && floor_static_red && : >"$G/floor.stop"
       [ -f "$G/floor.triaged" ] && [ -f "$G/floor.refuses" ] && [ ! -f "$G/tests.refused" ] && floor_refuse
-      # Out of time is not a refusal: what already passed counts and the rest is main-check's (see DEADLINE above).
+      # Out of time is not a refusal: what already passed counts and the rest is left out (see DEADLINE above).
       # The queue can ask for the same answer (it writes $G/landq.deadline before its own budget kill), so its kill never
       # becomes a requeue of the same job.
       if [ ! -f "$G/tests.rc" ] && [ ! -f "$G/tests.untested" ] && [ -f "$G/tests.extra.start" ] && [ "$(cat "$G/tests.floor.rc" 2>/dev/null)" = 0 ] \
@@ -1899,9 +1894,9 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE/REDS set other
   sweep_gate_children >/dev/null 2>&1
   [ -s "$G/sweep.log" ] && STOPNOTE="$STOPNOTE; $(cat "$G/sweep.log")"
   restore_checkout "a step"
-  # 2026-12-13: a unit file the map lacks ran on every gate until main-check refreshed the map (201 on a Dec 8 map). The
+  # 2026-12-13: a unit file the map lacks ran on every gate until the map was refreshed (201 on a Dec 8 map). The
   # rows this gate's run recorded for such files are folded into the map, with what each file read; rows it already has
-  # stay main-check's.
+  # stay; the run after the push renews those of the files it runs.
   [ -f tooling/test-select/merge-record.ts ] && [ -d "$MAPDIR" ] \
     && { timeout 60 node tooling/test-select/merge-record.ts --into "$LANDER_TEST_MAP" --from "$MAPDIR" --reads node_modules/.vitest/reads >"$G/merge-record.log" 2>&1 || true; }
   # Triage first: a flake the rerun excuses rewrites that step's rc to 0, and only then can the derived repair tell a
@@ -1917,7 +1912,7 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE/REDS set other
   # The deadline ended the rest of the selection after a green floor. A killed file's partial FAIL lines prove nothing,
   # but a file that finished red before the cut is a red like any (bd84b1eb, 2026-12-22: 2871 lost 6 such reds, landed
   # as 2870): lander deadline-cut writes the step's log with them and answers its rc, and only the files the rest never
-  # finished are main-check's, named in the note. rest_logs is its output so far.
+  # finished are left out, named in the note. rest_logs is its output so far.
   if [ -f "$G/tests.untested" ]; then
     local cut; cut=$(ask tests deadline-cut "$G" tests $(rest_logs) 2>"$G/tests.cut.err") || cut=""
     [ -n "$cut" ] || { cp "$G/floor.log" "$G/tests.log"; cut="0 $(grep -c . "$G/extra.files" 2>/dev/null)"; }
@@ -2044,17 +2039,11 @@ first_three() { # first_three <file with one name per line>: as the lander's own
   awk -v full="${1##*/}" 'NR <= 3 { out = out (NR > 1 ? ", " : "") $0 } END { print out (NR > 3 ? " and " NR - 3 " more in " full : "") }' "$1"
 }
 # moved_untested → the files late_to_rest moved behind the guards that a cut rest never finished. The verdict names them
-# apart from the other untested files, and main-check runs them first.
+# apart from the other untested files, and they are on the after-push list as `near`.
 moved_untested() {
   [ -s "$G/floor.moved" ] || return 0
   ran_files "$G/tests.log" >"$G/moved.ran" 2>/dev/null || : >"$G/moved.ran"
   awk -v ran="$G/moved.ran" 'BEGIN { while ((getline f < ran) > 0) done[f] = 1 } NF && !($0 in done)' "$G/floor.moved"
-}
-keep_unit_first() { # keep_unit_first <target file>: copies $G/moved.untested there for main-check; a write that fails is said, never a refusal
-  local target=$1
-  [ -s "$G/moved.untested" ] || return 0
-  mkdir -p "${target%/*}" && cp "$G/moved.untested" "$target.tmp" && mv "$target.tmp" "$target" \
-    || echo "land-git: WARNING $target not written: main-check will not run these files first: $(paste -sd' ' - <"$G/moved.untested")"
 }
 DEFERRED_KINDS=""
 deferred_kinds() { # fills DEFERRED_KINDS from system-deferred.ts, the one definition of the kinds and their order
@@ -2333,8 +2322,8 @@ land() { # land <branch>...
       echo "PRECHECK OK $sha"
     else
     kr_drop_passed "$G/tests.log" "$G/system.log"
-        # This gate ran a selection, not the whole project: the new main starts with no `checked *` line; main-check.sh
-    # writes the full answer for it within ~15 min, and until then a refusal checks its own files on main.
+        # This gate ran a selection, not the whole project: the new main starts with no `checked` line. The run after the
+    # push adds one per file it ran; a refusal checks every other file on main itself.
     # It keeps main's reds known so far (2026-12-06: this line wrote only the gate's own reds, emptying the file, and the
     # next two lines were refused for main's reds).
     { printf 'main %s %s\n' "$sha" "$(date '+%F %T')"
@@ -2342,7 +2331,6 @@ land() { # land <branch>...
     local pending="$G/system.deferred"
     if [ -f "$G/cut.files" ]; then deferred_pending "$G/cut.files" >"$G/cut.pending"; pending="$G/cut.pending"; fi
     keep_deferred "$STATE/system-deferred/$sha" "$pending" "${MEMBERS[@]}"
-    keep_unit_first "$STATE/unit-first/$sha"
     for b in "${MEMBERS[@]}"; do rm -f "$(deferred_kept "$b")"; done
     echo "LANDED ${LANDQ_TOKEN:-direct} $sha"; LANDED_SHA=$sha
     fi

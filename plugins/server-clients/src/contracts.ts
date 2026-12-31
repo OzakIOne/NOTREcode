@@ -1,7 +1,6 @@
 import { defineOperation } from '@notrecode/kernel/operation'
-import type { ConnectionRegistry } from '@notrecode/transport'
 import { ClientInfo } from '@notrecode/transport/client'
-import { Context, Schema } from 'effect'
+import { Schema } from 'effect'
 
 /**
  * Who is connected to this installation's server, what each client is running right now, and the row history of past
@@ -221,11 +220,3 @@ export const clientsRename = defineOperation({
 })
 
 export const operations = [serverClients, serverHistory, serverActivity, clientsDisconnect, clientsRevoke, clientsRename]
-
-/**
- * The transport's connection registry for this process, when the process serves one. `profiles.ts` creates the registry
- * once per server profile and provides it here, so the transport, the relay host and this plugin's reads all see the
- * same sessions. A process that runs no server has no such service: the plugin answers `serving: false` and never
- * touches the database. It lives with the contracts, so a module that provides or reads it imports no plugin code.
- */
-export class ServerConnections extends Context.Service<ServerConnections, ConnectionRegistry>()('notrecode/ServerConnections') {}

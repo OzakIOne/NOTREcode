@@ -3,7 +3,7 @@ import { Digest } from 'effect/crypto'
 import { Voids } from '../cache/voids.ts'
 
 /**
- * A red of a complete main-check run ends the stored pass of its file on every landing host (`tooling/cache/voids.ts`).
+ * A unit red of the run after the push (main-check.ts --deferred-system) ends the stored pass of its file on every landing host (`tooling/cache/voids.ts`).
  * The void is written as a file into the store that host's gates read, over ssh and without a checkout there: a gate's
  * worktree may hold a tree older than this code. A void counts as written only when the host reads it back; until then
  * main-check keeps it and writes it again.
@@ -44,14 +44,15 @@ const without = (voids: ReadonlyArray<PendingVoid>, written: ReadonlyArray<Pendi
 
 /**
  * Run on the host after its lander.conf: the store is the one `land-git.sh` gives a gate. Reads `<path>\t<entry>` lines,
- * writes each through a temporary name and prints it as the disk now has it.
+ * writes each through a temporary name and prints it as the disk now has it. The name is the shell's own: two hosts of the
+ * queue may share one store, and with one name the second rename finds no file and its host reads as still owing.
  */
 const script = [
   `[ -n "\${LANDER_CACHE_ENV:-}" ] && [ -f "$LANDER_CACHE_ENV" ] && . "$LANDER_CACHE_ENV"`,
   `D=\${NOTRECODE_CACHE_DIR:-$HOME/.cache/notrecode/task-cache}`,
   `mkdir -p "$D/${Voids.folder}" || exit 1`,
   `find "$D/${Voids.folder}" -type f -mtime +4 -delete`,
-  `while IFS="$(printf '\\t')" read -r p j; do printf '%s\\n' "$j" >"$D/$p.tmp" && mv -f "$D/$p.tmp" "$D/$p" && cat "$D/$p"; done`,
+  `while IFS="$(printf '\\t')" read -r p j; do printf '%s\\n' "$j" >"$D/$p.$$.tmp" && mv -f "$D/$p.$$.tmp" "$D/$p" && cat "$D/$p"; done`,
 ].join('\n')
 
 /** The lines `script` reads for these voids, and which of them its answer proves written. */

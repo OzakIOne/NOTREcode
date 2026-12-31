@@ -264,7 +264,7 @@
       "summary": "When an agent stores a page (text/html) or a Mermaid diagram (text/vnd.mermaid) with artifacts.put, the web timeline draws it under that tool row: a page in a sandboxed frame with no network and no reach into the page, a diagram through the diagrams plugin's local renderer, or its source while that plugin is off. Open full screen covers the page; Escape or Close full screen returns. A page whose head names it with a `notre-page` tag keeps what people set on it: a tick is still there after a reload, shows in every browser that has the thread open, and stays on the right thing when the agent stores a changed version; the older card then says that a newer one took over. This needs the shared-panels plugin, which is on by default. When the page's own scripts fail (an error, a promise nobody caught, a load its frame blocked), the card says how many it reported today, and **Tell the agent** posts them to the thread as the person's message, quoted as the page's text. A page can prepare a message with notre.compose after a press in it: the card shows the text, and **Put in the composer** adds it to that thread's message box, after a line naming the page, so it mentions nobody and hides no characters; nothing is sent. Any other artifact draws nothing. Turn it off with the artifacts `cards` setting.",
       "surfaces": ["web"],
       "operations": ["artifacts.put", "artifacts.get", "artifacts.pageErrors.get", "artifacts.pageErrors.report", "artifacts.pageErrors.tell"],
-      "settings": ["artifacts.cards"],
+      "settings": ["artifacts.cards", "artifacts.agentHearsPageErrors"],
       "evidence": {
         "web": {
           "scenes": ["artifacts-card-page", "artifacts-card-diagram", "artifacts-card-phone", "artifacts-card-errors", "artifacts-card-errors-phone"],
@@ -292,6 +292,31 @@
           "kind": "unit",
           "file": "plugins/artifacts/test/render-card.effect.test.ts",
           "test": "a page that keeps what people set has one port, inline and in full screen, and its notice below the frame"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/page-errors-agent.test.ts",
+          "test": "with the setting on, the next step hears the reports as the page’s own words, without anybody pressing Tell the agent"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/page-errors-agent.test.ts",
+          "test": "a report is not told again at the next step, and a newer one waits for the quiet period"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/page-errors-agent.test.ts",
+          "test": "off by default: the agent hears nothing, and the card still counts what the page reported"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/page-errors-agent.test.ts",
+          "test": "a page of another thread is not heard in this thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/page-errors-agent.test.ts",
+          "test": "a notice that cannot be read is skipped for that step, and the step still runs"
         },
         {
           "kind": "screenshot",

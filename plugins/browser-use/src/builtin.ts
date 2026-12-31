@@ -23,6 +23,12 @@ const BrowserUseConfig = Schema.Struct({
     description:
       'Browser use only. WebMCP keeps its own rules. Closed blocks access. Look only (default) allows reading and scrolling. Everything lets agents approve, deny, answer and send as you when you ask.',
   }),
+  tailnetAsPublic: Schema.optionalKey(Schema.Boolean).annotate({
+    title: 'Tailscale names are websites',
+    default: true,
+    description:
+      'Agents open a Tailscale name (`*.ts.net`) without asking, like any website. On by default. Any page an agent opens can then reach the devices of your tailnet by name. Switch it off to be asked first, as for this computer and your home network.',
+  }),
   command: Schema.optionalKey(Schema.NonEmptyString).annotate({
     description: 'The OpenCode Browse command, when it is not `browse` on the PATH.',
   }),
@@ -39,7 +45,7 @@ export const browserUseBuiltin = {
     'Lets agents use your own Chrome, on every website, signed in as you, without asking each time. An agent can then also buy, send or delete something in your name. You can stop it at any moment, and the settings can make it ask first or keep it to the sites you list. Works through the OpenCode Browse extension.',
   enabledByDefault: false,
   config: BrowserUseConfig,
-  personSettings: ['enabled', 'sites', 'onlyListedSites', 'askFirst', 'ownPage', 'command'],
+  personSettings: ['enabled', 'sites', 'onlyListedSites', 'askFirst', 'tailnetAsPublic', 'ownPage', 'command'],
   manifest: {
     name: 'Browser use',
     tags: ['agents'] as const,

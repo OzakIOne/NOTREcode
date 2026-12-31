@@ -24,7 +24,6 @@
     "plugins/compute-hetzner/src/plugin.ts → @notrecode/compute/shell",
     "plugins/compute-local/src/plugin.ts → @notrecode/compute/adapter",
     "plugins/compute-local/src/plugin.ts → @notrecode/compute/shell",
-    "plugins/compute-local/src/plugin.ts → @notrecode/fleet",
     "plugins/compute-microvm/src/cloud.ts → @notrecode/compute/adapter",
     "plugins/compute-microvm/src/cloud.ts → @notrecode/compute/shell",
     "plugins/compute-microvm/src/image.ts → @notrecode/compute/shell",

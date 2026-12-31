@@ -45,7 +45,7 @@ The constant yes baseline has no model or measured runtime. Harm is a subset of 
 - [ ] Regrade the four sets with independent outcomes when approved evidence includes final subagent reports, subsequent thread messages, wake necessity and matching baseline runs. Include both outcomes for every caller before judging benefit. ^cb7ms9ya
 - [x] For cyekjhpk, link each judged memory archive to its later human review. Eve 7d8d90239ef16619 failed before the link. b0bbcee85bddd3c7 passed 11 tests, including 3 judge answers, 2 human reviews and 1 override. ^dc7h3r8p
 - [ ] Extend the link beyond memory cleanup for cyekjhpk when a caller has an explicit human choice tied to one answer. A retry or a later message alone leaves the outcome unknown. ^h7jk3m2s
-- [ ] For cyekjhpk, bring self-improve’s separate model call into the count once its signal verdict can be measured without changing the prompt. ^ds5br8mq
+- [x] For cyekjhpk, count self-improve’s separate signal call without changing its prompt. callers.test.ts and signal-advice-wired.test.ts verify counts, reported cost and unreadable verdicts. ^ds5br8mq
 - [ ] For cyekjhpk, review the usage drawing for the existing Decisions panel before building the view. ^vw3d8q7b
 - [ ] For 4frjdxrm, check the intended scope with the owner before extending the existing quiet-hours urgency decision to notification inclusion. ^nt4b7m3s
 - [ ] Handover open for cyekjhpk. Refresh remaining channel snapshots, check the new operation across callers, and run the deferred static checks in the coordinated pass. ^hd7r3bm2

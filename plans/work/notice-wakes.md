@@ -73,4 +73,4 @@ Proof: `plugins/triggers/test/wake.test.ts`: red before the rule, 6 of 36 red (r
 ## Open
 
 - [x] A wake runs on the agent it names, with that agent's own session; when it cannot, it says so on the thread and keeps the provider. On 2026-12-28 two timer wakes that named claude-code started a Vibe turn (runs a175265b, 2dd8075f), failed on a used-up limit and each left a waiting resume run. Cause and repair: the section "Why a wake started the wrong provider". Built: see the section above; proof in its last paragraph. Orchestrator mail 138f58ce. ^wkprv7da
-- [ ] The native loop starts a next turn for a quiet message that arrives after its last model call (`leftBy` in agent-loop's turns.ts reads `isInput` without the quiet flag). Same as today, so no regression; waits for this part to land. ^ntvqt4ms
+- [x] A quiet notice or mail arriving after the native loop’s last model call waits for the next prompt without starting a turn. Native and CLI turns share the wake rule. Proof in unread-mail.test.ts (red before, 7 passed after) and turn-start-reads.test.ts (3 passed). ^ntvqt4ms

@@ -35,7 +35,7 @@ export interface Context {
   readonly root?: string | undefined
   /** Extra environment for every spawned command (tests pin `JJ_CONFIG`). */
   readonly env?: Record<string, string | undefined> | undefined
-  /** Attempts after a busy git `index.lock`, and the delay between them; tests pass `0` and `Duration.zero`. */
+  /** Additional lock probes before a write, and the delay between them. */
   readonly retries?: number | undefined
   readonly retryDelay?: Duration.Input | undefined
 }
@@ -63,7 +63,7 @@ export class StepRefused extends Schema.TaggedError<StepRefused>()('StepRefused'
   detail: Schema.optional(Schema.String),
 }) {}
 
-/** A busy git index: transient, so `write` retries it before failing loudly. */
+/** Only the probe can be repeated safely. A failed jj write may already have moved HEAD. */
 class GitIndexLocked extends Schema.TaggedError<GitIndexLocked>()('GitIndexLocked', {
   command: Schema.String,
   stderr: Schema.String,
@@ -171,7 +171,15 @@ const runAttempt = Effect.fn('jj attempt')(function* (context: Context, args: Re
   const result = yield* jjRun(context, args)
   const label = commandLine(args)
   if (result.code !== 0) {
-    if (gitIndexLock.test(result.stderr)) return yield* new GitIndexLocked({ command: label, stderr: result.stderr })
+    if (gitIndexLock.test(result.stderr)) {
+      return yield* new JjCommandFailed({
+        message: `${step}: jj stopped on a busy index.lock after starting the write: ${result.stderr.trim()}`,
+        hint: 'Wait for the lock to clear, then inspect jj status and jj op log before retrying. HEAD may already have moved.',
+        command: label,
+        code: result.code,
+        stderr: result.stderr,
+      })
+    }
     return yield* new JjCommandFailed({
       message: `\`${label}\` exited ${result.code}: ${(result.stderr || result.stdout).trim()}`,
       hint: `Run \`${label}\` in ${repositoryOf(context)} to see the full error.`,
@@ -197,7 +205,15 @@ const runAttempt = Effect.fn('jj attempt')(function* (context: Context, args: Re
 const write = Effect.fn('jj write')(function* (input: WriteStep) {
   const retries = input.context.retries ?? 3
   const retryDelay = input.context.retryDelay ?? '200 millis'
-  const result = yield* runAttempt(input.context, input.args, input.step).pipe(
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const lock = path.join(repositoryOf(input.context), '.git', 'index.lock')
+  const command = commandLine(input.args)
+  yield* fs.exists(lock).pipe(
+    Effect.mapError(
+      error => new JjCommandFailed({ message: error.message, hint: 'Check the repository permissions.', command, code: 1, stderr: error.message }),
+    ),
+    Effect.flatMap(busy => (busy ? Effect.fail(new GitIndexLocked({ command, stderr: lock })) : Effect.void)),
     Effect.retry({
       schedule: Schedule.recurs(retries).pipe(Schedule.addDelay(() => Effect.succeed(retryDelay))),
       while: error => error._tag === 'GitIndexLocked',
@@ -205,8 +221,8 @@ const write = Effect.fn('jj write')(function* (input: WriteStep) {
     Effect.catchTag('GitIndexLocked', locked =>
       Effect.fail(
         new JjCommandFailed({
-          message: `${input.step}: \`${locked.command}\` failed ${retries + 1} time(s) on a busy git index.lock: ${locked.stderr.trim()}`,
-          hint: 'Another process holds the repository index. Wait for it, or delete the stale index.lock under .git if no git process is running, then land again.',
+          message: `${input.step}: write not started after ${retries + 1} checks of the busy index.lock: ${locked.stderr}`,
+          hint: 'Wait for the process holding the index to finish, then land again.',
           command: locked.command,
           code: 0,
           stderr: locked.stderr,
@@ -214,6 +230,7 @@ const write = Effect.fn('jj write')(function* (input: WriteStep) {
       ),
     ),
   )
+  const result = yield* runAttempt(input.context, input.args, input.step)
   yield* input.verify.pipe(
     Effect.catchTag('JjWriteNotVerified', error =>
       Effect.fail(

@@ -81,6 +81,32 @@ interface JjWorkspaceEntry {
   readonly at: number | undefined
 }
 
+// Hand-made copies have no thread root in the Storage snapshot. Count regular files without following links.
+const manualBytes = Effect.fn('workspace measure')(function* ({ fs, path }: FolderDeps, root: string) {
+  const pending = [root]
+  let bytes = 0
+  while (pending.length > 0) {
+    const current = pending.pop()
+    if (current === undefined) break
+    const info = yield* fs.lstat(current)
+    if (info.type === 'File') bytes += Number(info.size)
+    if (info.type === 'Directory') {
+      for (const name of yield* fs.readDirectory(current)) pending.push(path.join(current, name))
+    }
+  }
+
+  return bytes
+})
+
+export const workspaceListing = Effect.fn('workspace listing')(function* (deps: FolderDeps, entry: JjWorkspaceEntry, cutoff: number, mode: 'list' | 'reap') {
+  const stale = (entry.at !== undefined && entry.at <= cutoff) || !(yield* deps.fs.exists(entry.root).pipe(Effect.orElseSucceed(() => true)))
+  if (mode === 'list' && !entry.name.startsWith('agent-') && !entry.name.startsWith('thread-')) {
+    return { displayOnly: !stale, sizeBytes: yield* manualBytes(deps, entry.root).pipe(Effect.orElseSucceed(() => null)) }
+  }
+
+  return stale ? { displayOnly: false, sizeBytes: null } : null
+})
+
 /**
  * One project's `jj workspace list`, minus the repository's own `default` working copy: forgetting that one would delete
  * the checkout the person uses. A path that is not a JJ repository (a folder of them, a `.code-workspace` file) has none.
@@ -157,13 +183,8 @@ const inspect = Effect.fn('workspace inspect')(function* (deps: FolderDeps & { r
   } satisfies Inspection
 })
 
-/**
- * The stale-agent-workspace side of the leftovers seam: for each project a thread workspace was recorded in, the JJ
- * workspaces no thread record owns whose folder is gone or whose `@` is older than the threshold (the tooling's
- * `agent-<name>` workspaces, and anything else added by hand). One still holding commits nothing else keeps, or files
- * `jj` ignores that deleting the folder would lose, is listed with a blocker rather than called removable.
- */
-const scanStale = Effect.fn('stale scan')(function* (deps: ScanDeps, criteria: Criteria) {
+// Listing includes manual workspaces immediately. Reap still requires the original age or missing-folder check.
+const scanStale = Effect.fn('stale scan')(function* (deps: ScanDeps, criteria: Criteria, mode: 'list' | 'reap') {
   const now = yield* Clock.currentTimeMillis
   const cutoff = now - criteria.olderThanDays * dayMillis
   const kernel = yield* Kernel
@@ -177,29 +198,22 @@ const scanStale = Effect.fn('stale scan')(function* (deps: ScanDeps, criteria: C
     project => Effect.map(jjWorkspacesIn(deps.jj, project), entries => ({ project, entries: entries.filter(entry => !owned.has(entry.name)) })),
     { concurrency: 2 },
   )
-  // A time that cannot be parsed says nothing about age, but a folder that is gone is stale at any age: nothing works in
-  // it, and the record alone keeps the workspace listed. A folder that cannot be checked is not called gone.
-  const stale = yield* Effect.filter(
-    perProject.flatMap(({ project, entries }) => entries.map(entry => ({ project, entry }))),
-    ({ entry }) =>
-      entry.at !== undefined && entry.at <= cutoff
-        ? Effect.succeed(true)
-        : deps.fs.exists(entry.root).pipe(
-            Effect.map(exists => !exists),
-            Effect.orElseSucceed(() => false),
-          ),
-    { concurrency: 4 },
-  )
-  return yield* Effect.forEach(
-    stale,
-    ({ project, entry }): Effect.Effect<StaleWorkspace> =>
+  const candidates = perProject.flatMap(({ project, entries }) => entries.map(entry => ({ project, entry })))
+  const rows = yield* Effect.forEach(
+    candidates,
+    ({ project, entry }): Effect.Effect<StaleWorkspace | null> =>
       Effect.gen(function* () {
-        const inspection = yield* inspect(deps, project, entry)
+        const listing = yield* workspaceListing(deps, entry, cutoff, mode)
+        if (listing === null) return null
+        const inspection: Inspection = listing.displayOnly
+          ? { _tag: 'Doubt', reason: 'This workspace is within the grace period or its age is unknown. Check it again with olderThanDays set to 0.' }
+          : yield* inspect(deps, project, entry)
 
         const base = { project, name: entry.name, root: entry.root }
         // A JJ workspace no thread record owns names no thread: its owner is the pid that made it (left unknown here).
         const ownership = { thread: null, by: null, test: false, pid: null, since: entry.at ?? 0 }
         const leftover = {
+          sizeBytes: listing.sizeBytes,
           id: idOf(project, entry.name),
           kind: 'jj-workspace',
           title: entry.name,
@@ -263,6 +277,8 @@ const scanStale = Effect.fn('stale scan')(function* (deps: ScanDeps, criteria: C
       }),
     { concurrency: 2 },
   )
+
+  return rows.filter(row => row !== null)
 })
 
 /**
@@ -305,14 +321,14 @@ const deleteFolder = Effect.fn('folder delete')(function* (
 export const jjWorkspaceLeftovers = (deps: ScanDeps & { readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service'] }) => {
   // These copies belong to a repository, not to a recorded thread: a thread's own list has none.
   const scan = (criteria: Criteria) =>
-    ((criteria.thread ?? null) === null ? scanStale(deps, criteria) : Effect.succeed([])).pipe(
+    ((criteria.thread ?? null) === null ? scanStale(deps, criteria, 'list') : Effect.succeed([])).pipe(
       Effect.map(stale => stale.map(entry => entry.leftover)),
       Effect.mapError(leftoverFailure),
     )
 
   const reap = (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
     Effect.gen(function* () {
-      const fresh = yield* scanStale(deps, input)
+      const fresh = yield* scanStale(deps, input, 'reap')
       const byId = new Map(fresh.map(entry => [entry.leftover.id, entry]))
       return yield* Effect.forEach(
         input.ids,

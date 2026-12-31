@@ -104,7 +104,7 @@ export const ArtifactPutInput = Schema.Struct({
   base64: Schema.optionalKey(Schema.NonEmptyString),
   text: Schema.optionalKey(Schema.String).annotate({
     description:
-      'The file\'s text; HTML for a page the user sees as a card. A page can keep what people set in it: after a reload, on their other devices, and you can read it later. Give it a name in its head, `<meta name="notre-page" content="lisbon-may-packing">`: a short name that says what the page is about. Then call `notre.state.on(values => draw(values))` once. It is called with the saved values (an object, empty the first time) and again after every change, also one made on another device, so draw everything from it. Save with `notre.state.set(\'done/passport\', true)`; only after that first call. Save at every change, each typed letter too, straight from the event: only the newest value is sent, so the page needs no timer. Use one key per item, never one key for a list. A key says which item it is, not its position and not its wording. When you change a page later, send the whole page again with the same name and `data-continues` beside it, `<meta name="notre-page" content="lisbon-may-packing" data-continues>`: only then it goes on with the values saved so far. When they want another one besides and keep the first, make a second page with a name of its own, without that word, and leave the first as it is. Keep the key of every item that is still on a changed page, also when its text changes. A saved value keeps its meaning too: when what it stands for changes, its unit or its scale for example, give it a new key. To carry the old value over, read the old key and convert it while you draw, or save the result under the new key only: saved under the old key, it would be converted again at the next opening. To hand the person a message they may send you, call `notre.compose(text)` from a button click: the card shows the text under the page with a Put in the composer button, the person decides, and nothing is sent or told back to the page.',
+      'The file\'s text; HTML for a page the user sees as a card. A page can keep what people set in it: after a reload, on their other devices, and you can read it later. Give it a name in its head, `<meta name="notre-page" content="lisbon-may-packing">`: a short name that says what the page is about. Then call `notre.state.on(values => draw(values))` once. It is called with the saved values (an object, empty the first time) and again after every change, also one made on another device, so draw everything from it. Save with `notre.state.set(\'done/passport\', true)`; only after that first call. Save at every change, each typed letter too, straight from the event: only the newest value is sent, so the page needs no timer. Name the keys in the words a person reads once, next to `on`: `notre.state.labels({ "done/passport": "Passport done" })`, so a notice reads Passport done off, never a raw key; a key with no label reads as itself. Use one key per item, never one key for a list. A key says which item it is, not its position and not its wording. When you change a page later, send the whole page again with the same name and `data-continues` beside it, `<meta name="notre-page" content="lisbon-may-packing" data-continues>`: only then it goes on with the values saved so far. When they want another one besides and keep the first, make a second page with a name of its own, without that word, and leave the first as it is. Keep the key of every item that is still on a changed page, also when its text changes. A saved value keeps its meaning too: when what it stands for changes, its unit or its scale for example, give it a new key. To carry the old value over, read the old key and convert it while you draw, or save the result under the new key only: saved under the old key, it would be converted again at the next opening. For a vote or a name that each person gives, save it as `notre.state.set(\'me/vote\', \'b\')`: the page then reads its own value as `me/vote` again, and the values of the others as `person/<id>/vote`, so a count reads every `person/` key. Keep `me/` for values of the person who looks at the page; never write a key of another person. To hand the person a message they may send you, call `notre.compose(text)` from a button click: the card shows the text under the page with a Put in the composer button, the person decides, and nothing is sent or told back to the page.',
   }),
   upload: Schema.optionalKey(UploadId).annotate({ description: 'The id of a file the same caller just sent with `artifacts.putPart`; not for agents.' }),
   name: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
@@ -299,9 +299,13 @@ export const artifactsPrune = defineOperation({
   kind: 'mutation',
   asksAs: 'deletes files for good',
   description:
-    'Delete every unpinned artifact past its expiry (message attachments are pinned and stay, and so does every picture, recording, page, report, patch and data file: delete one with artifacts.remove). Also runs when the plugin starts. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
-  input: Schema.Struct({ confirm: Schema.Literal(true) }),
-  output: Schema.Struct({ removed: Schema.Int, freedBytes: Bytes }),
+    'Preview expired candidates and their references. With confirm: true, delete every unpinned artifact past its expiry (message attachments are pinned and stay, and so does every picture, recording, page, report, patch and data file: delete one with artifacts.remove). Also runs when the plugin starts. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
+  input: Schema.Struct({ confirm: Schema.optionalKey(Schema.Literal(true)) }),
+  output: Schema.Struct({
+    removed: Schema.Int,
+    freedBytes: Bytes,
+    preview: Schema.optionalKey(Schema.Array(Schema.Struct({ id: ArtifactId, bytes: Bytes, references: Schema.Array(Schema.String) }))),
+  }),
   error: ArtifactStorageFailure,
 })
 
@@ -488,7 +492,7 @@ export const artifactsPageErrorsReport = defineOperation({
     text: Schema.String.check(Schema.isMaxLength(pageErrorChars)).annotate({ description: 'The report as the page wrote it, cut short by the frame.' }),
   }),
   output: PageErrors,
-  error: ArtifactStorageFailure,
+  error: Schema.Union([ArtifactNotFound, ArtifactStorageFailure]),
   // Only the count changes: a write that names nothing would make every card read again, its frame reload and report again.
   invalidates: ['artifacts.pageErrors.get'],
 })

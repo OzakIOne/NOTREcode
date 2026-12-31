@@ -94,7 +94,7 @@ describe('threads.purgeable and threads.purge', () => {
       assert.deepStrictEqual(yield* kernel.invoke(threadsPurge, { threads: [thread.id, 'nope'] }), {
         purged: [],
         skipped: [{ thread: 'nope', reason: 'not-found' }],
-        preview: [{ thread: thread.id, title: thread.title, messages: 0, forkCount: 0, forks: [] }],
+        preview: [{ thread: thread.id, title: thread.title, messages: 0, forkCount: 0, forks: [], moves: [] }],
       })
       assert.strictEqual((yield* kernel.invoke(threadsGet, { thread: thread.id })).id, thread.id, 'still there')
     }).pipe(Effect.provide(database)),

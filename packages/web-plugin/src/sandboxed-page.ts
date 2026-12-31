@@ -84,6 +84,15 @@ export const PageStateSet = Schema.Struct({
 })
 export type PageStateSet = typeof PageStateSet.Type
 
+/** The words a person reads for keys, sent once by `notre.state.labels`; a key with no label reads as itself. Extra fields are ignored. */
+export const PageStateLabels = Schema.Struct({
+  type: Schema.Literal('notre.state-labels'),
+  labels: Schema.Record(Schema.String.check(Schema.isBetweenLength(1, 200)), Schema.String.check(Schema.isBetweenLength(1, 80))).check(
+    Schema.isMaxProperties(100),
+  ),
+})
+export type PageStateLabels = typeof PageStateLabels.Type
+
 /** The host answers with every value it shows, its `post` counted from 1 for this frame, and the last `n` it handled. Extra fields are ignored. */
 export const PageStateValues = Schema.Struct({
   type: Schema.Literal('notre.state-values'),

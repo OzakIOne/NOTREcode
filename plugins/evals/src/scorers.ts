@@ -1,3 +1,4 @@
+import { compilePattern } from '@notrecode/kernel/pattern'
 import { Duration, Effect, type FileSystem, JsonSchema, Option, type Path, Schema, SchemaRepresentation, Stream } from 'effect'
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process'
 import type { RunEnvironment } from './environment.ts'
@@ -120,9 +121,12 @@ export const makeScorers = (services: ScorerServices) => {
         case 'file-matches': {
           const actual = yield* read(input.workspace, scorer.path)
           if (Option.isNone(actual)) return missing(scorer.path)
-          const pattern = yield* Effect.try(() => new RegExp(scorer.pattern, `${(scorer.flags ?? '').replace('m', '')}m`)).pipe(Effect.option)
-          if (Option.isNone(pattern)) return verdict(false, `/${scorer.pattern}/ is not a valid regular expression`)
-          return verdict(pattern.value.test(actual.value), `${scorer.path} does not match /${scorer.pattern}/`)
+          // RE2 always reads Unicode code points. File anchors match each line.
+          const flags = (scorer.flags ?? '').replace(/[mu]/g, '') + 'm'
+          return yield* Effect.match(compilePattern(scorer.pattern, flags), {
+            onFailure: error => verdict(false, `${error.message} ${error.hint}`),
+            onSuccess: pattern => verdict(pattern.test(actual.value), `${scorer.path} does not match /${scorer.pattern}/`),
+          })
         }
         case 'command':
           return yield* command(input, scorer)

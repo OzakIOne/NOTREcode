@@ -72,6 +72,9 @@ export const migrations: ReadonlyArray<Migration> = [
 ]
 
 const decodeThreads = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ thread: Schema.String })))
+const decodeThreadBoards = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.String, thread: Schema.NullOr(Schema.String), title: Schema.String, deleted_at: Schema.NullOr(Schema.Number) })),
+)
 
 const Row = Schema.Struct({
   id: Schema.String,
@@ -371,6 +374,25 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     return yield* summaryOf(yield* load(boardId))
   }, asStorageFailure)
 
+  /** The boards of these threads, Recently deleted ones too: a purge moves them too. For the purge's preview. */
+  const ofThreads = Effect.fn('whiteboard boards of threads')(function* (threads: ReadonlyArray<string>) {
+    if (!Array.isReadonlyArrayNonEmpty(threads)) return []
+    return yield* decodeThreadBoards(
+      yield* sql`SELECT id, thread, title, deleted_at FROM whiteboard_boards WHERE ${sql.in('thread', threads)} ORDER BY created_at, rowid`,
+    )
+  }, asStorageFailure)
+
+  /**
+   * A board whose thread is gone, when it is copied to be drawn together: it leaves its thread and its project here, as a
+   * purge would have left it, and belongs to the installation from then on.
+   */
+  const leaveThread = Effect.fn('whiteboard leaves its thread')(function* (boardId: string) {
+    const now = yield* Clock.currentTimeMillis
+    yield* sql`UPDATE whiteboard_boards SET thread = NULL, project = NULL, revision = revision + 1, updated_at = ${now}
+      WHERE id = ${boardId} AND copied_at IS NULL`
+    return yield* summaryOf(yield* load(boardId))
+  }, asStorageFailure)
+
   /**
    * What a thread's deletion for good does to its boards: they stay, and belong to the installation from then on, not
    * to their project, which could show them to more people (plan pages-that-remember, "Whose board it is").
@@ -403,5 +425,19 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     ),
   }
 
-  return { list, read, create, update, draw, remove: setDeleted('remove'), restore: setDeleted('restore'), original, stored, markCopied, purgeNotes }
+  return {
+    list,
+    read,
+    create,
+    update,
+    draw,
+    remove: setDeleted('remove'),
+    restore: setDeleted('restore'),
+    original,
+    stored,
+    markCopied,
+    leaveThread,
+    ofThreads,
+    purgeNotes,
+  }
 })

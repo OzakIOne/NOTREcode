@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { type RecoveryReport, type runsLease } from '@notrecode/runs/contracts'
+import type { RecoveryPass, RunLease } from '@notrecode/runtime-contracts/run-recovery'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { bootRecovery } from '../src/boot-recovery.ts'
@@ -7,10 +7,10 @@ import { bootRecovery } from '../src/boot-recovery.ts'
 const leaseMillis = 15_000
 
 /** Watches one run another process leased at boot, reads `lease` once that lease lapsed, and answers the passes run. */
-const passesFor = (lease: Omit<typeof runsLease.output.Type, 'runId' | 'epoch'>) =>
+const passesFor = (lease: Omit<RunLease, 'runId' | 'epoch'>) =>
   Effect.gen(function* () {
     const passes: Array<number> = []
-    const recover = Effect.sync((): RecoveryReport => {
+    const recover = Effect.sync((): RecoveryPass => {
       passes.push(passes.length + 1)
       const leased = passes.length === 1 ? [{ runId: 'run-1', owner: 'another-process', until: leaseMillis }] : []
       return { resumed: [], drifted: [], failed: [], leased, parked: [] }

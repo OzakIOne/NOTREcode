@@ -14,7 +14,8 @@ import { keepAwakeChip, keepAwakeStatusItem } from './ui-metadata.ts'
 
 /**
  * `auto`: hold only while watched work runs, so a one-shot query holds nothing while a run, a fleet command or a test
- * run holds one assertion until it ends. `on` holds from boot (a machine left to serve), `off` never does.
+ * run holds one assertion until it ends. `on` holds from boot (a machine left to serve), on a Mac on
+ * AC power only; `off` never does.
  */
 const KeepAwakeMode = Schema.Literals(['auto', 'on', 'off'])
 type KeepAwakeMode = typeof KeepAwakeMode.Type
@@ -100,9 +101,10 @@ export const keepAwakePlugin = (options: KeepAwakeOptions = {}) =>
         systemSleepOnAc: options.systemSleepOnAc ?? false,
       })
 
-      // `on`: the machine stays awake for the whole generation, work or not.
+      // `on`: the machine stays awake for the whole generation, work or not. A battery is for work alone.
       if (mode === 'on') {
-        yield* keepAwake.retain({ key: 'keep-awake:on', label: 'the plugin is set to on', operation: 'keep-awake', subject: null })
+        const label = inhibitor.kind === 'caffeinate' ? 'the plugin is set to on (on power only)' : 'the plugin is set to on'
+        yield* keepAwake.retain({ key: 'keep-awake:on', label, operation: 'keep-awake', subject: null, onlyOnAc: true })
       }
 
       // Recent host resumptions, bounded: each reaches the next model step of a running thread as one reminder.

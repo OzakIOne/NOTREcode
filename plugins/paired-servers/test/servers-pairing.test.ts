@@ -37,6 +37,11 @@ const serving = Effect.gen(function* () {
         ? HttpServerResponse.jsonUnsafe({ token, participant: { id: 'owner', kind: 'human' }, expiresAt: 1 })
         : HttpServerResponse.jsonUnsafe({ error: 'this code is unknown or spent', hint: 'Run `notre web login` again.' }, { status: 401 })
     }
+    // A deployed Worker has no `/web/login`: its token was made with the deploy, and a read with it is how it is checked.
+    if (request.method === 'POST' && request.url === '/invoke/threads.list')
+      return request.headers.authorization === `Bearer ${token}`
+        ? HttpServerResponse.jsonUnsafe({ threads: [], next: null })
+        : HttpServerResponse.jsonUnsafe({ _tag: 'Unauthenticated', reason: 'send Authorization: Bearer <token>' }, { status: 401 })
 
     return HttpServerResponse.text('not found', { status: 404 })
   })
@@ -151,7 +156,12 @@ const scenario = (
       const state = installation()
       const issuer = makeApprovalIssuer()
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([...(options.approvals === true ? [approvalsPlugin()] : []), state.plugin, pairedServersPlugin({})], {
+        const resolveSecret = (reference: string) =>
+          Effect.suspend(() => {
+            const value = state.secrets.get(reference.replace(/^secret:/u, ''))
+            return value === undefined ? Effect.fail({ message: `nothing holds ${reference}` }) : Effect.succeed(value)
+          })
+        const kernel = yield* makeKernel([...(options.approvals === true ? [approvalsPlugin()] : []), state.plugin, pairedServersPlugin({ resolveSecret })], {
           approvalIssuer: issuer,
         })
         yield* body({ kernel, url: peer.url, seen: peer.seen, state, issuer })
@@ -213,6 +223,45 @@ describe('servers.check and servers.add: pairing a machine from the web UI or th
       assert.include(refused.message, 'could not be written')
       assert.strictEqual(state.secrets.size, 0)
       assert.strictEqual(state.settings.size, 0)
+    }),
+  )
+
+  scenario('add takes a deployed Worker’s token: checked with one read, stored as a reference, never answered', ({ kernel, url, state, seen }) =>
+    Effect.gen(function* () {
+      const paired = yield* kernel.invoke(serversAdd, { name: 'crew', url, token: Redacted.make(token) })
+      assert.deepStrictEqual(paired, { name: 'crew', url, reference: 'secret:SERVER_CREW' })
+      assert.notInclude(JSON.stringify(paired), token)
+      assert.strictEqual(state.secrets.get('SERVER_CREW'), token)
+      assert.deepStrictEqual(state.settings.get('paired-servers.servers'), [{ name: 'crew', url, token: 'secret:SERVER_CREW' }])
+      assert.include(seen, 'POST /invoke/threads.list')
+      assert.notInclude(seen, 'POST /web/login')
+    }),
+  )
+
+  scenario('add takes a token already stored as secret:ALIAS and remove leaves that secret where the person put it', ({ kernel, url, state }) =>
+    Effect.gen(function* () {
+      state.secrets.set('CREW_TOKEN', token)
+      const paired = yield* kernel.invoke(serversAdd, { name: 'crew', url, token: Redacted.make('secret:CREW_TOKEN') })
+      assert.deepStrictEqual(paired, { name: 'crew', url, reference: 'secret:CREW_TOKEN' })
+      assert.deepStrictEqual(state.settings.get('paired-servers.servers'), [{ name: 'crew', url, token: 'secret:CREW_TOKEN' }])
+      assert.strictEqual(state.secrets.size, 1, 'no second copy of the token')
+      const removed = yield* kernel.invoke(serversRemove, { name: 'crew', confirm: true })
+      assert.deepStrictEqual(removed, { name: 'crew', url, removed: true, token: 'kept' })
+      assert.strictEqual(state.secrets.get('CREW_TOKEN'), token)
+    }),
+  )
+
+  scenario('add refuses a token the server refuses, an unreadable reference, and a code given with a token, saving nothing', ({ kernel, url, state }) =>
+    Effect.gen(function* () {
+      const refused = yield* kernel.invoke(serversAdd, { name: 'crew', url, token: Redacted.make('not-the-token') }).pipe(Effect.flip)
+      assert.strictEqual(refused._tag, 'WebServerFailure')
+      assert.include(refused.message, 'refused that token')
+      const unreadable = yield* kernel.invoke(serversAdd, { name: 'crew', url, token: Redacted.make('secret:NOT_STORED') }).pipe(Effect.flip)
+      assert.include(unreadable.hint, 'notre secrets set NOT_STORED')
+      const both = yield* kernel.invoke(serversAdd, { name: 'crew', url, code: Redacted.make(code), token: Redacted.make(token) }).pipe(Effect.flip)
+      assert.include(both.message, 'both a one-time code and a token')
+      assert.strictEqual(state.settings.size, 0)
+      assert.strictEqual(state.secrets.size, 0)
     }),
   )
 

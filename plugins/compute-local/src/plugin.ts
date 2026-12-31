@@ -1,13 +1,10 @@
 import { notConfigured, registerAdapter, type ComputeAdapter } from '@notrecode/compute/adapter'
 import { ComputeFailure, type ComputeSpec, type ProviderInfo } from '@notrecode/compute/contracts'
 import { Shell } from '@notrecode/compute/shell'
-import { runWorker } from '@notrecode/fleet'
 import { Host, OwnEntry } from '@notrecode/host'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Config, Effect, Exit, FileSystem, Option, Path, Redacted, Scope, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import type { Digest } from 'effect/crypto'
-import type { Socket } from 'effect/socket'
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process'
 
 export interface LocalComputeOptions {
@@ -41,7 +38,7 @@ const info = (costMicrosPerHour: number): ProviderInfo => ({
 
 type Services = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 
-/** Shared by both modes: a directory per machine under `homeRoot`, and a running worker per machine closed by its scope. */
+/** A directory per machine under `homeRoot`, and a running worker per machine closed by its scope. */
 const makeLocal = Effect.fn('compute-local setup')(function* (
   options: LocalComputeOptions,
   launch: (input: {
@@ -153,40 +150,6 @@ export const localComputePlugin = (options: LocalComputeOptions = {}) =>
           )
           yield* Effect.forkScoped(Stream.run(handle.stderr, fs.sink(path.join(input.home, 'worker.log'))).pipe(Effect.ignore))
         }).pipe(Effect.provideContext(services)),
-      )
-
-      return registerAdapter(adapter)
-    }),
-  })
-
-/**
- * The same provider, with the worker as a fiber in this process instead of a child process: no Node boot per machine,
- * so tests and a single-process setup provision in milliseconds. It needs the services `runWorker` does (Digest,
- * WebSocketConstructor); the token never leaves memory.
- */
-export const inProcessComputePlugin = (options: Omit<LocalComputeOptions, 'nodePath' | 'workerMain'> = {}) =>
-  definePlugin({
-    id: 'compute-local',
-    version: '1.0.0',
-    setup: Effect.gen(function* () {
-      const context = yield* Effect.context<Services | Digest.Digest | Socket.WebSocketConstructor>()
-      const tools = options.tools ?? ['node']
-      const adapter = yield* makeLocal(options, input =>
-        Effect.asVoid(
-          Effect.forkScoped(
-            Effect.scoped(
-              runWorker({
-                url: input.url,
-                token: Redacted.value(input.token),
-                workerId: input.machineId,
-                homeDirectory: input.home,
-                slots: input.spec.cpu ?? 1,
-                tools,
-                labels: input.spec.labels,
-              }),
-            ).pipe(Effect.provideContext(context), Effect.ignore),
-          ),
-        ),
       )
 
       return registerAdapter(adapter)

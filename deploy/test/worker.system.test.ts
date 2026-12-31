@@ -105,7 +105,11 @@ describe('Cloudflare profile: Worker + Durable Object SQLite in workerd', () => 
                 const response = await worker.fetch('http://notrecode.local/health')
                 return { status: response.status, json: await response.json() }
               })
-              assert.deepStrictEqual(health, { status: 200, json: { status: 'ok' } }, 'the same /health body as the VPS (the transport answers it)')
+              assert.deepStrictEqual(
+                health,
+                { status: 200, json: { status: 'ok', build: '0123456789ab' } },
+                'the same /health body as the VPS (the transport answers it), with the commit id the deploy bound',
+              )
               const kernel = yield* probe(worker)
               assert.strictEqual(kernel.status, 200)
               const results = yield* decodeProbe(kernel.json)

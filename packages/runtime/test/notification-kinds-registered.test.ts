@@ -99,13 +99,24 @@ const definedKinds = Effect.gen(function* () {
 })
 
 describe('notification kinds', () => {
+  const entries = Effect.runSync(Effect.cached(distributionBuiltins()))
+  const registrations = Effect.runSync(
+    Effect.cached(
+      Effect.gen(function* () {
+        const catalog = yield* entries
+        const kinds = yield* Effect.promise(() => installedNotificationKinds(catalog))
+
+        return new Map(kinds.map(entry => [entry.kind.id, entry.owner.id]))
+      }),
+    ),
+  )
+
   it.layer(NodeServices.layer)(it => {
     it.effect('every kind a package declares is registered with the center under its own producer', () =>
       Effect.gen(function* () {
         const declared = yield* declaredKinds
         assert.isAbove(declared.length, 10, 'the scan found the declared kinds')
-        const catalog = yield* distributionBuiltins()
-        const registered = new Map((yield* Effect.promise(() => installedNotificationKinds(catalog))).map(entry => [entry.kind.id, entry.owner.id]))
+        const registered = yield* registrations
         const unregistered = declared
           .filter(kind => registered.get(kind.id) !== kind.producer)
           .map(kind => `${kind.file}: ${kind.id} (producer ${kind.producer})`)
@@ -117,8 +128,7 @@ describe('notification kinds', () => {
       Effect.gen(function* () {
         const defined = yield* definedKinds
         assert.isAbove(defined.length, 15, 'the scan found the defined kinds')
-        const catalog = yield* distributionBuiltins()
-        const registered = new Map((yield* Effect.promise(() => installedNotificationKinds(catalog))).map(entry => [entry.kind.id, entry.owner.id]))
+        const registered = yield* registrations
         const unregistered = defined
           .filter(kind => registered.get(kind.id) !== kind.producer)
           .map(kind => `${kind.file}: ${kind.id} (producer ${kind.producer})`)
@@ -134,7 +144,7 @@ describe('notification kinds', () => {
 
     it.effect('an entry the host drops or replaces to compose its plugin its own way still declares its kinds', () =>
       Effect.gen(function* () {
-        const distribution = yield* distributionBuiltins()
+        const distribution = yield* entries
         const goals = distribution.find(entry => entry.id === 'goals')
         assert.isDefined(goals)
         const hosted = distribution.filter(entry => entry.id !== 'goals')

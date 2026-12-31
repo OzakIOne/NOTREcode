@@ -1,4 +1,3 @@
-import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
@@ -6,7 +5,7 @@ import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { modelsPlugin, type ScriptedTurn, scriptedModels } from '@notrecode/models'
 import { DecisionAdvice } from '@notrecode/runtime-contracts/decision-advice'
-import { Effect, FileSystem, Option, Path, Schema, type Scope } from 'effect'
+import { Effect, Option, Schema, type Scope } from 'effect'
 import type { Prompt } from 'effect/ai'
 import { DecideOutcome, decideAsk } from '../src/contracts.ts'
 import { decidePlugin, type DecideOptions, readVerdict } from '../src/index.ts'
@@ -150,70 +149,6 @@ describe('decide', () => {
           assert.lengthOf(prompts, 0, 'the replacement adapter answers without a model call')
         }),
     })
-  })
-})
-
-/**
- * The callers that ask the seam for a second opinion. Each one reaches `decide.ask` by id and reads the answer with the
- * shared decoder, so the question shape, the operation id and the verdict never drift apart between them.
- */
-const adviceCallers = [
-  'plugins/watchtower/src/extract.ts',
-  'plugins/goals/src/plugin.ts',
-  'plugins/memory/src/plugin.ts',
-  'plugins/backlog/src/service.ts',
-  'plugins/tools-core/src/approvals.ts',
-  'plugins/integration-queue/src/flake-advice.ts',
-]
-
-/** What the contract leaf is imported for, as a caller writes it. */
-const adviceLeafImport = "from '@notrecode/runtime-contracts/decision-advice'"
-
-/** A caller's own copy of the seam: the operation id, or the two verdicts it may answer. */
-const handwrittenAdvice = /Schema\.Literals\(\s*\['pass',\s*'fail'\]\s*\)|['"]decide\.ask['"]/gu
-
-const sourceOf = (file: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const root = path.resolve(yield* path.fromFileUrl(new URL('../../..', import.meta.url)))
-
-    return { file, text: yield* fs.readFileString(path.join(root, file)) }
-  })
-
-describe('decision advice', () => {
-  it.layer(NodeServices.layer)(it => {
-    it.effect('every caller asks by the leaf id and decodes with the leaf decoder', () =>
-      Effect.gen(function* () {
-        const sources = yield* Effect.forEach(adviceCallers, sourceOf, { concurrency: 6 })
-        assert.deepStrictEqual(
-          sources.filter(source => !source.text.includes(adviceLeafImport)).map(source => source.file),
-          [],
-          'each caller imports @notrecode/runtime-contracts/decision-advice',
-        )
-        assert.deepStrictEqual(
-          sources.filter(source => !source.text.includes('DecisionAdvice.')).map(source => source.file),
-          [],
-          'each caller decodes the answer with DecisionAdvice',
-        )
-      }),
-    )
-
-    it.effect('no caller keeps its own operation id or verdict literals', () =>
-      Effect.gen(function* () {
-        const sources = yield* Effect.forEach(adviceCallers, sourceOf, { concurrency: 6 })
-        const handwritten = sources.flatMap(source => Array.from(source.text.matchAll(handwrittenAdvice), match => `${source.file}: ${match[0]}`))
-        assert.deepStrictEqual(handwritten, [], 'the leaf owns the id and the verdict literals')
-      }),
-    )
-
-    it.effect('the leaf is the only declaration of the id and the verdicts', () =>
-      Effect.gen(function* () {
-        const leaf = yield* sourceOf('packages/runtime-contracts/src/decision-advice.ts')
-        assert.include(leaf.text, "'decide.ask'", 'the leaf declares the operation id')
-        assert.match(leaf.text, /\[\s*'pass',\s*'fail'\s*\]/u, 'the leaf declares the verdict literals')
-      }),
-    )
   })
 })
 

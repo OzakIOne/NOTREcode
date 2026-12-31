@@ -1,7 +1,7 @@
+import type { WhereClause } from '@notrecode/runtime-contracts/trigger-spec'
 import { Clauses } from '@notrecode/kernel/clause'
 import { readClauses } from '@notrecode/kernel/clause-reader'
 import { Effect, Record, type Schema } from 'effect'
-import type { WhereClause } from './contracts.ts'
 
 export type Json = typeof Schema.Json.Type
 type JsonObject = { readonly [key: string]: Json }

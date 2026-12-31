@@ -748,6 +748,13 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: '0',
     count: 1,
   },
+  {
+    file: '../../plugins/threads/src/ui/thread-panel-part.ts',
+    recipe: 'styles.underJumps.&:has([data-part="message-lines"][aria-expanded="true"])',
+    property: 'marginBottom',
+    value: '0',
+    count: 1,
+  },
   // The buttons that float over the messages: an edge of the page's colour on three sides only, since the message box's focus
   // ring runs below them. An outline goes all the way round, and a border would take 2 px from the button's own fill.
   {

@@ -267,7 +267,7 @@ describe('notre doctor', () => {
   )
 
   live(
-    'with --remote-url it asks the running serve for every check instead of inspecting the client home',
+    'asks the running server across builds and with --remote-url',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -293,6 +293,15 @@ describe('notre doctor', () => {
         const serving = yield* startCli({ home: server.home, project: server.project, args: ['serve', '--port', '0'], env })
         const url = yield* serving.nextLine
         assert.match(url, /^http:\/\//u)
+        // The client project differs so the trust finding identifies which process ran the checks.
+        const record = path.join(server.home, 'servers', 'served.json')
+        const original = yield* fs.readFileString(record)
+        const different = original.replace(/"build"\s*:\s*"[^"]+"/u, '"build":"another-build"')
+        assert.notStrictEqual(different, original)
+        yield* fs.writeFileString(record, different)
+        const beside = yield* runCliIn({ home: server.home, project: client.project, args: ['doctor', '--json'], env })
+        assert.include(reportOf(beside.stdout).findings.find(finding => finding.check === 'trust')?.summary ?? '', server.project)
+        assert.include(reportOf(beside.stdout).findings.find(finding => finding.check === 'database')?.summary ?? '', server.home)
         const remote = yield* runCliIn({ home: client.home, project: client.project, args: ['doctor', '--remote-url', url, '--json'], env })
         assert.isTrue(remote.success, remote.output)
         assert.deepStrictEqual(

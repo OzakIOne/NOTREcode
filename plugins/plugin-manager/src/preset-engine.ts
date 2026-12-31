@@ -1,23 +1,25 @@
 import { PluginControl } from '@notrecode/runtime-contracts/services'
-import { Effect, FileSystem, Path, Schema } from 'effect'
+import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
-import type {
-  AnyPack,
-  ConfigScope,
-  FileChange,
-  GenerationChange,
-  LockEntry,
-  PackApplyResult,
-  PackPlan,
-  PackPlugin,
-  PlanItem,
-  PresetChoice,
-  PresetInstall,
-  PresetLeaveResult,
-  PresetPlan,
-  PresetSource,
-  PresetSummary,
-  RevertedItem,
+import {
+  type AnyPack,
+  type ConfigScope,
+  type FileChange,
+  type GenerationChange,
+  type LockEntry,
+  type PackApplyResult,
+  type PackPlan,
+  type PackPlugin,
+  type PlanItem,
+  type PresetChoice,
+  type PresetInstall,
+  type PresetLeaveResult,
+  type PresetPlan,
+  type PresetSource,
+  type PresetSummary,
+  type RevertedItem,
+  packFormat,
+  packSchema,
 } from './contracts.ts'
 import { PresetDocument, Presets, presetOfUser, type Preset } from './preset-document.ts'
 import { Store } from './store.ts'
@@ -32,7 +34,13 @@ export interface PresetDeps<E, R> {
    * config keys over what each plugin has, so applying one never drops an account, a secret name or a theme.
    */
   readonly previewDocument: (input: { readonly pack: AnyPack; readonly merge: true; readonly scope?: ConfigScope | undefined }) => Effect.Effect<PackPlan, E, R>
-  readonly install: (input: { readonly pack: AnyPack; readonly merge: true; readonly scope?: ConfigScope | undefined }) => Effect.Effect<PackApplyResult, E, R>
+  /** `keepEdited`: a newer version over its own installation keeps a key or switch the person changed since. */
+  readonly install: (input: {
+    readonly pack: AnyPack
+    readonly merge: true
+    readonly scope?: ConfigScope | undefined
+    readonly keepEdited?: true | undefined
+  }) => Effect.Effect<PackApplyResult, E, R>
   readonly remove: (input: {
     readonly name: string
     readonly restore: 'patched' | 'restored' | 'unedited'
@@ -57,6 +65,8 @@ export interface PresetDeps<E, R> {
   readonly installed: () => Effect.Effect<ReadonlyArray<{ readonly id: string; readonly lock: LockEntry | undefined }>, E, R>
   /** `applied`: the pack engine's own answer for this pack name (a record, or every plugin enabled with its config). */
   readonly applied: (name: string) => Effect.Effect<boolean, E, R>
+  /** The version and scope the installation of `name` recorded, or none when nothing is installed under it. */
+  readonly recorded: (name: string) => Effect.Effect<Option.Option<{ readonly version: string | null; readonly scope: ConfigScope }>, E, R>
 }
 
 /** One file a layer declares its presets in. */
@@ -181,6 +191,16 @@ const lockable = (preset: Preset, installed: ReadonlyArray<{ readonly id: string
   })
 }
 
+/** What a preset installs: its pack as a document that carries the preset's version, so the record keeps it. */
+const documentOf = (preset: Preset, plugins: ReadonlyArray<PackPlugin> = preset.pack.plugins): AnyPack => ({
+  format: packFormat,
+  schema: packSchema,
+  name: preset.name,
+  description: preset.description,
+  version: preset.version,
+  plugins: [...plugins],
+})
+
 export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
   /**
    * Presets are not packs, so the pack engine resolves the document explicitly: a name lookup would find only the
@@ -188,7 +208,7 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
    * state the plan was read on comes back with it: the token an apply answers to is made from both.
    */
   const planAndState = (preset: Preset, scope: ConfigScope | undefined) =>
-    Effect.map(deps.previewDocument({ pack: preset.pack, merge: true, scope }), plan => ({
+    Effect.map(deps.previewDocument({ pack: documentOf(preset), merge: true, scope }), plan => ({
       plan: withUnchanged(preset, plan),
       scope: scope ?? plan.scope ?? 'installation',
       fingerprint: plan.fingerprint,
@@ -236,7 +256,7 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
       }
       // Applied again over its own installation, the record keeps the values from before the first time: leaving still
       // puts back a plugin the preset switched on, and a switch the user made since is applied again.
-      return yield* deps.install({ pack: preset.pack, merge: true, scope: input.scope })
+      return yield* deps.install({ pack: documentOf(preset), merge: true, scope: input.scope })
     })
 
   const installPreview = (input: { readonly name: string; readonly scope?: ConfigScope | undefined; readonly apply?: boolean | undefined }) =>
@@ -277,8 +297,7 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
             `preset ${preset.name} names no plugin this installation has a lock entry for`,
             'A preset install carries the locked content of the plugins it switches: install them first (notre plugins install), then retry; notre presets catalog prints the plugins each preset names.',
           )
-        const document = { ...preset.pack, plugins }
-        return yield* deps.install({ pack: document, merge: true, scope: input.scope })
+        return yield* deps.install({ pack: documentOf(preset, plugins), merge: true, scope: input.scope })
       }),
     )
 
@@ -303,5 +322,23 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
       return { pack: left.pack, items: left.items, files: left.files, generation: left.generation } satisfies PresetLeaveResult
     })
 
-  return { list, preview, apply, leave, active, installPreview, install }
+  /**
+   * Brings every built-in preset an installation applied to this build's version of it: a key or switch the newer version
+   * changes is updated where it still holds what the earlier version set, and one the person changed since stays theirs.
+   * A record that names no version predates versioned presets and counts as older. Returns the presets it brought up.
+   */
+  const refresh = Effect.gen(function* () {
+    const refreshed: Array<string> = []
+    // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each refresh writes the config and a record, so two run one after the other
+    for (const preset of Presets.all) {
+      const recorded = yield* deps.recorded(preset.name)
+      if (Option.isNone(recorded) || recorded.value.version === preset.version) continue
+      yield* deps.install({ pack: documentOf(preset), merge: true, scope: recorded.value.scope, keepEdited: true })
+      refreshed.push(preset.name)
+    }
+
+    return refreshed
+  })
+
+  return { list, preview, apply, leave, active, installPreview, install, refresh }
 }

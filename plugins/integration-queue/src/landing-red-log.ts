@@ -22,6 +22,20 @@ const verdictStates = new Set(['refused', 'host-failed'])
 const colourCodes = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'gu')
 
 class RedLogRules {
+  /** Keep timeout evidence in the verdict. Only explicit step names select log files. */
+  static summary(verdict: LedgerRow, reds: ReadonlyArray<string>) {
+    if (reds.length > 0) return `reds: ${reds.join(', ')}`
+    const detail = verdict.detail
+    if (detail.includes('red, not cleared:') || detail.includes('budget ran out:')) {
+      return 'Check the reported failures against main. Unfinished tests have no result.'
+    }
+    if (detail.includes('gate over its') || detail.includes('did not finish:')) {
+      return 'Gate timed out. Check the unfinished steps and their elapsed times before retrying.'
+    }
+    if (verdict.state === 'host-failed') return 'Check the host and its connection before retrying. The gate gave no verdict.'
+    return 'No failed step was recorded. Check the gate output for the reason.'
+  }
+
   /** The entry's last refusal or host failure, and the batch it ran in (the members of its last `running` row). */
   static verdict(rows: ReadonlyArray<LedgerRow>, seq: number) {
     return Option.map(
@@ -108,11 +122,7 @@ export const readRedLog = Effect.fn('landing red log read')(function* (input: {
   const names = yield* fs.readDirectory(logs).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   const folder = Option.map(RedLogRules.gateFolder({ names, members, from, to: stampOf(verdict.at) }), name => path.join(logs, name))
   const reds = redsOf(verdict.detail)
-  const header = [
-    `${String(verdict.seq)} ${verdict.branch} ${verdict.state} ${verdict.at}`,
-    verdict.detail,
-    `reds: ${reds.length === 0 ? 'none named' : reds.join(', ')}`,
-  ]
+  const header = [`${String(verdict.seq)} ${verdict.branch} ${verdict.state} ${verdict.at}`, verdict.detail, RedLogRules.summary(verdict, reds)]
   if (Option.isNone(folder)) return Option.some([...header, `gate log: none mirrored under ${logs} for this run`].join('\n'))
   const files = yield* fs.readDirectory(folder.value).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   // A gate stopped at its budget names no `reds=`: its kept list of steps says which had no green end.

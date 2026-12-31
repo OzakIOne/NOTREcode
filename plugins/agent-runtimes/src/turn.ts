@@ -41,7 +41,7 @@ import { turnTriggerPartKind } from '@notrecode/threads/contracts/turn-triggers'
 import { projectsList } from '@notrecode/threads/projects'
 import { approvalsGetMode, type ApprovalMode, isFullAccess, workspaceRoot } from '@notrecode/tools-core/contracts'
 import type { ChildProcessSpawner } from 'effect/process'
-import { Cause, Clock, Deferred, Duration, Effect, Exit, Fiber, FileSystem, Match, Option, Path, Queue, Ref, Result, Schema } from 'effect'
+import { Cause, Clock, Deferred, Duration, Effect, Exit, Fiber, FileSystem, Match, Option, Path, Queue, Ref, Result, Schema, type Tracer } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
   AccountPick,
@@ -1260,6 +1260,18 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const leftover = yield* Ref.make<{ readonly waiting: boolean; readonly count: number }>({ waiting: false, count: 0 })
     /** The running compaction's progress key, and how many this turn had: each is one entry of the run's journal. */
     const compacting = yield* Ref.make<{ readonly key: string | null; readonly count: number }>({ key: null, count: 0 })
+    /** The span of the compaction this drive recorded as started; null when none is open. */
+    let compactSpan: Tracer.Span | null = null
+    /** Ends that span with how it went, and says whether there was one. `unfinished`: the turn ended before the CLI said. */
+    const endCompactSpan = (outcome: 'succeeded' | 'failed' | 'unfinished') =>
+      Effect.map(Clock.currentTimeNanos, now => {
+        if (compactSpan === null) return false
+        compactSpan.attribute('compact.outcome', outcome)
+        compactSpan.end(now, Exit.void)
+        compactSpan = null
+
+        return true
+      })
     /**
      * The running totals the CLI last reported (`Usage.ledger`): its process's, from zero each process, and its session's,
      * from what the thread kept for the session this attempt resumes.
@@ -1860,11 +1872,26 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             }
             const key = now.key ?? `${compactionTool}:${String(now.count + 1)}`
             yield* Ref.set(compacting, event.active ? { key, count: now.count + 1 } : { ...now, key: null })
-            yield* effect(
-              scope.progress(
-                event.active ? { key, label: compactionTool, phase: 'started' } : { key, label: null, phase: event.failed === true ? 'failed' : 'succeeded' },
-              ),
-            )
+            if (event.active) {
+              if (!live) continue
+              const size = yield* Ref.get(context)
+              compactSpan = yield* Effect.makeSpan('context compact', {
+                attributes: {
+                  runId,
+                  agent: input.agent,
+                  model: (yield* Ref.get(model)) ?? 'unknown',
+                  account: (yield* Ref.get(currentAccount)) ?? 'none',
+                  ...(size === null ? {} : { 'context.tokens': size.tokens }),
+                },
+              })
+              yield* scope.progress({ key, label: compactionTool, phase: 'started' })
+              continue
+            }
+            // Another reader of the session may take the end first, so it comes here as a replay: a start this drive
+            // recorded still ends in this run's record, as a tool call's does (`openCalls`).
+            const phase = event.failed === true ? 'failed' : 'succeeded'
+            const recorded = yield* endCompactSpan(phase)
+            if (recorded || live) yield* scope.progress({ key, label: null, phase })
             continue
           }
           if (event._tag === 'RateLimits') {
@@ -3744,7 +3771,9 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       () =>
         Effect.gen(function* () {
           const followed: RanProcess | null = Option.getOrNull(yield* reattached)
-          const ran: RanProcess = followed === null || followed.cut !== undefined ? yield* attempts(followed) : yield* followedEnd(followed)
+          const ran: RanProcess = yield* (followed === null || followed.cut !== undefined ? attempts(followed) : followedEnd(followed)).pipe(
+            Effect.ensuring(endCompactSpan('unfinished')),
+          )
           const { cut: _cut, ...result } = ran
           const stopped = yield* Ref.get(modelStop)
 

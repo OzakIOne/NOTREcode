@@ -61,7 +61,7 @@ export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'threads.rename',
-    cli: { capabilities: ['sessions'], positional: [threadArgument('thread'), 'title'] },
+    cli: { capabilities: ['sessions'], positional: [threadArgument('thread'), 'title'], server: {} },
     render: { _tag: 'Text', lines: ['{id}\t{title}'] },
   },
 
@@ -75,21 +75,21 @@ export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'threads.archive',
-    cli: { capabilities: [], positional: [threadArgument('thread')] },
+    cli: { capabilities: [], positional: [threadArgument('thread')], server: {} },
     render: { _tag: 'Text', lines: ['archived {id}[[ since {archivedAt|time}]]\t{title}'] },
   },
 
   {
     _tag: 'Tool',
     operation: 'threads.unarchive',
-    cli: { capabilities: [], positional: [threadArgument('thread')] },
+    cli: { capabilities: [], positional: [threadArgument('thread')], server: {} },
     render: { _tag: 'Text', lines: ['unarchived {id}\t{title}'] },
   },
 
   {
     _tag: 'Tool',
     operation: 'threads.mark',
-    cli: { capabilities: [], positional: [threadArgument('thread')] },
+    cli: { capabilities: [], positional: [threadArgument('thread')], server: {} },
     render: {
       _tag: 'Text',
       lines: ['{thread}\tpinned {pinned|yes:yes}{pinned|no:no}\tdone {done|yes:yes}{done|no:no}[[\tsnoozed until {snoozedUntil|time}]]'],
@@ -99,7 +99,7 @@ export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'threads.markAllRead',
-    cli: { capabilities: [] },
+    cli: { capabilities: [], server: {} },
     render: { _tag: 'Text', lines: ['marked {marked} read'] },
   },
 
@@ -145,7 +145,7 @@ export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'threads.see',
-    cli: { capabilities: [], positional: [threadArgument('thread'), 'seq'] },
+    cli: { capabilities: [], positional: [threadArgument('thread'), 'seq'], server: {} },
     render: { _tag: 'Text', lines: ['{thread}\t{seq}[[\t{at|time}]]'] },
   },
 

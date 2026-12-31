@@ -18,9 +18,9 @@ const filterTools = (agent: ResolvedAgent, operationIds: ReadonlyArray<string>) 
  */
 const refusal = (agent: ResolvedAgent, operationId: string, input: typeof Schema.Json.Type) => {
   const preset = agent.preset
-  if (preset === undefined) return undefined
+  if (preset === undefined) return Effect.succeed(undefined)
   const listed = ToolPolicy.listRefusal({ preset, operationId, input, ownAgent: agent.participantId, operations: presetCallOperations })
-  if (listed !== undefined) return listed
+  if (listed !== undefined) return Effect.succeed(listed)
   return ToolPolicy.ruleRefusal({ id: preset.id, tools: preset.tools }, operationId, input)
 }
 

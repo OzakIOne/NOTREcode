@@ -135,7 +135,7 @@ describe('the reads of delegations that run all the time', () => {
         }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
         assert.deepStrictEqual(plans, {
           byParent: 'SEARCH delegations USING COVERING INDEX delegations_facts (parent_thread=?)',
-          stalled: 'SCAN delegations USING COVERING INDEX delegations_facts',
+          stalled: 'SCAN delegations USING COVERING INDEX delegations_open',
           limits: 'SCAN delegations USING COVERING INDEX delegations_facts',
           ids: 'SEARCH delegations USING COVERING INDEX delegations_facts (parent_thread=?)',
           count: 'SEARCH delegations USING COVERING INDEX delegations_facts (parent_thread=?)',

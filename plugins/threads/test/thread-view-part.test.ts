@@ -2240,11 +2240,11 @@ describe('the new-thread page connects a computer in the background', () => {
 
   it('Connect closes the form, keeps the draft, shows the chip connecting and pairs; a refusal waits on the chip', () => {
     const page = send(threadViewInitial('', ''), ThreadViewMessage.OpenedAdd({ flow: 'machine', source: '', parent: '' })).model
-    const connecting = send(page, ThreadViewMessage.ConnectMachine({ name: 'box', url: 'http://box:7340', code: 'one-time', draft }))
+    const connecting = send(page, ThreadViewMessage.ConnectMachine({ name: 'box', url: 'http://box:7340', code: 'one-time', token: '', draft }))
     assert.isNull(connecting.model.adding, 'the person keeps typing: the form is gone')
     assert.deepStrictEqual(connecting.model.connecting, { name: 'box', failed: false, error: '' })
     assert.deepStrictEqual(connecting.model.machineDraft, draft)
-    assert.deepStrictEqual(argsOf(connecting.commands[0]), { name: 'box', url: 'http://box:7340', code: 'one-time' })
+    assert.deepStrictEqual(argsOf(connecting.commands[0]), { name: 'box', url: 'http://box:7340', code: 'one-time', token: '' })
     const refused = send(connecting.model, ThreadViewMessage.ConnectedMachine({ name: 'box', error: 'the code was already used' })).model
     assert.deepStrictEqual(refused.connecting, { name: 'box', failed: true, error: 'the code was already used' })
     assert.strictEqual(refused.start.host, '', 'nothing is picked until it pairs')
@@ -2268,7 +2268,7 @@ describe('the new-thread page connects a computer in the background', () => {
 
   it('a paired computer is picked and keeps the folder it can open; one it cannot open offers Choose folder', () => {
     const inFolder = send(threadViewInitial('', ''), ThreadViewMessage.ChoseFolder({ project: '/srv/app' })).model
-    const connecting = send(inFolder, ThreadViewMessage.ConnectMachine({ name: 'box', url: 'http://box:7340', code: '', draft })).model
+    const connecting = send(inFolder, ThreadViewMessage.ConnectMachine({ name: 'box', url: 'http://box:7340', code: '', token: '', draft })).model
     const paired = send(connecting, ThreadViewMessage.ConnectedMachine({ name: 'box', error: '' }))
     assert.isNull(paired.model.connecting)
     assert.deepStrictEqual(paired.model.machineDraft, { address: '', code: '', name: '' })

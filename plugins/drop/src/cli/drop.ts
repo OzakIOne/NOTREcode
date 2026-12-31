@@ -112,7 +112,7 @@ const pickTarget = (targets: ReadonlyArray<TargetCandidate>, name: string, threa
 const readStdin = Effect.fn('stdin read')(function* (takeAll: boolean) {
   const stdio = yield* Stdio.Stdio
   const text = yield* Stream.mkString(Stream.decodeText(stdio.stdin)).pipe(
-    Effect.mapError(() => failure('stdin could not be read', 'Pipe the text in (`printf %s /etc/hosts | notre drop phone -`).')),
+    Effect.mapError(() => failure('stdin could not be read', 'Pipe the text in (`printf %s /etc/hosts | notre drop send phone -`).')),
   )
 
   if (takeAll) return text
@@ -122,7 +122,7 @@ const readStdin = Effect.fn('stdin read')(function* (takeAll: boolean) {
 /** A secret: a masked prompt on a terminal, stdin otherwise. Never a flag, which would put it in `ps` and the shell history. */
 const noSecret = failure(
   'no secret was given',
-  'Run it on a terminal and type the secret at the hidden prompt, or pipe it (`printf %s "$KEY" | notre drop phone --secret`).',
+  'Run it on a terminal and type the secret at the hidden prompt, or pipe it (`printf %s "$KEY" | notre drop send phone --secret`).',
 )
 
 const readSecret = Effect.fn('secret read')(function* () {
@@ -162,11 +162,41 @@ export interface DropSendOptions {
   readonly target: string
   /** A file path, or `-` for stdin. */
   readonly source: string | undefined
+  /** The words of `--text`: a text drop with no file argument. */
+  readonly text: string | undefined
   readonly secret: boolean
   readonly note: string | undefined
   readonly ttlSeconds: number | undefined
   readonly thread: string | undefined
 }
+
+/**
+ * One send carries one payload: a file argument, the words of `--text`, a secret, or stdin. Two at once is refused
+ * before anything is read or called, so a mistyped file name never goes out as the text of `--text`.
+ */
+export const checkPayloadFlags = Effect.fn('payload flags')(function* (options: Pick<DropSendOptions, 'source' | 'text' | 'secret'>) {
+  if (options.secret && options.source !== undefined)
+    return yield* failure(
+      'a secret is typed, never read from a file',
+      'Run `notre drop send <target> --secret` with the secret at the prompt or on stdin; a file becomes a `file` drop.',
+      'invalid_value',
+    )
+  if (options.text === undefined) return
+  if (options.source !== undefined)
+    return yield* failure(
+      `a file (${options.source}) and --text are two payloads, and one send carries one`,
+      'Send the file with `notre drop send <target> <file>`, or the words with `notre drop send <target> --text "<words>"`.',
+      'invalid_value',
+    )
+  if (options.secret)
+    return yield* failure(
+      '--text and --secret are two payloads, and one send carries one',
+      'A secret is typed at the prompt: `notre drop send <target> --secret`.',
+      'invalid_value',
+    )
+  if (options.text.length === 0)
+    return yield* failure('--text is empty, so nothing was sent', 'Give the words: `notre drop send <target> --text "ABCD-EFGH"`.', 'invalid_value')
+})
 
 /** Refuses an oversize file from its metadata alone: the check costs no read and happens before any call. */
 const checkSize = Effect.fn('size check')(function* (source: string | undefined, maxBytes: number) {
@@ -187,12 +217,13 @@ const checkSize = Effect.fn('size check')(function* (source: string | undefined,
 const payloadOf = Effect.fn('payload of')(function* (options: DropSendOptions, maxBytes: number) {
   const stdio = yield* Stdio.Stdio
   if (options.secret) return { kind: 'secret' as const, value: yield* readSecret() }
+  if (options.text !== undefined) return { kind: 'text' as const, text: options.text }
   if (options.source === undefined) {
     const terminal = yield* stdio.stdinIsTerminal
     if (terminal)
       return yield* failure(
         'nothing to send',
-        'Name a file or `-` for stdin (`notre drop phone ./build.log`, `git log | notre drop phone -`), or `--secret` for a secret.',
+        'Name a file or `-` for stdin (`notre drop send phone ./build.log`, `git log | notre drop send phone -`), `--text "words"`, or `--secret` for a secret.',
         'missing_required',
       )
     const text = yield* readStdin(false)
@@ -243,13 +274,8 @@ const sendDrop = (options: DropSendOptions) =>
     Effect.gen(function* () {
       const out = yield* Output
       const limit = defaults.maxBytes ?? 20 * 1024 * 1024
-      // A secret has no file form, and that refusal comes before anything is read or called.
-      if (options.secret && options.source !== undefined)
-        return yield* failure(
-          'a secret is typed, never read from a file',
-          'Run `notre drop <target> --secret` with the secret at the prompt or on stdin; a file becomes a `file` drop.',
-          'invalid_value',
-        )
+      // Two payloads, or a secret named as a file, are refused before anything is read or called.
+      yield* checkPayloadFlags(options)
       yield* checkSize(options.source, limit)
       // The target next: a name that matches nothing fails before stdin is taken.
       const candidates = yield* caller.invoke(dropTargets, options.thread === undefined ? {} : { thread: options.thread })
@@ -305,7 +331,7 @@ const listDrops = (options: { readonly box: 'inbox' | 'outbox'; readonly limit: 
           ? Effect.forEach(
               presentation.emptyState({
                 subject: `the ${options.box} holds no drops in this installation`,
-                next: { command: 'notre drop <target> <file>', why: 'sends one' },
+                next: { command: 'notre drop send <target> <file>', why: 'sends one' },
               }),
               line => out.line(line),
               { discard: true },
@@ -420,8 +446,9 @@ const integer = (description: string) => Schema.optionalKey(Schema.Int.annotate(
 const toggle = (description: string) => Schema.optionalKey(Schema.Boolean.annotate({ description }))
 
 const targetDescription = 'A target from `notre drop targets`: one of your machines by name, a device, a person in a thread, or another installation.'
-const file = text('The file to send, or `-` for stdin. Omitted on a terminal, nothing is sent; omitted in a pipe, stdin is the text.')
+const file = text('The file to send, or `-` for stdin. Omitted on a terminal, nothing is sent; omitted in a pipe, stdin is the text. Not with `--text`.')
 const sendFlags = Schema.Struct({
+  text: text('The words to send as a text drop, in one argument: `--text "ABCD-EFGH"`. It takes no file: name the file as the second argument instead.'),
   secret: toggle('Send a secret: typed at a hidden prompt or piped on stdin, never as an argument, and sealed before it leaves this machine.'),
   note: text('One line the recipient sees in the notification (never the payload).'),
   ttl: integer('Seconds before the drop expires (60 to 604800; default from `drop.ttlSeconds`).'),
@@ -434,14 +461,22 @@ const sendFlags = Schema.Struct({
 export const overview = defineCliCommand({
   args: Schema.Struct({}),
   flags: Schema.Struct({}),
-  run: () => sendDrop({ target: '', source: undefined, secret: false, note: undefined, ttlSeconds: undefined, thread: undefined }),
+  run: () => sendDrop({ target: '', source: undefined, text: undefined, secret: false, note: undefined, ttlSeconds: undefined, thread: undefined }),
 })
 
 export const send = defineCliCommand({
   args: Schema.Struct({ target: Schema.String.annotate({ description: targetDescription }), file }),
   flags: sendFlags,
   run: ({ args, flags }) =>
-    sendDrop({ target: args.target, source: args.file, secret: flags.secret === true, note: flags.note, ttlSeconds: flags.ttl, thread: flags.thread }),
+    sendDrop({
+      target: args.target,
+      source: args.file,
+      text: flags.text,
+      secret: flags.secret === true,
+      note: flags.note,
+      ttlSeconds: flags.ttl,
+      thread: flags.thread,
+    }),
 })
 
 export const targets = defineCliCommand({

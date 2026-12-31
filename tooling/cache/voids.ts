@@ -4,8 +4,8 @@ import { type Entry, type Store, Stores } from './store.ts'
 
 /**
  * A red on main ends what the stores serve for that test file. A pass is keyed by what its run was seen to depend on, so
- * an input no trace saw can leave a wrong one; the full unit run on main never reads a store, and its red says so. The
- * void is unsigned: it can only make a gate run a file, so writing one gains nothing.
+ * an input no trace saw can leave a wrong one; a red of the run on main after a push says so. The void is unsigned: it can
+ * only make a gate run a file, so writing one gains nothing.
  */
 
 /** A test that reads the date is a pass about that day: past this age every file runs again, whatever its inputs. */

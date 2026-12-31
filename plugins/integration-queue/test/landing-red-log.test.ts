@@ -20,6 +20,21 @@ const ledger = [
 const lintRecord = JSON.stringify({ task: 'lint', key: 'k', ok: false, millis: 13_568, detail: `x rule-a: first\n${'y'.repeat(500)}\nx rule-b: last` })
 
 describe('landq.sh log', () => {
+  it.effect('separates a host failure from a failed check even without a mirrored log', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const state = yield* fs.makeTempDirectoryScoped()
+      const rows = LedgerFormat.rows('1\t2026-12-25 09:18:10\tl-one\thost-failed\tconnection lost\n')
+      const text = Option.getOrThrow(yield* readRedLog({ rows, seq: 1, state }))
+      assert.include(text, 'Check the host')
+      assert.notInclude(text, 'reds: none named')
+      const timeout = LedgerFormat.rows('1\t2026-12-25 09:18:10\tl-one\thost-failed\tgate over its 600 s budget; did not finish: tests 1: a.test.ts\n')
+      const stopped = Option.getOrThrow(yield* readRedLog({ rows: timeout, seq: 1, state }))
+      assert.include(stopped, 'Gate timed out')
+      assert.notInclude(stopped, 'Check the host')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.effect("prints every red step's full log from the entry's own gate folder, never an earlier run's", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
@@ -39,6 +54,7 @@ describe('landq.sh log', () => {
       const text = Option.getOrThrow(yield* readRedLog({ rows: LedgerFormat.rows(ledger), seq: 8, state }))
 
       assert.include(text, `gate log: ${path.join(state, 'gate-logs', '20261217-201800-l-a')}`)
+      assert.include(text, 'reds: lint, fmt')
       assert.include(text, '== lint.log\n[lint red 13.6 s]\nx rule-a: first')
       assert.include(text, 'x rule-b: last')
       assert.include(text, '== fmt.log\nplugins/a.ts (0ms)')
@@ -65,13 +81,15 @@ describe('landq.sh log', () => {
         [
           '6\t2026-12-25 09:05:00\tintake/ten1\tqueued\tby=a',
           '6\t2026-12-25 09:06:00\tintake/ten1\trunning\tbatch of 1 on h (lane 1) mode=selected',
-          '6\t2026-12-25 09:18:10\tintake/ten1\trefused\tgate over its budget alone: split the line',
+          '6\t2026-12-25 09:18:10\tintake/ten1\trefused\tgate over its budget alone; red, not cleared: system 1: a.test.ts; did not finish: tests 1: b.test.ts',
           '',
         ].join('\n'),
       )
       const text = Option.getOrThrow(yield* readRedLog({ rows, seq: 6, state }))
 
       assert.include(text, `gate log: ${folder}`)
+      assert.notInclude(text, 'reds: none named')
+      assert.include(text, 'Check the reported failures')
       assert.include(text, '== system.log\nthe system output')
       assert.include(text, '== tests.log\nthe reason of a red unit test')
       assert.notInclude(text, 'lint.log')

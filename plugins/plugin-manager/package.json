@@ -53,7 +53,6 @@
     "@notrecode/skills": "workspace:*",
     "@notrecode/themes": "workspace:*",
     "@notrecode/threads": "workspace:*",
-    "@notrecode/triggers": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   },

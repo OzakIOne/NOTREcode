@@ -7,6 +7,7 @@ import type { Migration } from '@notrecode/storage'
 import { Array, Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { artifactsGet, artifactsPut, ArtifactStorageFailure } from './contracts.ts'
+import { pageErrorHearing } from './page-errors-notice.ts'
 import { makePageErrors, pageErrorContributions } from './page-errors.ts'
 
 /**
@@ -179,9 +180,18 @@ const pageTagOfStored = Effect.fn('artifacts read page tag')(function* (id: stri
 })
 
 /** What the artifacts plugin adds for its pages: their names on every put, the panel they share, and their removal. */
-export const artifactPages = Effect.gen(function* () {
+export const artifactPages = Effect.fn('artifacts pages setup')(function* (
+  catalog: {
+    readonly get: (id: string) => Effect.Effect<{ readonly thread: string | null } | undefined, ArtifactStorageFailure>
+  },
+  options: {
+    /** `agentHearsPageErrors`: the agent hears of a page's reports at its next step; off, nothing is contributed. */
+    readonly hearsPageErrors: boolean
+  },
+) {
   const sql = yield* SqlClient.SqlClient
   const store = makeArtifactPages(sql)
+  const pageErrors = makePageErrors(sql)
   const purge = followThreadPurge({ plugin: 'artifacts', kept: 'names of pages', operations: { purge: 'threads.purge', read: 'threads.get' }, notes: store })
   yield* purge.resume
 
@@ -226,6 +236,8 @@ export const artifactPages = Effect.gen(function* () {
     ...sharePanel({
       kind: pageKind,
       plugin: 'artifacts',
+      // Each person keeps their own value on a page (a vote, a name): `notre.state` writes it as `me/<name>`.
+      personal: true,
       // A page is a thread's: one named for a project or the installation stands for nothing.
       resolve: ({ thread, id }) =>
         thread === undefined
@@ -235,7 +247,8 @@ export const artifactPages = Effect.gen(function* () {
               return found.newest ? { panel: found.page } : { panel: found.page, closed: 'A newer version of this page is below' }
             }),
     }),
-    ...pageErrorContributions(makePageErrors(sql), store.pageOf),
+    ...pageErrorContributions(pageErrors, store.pageOf, catalog.get),
+    ...(options.hearsPageErrors ? pageErrorHearing(pageErrors) : []),
     purge.contribution,
   ]
 })

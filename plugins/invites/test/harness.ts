@@ -44,6 +44,9 @@ export const invitesKernel = (options: InvitesPluginOptions = {}, extra: Readonl
     ...extra,
   ])
 
+export const invitesKernelWithoutParticipants = () =>
+  makeKernelWithBus([threadsPlugin, makeMembersPlugin({ owners: ['root'] }), webAuthPlugin(), makeInvitesPlugin({ ttlSeconds: 3_600 })])
+
 /** The same installation without web-auth: the row and the grant exist, minting and ending sessions cannot. */
 export const invitesKernelWithoutWebApp = () =>
   makeKernelWithBus([threadsPlugin, makeParticipantsPlugin(), makeMembersPlugin({ owners: ['root'] }), makeInvitesPlugin({ ttlSeconds: 3_600 })])

@@ -6,6 +6,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { webGuestRemove, webGuestRevoke, webRevoke } from '@notrecode/web-auth/contracts'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { ServerConnections } from '@notrecode/runtime-contracts/server-connections'
 import type { ConnectionRegistry, SessionRecord } from '@notrecode/transport'
 import { Clock, Duration, Effect, Option, Queue, Ref, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -18,7 +19,6 @@ import {
   clientsRevoke,
   notServingHint,
   operations,
-  ServerConnections,
   serverActivity,
   serverClients,
   serverHistory,

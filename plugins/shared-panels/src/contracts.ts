@@ -16,6 +16,7 @@ import {
   sharedPanelsWatch,
 } from '@notrecode/runtime-contracts/shared-panel-feed'
 import {
+  sharedPanelsChangeAs,
   sharedPanelsCheck,
   sharedPanelsKinds,
   sharedPanelsRefresh,
@@ -100,6 +101,7 @@ export const sharedPanelsChange = defineOperation({
 export const operations = [
   sharedPanelsGet,
   sharedPanelsChange,
+  sharedPanelsChangeAs,
   sharedPanelsWatch,
   sharedPanelsSet,
   sharedPanelsLook,

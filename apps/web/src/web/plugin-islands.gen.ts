@@ -194,6 +194,7 @@ export const pluginIslands = {
   '@notrecode/sessions/ui/dsh-read-only': () => import('@notrecode/sessions/ui/dsh-read-only'),
   '@notrecode/sessions/ui/dsh-sessions': () => import('@notrecode/sessions/ui/dsh-sessions'),
   '@notrecode/sessions/ui/past-sessions': () => import('@notrecode/sessions/ui/past-sessions'),
+  '@notrecode/shared-work/ui/shared': () => import('@notrecode/shared-work/ui/shared'),
   '@notrecode/side-chat/ui/side-chat': () => import('@notrecode/side-chat/ui/side-chat'),
   '@notrecode/skill-bench/ui/arena': () => import('@notrecode/skill-bench/ui/arena'),
   '@notrecode/skills/ui/skills': () => import('@notrecode/skills/ui/skills'),

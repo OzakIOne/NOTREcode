@@ -321,7 +321,7 @@ describe('keep-awake child', () => {
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, watching),
         Effect.provideService(Host, { ...host, platform: 'linux' }),
       )
-      yield* Context.get(services, SleepInhibitor).hold({ reason: 'a run is in flight', keepDisplayAwake: false, systemSleepOnAc: false })
+      yield* Context.get(services, SleepInhibitor).hold({ reason: 'a run is in flight', keepDisplayAwake: false, systemSleepOnAc: false, onlyOnAc: false })
 
       assert.deepStrictEqual(folders, ['/'])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -329,7 +329,7 @@ describe('keep-awake child', () => {
 })
 
 describe('keep-awake argv', () => {
-  const request = { reason: 'a run is in flight', keepDisplayAwake: false, systemSleepOnAc: false }
+  const request = { reason: 'a run is in flight', keepDisplayAwake: false, systemSleepOnAc: false, onlyOnAc: false }
 
   it('builds the macOS, Linux and Windows invocations, and no others', () => {
     assert.deepStrictEqual(invocationOf({ platform: 'darwin', pid: 42, request }), { command: 'caffeinate', args: ['-i', '-w', '42'] })
@@ -453,5 +453,39 @@ describe('the keep-awake plugin', () => {
       )
       assert.strictEqual(yield* fake.releases(), 1)
     }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
+  it.live("mode 'on' holds a Mac on AC power only, and on battery too while a run is in flight", () =>
+    Effect.gen(function* () {
+      const flags = yield* Ref.make<ReadonlyArray<string>>([])
+      const live = yield* Ref.make<ReadonlyArray<string>>([])
+      const caffeinate: SleepInhibitorShape = {
+        kind: 'caffeinate',
+        unavailable: Effect.succeed(Option.none()),
+        hold: request =>
+          Effect.gen(function* () {
+            const held = (invocationOf({ platform: 'darwin', pid: 42, request })?.args ?? []).slice(0, -2).join(' ')
+            yield* Ref.update(live, list => [...list, held])
+            yield* Ref.update(flags, list => [...list, held])
+
+            return { release: Ref.update(live, list => list.filter(item => item !== held)) }
+          }),
+      }
+      const gate = { started: yield* Deferred.make<void>(), release: yield* Deferred.make<void>() }
+      const kernel = yield* makeKernel([probePlugin(gate), keepAwakePlugin({ mode: 'on', keepDisplayAwake: true, watched })], {}).pipe(
+        Effect.provide(Layer.succeed(SleepInhibitor, caffeinate)),
+      )
+      assert.deepStrictEqual(yield* Ref.get(live), ['-s'], 'macOS applies -s on AC power alone; -i and -d act on battery too')
+
+      const running = yield* Effect.forkChild(kernel.invoke(work, { runId: 'run-1' }))
+      yield* awaitStatus(kernel, status => status.holders.length === 2)
+      assert.deepStrictEqual(yield* Ref.get(live), ['-i -d -s'])
+
+      yield* Deferred.succeed(gate.release, undefined)
+      yield* Fiber.join(running)
+      yield* awaitStatus(kernel, status => status.holders.length === 1)
+      assert.deepStrictEqual(yield* Ref.get(live), ['-s'])
+      assert.deepStrictEqual(yield* Ref.get(flags), ['-s', '-i -d -s', '-s'], 'one hold per change')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

@@ -1,7 +1,8 @@
+import type { TriggerSource } from '@notrecode/runtime-contracts/trigger-spec'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { processState } from '@notrecode/kernel/process-state'
 import { Clock, Duration, Effect, Exit, Option, Schema, Stream } from 'effect'
-import { InvalidTrigger, type SourceEvent, SourceFailed, type TriggerSource } from '../contracts.ts'
+import { InvalidTrigger, type SourceEvent, SourceFailed } from '../contracts.ts'
 import { Durations } from '../duration.ts'
 import { triggerSource } from '../source.ts'
 

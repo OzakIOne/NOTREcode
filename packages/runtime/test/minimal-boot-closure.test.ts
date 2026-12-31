@@ -36,12 +36,12 @@ const codeOf =
 const peopleCode = codeOf(peoplePackages)
 
 /**
- * The connection built-ins, and the files of theirs a boot reads while they are off. The runtime itself holds
- * one, the contract of the client list. The other is a declaration: the center registers the notification kinds of every entry,
+ * The connection built-ins, and the files of theirs a boot reads while they are off:
+ * one, a declaration. The center registers the notification kinds of every entry,
  * on or off (`installedNotificationKinds`), so Notification rules lists them; only a people entry waits until it is on.
  */
 const connectionPackages = ['relay', 'server-clients', 'participants', 'presence']
-const connectionCode = codeOf(connectionPackages, ['server-clients/src/contracts.ts', 'server-clients/src/notification.ts'])
+const connectionCode = codeOf(connectionPackages, ['server-clients/src/notification.ts'])
 
 /** Boots the runtime on `home` in a process of its own, under the probe that lists every module it evaluates. */
 const bootClosure = (home: string) =>
@@ -138,6 +138,8 @@ describe('a boot with the connection built-ins off evaluates none of their code'
           connectionCode(control.loaded).some(each => each.startsWith('server-clients/src/plugin.ts')),
           'the probe sees their code once they are on',
         )
+        const peerClient = control.loaded.filter(({ url }) => /\/plugins\/relay\/src\/peer(?:-client)?\.ts$/u.test(url))
+        assert.deepStrictEqual(peerClient, [], 'a boot without federation evaluated the client that reaches peers through a relay')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     boots,
   )

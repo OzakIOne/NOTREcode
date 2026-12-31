@@ -442,6 +442,35 @@ const drawn = {
         })
       }),
   },
+  'agent-mail': {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/agent-mail/ui/messages'))
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          element,
+          layer: kernelLayer(client),
+          onEvent: () => {},
+        })
+      }),
+  },
+  'shared-work': {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        // The Shared page Workstreams opens: the island alone, as its sub-page body draws it.
+        const module = yield* loading(() => import('@notrecode/shared-work/ui/shared'))
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          element,
+          layer: kernelLayer(client),
+          onEvent: () => {},
+        })
+      }),
+  },
   inbox: {
     draw: ({ element, client, scene }: SceneDraw) =>
       Effect.gen(function* () {
@@ -490,7 +519,7 @@ const drawn = {
         const module = yield* loading(() => import('@notrecode/agent-browser/ui/browser-panel'))
         yield* mountIsland({
           component: module.BrowserPanel,
-          events: module.BrowserPanelEvents,
+          events: module.default.events,
           props: {},
           element,
           // The panel reads its thread from `IslandParams`, so a scene provides the one thread it declares a browser for.

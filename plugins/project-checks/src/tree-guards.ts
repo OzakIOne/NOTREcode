@@ -98,11 +98,11 @@ export const treeGuards: ReadonlyArray<string> = [
   // path only (2026-12-23: heavy-runs.ts gained parsed-command.ts and main went red).
   'tooling/vitest/test/config-inputs.test.ts',
   // docs/research stays deleted: council rounds live outside the public repository (2026-12-13, PR #22 recreated it).
-  'plugins/project-checks/test/no-docs-research.test.ts',
+  'tooling/tree-rules/test/no-docs-research.test.ts',
   // What the build imports from `tooling/` restarts an updated server: a new import there reaches the test by path only.
   'plugins/plugin-manager/test/build-tooling.test.ts',
   // Seven status-bar chips copied one 20 px segment before the kit had one (2026-12-18).
-  'plugins/ui-kit/test/kit-reuse.test.ts',
+  'tooling/tree-rules/test/kit-reuse.test.ts',
   'tooling/agents-md/test/*.test.ts',
   // The frozen barrels of notrecode/no-barrel still offend, each with its reason (2026-12-13, fan-in).
   'tooling/antislop/test/no-barrel.test.ts',

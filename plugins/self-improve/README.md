@@ -21,6 +21,12 @@ Built-in and on by default, recording only: `notre plugins disable self-improve`
 
 All ten are marked exposed (`tools.exposed`, `improve.apply` as destructive) when the MCP plugin is loaded, so agents, MCP callers, `notre` and the palette reach them from one declaration.
 
+## How far back a report reaches
+
+`improve.signals` and `improve.review` show the oldest matching raw event and the first matching day with counts. Use `--json` for the `daily` rows by UTC day, operation and outcome. The outcome is the friction kind. Counts cover today and the previous 13 UTC days, including the whole day containing `since`. Raw events use the exact timestamp. Ranking and recurrence filters apply only to the signal list.
+
+When raw events leave the list, pruning keeps their counts without their samples. Reports combine these counts with the raw events still present. Events lost before this change cannot be recovered. An empty window has a null start.
+
 ## Running unattended
 
 The loop runs on a trigger, and only when a person says so: recording is free, a retro spends tokens.

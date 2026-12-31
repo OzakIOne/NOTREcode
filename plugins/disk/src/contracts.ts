@@ -190,6 +190,15 @@ export class DiskReclaimRefused extends Schema.TaggedError<DiskReclaimRefused>()
 }) {}
 
 const DiskConfig = Schema.Struct({
+  compileCacheBytes: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+    description: 'Byte budget for inactive build caches after the Leftovers grace period.',
+  }),
+  commandCacheBytes: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+    description: 'Byte budget for cached CLI commands. Only vanished projects qualify.',
+  }),
+  cacheDays: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+    description: 'Expire eligible caches after this many days, subject to the Leftovers grace period.',
+  }),
   roots: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({

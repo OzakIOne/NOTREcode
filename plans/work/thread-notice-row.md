@@ -8,7 +8,7 @@ audience: internal
 # A notice from another thread reads like one
 
 - [x] A person sees one quiet row for a notice from another thread (state, the thread's title as a link, what happened, age), opens the quoted answer as formatted text and stops the notices from the row's menu; several in a row from one thread fold into one with a count (ask gq557mcs). Built 2026-12-27, not landed: the owner looks at the pictures first. Proof: `plugins/thread-notify/test/thread-notice.system.test.ts` (fleet run ea112a14e6113229) and `notice-data.test.ts`, which pins the agent's whole text ^n4w8rc2p state:built owner:agent
-- [ ] Agent mail in a thread is drawn from its text: the timeline finds the sender and the body by parsing the message, so the mail's data should travel as typed parts too. Waits for ^n4w8rc2p to land, whose payload is the pattern to copy ^h6t2bv5d state:open owner:agent
+- [x] Agent mail carries the sender, reply id and body boundaries in the agent-mail extension. The timeline reads them even if the agent instructions change. Proof on 31 December 2026 in timeline.test.ts, folded-page.test.ts, mail-text.test.ts and the posted-mail and exchange cases in agent-mail.test.ts ^h6t2bv5d state:built owner:agent
 
 ## Cause
 
@@ -26,6 +26,7 @@ to the text written for the agent.
 | Same piece as subagent results | Same row pattern, grouping and icons; subagent results stay as they are | They already draw typed rows, not raw text |
 | Stop these notices | Runs the existing `page.threadnotify.unsubscribe` command | One command for the card and the row |
 | Older messages | Keep their look | The ask allows it |
+| Agent mail (DECIDED) | Count the header and footer from opposite ends of the text | Folding leaves both intact and the extension never carries a second copy of hidden lines |
 
 ## Slices
 

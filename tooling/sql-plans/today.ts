@@ -2,13 +2,6 @@ import type { Today } from './verdict.ts'
 
 /** By plan row, then by file: how each statement starts, as the source reader writes it. */
 const byRow = {
-  dbqst4n7: {
-    'plugins/agent-loop/src/questions.ts': [
-      'SELECT COUNT(*) AS total FROM inbox_questions_earlier_pass',
-      "SELECT question FROM inbox_questions WHERE status = 'open' AND created_at",
-      "SELECT question FROM inbox_questions WHERE status = 'open' ORDER",
-    ],
-  },
   dbkey6r3: {
     'plugins/ai-accounts/src/maintenance-store.ts': ['DELETE FROM ai_harness_receipts'],
     'plugins/ai-accounts/src/store.ts': [
@@ -106,10 +99,8 @@ const byRow = {
     'plugins/tracing/src/analytics.ts': ['SELECT operation_id AS "operationId", participant AS caller, via, slowest_us'],
     'plugins/triggers/src/store.ts': ['SELECT * FROM trigger_fires'],
     'plugins/watchtower/src/store.ts': [
-      'SELECT id, at FROM watchtower_scans',
       'SELECT scan_id, source_id, at, head, previous_head, commits, changelog, signals, detected, summary, warnings FROM watchtower_snapshots AS s WHERE s.rowid = (SELECT rowid FROM watchtower_snapshots WHERE source_id = s.source_id ORDER',
       'SELECT scan_id, source_id, at, head, previous_head, commits, changelog, signals, detected, summary, warnings FROM watchtower_snapshots AS s WHERE s.rowid = (SELECT rowid FROM watchtower_snapshots WHERE source_id = s.source_id AND',
-      'SELECT id, at, scan_id, featuremap',
       'SELECT id, started_at, finished_at,',
     ],
   },
@@ -142,7 +133,7 @@ const byRow = {
       'DELETE FROM self_improve_events',
       'SELECT key, kind, COUNT(*)',
       'SELECT key, kind, MAX(operation_id)',
-      'SELECT COUNT(*) AS total FROM self_improve_events WHERE (kind',
+      'SELECT COUNT(*) AS total, MIN(at) AS oldest',
     ],
     'plugins/threads/src/projects.ts': ['SELECT project AS path, max(updated_at)'],
     'plugins/threads/src/store.ts': ['SELECT (SELECT count(*) FROM'],

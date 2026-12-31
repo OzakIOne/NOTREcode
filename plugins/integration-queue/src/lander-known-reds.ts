@@ -22,6 +22,20 @@ const valuesAfter = (input: { readonly text: string; readonly prefixes: Readonly
     return prefix === undefined ? [] : [line.slice(prefix.length + 1)]
   })
 
+/** Without the reds of the files that ran and no longer fail. */
+const dropPassed = (input: { readonly knownReds: string; readonly ranFiles: ReadonlyArray<string>; readonly failingIds: ReadonlyArray<string> }) => {
+  if (input.ranFiles.length === 0 || input.knownReds === '') return input.knownReds
+  const ran = new Set(input.ranFiles)
+  const failing = new Set(input.failingIds)
+  const kept = linesOf(input.knownReds).filter(line => {
+    const id = redId(line)
+
+    return id === undefined || !ran.has(fileOf(id)) || failing.has(id)
+  })
+
+  return joinLines([...new Set(kept)])
+}
+
 /** A system file is never covered by `checked *`: that row stands for the unit project only. */
 const isChecked = (input: { readonly rows: ReadonlySet<string>; readonly file: string }) =>
   input.rows.has(`checked ${input.file}`) || (!input.file.endsWith('.system.test.ts') && input.rows.has('checked *'))
@@ -51,16 +65,27 @@ export const LanderKnownReds = {
       .flatMap(line => redId(line) ?? [])
       .filter(id => !green.has(fileOf(id)))
   },
-  dropPassed: (input: { readonly knownReds: string; readonly ranFiles: ReadonlyArray<string>; readonly failingIds: ReadonlyArray<string> }) => {
-    if (input.ranFiles.length === 0 || input.knownReds === '') return input.knownReds
-    const ran = new Set(input.ranFiles)
-    const failing = new Set(input.failingIds)
-    const kept = linesOf(input.knownReds).filter(line => {
-      const id = redId(line)
-
-      return id === undefined || !ran.has(fileOf(id)) || failing.has(id)
+  dropPassed,
+  /**
+   * The record after main-check ran some files on `main`: `rows` are `checked <file>` and `red <id>`. Reds of files that
+   * did not run stay. A record a later landing wrote (`newer`) keeps its commit and only loses the reds that passed.
+   */
+  mainRun: (input: {
+    readonly knownReds: string
+    readonly main: string
+    readonly time: string
+    readonly rows: ReadonlyArray<string>
+    readonly newer: boolean
+  }) => {
+    const known = dropPassed({
+      knownReds: input.knownReds,
+      ranFiles: valuesAfter({ text: joinLines(input.rows), prefixes: ['checked'] }),
+      failingIds: input.rows.flatMap(line => redId(line) ?? []),
     })
+    if (input.newer) return known
+    const same = linesOf(known)[0]?.split(' ')[1] === input.main
+    const kept = same ? linesOf(known) : [`main ${input.main} ${input.time}`, ...linesOf(known).filter(line => redId(line) !== undefined)]
 
-    return joinLines([...new Set(kept)])
+    return joinLines([...new Set([...kept, ...input.rows])])
   },
 }

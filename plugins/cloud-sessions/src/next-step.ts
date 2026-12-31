@@ -32,8 +32,42 @@ const opening = (session: CloudSession): string => {
 
 const answer = (session: CloudSession, found: string) => `then \`notre cloud check ${session.id} --found ${found}\``
 
+/**
+ * How a person brings a Claude Code session here: the teleport runs in a clean checkout of its repository, once the session
+ * pushed its branch. Without a folder the session was added with, the repository is not known, so the line says so.
+ */
+const bringBack = (session: CloudSession): string => {
+  const repository = session.origin === null ? 'the same repository' : `${session.origin.host}/${session.origin.repository}`
+
+  return `Bring it here: in a clean checkout of ${repository}, signed in as ${session.account}, run \`claude --teleport ${session.remote}\` once the session pushed its branch.`
+}
+
+/** The Claude Code states a message may go out from. Anything else in a Claude record is read by the shared rules below. */
+const claudeSends = new Set<CloudSession['state']>(['unfollowed', 'queued', 'failed', 'not-sent'])
+
+/**
+ * A Claude Code session is never shown as done: a queued message is what the provider took, and a message may go out again
+ * once its account can send. An archived session takes none, so the next step says to start a new one. Null when the
+ * shared rules speak.
+ */
+const claudeNext = (session: CloudSession, accounts: ReadonlyArray<AccountView> | null): NextStep | null => {
+  if (!claudeSends.has(session.state)) return null
+  if (session.state === 'not-sent' && /archived/iu.test(session.detail ?? ''))
+    return { canSend: false, next: 'archived: start a new session on claude.ai/code and add it' }
+  const problem = accountProblem(session, accounts)
+  if (problem !== null) return { canSend: false, next: problem }
+
+  return {
+    canSend: true,
+    next: `\`notre cloud send ${session.id} "<message>"\` previews another message. ${bringBack(session)}`,
+  }
+}
+
 /** The one thing to do next. A doubtful session offers a check and nothing else: sending again could do the work twice. */
 export const nextStep = (session: CloudSession, accounts: ReadonlyArray<AccountView> | null): NextStep => {
+  const claude = session.provider === 'claude' ? claudeNext(session, accounts) : null
+  if (claude !== null) return claude
+
   switch (session.state) {
     case 'sending':
     case 'running':
@@ -49,6 +83,8 @@ export const nextStep = (session: CloudSession, accounts: ReadonlyArray<AccountV
       return { canSend: false, next: `It waits for you: ${opening(session)} and answer there, ${answer(session, '<running|ended>')}.` }
     case 'stop-asked':
       return { canSend: false, next: `The stop is not confirmed: ${opening(session)}, ${answer(session, '<running|ended>')}.` }
+    case 'queued':
+      return { canSend: false, next: `The provider queued the message: nothing here follows it. Open it: ${opening(session)}.` }
     case 'finished':
     case 'failed':
     case 'not-sent': {

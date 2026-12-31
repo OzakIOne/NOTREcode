@@ -253,6 +253,36 @@ describe('an address of the owner’s own computer or network', () => {
       yield* openAt(router)
     }))
 
+  test('a Tailscale name opens like a website by default, and is asked about once the owner switches that off', () =>
+    Effect.gen(function* () {
+      const tailnet = 'https://server.tail1234.ts.net:8444/'
+      const { openAt } = yield* working()
+      yield* openAt(tailnet)
+      const strict = yield* working({ tailnetAsPublic: false })
+      const running = yield* Effect.forkChild(refusal(strict.openAt(tailnet)), { startImmediately: true })
+      assert.strictEqual((yield* strict.question).question, 'Let the agent open server.tail1234.ts.net:8444, on this computer or your own network?')
+      yield* strict.answer('no')
+      assert.strictEqual(yield* Fiber.join(running), 'refused')
+    }))
+
+  it.effect('with Tailscale names as websites, the rest of the owner’s network is still local', () =>
+    Effect.gen(function* () {
+      const asWeb = { tailnetAsPublic: true }
+      assert.strictEqual(yield* placeOf('https://server.tail1234.ts.net', asWeb), 'web')
+      assert.strictEqual(yield* placeOf('https://server.tail1234.ts.net.', asWeb), 'web')
+      for (const address of [
+        'http://localhost:7340',
+        'http://127.0.0.1',
+        'http://192.168.1.1',
+        'http://100.64.0.1',
+        'http://[fd00::1]',
+        'http://nas.local',
+        'http://router',
+      ])
+        assert.strictEqual(yield* placeOf(address, asWeb), 'local', address)
+    }),
+  )
+
   it.effect('is told from a website however it is written', () =>
     Effect.gen(function* () {
       const places = {

@@ -253,6 +253,8 @@ export interface ProfileAppOptions {
   readonly token: string
   readonly participantId?: string | undefined
   readonly probe?: boolean | undefined
+  /** The commit id the deployment was built from, answered on `GET /health`. */
+  readonly build?: string | undefined
   /** Composed after the loop's own plugins, for a profile that adds more. */
   readonly additionalPlugins?: ReadonlyArray<Plugin<HostServices>> | undefined
   /** Operation ids the loop's default agent may call as tools. None by default. */
@@ -288,6 +290,7 @@ export const makeProfileApp = (options: ProfileAppOptions): ProfileApp => {
       token: options.token,
       ...(options.participantId === undefined ? {} : { participantId: options.participantId }),
       ...(options.probe === undefined ? {} : { probe: options.probe }),
+      ...(options.build === undefined ? {} : { build: options.build }),
       additionalPlugins: pairing.plugins,
       expose: [...workerExposedOperations, ...pairing.expose],
       devices,
@@ -314,6 +317,7 @@ export const makeProfileApp = (options: ProfileAppOptions): ProfileApp => {
     token: options.token,
     ...(options.participantId === undefined ? {} : { participantId: options.participantId }),
     ...(options.probe === undefined ? {} : { probe: options.probe }),
+    ...(options.build === undefined ? {} : { build: options.build }),
     additionalPlugins: [...profile.plugins, ...pairing.plugins, ...(options.additionalPlugins ?? [])],
     expose: [...workerExposedOperations, ...profile.expose, ...pairing.expose],
     devices,

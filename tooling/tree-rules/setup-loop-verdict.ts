@@ -40,6 +40,7 @@ const stayingLoops: ReadonlyMap<string, readonly [count: number, reason: string]
   ['plugins/relay/src/peer.ts', [1, 'closes the idle connections this generation pooled']],
   ['plugins/relay/src/plugin.ts', [1, 'ends with the `relay.serve` call that runs it']],
   ['plugins/relay/src/relay-app.ts', [2, 'run in the relay, for one connection']],
+  ['plugins/runs/src/awake-time.ts', [1, 'measures the time awake for the watchdogs of this generation, whose timer runs until it closes']],
   ['plugins/runs/src/runs-plugin.ts', [1, 'says this generation still takes the runs short commands leave, which stays true until it closes']],
   ['plugins/server-clients/src/plugin.ts', [1, 'writes the connections this generation saw']],
   ['plugins/skill-bench/src/live.ts', [1, 'says the board of one match again while it is played, and ends with that match']],

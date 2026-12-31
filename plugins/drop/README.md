@@ -8,6 +8,18 @@ Chunks D1 and D3–D6 of the retired share-drop plan: the core, runtime wiring a
 outbox and the peer-facing hand-over (D5) and the Drops panel (D6). The plugin ships **off by default** until the
 two-installation proof with a phone (D8) passes.
 
+## From the CLI
+
+```sh
+notre drop send box-b --text "ABCD-EFGH"      # a text, the words in one argument
+notre drop send box-b ./notes.txt             # a file
+git log -1 | notre drop send box-b -          # stdin is the text
+notre drop send box-b --secret                # typed at a hidden prompt, sealed here
+notre drop list                               # what arrived; `notre drop open <id>` shows it
+```
+
+`--text` takes no file: a file named with `--text` is refused, so a mistyped file name is never sent as text.
+
 ## What a send does
 
 1. Resolve the target and authorize it (`targets.ts`): a `device` comes from `devices.list` (the owner's own devices, or

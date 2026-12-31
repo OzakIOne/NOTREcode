@@ -85,8 +85,10 @@ const decodeFolderListing = Schema.decodeUnknownEffect(Schema.Struct({ directory
 
 const decodeConnectedHost = Schema.decodeUnknownEffect(Schema.Struct({ server: Schema.String }))
 
-const pair = (client: typeof KernelClient.Service, name: string, url: string, code: string) =>
-  client.invokeById('servers.add', code === '' ? { name, url } : { name, url, code }).pipe(Effect.flatMap(decodePairedMachine))
+const pair = (client: typeof KernelClient.Service, name: string, url: string, code: string, token = '') =>
+  client
+    .invokeById('servers.add', token !== '' ? { name, url, token } : code === '' ? { name, url } : { name, url, code })
+    .pipe(Effect.flatMap(decodePairedMachine))
 const connect = (client: typeof KernelClient.Service, host: string) =>
   client.invokeById('fleet.hostConnect', { host }).pipe(Effect.flatMap(decodeConnectedHost))
 const check = (client: typeof KernelClient.Service, host: string, project: string) =>

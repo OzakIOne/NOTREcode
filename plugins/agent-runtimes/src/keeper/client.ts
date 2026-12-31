@@ -1,3 +1,4 @@
+import { holdTranscript } from '../transcript-files.ts'
 import { ExternalAgentFailure } from '@notrecode/agent-runtime-contracts/turn'
 import { reportHealth } from '@notrecode/health/contracts'
 import { Host, OwnEntry } from '@notrecode/host'
@@ -44,37 +45,6 @@ const reportOf = (options: { readonly path: Path.Path; readonly home: string; re
 
 /** The keeper's end log: one `KeeperEnd` line each time it ends its CLI, beside its record and outliving it. */
 const endLogOf = (options: { readonly path: Path.Path; readonly home: string; readonly runId: string }) => keeperFile(options, '.end.jsonl')
-
-/** How long a keeper's end log stays beside the keepers' records before the sweep removes it. */
-const endLogMaxAgeMs = 7 * 24 * 60 * 60 * 1000
-
-/**
- * Removes keeper end logs older than a week: unlike the records and spools beside them they are diagnostic only (who
- * ended a lost CLI), so the boot sweep that tidies the keepers folder bounds them.
- */
-const pruneEndLogs = Effect.fn('keeper end logs prune')(function* (options: { readonly home: string; readonly now?: number; readonly maxAgeMs?: number }) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const directory = path.dirname(recordOf({ path, home: options.home, runId: 'any' }))
-  const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-  const now = options.now ?? (yield* Clock.currentTimeMillis)
-  const cutoff = now - (options.maxAgeMs ?? endLogMaxAgeMs)
-  yield* Effect.forEach(
-    names.filter(name => name.endsWith('.end.jsonl')),
-    name => {
-      const file = path.join(directory, name)
-      return fs.stat(file).pipe(
-        Effect.flatMap(info => {
-          const mtime = Option.match(info.mtime, { onNone: () => 0, onSome: date => date.getTime() })
-
-          return mtime < cutoff ? fs.remove(file) : Effect.void
-        }),
-        Effect.ignore,
-      )
-    },
-    { discard: true },
-  )
-})
 
 /** What a server may do on its keeper connection. */
 interface KeeperControls {
@@ -268,6 +238,16 @@ const start = Effect.fn('keeper start')(function* (
       message: `the folder this turn runs in is gone: ${spec.cwd}`,
       hint: "If it was this thread's workspace, drop its record with workspaces.remove (force: true) so the next turn runs in the thread's project, or pick another folder for the thread (notre threads set-project).",
     })
+  // The reader marker bridges both keeper implementations until their durable record is visible.
+  yield* holdTranscript(spec.home, spec.env.CLAUDE_CONFIG_DIR, spec.args).pipe(
+    Effect.mapError(
+      () =>
+        new ExternalAgentFailure({
+          message: 'The managed Claude transcript is busy or could not be restored.',
+          hint: 'Check the managed profile and available space, then retry the turn.',
+        }),
+    ),
+  )
   const { program, ...rest } = spec
   // The native keeper neither starts a CLI's own server beside it, nor watches for a command left running, nor records
   // that a session only reads or the preset tool list it is held to: without that record the thread's next turn would
@@ -314,7 +294,7 @@ const start = Effect.fn('keeper start')(function* (
   if (command === undefined) return yield* keeperFailure('this build cannot start a keeper process')
 
   return yield* startOne(spawner, { spec: rest, command, giveUp: 'SIGTERM' })
-})
+}, Effect.scoped)
 
 /**
  * Starts this keeper and waits at most `listenTimeoutMs` until it listens (a loaded host starts a node process slowly),
@@ -881,5 +861,4 @@ export const KeeperClient = {
   openMark,
   reportOf,
   endLogOf,
-  pruneEndLogs,
 } as const

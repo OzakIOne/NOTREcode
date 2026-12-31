@@ -134,14 +134,18 @@ const decodeStep = Schema.decodeUnknownOption(StepMeta)
 const stepOf = (message: Message) =>
   Option.firstSomeOf(message.parts.map(part => (part._tag === 'Extension' && part.kind === 'agent.step' ? decodeStep(part.data) : Option.none())))
 
-const textOf = (mail: Pick<Mail, 'id' | 'from' | 'replyTo' | 'body' | 'reply'>) =>
-  [
-    `Message ${mail.id} from ${mail.from.id}${mail.replyTo === null ? '' : ` (reply to ${mail.replyTo})`}:`,
-    '',
-    mail.body,
-    '',
-    `Answer it with agents_send { ${Option.match(Option.fromNullishOr(mail.reply), { onNone: () => '', onSome: ({ thread }) => `"to": "${thread}", ` })}"replyTo": "${mail.id}", "body": "…" }. A thanks or a plain status goes with "wake": false.`,
-  ].join('\n')
+const mailParts = ({ mail, wake }: { readonly mail: Mail; readonly wake: boolean }) => {
+  const header = `Message ${mail.id} from ${mail.from.id}${mail.replyTo === null ? '' : ` (reply to ${mail.replyTo})`}:\n\n`
+  const footer = `\n\nAnswer it with agents_send { ${Option.match(Option.fromNullishOr(mail.reply), { onNone: () => '', onSome: ({ thread }) => `"to": "${thread}", ` })}"replyTo": "${mail.id}", "body": "…" }. A thanks or a plain status goes with "wake": false.`
+  return [
+    { _tag: 'Text', text: header + mail.body + footer },
+    {
+      _tag: 'Extension',
+      kind: 'agent-mail',
+      data: { mailId: mail.id, from: mail.from.id, replyTo: mail.replyTo, wake, headerLength: header.length, footerLength: footer.length },
+    },
+  ] as const
+}
 
 /** What the recipient's turn does when the mail lands, so the follower knows which event means "read". */
 type Wake =
@@ -265,18 +269,14 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           self => participant.installation !== undefined && participant.installation !== null && Option.getOrUndefined(self) !== participant.installation,
         )
 
-      /** A peer sees a message only when it sent or received it; others do not learn it exists. */
-      const visibleTo = (participant: Participant) =>
-        Effect.map(isForeign(participant), foreign => (mail: Mail) => !foreign || mail.from.id === participant.id || mail.to === `human:${participant.id}`)
-
       /** What a mail id that names no row stands for, among the mails this participant may see: a list shows ids shortened. */
       const mailNamed = (raw: string, participant: Participant) =>
         Effect.gen(function* () {
-          const visible = yield* visibleTo(participant)
+          const peer = (yield* isForeign(participant)) ? participant.id : undefined
 
           return yield* resolveIdPrefix({
             raw,
-            candidates: prefix => Effect.map(store.matching(prefix), mails => mails.filter(visible).map(mail => mail.id)),
+            candidates: prefix => store.matching(prefix, peer),
           })
         })
 
@@ -349,7 +349,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             .pipe(Effect.mapError(failure('federation.installation.info', 'Enable federation (`notre plugins enable federation`) to message a peer’s agent.')))
           const threadId = yield* mailboxFor(input.mail.to, `Mailbox · ${input.mail.to}`.slice(0, 200))
           const message = yield* kernel
-            .invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text: textOf(input.mail) }] })
+            .invoke(messagesSend, { thread: threadId, parts: mailParts(input) })
             .pipe(asMailer(input.from, input.invocation), Effect.mapError(failure('messages.send', 'Check the threads plugin, then send again.')))
           const described = yield* kernel
             .invoke(agentsRemoteDescribe, { agent: input.mail.to })
@@ -516,8 +516,11 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const as = asMailer(input.from, input.invocation)
-          const text = textOf(input.mail)
-          const previous = yield* lastTurn(input.threadId)
+          const parts = mailParts(input)
+          const text = parts[0].text
+          // Recipient resolution already checked the run and loaded its agent. A sibling may be newer.
+          const previous =
+            input.mail.toKind === 'run' ? Option.some({ runId: parseAddress(input.mail.to).ref, agent: input.agent }) : yield* lastTurn(input.threadId)
           const agent = input.agent ?? Option.getOrUndefined(Option.flatMap(previous, turn => Option.fromUndefinedOr(turn.agent)))
           const signal = yield* Deferred.make<Option.Option<Wake>>()
           // Subscribed before anything is posted, so the event naming the mail cannot be missed.
@@ -548,16 +551,18 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
               )
           const outcome = yield* Effect.gen(function* () {
             if (input.wake && Option.isSome(previous) && (input.agent === undefined || input.agent === previous.value.agent)) {
-              const steered = yield* kernel.invoke(agentSteer, { runId: previous.value.runId, text, mode: 'next-step', once: input.mail.id }).pipe(
-                AskedAddress.partOf(agentSteer.id, input.threadId),
-                as,
-                Effect.catchTag('OperationDenied', denied => (denied.by === drainGateContribution ? Effect.succeed(null) : Effect.fail(denied))),
-                Effect.mapError(failure('agent.steer', 'Check the agent loop, then send again.')),
-              )
+              const steered = yield* kernel
+                .invoke(agentSteer, { runId: previous.value.runId, text, attachments: [parts[1]], mode: 'next-step', once: input.mail.id })
+                .pipe(
+                  AskedAddress.partOf(agentSteer.id, input.threadId),
+                  as,
+                  Effect.catchTag('OperationDenied', denied => (denied.by === drainGateContribution ? Effect.succeed(null) : Effect.fail(denied))),
+                  Effect.mapError(failure('agent.steer', 'Check the agent loop, then send again.')),
+                )
               if (steered === null) {
                 // The steer posted it before its turn was refused: the same `once` answers that message.
                 const message = yield* kernel
-                  .invoke(messagesSend, { thread: input.threadId, parts: [{ _tag: 'Text', text }], once: input.mail.id })
+                  .invoke(messagesSend, { thread: input.threadId, parts, once: input.mail.id })
                   .pipe(
                     AskedAddress.partOf(messagesSend.id, input.threadId),
                     as,
@@ -579,14 +584,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             const message = yield* kernel
               .invoke(messagesSend, {
                 thread: input.threadId,
-                parts: [
-                  { _tag: 'Text', text },
-                  {
-                    _tag: 'Extension',
-                    kind: 'agent-mail',
-                    data: { mailId: input.mail.id, from: input.from.id, replyTo: input.mail.replyTo, wake: input.wake },
-                  },
-                ],
+                parts,
               })
               .pipe(
                 AskedAddress.partOf(messagesSend.id, input.threadId),
@@ -676,7 +674,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           const kernel = yield* Kernel
           const threadId = yield* mailboxFor(input.mail.to, `Mailbox · ${input.mail.to}`.slice(0, 200))
           const message = yield* kernel
-            .invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text: textOf(input.mail) }] })
+            .invoke(messagesSend, { thread: threadId, parts: mailParts(input) })
             .pipe(asMailer(input.from, input.invocation), Effect.mapError(failure('messages.send', 'Check the threads plugin, then send again.')))
           const delivered = yield* store.delivered({
             id: input.mail.id,

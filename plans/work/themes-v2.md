@@ -123,7 +123,10 @@ New claims only, checked on main `wntxnksu`.
 | T17 | Adaptive canvas scale in `serveThemeScene` | `packages/web-plugin/test/theme-scene.test.ts`: frames reported over budget under `TestClock` lower the scale one step; frames back under budget raise it after the hold; reduced motion unaffected | — | built 2026-12-06 (`218404853e`) |
 | T12 | Built-ins as contributions | `packages/design/test/preset.test.ts`: the preset holds no `_warm`/`_contrast` condition; byte-identical CSS for `default` | T1b | open (`_warm`/`_contrast` still in `preset.ts`) |
 | T18 | Christmas leaves the main repo | with the theme repo installed, the page paints it (needs T6) | T6, T20, T21 | built 2026-12-20 (uncommitted): the loading side; the external repo `notre-theme-christmas` installs and paints on a scratch instance (desktop: scene, garland, countdown, `data:` worker under the production CSP; phone: scene not seen, see plans/17). Install from a git URL with a tag not yet tried |
-| T21a | Falsifier for the worker assumption | `apps/web/test/theme-painter.test.ts`: a fixture three.js-free and a three.js bundle both draw frames in a worker under the production CSP; a throwing bundle gives default colours and exactly one notice | T6 | partly built 2026-12-20: `apps/web/test/theme-painter-csp.test.ts` pins the policy (`data:` allowed, `blob:` worker refused); a worker drawing frames under the policy was seen in a browser, not yet a test |
+| T21a | Falsifier for the worker assumption | `apps/web/test/theme-painter.test.ts`: a fixture three.js-free and a three.js bundle both draw frames in a worker under the production CSP; a throwing bundle gives default colours and exactly one notice | T6 | partly built 2026-12-20: `apps/web/test/theme-painter-csp.test.ts` pins the policy (`data:` allowed, `blob:` worker refused); 2026-12-31: `apps/web/test/theme-worker.system.test.ts` passed in Chromium with the page header, reading red and blue pixels with Canvas alone and with Three.js Color. This tests browser support only. Worker failure handling awaits the worker integration |
+
+- [x] T21a browser drawing probe (xd9qey7r). Proof: theme-worker.system.test.ts and theme-painter-csp.test.ts, 6 passed. ^x7nd9r2a
+- [ ] T21a throwing worker and single notice (xd9qey7r). Resume when the painter runs the scene in a worker. ^t4ks8m2q
 
 ## Open work from the December 7 list
 

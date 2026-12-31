@@ -325,7 +325,8 @@ button.onclick = () => notre.state.set('count', count + 1)
 Under the frame the page draws one line when what changes there is not saved (opened from no thread, a kind your
 plugin did not declare, a page that failed to load its part) and says what to do. A frame that writes its own
 messages posts `{ type: 'notre.state-on' }`, gets `notre.state-values { post, seen, values }` and sets a key with
-`notre.state-set { n, key, value, pressed, at }`. A frame opens panels of its own thread only: `notre.open` naming
+`notre.state-set { n, key, value, pressed, at }`. `notre.state.labels({ key: 'words a person reads' })` names the keys
+in a notice (one message, Schema-decoded as `notre.state-labels { labels }`); a key with no label reads as itself. A frame opens panels of its own thread only: `notre.open` naming
 another `threadId` is dropped, one naming none gets the frame's own.
 
 6. **A full Effect UI view outside the page's bundle** ships as a prebuilt island:

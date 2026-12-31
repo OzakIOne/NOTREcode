@@ -139,7 +139,7 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
               // A rule set that cannot be read fails closed for the configured rules and open for nothing else.
               const rules = yield* Effect.orElseSucceed(allRules, () => configured)
 
-              const rule = PolicyMatch.denying(rules, { tool: operation.id, input })
+              const rule = yield* PolicyMatch.denying(rules, { tool: operation.id, input })
               const tookMillis = (yield* Clock.currentTimeMillis) - startedAt
               // Every call of an agent passes here, and the trace totals count those calls already. A span for each check
               // that allowed one was 535 of the 5,000 a server kept (2026-12-24), so only a refusal or a slow one leaves one.
@@ -160,9 +160,11 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
           name: 'rules',
           strength: 'default',
           run: input =>
-            Effect.map(allRules, rules => {
+            Effect.gen(function* () {
+              const rules = yield* allRules
               // A call without arguments serializes as `null`, the same text a rule matches an empty input against.
-              const rule = PolicyMatch.denying(rules, { tool: input.tool, input: input.arguments ?? null })
+              const rule = yield* PolicyMatch.denying(rules, { tool: input.tool, input: input.arguments ?? null })
+
               return rule === undefined ? { denied: false, rule: null, reason: null } : { denied: true, rule: rule.name, reason: PolicyMatch.refusal(rule) }
             }),
         }),
@@ -173,11 +175,11 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
             Effect.gen(function* () {
               yield* humanOnly
               const match = input.match ?? ''
-              const problem = PolicyMatch.patternProblem(match)
+              const problem = yield* PolicyMatch.patternProblem(match)
               if (problem !== undefined)
                 return yield* new PolicyPatternInvalid({
-                  message: `the match pattern /${match}/ does not compile: ${problem}`,
-                  hint: 'Fix the regular expression (JavaScript syntax, Unicode mode), or leave --match empty to deny every call of the tool.',
+                  message: problem,
+                  hint: 'Use an RE2 expression, or leave --match empty to deny every call of the tool.',
                 })
               const rule = { name: input.name, tool: input.tool, match, reason: input.reason ?? '', enabled: input.enabled ?? true }
               const replaced = (yield* savedRules).some(existing => existing.name === rule.name)

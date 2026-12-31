@@ -12,6 +12,8 @@ export interface DistributionEntryFile {
   readonly entryPath: string
   /** The routes its manifest declares, each with the file its module resolves to. */
   readonly mounts: ReadonlyArray<{ readonly prefix: string; readonly path: string }>
+  /** The file of the peer client its manifest declares. */
+  readonly peerClientPath?: string | undefined
 }
 
 /**
@@ -22,14 +24,17 @@ export const readDistributionEntries = Effect.fn('build distribution entries')(f
   return yield* distributionEntryFiles({ home: undefined, ids: distributedBuiltinIds })
 })
 
-/** What a bundle puts in place of `distribution-bundle.ts`: each package with its entry and its routes, as `import()`s. */
+/** What a bundle puts in place of `distribution-bundle.ts`: each package with its entry, its routes and its peer client, as `import()`s. */
 const bundledDistributionText = (files: ReadonlyArray<DistributionEntryFile>) => {
   const mountsOf = (file: DistributionEntryFile) =>
     file.mounts.map(
       mount => `{ plugin: ${JSON.stringify(file.id)}, prefix: ${JSON.stringify(mount.prefix)}, load: () => import(${JSON.stringify(mount.path)}) }`,
     )
+  const peerClientOf = (file: DistributionEntryFile) =>
+    file.peerClientPath === undefined ? '' : `, peerClient: () => import(${JSON.stringify(file.peerClientPath)})`
   const rows = files.map(
-    file => `  { package: ${JSON.stringify(file.package)}, load: () => import(${JSON.stringify(file.entryPath)}), mounts: [${mountsOf(file).join(', ')}] },`,
+    file =>
+      `  { id: ${JSON.stringify(file.id)}, package: ${JSON.stringify(file.package)}, load: () => import(${JSON.stringify(file.entryPath)}), mounts: [${mountsOf(file).join(', ')}]${peerClientOf(file)} },`,
   )
 
   return `export const bundledDistribution = [\n${rows.join('\n')}\n]\n`

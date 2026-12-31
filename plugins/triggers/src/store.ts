@@ -1,21 +1,9 @@
+import { RateLimit, MissedPolicy, TriggerAction, TriggerSource, WhereClause } from '@notrecode/runtime-contracts/trigger-spec'
 import { ParticipantSchema } from '@notrecode/kernel/delegation'
 import type { Migration } from '@notrecode/storage'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import {
-  type Fire,
-  FireOutcome,
-  RateLimit,
-  MissedPolicy,
-  SourceEvent,
-  type Trigger,
-  TriggerAction,
-  TriggerOrigin,
-  TriggersStorageFailure,
-  TriggerSource,
-  wakeThreadOf,
-  WhereClause,
-} from './contracts.ts'
+import { type Fire, FireOutcome, SourceEvent, type Trigger, TriggerOrigin, TriggersStorageFailure, wakeThreadOf } from './contracts.ts'
 import type { Json } from './template.ts'
 
 const statements = (...texts: ReadonlyArray<string>): Migration['run'] =>

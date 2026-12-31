@@ -6,7 +6,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
 import { builtin } from '@notrecode/runtime'
-import { Deferred, Effect, Fiber, FileSystem, Path, Schedule } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Path, Schedule, Schema } from 'effect'
 import {
   type PackDocument,
   packsInstall,
@@ -631,6 +631,57 @@ describe('presets exposure, active and leave', () => {
         })
       }).pipe(Effect.provide(NodeServices.layer)),
     // One runtime boot, three config edits, two applies and a leave.
+    30_000,
+  )
+
+  it.live(
+    'a newer built-in preset reaches an installation of an earlier version at the next start, and keeps what the person changed since',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const configOf = (id: string) =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const info = yield* kernel.invoke(pluginsInfo, { id })
+
+            return Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(info.settings.installation.config ?? {})
+          })
+        yield* session({
+          home: dirs.home,
+          profile,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* kernel.invoke(presetsApply, { name: 'review-first', confirm: true })
+            yield* kernel.invoke(pluginsConfigure, { id: 'reviews', config: { mode: 'agent' } })
+            yield* kernel.invoke(pluginsConfigure, { id: 'project-checks', config: { afterTurn: 'off' } })
+          }),
+        })
+        const recordPath = path.join(dirs.home, 'packs', 'installed', 'review-first.json')
+        const record = JSON.parse(yield* fs.readFileString(recordPath))
+        record.version = '0.9.0'
+        for (const item of record.items) {
+          if (item.id === 'reviews') item.applied.config = { mode: 'off' }
+          if (item.id === 'project-checks') item.applied.config = { afterTurn: 'off' }
+        }
+        yield* fs.writeFileString(recordPath, JSON.stringify(record))
+
+        yield* session({
+          home: dirs.home,
+          profile,
+          use: Effect.gen(function* () {
+            const checks = yield* configOf('project-checks').pipe(
+              Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: config => config['afterTurn'] === 'verify' }),
+              Effect.timeout('8 seconds'),
+            )
+            assert.strictEqual(checks['afterTurn'], 'verify', 'the key the earlier version set and nobody changed is updated')
+            assert.strictEqual((yield* configOf('reviews'))['mode'], 'agent', 'the key the person changed since stays')
+            assert.strictEqual(JSON.parse(yield* fs.readFileString(recordPath)).version, Presets.byName('review-first')?.version)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    // Two runtime boots, an apply, two config edits and the refresh the second start runs.
     30_000,
   )
 

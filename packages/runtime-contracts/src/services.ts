@@ -376,13 +376,18 @@ export interface KeyIdentity {
 
 /**
  * Wraps the HTTP client peer calls use, with the installation key: the host provides it when a transport other than plain
- * HTTP reaches some peers (`@notrecode/relay/peer` dials `relays://` peers). Read with `Effect.serviceOption`; absent,
- * peers are plain HTTP.
+ * HTTP reaches some peers (a plugin whose manifest declares `notrecode.peerClient` dials them). Read with
+ * `Effect.serviceOption`; absent, peers are plain HTTP.
  */
 export class FederationPeerClient extends Context.Service<
   FederationPeerClient,
   (options: { readonly client: HttpClient.HttpClient; readonly identity: KeyIdentity }) => Effect.Effect<HttpClient.HttpClient, never, Scope.Scope>
 >()('notrecode/runtime/FederationPeerClient') {}
+
+/** The module a plugin's manifest names in `notrecode.peerClient`. */
+export interface PeerClientModule {
+  readonly peerClient: FederationPeerClient['Service']
+}
 
 /**
  * The address this boot's transport binds (`server.host`, `server.port`): the default a plugin publishes as the URL peers

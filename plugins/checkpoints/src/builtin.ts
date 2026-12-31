@@ -11,7 +11,7 @@ const CheckpointsConfig = Schema.Struct({
 type CheckpointsConfig = typeof CheckpointsConfig.Type
 
 /**
- * The `checkpoints` built-in entry, as data. After runs, threads and workspace: its turn seam wraps `runs.start`, its
+ * The `checkpoints` built-in entry, as data. With Runs loaded its turn seam wraps `runs.start`, its
  * rewind reads the JJ workspace. It reads the project's files, so a boot without a project leaves it off.
  */
 export const checkpointsBuiltin = {
@@ -19,7 +19,7 @@ export const checkpointsBuiltin = {
   description: 'A checkpoint at every agent turn start; rewind files and messages together.',
   enabledByDefault: true,
   config: CheckpointsConfig,
-  manifest: { area: 'data' as const, tags: ['vcs', 'storage'] as const, requires: { plugins: ['runs', 'threads'] } },
+  manifest: { area: 'data' as const, tags: ['vcs', 'storage'] as const, requires: { plugins: ['threads'] } },
   load: async (config: CheckpointsConfig) => {
     const { entryPlugin } = await import('./entry-plugin.ts')
     return [entryPlugin(config)]

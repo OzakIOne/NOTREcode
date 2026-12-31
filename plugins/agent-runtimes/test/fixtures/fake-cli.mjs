@@ -547,7 +547,9 @@ if (mode === 'codex' && argv.includes('app-server')) {
     { question: 'Which runtime?', header: 'Runtime', multiSelect: false, options: [{ label: 'Node' }, { label: 'Bun' }] },
     { question: 'Which cache?', header: 'Cache', multiSelect: false, options: [{ label: 'Memory' }, { label: 'Disk' }] },
   ]
-  const singleQuestions = [{ question: 'Ship the release?', header: 'Release', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }]
+  const singleQuestions = [
+    { question: 'Ship the release?', header: 'Release', multiSelect: false, allowCustom: true, options: [{ label: 'Yes' }, { label: 'No' }] },
+  ]
   process.stdin.setEncoding('utf8')
   process.stdin.on('data', chunk => {
     buffer += chunk

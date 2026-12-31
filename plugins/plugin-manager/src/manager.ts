@@ -2478,6 +2478,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     previewRemove: input => packs.packsRemovePreview(input),
     installed: () => packs.packsInstalled,
     applied: name => Effect.map(packs.packsList, listed => listed.find(pack => pack.name === name)?.applied ?? false),
+    recorded: name => packs.packsRecorded(name),
   })
 
   return {
@@ -2508,6 +2509,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     presetsLeave: presets.leave,
     presetsActive: presets.active,
     presetsInstallPreview: presets.installPreview,
+    presetsRefresh: presets.refresh,
     presetsInstall: presets.install,
     onboarding,
     runStep,

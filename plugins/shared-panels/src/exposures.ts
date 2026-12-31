@@ -76,5 +76,11 @@ export const entries: ReadonlyArray<Exposure> = [
     reason: 'shared panels ask presence whether the people who wrote values chose to be shown, before naming them to an agent or a reader',
   },
   { _tag: 'Internal', operation: 'sharedPanels.seed', reason: 'the plugin that owns a kind copies what it kept before into a panel that holds nothing' },
+  {
+    _tag: 'Internal',
+    operation: 'sharedPanels.changeAs',
+    reason:
+      'an installed plugin sets values of the kinds it declares, as itself, for the person or agent whose call it answers; no channel serves it, a plugin reaches it by its grant',
+  },
   { _tag: 'Internal', operation: 'sharedPanels.refresh', reason: 'the plugin that owns a kind calls it after an id came to stand for another panel' },
 ]

@@ -303,7 +303,7 @@ const makeDrop = (deps: DropPluginDeps) => {
         return yield* failure(
           'too-large',
           `the text is ${size} bytes, above the ${textLimitBytes}-byte limit`,
-          'Send it as a file instead (`notre drop <target> <file>`).',
+          'Send it as a file instead (`notre drop send <target> <file>`).',
         )
       if (payload.kind === 'file' && size > settings.maxBytes)
         return yield* failure(
@@ -389,7 +389,7 @@ const makeDrop = (deps: DropPluginDeps) => {
         return yield* failure(
           'too-large',
           `the text is ${size} bytes, above the ${textLimitBytes}-byte limit`,
-          'Send it as a file instead (`notre drop <target> <file>`).',
+          'Send it as a file instead (`notre drop send <target> <file>`).',
         )
       if (payload.kind === 'file' && size > settings.maxBytes)
         return yield* failure(
@@ -492,7 +492,7 @@ const makeDrop = (deps: DropPluginDeps) => {
           return yield* failure(
             'too-large',
             `the text is ${bytes} bytes, above the ${textLimitBytes}-byte limit`,
-            'Send it as a file instead (`notre drop <target> <file>`).',
+            'Send it as a file instead (`notre drop send <target> <file>`).',
           )
         text = input.payload.text
         size = bytes

@@ -11,7 +11,7 @@ import { runKind, runsCancel, runsGet, runsPlugin, runsStart } from '@notrecode/
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { uiHostPlugin } from '@notrecode/runtime-contracts/ui-host'
 import { threadsPlugin } from '@notrecode/threads'
-import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
+import { messagesList, messagesSend, threadsCreate, threadsLink } from '@notrecode/threads/contracts'
 import { Clock, Effect, Fiber, Layer, Queue, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { agentRun } from '../src/contracts.ts'
@@ -20,6 +20,7 @@ import {
   QuestionStored,
   questionsAnswer,
   questionsAnswerMany,
+  questionsAnswerSubagent,
   questionsAsk,
   questionsGet,
   questionsList,
@@ -184,6 +185,25 @@ const settled = (kernel: KernelShape, id: string) =>
   })
 
 describe('a question whose turn was stopped', () => {
+  it.live('posts the parent answer once without restarting a stopped subagent', () =>
+    Effect.gen(function* () {
+      const { kernel, starts } = yield* server(yield* temporaryDatabaseFile('parent.db'), { parentWindowSeconds: 60 })
+      const parent = yield* newThread(kernel)
+      const thread = yield* newThread(kernel)
+      yield* kernel.invoke(threadsLink, { threadId: thread, parentId: parent, kind: 'delegation' }).pipe(withInvocation(alice))
+      const { question, runId } = yield* askIn(kernel, thread, { questions: [once] })
+      assert.strictEqual(yield* Queue.take(starts), parent)
+      yield* stop(kernel, runId)
+      yield* kernel
+        .invoke(questionsAnswerSubagent, { id: question.id, selected: ['yes'] })
+        .pipe(withInvocation(agent('agent:lead', { onBehalfOf: alice.participant, scope: { thread: parent }, correlationId: 'run-parent' })))
+      const said = yield* answersIn(kernel, thread)
+      assert.lengthOf(said, 1)
+      assert.include(said[0], 'yes')
+      assert.strictEqual(yield* Queue.size(starts), 0)
+    }).pipe(Effect.scoped),
+  )
+
   it.live('stays open, and the answer is a message in the thread that starts one turn', () =>
     Effect.gen(function* () {
       const { kernel, starts } = yield* server(yield* temporaryDatabaseFile('stopped.db'))
@@ -428,6 +448,25 @@ describe('a question whose turn was stopped', () => {
       const other = yield* answeredAfterStop(kernel)
       assert.strictEqual(yield* Queue.take(starts), other)
       assert.strictEqual((yield* answersIn(kernel, thread)).length, 1)
+    }).pipe(Effect.scoped),
+  )
+
+  it.live('reads open questions in order without scanning the history or sorting', () =>
+    Effect.gen(function* () {
+      const { services } = yield* server(yield* temporaryDatabaseFile('open-plan.db'))
+      const sql = yield* Effect.provideContext(Effect.service(SqlClient.SqlClient), services)
+      const all = yield* sql<{ readonly detail: string }>`EXPLAIN QUERY PLAN SELECT question FROM inbox_questions
+        WHERE status = 'open' ORDER BY created_at ASC, rowid ASC`
+      const older = yield* sql<{ readonly detail: string }>`EXPLAIN QUERY PLAN SELECT question FROM inbox_questions
+        WHERE status = 'open' AND created_at < ${1000} ORDER BY created_at ASC, rowid ASC`
+      assert.deepStrictEqual(
+        all.map(row => row.detail),
+        ['SCAN inbox_questions USING INDEX inbox_questions_open'],
+      )
+      assert.deepStrictEqual(
+        older.map(row => row.detail),
+        ['SEARCH inbox_questions USING INDEX inbox_questions_open (created_at<?)'],
+      )
     }).pipe(Effect.scoped),
   )
 

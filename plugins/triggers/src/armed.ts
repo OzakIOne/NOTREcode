@@ -1,6 +1,7 @@
+import type { StepAction, TriggerAction, TriggerSource } from '@notrecode/runtime-contracts/trigger-spec'
 import type { CarriedCall } from '@notrecode/kernel/operation'
 import { Option, Schema } from 'effect'
-import type { StepAction, TriggerAction, TriggerSource, WakeInput } from './contracts.ts'
+import type { WakeInput } from './contracts.ts'
 import type { Json } from './template.ts'
 
 /** `shell.run` (`@notrecode/tools-core`), by id: triggers work without it. */

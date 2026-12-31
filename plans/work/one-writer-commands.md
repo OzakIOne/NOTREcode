@@ -29,8 +29,9 @@ that sent it:
 
 - [x] (a) Beside a running server a command never changes the database's layout; it stops before it does anything and gives one command to go on. A plugin's first steps are allowed when they touch only its own new tables. On main and live since 2026-12-25 04:37 (95f5c4751589) (from y842dsy5) ^cmdhd4x7 #internal
 - [x] (b) A `--remote` command from an agent's shell arrives as that agent. The names it carries can only narrow what the owner's token allows; a token that is not the owner's may name nobody. A security fault, so it does not wait for (a). On main and live since 2026-12-25 04:37 (b656fedfb0ea) (from y842dsy5) ^cmdca6r3 #internal
+- [x] (c) Thread metadata writes without paths (cmdrt9w5): rename, archive, unarchive, mark, markAllRead and see declare the running server as owner. Proof: apps/cli/test/thread-write-owner.test.ts and bundled scratch rename without a server. ^wr7thm35 #internal
 - [ ] (c) Every changing operation goes to the server unless its own definition says "local". Only after (a) and (b) have been live for a day without a surprise, in groups, the ones agents use most first (from y842dsy5) ^cmdrt9w5 #internal
-- [ ] `notre doctor` refuses beside a server of another version, which is when a person needs it. It asks the server instead, or runs the checks that need no database and says which it left out (from y842dsy5) ^cmddc8k2 #internal
+- [x] `notre doctor` asks the running server even across builds. Proof: apps/cli/test/doctor.test.ts, five tests passed (from y842dsy5) ^cmddc8k2 #internal
 - [ ] `notre ops run` fills in the calling thread when a query leaves `thread` out, and the answer does not say so: on 2026-12-25 a `usage.report` meant for all threads held only the caller's own 93 calls. The answer names the thread it was narrowed to, and the command has a documented way to ask for all threads (from x4rw0qh4) ^nrwtd7k4 #internal
 
 ## Conditions
@@ -52,7 +53,7 @@ that sent it:
   `installation.keepLocalChanges`, `installation.dropLocalChanges`, `toolchain.upgrade`.
 - Needed when the server hangs: `server.ownerToken`, `processes.shutdown`, `host.kill`, and the ones marked local below.
 - A folder whose project has its own settings or plugins, because the server would apply its own instead (`DrivingSettings`).
-- `serve`, `setup`, `update` and `doctor` are written by hand and are not in the registry.
+- `serve`, `setup`, and `update` are written by hand and are not in the registry.
 
 Settings, plugins and secrets, read in the code on 2026-12-25 and not yet proven by a run:
 

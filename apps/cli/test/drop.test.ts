@@ -65,7 +65,7 @@ describe('notre drop', () => {
       // sentence a reader has to guess a command from (CLI output, second pass).
       const list = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['drop', 'list', '--box', 'inbox'] })
       assert.isTrue(list.success, list.output)
-      assert.strictEqual(list.stdout, 'the inbox holds no drops in this installation\nnext: notre drop <target> <file> — sends one\n')
+      assert.strictEqual(list.stdout, 'the inbox holds no drops in this installation\nnext: notre drop send <target> <file> — sends one\n')
       // Both lines fit the 80 columns a phone terminal gives the CLI.
       for (const line of list.stdout.split('\n')) assert.isAtMost(presentation.cellWidth(line), 80, line)
       const targets = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['drop', 'targets'] })

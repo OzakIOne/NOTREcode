@@ -164,7 +164,7 @@ const exposures = exposeTools({
       operation: installationDoctor.id,
       // A failing check is the command's answer, not a caller mistake: print the report, then exit 1 so a script that
       // runs `notre doctor` fails with the installation instead of passing on it.
-      cli: { path: ['doctor'], verdict: { field: 'worst', fail: ['fail'] }, featured: true },
+      cli: { path: ['doctor'], server: {}, verdict: { field: 'worst', fail: ['fail'] }, featured: true },
       render: {
         _tag: 'Text',
         // What is broken first, each with the one command that fixes it, then what merely warns the same way, then how

@@ -1,3 +1,4 @@
+import { invitesBuiltin } from '../src/builtin.ts'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { withInvocation } from '@notrecode/kernel/invocation'
@@ -22,6 +23,7 @@ import {
   guestSessions,
   invitesKernel,
   invitesKernelWithoutMembers,
+  invitesKernelWithoutParticipants,
   invitesKernelWithoutWebApp,
   listInvites,
   mac,
@@ -58,6 +60,22 @@ const shareWithOrg = (kernel: KernelShape) =>
   })
 
 describe('invites: one person', () => {
+  it.effect('without Participants an unnamed guest still has access only to the invited thread', () =>
+    Effect.gen(function* () {
+      const kernel = yield* invitesKernelWithoutParticipants()
+      const thread = yield* createThread(kernel, root)
+      const other = yield* createThread(kernel, root, 'Elsewhere')
+      const created = yield* createInvite(kernel, root, { thread: thread.id, name: 'Bea' })
+      assert.isTrue(created.warnings.some(warning => warning.includes('notre plugins enable participants')))
+      const guest = as((yield* redeem(kernel, created.link)).participant.id)
+      const listed = yield* listInvites(kernel, root, thread.id)
+      assert.isNull(listed.invites[0]?.joined[0]?.name)
+      assert.strictEqual((yield* kernel.invoke(threadsGet, { thread: thread.id }).pipe(withInvocation(guest))).id, thread.id)
+      assert.include(failureText(yield* Effect.exit(kernel.invoke(threadsGet, { thread: other.id }).pipe(withInvocation(guest)))), 'OperationDenied')
+      assert.notInclude(invitesBuiltin.manifest.requires.plugins, 'participants')
+    }).pipe(Effect.provide(database)),
+  )
+
   it.effect('the link reaches that thread only, and the list names who joined', () =>
     Effect.gen(function* () {
       const kernel = yield* invitesKernel()

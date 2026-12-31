@@ -1,4 +1,4 @@
-import { Effect, Path, Schema } from 'effect'
+import { Effect, Option, Path, Schema, type Types } from 'effect'
 import distributionFile from '../distribution.json' with { type: 'json' }
 import { builtin } from './builtin.ts'
 import { distributionProfile } from './config.ts'
@@ -8,7 +8,9 @@ import { bundledDistribution, type BundledEntryModule, type DistributionMount, t
 import { buildPluginIndex, type PluginIndex, type PluginIndexProfile, type PluginIndexSource } from './plugin-index.ts'
 import { loadPluginIndex } from './plugin-index-cache.ts'
 import { loadPluginEffect } from './plugin-load.ts'
+import type { PeerClientModule } from '@notrecode/runtime-contracts/services'
 import type { HttpMountModule } from '@notrecode/transport/http-mount'
+import type { DeclaredPeerClient } from './peer-client.ts'
 
 /**
  * The built-in entries the distribution's plugin packages carry (`./builtin`), found through the plugin index
@@ -66,7 +68,7 @@ const entriesOf = (module: EntryModule, named: ReadonlySet<string>): ReadonlyArr
 /* oxlint-enable antislop/no-unknown-parameters, antislop/no-known-value-widening, antislop/no-unsafe-dictionary-type */
 
 /**
- * The entry files of a source run: each indexed package with a `./builtin`, and its routes, as its index row resolves them. `--hot` watches
+ * The entry files of a source run: each indexed package with a `./builtin`, its routes and its peer client, as its index row resolves them. `--hot` watches
  * the same files (`hot-plugins.ts`).
  */
 export const distributionEntryFiles = Effect.fn('distribution entry files')(function* (options: {
@@ -81,7 +83,9 @@ export const distributionEntryFiles = Effect.fn('distribution entry files')(func
       : (yield* loadPluginIndex({ where: { home: options.home, project: null, buildId: 'source' }, profile, sources })).index
 
   return index.plugins.flatMap(row =>
-    row.entryPath === undefined ? [] : [{ id: row.id, package: row.package ?? row.id, entryPath: row.entryPath, mounts: row.mounts }],
+    row.entryPath === undefined
+      ? []
+      : [{ id: row.id, package: row.package ?? row.id, entryPath: row.entryPath, mounts: row.mounts, peerClientPath: row.peerClientPath }],
   )
 })
 
@@ -101,8 +105,13 @@ const indexedModules = Effect.fn('distribution entries index')(function* (option
           load: (): Promise<HttpMountModule> => import(module.href),
         })),
       )
+      const found: Types.Mutable<BundledEntryModule> = { id: file.id, package: file.package, load: () => import(url.href), mounts }
+      if (file.peerClientPath !== undefined) {
+        const module = yield* path.toFileUrl(file.peerClientPath)
+        found.peerClient = (): Promise<PeerClientModule> => import(module.href)
+      }
 
-      return { package: file.package, load: (): Promise<EntryModule> => import(url.href), mounts } satisfies BundledEntryModule
+      return found satisfies BundledEntryModule
     }),
   )
 })
@@ -163,4 +172,18 @@ export const distributionMounts = Effect.fn('distribution mounts')(function* (op
   )
 
   return modules.flatMap(module => module.mounts)
+})
+
+/**
+ * The peer client a plugin of the distribution declares (`notrecode.peerClient`), whether or not a profile turns that
+ * plugin on; none when no plugin declares one or the distribution cannot be read. Its module is not loaded here.
+ */
+export const distributionPeerClient = Effect.fn('distribution peer client')(function* (options: { readonly home: string }) {
+  const modules = yield* distributionModules({ home: options.home, ids: distributedBuiltinIds }).pipe(
+    Effect.catch(cause => Effect.as(Effect.logWarning('the plugins could not be read; peers behind a relay cannot be reached', cause), [])),
+  )
+
+  return Option.fromNullishOr(
+    modules.flatMap(({ id, peerClient }): ReadonlyArray<DeclaredPeerClient> => (peerClient === undefined ? [] : [{ plugin: id, load: peerClient }]))[0],
+  )
 })

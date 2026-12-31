@@ -1,3 +1,6 @@
+import { leftoversPlugin } from '@notrecode/leftovers'
+import { leftoversScan, leftoversReap } from '@notrecode/runtime-contracts/leftovers'
+import { keeperLeftovers } from '../src/keeper-leftovers.ts'
 import { assert, it } from '@effect/vitest'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { makeKernel } from '@notrecode/kernel/kernel'
@@ -8,7 +11,7 @@ import { activity, awaitApproval, runKind, StepRecords } from '@notrecode/runs/a
 import { runsStart } from '@notrecode/runs/contracts'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, FileSystem, Layer, Path, Schema } from 'effect'
-import { endedSession, inspectEnded, overForGood, removeUnchanged, sweepAllowance } from '../src/ended-session.ts'
+import { endedSession, inspectEnded, inspectTurn, overForGood, removeUnchanged, sweepAllowance } from '../src/ended-session.ts'
 import { warmStep } from '../src/external-receipt.ts'
 
 const opened = { _tag: 'Opened', token: 'test' }
@@ -143,5 +146,55 @@ it.live('a session is over for good only when no run that used it can be retried
     yield* run('waiting', 'session-a', 'completes')
     yield* run('waiting', 'session-a', 'waits')
     assert.isFalse(yield* over('waiting'), 'a run still waits')
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.effect('a single turn needs an acknowledged exit and no trailing data', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const file = yield* fs.makeTempFileScoped()
+    const end = { ...exit, settled: undefined }
+    for (const entries of [
+      [opened, line, end],
+      [opened, line, ack],
+      [opened, line, ack, end, line],
+    ]) {
+      yield* fs.writeFileString(file, entries.map(entry => JSON.stringify(entry) + '\n').join(''))
+      assert.isUndefined(yield* inspectTurn(file))
+    }
+    yield* fs.writeFileString(file, [opened, line, ack, end].map(entry => JSON.stringify(entry) + '\n').join(''))
+    assert.isDefined(yield* inspectTurn(file))
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.live('Leftovers keeps changed keeper output and reaps only the exact settled receipt', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const home = yield* fs.makeTempDirectoryScoped()
+    const directory = path.join(home, 'agent-runtimes', 'keepers')
+    yield* fs.makeDirectory(directory, { recursive: true })
+    const plugin = definePlugin({
+      id: 'fixture-keeper',
+      version: '1.0.0',
+      setup: Effect.succeed(keeperLeftovers({ home, fs, path, kind: 'fixture.turn', gone: () => Effect.succeed(true) })),
+    })
+    const kernel = yield* Effect.flatMap(Layer.build(SqlitePlatform.node({ filename: path.join(home, 'runs.db') })), services =>
+      makeKernel([runsPlugin(), turns, leftoversPlugin({ kinds: ['keeper-spool'] }), plugin]).pipe(Effect.provideContext(services)),
+    )
+    yield* kernel.invoke(runsStart, { kind: 'fixture.turn', input: { keeperId: proof.keeperId, end: 'completes' }, threadId: proof.threadId })
+    const file = path.join(directory, proof.keeperId + '.spool.jsonl')
+    const write = (text: string) => fs.writeFileString(file, [opened, { ...line, text }, ack, exit].map(entry => JSON.stringify(entry) + '\n').join(''))
+    yield* write('first')
+    const criteria = { kind: 'keeper-spool', project: null, olderThanDays: 0 }
+    const scan = () => kernel.invoke(leftoversScan, criteria)
+    const ids = (yield* scan()).map(row => row.id)
+    assert.lengthOf(ids, 1)
+    yield* write('other')
+    assert.isFalse((yield* kernel.invoke(leftoversReap, { ...criteria, ids }))[0]?.removed)
+    assert.isTrue(yield* fs.exists(file))
+    const current = (yield* scan()).map(row => row.id)
+    assert.isTrue((yield* kernel.invoke(leftoversReap, { ...criteria, ids: current }))[0]?.removed)
+    assert.isFalse(yield* fs.exists(file))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 )

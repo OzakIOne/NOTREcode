@@ -10,8 +10,6 @@
     "@notrecode/activity": "workspace:*",
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/kernel": "workspace:*",
-    "@notrecode/plugin-host": "workspace:*",
-    "@notrecode/runtime": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "effect": "catalog:"
   }

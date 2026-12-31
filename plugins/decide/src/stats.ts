@@ -1,16 +1,13 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { callerRootedAtOwner } from '@notrecode/kernel/invocation'
-import { CurrentDecisionReview, type DecisionReview } from '@notrecode/runtime-contracts/decision-advice'
-import { Clock, Effect, Exit } from 'effect'
+import { whenLoaded } from '@notrecode/kernel/when-loaded'
+import { modelsInvoke } from '@notrecode/models/contracts'
+import { CurrentModelDecision, type ModelDecision, CurrentDecisionReview, type DecisionReview } from '@notrecode/runtime-contracts/decision-advice'
+import { Clock, Effect, Exit, Stream } from 'effect'
 import { decideAsk, decideStats } from './contracts.ts'
 
-interface Sample {
-  readonly caller: string
-  readonly at: number
-  readonly review: DecisionReview | undefined
-  elapsedMs: number
-  decidedBy: string | null
-  costMicros: number
+interface Sample extends ModelDecision {
+  readonly review?: DecisionReview | undefined
 }
 
 const totals = () => ({
@@ -30,7 +27,26 @@ export const statsEntries = (since: number) => {
   const samples: Array<Sample> = []
   let cursor = 0
   let droppedThrough = -1
+  const record = (sample: Sample) => {
+    const previous = samples[cursor]
+    if (previous !== undefined) droppedThrough = Math.max(droppedThrough, previous.at)
+    samples[cursor] = sample
+    cursor = (cursor + 1) % capacity
+  }
   return [
+    whenLoaded(
+      contribute(modelsInvoke).around({
+        name: 'measure-decision',
+        wrap: next => input =>
+          Stream.unwrap(
+            Effect.map(CurrentModelDecision, sample => {
+              if (sample === undefined) return next(input)
+              record(sample)
+              return next(input).pipe(Stream.provideService(CurrentModelDecision, undefined))
+            }),
+          ),
+      }),
+    ),
     contribute(decideAsk).around({
       name: 'measure',
       band: 'outermost',
@@ -46,10 +62,7 @@ export const statsEntries = (since: number) => {
             decidedBy: null,
             costMicros: 0,
           }
-          const previous = samples[cursor]
-          if (previous !== undefined) droppedThrough = Math.max(droppedThrough, previous.at)
-          samples[cursor] = sample
-          cursor = (cursor + 1) % capacity
+          record(sample)
 
           return yield* next(input).pipe(
             Effect.provideService(CurrentDecisionReview, undefined),
@@ -80,12 +93,12 @@ export const statsEntries = (since: number) => {
             groups.set(sample.caller, row)
             row.asked++
             row.elapsedMs += sample.elapsedMs
+            row.costMicros += sample.costMicros
             if (sample.decidedBy === null) continue
             row.answered++
             const outcome = sample.review?.outcome
             if (outcome === 'accepted' || outcome === 'overruled') row.reviewed++
             if (outcome === 'overruled') row.overruled++
-            row.costMicros += sample.costMicros
             row.by.set(sample.decidedBy, (row.by.get(sample.decidedBy) ?? 0) + 1)
           }
 

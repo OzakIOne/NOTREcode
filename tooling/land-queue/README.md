@@ -180,55 +180,21 @@ flags, or from an explicit variable. A missing file or key is an error that name
    no file there, or a key missing) and `missing-scripts` (the `cmd=` script, or a gate helper on main) and skips that
    host.
    `--main-check tooling/land-queue/main-check.ts` also needs `--main-check-wt` and `--main-check-out` (a worktree
-   and a run folder on the first host, which main-check owns), optional `--main-check-reserve <shard-hosts regex>`,
-   `--main-check-leads "<session> …"`, `--main-check-notify <log>` and `--main-check-total-minutes <n>` (90). After every push `landq.sh` starts it with
-   `LANDQ_CONFIG`; it records the whole `unit` project on main and installs the first host's test map (`sha`,
-   `dependencies.json`, `reads.json`, `results.json`) and known reds. A config it cannot use is named in
-   `<fleet>/main-check.log` with the flag that fixes it, and every gate's verdict says `test map N commits behind main`
+   and a run folder on the first host, which main-check owns), optional `--main-check-leads "<session> …"` and
+   `--main-check-notify <log>`. No run on main takes the whole `unit` project (orchestrator, 2026-12-31: the owner wants no
+   whole-project run on any host). `main-check.ts` has two runs, each named by its flag, and refuses a start without one:
+   `--deferred-system`, after every push, runs the files the gates left out ([below](#the-test-files-a-gate-left-out-run-right-after-its-push)),
+   and `--static-only` (`landq.sh base-status`) records main's static diagnostics when its tip has no record. A config it cannot
+   use is named in the run's log with the flag that fixes it, and every gate's verdict says `test map N commits behind main`
    once the map is more than `LAND_MAP_STALE` commits (20) old, or names a map with no sha or an unknown one.
-   A worktree that exists but is not a usable git checkout (the clone pruned its registration and left the directory: `fatal: gitfile does not point to a valid repository`) is removed and added again, never trusted, and the shard's previous `tests.log` is deleted first so a run that died before the shard can never install another run's record; the failure names the step that ended it (`rc=128 reason=…`) and the record stays as it was.
-   It competes with nothing. Its shards start no new test file while a landing gate holds their host, and go on when the
-   gate ends: a gate starts at once, and at most the files already running end beside it. So the lander joins a run it is
-   needed for even while it lands. One check has 90 minutes in all, the time under gates included. Past that it ends as
-   `CUT`: a `NOT RUN` line and `<fleet>/main-check/not-run-<sha>.txt` name the files that did not run, the reds of the
-   ones that did are rerun and told, and nothing is recorded, so no gate takes a file that did not run for a green one.
-   One main-check runs at a time: `<fleet>/main-check/.lock` and `<main_check_out>.lock` on the lander hold the
-   runner's pid, and a dead one is cleared. A TERM to main-check ends its run on the lander too; after a KILL its `ssh`
-   client is left, and ending that one ends the run. A commit main has left by the time its tree is installed is skipped for the
-   newest one. When a landing changed main-check itself, the running process ends after its commit and the consumer's next
-   start runs the new code. The files of every red are
-   rerun once, alone, on the quieter host before a red is written or told. Red twice, or no host for it: a known red, and
-   `MAIN-RED` when it is new. Red first and green alone: no red, but a `FLAKY` line in `<fleet>/main-check.log` with the
-   seconds of both runs and how often `<fleet>/main-check/flaky.txt` has named that test, so a race that only shows under
-   load stays in sight. The rerun's output is `<fleet>/main-check/rerun-<sha>.log`.
-   `main_check_hold_until=<ISO time>` in `landq.conf` (`--main-check-hold-until`; `2026-12-24T07:00` is the queue host's
-   clock) holds this full run only: the system files and the static steps after a push go on. The log says `held until …`
-   with the commits left unchecked, once per new commit; the consumer's first tick after that time checks the newest main.
-   The key is read before each run, so it needs no restart, and one already going ends. A value that is no time holds
-   nothing and warns. `MAIN_CHECK_IGNORE_PAUSE=1` runs now.
-   `main_check_coverage_seconds=<n>` (`--main-check-coverage-seconds`, off unless set) runs up to that many recorded test
-   seconds once more after each check, isolated, to note which functions each file executes. The selector then skips a file
-   that loads a changed module and runs none of the change (`tooling/test-select/coverage-upkeep.ts`). It never changes the
-   verdict, starts nothing while a gate runs, and delays the next check by its own length (15 minutes at most).
-   `main_check_first_seconds=<n>` (`--main-check-first-seconds`, 1200 unless set, 0 turns it off) is the budget of a first
-   round before the whole project: the tests the changes since the last checked commit reach, in the gates' own order
-   (`cut-first.ts`). Those are the ones the landing gates cut at their 900 s, all landings at once. A red of it is rerun
-   alone and told at once, with the landing that touched most of what the test was picked for (`most likely from …`, a
-   guess, not a bisect). Its files do not run again: the whole run takes their results and ends with one record. Without an
-   answer from the selector the whole project runs as before. The log line is `main-check <sha>: FIRST …`.
-   A red of a complete run ends that file's stored passes on every `host` line (`pass-voids.ts`, `tooling/cache/README.md`
-   Keys 4): the void goes over ssh into the store that host's `lander.conf` names and is read back. A host that does not
-   return it is named in a `WARNING` and kept in `main-check/voids.pending`, which the next main-check writes first; after
-   three days every pass it covers is too old to serve, so it is dropped. The notify log gets one `VOID-PENDING` line when a
-   host starts to owe and one `VOID-DONE` when it stops. An incomplete run ends nothing. One red of a complete run is
-   enough, a time limit whose rerun is green too: a flaky one costs its file one more run per host.
+   A worktree that exists but is not a usable git checkout (the clone pruned its registration and left the directory: `fatal: gitfile does not point to a valid repository`) is removed and added again, never trusted; the failure names the step that ended it (`rc=128 reason=…`) and the record stays as it was.
    `test/main-check.system.test.ts` and `test/map-age-stub.sh [<land-git.sh>]` prove both.
    `main-system.ts` is the nightly `system` project on main: it runs
    `node --run test:remote -- system --nightly-main --report <fleet>/main-system/report.json` on main's tip from its own
    worktree of `repo=` (optional `--main-system-workers <test-workers.json>`). The files go out as short runs in the hosts'
    queue ([how](../test-remote/README.md#every-system-file-on-main)). It writes the reds to `<fleet>/main-system/reds.txt`, merges them into every
    lander's known reds so a gate counts them as already red on main, and names new ones to the main-check leads and
-   notify log; main-check carries the file into each rebuild. A file without an answer keeps the reds it had: the log line
+   notify log; the reds stay in the known reds until a run on main sees the file pass. A file without an answer keeps the reds it had: the log line
    says `PARTIAL` and names it, `last-sha` stays, the exit code is 1, and the next start goes on with the runs still to do at
    the same sha while main moved at most `MAIN_SYSTEM_RESUME_LINES` (20) commits past it; after that it starts over at main's
    tip. A file that met the 10-minute limit alone is named as `needs splitting` and never counted as passed.
@@ -239,46 +205,32 @@ flags, or from an explicit variable. A missing file or key is an error that name
    nothing starts it.
    `main_check_leads=` names who hears of a red: `thread:<id>` is mailed through `notre`, any other name through `dshx`.
    `test/main-system.system.test.ts` proves it, and `test/main-check.system.test.ts` the loud warning a missing baseline prints.
-   `post_merge=` (default `shadow`, `off`/`shadow`/`revert`) is X1's scoped post-merge backstop
-   (`plugins/integration-queue/src/post-merge.ts` and the single moved-check plan `src/post-merge-plan.ts`). The consumer
-   tick starts `landq.sh post-merge` every `LANDQ_POST_MERGE_EVERY` (300 s). The job reuses main-check's complete unit
-   reds in `known-reds.txt`, subtracts `main-system/reds.txt`, and confirms a culprit on its parent and itself from
-   main-check's recorded runs before acting. In `shadow` it only logs what it would revert (one `post-merge (shadow):
-   would revert <culprit> on <tip> …` line in `land-queue.log` and `post-merge.log`) and appends the escape to
-   `<state>/post-merge.jsonl`; no revert is called. A dependent later commit blocks it, names the incident owner from
-   `main_check_leads` and says to hold dispatch for the check's inputs; `revert` reverts through a worktree, verifies
-   the moved checks, publishes conditionally and halts past `LANDQ_POST_MERGE_RED_MINUTES` (30 min/day). `report.ts`
-   reads the ledger into `postMerge.escaped`, `reverted`, `blocked` and `escapedPer100Landings`. The gate owns every
-   moved check too until one family is rolled over; global guards stay pre-merge because M1 cannot scope their red.
 
-| Variable                       | Meaning                                                                                        |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `LANDQ_CONFIG`                 | the queue config, default `landq.conf` beside `landq.sh`                                       |
-| `NOTRECODE_FLEET_DIR`          | overrides `fleet` (`land-queue.log`, `land-remote.txt`)                                        |
-| `LANDQ_DIR`                    | the queue's state; default `<fleet>/landq`                                                     |
-| `LANDQ_BATCH`                  | lines per batch, over landq.conf's `batch=`; default every queued line; 1 lands one at a time  |
-| `LANDQ_BATCH_SECONDS`          | predicted gate seconds one batch may add up to, default 900                                    |
-| `LANDQ_LANDERS`                | overrides the host lines (tests); its hosts use the two variables below                        |
-| `LANDQ_LANDER_CONFIG`          | the lander.conf path for hosts named by `LANDQ_LANDERS` / `LANDQ_LANDER`                       |
-| `LANDQ_LAND_CMD`               | the land command for those hosts                                                               |
-| `LANDQ_LANDERS_NEVER`          | overrides `never`; unset, the queue config's own `never=` line decides                         |
-| `LANDQ_LANDER`                 | one fixed lander (overrides the list; tests use a fake)                                        |
-| `LANDQ_NO_START`               | `1`: `enqueue` does not start a consumer (tests)                                               |
-| `LANDQ_STACK_LINES`            | most lines of the other lane's batch a lane may gate on top of (2); `0` gates on main always   |
-| `LANDQ_SELF_UPDATE_GATES`      | most gates that may still run when the queue updates itself (2); `0` waits for idle lanes      |
-| `LANDQ_STATE`                  | overrides `state`, default `$LANDQ_DIR/state`                                                  |
-| `LANDQ_REPO`                   | overrides `repo`, the bare repo the consumer fetches and pushes from                           |
-| `LANDQ_ORIGIN_URL`             | overrides `origin`, used once to create that repo                                              |
-| `LANDQ_BASE`                   | overrides `base`, the branch of origin the queue lands on (default `main`)                     |
-| `LANDQ_MAX_SELECTED`           | seconds one gate may run, over landq.conf's `gate_seconds=`; default 600                       |
-| `LANDQ_PROBE_TTL`              | seconds a cached probe result is trusted, default 600                                          |
-| `LANDQ_DOWN_TTL`               | seconds a lander stays down after a batch lost its ssh, default 300                            |
-| `LANDQ_MAIN_SYSTEM_EVERY`      | seconds since the last complete `main-system` run before the tick runs it again, default 21600 |
-| `LANDQ_MAIN_SYSTEM_LINES`      | commits main may move past `main-system/last-sha` before the tick runs it again, default 20    |
-| `LANDQ_POST_MERGE`             | X1 post-merge mode: `shadow` (default), `revert` or `off` (`post_merge=` in landq.conf)        |
-| `LANDQ_POST_MERGE_EVERY`       | seconds between consumer post-merge starts, default 300                                        |
-| `LANDQ_POST_MERGE_RED_MINUTES` | daily red-tree-minutes cap that halts a revert rollout, default 30                             |
-| `LANDQ_REQUIRE_PUSH`           | `1`: also prove `git push --dry-run` on a candidate (not needed under C)                       |
+| Variable                  | Meaning                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `LANDQ_CONFIG`            | the queue config, default `landq.conf` beside `landq.sh`                                       |
+| `NOTRECODE_FLEET_DIR`     | overrides `fleet` (`land-queue.log`, `land-remote.txt`)                                        |
+| `LANDQ_DIR`               | the queue's state; default `<fleet>/landq`                                                     |
+| `LANDQ_BATCH`             | lines per batch, over landq.conf's `batch=`; default every queued line; 1 lands one at a time  |
+| `LANDQ_BATCH_SECONDS`     | predicted gate seconds one batch may add up to, default 900                                    |
+| `LANDQ_LANDERS`           | overrides the host lines (tests); its hosts use the two variables below                        |
+| `LANDQ_LANDER_CONFIG`     | the lander.conf path for hosts named by `LANDQ_LANDERS` / `LANDQ_LANDER`                       |
+| `LANDQ_LAND_CMD`          | the land command for those hosts                                                               |
+| `LANDQ_LANDERS_NEVER`     | overrides `never`; unset, the queue config's own `never=` line decides                         |
+| `LANDQ_LANDER`            | one fixed lander (overrides the list; tests use a fake)                                        |
+| `LANDQ_NO_START`          | `1`: `enqueue` does not start a consumer (tests)                                               |
+| `LANDQ_STACK_LINES`       | most lines of the other lane's batch a lane may gate on top of (2); `0` gates on main always   |
+| `LANDQ_SELF_UPDATE_GATES` | most gates that may still run when the queue updates itself (2); `0` waits for idle lanes      |
+| `LANDQ_STATE`             | overrides `state`, default `$LANDQ_DIR/state`                                                  |
+| `LANDQ_REPO`              | overrides `repo`, the bare repo the consumer fetches and pushes from                           |
+| `LANDQ_ORIGIN_URL`        | overrides `origin`, used once to create that repo                                              |
+| `LANDQ_BASE`              | overrides `base`, the branch of origin the queue lands on (default `main`)                     |
+| `LANDQ_MAX_SELECTED`      | seconds one gate may run, over landq.conf's `gate_seconds=`; default 600                       |
+| `LANDQ_PROBE_TTL`         | seconds a cached probe result is trusted, default 600                                          |
+| `LANDQ_DOWN_TTL`          | seconds a lander stays down after a batch lost its ssh, default 300                            |
+| `LANDQ_MAIN_SYSTEM_EVERY` | seconds since the last complete `main-system` run before the tick runs it again, default 21600 |
+| `LANDQ_MAIN_SYSTEM_LINES` | commits main may move past `main-system/last-sha` before the tick runs it again, default 20    |
+| `LANDQ_REQUIRE_PUSH`      | `1`: also prove `git push --dry-run` on a candidate (not needed under C)                       |
 
 `landq.sh` is a launcher for `plugins/integration-queue/src/landing-ledger-main.ts` (the plugin README, "The landing
 queue CLI"); landq.conf's `checkout=` key (`node tooling/land-queue/setup-lander.ts --queue --checkout <dir>`, or `LANDQ_CHECKOUT`) names the
@@ -310,7 +262,7 @@ NOTREcode in the repository.
    `node tooling/land-queue/setup-lander.ts --config <lander.conf> --clone <clone> --wt <worktree> --gates <folder> --gate-logs <folder> --checks "npm ci && npm test"`.
    The worktree is made at the first landing; ignored files such as `node_modules` stay in it between two gates.
 2. On the queue host, give the repository a queue of its own, never NOTREcode's folder:
-   `node tooling/land-queue/setup-lander.ts --queue --config <folder>/landq.conf --fleet <folder> --state <folder>/state --repo <folder>/git --checkout <NOTREcode checkout> --origin <url> --post-merge off --host <name>,config=<lander.conf>,cmd='bash <path>/land-project.sh'`.
+   `node tooling/land-queue/setup-lander.ts --queue --config <folder>/landq.conf --fleet <folder> --state <folder>/state --repo <folder>/git --checkout <NOTREcode checkout> --origin <url> --host <name>,config=<lander.conf>,cmd='bash <path>/land-project.sh'`.
    Add `--base <branch>` when it does not land on `main`, and `--gate-seconds <n>` when its checks take over 10 minutes.
 3. `LANDQ_CONFIG=<folder>/landq.conf bash tooling/land-queue/landq.sh enqueue <branch>`, then `… landq.sh status`.
 4. To see and land it from NOTREcode, name it:
@@ -525,9 +477,6 @@ node tooling/land-queue/report.ts --state <queue state dir> [--reds <dir>] [--si
 4. `known-reds.txt` and its `known-reds.txt.bak*` snapshots (optional, `--reds` when the queue mirrors them below its
    ledger) — `main <sha> <time>` then `red <test file> > …`, the only record of which reds main carried on which sha.
    `flakes.txt` beside them names a test that passed on the retry.
-5. `post-merge.jsonl` (optional) — the X1 backstop's incident ledger, one JSON row per escaped post-merge red with
-   `escaped`, `reverted` and `blocked` fields; the report counts them into `postMerge.escaped`, `reverted`, `blocked`
-   and `escapedPer100Landings` (reverts also add to `interventions.postMergeReverts`).
 
 A missing required file is an error naming the path and the flag that points elsewhere, never an empty result. `--since`
 and `--until` take `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`; the ledger, gates and snapshots write the queue host's wall clock
@@ -542,10 +491,10 @@ and `queue-ops.log` UTC, so `--offset` (default `+01:00`) is how the two are rea
    each class, the submissions whose first attempt it refused, how many landed, how many went green on the next attempt,
    and how many were abandoned.
 3. **Refusals per landed line** — every refused attempt over the landed lines of the window.
-4. **Interventions per landed line** (the headline) — refusals + intake rebases + post-merge reverts, each counted once and
+4. **Interventions per landed line** (the headline) — refusals + intake rebases + reverts, each counted once and
    attributed to the line it landed on, over the landed lines, with the median repair time (a landed submission's push
    minus its first refusal). Beside it, **original submissions needing intervention**: a submission with at least one
-   refused attempt, once, however many attempts. Work moved to intake or post-merge is charged here, never counted as a
+   refused attempt, once, however many attempts. Work moved to intake is charged here, never counted as a
    saving, and a refusal of an abandoned submission is listed apart instead of charged to a line that never landed.
 
 Holds, requeues (an attempt after a refusal or a no-verdict) and abandoned submissions are listed separately. A held line
@@ -561,7 +510,7 @@ need; an incident with no such line is listed as escaped, never blamed on the se
 discovered on two refused lines is still one incident, marked `two-lines`, with its first red sha and culprit unknown.
 
 **What it refuses to fake.** Any metric this state cannot answer is named in `unverified` (holds, intake rebases,
-post-merge reverts, escaped regressions, gate percentiles) rather than printed as a zero it never observed, and every
+reverts, gate percentiles) rather than printed as a zero it never observed, and every
 place the report and the old classifier disagree is named in `discrepancies`: the requalified no-verdict rows, the
 fingerprint cut, the proximity windows, the enqueue-time file attribution.
 
@@ -748,8 +697,7 @@ After a push the consumer starts `main-check.ts --deferred-system` (`landq.sh de
 every 60 s while a list waits. It reads the lists of every lander, keeps those whose sha is on main, and runs each file
 once on main's tip. It uses one lander at a time, only one that gates nothing, never one named by `never=` or `spare=`,
 never one named by `main_check_deferred_never=` (one optional line of the queue configuration, which leaves a lander out
-of this run alone and moves no gate), and at low priority in its own worktree. `main_check_hold_until` stops the full
-unit run only: the deferred run goes on. When those settings leave every lander with a `config=` out, the run says so
+of this run alone and moves no gate), and at low priority in its own worktree. When those settings leave every lander with a `config=` out, the run says so
 once a day, naming each lander and the setting that excludes it (`no machine may run the after-push files: ...`), and
 never says it when a lander is only busy or unreachable.
 
@@ -786,6 +734,20 @@ acceptance one were). A quarantined file goes on no list and the gate note names
 its own project, within the run's 600 s. A file that is quarantined by now, takes longer than that, or gets vitest's `No
 test files found` is named `not run`, leaves its list and loses the red it had.
 
+The run leaves what it learned for the gates. Every unit file that ran writes its modules, reads and seconds into a
+record, and the files that passed or are red go with it as rows of the known reds. The queue host collects the records
+in `<fleet>/main-check/system-deferred/records/` and, while no gate runs on any lander, folds all of them at once into its
+mirror of the test map (`merge-record.ts --unite`: a row keeps what it had and gains what the run saw) and the known
+reds, then copies both to the first lander. A gate that ends copies its lander's map over the mirror, which is why a
+record waits for it; the log then says how many wait and for which lander. `folded` beside the map's `sha` is the time of
+the last fold, and a verdict names it. A map with no `dependencies.json` is never started this way.
+
+A unit red ends that file's stored passes on every `host` line (`pass-voids.ts`, `tooling/cache/README.md` Keys 4): the
+void goes over ssh into the store that host's `lander.conf` names and is read back. A host that does not return it is
+named in a `WARNING` and kept in `main-check/voids.pending`, which the next start writes first; after three days every
+pass it covers is too old to serve, so it is dropped. The notify log gets one `VOID-PENDING` line when a host starts to
+owe and one `VOID-DONE` when it stops. A file red once and green alone voids nothing.
+
 `test/deferred-system.system.test.ts` proves it with two fake landers.
 
 ## The rest starts with the files most likely red
@@ -795,9 +757,8 @@ Those the early floor does not hold lead the rest (`late_to_rest`): the first fi
 batches of the shards (`SHARD_LIKELY_RED` of `shard-unit.ts`). The files an earlier gate on this host refused a line for
 (`red-before.files`) come next and lead the shards' first batches too, then the line's direct tests, then the others. Until 2026-12-24 they had a Vitest run of
 their own between the floor and the rest. The deadline can cut them now, and never a tree guard or a test file of the
-line. The verdict names one that was cut (`likely-red files not run: …`), and the lander leaves its name for main-check
-(`unit-first/<sha>` beside the known reds). Its first round starts with those files, on the round's own budget
-(`main_check_first_seconds`; with 0 they run in the whole project's own order), and the list goes once a record is whole. Without an early floor they lead the
+line. The verdict names one that was cut (`likely-red files not run: …`), and it goes on the
+after-push list as `near`. Without an early floor they lead the
 floor. The others still run longest first inside each environment. A file scores for being changed, for sharing a folder or a name with a changed path, and for being red in earlier gates (`changed.files` and `tests.failing` under the gate logs),
 more so when those gates touched the same paths; a slow file ranks after a short one. With nothing to score, today's
 order stays. The gate still runs to its end: this shows a red sooner and makes the deadline less likely to cut it.

@@ -1,3 +1,4 @@
+import { TurnMessages } from '@notrecode/agent-loop/turn-messages'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
@@ -10,7 +11,6 @@ import { threadsPlugin } from '@notrecode/threads'
 import { type Message, messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Layer, Ref } from 'effect'
 import { ExternalThreadHistory, steeredPartKind } from '../src/history.ts'
-import { UnreadMail } from '../src/unread-mail.ts'
 
 const agent = 'claude-code'
 const who = (id: string, kind: Invocation['participant']['kind']): Invocation => ({ participant: { id, kind }, scope: {}, correlationId: `corr-${id}` })
@@ -102,7 +102,7 @@ describe('what the start of a turn reads', () => {
       Effect.gen(function* () {
         const messages = yield* ExternalThreadHistory.messages(thread)
         assert.deepStrictEqual(
-          messages.map(message => UnreadMail.wakes(message, 'agent:claude-code')),
+          messages.map(message => TurnMessages.wakes(message, 'agent:claude-code')),
           [false, false, true, true],
         )
       }),

@@ -181,7 +181,12 @@ const dependencies: TreeVerdict = {
   title: 'a direct dependency is what the package’s own imports say it is, never what its manifest section claims',
   judge: Effect.fn('direct dependencies judge')(function* ({ root, tree }) {
     // The two manifests a thin CLI is argued on: the client, and the core that assembles the built-ins.
-    const judged = yield* Effect.forEach(['apps/cli', 'packages/runtime'], directory =>
+    // `least` only proves the scan read the package; the core's is lower, because it sheds plugin packages on purpose.
+    const packages = [
+      { directory: 'apps/cli', least: 15 },
+      { directory: 'packages/runtime', least: 10 },
+    ]
+    const judged = yield* Effect.forEach(packages, ({ directory, least }) =>
       Effect.map(manifestOf(root, directory), manifest => {
         const file = `${directory}/package.json`
         const files = importersIn(tree, directory)
@@ -192,7 +197,7 @@ const dependencies: TreeVerdict = {
 
         return [
           ...tooFew(`sources of ${directory}/src`, { file, count: src.length, least: 60 }),
-          ...tooFew(`packages ${directory} loads at runtime`, { file, count: classes.filter(entry => entry.verdict === 'runtime').length, least: 15 }),
+          ...tooFew(`packages ${directory} loads at runtime`, { file, count: classes.filter(entry => entry.verdict === 'runtime').length, least }),
           // A package nothing names is what the loader table and the distribution own, not a direct declaration: it
           // would ship, install and be reported as a dependency while no line of the package reaches it.
           ...classes

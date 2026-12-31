@@ -14,7 +14,7 @@ import { Option, Schema } from 'effect'
  * query that takes no input, asked of the served row: one that answers on the defaults and fails here depends on a plugin
  * the row turned off.
  */
-const surfaces = ['help', 'doctor', 'serve', 'reads', 'web', 'mcp', 'tui', 'recover'] as const
+const surfaces = ['help', 'doctor', 'serve', 'reads', 'web', 'mcp', 'tui', 'remote', 'installed', 'recover'] as const
 export type Surface = (typeof surfaces)[number]
 
 /**

@@ -85,7 +85,7 @@ const kernel = Effect.gen(function* () {
 }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, SqlitePlatform.node({ filename: 'notre.db' })), Effect.scoped))
 ```
 
-`options`: `eachTurn` (default `true`; `false` loads the plugin for manual checkpoints without needing `runs`),
+`options`: `eachTurn` (default `true`; manual checkpoints still work with `runs` off or `eachTurn: false`),
 `forkOperationId` (default `threads.fork`), `blobs.{maxFiles,maxFileBytes,maxTotalBytes,ignore}` (fallback snapshot
 bounds), `jj.{command,environment,timeoutMs}`, `retention.maxPerThread` (default 100: the insert that goes past it drops
 the thread's oldest checkpoints, their file lists and the blobs no other checkpoint uses, in the same transaction;

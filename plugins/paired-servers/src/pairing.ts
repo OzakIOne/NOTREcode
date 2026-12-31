@@ -125,6 +125,37 @@ const redeem = Effect.fn('server redeem')(function* (options: { readonly url: UR
   return Redacted.make(redeemed.token)
 })
 
+/** A `secret:ALIAS` reference, the spelling `secrets.set` answers: a token value never looks like one. */
+const referencePattern = /^secret:[A-Za-z_][A-Za-z0-9_]*$/u
+
+/**
+ * One read with the given token (`threads.list`, the first thing a paired server is asked) before anything is saved: a
+ * token the server refuses is said now, not at the first list. The token is the call's credential and nothing else.
+ */
+const checkToken = Effect.fn('server token check')(function* (options: { readonly url: URL; readonly token: Redacted.Redacted<string> }) {
+  const origin = options.url.origin
+  const client = yield* HttpClient.HttpClient
+  const request = HttpClientRequest.post(`${origin}/invoke/threads.list`).pipe(
+    HttpClientRequest.setHeader('authorization', `Bearer ${Redacted.value(options.token)}`),
+    HttpClientRequest.setHeader('accept', 'application/json'),
+    HttpClientRequest.bodyJsonUnsafe({}),
+  )
+  const response = yield* client.execute(request).pipe(
+    Effect.timeout('10 seconds'),
+    Effect.mapError(error => unreachable(origin, { message: error._tag === 'TimeoutError' ? 'no answer within 10 seconds' : error.message })),
+  )
+  if (response.status === 401 || response.status === 403)
+    return yield* failure(
+      `${origin} refused that token`,
+      'Copy the token again from where it was made (the deploy environment, or your secret store), then connect again.',
+    )
+  if (response.status !== 200)
+    return yield* failure(
+      `${origin} answered HTTP ${String(response.status)} when its threads were read with that token`,
+      'Check that the address is the server itself, not a page in front of it; `notre doctor --remote-url <url>` says what answers there.',
+    )
+})
+
 /** The `paired-servers.servers` value as `config.get` reported it, an absent setting being none. */
 const configured = Effect.gen(function* () {
   const kernel = yield* Kernel
@@ -160,16 +191,23 @@ const dropToken = (reference: string) =>
     Effect.mapError(error => failure(`the stored token could not be deleted: ${error.message}`, 'Run `notre secrets` to see which secret store is ready.')),
   )
 
-/** `servers.add`: redeem the code, store the token, record the server; a bad name or address leaves nothing behind. */
-export const addServer = (input: typeof serversAdd.input.Type) =>
+/** `servers.add`: redeem the code (or check the given token), store the token, record the server; a bad name, address or token leaves nothing behind. */
+export const addServer = (
+  input: typeof serversAdd.input.Type,
+  /** Reads a `secret:ALIAS` on this machine, for a `token` given as a reference. */
+  resolve: (reference: string) => Effect.Effect<string, WebServerFailure>,
+) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
     const link = codeOf(input.url)
+    const given = input.token === undefined ? '' : Redacted.value(input.token).trim()
+    if (given !== '' && (input.code !== undefined || link.code !== undefined))
+      return yield* failure('both a one-time code and a token were given', 'Pass one: --code for a `notre serve`, or --token for a deployed Worker.')
     const code = (input.code === undefined ? undefined : Redacted.value(input.code).trim()) ?? link.code
-    if (code === undefined || code.length === 0)
+    if (given === '' && (code === undefined || code.length === 0))
       return yield* failure(
         'no one-time code was given',
-        'Run `notre web login` on the server (or read the link `notre serve` printed), then pass its `#login=` code with --code <code>.',
+        'Run `notre web login` on the server (or read the link `notre serve` printed), then pass its `#login=` code with --code <code>; a deployed Worker takes --token instead.',
       )
     const name = input.name.trim()
     const current = yield* configured
@@ -183,7 +221,15 @@ export const addServer = (input: typeof serversAdd.input.Type) =>
         failure(`${name} is not a server name notrecode can store: ${error.message}`, 'Use 1-80 letters, digits, spaces, dots, dashes or underscores.'),
       ),
     )
-    const token = yield* redeem({ url, code })
+    // A reference is kept as it is: the person stored it, and `servers.remove` leaves it where it was.
+    const reference = referencePattern.test(given) ? given : undefined
+    if (reference !== undefined) {
+      yield* checkToken({ url, token: Redacted.make(yield* resolve(reference)) })
+      yield* Participants.asPartOf('paired-servers')(record([...current.filter(entry => entry.name !== name), { name, url: url.origin, token: reference }]))
+      return { name, url: url.origin, reference }
+    }
+    const token = given === '' ? yield* redeem({ url, code: code ?? '' }) : Redacted.make(given)
+    if (given !== '') yield* checkToken({ url, token })
     // From here a cancel waits: a stored token without its entry, or an entry without its token, is half a pairing.
     const stored = yield* Effect.uninterruptible(
       Participants.asPartOf('paired-servers')(kernel.invoke(secretsSet, { value: token, alias, replace: true })).pipe(
@@ -220,7 +266,8 @@ export const removeServer = (input: typeof serversRemove.input.Type) =>
     return yield* Effect.uninterruptible(
       Effect.gen(function* () {
         yield* Participants.asPartOf('paired-servers')(record(next))
-        if (next.some(entry => entry.token === found.token)) return { ...preview, removed: true }
+        // A token the person stored under their own alias stays theirs; only the one pairing stored is deleted.
+        if (next.some(entry => entry.token === found.token) || found.token !== `secret:${aliasOf(found.name)}`) return { ...preview, removed: true }
 
         return {
           ...preview,

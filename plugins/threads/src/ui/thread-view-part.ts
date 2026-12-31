@@ -957,7 +957,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
     back: Schema.optionalKey(Schema.Boolean),
   },
   /** Add a machine…'s Connect: the form closes and `servers.add` runs in the background. */
-  ConnectMachine: { name: Schema.String, url: Schema.String, code: Schema.String, draft: AddMachineDraft },
+  ConnectMachine: { name: Schema.String, url: Schema.String, code: Schema.String, token: Schema.String, draft: AddMachineDraft },
   ConnectedMachine: { name: Schema.String, error: Schema.String },
   /** A fleet machine without NOTREcode was picked (or Try again): start it there, then pick it. `host` is its worker id. */
   StartedHost: { host: Schema.String, name: Schema.String },
@@ -2255,16 +2255,16 @@ const OpenFolderPicker = Command.make('OpenFolderPicker', { args: {} }, () =>
 
 /** Add a machine…'s Connect, run by the page so the person keeps typing while it pairs (`servers.add`). */
 class PairMachine extends Command.Service<PairMachine>()('PairMachine', {
-  args: { name: Schema.String, url: Schema.String, code: Schema.String },
+  args: { name: Schema.String, url: Schema.String, code: Schema.String, token: Schema.String },
   success: ThreadViewMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      return ({ name, url, code }) =>
+      return ({ name, url, code, token }) =>
         startChunk.pipe(
-          Effect.flatMap(chunk => chunk.ThreadStart.pair(client, name, url, code)),
+          Effect.flatMap(chunk => chunk.ThreadStart.pair(client, name, url, code, token)),
           Effect.map(paired => ThreadViewMessage.ConnectedMachine({ name: paired.name, error: '' })),
           Effect.catch(error => Effect.succeed(ThreadViewMessage.ConnectedMachine({ name, error: describeError(error) }))),
         )
@@ -4591,7 +4591,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       ),
     ConnectMachine: (message): ThreadViewStep => ({
       model: { ...model, adding: null, machineDraft: message.draft, connecting: { name: message.name, failed: false, error: '' } },
-      commands: [PairMachine.make({ name: message.name, url: message.url, code: message.code })],
+      commands: [PairMachine.make({ name: message.name, url: message.url, code: message.code, token: message.token })],
     }),
     // A paired computer is picked, unless the person has since picked one to start; the folder the page had chosen stays
     // when that computer can open it (Sol, r37 #7).

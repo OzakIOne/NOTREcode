@@ -446,7 +446,7 @@ export const resolveTarget = Effect.fn('target resolve')(function* (options: {
     return yield* failure(
       'forbidden',
       'an agent may drop to the owner’s devices and to thread participants, not to a bare peer installation',
-      'Send to a thread participant, or ask the user to run it (`notre drop …`).',
+      'Send to a thread participant, or ask the user to run it (`notre drop send …`).',
     )
 
   const recipient = target.participant ?? target.installation

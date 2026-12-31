@@ -139,6 +139,12 @@ const utcOf = (stamp: string): number | null => {
 
 /** The one decision and the two texts built over a turn that stopped on a limit. */
 export class LimitResume {
+  /** A timestamp leases the failed turn until a newer turn appears. A definitive refusal has no lease. */
+  static answeredRun(this: void, row: { readonly limit_resumed_run: string | null; readonly limit_resumed_at: number | null }, latest: string, now: number) {
+    if (row.limit_resumed_run === latest && row.limit_resumed_at !== null && now - row.limit_resumed_at >= 60_000) return null
+    return row.limit_resumed_run
+  }
+
   /**
    * What to do with one failed turn: start it again at `resumeAt` (the reset it or its account named, else the configured
    * wait), or leave it for the coordinator's report. A cancelled turn is somebody's decision, an account a person turned

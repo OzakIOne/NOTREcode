@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# map-age-stub.sh [<land-git.sh>]: a gate's verdict names a test map main-check stopped refreshing (2026-12-13: the map
+# map-age-stub.sh [<land-git.sh>]: a gate's verdict names a test map no run adds to any more (2026-12-13: the map
 # froze on Dec 8 and five days of gates ran 221 unrecorded unit files without a word). Runs the real `map_age_note`
 # against a fake checkout. Pass a path to check an older lander: against the script before the clause every case fails.
 set -u
@@ -24,7 +24,9 @@ note() { LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$T/x/gates LAND_MAP_STALE=${1:-20} 
 
 printf '%s\n' "$RECORD" >"$T/x/map/sha"
 check "a map within the threshold adds nothing" '[ -z "$(note 20)" ]'
-check "a map past the threshold names how far behind main it is" '[[ "$(note 2)" == "; test map 3 commits behind main (${RECORD:0:12}, "*"): main-check is not refreshing it" ]]'
+check "a map past the threshold names how far behind main it is" '[[ "$(note 2)" == "; test map 3 commits behind main (${RECORD:0:12}, "*") and no run was added to it for a day" ]]'
+printf '%s000\n' "$(date +%s)" >"$T/x/map/folded"
+check "a map a run was just folded into adds nothing, however old its sha" '[ -z "$(note 2)" ]'
 printf '%s\n' 0123456789abcdef0123456789abcdef01234567 >"$T/x/map/sha"
 check "a sha the clone does not know is named" '[[ "$(note 20)" == "; test map sha 0123456789ab is not in this clone"* ]]'
 rm -f "$T/x/map/sha"

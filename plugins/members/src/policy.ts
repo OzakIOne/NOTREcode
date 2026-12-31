@@ -94,9 +94,13 @@ export const defaultOperationRights = {
   // What its agent did, saw and said, its goals and plans. The reads that may leave out the thread, name a goal, a plan
   // or a folder instead, or list over many threads are decided in thread-content.ts and thread-lists.ts.
   'browser.console': 'read',
+  'browser.drawn': 'read',
   'browser.network': 'read',
   'browser.screenshot': 'read',
   'browser.snapshot': 'read',
+  'browser.status': 'read',
+  'browser.tabs': 'read',
+  'browser.view': 'read',
   'catchUp.recap': 'read',
   'checkpoints.list': 'read',
   'delegation.callSubagents': 'read',
@@ -283,6 +287,8 @@ export const defaultOperationRights = {
   'sharedPanels.set': 'edit',
   // The agent's own values in a shared panel: the same right as `sharedPanels.set`.
   'sharedPanels.change': 'edit',
+  // An installed plugin's write of a kind it declares, for the person or agent whose call it answers: the same right.
+  'sharedPanels.changeAs': 'edit',
   // A page's error reports are kept from people who may post in the thread.
   'artifacts.pageErrors.report': 'queue',
   // Posts the page's reports as the person's message: the right to post.
@@ -331,6 +337,13 @@ export const defaultOperationRights = {
   'browser.click': 'steer',
   'browser.fill': 'steer',
   'browser.close': 'steer',
+  'browser.history': 'steer',
+  'browser.hold': 'steer',
+  'browser.devtools': 'steer',
+  'browser.devtools.send': 'steer',
+  'browser.input': 'steer',
+  'browser.tab': 'steer',
+  'browser.viewport': 'steer',
   'chatBridge.catchUp': 'steer',
   'vcs.abandon': 'steer',
   'vcs.abandon.set': 'steer',

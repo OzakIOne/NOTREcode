@@ -82,13 +82,17 @@ interface ChoiceOptions<M> {
 }
 
 interface ChoicesOptions<M> extends Pick<BodyOptions<M>, 'id' | 'options' | 'multiSelect' | 'draft' | 'onChoice' | 'pictureOf'> {
-  /** Opened large: every choice says the number key that picks it, and its picture takes the room it needs. */
+  /** Opened large: its picture takes the room it needs. Every choice says the number key that picks it, large or not. */
   readonly large?: boolean
 }
 
 interface FormOptions<M> extends BodyOptions<M> {
   readonly answer: M
   readonly skip: M
+  /** The answer button's words: the Questions panel's "Answer"; a form above the box names it "Submit", as its batch does. */
+  readonly answerLabel?: string
+  /** What the form keeps for sending: the pick, or the typed words, shown before Submit (a choice made in the large view too). */
+  readonly kept?: string | undefined
 }
 
 interface ActionsOptions<M> {
@@ -98,28 +102,27 @@ interface ActionsOptions<M> {
   readonly answerLabel: string
   readonly answer: M
   readonly skip: M
+  readonly kept?: string | undefined
+  /** A row of several questions has its Skip all in its head, so its foot holds the answer alone. */
+  readonly showSkip?: boolean
+  /** Stays at the foot of a docked form while it scrolls; false keeps it in the flow, so the box above is never covered. */
+  readonly sticky?: boolean
+  /** What the row says of the answer's wait, beside Submit: "2 of 3 answered". */
+  readonly status?: string | undefined
 }
 
 /** On the composer a tall form scrolls inside its box: the row that sends the answer stays at the box's foot. */
-export const stickyActions = css.class({
+const stickyActions = css.class({
   '[data-dock-approval] &': {
     position: 'sticky',
-    // One pixel up, so the edge drawn under it (`boxShadow`) stays in the box while the card's own border is scrolled away;
-    // at the card's end the two lie on each other.
-    bottom: '1px',
+    // The row stays at the foot of a scrolling form; the card has no frame or rule of its own to lie on.
+    bottom: 0,
     zIndex: 1,
     // Edge to edge over the card's padding, so no text shows beside or under the buttons.
     marginInline: -1.5,
     paddingInline: 1.5,
     paddingBlock: 1,
     marginBottom: -1,
-    borderTopWidth: '1px',
-    borderTopStyle: 'solid',
-    borderTopColor: 'border',
-    borderBottomLeftRadius: 'sm',
-    borderBottomRightRadius: 'sm',
-    backgroundColor: 'bg',
-    $raw: { boxShadow: '0 1px 0 var(--notre-color-border)' },
   },
 })
 
@@ -211,7 +214,7 @@ const styles = {
     touch: { width: 'tap', height: 'tap' },
   }),
   cornerIcon: css.class({ width: '14px', height: '14px' }),
-  /** The key that picks a choice of the large question. */
+  /** The key that picks a choice; the question's form and its large view show it alike. */
   number: css.class({
     display: 'inline-flex',
     flex: 'none',
@@ -245,6 +248,12 @@ const styles = {
   proposalText: css.class({ margin: 0, fontSize: 'sm', color: 'fg', overflowWrap: 'anywhere' }),
   /** Holds the field's `@` list host and the field: the list hangs off the field. */
   composerHost: css.class({ position: 'relative', display: 'flex', flexDirection: 'column', minWidth: 0 }),
+  /**
+   * The own-answer box: the thread composer's card (`PluginComposer.card`, the chat and annotate composers' chrome), with the
+   * attachments on top, the borderless text, then its bar.
+   */
+  box: css.class({ minWidth: 0 }),
+  /** The text inside the box: no border of its own; it grows with its words up to 40 % of the window, then scrolls. */
   input: css.class({
     position: 'relative',
     display: 'block',
@@ -252,23 +261,29 @@ const styles = {
     overflowY: 'auto',
     boxSizing: 'border-box',
     width: '100%',
-    minHeight: '44px',
-    padding: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'bg',
+    minHeight: '36px',
+    paddingInline: 1.5,
+    paddingBlock: 1,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    // At rest the field sits in the card's hairline; with the caret its edge darkens.
-    _focus: { borderColor: 'border-strong' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
-    // The draft grows with its words up to 40 % of the window, then scrolls.
+    _focusVisible: { outline: 'none' },
     phone: { fontSize: 'field' },
   }),
-  // Answer and Skip share one right-aligned line, 32 px on a pointer and 44 on touch.
+  /** The box's bar under the text: the attach control on its left, nothing else. */
+  // The same bar padding as the thread composer's (`composer-bar`): the round + sits whole inside the card's bottom edge.
+  bar: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    paddingTop: 0.5,
+    paddingBottom: 1,
+    paddingInline: 1,
+  }),
+  /** The count of answered questions, beside a Submit that waits for the others. */
+  status: css.class({ marginInlineEnd: 'auto', fontSize: 'xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  // Skip and Submit share one right-aligned line that never wraps: 32 px on a pointer and 44 on touch.
   actions: css.class({
     display: 'flex',
     alignItems: 'center',
@@ -538,7 +553,7 @@ export class QuestionAnswer {
                         .children(
                           checkbox.indicator(h.span.class(classes(choiceMark.box, styles.mark))),
                           QuestionAnswer.choiceBody(h, option),
-                          options.large === true && numberKey(h, index),
+                          numberKey(h, index),
                         ),
                   }),
               }),
@@ -562,7 +577,7 @@ export class QuestionAnswer {
                       .children(
                         group.indicator({ element: h.span.class(classes(choiceMark.radio, styles.mark)), value: option.label, keepMounted: true }),
                         QuestionAnswer.choiceBody(h, option),
-                        options.large === true && numberKey(h, index),
+                        numberKey(h, index),
                       )
                     // The kit radio emits nothing for the value already picked, so the picked choice's own click clears it.
                     return options.draft.selected[0] === option.label ? radio.on('click', options.onChoice(option.label)) : radio
@@ -573,13 +588,20 @@ export class QuestionAnswer {
         })
 
   /**
-   * The own-answer field: the thread composer the page lends (`@` and `/` references drawn as chips), never a bare
-   * textarea, with its completion list hung off the field. Enter sends what `onSend` names, Shift+Enter breaks the line.
+   * The own-answer composer: the thread composer the page lends (`@` and `/` references drawn as chips), never a bare
+   * textarea, with its completion list hung off it. One card (`PluginComposer.card`, the page's composer chrome) holds the
+   * attachments above the text and a bar with the round `+` that attaches files, the same control the page's composer and annotations draw. Enter sends what `onSend` names, Shift+Enter breaks the line.
+   * A pasted or dropped file is an attachment (the form's own paste and drop listeners).
    */
   static readonly composer = <M>(
     h: Html.H<M>,
-    options: Pick<BodyOptions<M>, 'id' | 'threadId' | 'options' | 'draft' | 'onTyped' | 'onSend' | 'placeholder'>,
+    options: Pick<BodyOptions<M>, 'id' | 'threadId' | 'options' | 'draft' | 'onTyped' | 'onSend' | 'placeholder'> & {
+      /** The attach handler; without it the box has no attach control and no files view. */
+      readonly onFile?: (action: FileAction) => M
+      readonly busy?: boolean
+    },
   ) => {
+    const attach = options.onFile
     const menuId = `question-answer-${options.id}-mentions`
     const placeholder = options.placeholder ?? (options.options.length === 0 ? 'Your answer' : 'Or type your own answer')
     return h.div.class(styles.composerHost).children(
@@ -590,7 +612,10 @@ export class QuestionAnswer {
       h.form
         .attr('data-question-own-answer-form', options.id)
         .on('submit', () => options.onSend, { preventDefault: true })
+        .class(classes(PluginComposer.card, styles.box))
+        .attr('data-question-composer', options.id)
         .children(
+          attach !== undefined && filesView(h, options.draft, attach, styles.action, options.busy === true, options.id, 'inside'),
           PluginComposer.Editor(h)
             .attr('data-question-own-answer', options.id)
             .attr('role', 'textbox')
@@ -603,6 +628,18 @@ export class QuestionAnswer {
             .on('keydown', ({ key, shift, alt, composing }) => (composing || key !== 'Enter' || shift || alt ? undefined : options.onSend), {
               preventDefault: true,
             }),
+          attach !== undefined &&
+            h.div.class(styles.bar).children(
+              h.button
+                .attr('type', 'button')
+                .attr('aria-label', 'Attach files')
+                .attr('data-tip', 'Attach files')
+                .attr('data-question-attach', options.id)
+                .attr('disabled', options.busy ? '' : undefined)
+                .class(buttonClasses.composerPlus)
+                .on('click', attach({ _tag: 'Pick' }))
+                .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
+            ),
         ),
     )
   }
@@ -626,7 +663,8 @@ export class QuestionAnswer {
   /** The choices, proposal and own-answer field of one question, in order. */
   static readonly body = <M>(h: Html.H<M>, options: BodyOptions<M>) => [
     QuestionAnswer.choices(h, options),
-    filesView(h, options.draft, options.onFile, styles.action, options.busy, options.id),
+    // Without a typed answer there is no composer to hold the files: they get the text button beside the choices.
+    !options.allowCustom && filesView(h, options.draft, options.onFile, styles.action, options.busy, options.id),
     options.proposal !== null && QuestionAnswer.proposal(h, { ...options.proposal, busy: options.busy, onUseReply: options.onUseReply }),
     ...(options.allowCustom ? [QuestionAnswer.composer(h, options)] : []),
   ]
@@ -641,9 +679,19 @@ export class QuestionAnswer {
       .on('drop', ({ files }) => options.onFile({ _tag: 'Add', files }))
       .children(...QuestionAnswer.body(h, options))
 
-  /** The Answer and Skip row of one question's form. */
+  /** The one action row at the foot of a form: a status, Skip (quiet, unless the head holds it), then the primary answer, on one line. */
   static readonly actions = <M>(h: Html.H<M>, options: ActionsOptions<M>) =>
-    h.div.class(classes(styles.actions, stickyActions)).children(
+    h.div.class(options.sticky === false ? styles.actions : classes(styles.actions, stickyActions)).children(
+      options.status !== undefined && h.span.attr('data-question-status', options.id).class(styles.status).children(options.status),
+      options.showSkip !== false &&
+        h.button
+          .attr('type', 'button')
+          .attr('data-question-skip', options.id)
+          .attr('disabled', options.busy ? '' : undefined)
+          .class(styles.action)
+          .on('click', () => options.skip)
+          .children('Skip'),
+      options.kept !== undefined && h.span.attr('data-question-kept', options.id).class(styles.status).children(options.kept),
       h.button
         .attr('type', 'button')
         .class(buttonClasses.primary)
@@ -651,13 +699,6 @@ export class QuestionAnswer {
         .attr('data-question-submit', options.id)
         .on('click', () => options.answer)
         .children(options.busy ? 'Sending…' : options.answerLabel),
-      h.button
-        .attr('type', 'button')
-        .attr('data-question-skip', options.id)
-        .attr('disabled', options.busy ? '' : undefined)
-        .class(styles.action)
-        .on('click', () => options.skip)
-        .children('Skip'),
     )
 
   static readonly form = <M>(h: Html.H<M>, options: FormOptions<M>) =>
@@ -676,9 +717,10 @@ export class QuestionAnswer {
           id: options.id,
           busy: options.busy,
           canAnswer: QuestionAnswer.ready(options.draft, options.allowCustom),
-          answerLabel: 'Answer',
+          answerLabel: options.answerLabel ?? 'Answer',
           answer: options.answer,
           skip: options.skip,
+          kept: options.kept,
         }),
       )
 

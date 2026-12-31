@@ -9,6 +9,9 @@ export const SharedField = Context.Reference<{ readonly show: Show; readonly lin
   defaultValue: () => null,
 })
 const failure = () => new SharedWorkFailure({ message: 'Cannot read shared work.', hint: 'Check the address, workspace and secret alias, then connect again.' })
+/** Nothing came back at all: the kept address, workspace and alias may be right, so the reason says only that. */
+const unanswered = () =>
+  new SharedWorkFailure({ message: 'The shared work service did not answer.', hint: 'Check that it is running and reachable, then try again.' })
 export const sharedClient = (directory: string, resolve: (alias: string) => Effect.Effect<Redacted.Redacted<string>, unknown>) => {
   const file = Effect.gen(function* () {
     const path = yield* Path.Path
@@ -21,15 +24,24 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
       if (!isWorkServiceAddress(address) || new URL(address).origin !== address) return yield* Effect.fail(failure())
       const token = yield* resolve(alias)
       const service = yield* makeWorkService({ url: address + '/workspaces/' + workspace, token })
-      const result = yield* service.list()
+      // A failure with no status is one no answer came back for; a status is the service refusing what was kept.
+      const result = yield* service.list().pipe(Effect.mapError(error => (error.status === undefined ? unanswered() : failure())))
       if (result._tag !== 'List') return yield* Effect.fail(failure())
 
       return { connection, service, result }
     })
   const current = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    return yield* open(yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Connection))(yield* fs.readFileString(yield* file)))
-  }).pipe(Effect.mapError(failure))
+    const path = yield* file
+    if (!(yield* fs.exists(path)))
+      return yield* new SharedWorkFailure({
+        message: 'Not connected to shared work.',
+        hint: 'Paste the invite link a maintainer sent you in Workstreams › Shared.',
+        notConnected: true,
+      })
+
+    return yield* open(yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Connection))(yield* fs.readFileString(path)))
+  }).pipe(Effect.mapError(error => (error instanceof SharedWorkFailure ? error : failure())))
   return {
     take: (input: typeof TakeInput.Type) =>
       current.pipe(

@@ -62,9 +62,7 @@ meaning everywhere, in the mode or not.
 
 ## Left for later
 
-- [ ] Record the feature in VISION.md as its own `◐` line with a `missing:` clause (plans rule 2, an owner-asked
-      change); waits because this plan's lines and the ask row are the record of the work for now; starts with the next
-      edit to VISION.md ^drgvsn01
+- [x] Record drag selection and batch archive in VISION.md §5.43. Checked the entry against the selection and fold rules above and the assertions in `plugins/threads/test/drag-select.system.test.ts`. ^drgvsn01
 
 ## Lists a person puts in order
 

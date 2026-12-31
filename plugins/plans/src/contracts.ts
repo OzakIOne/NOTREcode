@@ -1,8 +1,8 @@
+import { TriggerAction, WhereClause } from '@notrecode/runtime-contracts/trigger-spec'
 import { PlanDrift } from '@notrecode/kernel/errors'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { ApprovalChanged, JournalError, RunDetail, RunNotFound, RunEvent, RunStateConflict, StaleEpoch, UnknownRunKind } from '@notrecode/runs/contracts'
 import { settingKindKey } from '@notrecode/runtime-contracts/settings'
-import { TriggerAction, WhereClause } from '@notrecode/triggers/contracts'
 import { Schema } from 'effect'
 
 /** A `provider/model` id (`models.list` names them): a settings form draws the model picker for it. */

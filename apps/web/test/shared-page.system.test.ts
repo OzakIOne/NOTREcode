@@ -347,24 +347,27 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
           yield* Effect.promise(() => control.close())
 
           // When the frame's own document cannot load, the page is still drawn, without its scripts, and its card says so.
+          // Each viewport has its own browser context, so the block is set on the context of the page that is checked.
           const blocked = (url: URL) => url.pathname === PageFrame.path
-          yield* Effect.promise(() => watched.context().route(blocked, route => route.abort()))
-          yield* visit(watched, trip)
-          yield* inBothSchemes(
-            watched,
-            desktop,
-            'without-scripts',
-            Effect.gen(function* () {
-              yield* waitStep({ page: watched, step: 'the page is drawn without scripts', locator: pageIn(watched, cardFrame).getByText('Towels') })
-              yield* waitStep({
-                page: watched,
-                step: 'the card says that changes are not saved',
-                locator: watched.locator('[data-artifact-notice]', { hasText: withoutScripts }).last(),
-                timeout: 30_000,
-              })
-            }),
-          )
-          yield* Effect.promise(() => watched.context().unroute(blocked))
+          for (const viewport of bothViewports) {
+            const bare = yield* signIn('owner', viewport, trip)
+            yield* Effect.promise(() => bare.context().route(blocked, route => route.abort()))
+            yield* visit(bare, trip)
+            yield* inBothSchemes(
+              bare,
+              viewport,
+              'without-scripts',
+              Effect.gen(function* () {
+                yield* waitStep({ page: bare, step: 'the page is drawn without scripts', locator: pageIn(bare, cardFrame).getByText('Towels') })
+                yield* waitStep({
+                  page: bare,
+                  step: 'the card says that changes are not saved',
+                  locator: bare.locator('[data-artifact-notice]', { hasText: withoutScripts }).last(),
+                  timeout: 30_000,
+                })
+              }),
+            )
+          }
 
           // The same page without the plugin: it draws, and its card says that nothing is saved and what turns the plugin on.
           yield* call('owner', 'plugins.disable', { id: 'shared-panels' })

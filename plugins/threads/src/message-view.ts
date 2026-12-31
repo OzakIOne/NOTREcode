@@ -157,13 +157,14 @@ type MessagePage = typeof messagesList.output.Type
  * A mail with only the first `MailTexts.fold` lines of its body, its head and its last line kept so it still parses as the same
  * mail, and how many lines the whole body has. Null for a text that is no mail, or one short enough to be drawn whole.
  */
-const foldedMail = (text: string): { readonly text: string; readonly lines: number } | null => {
-  const mail = MailTexts.parse(text)
+const foldedMail = (text: string, parts: Message['parts']): { readonly text: string; readonly lines: number } | null => {
+  const envelope = MailTexts.envelopeOf(parts, text)
+  const mail = envelope ?? MailTexts.parse(text)
   if (mail === null) return null
   const lines = mail.body.split('\n')
   if (lines.length <= MailTexts.fold) return null
   // A relayed reply ends with its body; a mail's body follows its head and a blank line.
-  const start = mail.id === null ? text.length - mail.body.length : text.indexOf('\n\n') + 2
+  const start = envelope?.headerLength ?? (mail.id === null ? text.length - mail.body.length : text.indexOf('\n\n') + 2)
   return { text: `${text.slice(0, start)}${lines.slice(0, MailTexts.fold).join('\n')}${text.slice(start + mail.body.length)}`, lines: lines.length }
 }
 
@@ -171,9 +172,9 @@ const foldedMail = (text: string): { readonly text: string; readonly lines: numb
  * Another agent's mail as its closed card draws it: its head, its first `MailTexts.fold` lines and the line that ends it,
  * so it still reads as a mail. A mail that folds nothing, or saves less than `briefBytes`, stays whole.
  */
-const foldMail = (part: MessagePart): MessagePart => {
+const foldMail = (part: MessagePart, parts: Message['parts']): MessagePart => {
   if (part._tag !== 'Text' || part.audience !== undefined || part.redacted !== undefined) return part
-  const folded = foldedMail(part.text)
+  const folded = foldedMail(part.text, parts)
   if (folded === null) return part
   const dropped = encoder.encode(part.text).length - encoder.encode(folded.text).length
   return dropped < briefBytes ? part : { ...part, text: folded.text, lines: folded.lines, ...droppedOf(part, dropped) }
@@ -213,7 +214,7 @@ const page = (messages: ReadonlyArray<Message>, folds: Folds): ReadonlyArray<Mes
         if (part._tag === 'Extension') return rowKinds.has(part.kind) ? cutPart(part, lineBytes) : folds.brief.has(part.kind) ? cutPart(part, briefBytes) : part
         if (part._tag !== 'Text' || human) return part
         // The brief view stands for the message: its text is not drawn at all.
-        return reports ? cutPart(part, lineBytes) : foldMail(part)
+        return reports ? cutPart(part, lineBytes) : foldMail(part, message.parts)
       }),
     }
   })

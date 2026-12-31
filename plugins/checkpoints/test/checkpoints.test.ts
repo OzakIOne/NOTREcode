@@ -8,6 +8,7 @@ import { threadsPlugin } from '@notrecode/threads'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { toolsCorePlugin } from '@notrecode/tools-core'
 import { Effect, FileSystem, Path } from 'effect'
+import { checkpointsBuiltin } from '../src/builtin.ts'
 import { checkpointsCreate, checkpointsDiff, checkpointsList, checkpointsRewind } from '../src/contracts.ts'
 import { checkpointsPlugin, type CheckpointsOptions } from '../src/plugin.ts'
 import { asThread, createThread, messagesOf, runTurn, send, servicesAt, turnPlugin } from './harness.ts'
@@ -222,39 +223,42 @@ describe.concurrent('per-turn checkpoints and rewind (blob fallback)', () => {
     20_000,
   )
 
-  it.live(
-    'with eachTurn off the plugin loads without runs and manual checkpoints still work',
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        return yield* fs.makeTempDirectory()
-      })
-        .pipe(
-          Effect.provide(NodeServices.layer),
-          Effect.flatMap(root =>
-            Effect.gen(function* () {
-              const fs = yield* FileSystem.FileSystem
-              const path = yield* Path.Path
-              const kernel = yield* makeKernelWithBus([threadsPlugin, toolsCorePlugin(), checkpointsPlugin({ eachTurn: false })])
-              const thread = yield* createThread(kernel, 'standalone', root)
-              yield* send(kernel, thread.id, 'hello')
-              yield* fs.writeFileString(path.join(root, 'a.txt'), 'x\n')
-              const checkpoint = yield* create(kernel, thread.id)
-              assert.strictEqual(checkpoint.kind, 'blobs')
-              assert.strictEqual(checkpoint.fileCount, 1)
-              yield* fs.writeFileString(path.join(root, 'a.txt'), 'y\n')
-              yield* fs.writeFileString(path.join(root, 'b.txt'), 'later\n')
-              const rewound = yield* rewind(kernel, { checkpointId: checkpoint.id, files: true, confirm: true })
-              assert.deepInclude(rewound.files, { kind: 'blobs', restored: 1, removed: 1 })
-              assert.strictEqual(yield* fs.readFileString(path.join(root, 'a.txt')), 'x\n')
-              assert.isFalse(yield* fs.exists(path.join(root, 'b.txt')))
-            }).pipe(Effect.provide(servicesAt(root))),
-          ),
-        )
-        .pipe(Effect.orDie),
-    20_000,
-  )
-
+  for (const options of [{}, { eachTurn: false }]) {
+    it.live(
+      `manual checkpoints work without Runs with eachTurn ${'eachTurn' in options ? 'off' : 'default'}`,
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          return yield* fs.makeTempDirectoryScoped()
+        })
+          .pipe(
+            Effect.provide(NodeServices.layer),
+            Effect.flatMap(root =>
+              Effect.gen(function* () {
+                const fs = yield* FileSystem.FileSystem
+                const path = yield* Path.Path
+                const plugins = yield* Effect.promise(() => checkpointsBuiltin.load(options))
+                const kernel = yield* makeKernelWithBus([threadsPlugin, toolsCorePlugin(), ...plugins])
+                assert.notInclude(checkpointsBuiltin.manifest.requires.plugins, 'runs')
+                const thread = yield* createThread(kernel, 'standalone', root)
+                yield* send(kernel, thread.id, 'hello')
+                yield* fs.writeFileString(path.join(root, 'a.txt'), 'x\n')
+                const checkpoint = yield* create(kernel, thread.id)
+                assert.strictEqual(checkpoint.kind, 'blobs')
+                assert.strictEqual(checkpoint.fileCount, 1)
+                yield* fs.writeFileString(path.join(root, 'a.txt'), 'y\n')
+                yield* fs.writeFileString(path.join(root, 'b.txt'), 'later\n')
+                const rewound = yield* rewind(kernel, { checkpointId: checkpoint.id, files: true, confirm: true })
+                assert.deepInclude(rewound.files, { kind: 'blobs', restored: 1, removed: 1 })
+                assert.strictEqual(yield* fs.readFileString(path.join(root, 'a.txt')), 'x\n')
+                assert.isFalse(yield* fs.exists(path.join(root, 'b.txt')))
+              }).pipe(Effect.provide(servicesAt(root))),
+            ),
+          )
+          .pipe(Effect.scoped, Effect.orDie),
+      20_000,
+    )
+  }
   it.live(
     'a checkpoint that hit the snapshot limits is refused by a file rewind instead of deleting unrecorded files',
     () =>

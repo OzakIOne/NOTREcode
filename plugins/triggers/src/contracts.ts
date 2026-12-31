@@ -1,6 +1,15 @@
-import { Clauses } from '@notrecode/kernel/clause'
 import { ParticipantSchema } from '@notrecode/kernel/delegation'
 import { defineOperation } from '@notrecode/kernel/operation'
+import {
+  TriggerSource,
+  WhereClause,
+  type StepAction,
+  TriggerAction,
+  RateLimit,
+  MissedPolicy,
+  TriggerSpec,
+  TriggerName,
+} from '@notrecode/runtime-contracts/trigger-spec'
 import { Schema } from 'effect'
 import { ArmedCalls } from './armed.ts'
 
@@ -13,66 +22,6 @@ import { ArmedCalls } from './armed.ts'
 /** An operation input with writable members, so a builder adds a key only when its flag was given. */
 export type Writable<T> = { -readonly [K in keyof T]: T[K] }
 
-const SourceType = Schema.String.check(Schema.isPattern(/^[a-z][\w.-]*$/)).annotate({
-  description: 'A registered source type (triggers.sources): timer, cron, event, run, thread, process, operation, tests, webhook, poll, script, github.pr, …',
-})
-
-export const TriggerSource = Schema.Struct({
-  type: SourceType,
-  /** The source's own settings, decoded by the source when the trigger is created. */
-  config: Schema.Json,
-})
-export type TriggerSource = typeof TriggerSource.Type
-
-/**
- * One test on the event; `path` reads a dotted path of `{ key, subject, summary, data }` (`data.state`, `summary`). The
- * clause language is the kernel's, shared with plan steps and guards.
- */
-const Condition = Clauses.Condition
-type Condition = typeof Condition.Type
-
-const AnyOf = Clauses.AnyOf
-type AnyOf = typeof AnyOf.Type
-
-/** One entry of `where`: a condition, an `any` group, or an `each`/`count` over a list. Every entry must hold. */
-export const WhereClause = Clauses.Clause
-export type WhereClause = typeof WhereClause.Type
-
-/**
- * What a fire does. Strings in `message`, `input` and `data` are templates: `{{event.summary}}`, `{{event.data.url}}`,
- * `{{trigger.name}}`; a string that is exactly one `{{path}}` takes the value with its JSON type.
- */
-const WakeAction = Schema.TaggedStruct('Wake', {
-  threadId: Schema.NonEmptyString,
-  /** Queue behind any live turn on this thread instead of joining it. Uses the thread’s current agent and model. */
-  queue: Schema.optionalKey(Schema.Boolean),
-  /** The message posted before the agent runs. Default: `Woken by <trigger>: <event summary>`. */
-  message: Schema.optionalKey(Schema.String),
-  /** Default: the thread's route (`agent.threadRoute`); creating a wake on a thread with none fills it from its creator, or is refused. */
-  agent: Schema.optionalKey(Schema.String),
-  model: Schema.optionalKey(Schema.String),
-  /** `continue` (default) re-enters the thread; `fresh` starts the run in a new thread that names the old one as its previous run. */
-  context: Schema.optionalKey(Schema.Literals(['continue', 'fresh'])),
-})
-const StartRunAction = Schema.TaggedStruct('StartRun', { kind: Schema.NonEmptyString, input: Schema.Json, threadId: Schema.optionalKey(Schema.String) })
-const InvokeAction = Schema.TaggedStruct('Invoke', { operation: Schema.NonEmptyString, input: Schema.Json })
-const SignalAction = Schema.TaggedStruct('Signal', {
-  event: Schema.NonEmptyString,
-  runId: Schema.optionalKey(Schema.String),
-  data: Schema.optionalKey(Schema.Json),
-})
-
-/** One step of a `Steps` action: any action but another `Steps`. */
-export const StepAction = Schema.Union([WakeAction, StartRunAction, InvokeAction, SignalAction])
-export type StepAction = typeof StepAction.Type
-
-/** Several actions in one fire, in order; later steps read earlier outputs as `{{steps.<n>.<field>}}` (0-based). */
-export const StepsAction = Schema.TaggedStruct('Steps', { steps: Schema.NonEmptyArray(StepAction) })
-export type StepsAction = typeof StepsAction.Type
-
-export const TriggerAction = Schema.Union([WakeAction, StartRunAction, InvokeAction, SignalAction, StepsAction])
-export type TriggerAction = typeof TriggerAction.Type
-
 /** The wake a fire runs: the action itself, or the first Wake step of a `Steps`. */
 export const wakeOf = (action: TriggerAction): Extract<StepAction, { readonly _tag: 'Wake' }> | undefined => {
   if (action._tag === 'Wake') return action
@@ -82,42 +31,11 @@ export const wakeOf = (action: TriggerAction): Extract<StepAction, { readonly _t
 /** The thread a fire acts in: a Wake's thread, the first Wake step of a `Steps`, else none. */
 export const wakeThreadOf = (action: TriggerAction): string | null => wakeOf(action)?.threadId ?? null
 
-export const RateLimit = Schema.Struct({
-  max: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
-  perSeconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 31 * 24 * 3600 })),
-})
-export type RateLimit = typeof RateLimit.Type
-
-/** What a repeating time source does with the instants it missed while disabled: `latest` fires once for the newest one, `skip` moves its position to now. */
-export const MissedPolicy = Schema.Literals(['latest', 'skip'])
-export type MissedPolicy = typeof MissedPolicy.Type
-
-const Name = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120))
-
-export const TriggerSpec = Schema.Struct({
-  name: Name,
-  source: TriggerSource,
-  where: Schema.optionalKey(Schema.Array(WhereClause)),
-  action: TriggerAction,
-  /** Template of the deduplication key; default `{{event.key}}` (the source's own key: delivery id, message id, run state). */
-  dedupKey: Schema.optionalKey(Schema.String),
-  /** Default: 30 fires per hour. A fire over the limit is recorded as `rateLimited`, not run. */
-  rateLimit: Schema.optionalKey(RateLimit),
-  onMissed: Schema.optionalKey(MissedPolicy).annotate({
-    description:
-      'What a repeating time source (`timer` with `every`, `cron`) does with instants it missed while nothing ran: `latest` (default) fires once for the newest, `skip` moves on to now.',
-  }),
-  /** Disable after the first fire. Default: true for one-shot sources (`timer` with `after`/`at`, `run` with `all`), else false. */
-  once: Schema.optionalKey(Schema.Boolean),
-  enabled: Schema.optionalKey(Schema.Boolean),
-})
-export type TriggerSpec = typeof TriggerSpec.Type
-
 export const TriggerOrigin = Schema.Literals(['api', 'file'])
 
 export const Trigger = Schema.Struct({
   id: Schema.String,
-  name: Name,
+  name: TriggerName,
   source: TriggerSource,
   where: Schema.Array(WhereClause),
   action: TriggerAction,
@@ -280,7 +198,7 @@ export const triggersUpdate = defineOperation({
   description: 'Changes a trigger (any field of triggers.create); the source restarts with the new settings. Runs only when the user asked.',
   input: Schema.Struct({
     id: Schema.NonEmptyString,
-    name: Schema.optionalKey(Name),
+    name: Schema.optionalKey(TriggerName),
     source: Schema.optionalKey(TriggerSource),
     where: Schema.optionalKey(Schema.Array(WhereClause)),
     action: Schema.optionalKey(TriggerAction),

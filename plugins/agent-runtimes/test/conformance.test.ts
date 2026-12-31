@@ -4,6 +4,7 @@ import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { claudeCodeProtocol } from '../src/protocols.ts'
 import { readableEvents } from '../src/readable-events.ts'
+import { SessionLines } from '../src/session-lines.ts'
 
 /**
  * The conformance suite of plans/work/runtime-hardening.md §2.1 (R3), at the decode layer: every recorded `claude`
@@ -23,7 +24,13 @@ const TopLevelText = Schema.Struct({
 const TextBlock = Schema.Struct({ type: Schema.Literal('text'), text: Schema.String })
 const LineType = Schema.Struct({ type: Schema.String, subtype: Schema.optionalKey(Schema.String) })
 
-type Capture = { readonly name: string; readonly version: string; readonly stdout: ReadonlyArray<typeof Schema.Json.Type> }
+const sentUser = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.Literal('user'), uuid: Schema.String }))
+type Capture = {
+  readonly name: string
+  readonly version: string
+  readonly sent: ReadonlyArray<string>
+  readonly stdout: ReadonlyArray<typeof Schema.Json.Type>
+}
 
 const captures = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
@@ -40,7 +47,12 @@ const captures = Effect.gen(function* () {
         onNone: () => 'unknown',
         onSome: note => note.claude,
       })
-      return { name, version, stdout: records.flatMap(record => (record.dir === 'stdout' ? [record.data] : [])) }
+      const sent = records.flatMap(record => {
+        if (record.dir !== 'stdin') return []
+        const user = sentUser(record.data)
+        return Option.isSome(user) ? [SessionLines.ownId(user.value.uuid)] : []
+      })
+      return { name, version, sent, stdout: records.flatMap(record => (record.dir === 'stdout' ? [record.data] : [])) }
     }),
   )
 })
@@ -62,6 +74,27 @@ const textsOf = (events: ReadonlyArray<ExternalEvent>) => events.flatMap(event =
 
 describe('every recorded claude session conforms to the claude-code protocol', () => {
   it.layer(NodeServices.layer)(it => {
+    it.effect('each recorded message has one result or was withdrawn without an answer', () =>
+      Effect.gen(function* () {
+        for (const capture of yield* captures) {
+          const pending = new Set(capture.sent)
+          const withdrawn = new Set<string>()
+          for (const line of capture.stdout) {
+            const decoded = SessionLines.decode(JSON.stringify(line))
+            if (Option.isNone(decoded)) continue
+            const returned = SessionLines.givenBack(decoded.value)
+            if (returned !== undefined) withdrawn.add(SessionLines.ownId(returned))
+            if (decoded.value.type !== 'result') continue
+            for (const id of SessionLines.named(decoded.value)) {
+              assert.isTrue(pending.delete(id), `${capture.name} answered an unknown or already answered message`)
+            }
+          }
+          // A withdrawn message may be sent again under another name. Both names count as one message.
+          for (const id of pending) assert.isTrue(withdrawn.has(id), `${capture.name} left a message unanswered`)
+        }
+      }),
+    )
+
     it.effect('no recorded line is unhandled: each one is read or known and ignored', () =>
       Effect.gen(function* () {
         for (const capture of yield* captures) {

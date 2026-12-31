@@ -319,6 +319,7 @@ const pageDependencies = [
   '@effect/ui/html/HtmlKeyboard',
   '@effect/ui/html/Markdown',
   '@effect/ui/html/MarkdownParser',
+  '@notrecode/kernel > re2js',
   '@notrecode/pr-cockpit > hast-util-raw',
   '@notrecode/pr-cockpit > hast-util-sanitize',
   '@notrecode/pr-cockpit > mdast-util-from-markdown',

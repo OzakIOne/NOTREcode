@@ -249,7 +249,7 @@ const presetRefusal = Effect.fn('mcp preset check')(function* (
     operations: presetCallOperations,
   })
   if (listed !== undefined) return { reason: listed, hint: wider }
-  const ruled = ToolPolicy.ruleRefusal(preset, operationId, input ?? {})
+  const ruled = yield* ToolPolicy.ruleRefusal(preset, operationId, input ?? {})
 
   return ruled === undefined ? undefined : { reason: ruled, hint: wider }
 })

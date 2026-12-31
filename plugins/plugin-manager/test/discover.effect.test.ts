@@ -2,6 +2,7 @@
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { afterEach, assert, describe, it } from '@effect/vitest'
+import { GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
 import type { MarketEntry, PluginAnatomy } from '../src/contracts.ts'
@@ -437,9 +438,23 @@ describe('Discover marketplace', () => {
         .toBeAbsent()
         // A screenshot opens the gallery full screen: ← walks back to the desktop shot, and Close shuts it.
         .click(Locator.attr('data-shot-open', backlogPhone))
+        .expectMount(GalleryKeys({}))
         .expect(Locator.attr('data-gallery-image', backlogPhone))
         .toExist()
         .click(Locator.attr('aria-label', 'Previous screenshot'))
+        .expect(Locator.attr('data-gallery-image', backlogShot))
+        .toExist()
+        // Previous is now disabled. The window mount still receives End, Home and both arrows.
+        .mounted(GalleryKeys, { delta: Number.MAX_SAFE_INTEGER })
+        .expect(Locator.attr('data-gallery-image', backlogPhone))
+        .toExist()
+        .mounted(GalleryKeys, { delta: Number.MIN_SAFE_INTEGER })
+        .expect(Locator.attr('data-gallery-image', backlogShot))
+        .toExist()
+        .mounted(GalleryKeys, { delta: 1 })
+        .expect(Locator.attr('data-gallery-image', backlogPhone))
+        .toExist()
+        .mounted(GalleryKeys, { delta: -1 })
         .expect(Locator.attr('data-gallery-image', backlogShot))
         .toExist()
         .click(Locator.attr('id', 'image-gallery-close'))
@@ -805,6 +820,28 @@ describe('Discover marketplace', () => {
     }),
   )
 
+  it.effect('each signature filter keeps only releases with that verdict', () =>
+    Effect.gen(function* () {
+      const verdicts = ['verified', 'unsigned', 'mismatch'] as const
+      const releases = verdicts.map(signature => entry(signature, { kind: 'index', status: 'available', signature }))
+      for (const verdict of verdicts) {
+        const s = yield* scene()
+        s.resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [...catalog, ...releases] }))
+          .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
+          .resolve(LoadShot, thumb)
+          .click(Locator.attr('data-filter-option', verdict))
+          .resolve(discoverUrl.writing, undefined)
+          .expect(card(verdict))
+          .toExist()
+          .expect(card('goals'))
+          .toBeAbsent()
+        for (const other of verdicts) {
+          if (other !== verdict) s.expect(card(other)).toBeAbsent()
+        }
+      }
+    }),
+  )
+
   it.effect('a plugin from the public catalog shows its signature verdict and installs from its source, asking for what it needs', () =>
     Effect.gen(function* () {
       const linear = entry('linear-sync', {
@@ -929,6 +966,23 @@ describe('Discover marketplace', () => {
     Effect.gen(function* () {
       const s = yield* scene()
       const url = 'https://team.test/notrecode.catalog.json'
+      const unavailable = DiscoverMessage.SourceChecked({
+        url: 'https://mirror.test/notrecode.catalog.json',
+        check: {
+          source: {
+            name: 'mirror.test',
+            url: 'https://mirror.test/notrecode.catalog.json',
+            state: 'unreachable',
+            fetchedAt: null,
+            releases: 0,
+            new: 0,
+            shadowed: [],
+            detail: 'https://mirror.test/notrecode.catalog.json did not answer. Check the address, then try again.',
+          },
+          adds: [],
+          shadowed: [],
+        },
+      })
       s.resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog, sources: [] }))
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .resolve(LoadShot, thumb)
@@ -958,31 +1012,21 @@ describe('Discover marketplace', () => {
         // A registry that answered nothing is still addable on purpose, and says why before it is.
         .type(Locator.attr('id', 'discover-catalog-url'), 'https://mirror.test/notrecode.catalog.json')
         .click(HtmlLocator.role('button', { name: 'Add' }))
-        .resolve(
-          CheckSource,
-          DiscoverMessage.SourceChecked({
-            url: 'https://mirror.test/notrecode.catalog.json',
-            check: {
-              source: {
-                name: 'mirror.test',
-                url: 'https://mirror.test/notrecode.catalog.json',
-                state: 'unreachable',
-                fetchedAt: null,
-                releases: 0,
-                new: 0,
-                shadowed: [],
-                detail: 'https://mirror.test/notrecode.catalog.json did not answer. Check the address, then try again.',
-              },
-              adds: [],
-              shadowed: [],
-            },
-          }),
-        )
+        .resolve(CheckSource, unavailable)
         .expect(Locator.attr('id', 'discover-source-check'))
         .toHaveText(/did not answer/u)
         .click(HtmlLocator.role('button', { name: 'Cancel' }))
         .expect(Locator.attr('id', 'discover-source-check'))
         .toBeAbsent()
+        .click(HtmlLocator.role('button', { name: 'Add' }))
+        .expectHas(CheckSource.make({ url: unavailable.url }))
+        .resolve(CheckSource, unavailable)
+        .click(HtmlLocator.role('button', { name: 'Add anyway' }))
+        .expectHas(WriteSource.make({ add: unavailable.url }))
+        .resolve(WriteSource, DiscoverMessage.SourcesWritten())
+        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog, sources: [unavailable.check.source] }))
+        .expect(Locator.attr('data-catalog-source', 'mirror.test'))
+        .toExist()
     }),
   )
 

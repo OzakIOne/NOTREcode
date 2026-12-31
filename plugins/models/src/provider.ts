@@ -1,3 +1,4 @@
+import { textPieces } from '@notrecode/runtime-contracts/text'
 import { Efforts, type ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { contribute } from '@notrecode/kernel/contribution'
 import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
@@ -153,7 +154,11 @@ export interface ProviderSpec<R> {
 
 /** Types every vision provider here (Anthropic, OpenAI, chat completions) accepts as a file part. */
 const viewableTypes: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'])
-const maxInlineTextChars = 50_000
+const maxTextPartChars = 50_000
+
+/** Keep one user turn and the original attachment order, even when a text part spans several blocks. */
+const textParts = (text: string): Array<Prompt.UserMessagePartEncoded> =>
+  text.length <= maxTextPartChars ? [{ type: 'text', text }] : textPieces(text, maxTextPartChars).map(piece => ({ type: 'text', text: piece }))
 
 const describe = (attachment: UserAttachment, why: string) =>
   `[attachment ${attachment.imageRef === undefined ? '' : `${attachment.imageRef}: `}${attachment.name ?? (attachment._tag === 'Ref' ? attachment.uri : 'file')} (${attachment.mediaType}) not shown: ${why}]`
@@ -162,8 +167,7 @@ const inlineText = (attachment: Extract<UserAttachment, { _tag: 'File' }>): stri
   const decoded = Base64.decode(attachment.data)
   if (Result.isFailure(decoded)) return undefined
   const text = new TextDecoder().decode(decoded.success)
-  const clipped = text.length > maxInlineTextChars ? `${text.slice(0, maxInlineTextChars)}\n[…${text.length - maxInlineTextChars} characters omitted]` : text
-  return `<file name="${attachment.name ?? 'attachment'}" type="${attachment.mediaType}">\n${clipped}\n</file>`
+  return `<file name="${attachment.name ?? 'attachment'}" type="${attachment.mediaType}">\n${text}\n</file>`
 }
 
 /** One user attachment as prompt parts: a file part a vision model can read, inlined text, or a description with a hint. */
@@ -189,12 +193,11 @@ const toPrompt = (
         return {
           role: 'user',
           content: [
-            { type: 'text', text: message.content },
+            ...textParts(message.content),
             ...(message.attachments ?? []).flatMap((attachment): ReadonlyArray<Prompt.UserMessagePartEncoded> => {
               const part = attachmentPart(attachment, target)
-              return part.type === 'file' && attachment.imageRef !== undefined
-                ? [{ type: 'text', text: `${attachment.imageRef}: the following image` }, part]
-                : [part]
+              if (part.type === 'text') return textParts(part.text)
+              return attachment.imageRef !== undefined ? [{ type: 'text', text: `${attachment.imageRef}: the following image` }, part] : [part]
             }),
           ],
         }

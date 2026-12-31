@@ -7,6 +7,7 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 import { RuntimeLocations } from '@notrecode/runtime-contracts/profile'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { workstreamBoard } from '@notrecode/workstream/contracts'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { FetchHttpClient } from 'effect/http'
@@ -25,6 +26,7 @@ import {
   SharedWorkFailure,
 } from './contracts.ts'
 import { previewItems } from './preview.ts'
+import { sharedPage } from './ui-metadata.ts'
 
 const exposures = exposeTools({
   name: 'shared-work',
@@ -42,7 +44,11 @@ const exposures = exposeTools({
       },
     })),
     { _tag: 'Internal', operation: sharedInvite.id, reason: 'Requires the protected invitation field on the Work sheet.' },
-    { _tag: 'Internal', operation: sharedJoin.id, reason: 'Requires the protected invitation field on the Work sheet.' },
+    {
+      _tag: 'Internal',
+      operation: sharedJoin.id,
+      reason: 'A person pastes the invite link in the protected field on the Shared page; a flag or a tool would keep it in history.',
+    },
     { _tag: 'Tool', operation: sharedConnect.id, render: { _tag: 'Text', lines: ['Connected to {workspace} · {count} tasks'] } },
     { _tag: 'Tool', operation: sharedDisconnect.id, render: { _tag: 'Text', lines: ['Disconnected from shared work.'] } },
     {
@@ -161,20 +167,20 @@ export const sharedWorkPlugin = () =>
         contribute(sharedJoin).impl({
           name: 'service',
           strength: 'default',
-          run: () =>
+          run: ({ link }) =>
             Effect.gen(function* () {
-              const field = yield* SharedField
-              if (!field?.link || !(yield* callerDecides))
-                return yield* new SharedWorkFailure({ message: 'No private invitation.', hint: 'Paste your invite link in the protected field.' })
+              if (!(yield* callerDecides))
+                return yield* new SharedWorkFailure({ message: 'Only you can join.', hint: 'Paste your invite link in Workstreams › Shared yourself.' })
               const kernel = yield* Kernel
               if (Option.isNone(yield* Effect.option(kernel.operation(secretsSet.id))))
                 return yield* new SharedWorkFailure({ message: 'No secret store.', hint: 'Enable Secret stores before joining.' })
 
               return yield* installed(
+                // The token goes to the secret store and is shown nowhere: the field takes the link, never gives one back.
                 client.join(
-                  field.link,
+                  link,
                   value => kernel.invoke(secretsSet, { value, for: 'shared-work' }).pipe(Effect.map(saved => saved.reference)),
-                  field.show,
+                  () => Effect.void,
                 ),
               )
             }),
@@ -202,6 +208,7 @@ export const sharedWorkPlugin = () =>
         contribute(sharedList).impl({ name: 'service', strength: 'default', run: () => installed(client.list) }),
         contribute(sharedDisconnect).impl({ name: 'service', strength: 'default', run: () => installed(client.disconnect) }),
         whenLoaded(exposures),
+        contributeUi({ plugin: 'shared-work', entries: [sharedPage] }),
       ]
     }),
   })

@@ -46,7 +46,7 @@
       "title": "Any plugin shares a panel with one declaration",
       "summary": "A plugin puts sharePanel in its contributions and opens the panel in the browser with openSharedPanel; it imports nothing of this plugin and loads without it. One plugin owns a kind of panel, says what a value must be and who may write, and may say which stored values an id stands for. sharedPanels.kinds lists the kinds and their owners.",
       "surfaces": ["agent"],
-      "operations": ["sharedPanels.kinds", "sharedPanels.check", "sharedPanels.refresh"],
+      "operations": ["sharedPanels.kinds", "sharedPanels.check", "sharedPanels.refresh", "sharedPanels.changeAs"],
       "proof": [
         {
           "kind": "unit",

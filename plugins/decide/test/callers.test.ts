@@ -6,8 +6,9 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
 import { decidePlugin, decideStats } from '../src/index.ts'
-import { DecisionCallers, decisionCallers } from '@notrecode/runtime-contracts/decision-advice'
-import { Clock, Effect, Schema } from 'effect'
+import { CurrentModelDecision, DecisionCallers, decisionCallers } from '@notrecode/runtime-contracts/decision-advice'
+import { modelsInvoke } from '@notrecode/models/contracts'
+import { Clock, Effect, Schema, Stream } from 'effect'
 
 const alice: Invocation = { participant: { id: 'alice', kind: 'human' }, scope: {}, correlationId: 'test' }
 
@@ -125,3 +126,24 @@ describe('decide.callers and config gates', () => {
     }).pipe(Effect.scoped),
   )
 })
+
+it.effect('counts a separate judge stream only when marked and only answers with a parsed verdict', () =>
+  Effect.gen(function* () {
+    const kernel = yield* makeKernel([
+      modelsPlugin({ usage: false }),
+      scriptedModels({ turns: [{ text: ['private'] }, { text: ['invalid'] }, { text: ['ordinary'] }] }),
+      decidePlugin(),
+    ])
+    const ask = kernel
+      .stream(modelsInvoke, { model: 'scripted/default', messages: [{ role: 'user', content: 'private' }] })
+      .pipe(Stream.runDrain, withInvocation(alice))
+    const sample = { caller: 'self-improve/signal', at: yield* Clock.currentTimeMillis, elapsedMs: 3, costMicros: 7, decidedBy: null }
+    const answered = { ...sample, decidedBy: 'self-improve/signal' }
+    yield* ask.pipe(Effect.provideService(CurrentModelDecision, answered))
+    yield* ask.pipe(Effect.provideService(CurrentModelDecision, sample))
+    yield* ask
+    const report = yield* kernel.invoke(decideStats, { from: 0, until: (yield* Clock.currentTimeMillis) + 1 }).pipe(withInvocation(alice))
+    assert.deepInclude(report.rows[0], { caller: sample.caller, asked: 2, answered: 1, elapsedMs: 6, costMicros: 14 })
+    assert.notInclude(JSON.stringify(report), 'private')
+  }).pipe(Effect.scoped),
+)

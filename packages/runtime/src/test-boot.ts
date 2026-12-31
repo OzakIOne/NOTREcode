@@ -34,7 +34,7 @@ const recordFile = 'test/boot.gen.json'
 
 /**
  * An operation a test reached although an entry that takes part in it was left out of the boot. Without an operation: the
- * file booted everything because its package has no record, and nobody wrote down why it should.
+ * file has no row of its own, so nobody knows what its boot needs, and it is not on the list of whole-set tests.
  */
 interface Miss {
   readonly file: string
@@ -139,10 +139,10 @@ const make = (options: TestBootOptions) => {
       misses.push({ file, operation: undefined, entries: [] })
       return undefined
     }
-    // A file nobody recorded yet starts from what its package's other files reach; what it needs beyond that is a miss.
-    const operations = new Set(
-      options.learned === undefined ? (recorded?.[path.relative(directory, file)] ?? Object.values(recorded ?? {}).flat()) : yield* options.learned(file),
-    )
+    const own = options.learned === undefined ? recorded?.[path.relative(directory, file)] : yield* options.learned(file)
+    if (own === undefined) misses.push({ file, operation: undefined, entries: [] })
+    // A file nobody recorded is refused, and still starts from what its package's other files reach: its own tests answer too.
+    const operations = new Set(own ?? Object.values(recorded ?? {}).flat())
     const compose = () => scopeOf({ index: table, request, subject: path.basename(directory), operations, also: options.also?.[relative]?.plugins ?? [] })
     let kept = compose()
     // An operation reached later may bring its own later ones, and a plugin it adds may start work of its own at boot.
@@ -181,13 +181,17 @@ const make = (options: TestBootOptions) => {
 /** What a test that reached a left-out entry fails with: each operation, who was missing, and the command that fixes it. */
 const describe = (misses: ReadonlyArray<Miss>, directory: string): string => {
   const command = `node --run test:boot -- ${directory}`
-  const left = misses.filter(miss => miss.operation !== undefined)
-  if (left.length === 0)
-    return `${directory} boots every built-in, because nobody recorded what its tests use. Record it: ${command}\nA test about the whole set goes in tooling/test-boot/whole-set.json, with its reason.`
+  // Recording the file also adds whatever else it was refused for.
+  const unrecorded = misses.find(miss => miss.operation === undefined)
+  if (unrecorded !== undefined) {
+    const file = unrecorded.file.slice(Math.max(0, unrecorded.file.lastIndexOf(`${directory}/`)))
+
+    return `Nobody recorded what ${file} boots: ${directory}/${recordFile} has no row for it. Record it: node --run test:boot -- ${file}\nA test about the whole set goes in tooling/test-boot/whole-set.json, with its reason.`
+  }
 
   return [
     'This test reached operations whose plugins its boot left out, so its answer may differ from the product:',
-    ...left.map(miss => `  ${miss.operation}: ${miss.entries.join(', ')}`),
+    ...misses.map(miss => `  ${miss.operation}: ${miss.entries.join(', ')}`),
     `Record what it uses now: ${command}`,
   ].join('\n')
 }

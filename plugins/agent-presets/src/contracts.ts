@@ -21,6 +21,8 @@ export const CallRule = Schema.Struct({
   tool: ToolPattern,
   /** A regular expression over the call's input as JSON; empty refuses every call of the tool. */
   match: Schema.String,
+  /** Exempt a matching top-level file path from this refusal. */
+  unlessPath: Schema.optionalKey(Schema.NonEmptyString),
   reason: Schema.NonEmptyString,
   /** What a person does to allow the call: a command or a setting, in their words. */
   grant: Schema.NonEmptyString,

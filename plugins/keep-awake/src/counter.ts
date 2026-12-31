@@ -12,6 +12,8 @@ export interface KeepAwakeWork {
   readonly operation: string
   /** The run, worker or thread it belongs to; null when the operation's input names none. */
   readonly subject: string | null
+  /** Asks for a hold on AC power only: alone, it leaves a machine on battery as it is. Default false. */
+  readonly onlyOnAc?: boolean | undefined
 }
 
 /** How the counter behaves: whether it may hold at all, and what one hold asks the platform for. */
@@ -45,14 +47,13 @@ interface Held {
   readonly count: number
   /** A person let the machine sleep while this work ran: it no longer holds the machine awake. */
   readonly letGo: boolean
+  /** It asks for a hold on AC power only. */
+  readonly onlyOnAc: boolean
 }
 
 /** The work that holds the machine awake: what was not let go, oldest first. */
-const holdersOf = (held: ReadonlyMap<string, Held>): ReadonlyArray<KeepAwakeHolder> =>
-  [...held.values()]
-    .filter(item => !item.letGo)
-    .map(item => item.holder)
-    .sort((left, right) => left.since - right.since)
+const holdingOf = (held: ReadonlyMap<string, Held>): ReadonlyArray<Held> =>
+  [...held.values()].filter(item => !item.letGo).sort((left, right) => left.holder.since - right.holder.since)
 
 /** The reason the platform tool records: the work's own words, never its command line or its paths. */
 const reasonOf = (holder: KeepAwakeHolder): string => `${holder.label} (${holder.operation})`
@@ -65,37 +66,40 @@ const reasonOf = (holder: KeepAwakeHolder): string => `${holder.label} (${holder
 export const makeKeepAwake = Effect.fn('keep awake make')(function* (options: KeepAwakeOptions) {
   const gate = yield* Semaphore.make(1)
   const held = yield* Ref.make<ReadonlyMap<string, Held>>(new Map())
-  const handle = yield* Ref.make<Option.Option<InhibitorHandle>>(Option.none())
+  const assertion = yield* Ref.make<Option.Option<{ readonly handle: InhibitorHandle; readonly onlyOnAc: boolean }>>(Option.none())
   const moved = yield* PubSub.unbounded<void>()
 
-  /** Holds the assertion when nothing held it: the only place the platform is asked. */
-  const acquire = Effect.gen(function* () {
+  /**
+   * Brings the assertion in line with who holds: the only place the platform is asked. When the kind of hold changes,
+   * the new one starts before the old one goes, so the machine is never free to sleep in between.
+   */
+  const settle = Effect.gen(function* () {
     if (!options.enabled) return
-    if (Option.isSome(yield* Ref.get(handle))) return
-    const oldest = Option.fromUndefinedOr(holdersOf(yield* Ref.get(held))[0])
-    if (Option.isNone(oldest)) return
-    const started = yield* options.inhibitor.hold({
-      reason: reasonOf(oldest.value),
-      keepDisplayAwake: options.keepDisplayAwake,
-      systemSleepOnAc: options.systemSleepOnAc,
-    })
-    yield* Ref.set(handle, Option.some(started))
-  })
-
-  /** Releases the assertion when the last holder went. */
-  const drop = Effect.gen(function* () {
-    if (holdersOf(yield* Ref.get(held)).length > 0) return
-    const current = yield* Ref.get(handle)
-    if (Option.isNone(current)) return
-    yield* Ref.set(handle, Option.none())
-    yield* current.value.release
+    const holding = holdingOf(yield* Ref.get(held))
+    const current = yield* Ref.get(assertion)
+    const oldest = holding[0]
+    if (oldest === undefined) {
+      yield* Ref.set(assertion, Option.none())
+    } else {
+      const onlyOnAc = holding.every(item => item.onlyOnAc)
+      if (Option.isSome(current) && current.value.onlyOnAc === onlyOnAc) return
+      const handle = yield* options.inhibitor.hold({
+        reason: reasonOf(oldest.holder),
+        keepDisplayAwake: options.keepDisplayAwake,
+        // Work that starts next to a hold for AC power adds to it: what that hold prevents stays prevented.
+        systemSleepOnAc: options.systemSleepOnAc || holding.some(item => item.onlyOnAc),
+        onlyOnAc,
+      })
+      yield* Ref.set(assertion, Option.some({ handle, onlyOnAc }))
+    }
+    if (Option.isSome(current)) yield* current.value.handle.release
   })
 
   /** What this generation holds goes with it: closing the plugin's scope releases the assertion, whatever is in flight. */
   yield* Effect.addFinalizer(() =>
-    Effect.flatMap(Ref.get(handle), current => {
+    Effect.flatMap(Ref.get(assertion), current => {
       if (Option.isNone(current)) return Effect.void
-      return current.value.release
+      return current.value.handle.release
     }),
   )
 
@@ -115,9 +119,9 @@ export const makeKeepAwake = Effect.fn('keep awake make')(function* (options: Ke
               subject: work.subject,
               since: yield* Clock.currentTimeMillis,
             }
-            yield* Ref.set(held, new Map(current).set(work.key, { holder, count: 1, letGo: false }))
+            yield* Ref.set(held, new Map(current).set(work.key, { holder, count: 1, letGo: false, onlyOnAc: work.onlyOnAc ?? false }))
           }
-          yield* acquire
+          yield* settle
         }),
       )
       .pipe(Effect.andThen(PubSub.publish(moved, undefined)))
@@ -134,7 +138,7 @@ export const makeKeepAwake = Effect.fn('keep awake make')(function* (options: Ke
           if (remaining > 0) next.set(key, { ...existing, count: remaining })
           else next.delete(key)
           yield* Ref.set(held, next)
-          yield* drop
+          yield* settle
         }),
       )
       .pipe(Effect.andThen(PubSub.publish(moved, undefined)))
@@ -145,11 +149,11 @@ export const makeKeepAwake = Effect.fn('keep awake make')(function* (options: Ke
 
     return {
       enabled: options.enabled,
-      inhibited: Option.isSome(yield* Ref.get(handle)),
+      inhibited: Option.isSome(yield* Ref.get(assertion)),
       inhibitor: options.inhibitor.kind,
       keepDisplayAwake: options.keepDisplayAwake,
       unavailable: Option.getOrNull(Option.map(unavailable, failure => `${failure.summary} ${failure.hint}`)),
-      holders: holdersOf(current),
+      holders: holdingOf(current).map(item => item.holder),
     } satisfies KeepAwakeStatus
   })
 
@@ -157,7 +161,7 @@ export const makeKeepAwake = Effect.fn('keep awake make')(function* (options: Ke
     .withPermits(1)(
       Effect.gen(function* () {
         yield* Ref.update(held, current => new Map([...current].map(([key, item]) => [key, { ...item, letGo: true }])))
-        yield* drop
+        yield* settle
       }),
     )
     .pipe(Effect.andThen(PubSub.publish(moved, undefined)), Effect.andThen(status))

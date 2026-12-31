@@ -12,8 +12,8 @@ const root = new URL('../../../', import.meta.url)
  * and an edited file recompiles.
  *
  * A source run enables it (`main.ts`, before it loads any chunk) under its own `source` key, and a shipped bundle enables
- * it under the build id `apps/cli/build.ts` stamps into it, so an update starts from an empty directory and the previous
- * build's entries are the ones a run deletes. A first-ever run is unchanged: it writes the cache it will read.
+ * it under the build id `apps/cli/build.ts` stamps into it, so an update starts from an empty directory and Leftovers owns
+ * reclamation of previous builds. A first-ever run is unchanged: it writes the cache it will read.
  */
 describe('a run’s compile cache', () => {
   it.live(
@@ -99,8 +99,7 @@ describe('a run’s compile cache', () => {
           assert.lengthOf(builtRows, 1, `the boot trace has no single compile cache row: ${JSON.stringify(builtRows)}`)
           assert.include(builtRows[0] ?? '', builtCache, `the compile cache row does not name ${builtCache}: ${builtRows[0]}`)
 
-          // 4. The next build's run deletes the previous build's directory and keeps the source run's, so one home holds
-          //    one build's entries and a checkout that alternates source and bundle runs keeps both.
+          // 4. Boot leaves other builds alone, including versions with unknown readers.
           const previous = path.join(stampedHome, 'cache', 'node-compile', '2v3w4x5y-0011aabb')
           yield* fs.makeDirectory(previous, { recursive: true })
           yield* fs.writeFileString(path.join(previous, 'stale.cache'), 'the previous build wrote this entry\n')
@@ -108,7 +107,7 @@ describe('a run’s compile cache', () => {
           yield* fs.makeDirectory(sourceCache, { recursive: true })
           const after = yield* run(stamped, ['--help'], stampedHome, { NOTRECODE_BOOT_TRACE: '1' })
           assert.strictEqual(after.exitCode, 0, after.stderr)
-          assert.isFalse(yield* fs.exists(previous), 'a run kept the previous build’s compile cache')
+          assert.isTrue(yield* fs.exists(previous), 'only Leftovers can establish that a previous build is idle')
           assert.isTrue(yield* fs.exists(builtCache), 'a run deleted the compile cache it had just enabled')
           assert.isTrue(yield* fs.exists(sourceCache), 'a run deleted the source run’s compile cache')
         }),

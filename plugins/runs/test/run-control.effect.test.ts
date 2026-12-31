@@ -60,7 +60,10 @@ const opened = (panel: string, facts: RunControlFacts, views: ReadonlyArray<Appr
     runControlChannels.of(panel).publish(facts)
     const scene = yield* HtmlScene.make(RunControl, { panel })
     // The choices of a question answered in place listen for its number keys: a scene acknowledges that running.
-    const choices = facts.asksQuestion && facts.mayDecide && facts.question?.batch === undefined ? (facts.question?.options.length ?? 0) : 0
+    const choices =
+      facts.asksQuestion && facts.mayDecide && facts.question?.batch === undefined && facts.question?.formAbove !== true
+        ? (facts.question?.options.length ?? 0)
+        : 0
 
     return choices > 0 ? scene.expectMount(AskNumbers({})) : scene
   })
@@ -1067,6 +1070,73 @@ describe('a wait whose tool declares its answers draws them instead of the appro
     }),
   )
 
+  it.effect('a batch the form above the box draws leaves the run card to say where the answers are', () =>
+    Effect.gen(function* () {
+      const skipOnly: ApprovalView = {
+        _tag: 'ApprovalView',
+        plugin: 'codex',
+        id: 'codex.approval.question.skip',
+        tool: 'question',
+        decide: false,
+        question: true,
+        actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true, hint: 'The agent continues without an answer' }],
+      }
+      const batchQuestion = { ...question, id: 'q-batch', text: '3 questions', options: [], batch: { total: 3 } }
+      const drawn = yield* opened('rc-question-batch-form', { ...asked, asksQuestion: true, question: { ...batchQuestion, formAbove: true } }, [skipOnly])
+      drawn.expect(Locator.attr('id', 'approval-waiting')).toHaveText('Waiting for your answers').expect(Locator.attr('id', 'approval-title')).toBeAbsent()
+    }),
+  )
+
+  it.effect('a single question the form above the box draws leaves the run card to say where the answer is, with no choices of its own', () =>
+    Effect.gen(function* () {
+      const skipOnly: ApprovalView = {
+        _tag: 'ApprovalView',
+        plugin: 'codex',
+        id: 'codex.approval.question.skip',
+        tool: 'question',
+        decide: false,
+        question: true,
+        actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true, hint: 'The agent continues without an answer' }],
+      }
+      const drawn = yield* opened('rc-question-single-form', { ...asked, asksQuestion: true, question: { ...question, formAbove: true } }, [skipOnly])
+      drawn.expect(Locator.attr('id', 'approval-waiting')).toHaveText('Waiting for your answers').expect(Locator.attr('id', 'approval-title')).toBeAbsent()
+    }),
+  )
+
+  it.effect('a single question no form above the box draws keeps its choices on the run card', () =>
+    Effect.gen(function* () {
+      const skipOnly: ApprovalView = {
+        _tag: 'ApprovalView',
+        plugin: 'codex',
+        id: 'codex.approval.question.skip',
+        tool: 'question',
+        decide: false,
+        question: true,
+        actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true, hint: 'The agent continues without an answer' }],
+      }
+      const held = yield* opened('rc-question-single-held', { ...asked, asksQuestion: true, question: { ...question, formAbove: false } }, [skipOnly])
+      held.expect(Locator.attr('id', 'approval-title')).toHaveText(question.text)
+    }),
+  )
+
+  it.effect('a batch with no form above the box keeps the batch on the run card', () =>
+    Effect.gen(function* () {
+      const skipOnly: ApprovalView = {
+        _tag: 'ApprovalView',
+        plugin: 'codex',
+        id: 'codex.approval.question.skip',
+        tool: 'question',
+        decide: false,
+        question: true,
+        actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true, hint: 'The agent continues without an answer' }],
+      }
+      const batchQuestion = { ...question, id: 'q-batch', text: '3 questions', options: [], batch: { total: 3 } }
+      // No form draws it (an agent above holds the batch): the card still names and offers Skip all.
+      const held = yield* opened('rc-question-batch-held', { ...asked, asksQuestion: true, question: { ...batchQuestion, formAbove: false } }, [skipOnly])
+      held.expect(Locator.attr('id', 'approval-title')).toHaveText('3 questions').expect(Locator.attr('id', 'approval-declared-0')).toHaveText('Skip all')
+    }),
+  )
+
   it.effect('readWaitingQuestion passes a batch count through as “N questions” and keeps a single question as it is', () =>
     Effect.gen(function* () {
       const invoke =
@@ -1089,6 +1159,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         multiSelect: false,
         allowCustom: false,
         batch: { total: 3 },
+        formAbove: true,
       })
       const single = yield* readWaitingQuestion({
         invokeById: invoke([{ id: 'q-2', question: 'codex asks: Which style?', options: [{ label: 'Concise' }], multiSelect: false, allowCustom: true }]),
@@ -1103,6 +1174,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         options: [{ label: 'Concise', description: '', recommended: false }],
         multiSelect: false,
         allowCustom: true,
+        formAbove: true,
       })
     }),
   )

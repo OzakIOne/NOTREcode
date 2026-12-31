@@ -9,6 +9,7 @@ import { pairLauncher } from '@notrecode/webmcp/ui-metadata'
 import { projectApps, projectBubbles, projectChip } from '@notrecode/bubblify/ui-metadata'
 import type { Body } from '@notrecode/docklayout/ui/body'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { FocusedThread } from '@notrecode/web-plugin/focused-thread'
 import { layoutProjectsAttribute, layoutProjectScopeAttribute, phoneNavAttribute } from '@notrecode/web-plugin/page-focus'
 import { Effect, Schema } from 'effect'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
@@ -449,6 +450,24 @@ describe('the shell’s regions as slots', () => {
       yield* until(on.element, () => on.element.querySelector('[data-project-apps]') === null)
       assert.include(railKinds(), threadListPanel.id, 'scope off brings Threads back to the rail')
     }).pipe(Effect.scoped),
+  )
+
+  it.effect('keeps the active thread for status bar items while the phone shows only the thread list', () =>
+    Effect.gen(function* () {
+      const focused = yield* FocusedThread
+      const page = yield* bootShell()
+      yield* appeared(page.element, '#thread-title')
+      assert.strictEqual(focused.current(), '')
+      page.root.send(ShellMessage.RequestedThreadPanel({ request: { threadId: 'tA', title: 'Fix login', newTab: false, panel: '' } }))
+      yield* appeared(page.element, '[data-thread-panel="tA"]')
+      assert.strictEqual(focused.current(), 'tA')
+      page.root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.ChangedViewport({ phone: true }) }))
+      yield* appeared(page.element, '#phone-nav-threads')
+      page.root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.OpenedPanel({ kind: 'threads', params: {} }) }))
+      yield* appeared(page.element, '#phone-nav-threads[aria-current="page"]')
+      assert.strictEqual(document.documentElement.getAttribute('data-shown-panel-kinds'), 'threads')
+      assert.strictEqual(focused.current(), 'tA')
+    }).pipe(Effect.provide(FocusedThread.layer)),
   )
 
   // The blur behind a phone's open menu keys on this attribute, so it must say what the bar does.

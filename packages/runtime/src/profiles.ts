@@ -28,8 +28,8 @@ import { type Plugin } from '@notrecode/kernel/plugin'
 import { openHealth, reportHealth } from '@notrecode/runtime-contracts/health'
 import { makeRelayCarriers, RelayCarriers } from '@notrecode/runtime-contracts/relay-carrier'
 import { makeRelayPortals, RelayPeerApp, RelayPortals } from '@notrecode/runtime-contracts/relay-portals'
-// Contracts only: the runs plugin itself (and XState) loads with its built-in, not with every module that boots a runtime.
-import { type RecoveryReport, runsLease, runsRecover } from '@notrecode/runs/contracts'
+import type { RecoveryPass } from '@notrecode/runtime-contracts/run-recovery'
+import { HttpIdle, ServerConnections } from '@notrecode/runtime-contracts/server-connections'
 import { openStorage, type StorageDriver } from '@notrecode/storage'
 import { freshDatabase } from '@notrecode/storage/fresh-database'
 import { sqliteDriver } from '@notrecode/storage/platform-sqlite'
@@ -37,8 +37,6 @@ import { sqlIdempotencyStore } from '@notrecode/storage/idempotency-store'
 import { sqlObserverStart } from '@notrecode/storage/observer-start'
 import type { PluginHost, PluginHostOptions, PluginSource } from '@notrecode/plugin-host'
 import { JoinWindow, makeConnectionRegistry, type RunningServer } from '@notrecode/transport'
-import { ServerConnections } from '@notrecode/server-clients/contracts'
-import { settingsFrom } from '@notrecode/server-clients/settings'
 import {
   Cause,
   Clock,
@@ -65,7 +63,8 @@ import { HttpClient } from 'effect/http'
 import { isBuiltinAsked } from './builtin-enabled.ts'
 import { type BuiltinPlugin, distributionBuiltins, enabledBuiltinIds, resolveBuiltins, type RuntimeServices } from './builtins.ts'
 import { LeftoverBuiltins } from './builtin-leftovers.ts'
-import { distributedBuiltinIds } from './distribution-entries.ts'
+import { distributedBuiltinIds, distributionPeerClient } from './distribution-entries.ts'
+import { makePeerClient } from './peer-client.ts'
 import { resolveSharing, type SharingHold, sharingFromConfig, sharingHolds } from './sharing.ts'
 import { lastEntryPerId } from './surfaces.ts'
 import type { ResolvedProfile } from './user-profiles.ts'
@@ -111,7 +110,7 @@ import type { ServerControl, ServerHandoff, ServerSocket } from './server.ts'
 import type { MountedRoute } from '@notrecode/transport/http-mount'
 import { makeProjectTrust } from './trust.ts'
 import { approvalIssuers, contributionArrangers, coreScopeModel } from './vocabulary.ts'
-import { bootRecovery, recoveryConcurrency } from './boot-recovery.ts'
+import { bootRecovery, RecoveryCalls } from './boot-recovery.ts'
 import { applyStagedRestore, restorePending } from './backup-staged.ts'
 import { PersonSettings } from './person-settings.ts'
 import { PluginSources } from './plugin-index.ts'
@@ -244,7 +243,7 @@ export interface RuntimeShape {
   /** `notre serve --pinned`: `HotGate.serves`, now and at each change. Ends at once when not hot. */
   readonly hotServes: Stream.Stream<string | null>
   /** Waits for boot recovery, when enabled and the runs plugin is present. Workers never recover. */
-  readonly recovery: Effect.Effect<Option.Option<RecoveryReport>, unknown>
+  readonly recovery: Effect.Effect<Option.Option<RecoveryPass>, unknown>
   /** The address at boot (server profile). `address` follows a rebind after `server.host` / `server.port` change. */
   readonly server: Option.Option<RunningServer>
   readonly address: Effect.Effect<Option.Option<RunningServer>>
@@ -693,7 +692,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       // the server-clients plugin reads and persists them. A profile that serves nothing pays no tracking.
       const connections =
         profile === 'server' && config.plugins.builtin['server-clients']?.enabled !== false
-          ? yield* makeConnectionRegistry({ httpIdleMillis: settingsFrom(config).httpIdleMillis })
+          ? yield* makeConnectionRegistry({ httpIdleMillis: HttpIdle.from(config.plugins.builtin['server-clients']?.config) })
           : undefined
       // What the plugin files of each generation declare (M65): refused when one claims a kind any built-in declares.
       const pluginFileKinds = yield* KindDeclarations.makePluginFileKinds({
@@ -718,12 +717,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         Layer.succeed(FederationMount, federationMount),
         // Federation's peer calls to a `relays://` host go through its relay, signed in as this installation (VT8); others
         // stay plain HTTP. Imported only when the federation built-in sets up, so a default boot never evaluates the relay.
-        Layer.succeed(FederationPeerClient, options =>
-          Effect.flatMap(
-            Effect.promise(() => import('@notrecode/relay/peer')),
-            relay => relay.makeRelayHttpClient({ underlying: options.client, identity: options.identity }),
-          ),
-        ),
+        Layer.succeed(FederationPeerClient, makePeerClient(Effect.provideContext(distributionPeerClient({ home: paths.home }), configFiles))),
         // Empty until the `web-app` built-in registers its page and session resolver; the server profile reads both.
         Layer.succeed(WebAppMount, webAppMount),
         // Paired installations reach the same peer app through the relay (`relay.pair`); empty until federation registers it.
@@ -1115,13 +1109,14 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         // After the first plugin load: runs pinned on hot plugins resume on the same plan identity. A profile that keeps
         // running also comes back to a run another process still leases, once the deadline that lease reported passes.
         const operations = yield* shape.operations
-        const recover = lifetime.recoverRuns && operations.some(operation => operation.id === runsRecover.id)
+        const recover = lifetime.recoverRuns && operations.some(operation => operation.id === RecoveryCalls.recoverId)
+        const calls = RecoveryCalls.of(shape)
         const recovery = recover
           ? yield* bootRecovery({
-              recover: shape
-                .invoke(runsRecover, { concurrency: recoveryConcurrency })
-                .pipe(Effect.tapCause(cause => Effect.logWarning('boot recovery of runs failed; call runs.recover again or inspect runs.list', cause))),
-              lease: runId => shape.invoke(runsLease, { runId }),
+              recover: calls.recover.pipe(
+                Effect.tapCause(cause => Effect.logWarning('boot recovery of runs failed; call runs.recover again or inspect runs.list', cause)),
+              ),
+              lease: calls.lease,
             })
           : undefined
         // The trigger supervisor, the chat listener and the relay connection belong to the server that holds the address

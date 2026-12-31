@@ -11,7 +11,7 @@ import { vcsSourceOperations } from './vcs-source-contracts.ts'
 
 export { GitCommandFailed, JjCommandFailed } from './command-errors.ts'
 // The VCS graph's one read, for a plugin that validates a packet against the live tip (the swarm's base).
-export { trunkCommit, vcsDiff, vcsLog, vcsShow } from './vcs-contracts.ts'
+export { trunkCommit, vcsLog } from './vcs-contracts.ts'
 
 const mutates = 'Mutates the project repository: runs only when the user asked for this change.'
 

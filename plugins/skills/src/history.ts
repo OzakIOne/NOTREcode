@@ -1,10 +1,24 @@
-import { invoke } from '@notrecode/kernel/kernel-service'
-import { vcsDiff, vcsLog, vcsShow } from '@notrecode/workspace/contracts'
+import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { SkillNotFound, SkillsStorageFailure, type SkillHistory, type SkillSource, type SkillSummary } from './contracts.ts'
 import { Marker, markerFile } from './marker.ts'
 import { remoteReader } from './remote.ts'
+
+// What this plugin reads of the answers of `vcs.log`, `vcs.show` and `vcs.diff`, called by id.
+const Log = Schema.Struct({
+  root: Schema.String,
+  revisions: Schema.Array(Schema.Struct({ commitId: Schema.String, description: Schema.String, author: Schema.String, timestamp: Schema.Number })),
+})
+const Shown = Schema.Struct({ files: Schema.Array(Schema.Struct({ path: Schema.String })) })
+const Patch = Schema.Struct({ patch: Schema.String, truncated: Schema.Boolean })
+
+const readLog = (input: { readonly root: string; readonly limit: number; readonly paths?: ReadonlyArray<string>; readonly hideLanded?: boolean }) =>
+  Effect.flatMap(Kernel, kernel => kernel.invokeEncoded('vcs.log', input)).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Log)))
+const readShown = (input: { readonly root: string; readonly revision: string }) =>
+  Effect.flatMap(Kernel, kernel => kernel.invokeEncoded('vcs.show', input)).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Shown)))
+const readPatch = (input: { readonly root: string; readonly revision: string; readonly path: string }) =>
+  Effect.flatMap(Kernel, kernel => kernel.invokeEncoded('vcs.diff', input)).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Patch)))
 
 const unknown = (name: string, reason: string): SkillHistory => ({ name, source: 'unknown', commits: [], reason })
 
@@ -26,7 +40,7 @@ export const makeHistory = Effect.fn('skills history make')(function* (
   const locate = (summary: SkillSummary) =>
     Effect.gen(function* () {
       const folder = yield* fs.realPath(summary.path)
-      const probe = yield* Effect.option(invoke(vcsLog, { root: folder, limit: 1 }))
+      const probe = yield* Effect.option(readLog({ root: folder, limit: 1 }))
       if (probe._tag === 'None') return null
       const repository = probe.value.root
 
@@ -66,7 +80,7 @@ export const makeHistory = Effect.fn('skills history make')(function* (
           `${summary.path} is in no jj or git checkout, or the workspace plugin that reads history is off (notre plugins enable workspace), and its pack declares no repository (\`repository\` in notrecode.pack.json), so there is nothing to read.`,
         )
       }
-      const log = yield* Effect.option(invoke(vcsLog, { root: where.repository, paths: [where.relative], limit: input.limit ?? 20, hideLanded: false }))
+      const log = yield* Effect.option(readLog({ root: where.repository, paths: [where.relative], limit: input.limit ?? 20, hideLanded: false }))
       if (log._tag === 'None') return unknown(input.name, 'the history of this folder could not be read; run `notre doctor` to see the repository problem')
 
       return {
@@ -97,9 +111,9 @@ export const makeHistory = Effect.fn('skills history make')(function* (
 
         return { name: input.name, commit: input.commit, patch: shown.patch, truncated: shown.truncated }
       }
-      const shown = yield* invoke(vcsShow, { root: where.repository, revision: input.commit })
+      const shown = yield* readShown({ root: where.repository, revision: input.commit })
       const inside = shown.files.filter(file => file.path === where.relative || file.path.startsWith(`${where.relative}/`))
-      const patches = yield* Effect.forEach(inside, file => invoke(vcsDiff, { root: where.repository, revision: input.commit, path: file.path }), {
+      const patches = yield* Effect.forEach(inside, file => readPatch({ root: where.repository, revision: input.commit, path: file.path }), {
         concurrency: 4,
       })
 

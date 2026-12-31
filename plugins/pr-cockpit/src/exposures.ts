@@ -29,7 +29,6 @@ import {
   prCockpitThreadsPullRequests,
   prCockpitThreadsUnlinkPullRequest,
 } from './contracts/thread-pull-requests-contracts.ts'
-import { prCockpitForgeOperations } from './forge/forge.ts'
 
 export const prCockpitViewExposures: ReadonlyArray<ViewExposure> = [
   { _tag: 'View', operation: prCockpitPullRequestsList.id, reason: 'The PR Cockpit list view reads it; agents have their own forge tools.' },
@@ -125,8 +124,36 @@ export const prCockpitViewExposures: ReadonlyArray<ViewExposure> = [
   },
 ]
 
-export const prCockpitForgeExposures: ReadonlyArray<Exposure> = prCockpitForgeOperations.map((operation): Exposure => ({
-  _tag: 'Internal',
-  operation: operation.id,
-  reason: 'forge seam: called in-process by PR Cockpit core, never served to agents, CLI, MCP or browser clients',
-}))
+const forgeSeamReason = 'forge seam: called in-process by PR Cockpit core, never served to agents, CLI, MCP or browser clients'
+
+export const prCockpitForgeExposures: ReadonlyArray<Exposure> = [
+  { _tag: 'Internal', operation: 'prCockpit.forge.hosts', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.viewer', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.lookUpRepository', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.listPullRequests', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestFilterOptions', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestDetail', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.labelCandidates', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.changeLabels', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestChecks', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestFiles', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestCommits', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestTimeline', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestCommitFiles', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestViewedFiles', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.setPullRequestFileViewed', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestForBranch', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestTargetFromUrl', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.runAction', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestActivity', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.reviewThreadComments', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestReactors', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestImage', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestChangedImage', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestFileText', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.pullRequestFileDiff', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.reviewerCandidates', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.writingCompletion', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.runReviewWrite', reason: forgeSeamReason },
+  { _tag: 'Internal', operation: 'prCockpit.forge.editPullRequestText', reason: forgeSeamReason },
+]

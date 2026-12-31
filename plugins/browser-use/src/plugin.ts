@@ -73,6 +73,7 @@ export const browserUsePlugin = (
     readonly sites?: ReadonlyArray<string>
     readonly onlyListedSites?: boolean
     readonly askFirst?: boolean
+    readonly tailnetAsPublic?: boolean
     readonly ownPage?: 'closed' | 'look only' | 'everything'
     readonly command?: string
   } = {},
@@ -91,6 +92,7 @@ export const browserUsePlugin = (
         sites: options.sites ?? [],
         onlyListed,
         askFirst,
+        tailnetAsPublic: options.tailnetAsPublic ?? true,
         ownPage: options.ownPage ?? 'look only',
       })
       const own = { name: 'browse', strength: 'default' } as const

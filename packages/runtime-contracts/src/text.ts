@@ -1,5 +1,24 @@
 import { Clock, Effect, Stream } from 'effect'
 
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff
+
+/** `index` falls between the two units of one code point: an edit placed there would carry or remove half of it. */
+export const splitsPair = (text: string, index: number) =>
+  index > 0 && index < text.length && isHighSurrogate(text.charCodeAt(index - 1)) && isLowSurrogate(text.charCodeAt(index))
+
+/** `text` in pieces of at most `limit` characters (two at least, so a pair always fits), none ending inside a surrogate pair. */
+export const textPieces = (text: string, limit: number): ReadonlyArray<string> => {
+  const pieces: Array<string> = []
+  for (let from = 0; from < text.length;) {
+    const to = Math.min(text.length, from + Math.max(2, limit))
+    const end = splitsPair(text, to) ? to - 1 : to
+    pieces.push(text.slice(from, end))
+    from = end
+  }
+  return pieces
+}
+
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 
 const byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB'] as const

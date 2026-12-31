@@ -6,6 +6,7 @@ import { Clock, Deferred, Effect, Layer, Option, Schema } from 'effect'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { showThread, ThreadPanelMessage, ThreadPanelModel, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
+import { ThreadRegions } from '@notrecode/threads/web/thread-regions'
 import { appeared } from '@notrecode/web-testing/appeared'
 import { providePageViews } from './fixtures/page-views.ts'
 
@@ -114,8 +115,13 @@ const Host = Html.component({ name: 'SlowImageHost', model: ThreadPanelModel, me
       headerLead: () => null,
       onboarding: () => null,
       landing: () => null,
+      // `threadControls` draws the folder and auto-retry in one place: this host keeps them in the row, so its meter line is empty.
       region: (name, core) =>
-        h.div.attr('data-ui-region', name).children(Object.entries(core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw()))),
+        h.div
+          .attr('data-ui-region', name)
+          .children(
+            Object.entries(name === ThreadRegions.composerMeter ? {} : core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw())),
+          ),
       panel,
       // The shell hands the bar the listed title and whether this page is a phone's; this test draws neither door.
       phone: false,

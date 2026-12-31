@@ -35,6 +35,7 @@ const host = Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest
       yield* Ref.update(hits, each => each + 1)
       if (request.url.startsWith('/down/')) return HttpServerResponse.text('down', { status: 503 })
+      if (request.url.startsWith('/private/')) return HttpServerResponse.text('Forbidden', { status: 403 })
       if (request.url.startsWith('/html/')) return HttpServerResponse.text('<html>not a catalog</html>', { contentType: 'text/html' })
       if (request.url.startsWith('/v3/')) return HttpServerResponse.text(JSON.stringify({ version: 3, plugins: [] }), { contentType: 'application/json' })
       if (request.url.startsWith('/v2/'))
@@ -67,6 +68,7 @@ const host = Effect.gen(function* () {
     team: `${base}/team/notrecode.catalog.json`,
     next: `${base}/next/notrecode.catalog.json`,
     down: `${base}/down/notrecode.catalog.json`,
+    restricted: `${base}/private/notrecode.catalog.json`,
     html: `${base}/html/catalog.json`,
     v2: `${base}/v2/notrecode.catalog.json`,
     v3: `${base}/v3/notrecode.catalog.json`,
@@ -117,6 +119,10 @@ describe('plugins.catalog.checkSource', () => {
             assert.strictEqual(down.source.state, 'unreachable')
             assert.deepStrictEqual(down.adds, [])
             assert.include(down.source.detail ?? '', 'did not answer')
+            const restricted = yield* kernel.invoke(pluginsCatalogCheckSource, { url: servers.restricted })
+            assert.strictEqual(restricted.source.state, 'unreachable')
+            assert.deepStrictEqual(restricted.adds, [])
+            assert.strictEqual(yield* fs.readFileString(configFile), before)
             const html = yield* kernel.invoke(pluginsCatalogCheckSource, { url: servers.html })
             assert.strictEqual(html.source.state, 'unreachable')
             assert.include(html.source.detail ?? '', 'not a plugin catalog')

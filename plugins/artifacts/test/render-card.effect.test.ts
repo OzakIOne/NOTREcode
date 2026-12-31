@@ -327,6 +327,7 @@ describe('the page and diagram card on Effect UI', () => {
         registry: 0,
         notice: null,
         lookOnly: false,
+        given: false,
         asked: 'no',
         askError: '',
         errors: 0,

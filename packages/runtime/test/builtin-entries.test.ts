@@ -9,9 +9,12 @@ import { requiredPlugins } from '../src/manifest.ts'
 const standardIds = Object.keys(distributionProfile.document.config?.plugins?.builtin ?? {})
 
 describe('built-in entries from the distribution', () => {
+  // All three cases read the same distribution. Filtering builds a separate list.
+  const distribution = Effect.runSync(Effect.cached(distributionBuiltins()))
+
   it.effect('every id the default profile names resolves to an entry, the plugin packages’ found through the plugin index', () =>
     Effect.gen(function* () {
-      const entries = yield* distributionBuiltins()
+      const entries = yield* distribution
       const ids = entries.map(entry => entry.id)
       assert.deepStrictEqual(
         standardIds.filter(id => !ids.includes(id)),
@@ -25,7 +28,7 @@ describe('built-in entries from the distribution', () => {
 
   it.effect('each entry comes after the entries it requires', () =>
     Effect.gen(function* () {
-      const entries = yield* distributionBuiltins()
+      const entries = yield* distribution
       const position = new Map(entries.map((entry, index) => [entry.id, index]))
       const late = entries.flatMap(entry =>
         requiredPlugins(entry.manifest ?? {}).flatMap(required => {
@@ -39,7 +42,7 @@ describe('built-in entries from the distribution', () => {
 
   it.effect('a distribution that leaves drop and webmcp out boots without those entries, and skips an id nothing declares', () =>
     Effect.gen(function* () {
-      const declared = yield* distributionBuiltins()
+      const declared = yield* distribution
       const without = standardIds.filter(id => id !== 'drop' && id !== 'webmcp')
       assert.isBelow(without.length, standardIds.length, 'the shipped default profile names both entries this proves are optional')
       const ids = fromDistribution({ declared, ids: [...without, 'not-a-plugin'] }).map(entry => entry.id)

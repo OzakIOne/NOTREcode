@@ -21,6 +21,15 @@ export const QueueChange = Schema.Union([
 ])
 export type QueueChange = typeof QueueChange.Type
 
+/** The queue follows the active turn and local edits. Waiting for approval within that turn does
+ * not change its hold. A refill wait or failure does (heldBehind in the agent loop). */
+export const queueVersion = (view: { readonly queued: number; readonly busy: boolean; readonly runId: string }, edits: number, state: string) => {
+  const phase = view.busy && state === 'waitingApproval' ? 'running' : state
+  // An idle thread can replay its last successful turn without changing the queue.
+  const turn = !view.busy && (phase === 'queued' || phase === 'running' || phase === 'completed') ? '' : phase
+  return `${view.queued}:${edits}:${view.busy ? view.runId : 'idle'}:${turn}`
+}
+
 /** Whether a change sends the message now: its row says so at once, and says why when it did not go. */
 export const sendsQueued = (change: QueueChange, busy: boolean): boolean =>
   change._tag === 'SendNow' || change._tag === 'Retry' || change._tag === 'StopAndSend' || (change._tag === 'RunNext' && !busy)

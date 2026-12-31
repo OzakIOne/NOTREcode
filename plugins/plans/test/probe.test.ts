@@ -1,12 +1,13 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { guardsCreate } from '@notrecode/guards/contracts'
+import { guardsCreate, guardsEval } from '@notrecode/guards/contracts'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import type { CheckDefinition } from '@notrecode/project-checks/contracts'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, FileSystem, Path, Ref, type Scope } from 'effect'
 import { SqlClient } from 'effect/sql'
+import { ConditionProbes } from '../src/condition-probes.ts'
 import { type PlanDefinition, plansGet, plansStart } from '../src/index.ts'
 import { alice, session, turnCounter, turnTokens } from './harness.ts'
 
@@ -228,6 +229,23 @@ describe('a Guard step asks a stored guard', () => {
           .pipe(withInvocation(alice))
         assert.strictEqual(started.state, 'waiting')
         assert.strictEqual(yield* calls, 1, 'the probe said unmet, so the round ran')
+      }),
+    [],
+  )
+
+  scenario(
+    'a missing guard is wrapped on the wire but the condition probe reports the guard error directly',
+    kernel =>
+      Effect.gen(function* () {
+        const id = 'missing-guard'
+        const encoded = yield* Effect.result(kernel.invokeEncoded(guardsEval.id, { id }).pipe(withInvocation(alice)))
+        assert.strictEqual(encoded._tag === 'Failure' ? encoded.failure._tag : null, 'OperationFailed')
+
+        const probe = yield* ConditionProbes.guard(id).pipe(withInvocation(alice))
+        assert.deepStrictEqual(probe, {
+          _tag: 'Unavailable',
+          reason: `guard ${id} could not be evaluated: GuardNotFound: no guard ${id}`,
+        })
       }),
     [],
   )

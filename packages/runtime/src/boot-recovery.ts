@@ -1,5 +1,7 @@
-import { type RecoveryReport, type runsLease, RunStates } from '@notrecode/runs/contracts'
-import { Clock, Deferred, Duration, Effect, Exit } from 'effect'
+import type { KernelShape } from '@notrecode/kernel/kernel-service'
+import { RecoveryPass, RunLease } from '@notrecode/runtime-contracts/run-recovery'
+import { type RunState, terminalRunStates } from '@notrecode/runtime-contracts/run-state'
+import { Clock, Deferred, Duration, Effect, Exit, Schema } from 'effect'
 
 /**
  * Boot recovery that keeps watching. `runs.recover` reports the runs another process still leases, with the deadline
@@ -24,11 +26,26 @@ const leastRecheckMillis = 250
  */
 export const recoveryConcurrency = 16
 
-/** What `runs.lease` says of one run. */
-type RunLease = typeof runsLease.output.Type
+const decodePass = Schema.decodeUnknownEffect(RecoveryPass)
+const decodeLease = Schema.decodeUnknownEffect(RunLease)
+const settledStates: ReadonlySet<RunState> = new Set(terminalRunStates)
+
+const recoverId = 'runs.recover'
+
+/**
+ * The runs plugin's two operations by id, so the runtime is built without that plugin. Both answers are decoded before
+ * anything reads them: whichever plugin serves the ids, an answer of another shape is a failed read, never a deadline.
+ */
+export const RecoveryCalls = {
+  recoverId,
+  of: (kernel: Pick<KernelShape, 'invokeEncoded'>) => ({
+    recover: Effect.flatMap(kernel.invokeEncoded(recoverId, { concurrency: recoveryConcurrency }), decodePass),
+    lease: (runId: string) => Effect.flatMap(kernel.invokeEncoded('runs.lease', { runId }), decodeLease),
+  }),
+}
 
 /** The leases that kept a pass out of a run: each run with the last deadline read for it. */
-const leasesOf = (report: RecoveryReport): ReadonlyMap<string, number> => new Map(report.leased.map(lease => [lease.runId, lease.until]))
+const leasesOf = (report: RecoveryPass): ReadonlyMap<string, number> => new Map(report.leased.map(lease => [lease.runId, lease.until]))
 
 /** Waits until `deadline` (epoch millis, as the lease wrote it) passes, never less than one scan's distance. */
 const waitForDeadline = Effect.fn('recovery lease deadline')(function* (deadline: number) {
@@ -46,7 +63,7 @@ const waitForDeadline = Effect.fn('recovery lease deadline')(function* (deadline
  */
 export const bootRecovery = Effect.fn('recovery lease watch')(function* (options: {
   /** One `runs.recover` pass, at `recoveryConcurrency`. */
-  readonly recover: Effect.Effect<RecoveryReport, unknown>
+  readonly recover: Effect.Effect<RecoveryPass, unknown>
   /** One `runs.lease` read, under the invocation of `recover`. */
   readonly lease: (runId: string) => Effect.Effect<RunLease, unknown>
 }) {
@@ -59,14 +76,14 @@ export const bootRecovery = Effect.fn('recovery lease watch')(function* (options
     const left = new Map(watched)
     for (const { runId, state, owner, leaseUntil } of read.value) {
       // A settled run that still names an owner lost it before the work after the settle (its saga, its parent's wake).
-      if (RunStates.isTerminal(state) && owner === null) left.delete(runId)
+      if (settledStates.has(state) && owner === null) left.delete(runId)
       else if (leaseUntil === null || leaseUntil <= now) return null
       else left.set(runId, leaseUntil)
     }
 
     return left
   })
-  const first = yield* Deferred.make<RecoveryReport, unknown>()
+  const first = yield* Deferred.make<RecoveryPass, unknown>()
   yield* Effect.forkScoped(
     Effect.gen(function* () {
       // The first pass's outcome reaches `runtime.recovery` as it is, failure included: nobody waits on a pass twice.

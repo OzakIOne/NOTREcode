@@ -129,8 +129,10 @@ export const makeSessions = Effect.fn('browser-use sessions')(function* (options
   readonly ownPage: 'closed' | 'look only' | 'everything'
   /** Ask before the first page of a thread and before each button. */
   readonly askFirst: boolean
+  /** A Tailscale name (`*.ts.net`) opens like any website, without the question for a local address. */
+  readonly tailnetAsPublic: boolean
 }) {
-  const { browse, stops, onlyListed, askFirst } = options
+  const { browse, stops, onlyListed, askFirst, tailnetAsPublic } = options
   const listener = yield* Effect.serviceOption(RuntimeServerAddress)
   const knownServer = (url: URL) =>
     Effect.gen(function* () {
@@ -335,7 +337,7 @@ export const makeSessions = Effect.fn('browser-use sessions')(function* (options
    */
   const reachable = (threadId: string, url: string, tab: string) =>
     Effect.gen(function* () {
-      const place = yield* placeOf(url)
+      const place = yield* placeOf(url, { tailnetAsPublic })
       if (place === 'closed')
         return yield* refused(
           'closed-address',

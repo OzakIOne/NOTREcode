@@ -12,6 +12,7 @@ import type { SqlClient } from 'effect/sql'
 import { WorkerAuth } from './device-auth.ts'
 import { runKernelProbe } from './kernel-probe.ts'
 import { makeUploadsHandler, type UploadsOptions, uploadsCryptoLayer } from './uploads.ts'
+import { serveWorkerSocket } from './worker-socket.ts'
 
 /**
  * The operations this profile serves over HTTP. `makeTransportApp` reaches every registered operation, so the list is
@@ -24,6 +25,12 @@ export const workerExposedOperations: ReadonlyArray<string> = [
   'threads.rename',
   'threads.archive',
   'threads.unarchive',
+  // What a paired machine's link reads for its live list (`plugins/paired-servers/src/server-threads.ts`).
+  'threads.watch',
+  'threads.facts',
+  'threads.counts',
+  'threads.countsWatch',
+  'threads.markAllRead',
 ]
 
 export interface WorkerAppOptions {
@@ -37,6 +44,8 @@ export interface WorkerAppOptions {
   readonly additionalPlugins?: ReadonlyArray<Plugin<SqlClient.SqlClient | EventBus>>
   /** Overrides {@link workerExposedOperations}. */
   readonly expose?: ReadonlyArray<string>
+  /** The commit id the deployment was built from, answered on `GET /health` as `build`. */
+  readonly build?: string | undefined
   /** Mounts the kernel probe at `GET /probe`. Off by default: a deployment should not expose kernel internals. */
   readonly probe?: boolean
   /**
@@ -79,7 +88,14 @@ export const makeWorkerApp = (options: WorkerAppOptions) => {
       : WorkerAuth.deviceTokens({ owner: tokens, exposure: options.devices.exposure }).pipe(Layer.provide(Layer.merge(storage, Digest.layerWebCrypto)))
   // The transport app is built per request from the services in the route's context; building it costs two lookups.
   // `GET /health` is the transport's own (`health: true`), so the Worker and the VPS answer it identically.
-  const transportRoute = HttpRouter.add('*', '/*', () => Effect.flatMap(makeTransportApp({ expose, health: true }), handler => handler))
+  // A WebSocket upgrade is answered by the object itself (`./worker-socket.ts`): workerd has no HTTP-server upgrade.
+  const transportRoute = HttpRouter.add('*', '/*', () =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest
+      if (request.headers.upgrade?.toLowerCase() === 'websocket') return yield* serveWorkerSocket(expose)
+      return yield* yield* makeTransportApp({ expose, health: true, build: options.build })
+    }),
+  )
   // Uploads sign their own URLs and never touch the kernel: two routes, registered before the catch-all. The signing
   // services are provided per request, which is how `HttpRouter.add` hands a handler what only it needs.
   const uploads = options.uploads

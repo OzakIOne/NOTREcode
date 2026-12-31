@@ -13,7 +13,7 @@ Keep a machine awake while NOTREcode works on it: one OS sleep inhibitor, held w
 
 ## Key settings
 
-1. `keep-awake.mode`: `auto` (default) holds only while watched work runs, so a one-shot `notre threads list` holds nothing; `on` holds for the whole process; `off` never holds while the status still reports what runs.
+1. `keep-awake.mode`: `auto` (default) holds only while watched work runs, so a one-shot `notre threads list` holds nothing; `on` holds for the whole process, on a Mac on AC power only; `off` never holds while the status still reports what runs.
 2. `keep-awake.keepDisplayAwake`: also keep the display awake (macOS `-d`, Windows `ES_DISPLAY_REQUIRED`). Off by default.
 3. `keep-awake.systemSleepOnAc`: macOS only: also prevent system sleep with `caffeinate -s`, which macOS applies on AC power. Off by default.
 4. `keep-awake.watched`: the operation ids whose call means this machine is working, with the words the status shows. Default: `runs.drive`, `fleet.run`, `fleet.exec`, `tests.run`.

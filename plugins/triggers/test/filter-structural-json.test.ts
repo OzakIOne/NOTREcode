@@ -1,6 +1,6 @@
+import type { WhereClause } from '@notrecode/runtime-contracts/trigger-spec'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, type Schema } from 'effect'
-import type { WhereClause } from '../src/contracts.ts'
 import { Template } from '../src/template.ts'
 
 type Json = typeof Schema.Json.Type

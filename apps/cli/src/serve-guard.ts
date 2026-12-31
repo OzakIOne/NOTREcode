@@ -320,7 +320,7 @@ const check = Effect.fn('serve guard check')(function* (options: {
   }
   if (decision._tag === 'Start') {
     const why = holder === undefined ? 'no server ran, and nobody had stopped it' : `the server (pid ${String(holder)}) ended without being stopped`
-    const logOffset = yield* RestartFailures.logSize(log)
+    const logOffset = yield* RestartFailures.prepareLog(log)
     const env = Record.filter(yield* host.env, (value): value is string => value !== undefined)
     delete env[fallbackVariable]
     const started = yield* spawnServe({

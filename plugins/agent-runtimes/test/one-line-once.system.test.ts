@@ -10,7 +10,7 @@ import { harnessProcesses } from '@notrecode/agent-runtime-contracts/harness-pro
 import { ExternalTurnInput } from '@notrecode/agent-runtime-contracts/turn'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { Deferred, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema, Stream } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema, Stream, Tracer } from 'effect'
 import { ClaudeSessions } from '../src/claude-session.ts'
 import { KeeperClient } from '../src/keeper/client.ts'
 import { firstBootInSetup, messagesOf, scratch, session } from './harness.ts'
@@ -353,11 +353,11 @@ describe('one session whose report wakes two servers', () => {
 })
 
 /** Waits until the journal of a run says its CLI's own command reached `phase`. */
-const callOf = (runId: string, phase: 'started' | 'succeeded') =>
+const callOf = (runId: string, phase: 'started' | 'succeeded', key = 'toolu-own') =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
     yield* kernel.stream(runsWatch, { runId }).pipe(
-      Stream.takeUntil(({ event }) => event._tag === 'Progress' && event.key === 'toolu-own' && event.phase === phase),
+      Stream.takeUntil(({ event }) => event._tag === 'Progress' && event.key === key && event.phase === phase),
       Stream.runDrain,
       Effect.timeoutOrElse({ duration: '20 seconds', orElse: () => Effect.die(new Error(`${runId}: its command never ${phase}`)) }),
     )
@@ -505,6 +505,46 @@ describe('a wake turn left by a killed server, while the session goes on with a 
             yield* home.endCall
             yield* callOf(wake?.runId ?? '', 'succeeded')
           }).pipe(Effect.scoped),
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
+  it.live(
+    'a compaction it recorded ends in its record and its span too when another reader took the line with the end first',
+    () =>
+      Effect.gen(function* () {
+        const home = yield* turnHome
+        const spans: Array<Tracer.NativeSpan> = []
+        const recording = Tracer.make({
+          span: options => {
+            const span = new Tracer.NativeSpan(options)
+            if (options.name === 'context compact') spans.push(span)
+
+            return span
+          },
+        })
+        yield* session(
+          home.options,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const threadId = yield* threadSaying('start a BACKGROUND task WAKE-COMPACTS-HELD')
+            assert.strictEqual((yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code', wait: true })).state, 'completed')
+            yield* home.report
+            yield* home.endTask
+            const [wake] = yield* eventually('the wake turn runs', wakesOf(threadId), runs => runs.length > 0)
+            yield* callOf(wake?.runId ?? '', 'started', 'context.compact:1')
+            const [keeperId = ''] = yield* sessionsOf(home.dirs.home)
+            const record = Option.getOrThrow(yield* KeeperClient.find({ home: home.dirs.home, runId: keeperId }))
+            // What a turn of the thread in this process notes for each line it read; far past the lines still to come.
+            yield* Effect.sync(() => ClaudeSessions.read({ keeperId, token: record.token, seq: 10_000 }))
+            yield* home.endCall
+            yield* callOf(wake?.runId ?? '', 'succeeded', 'context.compact:1')
+          }).pipe(Effect.scoped),
+        ).pipe(Effect.withTracer(recording))
+        assert.deepStrictEqual(
+          spans.map(span => [span.status._tag, span.attributes.get('agent'), span.attributes.get('compact.outcome')]),
+          [['Ended', 'claude-code', 'succeeded']],
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     60_000,

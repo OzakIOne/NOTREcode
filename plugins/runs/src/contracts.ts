@@ -2,6 +2,7 @@ import { OperationDenied, PlanDrift } from '@notrecode/kernel/errors'
 import { idempotencyKeyField } from '@notrecode/kernel/idempotency-key'
 import { type Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
+import { RecoveryPass, RunLease } from '@notrecode/runtime-contracts/run-recovery'
 import { Effect, Schema } from 'effect'
 import { ApprovalRemember } from './approval.ts'
 import { runsCancel, runsKinds, runsPause, runsResume, runsStart } from './client-contracts.ts'
@@ -121,16 +122,6 @@ export class SkipRejected extends Schema.TaggedError<SkipRejected>()('SkipReject
   ),
 }) {}
 
-const RunLease = Schema.Struct({
-  runId: Schema.String,
-  state: RunState,
-  /** Bumped by every claim; a consumer fences its own writes on the epoch its drive read, so a superseded drive writes nothing. */
-  epoch: Schema.Int,
-  /** The process driving the run and until when; null when no process holds it. */
-  owner: Schema.NullOr(Schema.String),
-  leaseUntil: Schema.NullOr(Schema.Number),
-})
-
 export const runsLease = defineOperation({
   id: 'runs.lease',
   kind: 'query',
@@ -203,26 +194,8 @@ export const WaitOutcome = Schema.Union([
 ])
 export type WaitOutcome = typeof WaitOutcome.Type
 
-export const RecoveryReport = Schema.Struct({
-  resumed: Schema.Array(RunSummary),
-  drifted: Schema.Array(Schema.Struct({ runId: Schema.String, added: Schema.Array(Schema.String), removed: Schema.Array(Schema.String) })),
-  failed: Schema.Array(Schema.Struct({ runId: Schema.String, error: Schema.String })),
-  /** Runs another process still drives: their lease is live, so recovery left them; it takes them once the lease lapses. */
-  leased: Schema.Array(Schema.Struct({ runId: Schema.String, owner: Schema.String, until: Schema.Number })),
-  /**
-   * Runs this runtime left parked because they belong to another project: a run started before runs recorded their
-   * project, whose thread says another project (or says nothing this runtime can read). Only that project's runtime
-   * resumes it.
-   */
-  parked: Schema.Array(
-    Schema.Struct({
-      runId: Schema.String,
-      /** The project the parked run belongs to as far as its thread says; null when that cannot be read. */
-      project: Schema.NullOr(Schema.String),
-      hint: Schema.String,
-    }),
-  ),
-})
+/** One recovery pass with each resumed run whole; a host reads the rest of it as `RecoveryPass`. */
+export const RecoveryReport = Schema.Struct({ ...RecoveryPass.fields, resumed: Schema.Array(RunSummary) })
 export type RecoveryReport = typeof RecoveryReport.Type
 
 export const runsRecover = defineOperation({

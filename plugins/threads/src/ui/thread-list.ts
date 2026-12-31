@@ -1549,7 +1549,7 @@ class AskPurge extends Command.Service<AskPurge>()('thread-list-island/AskPurge'
             title: `Purge “${title.length > 80 ? `${title.slice(0, 79)}…` : title}” for good?`,
             body: `Its messages, search entries and lineage links are deleted with it. There is no Undo: this cannot be undone.${
               found.forkCount === 0 ? '' : forksText(found.forkCount, found.forks)
-            }${warning === undefined ? '' : `\n\n${warningText(warning)}`}`,
+            }${found.moves.map(move => `\n\n${move}`).join('')}${warning === undefined ? '' : `\n\n${warningText(warning)}`}`,
             choices: forks.length === 0 ? [keep] : [keep, both],
             decidedBy: 'human',
           })
@@ -5567,11 +5567,12 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         const thread = knownThreads($.model).find(each => each.id === threadId)
         const move = thread === undefined ? undefined : dropOf($.model, thread, to)
         if (move === undefined || move._tag === 'Refused') return $.evolve({ dragging: '' })
-        if (move.command === 'archive') return $.evolve({ dragging: '', menu: '' }).run(ArchiveThread.make({ threadId }))
-        if (move.command === 'unarchive') return $.evolve({ dragging: '', menu: '' }).run(UnarchiveThread.make({ threadId }))
+        if (move.command === 'archive') return $.evolve({ held: null, dragging: '', menu: '' }).run(ArchiveThread.make({ threadId }))
+        if (move.command === 'unarchive') return $.evolve({ held: null, dragging: '', menu: '' }).run(UnarchiveThread.make({ threadId }))
+        // The pointer that dropped the card is still on the list: its rows let go, so the card lands at once.
         const mark: RowMark = move.command === 'pin' ? 'pin' : 'unpin'
         const drawn = markDrawn($.model, { threadId, mark })
-        return (drawn === null ? $.evolve({ dragging: '' }) : $.evolve({ dragging: '', ...drawn })).run(MarkThread.make({ threadId, mark }))
+        return (drawn === null ? $.evolve({ dragging: '' }) : $.evolve({ held: null, dragging: '', ...drawn })).run(MarkThread.make({ threadId, mark }))
       },
       DoneSelected: $ => {
         const { command, error } = selectionAction($.model, 'done')

@@ -45,7 +45,19 @@ export const ownerOf = (input: { readonly thread?: string | undefined; readonly 
 
 /** The call is understood and not carried out; `hint` names the next step. It may name a key, never a value. */
 export class SharedPanelRefused extends Schema.TaggedError<SharedPanelRefused>()('SharedPanelRefused', {
-  reason: Schema.Literals(['unknown-kind', 'unknown-panel', 'closed', 'condition', 'people-only', 'bad-value', 'too-large', 'too-many', 'late', 'not-looking']),
+  reason: Schema.Literals([
+    'unknown-kind',
+    'unknown-panel',
+    'closed',
+    'condition',
+    'people-only',
+    'bad-value',
+    'too-large',
+    'too-many',
+    'late',
+    'not-looking',
+    'not-declared',
+  ]),
   message: Schema.String,
   hint: Schema.String,
 }) {}

@@ -1,6 +1,9 @@
+import { Option, Schema } from 'effect'
+import type { MessagePart } from './contracts.ts'
+
 /**
  * A message another agent sent with `agents_send`, as the mail plugin posts it into the recipient's thread
- * (`plugins/agent-mail/src/plugin.ts` `textOf`): the sender, the mail it answers, the body, and the line telling the model
+ * (`plugins/agent-mail/src/plugin.ts` `mailParts`): the sender, the mail it answers, the body, and the line telling the model
  * how to answer, which a person reading the thread does not need.
  */
 
@@ -39,7 +42,32 @@ const repeats = (left: MailText, right: MailText) => left.from === right.from &&
 /** Past this many lines a mail's card shows its first ones, and "Show all N lines". */
 const fold = 12
 
+// Offsets from either end keep the body in the visible text alone, even when the page folds its middle.
+const decodeEnvelope = Schema.decodeUnknownOption(
+  Schema.Struct({
+    mailId: Schema.String,
+    from: Schema.String,
+    replyTo: Schema.NullOr(Schema.String),
+    headerLength: Schema.Int,
+    footerLength: Schema.Int,
+  }),
+)
+
+const envelopeOf = (parts: ReadonlyArray<MessagePart>, text: string) => {
+  for (const part of parts) {
+    if (part._tag !== 'Extension' || part.kind !== 'agent-mail') continue
+    const decoded = decodeEnvelope(part.data)
+    if (Option.isNone(decoded)) continue
+    const { mailId, from, replyTo, headerLength, footerLength } = decoded.value
+    if (headerLength < 0 || footerLength < 0 || headerLength + footerLength > text.length) continue
+    return { id: mailId, from, replyTo, body: text.slice(headerLength, text.length - footerLength), headerLength }
+  }
+  return null
+}
+
 export class MailTexts {
+  static readonly schema = Schema.Struct({ id: Schema.NullOr(Schema.String), from: Schema.String, replyTo: Schema.NullOr(Schema.String), body: Schema.String })
+  static readonly envelopeOf = envelopeOf
   static readonly fold = fold
   static readonly parse = parse
   static readonly repeats = repeats

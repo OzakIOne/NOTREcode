@@ -390,12 +390,14 @@ describe('the setup page', () => {
     }),
   )
 
-  it.effect('scene: the closing screen finishes setup, which forgets the place', () =>
+  it.effect('scene: the closing screen teaches the palette shortcut before finishing setup and forgetting the place', () =>
     Effect.gen(function* () {
       const s = yield* opened('done')
       s.resolve(LoadOnboarding, OnboardingMessage.Loaded({ report: given }))
         .resolve(LoadFeatures, OnboardingMessage.FeaturesLoaded({ features: {} }))
         .resolve(LoadThemes, OnboardingMessage.ThemesLoaded({ themes: ThemeCards.of([]) }))
+        .expect(Locator.attr('id', 'setup-shortcut'))
+        .toHaveText(/^Press\s*(?:⌘|Ctrl)\s*K\s*anywhere to find any action$/u)
         .expect(button('Finish later'))
         .toBeAbsent()
         .click(button('Open NOTREcode'))

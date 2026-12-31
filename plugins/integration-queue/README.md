@@ -326,7 +326,7 @@ every row, so numbers and history go on. When the store does not answer, `landq.
 copy as it stands, and a line that read as running waits again; the push itself is still guarded by git, so a line that
 did land is seen on main and not pushed twice.
 
-Main-check, the hooks after a push, `hold_on_red`, the base status and the post-merge backstop stay on the queue host:
+Main-check, the hooks after a push, `hold_on_red` and the base status stay on the queue host:
 leave their keys out of the other hosts' conf. An idle host asks the store about once every 5 seconds, some 17 000
 requests a day.
 
@@ -632,25 +632,6 @@ triage-early <gates dir>
                        exit 0 when the floor's own triage may refuse the line while the rest still runs: a red new to main that
                        failed again alone on two hosts and reads no generated file; else 1 (`LAND_EARLY_TRIAGE=0` skips it)
 ```
-
-## The post-merge backstop (X1)
-
-X1 moves only checks whose red M1 can scope by dependency: the single moved-check plan is
-`src/post-merge-plan.ts` (one family at a time). Its only check today, the feature-map test, is also a tree guard, so every
-landing still runs it before the push and this job is a second net. The job
-reuses main-check's complete unit reds (`<fleet>/known-reds.txt`), subtracts the system baseline
-(`<fleet>/main-system/reds.txt`), and reads M1's base-status inputs (`<state>/base-status/<sha>.json`). A red file whose
-inputs are unknown is skipped with its reason rather than moved.
-
-The consumer tick starts `landq.sh post-merge` (`src/post-merge.ts`, `src/post-merge-plan.ts`); the job is
-`post_merge=shadow` by default: it confirms the culprit on its parent (green) and itself (red) from main-check's
-recorded runs, logs `post-merge (shadow): would revert <culprit> on <tip> for <check>` to `<fleet>/land-queue.log`
-and `<fleet>/post-merge.log`, and records the escape in `<state>/post-merge.jsonl` without calling a revert. A later
-commit touching the culprit's files blocks the revert, names the rotating owner (`main_check_leads`, else
-`main-check`) and says to hold dispatch for the check's inputs; a revert is never forced. `post_merge=revert` calls
-the conditional revert (worktree revert, moved checks on the reverted tip, `publish.ts`) and halts when the daily
-red-tree-minutes cap (`LANDQ_POST_MERGE_RED_MINUTES`, default 30) is reached; `post_merge=off` disables the tick.
-`tooling/land-queue/report.ts` reads the ledger into `postMerge.escaped/reverted/blocked/escapedPer100Landings`.
 
 ## Tests
 

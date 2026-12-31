@@ -13,17 +13,17 @@ const isAttachment = (record: DnsRecord) => record.type === 'AAAA' && record.con
 
 export const domainCheck = (input: {
   readonly hostname: string
-  /** The name of the Worker this stack deploys. */
-  readonly worker: string
+  /** Whether a Worker of that name is one this stack deploys. */
+  readonly ours: (worker: string) => boolean
   readonly records: Answer<ReadonlyArray<DnsRecord>>
   /** The Worker the host name is attached to now, if any. */
   readonly attachedTo: Answer<string | undefined>
 }) => {
-  const { hostname, worker, records, attachedTo } = input
+  const { hostname, ours, records, attachedTo } = input
   const holder = attachedTo.read ? attachedTo.value : undefined
-  if (holder !== undefined && holder !== worker)
+  if (holder !== undefined && !ours(holder))
     return { _tag: 'Refuse' as const, said: `${hostname} is attached to another Worker (${holder}). Pick another name: a deploy never takes one over.` }
-  const other = records.read ? records.value.find(record => !(holder === worker && isAttachment(record))) : undefined
+  const other = records.read ? records.value.find(record => !(holder !== undefined && isAttachment(record))) : undefined
   if (other !== undefined)
     return {
       _tag: 'Refuse' as const,
@@ -33,7 +33,7 @@ export const domainCheck = (input: {
           : 'Whether it belongs to this Worker could not be read: sign in with an account that may read its Workers, then deploy again.'
       }`,
     }
-  if (holder === worker) return { _tag: 'Go' as const, said: `${hostname} is attached to this Worker already` }
+  if (holder !== undefined) return { _tag: 'Go' as const, said: `${hostname} is attached to this Worker already` }
 
   return {
     _tag: 'Go' as const,

@@ -1,31 +1,33 @@
 import { Option, Schema } from 'effect'
-import { setup } from 'xstate'
-import { CloudSessionState } from './contracts.ts'
+import { type AnyMachineSnapshot, type AnyStateMachine, setup, transition } from 'xstate'
+import { type CloudProvider, CloudSessionState } from './contracts.ts'
 
 const noPayload = Schema.toStandardSchemaV1(Schema.Struct({}))
 
 /**
- * Which change of state is legal; the callers own the effects. Three rules live here. Only a state whose turn is proven
- * over takes `send`. Losing the CLI before it confirmed the message is `unsure`, after it `unfollowed`, never `failed`.
- * What the CLI or a person proves later may still settle a doubtful state.
+ * The events both machines read. Each machine takes only the ones its provider can prove, and the callers own the effects.
+ * Three rules hold for every provider: only a state whose turn is proven over takes `send`; losing the CLI before it
+ * confirmed the message is `unsure`, after it `unfollowed`, never `failed`; and what the CLI or a person proves later may
+ * still settle a doubtful state.
  */
-const machine = setup({
-  schemas: {
-    events: {
-      send: noPayload,
-      accepted: noPayload,
-      completed: noPayload,
-      failed: noPayload,
-      notSent: noPayload,
-      lost: noPayload,
-      asked: noPayload,
-      stopAsked: noPayload,
-      sawRunning: noPayload,
-      sawEnded: noPayload,
-      sawNothing: noPayload,
-    },
-  },
-}).createMachine({
+const events = {
+  send: noPayload,
+  accepted: noPayload,
+  completed: noPayload,
+  failed: noPayload,
+  notSent: noPayload,
+  lost: noPayload,
+  asked: noPayload,
+  stopAsked: noPayload,
+  sawRunning: noPayload,
+  sawEnded: noPayload,
+  sawNothing: noPayload,
+  queued: noPayload,
+}
+const machines = setup({ schemas: { events } })
+
+/** Codex: its turn streams its own end, so `completed` and `failed` settle it. */
+const codex = machines.createMachine({
   id: 'cloud-session',
   version: '1',
   initial: 'sending',
@@ -88,6 +90,38 @@ const machine = setup({
   },
 })
 
+/**
+ * Claude Code: `claude -p --cloud` queues the message and exits, so a turn is never seen to end. A message that reached the
+ * queue is `queued`, which is never done. No stop: Claude has none from here.
+ */
+const claude = machines.createMachine({
+  id: 'claude-cloud-session',
+  version: '1',
+  initial: 'sending',
+  states: {
+    sending: {
+      on: {
+        queued: { target: 'queued' },
+        notSent: { target: 'not-sent' },
+        failed: { target: 'failed' },
+        lost: { target: 'unsure' },
+      },
+    },
+    unfollowed: { on: { send: { target: 'sending' } } },
+    queued: { on: { send: { target: 'sending' } } },
+    unsure: {
+      on: {
+        queued: { target: 'queued' },
+        sawRunning: { target: 'unfollowed' },
+        sawEnded: { target: 'queued' },
+        sawNothing: { target: 'not-sent' },
+      },
+    },
+    failed: { on: { send: { target: 'sending' } } },
+    'not-sent': { on: { send: { target: 'sending' } } },
+  },
+})
+
 export type CloudSessionEvent =
   | 'send'
   | 'accepted'
@@ -100,14 +134,28 @@ export type CloudSessionEvent =
   | 'sawRunning'
   | 'sawEnded'
   | 'sawNothing'
+  | 'queued'
 
 const decodeState = Schema.decodeUnknownOption(CloudSessionState)
 
-/** The state an event leads to, or null when the current one does not take it. */
-export const cloudStep = (state: CloudSessionState, event: CloudSessionEvent): CloudSessionState | null => {
-  const snapshot = machine.resolveState({ value: state })
+const machineOf = (provider: CloudProvider) => (provider === 'claude' ? claude : codex)
+
+/**
+ * The state an event leads to for this provider, or null when the current one does not take it. A state the provider's
+ * machine does not know is null too: it cannot come from this installation's own writes.
+ */
+export const cloudStep = (state: CloudSessionState, event: CloudSessionEvent, provider: CloudProvider): CloudSessionState | null =>
+  stepWith(machineOf(provider), state, event)
+
+const stepWith = (machine: AnyStateMachine, state: CloudSessionState, event: CloudSessionEvent): CloudSessionState | null => {
+  let snapshot: AnyMachineSnapshot
+  try {
+    snapshot = machine.resolveState({ value: state })
+  } catch {
+    return null
+  }
   if (!snapshot.can({ type: event })) return null
-  const [next] = machine.transition(snapshot, { type: event })
+  const [next] = transition(machine, snapshot, { type: event })
 
   return Option.getOrNull(decodeState(next.value))
 }

@@ -1,3 +1,4 @@
+import { holdTranscript } from './transcript-files.ts'
 import { ChildProcessSpawner } from 'effect/process'
 import { deliveryUncertain } from '@notrecode/agent-loop/delivery-uncertain'
 import { type InvokeError } from '@notrecode/kernel/errors'
@@ -1169,6 +1170,7 @@ export const runExternalProcess = <E>(
             forceKillAfter: '1 second',
           },
         }).pipe(Effect.mapError(couldNotStart))
+        yield* holdTranscript(request.turnEnvironment?.NOTRE_HOME ?? null, environment.CLAUDE_CONFIG_DIR, args).pipe(Effect.mapError(couldNotStart))
         const handle = yield* spawner.spawn(command).pipe(Effect.mapError(couldNotStart))
         // Vibe starts its shell in a new session. Without a keeper, take the same ancestry snapshot
         // before the CLI dies, whether Stop reaches the registered handle or interrupts its scope first.

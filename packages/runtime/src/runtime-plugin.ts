@@ -1,3 +1,4 @@
+import { serveLogLeftovers } from './serve-log.ts'
 import { LiveConfig, PendingRestart, RuntimeConfig, TrustError, TrustInfo, TrustStore } from '@notrecode/runtime-contracts/services'
 import { contribute } from '@notrecode/kernel/contribution'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -220,6 +221,7 @@ export const runtimePlugin = (
               )
             : Effect.succeed(project)
       return [
+        ...serveLogLeftovers(runtimeConfig.home, fs, path),
         // The harness catalog's runtime rows: this plugin impls them, so its own setup marks them (composition wave 6c).
         whenLoaded(exposeTools({ name: 'runtime-catalog', defaults: true, entries: catalogRows })),
         ...(yield* pluginSwitch),
