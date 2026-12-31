@@ -3,7 +3,7 @@ import { CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation
 import { invoke, Kernel } from '@notrecode/kernel/kernel-service'
 import { runsChildren } from '@notrecode/runs/contracts'
 import { threadsGet } from '@notrecode/threads/contracts'
-import { Effect, Option, Schema, Stream } from 'effect'
+import { Context, Effect, Option, Schema, Stream } from 'effect'
 import type { MembersFailure, Right } from './contracts.ts'
 import { type Decision, Policy, type Snapshot, type ThreadFacts } from './policy.ts'
 
@@ -143,6 +143,10 @@ interface Needs {
 }
 const steering: Needs = { operation: 'agent.mode', right: 'steer' }
 const approving: Needs = { operation: 'runs.approve', right: 'approve' }
+
+/** The thread `context.compact` is folding, for the calls it makes itself: it asks which agent that thread runs. */
+const Compacting = Context.Reference<string | undefined>('notrecode/members/Compacting', { defaultValue: () => undefined })
+const decodeCompacted = Schema.decodeUnknownOption(Schema.Struct({ threadId: Schema.String }))
 
 const beyondThread = Verdict.deny('this holds beyond one thread, so only an owner or admin of the organization changes it')
 const unknownThread = (thread: string) => Verdict.deny(`there is no thread ${thread} you may change; \`notre threads list\` shows the ones you read`)
@@ -435,12 +439,29 @@ export const makeThreadChanges = (options: ThreadChangesOptions): ReadonlyArray<
     ...['sharing.start', 'sharing.stop'].map(beyond),
     // Refused rather than answered with the default: a turn that cannot read its thread's agent must not run as another.
     guarded('agentPresets.resolve', PresetTarget, ({ threadId }, who) =>
-      threadId === undefined
-        ? Effect.succeed(Verdict.allow)
-        : Effect.map(knows(who, threadId), known =>
-            known ? Verdict.allow : Verdict.deny(`there is no thread ${threadId} you may read; \`notre threads list\` shows the ones you do`),
-          ),
+      Effect.gen(function* () {
+        if (threadId === undefined || (yield* knows(who, threadId))) return Verdict.allow
+        // A server job that acts for nobody may compact any thread, and learns its agent for that alone.
+        if ((yield* Compacting) === threadId && (yield* options.actsForNobody(who.invocation))) return Verdict.allow
+
+        return Verdict.deny(`there is no thread ${threadId} you may read; \`notre threads list\` shows the ones you do`)
+      }),
     ),
+    contributeEach({
+      select: operation => operation.id === 'context.compact',
+      build: () => ({
+        phase: 'around',
+        name: 'names-context.compact',
+        band: 'policy',
+        wrap: next => input => {
+          const compacted = next(input)
+          if (Stream.isStream(compacted)) return compacted
+          const thread = Option.getOrUndefined(decodeCompacted(input))?.threadId
+
+          return Effect.provideService(compacted, Compacting, thread)
+        },
+      }),
+    }),
     guarded('budgets.get', StatusTarget, readsBudget),
     guarded('budgets.status', StatusTarget, readsBudget),
     narrowed('budgets.status', Schema.Array(StatusRow), ownStatuses),

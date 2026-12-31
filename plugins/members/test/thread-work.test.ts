@@ -304,8 +304,7 @@ describe('work in a thread needs the right to do it there', { timeout: 30_000 },
           'job',
         )
       }),
-      // With agent presets, `context.compact` asks `agentPresets.resolve`, whose guard still holds a job back (j3bpr7sv).
-      { ...withWork, off: ['agent-presets'] },
+      withWork,
     ),
   )
 
