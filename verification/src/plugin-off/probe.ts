@@ -467,6 +467,7 @@ const remoteProbe = Effect.fn('plugin-off paired client')(function* (binaries: B
   yield* fs.writeFileString(path.join(directory, 'MATRIX_SERVER'), token, { mode: 0o600 })
   const run = yield* runCli({ binaries, install: client, args: ['ops', 'run', 'operations.list', '--server', 'row', '--json'] })
   if (run.exitCode !== 0) return judgeCommand(run)
+
   return Option.isSome(Schema.decodeUnknownOption(Operations)(run.stdout))
     ? ({ verdict: 'ok', note: 'paired client listed operations' } satisfies Outcome)
     : ({ verdict: 'broken', note: 'paired client returned no operation list' } satisfies Outcome)
