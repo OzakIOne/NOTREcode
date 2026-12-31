@@ -11194,9 +11194,6 @@ importers:
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
-      '@notrecode/workspace':
-        specifier: workspace:*
-        version: link:../workspace
       effect:
         specifier: 'catalog:'
         version: 4.2.1
