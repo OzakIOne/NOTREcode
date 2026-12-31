@@ -369,12 +369,23 @@ describe.concurrent('codex app-server: one process per thread', () => {
   live('matches the steer to its turn even if the completion arrives before the reply', () =>
     Effect.gen(function* () {
       const { session, turn } = yield* longTurn(['--fake-steer'])
-      assert.isFalse(yield* session.steer('stale'))
+      assert.strictEqual(yield* session.steer('stale'), 'unknown')
       assert.isTrue(yield* session.steer('late'))
       const exit = yield* Fiber.join(turn)
       assert.isTrue(Exit.isSuccess(exit))
       if (Exit.isSuccess(exit)) assert.lengthOf(textsOf(exit.value).filter(text => text.includes('prompt:late')), 1)
       assert.isFalse(yield* session.steer('after completion'))
+    }),
+  )
+
+  live('a completion without a steer reply leaves acceptance unknown even for a repeated send', () =>
+    Effect.gen(function* () {
+      const { session, turn } = yield* longTurn(['--fake-steer'])
+      assert.strictEqual(yield* session.steer('lost reply', 'same'), 'unknown')
+      assert.strictEqual(yield* session.steer('lost reply', 'same'), 'unknown')
+      const result = yield* Fiber.join(turn)
+      assert.isTrue(Exit.isSuccess(result))
+      if (Exit.isSuccess(result)) assert.lengthOf(textsOf(result.value).filter(text => text.includes('prompt:lost reply')), 1)
     }),
   )
 
@@ -1244,6 +1255,11 @@ describe('codex app-server: a runtime that names the protocol', () => {
             const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex-app' })
             yield* Fiber.join(running)
             const accepted = kernel.invoke(agentSteer, { runId: started.runId, text: 'keep running', once: 'same-steer' })
+            const uncertain = yield* Effect.flip(kernel.invoke(agentSteer, { runId: started.runId, text: 'stale' }))
+            assert.strictEqual(uncertain._tag, 'AgentLoopFailure')
+            const internal = yield* Effect.flip(kernel.invoke(agentSteer, { runId: started.runId, text: 'uncertain' }))
+            assert.strictEqual(internal._tag, 'AgentLoopFailure')
+            assert.isEmpty((yield* kernel.invoke(agentQueueList, { threadId })).messages)
             const first = yield* accepted
             assert.strictEqual(first.delivered, 'next-step')
             assert.strictEqual((yield* accepted).messageId, first.messageId)

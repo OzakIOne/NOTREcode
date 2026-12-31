@@ -72,7 +72,15 @@ const steering = (sources: RuntimeSources): ReadonlyArray<Contribution> => [
           // Only the named drive can accept a steer. Never offer a late reply to its successor.
           const steer = sources.kills.get(input.runId)?.steer
           const clientId = input.once ?? input.idempotencyKey
-          if (steer && detail.state === 'running' && !input.attachments?.length && !input.annotations?.length && (yield* steer(input.text, clientId))) {
+          const accepted = steer && detail.state === 'running' && !input.attachments?.length && !input.annotations?.length
+            ? yield* steer(input.text, clientId)
+            : false
+          if (accepted === 'unknown')
+            return yield* new AgentLoopFailure({
+              message: 'Codex did not confirm whether it accepted the message. It was not queued again.',
+              hint: 'Check the running turn and its answer before sending the message again.',
+            })
+          if (accepted) {
             const message = yield* kernel.invoke(messagesSend, {
               thread: threadId,
               parts: [...parts, { _tag: 'Extension', kind: steeredPartKind, data: { runId: input.runId } }],

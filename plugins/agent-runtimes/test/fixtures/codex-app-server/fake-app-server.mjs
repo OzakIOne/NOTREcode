@@ -258,7 +258,13 @@ const runTurn = (id, params) => {
     .filter(part => part.type === 'text')
     .map(part => part.text)
     .join('\n')
-  write({ id, result: { turn: { id: turnId, status: 'inProgress' } } })
+  const started = () => write({ id, result: { turn: { id: turnId, status: 'inProgress' } } })
+  const holdStart = asksApproval && argv.includes('--fake-approval-before-start-reply')
+  if (holdStart) {
+    completedItem(threadId, 'older-turn', { id: 'old', type: 'agentMessage', text: 'wrong turn' })
+    completedItem(threadId, turnId, { id: 'early', type: 'agentMessage', text: 'original turn accepted' })
+  }
+  if (!holdStart) started()
   notify('item/started', { threadId, turnId, item: { id: `item_${seen.turns}_0`, type: 'agentMessage', text: '' } })
   // A stream the server dropped and retried itself (from the source of codex-cli 0.179): the notice says it will retry, then the
   // turn goes on (`answer`), ends with a final error (`final`), or the server dies under it (`crash`).
@@ -325,7 +331,10 @@ const runTurn = (id, params) => {
   }
   if (asksApproval) {
     // The turn stops here until the client decides: a server that waits for an approval nobody answers hangs the turn.
-    pending.set(approvalRequestId, answer => finishTurn(threadId, turnId, prompt, answer))
+    pending.set(approvalRequestId, answer => {
+      if (holdStart) started()
+      finishTurn(threadId, turnId, prompt, answer)
+    })
     // An `id` as well as a `method`: the client answers this one, and the turn waits until it does.
     write({
       id: approvalRequestId,
@@ -424,6 +433,7 @@ const handle = line => {
     }
     const turnId = running.turnId
     if (input[0].text === 'reject') return write({ id: message.id, error: { code: -32600, message: 'turn ended' } })
+    if (input[0].text === 'uncertain') return write({ id: message.id, error: { code: -32603, message: 'internal failure' } })
     if (input[0].text === 'stale') return write({ id: message.id, result: { turnId: 'earlier' } })
     const accepted = () => write({ id: message.id, result: { turnId } })
     if (input[0].text === 'keep running') {
@@ -431,7 +441,7 @@ const handle = line => {
       return accepted()
     }
     const late = input[0].text === 'late'
-    if (!late) accepted()
+    if (!late && input[0].text !== 'lost reply') accepted()
     running = null
     finishTurn(threadId, turnId, input[0].text, 'steered')
     if (late) accepted()

@@ -65,5 +65,6 @@ export const keptCodex = Effect.fn('codex keeper attach')(function* (options: Co
     yield* controls.kill
   }))
   yield* Effect.addFinalizer(() => kill)
+
   return { pid: yield* Deferred.await(pid), lines: Stream.fromQueue(lines), stderr, kill, write: controls.write, exitCode: Deferred.await(ended) }
 })

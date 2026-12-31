@@ -150,7 +150,7 @@ const decodeTurnCompleted = Schema.decodeUnknownOption(TurnCompleted)
 const decodeTurnError = Schema.decodeUnknownOption(TurnError)
 const decodeThreadReply = Schema.decodeUnknownOption(ThreadReply)
 const decodeTurnStarted = Schema.decodeUnknownOption(Schema.Struct({ turn: Schema.Struct({ id: Schema.String }) }))
-const decodeSteered = Schema.decodeUnknownOption(Schema.Struct({ turnId: Schema.String }))
+const decodeTurnId = Schema.decodeUnknownOption(Schema.Struct({ turnId: Schema.NonEmptyString }))
 
 /** codex-cli 0.179 `MessagePhase`: the text that ends a turn says so, on the models that report it. */
 const FinalAnswer = Schema.Struct({
@@ -495,7 +495,7 @@ export interface CodexAppServerOptions {
 
 /** One thread's live server: the thread it runs and the turns it answers. */
 export interface CodexAppServerSession {
-  readonly steer: (text: string) => Effect.Effect<boolean>
+  readonly steer: NonNullable<StartedCli['steer']>
   readonly threadId: string
   /** One turn's events, which fail when the server died before it completed the turn. */
   readonly turn: (prompt: string, images?: ReadonlyArray<ExternalImage>) => Stream.Stream<ExternalEvent, ExternalAgentFailure>
@@ -511,7 +511,11 @@ export interface CodexAppServerSession {
  */
 export const codexAppServerThread = (
   options: CodexAppServerOptions,
-): Effect.Effect<CodexAppServerSession, ExternalAgentFailure, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<
+  CodexAppServerSession,
+  ExternalAgentFailure,
+  Scope.Scope | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> =>
   Effect.acquireRelease(
     Effect.gen(function* () {
       const spawner = options.spawner
@@ -546,6 +550,7 @@ export const codexAppServerThread = (
         }).pipe(Effect.mapError(couldNotStart))
         const handle = yield* spawner.spawn(command).pipe(Effect.mapError(couldNotStart))
         const encoder = new TextEncoder()
+
         return {
           pid: handle.pid,
           lines: handle.stdout.pipe(Stream.decodeText(), Stream.splitLines),
@@ -559,7 +564,8 @@ export const codexAppServerThread = (
       const replay = options.keeper?.existing !== undefined || options.keeper?.spooled !== undefined
       const scope = yield* Effect.scope
       const messages = yield* Queue.unbounded<ServerMessage, ExternalAgentFailure>()
-      const pending = new Map<string, { turnId: string; reply: Deferred.Deferred<boolean> }>()
+      type SteerReply = Deferred.Deferred<boolean | 'unknown'>
+      const pending = new Map<string, { turnId: string; reply: SteerReply }>()
       /** The calls each `item/started` announced, by item id: an ask about one of them reads the patch it would apply. */
       const startedItems = new Map<string, typeof CodexItem.Type>()
       const exitCode = yield* Ref.make<number | null>(null)
@@ -608,8 +614,13 @@ export const codexAppServerThread = (
               if (message.method === undefined && typeof message.id === 'string') {
                 const steer = pending.get(message.id)
                 if (steer) {
-                  const accepted = !message.error && Option.exists(decodeSteered(message.result), result => result.turnId === steer.turnId)
-                  yield* Deferred.succeed(steer.reply, accepted)
+                  const matches = Option.exists(decodeTurnId(message.result), result => result.turnId === steer.turnId)
+                  // Invalid request, unknown method and invalid params reject before execution.
+                  // An internal failure can also happen after Codex accepted the input.
+                  const code = message.error?.code
+                  const refused = code === -32600 || code === -32601 || code === -32602
+                  const outcome = !message.error && matches ? true : refused && message.result === undefined ? false : 'unknown'
+                  yield* Deferred.succeed(steer.reply, outcome)
                   return
                 }
               }
@@ -627,7 +638,11 @@ export const codexAppServerThread = (
                   startedItems.set(announced.id, announced)
                   yield* Queue.offer(messages, {
                     method: 'item/started',
-                    params: { ...Option.getOrElse(decodeOnThread(message.params), () => ({})), item: announced },
+                    params: {
+                      ...Option.getOrElse(decodeOnThread(message.params), () => ({})),
+                      ...Option.getOrElse(decodeTurnId(message.params), () => ({})),
+                      item: announced,
+                    },
                   })
                 }
                 // A patch ask carries no patch: the one its `item/started` announced is what the person approves.
@@ -642,7 +657,7 @@ export const codexAppServerThread = (
                     message.id,
                     message.method,
                     params,
-                  )),
+                  ).pipe(Effect.interruptible)),
                 })
               }
               yield* Queue.offer(messages, message)
@@ -660,8 +675,10 @@ export const codexAppServerThread = (
         ),
       )
       // The exit code first, then the queue's failure: a reader woken by the server's death finds the reason recorded.
+      // The process and the kept keeper type their exit code differently; one type lets the pipe below resolve.
+      const exitStatus: Effect.Effect<number, unknown> = transport.exitCode
       yield* Effect.forkScoped(
-        transport.exitCode.pipe(
+        exitStatus.pipe(
           Effect.map(code => Number(code)),
           Effect.catchCause(cause =>
             Effect.andThen(
@@ -689,7 +706,8 @@ export const codexAppServerThread = (
         ),
       )
 
-      /** The reply to `id`, skipping notifications that arrive before it. */
+      // Replaying the keeper can put a call or even completion ahead of the start reply.
+      const beforeStart: ServerMessage[] = []
       const replyTo = (id: number, method: string): Effect.Effect<Schema.Json, ExternalAgentFailure> =>
         Effect.flatMap(takeMessage, message =>
           Effect.gen(function* () {
@@ -699,7 +717,11 @@ export const codexAppServerThread = (
               return yield* error
             }
             const value = message.value
-            if (value.method !== undefined || value.id !== id) return yield* replyTo(id, method)
+            if (value.method !== undefined || value.id !== id) {
+              const event = value.method === 'item/started' || value.method === 'item/completed' || endsTurn(value)
+              if (method === 'turn/start' && value.id === undefined && event) beforeStart.push(value)
+              return yield* replyTo(id, method)
+            }
             if (value.error !== undefined)
               return yield* new ExternalAgentFailure({
                 message: `codex app-server refused ${method}: ${value.error.message}`,
@@ -712,10 +734,17 @@ export const codexAppServerThread = (
 
       // The keeper replays the original handshake and start replies. Never submit the prompt again.
       const ask = (id: number, method: string, params?: Schema.Json) =>
-        replay ? replyTo(id, method).pipe(Effect.timeoutOrElse({
-          duration: options.keeper?.attachTimeoutMs ?? 120_000,
-          orElse: () => Effect.flatMap(failure(`has no recorded reply to ${method}`), error => Effect.fail(error)),
-        })) : Effect.andThen(write(params === undefined ? { id, method } : { id, method, params }), replyTo(id, method))
+        replay
+          ? replyTo(id, method).pipe(
+              Effect.timeoutOrElse({
+                duration: options.keeper?.attachTimeoutMs ?? 120_000,
+                orElse: () => Effect.fail(new ExternalAgentFailure({
+                  message: `The Codex keeper did not confirm ${method}. The original prompt was not sent again.`,
+                  hint: 'Inspect the original Codex turn before deciding whether to submit another prompt.',
+                })),
+              }),
+            )
+          : Effect.andThen(write(params === undefined ? { id, method } : { id, method, params }), replyTo(id, method))
 
       yield* ask(1, 'initialize', { clientInfo })
       if (!replay) yield* write({ method: 'initialized' })
@@ -776,24 +805,27 @@ export const codexAppServerThread = (
       const nextId = yield* Ref.make(4)
       /** The turn running now and the signal of its end, so a stop interrupts that turn before it kills the server. */
       const running = yield* Ref.make<{ readonly turnId: string; readonly ended: Deferred.Deferred<void> } | null>(null)
-      const sent = new Map<string, Deferred.Deferred<boolean>>()
+      const sent = new Map<string, SteerReply>()
       const steer = Effect.fn('codex turn steer')(function* (text: string, once?: string) {
+        const current = yield* Ref.get(running)
         const previous = once === undefined ? undefined : sent.get(once)
         if (previous) return yield* Deferred.await(previous)
-        const current = yield* Ref.get(running)
         if (current === null) return false
         // A replayed reply from the old driver must never answer a request by its successor.
         const id = globalThis.crypto.randomUUID()
-        const reply = Deferred.makeUnsafe<boolean>()
+        const reply = Deferred.makeUnsafe<boolean | 'unknown'>()
         if (once !== undefined) sent.set(once, reply)
         pending.set(id, { turnId: current.turnId, reply })
         return yield* Effect.gen(function* () {
-          if ((yield* Ref.get(running)) !== current) return false
+          if ((yield* Ref.get(running)) !== current) {
+            yield* Deferred.succeed(reply, false)
+            return false
+          }
           yield* write({ id, method: 'turn/steer', params: { threadId, expectedTurnId: current.turnId, input: [{ type: 'text', text }] } })
           return yield* Deferred.await(reply)
         }).pipe(Effect.ensuring(Effect.sync(() => {
           pending.delete(id)
-          Deferred.doneUnsafe(reply, Effect.succeed(false))
+          Deferred.doneUnsafe(reply, Effect.succeed('unknown' as const))
         })))
       })
       const closeTurn = Effect.gen(function* () {
@@ -801,7 +833,7 @@ export const codexAppServerThread = (
         // A successful reply can follow turn/completed. Drain it before the keeper detaches.
         const waiting = [...pending.values()]
         yield* Effect.forEach(waiting, entry => Deferred.await(entry.reply), { discard: true }).pipe(Effect.timeoutOption(interruptGraceMs))
-        for (const entry of waiting) yield* Deferred.succeed(entry.reply, false)
+        for (const entry of waiting) yield* Deferred.succeed(entry.reply, 'unknown')
       })
       /** Calls whose row went out when they started: their completion adds the result, never the call again. */
       const announced = new Set<string>()
@@ -858,6 +890,7 @@ export const codexAppServerThread = (
             const id = yield* Ref.updateAndGet(nextId, current => current + 1)
             // Each picture as the file the turn wrote into the workspace, the way `codex exec --image` takes it.
             const pictures = images.map(image => ({ type: 'localImage', path: image.path }))
+            beforeStart.length = 0
             const reply = yield* ask(id, 'turn/start', { threadId, input: [{ type: 'text', text: prompt }, ...pictures] })
             const ended = yield* Deferred.make<void>()
             const turnId = Option.getOrNull(Option.map(decodeTurnStarted(reply), started => started.turn.id))
@@ -865,14 +898,14 @@ export const codexAppServerThread = (
             const end = yield* Ref.make<'completed' | 'reported' | null>(null)
 
             const answers = sizedAnswers()
-            const answered = Stream.fromQueue(messages).pipe(
+            const answered = Stream.concat(Stream.fromIterable(beforeStart.splice(0)), Stream.fromQueue(messages)).pipe(
               Stream.filter(message => message.method === 'item/started' || message.method === 'item/completed' || !onOtherThread(message, threadId)),
               Stream.filter(message => {
-                if (turnId === null || !endsTurn(message)) return true
-                const endedId = message.method === 'turn/completed'
+                if (turnId === null || onOtherThread(message, threadId) || message.method === 'thread/tokenUsage/updated') return true
+                const reported = message.method === 'turn/completed'
                   ? Option.map(decodeTurnStarted(message.params), result => result.turn.id)
-                  : Option.map(decodeSteered(message.params), result => result.turnId)
-                return !Option.exists(endedId, value => value !== turnId)
+                  : Option.map(decodeTurnId(message.params), result => result.turnId)
+                return !Option.exists(reported, value => value !== turnId)
               }),
               Stream.tap(message =>
                 message.method === 'turn/completed' ? Ref.set(end, 'completed') : endsTurn(message) ? Ref.set(end, 'reported') : Effect.void,
@@ -1010,7 +1043,7 @@ export const runCodexAppServerTurn = Effect.fn('codex app server turn run')(func
         ),
       ).pipe(Effect.ensuring(Effect.flatMap(server.unhandledLines, count => Ref.set(unhandled, count))))
     }),
-  )
+  ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
   // A turn the stop interrupted ends normally on the server's side; it is still a stopped turn, never an answered one.
   const stopped = yield* turn.pipe(
     Effect.andThen(Ref.get(killed)),
@@ -1018,6 +1051,7 @@ export const runCodexAppServerTurn = Effect.fn('codex app server turn run')(func
     Effect.catchIf(Schema.is(ExternalAgentFailure), error =>
       Effect.gen(function* () {
         if (yield* Ref.get(killed)) return true
+        if (request.keeper?.existing || request.keeper?.spooled) return yield* error
         if (request.sessionId === null || (yield* Ref.get(events)) > 0 || !lostSessionIn(error.message)) return yield* error
         yield* Ref.set(lost, error.message)
 
