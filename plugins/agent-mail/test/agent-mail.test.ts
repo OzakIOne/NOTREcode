@@ -1417,6 +1417,13 @@ describe('agent mail', () => {
             }),
           )
           if (posted === undefined) return assert.fail('the mail was posted to the recipient’s thread')
+          const envelope = posted.parts.find(part => part._tag === 'Extension' && part.kind === 'agent-mail')
+          assert(envelope?._tag === 'Extension' && typeof envelope.data === 'object' && envelope.data !== null)
+          const message = textOf(posted)
+          assert.deepInclude(envelope.data, {
+            headerLength: message.indexOf('Thanks, landed.'),
+            footerLength: message.length - message.indexOf('\n\nAnswer it with'),
+          })
           const last = textOf(posted).split('\n').at(-1) ?? ''
           assert.match(last, /^Answer it with agents_send \{ .*\}\. A thanks or a plain status goes with "wake": false\.$/u)
         }),

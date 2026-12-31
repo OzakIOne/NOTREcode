@@ -2418,8 +2418,7 @@ const unstatedThreads = (model: typeof TimelineModel.Type): ReadonlyArray<string
 }
 
 /** The mail a message another agent sent answers, read as a `mail` reference for its card's "reply to". */
-const mailRepliesOf = (text: string): ReadonlyArray<Mention> => {
-  const replyTo = MailTexts.parse(text)?.replyTo
+const mailRepliesOf = (replyTo: string | null | undefined): ReadonlyArray<Mention> => {
   return replyTo === undefined || replyTo === null ? [] : [{ kind: 'mail', target: replyTo }]
 }
 
@@ -2433,7 +2432,7 @@ const mailRepeatsOf = (items: ReadonlyArray<Item>) => {
   let first: { readonly key: string; readonly mail: MailText } | null = null
   for (const item of items) {
     // Two mails the page holds cut may differ below the fold, so neither counts as the other's repeat.
-    const mail = item._tag === 'User' && item.cut === undefined ? MailTexts.parse(item.text) : null
+    const mail = item._tag === 'User' && item.cut === undefined ? (item.mail ?? null) : null
     if (mail === null) {
       first = null
       continue
@@ -2460,7 +2459,7 @@ const unlabelled = (model: typeof TimelineModel.Type): ReadonlyArray<Mention> =>
           ...Mentions.spans(item.text),
           ...(item._tag === 'Prose' ? MentionChips.inCode(item.text) : []),
           ...bareMentionsOf(item.text),
-          ...mailRepliesOf(item.text),
+          ...mailRepliesOf(item._tag === 'User' ? item.mail?.replyTo : undefined),
           ...InlineRefs.shortIdsOf(item.text).map(target => ({ kind: 'thread', target })),
         ].filter(mention => {
           const key = MentionChips.key(mention)
@@ -4023,7 +4022,7 @@ export const Timeline = TimelineDef.make({
         User: item => {
           // Another agent's `agents_send`: its sender and the mail it answers head the card, the body is the text, and the
           // line telling the model how to answer is left out.
-          const mail = MailTexts.parse(item.text)
+          const mail = item.mail ?? null
           const text = mail?.body ?? item.text
           const lineCount = item.lines ?? text.split('\n').length
           const foldable = lineCount > MessageLines.fold
