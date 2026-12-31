@@ -196,6 +196,7 @@ export const cloudSessions = defineOperation({
 export const cloudAdd = defineOperation({
   id: 'cloud.add',
   kind: 'mutation',
+  asksAs: 'records a Claude Code cloud session and the account that will send to it',
   exposure: ['ui'],
   description:
     'Adds a Claude Code cloud session that a person started on claude.ai/code, by its id or its link, to this installation’s record, with the Claude account that will send to it. It contacts no provider and sends nothing: the session stays unfollowed until a message is sent. Adding a session that is already recorded returns that one. Runs only when the user asked.',
