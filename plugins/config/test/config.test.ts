@@ -609,7 +609,10 @@ describe('export and import', () => {
         { action: 'set', from: 9999, to: 8080, scope: 'installation' },
       )
       assert.deepStrictEqual(preview.missingSecrets, ['CLI_TOKEN'])
-      assert.match(preview.hint, /^Nothing was written\. \d+ changes? would apply\.$/)
+      assert.include(preview.hint, 'Nothing was written')
+      assert.include(preview.hint, 'notre config import <file> --apply --yes')
+      const installing = yield* target.service.import({ share: exported.share ?? '', install: true })
+      assert.include(installing.hint, 'notre config import <file> --install --apply --yes')
       assert.deepStrictEqual(yield* target.readJson(target.installationFile), { server: { port: 9999 } }, 'a preview writes nothing')
 
       const unconfirmed = yield* Effect.flip(target.service.import({ document: exported.document, apply: true }))

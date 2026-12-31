@@ -368,6 +368,7 @@ const previewView = PortableDef.fragment((h, model: PortableModel, preview: Prev
     preview.sections.filter(
       change => (change.action === 'set' || change.action === 'install' || change.action === 'propose') && !model.leftOut.includes(change.section),
     ).length
+  const count = `${writes} change${writes === 1 ? '' : 's'}`
   return h.div
     .attr('id', 'portable-preview')
     .class(styles.parts)
@@ -407,13 +408,17 @@ const previewView = PortableDef.fragment((h, model: PortableModel, preview: Prev
           .attr('id', 'portable-preview-notes')
           .class(styles.changes)
           .children(...notes.map(note => h.li.key(note).children(note))),
-      h.p.attr('id', 'portable-import-hint').attr('role', 'status').class(settingsNote).children(preview.hint),
+      h.p
+        .attr('id', 'portable-import-hint')
+        .attr('role', 'status')
+        .class(settingsNote)
+        .children(preview.applied ? preview.hint : `Nothing was written. ${count} would apply.`),
       !preview.applied &&
         h.div.class(styles.actions).children(
           Button(h, { props: { type: 'button', disabled: model.busy !== '' || writes === 0 }, onPress: PortableMessage.ApplyAsked() })
             .attr('id', 'portable-apply')
             .class(buttonClasses.primarySm)
-            .children(model.busy === 'apply' ? 'Applying…' : `Apply ${writes} change${writes === 1 ? '' : 's'}`),
+            .children(model.busy === 'apply' ? 'Applying…' : `Apply ${count}`),
         ),
     )
 })
