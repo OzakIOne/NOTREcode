@@ -326,6 +326,26 @@ const record = (name: string, text: string) =>
     yield* fs.writeFileString(path.resolve(import.meta.dirname, '..', 'artifacts', name), text)
   })
 
+const assertEmptyAfterRelease = (label: string, entries: ReadonlyArray<string>) =>
+  assert.deepStrictEqual(entries, [], entries.length ? `${label} after release still contains ${JSON.stringify(entries)}` : undefined)
+
+// Keep the first observation even if the directory disappears before it can be listed.
+const assertRemoved = (fs: FileSystem.FileSystem, directory: string, label: string) =>
+  Effect.gen(function* () {
+    const exists = yield* fs.exists(directory)
+    let message: string | undefined
+    if (exists) {
+      const entries = yield* fs.readDirectory(directory).pipe(
+        Effect.matchCause({
+          onFailure: () => 'entries unavailable',
+          onSuccess: names => `entries ${JSON.stringify(names)}`,
+        }),
+      )
+      message = `${label} survived release, ${entries}`
+    }
+    assert.isFalse(exists, message)
+  })
+
 describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-microvm on a fake host' : `compute-microvm on a fake host (${guestSkip})`, () => {
   it.live(
     'with KVM: a Firecracker microVM gets its token through MMDS, joins, runs a command and is torn down with its tap and NAT',
@@ -380,8 +400,8 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
           assert.strictEqual(released.state, 'released')
           assert.isAbove(released.costMicros, 0)
           assert.isFalse((yield* kernel.invoke(fleetWorkers, {})).some(worker => worker.id === 'vm-1'))
-          assert.isFalse(yield* fs.exists(path.join(dir.homes, 'vm-1')))
-          assert.isFalse(yield* fs.exists(path.join(dir.homes, 'slots', '1')))
+          yield* assertRemoved(fs, path.join(dir.homes, 'vm-1'), 'Firecracker vm-1')
+          yield* assertRemoved(fs, path.join(dir.homes, 'slots', '1'), 'Firecracker slot 1')
           const usage = yield* kernel.invoke(usageReport, { groupBy: 'model' })
           assert.deepStrictEqual(
             usage.groups.filter(group => group.key === 'microvm').map(group => [group.calls, group.costMicros]),
@@ -484,8 +504,9 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
           for (const token of yield* Ref.get(tokens)) assert.notInclude(log, token)
 
           for (const machine of [...copies, base]) yield* kernel.invoke(computeRelease, { machineId: machine.id, confirm: true })
-          assert.deepStrictEqual(yield* fs.readDirectory(dir.homes).pipe(Effect.map(entries => entries.filter(entry => entry !== 'slots'))), [])
-          assert.deepStrictEqual(yield* fs.readDirectory(path.join(dir.homes, 'slots')), [])
+          const homes = yield* fs.readDirectory(dir.homes)
+          assertEmptyAfterRelease('Firecracker homes', homes.filter(entry => entry !== 'slots'))
+          assertEmptyAfterRelease('Firecracker slots', yield* fs.readDirectory(path.join(dir.homes, 'slots')))
         }),
       ),
     // 90 s: three Node workers join over real sockets through a dozen host scripts on a heavily loaded machine.
@@ -517,7 +538,7 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
           assert.deepStrictEqual([machine.state, machine.isolation?.kind, machine.isolation?.via], ['ready', 'gvisor', 'docker+runsc'])
           assert.include(machine.isolation?.warning ?? '', 'no microVM engine is usable (firecracker: missing KVM')
           assert.match(yield* Deferred.await(released), /^idle for \d+ ms \(TTL 1 ms\)$/)
-          assert.isFalse(yield* fs.exists(path.join(dir.homes, 'ct-1')))
+          yield* assertRemoved(fs, path.join(dir.homes, 'ct-1'), 'gVisor ct-1')
 
           const log = yield* host.readLog
           assert.include(
@@ -587,7 +608,7 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
 
           for (const machine of [...copies, parent])
             assert.strictEqual((yield* kernel.invoke(computeRelease, { machineId: machine.id, confirm: true })).state, 'released')
-          assert.deepStrictEqual(yield* fs.readDirectory(host.smolvmState), [])
+          assertEmptyAfterRelease('smolvm branch state', yield* fs.readDirectory(host.smolvmState))
           const log = yield* host.readLog
           assert.include(log, 'smolvm machine start --name notrecode-base --branchable')
           assert.match(log, /smolvm machine branch --from notrecode-base --name-prefix notrecode-base-f[0-9a-f]{3} --count 2 --no-wait-ready/)
@@ -674,8 +695,8 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
           for (const machine of [warm, second, first]) if (machine !== undefined) yield* kernel.invoke(computeRelease, { machineId: machine.id, confirm: true })
           // Releasing the source waits for the refill still running, so no slot outlives it.
           yield* kernel.invoke(computeRelease, { machineId: 'base', confirm: true })
-          assert.deepStrictEqual(yield* fs.readDirectory(host.smolvmState), [])
-          assert.isFalse(yield* fs.exists(pool))
+          assertEmptyAfterRelease('smolvm warm pool state', yield* fs.readDirectory(host.smolvmState))
+          yield* assertRemoved(fs, pool, 'smolvm base pool')
         }),
       ),
     // 90 s: three Node workers join over real sockets through the fake host's scripts on a heavily loaded machine.
