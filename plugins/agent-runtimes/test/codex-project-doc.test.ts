@@ -15,14 +15,28 @@ const exec = (extra: Partial<ExternalProtocolArgs> = {}) => codexProtocol.args({
 
 describe('codex project AGENTS.md limit', () => {
   it('warns only above the default byte limit', () => {
-    assert.isUndefined(codexProjectDocNotice(131_072))
-    assert.include(codexProjectDocNotice(131_073) ?? '', '131072 bytes')
+    assert.isUndefined(codexProjectDocNotice('a', 131_072))
+    assert.include(codexProjectDocNotice('a', 131_073)?.text ?? '', '131072 bytes')
+  })
+
+  it('reuses the message key across turns only for the same thread, file size and effective limit', () => {
+    const first = codexProjectDocNotice('a', 150_000)?.once
+    assert.isString(first)
+    assert.strictEqual(codexProjectDocNotice('a', 150_000, 131_072)?.once, first)
+    const keys = [
+      first,
+      codexProjectDocNotice('a', 150_001)?.once,
+      codexProjectDocNotice('a', 150_000, 140_000)?.once,
+      codexProjectDocNotice('b', 150_000)?.once,
+    ]
+    assert.notInclude(keys, undefined)
+    assert.strictEqual(new Set(keys).size, 4)
   })
 
   it('names the file, actual size, configured limit and setting for a truncated project file', () => {
-    assert.isUndefined(codexProjectDocNotice(65_536, 65_536))
+    assert.isUndefined(codexProjectDocNotice('a', 65_536, 65_536))
     assert.strictEqual(
-      codexProjectDocNotice(65_537, 65_536),
+      codexProjectDocNotice('a', 65_537, 65_536)?.text,
       'AGENTS.md is 65537 bytes. Codex reads only the first 65536 bytes. Raise agent-runtimes.codexProjectDocBytes to at least 65537 to include the rest.',
     )
   })

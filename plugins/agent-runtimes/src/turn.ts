@@ -1679,14 +1679,15 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     if (deps.protocol.id === codexProtocolId && isolation === undefined && chatDirectory === undefined && input.wake === undefined) {
       const info = yield* Effect.option(deps.fileSystem.stat(deps.path.join(root.root, 'AGENTS.md')))
       if (Option.isSome(info) && info.value.type === 'File') {
-        const text = codexProjectDocNotice(Number(info.value.size), deps.projectDocBytes)
-        if (text !== undefined) {
+        const notice = codexProjectDocNotice(input.threadId, Number(info.value.size), deps.projectDocBytes)
+        if (notice !== undefined) {
           yield* post(
             [
-              { _tag: 'Text', text },
+              { _tag: 'Text', text: notice.text },
               { _tag: 'Extension', kind: unreadNoticeKind, data: { reason: 'codex-project-doc' } },
             ],
             'codex-project-doc',
+            notice.once,
           ).pipe(Effect.catchCause(cause => Effect.logWarning('Could not post the AGENTS.md limit notice', { cause: Cause.pretty(cause) })))
         }
       }

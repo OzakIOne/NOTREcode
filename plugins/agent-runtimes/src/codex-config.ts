@@ -43,9 +43,12 @@ export const codexHookArgs = (gateway: McpGatewayServer | null | undefined, only
  */
 const codexDefaultProjectDocBytes = 131_072
 
-export const codexProjectDocNotice = (bytes: number, limit = codexDefaultProjectDocBytes) =>
+export const codexProjectDocNotice = (threadId: string, bytes: number, limit = codexDefaultProjectDocBytes) =>
   bytes > limit
-    ? `AGENTS.md is ${bytes} bytes. Codex reads only the first ${limit} bytes. Raise agent-runtimes.codexProjectDocBytes to at least ${bytes} to include the rest.`
+    ? {
+        once: `codex-project-doc:${threadId}:${bytes}:${limit}`,
+        text: `AGENTS.md is ${bytes} bytes. Codex reads only the first ${limit} bytes. Raise agent-runtimes.codexProjectDocBytes to at least ${bytes} to include the rest.`,
+      }
     : undefined
 
 /**
