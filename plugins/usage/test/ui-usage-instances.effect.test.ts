@@ -31,7 +31,7 @@ const opened = (scope: string, filters: UsageFilters = defaultFilters) =>
     s
       .resolve(ReadInstance, UsageMessage.Placed({ scope }))
       .resolve(usageUrl.reading, { ...usageUrl.defaults, ...filters, tab: 'requests' })
-      .resolve(LoadRequests, loaded(filters))
+      .resolve(LoadRequests, loaded(filters)),
   )
 
 describe('two Usage panels', () => {

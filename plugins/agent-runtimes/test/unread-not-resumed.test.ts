@@ -66,9 +66,7 @@ live(
         const sender = yield* threadWith('sender')
         const recipient = yield* threadWith('recipient')
         const send = (thread: string, wake: boolean) =>
-          kernel
-            .invokeEncoded('agents.send', { to: `thread:${recipient}`, body: 'task', wake })
-            .pipe(withInvocation({ ...invocation, scope: { thread } }))
+          kernel.invokeEncoded('agents.send', { to: `thread:${recipient}`, body: 'task', wake }).pipe(withInvocation({ ...invocation, scope: { thread } }))
         yield* send(sender, true)
         // Fill a page without exceeding any sender's limit of 30 messages per minute.
         const others = yield* Effect.forEach(['a', 'b', 'c', 'd'], threadWith)

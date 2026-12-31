@@ -122,11 +122,7 @@ export const readRedLog = Effect.fn('landing red log read')(function* (input: {
   const names = yield* fs.readDirectory(logs).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   const folder = Option.map(RedLogRules.gateFolder({ names, members, from, to: stampOf(verdict.at) }), name => path.join(logs, name))
   const reds = redsOf(verdict.detail)
-  const header = [
-    `${String(verdict.seq)} ${verdict.branch} ${verdict.state} ${verdict.at}`,
-    verdict.detail,
-    RedLogRules.summary(verdict, reds),
-  ]
+  const header = [`${String(verdict.seq)} ${verdict.branch} ${verdict.state} ${verdict.at}`, verdict.detail, RedLogRules.summary(verdict, reds)]
   if (Option.isNone(folder)) return Option.some([...header, `gate log: none mirrored under ${logs} for this run`].join('\n'))
   const files = yield* fs.readDirectory(folder.value).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   // A gate stopped at its budget names no `reds=`: its kept list of steps says which had no green end.
