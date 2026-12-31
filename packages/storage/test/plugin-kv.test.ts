@@ -1,0 +1,112 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { assert, describe, it } from '@effect/vitest'
+import { Effect, FileSystem, Option, Path } from 'effect'
+import type { SqlClient } from 'effect/sql'
+import { SqlitePlatform } from '../src/platform-sqlite.ts'
+import { makePluginKv, type PluginKvOwner } from '../src/plugin-kv.ts'
+
+/** A fresh SQLite file for one test, opened as the layer its effect is provided with. */
+const withFreshDatabase = <A, E>(use: Effect.Effect<A, E, SqlClient.SqlClient>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const directory = yield* fs.makeTempDirectoryScoped()
+
+    return yield* use.pipe(Effect.provide(SqlitePlatform.node({ filename: path.join(directory, 'test.db') })))
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
+const installation: PluginKvOwner = { scope: 'installation' }
+
+describe('the plugin key-value store', () => {
+  it.live('sets, reads back, and deletes a value; a key never stored reads none', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const kv = yield* makePluginKv('one')
+        yield* kv.set({ owner: installation, key: 'last-choice', value: { id: 'b', tags: ['x', 1, null] } })
+        assert.deepStrictEqual(yield* kv.get({ owner: installation, key: 'last-choice' }), Option.some({ id: 'b', tags: ['x', 1, null] }))
+        assert.isTrue(Option.isNone(yield* kv.get({ owner: installation, key: 'never-stored' })))
+        yield* kv.set({ owner: installation, key: 'last-choice', value: 'replaced' })
+        assert.deepStrictEqual(yield* kv.get({ owner: installation, key: 'last-choice' }), Option.some('replaced'), 'a set replaces the value')
+        yield* kv.delete({ owner: installation, key: 'last-choice' })
+        assert.isTrue(Option.isNone(yield* kv.get({ owner: installation, key: 'last-choice' })), 'a delete removes the value')
+      }),
+    ),
+  )
+
+  it.live('a prefix scan pages with `after`, ends with no `next`, and matches `%` and `_` as plain characters', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const kv = yield* makePluginKv('one')
+        for (const key of ['a/1', 'a/2', 'a/3', 'b/1']) yield* kv.set({ owner: installation, key, value: key })
+        const first = yield* kv.scan({ owner: installation, prefix: 'a/', limit: 2 })
+        assert.deepStrictEqual(first, {
+          entries: [
+            { key: 'a/1', value: 'a/1' },
+            { key: 'a/2', value: 'a/2' },
+          ],
+          next: 'a/2',
+        })
+        const second = yield* kv.scan({ owner: installation, prefix: 'a/', after: first.next, limit: 2 })
+        assert.deepStrictEqual(second, { entries: [{ key: 'a/3', value: 'a/3' }] }, 'the last page has no next')
+
+        for (const key of ['a%b', 'a_b', 'axb']) yield* kv.set({ owner: installation, key, value: key })
+        const percent = yield* kv.scan({ owner: installation, prefix: 'a%' })
+        assert.deepStrictEqual(
+          percent.entries.map(entry => entry.key),
+          ['a%b'],
+          '% is not a wildcard',
+        )
+        const underscore = yield* kv.scan({ owner: installation, prefix: 'a_' })
+        assert.deepStrictEqual(
+          underscore.entries.map(entry => entry.key),
+          ['a_b'],
+          '_ is not a wildcard',
+        )
+      }),
+    ),
+  )
+
+  it.live('a value one plugin sets is not visible to another plugin, by get or by scan', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const one = yield* makePluginKv('one')
+        const two = yield* makePluginKv('two')
+        yield* one.set({ owner: installation, key: 'shared-name', value: 1 })
+        assert.deepStrictEqual(yield* one.get({ owner: installation, key: 'shared-name' }), Option.some(1))
+        assert.isTrue(Option.isNone(yield* two.get({ owner: installation, key: 'shared-name' })), 'plugin two cannot read plugin one')
+        assert.deepStrictEqual(yield* two.scan({ owner: installation, prefix: '' }), { entries: [] }, 'nor scan it')
+      }),
+    ),
+  )
+
+  it.live('the same key under two threads and the installation is three values', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const kv = yield* makePluginKv('one')
+        const t1: PluginKvOwner = { scope: 'thread', id: 't1' }
+        const t2: PluginKvOwner = { scope: 'thread', id: 't2' }
+        yield* kv.set({ owner: t1, key: 'draft', value: 'from t1' })
+        yield* kv.set({ owner: t2, key: 'draft', value: 'from t2' })
+        yield* kv.set({ owner: installation, key: 'draft', value: 'installation' })
+        assert.deepStrictEqual(yield* kv.get({ owner: t1, key: 'draft' }), Option.some('from t1'))
+        assert.deepStrictEqual(yield* kv.get({ owner: t2, key: 'draft' }), Option.some('from t2'))
+        assert.deepStrictEqual(yield* kv.get({ owner: installation, key: 'draft' }), Option.some('installation'))
+        assert.deepStrictEqual(yield* kv.scan({ owner: t1, prefix: '' }), { entries: [{ key: 'draft', value: 'from t1' }] })
+        assert.deepStrictEqual(yield* kv.scan({ owner: { scope: 'project', id: 't1' }, prefix: '' }), { entries: [] }, 'a project id is not a thread id')
+      }),
+    ),
+  )
+
+  it.live('the migration runs once: a second handle in the same database opens without failing', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const first = yield* makePluginKv('one')
+        yield* first.set({ owner: installation, key: 'k', value: 'kept' })
+        const second = yield* makePluginKv('two')
+        const again = yield* makePluginKv('one')
+        assert.deepStrictEqual(yield* again.get({ owner: installation, key: 'k' }), Option.some('kept'), 'the table and its rows survive the re-open')
+        assert.isTrue(Option.isNone(yield* second.get({ owner: installation, key: 'k' })))
+      }),
+    ),
+  )
+})

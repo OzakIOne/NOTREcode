@@ -23,6 +23,7 @@
     "./migrated-tables": "./src/migrated-tables.ts",
     "./observer-start": "./src/observer-start.ts",
     "./platform-sqlite": "./src/platform-sqlite.ts",
+    "./plugin-kv": "./src/plugin-kv.ts",
     "./repeated-pass": "./src/repeated-pass.ts",
     "./settings": "./src/settings.ts",
     "./statement-counts": "./src/statement-counts.ts",
