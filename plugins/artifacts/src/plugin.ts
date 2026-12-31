@@ -317,9 +317,8 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: artifactsPrune.id,
       destructive: true,
-      title: 'Delete expired files',
+      title: 'Preview or delete expired files',
       cli: { capabilities: [] },
-      render: { _tag: 'Text', lines: [{ status: 'removed {removed} expired file(s), freed {freedBytes} bytes' }] },
     },
     {
       _tag: 'Tool',
