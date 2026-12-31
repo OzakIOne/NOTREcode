@@ -152,6 +152,7 @@ const compute = (input: {
   const links = WorkstreamRecap.linksOf(ordered.filter(revision => !superseded(revision)).map(revision => ({ ...revision, inWindow: false })))
   const workstreams = new Map(input.files.filter(file => file.kind === 'workstream').map(file => [file.id, file]))
   const revisionOf = (rev: string) => ordered.find(revision => revision.commit.startsWith(rev))
+  const working = (thread: ThreadRef) => input.active?.has(thread.id) || input.queue.has(thread.id)
   const queueOf = (threads: ReadonlyArray<ThreadRef>) => threads.map(thread => input.queue.get(thread.id)).find(place => place !== undefined) ?? null
   /** A row waiting in the queue again shows its place: the stopped line is then being answered. */
   const stoppedOf = (stage: BoardStage, queue: BoardRow['queue'], threads: ReadonlyArray<ThreadRef>) =>
@@ -202,7 +203,7 @@ const compute = (input: {
         doneOnTrunk,
         built: commits.some(commit => !commit.onTrunk),
         // The author's own `**IN FLIGHT**` says the work started before any trailer names it.
-        started: advancedOnTrunk || threads.length > 0 || headline.label === 'In flight',
+        started: advancedOnTrunk || threads.some(thread => input.orchestrators?.has(thread.id) !== true && working(thread)) || headline.label === 'In flight',
       })
       const state = itemState({ doneOnTrunk, advancedOnTrunk, checked: item.checked })
       const queue = stage === 'built' ? queueOf(threads) : null
@@ -260,11 +261,7 @@ const compute = (input: {
             commits.push({ id: revision.commit, onTrunk: true, at: revision.at })
         }
       }
-      const stage = askStage(
-        ask,
-        commits,
-        workers.some(thread => input.active?.has(thread.id) || input.queue.has(thread.id)),
-      )
+      const stage = askStage(ask, commits, workers.some(working))
       // A landed ask is done for the person (owner, 2026-12-18): only an open decision of theirs needs them.
       const attention =
         stage !== 'landed' && ask.owner === 'person' && (ask.state === 'open' || ask.state === 'answered') ? { action: 'decide' as const } : null
