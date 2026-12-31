@@ -137,7 +137,8 @@ interface Person {
 
 /** One write, as `set` and `change` hand it to the store. */
 interface CommitInput {
-  readonly undo?: { readonly panel: string; readonly revision: number; readonly key: string }
+  readonly history?: boolean
+  readonly undo?: { readonly beforeRevision: number; readonly panel: string; readonly revision: number; readonly key: string }
   readonly thread?: string | undefined
   readonly project?: string | undefined
   readonly kind: string
@@ -563,17 +564,18 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
                 ...at,
                 writer,
                 ...input.write,
+                ...(undo === undefined ? {} : { undo }),
                 changes,
                 together: input.together === true,
                 startsFrom,
-                conditions: [...found.conditions, ...revisions, ...(undo === undefined ? [] : [{ _tag: 'Revision' as const, key: undo.key, revision: undo.revision, refused: 'This key has changed since that revision.' }])],
+                conditions: [...found.conditions, ...revisions, ...(undo === undefined ? [] : [{ _tag: 'Revision' as const, key: undo.key, revision: undo.revision, inverse: true as const, refused: 'This key has changed since that revision.' }])],
                 person,
                 limits,
                 at: now,
               })
               if (written.newest !== undefined) yield* bus.publish(changedTopic, { ...at, revision: written.newest })
 
-              return { panel: found.panel, changes: written.changes }
+              return { panel: found.panel, changes: written.changes, ...(input.history ? { revisions: revisions.length > 0 ? [] : written.revisions } : {}) }
             }),
           )
         })
@@ -710,11 +712,11 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           declared,
           changes,
           person,
-          undo: { panel, revision, key },
+          undo: { panel, revision, beforeRevision: row.beforeRevision, key },
           write: { client: 'undo', count: agentCount },
         })
 
-        return { panel: written.panel, saved: written.changes.every(each => each.saved) }
+        return { panel: written.panel, revision: written.changes[0]?.entry.revision ?? 0, saved: written.changes.every(each => each.saved) }
       })
 
       return [

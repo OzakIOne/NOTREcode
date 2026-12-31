@@ -147,7 +147,7 @@ const shownKey = (you: string | null, key: string) => (you !== null && key.start
 const waitingHeldBack = (state: PanelState) => ({ singles: heldBack(state.singles), waiting: heldBack(state.waiting) })
 
 /** Changes that the server does not have, or is not known to have. */
-const isPending = (state: PanelState) => state.sending !== undefined || state.singles.size > 0 || state.waiting.size > 0
+export const isPending = (state: PanelState) => state.sending !== undefined || state.singles.size > 0 || state.waiting.size > 0
 
 const cannotWrite = (state: PanelState) => state.mayWrite === false || state.panel === null || state.closed !== null
 

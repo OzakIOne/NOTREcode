@@ -1,14 +1,17 @@
+import { Command } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import {
   type PanelPlace as PlaceInPanel,
   type PanelWatcher,
   sharedPanelsLook,
   sharedPanelsSet,
+  sharedPanelsUndo,
+  SharedPanelRefused,
   sharedPanelsShow,
   sharedPanelsWatch,
 } from '@notrecode/runtime-contracts/shared-panel-feed'
 import { Disconnected, type TransportClient } from '@notrecode/transport/client'
-import { Clock, Effect, Equal, Option, Queue, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
+import { Clock, Effect, Equal, Option, Queue, Schema, Semaphore, type Scope, Stream, SubscriptionRef } from 'effect'
 import { Connection, Intent, KernelClient } from './client.ts'
 import { describeError } from './errors.ts'
 import { Notice } from './notice.ts'
@@ -24,6 +27,7 @@ import {
   emptyPanel,
   inherited,
   isIdle,
+  isPending,
   isLive,
   isReady,
   isUnsaved,
@@ -57,6 +61,7 @@ interface PanelPlace {
 }
 
 interface PanelOptions extends PanelPlace {
+  readonly captureTimeout?: number
   /** The kind's `startsFrom`: its keys are changed from the revision they were made on, and give way otherwise. */
   readonly startsFrom?: string
   /** For those keys: puts this person's change on top of the value that was kept instead, three times at most. */
@@ -73,6 +78,7 @@ export interface Looking extends PanelWatcher {
 }
 
 export interface SharedPanel {
+  readonly history: Pick<ReturnType<typeof makeHistory>, 'command' | 'run' | 'status'>
   /** What to draw: the latest at once, then each change. `loaded` is false until the first values came or are known to be missing. */
   readonly values: Stream.Stream<{ readonly loaded: boolean; readonly values: Readonly<Record<string, Schema.Json>> }>
   /** Shows the value at once and saves it. Returns when it is shown, not when it is saved. `pressed: false`: no person pressed for it. */
@@ -271,6 +277,86 @@ const askRights = Effect.fnUntraced(function* (client: TransportClient, thread: 
   yield* SubscriptionRef.update(state, now => rights(now, mayWrite))
 })
 
+const HistoryAction = Schema.Literals(['undo', 'redo', 'pause', 'resume'])
+type Conflict = NonNullable<SharedPanelRefused['conflict']>
+
+// One stack pair per session. A step contains only acknowledgements from this connection.
+// Reversing the appended revisions in turn gives redo its order, including repeated keys.
+const makeHistory = (client: TransportClient, at: PanelPlace, state: State, captureTimeout = 500) => {
+  const undo: number[][] = []
+  const redo: number[][] = []
+  const lock = Semaphore.makeUnsafe(1)
+  let panel: string | undefined
+  let paused = false
+  let last: number | undefined
+  const record = (saved: typeof sharedPanelsSet.output.Type, now: number) => {
+    if (!saved.revisions?.length) return
+    if (panel !== saved.panel) {
+      panel = saved.panel
+      undo.length = 0
+      last = undefined
+    }
+    redo.length = 0
+    const step = undo.at(-1)
+    if (step && last !== undefined && (paused || now - last < captureTimeout)) step.push(...saved.revisions)
+    else undo.push([...saved.revisions])
+    last = now
+  }
+
+  const run = (action: typeof HistoryAction.Type) =>
+    until(state, now => !isPending(now) || !now.connected || now.paused || now.ended).pipe(
+      Effect.andThen(
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const conflicts: Conflict[] = []
+            const current = SubscriptionRef.getUnsafe(state)
+            if (isPending(current)) return yield* Effect.fail('Wait for panel changes to save and try again.')
+            last = undefined
+            if (action === 'pause' || action === 'resume') {
+              paused = action === 'pause'
+              return conflicts
+            }
+            const [source, destination] = action === 'undo' ? ([undo, redo] as const) : ([redo, undo] as const)
+            const step = source.at(-1)
+            if (!step || !panel || current.panel !== panel) return conflicts
+            const reverse: number[] = []
+            while (step.length) {
+              const revision = step.at(-1)
+              if (revision === undefined) break
+              const result = yield* client.invoke(sharedPanelsUndo, { ...at, panel, revision }).pipe(
+                Effect.catch(error => {
+                  if (error instanceof SharedPanelRefused && error.conflict) {
+                    conflicts.push(error.conflict)
+                    return Effect.succeed(undefined)
+                  }
+                  return Effect.fail(describeError(error))
+                }),
+              )
+              if (result?.saved) {
+                if (!reverse.length) destination.push(reverse)
+                reverse.push(result.revision)
+              }
+              step.pop()
+            }
+            source.pop()
+
+            return conflicts
+          }),
+        ),
+      ),
+    )
+  const command = Command.make('SharedPanelHistory', { args: { action: HistoryAction } }, ({ action }) =>
+    run(action).pipe(
+      Effect.match({
+        onSuccess: conflicts => ({ _tag: 'HistoryApplied' as const, conflicts }),
+        onFailure: message => ({ _tag: 'HistoryFailed' as const, message }),
+      }),
+    ),
+  )
+  return { lock, record, run, command, status: Effect.sync(() => ({ canUndo: undo.length > 0, canRedo: redo.length > 0, paused })) }
+}
+const histories = new WeakMap<State, ReturnType<typeof makeHistory>>()
+
 const sendCall = Effect.fn('shared-panel send')(function* (
   client: TransportClient,
   at: PanelPlace,
@@ -283,11 +369,13 @@ const sendCall = Effect.fn('shared-panel send')(function* (
   const { startsFrom } = SubscriptionRef.getUnsafe(state)
   const input = {
     ...at,
+    history: true,
     changes: wireChanges(call, startsFrom),
     ...(call.together ? { together: true } : {}),
     write: { client: writer, count: call.count },
   }
   const answer = client.invoke(sharedPanelsSet, input).pipe(
+    Effect.tap(saved => Effect.map(Clock.currentTimeMillis, now => histories.get(state)?.record(saved, now))),
     Effect.match({
       onSuccess: saved => (now: PanelState) => answered(now, call, saved, merge),
       onFailure: error => (now: PanelState) => refused(now, call, error),
@@ -300,7 +388,9 @@ const sendCall = Effect.fn('shared-panel send')(function* (
     Stream.runHead,
     Effect.as((now: PanelState) => refused(now, call, new Disconnected({ message: 'the connection dropped' }))),
   )
-  yield* SubscriptionRef.update(state, yield* Effect.raceFirst(dropped, answer))
+  const history = histories.get(state)
+  const send = Effect.raceFirst(dropped, answer)
+  yield* SubscriptionRef.update(state, yield* history ? history.lock.withPermits(1)(send) : send)
 })
 
 /** Sends what waits, one call at a time. Each call is kept before it goes, so a reload sends it again with its count. */
@@ -377,8 +467,13 @@ const join = Effect.fnUntraced(function* (client: TransportClient, options: Pane
       if (mine.get(name) === state) mine.delete(name)
     })
     // The first view's merge serves the session: every view of one kind shares its code.
-    if (joined && state === made) yield* Effect.forkDetach(runSession(client, at, name, state, options.merge, forget))
-    if (joined) return state
+    if (joined) {
+      const history = histories.get(state) ?? makeHistory(client, at, state, options.captureTimeout)
+      histories.set(state, history)
+      if (state === made) yield* Effect.forkDetach(runSession(client, at, name, state, options.merge, forget))
+
+      return { state, history }
+    }
     yield* forget
   }
 })
@@ -526,7 +621,9 @@ const askListeners = new Set<(thread: string) => void>()
 export const openSharedPanel = Effect.fnUntraced(function* (at: PanelOptions): Effect.fn.Return<SharedPanel, never, KernelClient | Scope.Scope> {
   // The page's one connection: two islands that show the same panel share its session.
   const client = Connection.of(yield* KernelClient)
-  const state = yield* Effect.acquireRelease(join(client, at), joined => SubscriptionRef.update(joined, now => ({ ...now, views: now.views - 1 })))
+  const { state, history } = yield* Effect.acquireRelease(join(client, at), joined =>
+    SubscriptionRef.update(joined.state, now => ({ ...now, views: now.views - 1 })),
+  )
   if (at.labels !== undefined) {
     const named = at.labels
     yield* SubscriptionRef.update(state, now => labelled(now, named))
@@ -551,6 +648,7 @@ export const openSharedPanel = Effect.fnUntraced(function* (at: PanelOptions): E
   }
 
   return {
+    history,
     people: SubscriptionRef.changes(room).pipe(
       Stream.map(now => {
         const self = now.people.find(each => each.session === now.session)?.person

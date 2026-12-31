@@ -110,6 +110,10 @@ export const migrations: ReadonlyArray<Migration> = [
       ])),
     ),
   },
+  {
+    id: '006-shared-panel-restored',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE shared_panel_change ADD COLUMN restored INTEGER`)),
+  },
 ]
 
 /** How long the last call of a client is known: a call sent again after this counts as a new one. */
@@ -125,6 +129,10 @@ const utf8Bytes = (text: string) => utf8.encode(text).length
 const numbers = new Intl.NumberFormat('en-US')
 
 // The value stays text here: decoded in the row, SQL's NULL (a removed key) and JSON's `null` (a value) would be one.
+const decodeOrigins = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ restored: Schema.NullOr(Schema.Int) })))
+const decodeClient = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String])))
+const decodeRevisions = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ revision: Schema.Int })))
+const decodeWriter = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)])))
 const EntryRow = Schema.Struct({ state: Schema.optionalKey(Schema.NullOr(Schema.String)), key: Schema.String, value: Schema.NullOr(Schema.String), revision: Schema.Int })
 const StoredRow = Schema.Struct({ ...EntryRow.fields, client: Schema.String })
 const ListedRow = Schema.Struct({ ...EntryRow.fields, kind: Schema.String, panel: Schema.String, updated_at: Schema.Int })
@@ -192,6 +200,7 @@ interface PanelAt extends PanelOwner {
 type Change = (typeof sharedPanelsSet.input.Type)['changes'][number] & { readonly state?: string }
 
 interface WriteInput extends PanelAt {
+  readonly undo?: { readonly revision: number; readonly key: string; readonly beforeRevision: number }
   /** Who writes, from the invocation. */
   readonly writer: string
   readonly client: string
@@ -202,7 +211,7 @@ interface WriteInput extends PanelAt {
   /** The start of the keys a change of which is taken only from the revision it names; null for none. */
   readonly startsFrom: string | null
   /** What must hold before anything of the call is saved, checked in its transaction. */
-  readonly conditions: ReadonlyArray<PanelCondition>
+  readonly conditions: ReadonlyArray<PanelCondition & { readonly inverse?: true }>
   /** The person the call writes for under `person/<id>/`, when it does. */
   readonly person?: { readonly id: string; readonly participant: string; readonly installation: string | null } | undefined
   readonly limits: PanelLimits
@@ -338,6 +347,14 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     }
   })
 
+  // The log links a forward undo to the revision it restored. Compare identities, never values:
+  // a fresh write of the same value by another client still blocks the next undo.
+  const origin = Effect.fnUntraced(function* (at: PanelAt, revision: number) {
+    const rows = yield* sql`SELECT restored FROM shared_panel_change WHERE ${within(at)} AND revision=${revision}`
+
+    return decodeOrigins(rows)[0]?.restored ?? revision
+  })
+
   /** One call, all of it or nothing. `newest` is the revision of its last change, absent when it changed nothing. */
   const write = Effect.fn('shared-panels write')(
     function* (input: WriteInput) {
@@ -366,7 +383,37 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         })
       }
       if (last !== undefined && input.count === last.count) {
-        return { changes: input.changes.map(({ key }) => ({ saved: !last.gave_way.includes(key), entry: entryOf(key) })), newest: undefined }
+        const revisions = decodeRevisions(
+          yield* sql`SELECT revision FROM shared_panel_change WHERE ${here} AND client=${client} AND count=${input.count} ORDER BY revision`,
+        )
+
+        return {
+          changes: input.changes.map(({ key }) => ({ saved: !last.gave_way.includes(key), entry: entryOf(key) })),
+          newest: undefined,
+          revisions: revisions.map(row => row.revision),
+        }
+      }
+
+      // Check the actual head under the write lock, including for keys without startsFrom.
+      const { undo } = input
+      let restored: number | null = null
+      let inverseHead: number | undefined
+      if (undo) {
+        const head = stored.get(undo.key)?.row
+        if (!head) return yield* new SharedPanelRefused({ reason: 'condition', message: 'The key is no longer available.', hint: 'Check the current panel.' })
+        const [author] = decodeClient(head.client)
+        if (head.revision !== undo.revision && (author !== input.writer || (yield* origin(input, head.revision)) !== (yield* origin(input, undo.revision)))) {
+          const [writer] = decodeWriter(author)
+
+          return yield* new SharedPanelRefused({
+            reason: 'condition',
+            conflict: { key: undo.key, writer },
+            message: `${writer} changed ${undo.key} since that revision.`,
+            hint: 'Check the current value in the panel.',
+          })
+        }
+        inverseHead = head.revision
+        restored = yield* origin(input, undo.beforeRevision)
       }
 
       // Read in this transaction, which already holds the write lock: nobody changes these keys before this call is stored.
@@ -378,8 +425,9 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         )
         const now = new Map(yield* Effect.forEach(held, row => Effect.map(toEntry(row), entry => [row.key, entry] as const)))
         const failed = input.conditions.find(condition => {
+          // The inverse alone accepts an equivalent restored head, checked under the lock above.
           const entry = now.get(condition.key)
-          if (condition._tag === 'Revision') return (entry?.revision ?? 0) !== condition.revision
+          if (condition._tag === 'Revision') return (entry?.revision ?? 0) !== (condition.inverse ? inverseHead : condition.revision)
           const { value } = entry ?? {}
           return value !== undefined && !condition.or.some(allowed => Equal.equals(allowed, value))
         })
@@ -400,7 +448,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         if (change.state === current?.entry.state && isSame(entryOf(change.key), change)) continue
         if (startsFrom !== null && change.key.startsWith(startsFrom)) {
           // Made on a revision somebody replaced since, or on a key that is new to it: what was stored first stays.
-          if ((current?.row.revision ?? 0) !== change.from) gaveWay.push(change.key)
+          if (undo === undefined && (current?.row.revision ?? 0) !== change.from) gaveWay.push(change.key)
           else fresh.push(change)
         } else if (change.held !== undefined && current !== undefined && current.row.revision > change.held && current.row.client !== client) {
           // Made while the connection was gone, and another client changed the key since: the newer change stays.
@@ -440,9 +488,9 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
             ON CONFLICT (scope, owner, kind, panel, key) DO UPDATE SET
               state = excluded.state, value = excluded.value, revision = excluded.revision, client = excluded.client, unpressed = excluded.unpressed,
               updated_at = excluded.updated_at`
-          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, client, count, unpressed, at, text_update)
+          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, restored, client, count, unpressed, at, text_update)
             VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${revision}, ${key}, ${text},
-              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${client}, ${input.count}, ${unpressed}, ${input.at}, ${fresh[index]?.update ?? null})`
+              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${restored}, ${client}, ${input.count}, ${unpressed}, ${input.at}, ${fresh[index]?.update ?? null})`
           const value = fresh[index]?.value
           stored.set(key, {
             row: { key, value: text, revision, client },
@@ -472,7 +520,11 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
           count = excluded.count, gave_way = excluded.gave_way, at = excluded.at`
       yield* sql`DELETE FROM shared_panel_write WHERE ${here} AND at < ${input.at - writesKept}`
 
-      return { changes: input.changes.map(({ key }) => ({ saved: !gaveWay.includes(key), entry: entryOf(key) })), newest }
+      return {
+        changes: input.changes.map(({ key }) => ({ saved: !gaveWay.includes(key), entry: entryOf(key) })),
+        newest,
+        revisions: fresh.map(({ key }) => entryOf(key).revision),
+      }
     },
     // The transaction starts as a writer (`BEGIN IMMEDIATE`), before its first read. So a second process on the file waits
     // for this one and then reads what it wrote: no write is lost, no revision is given twice, and none fails as busy.

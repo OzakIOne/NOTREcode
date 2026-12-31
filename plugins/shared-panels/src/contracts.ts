@@ -9,6 +9,7 @@ import {
   PanelValue,
   SharedPanelFailure,
   sharedPanelsLook,
+  sharedPanelsUndo,
   sharedPanelsSet,
   sharedPanelsShow,
   SharedPanelEntry,
@@ -98,21 +99,7 @@ export const sharedPanelsChange = defineOperation({
   error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
 })
 
-export const sharedPanelsUndo = defineOperation({
-  id: 'sharedPanels.undo',
-  kind: 'mutation',
-  exposure: ['default'],
-  description: 'Undo one of your own shared panel changes by revision. Runs only when the user asked. Appends a change if the key still has that revision.',
-  input: Schema.Struct({
-    ...panelOwnerFields,
-    kind: PanelKind,
-    id: PanelId,
-    panel: PanelId.annotate({ description: 'The stored panel named by sharedPanels.get, so a redirected view cannot undo a different change.' }),
-    revision: PanelCount.check(Schema.isGreaterThan(0)),
-  }).check(oneOwner),
-  output: Schema.Struct({ panel: Schema.String, saved: Schema.Boolean }),
-  error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
-})
+export { sharedPanelsUndo }
 
 export const operations = [
   sharedPanelsUndo,

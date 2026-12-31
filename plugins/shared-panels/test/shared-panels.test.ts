@@ -122,6 +122,27 @@ const watch = (kernel: KernelShape, at: Partial<typeof panel> & Pick<typeof shar
 const empty = { _tag: 'Values', panel: 'one', closed: null, all: true, entries: [], you: null, upTo: 0 } as const
 
 describe('what is kept', () => {
+  it.effect('a mixed write contributes no undo or redo revisions and neither key can be reversed alone', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([owner({ value: key => key === 'body' ? SharedText : Schema.Number })])
+      const doc = new Y.Doc()
+      doc.getText('text').insert(0, 'keep')
+      const update = Base64.encode(Y.encodeStateAsUpdate(doc))
+      doc.destroy()
+      const saved = yield* kernel.invoke(sharedPanelsSet, {
+        ...panel, history: true, write: { client: 'red', count: 1 },
+        changes: [{ key: 'count', value: 1 }, { key: 'body', update }],
+      }).pipe(withInvocation(alice))
+      assert.deepEqual(saved.revisions, [])
+      const before = yield* get(kernel)
+      for (const revision of [1, 2]) {
+        const error = yield* kernel.invoke(sharedPanelsUndo, { ...panel, panel: 'one', revision }).pipe(withInvocation(alice), Effect.flip)
+        assert.include(error.hint, 'Yjs UndoManager')
+      }
+      assert.deepEqual(yield* get(kernel), before)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('refuses SharedText undo without appending a revision', () =>
     Effect.gen(function* () {
       const kernel = yield* start([owner({ value: SharedText })])
