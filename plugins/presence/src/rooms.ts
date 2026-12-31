@@ -260,6 +260,7 @@ export const genericCheckImpl = contribute(presenceRoomCheck).impl({
 })
 
 interface RoomOptions {
+  readonly serverMembers: (room: Room) => Stream.Stream<ReadonlyArray<RoomPerson>, never, Kernel> | undefined
   readonly hub: RoomHub
   /** Whether the caller may read a thread: fails with `PresenceDenied` when it may not. */
   readonly guard: (thread: string) => Effect.Effect<boolean, PresenceDenied, Kernel>
@@ -272,7 +273,19 @@ export const makeRoomOps = (options: RoomOptions) => {
   const { hub } = options
   const session = (input: { readonly session?: string | undefined }) => input.session ?? 'default'
 
-  const stateOf = (room: Room) => Effect.map(hub.people(roomKeyOf(room)), (people): RoomState => ({ room, people: [...people] }))
+  const localState = (room: Room) => Effect.map(hub.people(roomKeyOf(room)), (people): RoomState => ({ room, people: [...people] }))
+  const together = (state: RoomState, members: ReadonlyArray<RoomPerson>): RoomState => ({ ...state, people: [...state.people, ...members] })
+  const stateOf = (room: Room) => {
+    const members = options.serverMembers(room)
+    return members === undefined
+      ? localState(room)
+      : Effect.gen(function* () {
+          const first = yield* Stream.runHead(members)
+          const state = yield* localState(room)
+
+          return first._tag === 'Some' ? together(state, first.value) : state
+        })
+  }
 
   /** The room kind's answer to a value: its refusal, or the send rate it allows. */
   const admit = (room: Room, value: Json | undefined) =>
@@ -352,14 +365,16 @@ export const makeRoomOps = (options: RoomOptions) => {
         const subscription = yield* PubSub.subscribe(hub.changes)
         const moved = Stream.fromSubscription(subscription).pipe(
           Stream.filter(changed => changed === key),
-          Stream.mapEffect(() => stateOf(input.room)),
+          Stream.mapEffect(() => localState(input.room)),
         )
         const revoked = access.pipe(
           Stream.mapEffect(() => options.guard(input.room.owner)),
           Stream.drain,
         )
 
-        return Stream.concat(Stream.fromEffect(stateOf(input.room)), Stream.merge(moved, revoked))
+        const states = Stream.concat(Stream.fromEffect(localState(input.room)), Stream.merge(moved, revoked))
+        const members = options.serverMembers(input.room)
+        return members === undefined ? states : Stream.zipLatestWith(states, members, together)
       }),
     )
 

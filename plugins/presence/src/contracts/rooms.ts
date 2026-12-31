@@ -24,6 +24,8 @@ export type Room = typeof Room.Type
 /** One connection in a room: a participant's tab (`session`) and the value it sends, null when it sends none. */
 export const RoomPerson = Schema.Struct({
   participant: Schema.String,
+  kind: Schema.optionalKey(Schema.Literal('agent')),
+  name: Schema.optionalKey(Schema.String),
   session: Schema.String,
   value: Schema.NullOr(Schema.Json),
 })

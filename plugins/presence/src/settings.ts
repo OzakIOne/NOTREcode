@@ -32,6 +32,9 @@ export const PresenceOptions = Schema.Struct({
   sweepEveryMillis: Schema.optionalKey(Millis(1_000, 86_400_000)).annotate({
     description: 'At most this often a heartbeat also deletes the expired leases of every thread, not only its own. Default 60 000.',
   }),
+  agentRoomTtlMillis: Schema.optionalKey(Millis(1_000, 3_600_000)).annotate({
+    description: 'How long an agent stays in a thread room after its last run activity, in milliseconds. Defaults to the presence lease.',
+  }),
   /** List the agent runs active in the thread (from `runs.list`, no write) as `agent` watchers. Default true. */
   includeRuns: Schema.optionalKey(Schema.Boolean).annotate({
     description: 'List the agent runs active in the thread (from `runs.list`, no write) as `agent` watchers. Default true.',
@@ -62,6 +65,7 @@ export interface PresenceSettings {
   readonly staleAfterMillis: number
   readonly heartbeatMillis: number
   readonly sweepEveryMillis: number
+  readonly agentRoomTtlMillis: number
   readonly includeRuns: boolean
   readonly maxWatchers: number
   readonly typingMillis: number
@@ -73,8 +77,10 @@ const MAX_LEASE_MILLIS = 3_600_000
 /** Unset lease windows follow the heartbeat, so a slower beat never expires a lease between two beats. */
 export const settingsOf = (options: PresenceOptions): PresenceSettings => {
   const heartbeatMillis = options.heartbeatMillis ?? 10_000
+  const ttlMillis = options.ttlMillis ?? Math.min(MAX_LEASE_MILLIS, Math.max(30_000, 3 * heartbeatMillis))
   return {
-    ttlMillis: options.ttlMillis ?? Math.min(MAX_LEASE_MILLIS, Math.max(30_000, 3 * heartbeatMillis)),
+    ttlMillis,
+    agentRoomTtlMillis: options.agentRoomTtlMillis ?? ttlMillis,
     staleAfterMillis: options.staleAfterMillis ?? Math.min(MAX_LEASE_MILLIS, Math.max(15_000, Math.round(1.5 * heartbeatMillis))),
     heartbeatMillis,
     sweepEveryMillis: options.sweepEveryMillis ?? 60_000,

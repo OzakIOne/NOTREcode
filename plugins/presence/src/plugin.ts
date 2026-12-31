@@ -94,7 +94,15 @@ const defaultSession = 'default'
 
 /** The fields of a `runs.list` row this plugin reads; the runs plugin owns the rest. */
 const ActiveRuns = Schema.Array(
-  Schema.Struct({ runId: Schema.String, kind: Schema.String, state: Schema.String, createdAt: Schema.Number, updatedAt: Schema.Number }),
+  Schema.Struct({
+    runId: Schema.String,
+    kind: Schema.String,
+    state: Schema.String,
+    createdAt: Schema.Number,
+    updatedAt: Schema.Number,
+    lastActivityAt: Schema.optionalKey(Schema.Number),
+    agent: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
+  }),
 )
 const decodeRuns = Schema.decodeUnknownOption(ActiveRuns)
 const activeStates = ['running', 'waitingApproval', 'waiting']
@@ -210,6 +218,9 @@ const rememberedRuns = 1_000
 
 /** The fields of a `runs.watch` element this plugin reads: a run's lifecycle step, which starts or ends an agent watcher. */
 const decodeLifecycle = Schema.decodeUnknownOption(Schema.Struct({ runId: Schema.String, event: Schema.Struct({ _tag: Schema.Literal('Lifecycle') }) }))
+const decodeRoomStep = Schema.decodeUnknownOption(
+  Schema.Struct({ runId: Schema.String, event: Schema.Struct({ _tag: Schema.Literals(['Lifecycle', 'Progress']) }) }),
+)
 
 /** The fields of an `agent.events` delivery (agent loop) this plugin reads: a tool call an agent run makes, and where. */
 const decodeToolCalled = Schema.decodeUnknownOption(
@@ -527,7 +538,7 @@ const makePresence = (options: {
    * this follower at once rather than at the next heartbeat. Followed only while someone follows `presence.changed`, so
    * a server nobody watches pays nothing; no runs plugin, or a `runs.watch` this caller may not read, sends nothing.
    */
-  const runSteps = (thread: string) =>
+  const runSteps = (thread: string, decodeStep: typeof decodeRoomStep = decodeLifecycle) =>
     settings.includeRuns
       ? Stream.unwrap(
           Effect.map(Effect.service(Kernel), kernel => {
@@ -543,9 +554,7 @@ const makePresence = (options: {
               )
             }
             return kernel.streamEncoded('runs.watch', { fromNow: true }).pipe(
-              Stream.filterEffect(element =>
-                Option.match(decodeLifecycle(element), { onNone: () => Effect.succeed(false), onSome: step => inThread(step.runId) }),
-              ),
+              Stream.filterEffect(element => Option.match(decodeStep(element), { onNone: () => Effect.succeed(false), onSome: step => inThread(step.runId) })),
               Stream.catch(() => Stream.empty),
             )
           }),
@@ -1703,7 +1712,56 @@ const makePresence = (options: {
       }),
     )
 
-  const room = makeRoomOps({ hub: options.rooms, guard, accessChanges: bus.subscribe(accessChanges) })
+  // A run identifies its thread, never a particular board or draft inside it. Use the same
+  // reader-scoped run events and directory as presence.list, without writing a second lease.
+  const roomAgents = (thread: string) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const reader = presenceIdOf((yield* CurrentInvocation).participant)
+      const hidden = (yield* store.agentsOf(reader)) === 'hidden'
+      const live = (yield* activeRuns(thread)).flatMap(run => {
+        const expires = Math.max(run.updatedAt, run.lastActivityAt ?? run.createdAt) + settings.agentRoomTtlMillis
+        if (run.agent === undefined || expires <= now) return []
+        const participant = agentPrefix + run.agent.id
+        if (hidden && participant !== reader && run.state !== 'waitingApproval') return []
+        return [{ id: run.agent.id, participant, session: run.runId, expires }]
+      })
+      const faces = yield* facesOf([...new Set(live.map(run => run.id))])
+
+      return {
+        expires: Math.min(...live.map(run => run.expires)),
+        members: live.map(({ id, participant, session }) => ({
+          participant,
+          session,
+          kind: 'agent' as const,
+          name: faces.get(id)?.name ?? id,
+          value: null,
+        })),
+      }
+    })
+
+  const room = makeRoomOps({
+    hub: options.rooms,
+    guard,
+    accessChanges: bus.subscribe(accessChanges),
+    serverMembers: room => {
+      if (!settings.includeRuns || room.scope !== 'thread' || room.kind !== 'thread' || room.owner !== room.id) return undefined
+      return Stream.merge(Stream.succeed(null), runSteps(room.owner, decodeRoomStep)).pipe(
+        Stream.switchMap(() =>
+          Stream.unfold(0, deadline =>
+            Effect.gen(function* () {
+              if (!Number.isFinite(deadline)) return undefined
+              const delay = deadline - (yield* Clock.currentTimeMillis)
+              if (delay > 0) yield* Effect.sleep(Duration.millis(delay))
+              const snapshot = yield* roomAgents(room.owner)
+
+              return [snapshot.members, snapshot.expires] as const
+            }),
+          ),
+        ),
+      )
+    },
+  })
 
   return {
     list,
