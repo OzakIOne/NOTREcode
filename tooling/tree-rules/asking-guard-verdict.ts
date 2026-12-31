@@ -14,6 +14,8 @@ const settled: ReadonlyMap<string, string> = new Map([
   ['plugins/plugin-manager/src/manager.ts', 'compares the marked settings before it writes (`admitPerson`)'],
   ['plugins/plugin-manager/src/pack-engine.ts', 'writes the record of an installed pack; its settings go through the manager'],
   ['plugins/plugin-manager/src/whats-new.ts', 'writes what a person has read, no setting'],
+  ['plugins/config/src/service.ts', 'asks about its own import alone, which is gone when it is off'],
+  ['plugins/plugin-manager/src/plugin.ts', 'asks about its own operations alone, which are gone when it is off'],
   ['plugins/portals/src/plugin.ts', 'asks about its own operations alone, which are gone when it is off'],
   ['plugins/triggers/src/arming.ts', 'asks about its own operations alone, which are gone when it is off'],
   ['plugins/web-auth/src/plugin.ts', 'asks about its own operation alone, which is gone when it is off'],

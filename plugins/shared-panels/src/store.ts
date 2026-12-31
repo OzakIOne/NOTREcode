@@ -496,7 +496,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         fresh.length = 0
       }
 
-      let newest: number | undefined
+      let lastRevision: number | undefined
       if (fresh.length > 0) {
         const before = (yield* Effect.flatMap(
           sql`SELECT COUNT(value) AS keys, COALESCE(MAX(revision), 0) AS newest,
@@ -532,7 +532,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
             entry: { key, ...(state ? { state } : {}), ...(value === undefined ? {} : { value }), revision },
           })
         }
-        newest = revision
+        lastRevision = revision
         if (input.person !== undefined) {
           yield* sql`INSERT INTO shared_panel_person (scope, owner, person, participant, installation)
             VALUES (${input.scope}, ${input.owner}, ${input.person.id}, ${input.person.participant}, ${input.person.installation})
@@ -557,7 +557,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
 
       return {
         changes: input.changes.map(({ key }) => ({ saved: !gaveWay.includes(key), entry: entryOf(key) })),
-        newest,
+        newest: lastRevision,
         revisions: fresh.map(({ key }) => entryOf(key).revision),
       }
     },

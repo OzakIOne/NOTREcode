@@ -152,7 +152,9 @@ describe('federation: people co-editing a shared thread see each other on its ho
     'a co-editor from another installation only edits on the host: his Present and Take over are refused',
     () =>
       Effect.gen(function* () {
-        const shared = yield* startShared(['messages.list', 'messages.watch', 'messages.send'])
+        const started = yield* startShared(['messages.list', 'messages.watch', 'messages.send'])
+        // On her own server a person carries no installation; only somebody from another one does.
+        const shared = { ...started, alice: { id: started.alice.id, kind: started.alice.kind } }
         const alone = yield* shared.b.kernel
           .invoke(presenceWatch, { thread: shared.resource, via: 'web', session: 'bob-tab', presenting: true })
           .pipe(as(shared.bob))

@@ -332,6 +332,7 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     const rows = yield* decodeAnswers(
       yield* sql`SELECT answer FROM whiteboard_draws WHERE board = ${boardId} AND request = ${idempotencyKey} AND at >= ${cutoff}`,
     )
+
     return rows[0]?.answer
   })
 
@@ -365,6 +366,7 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
           yield* sql`DELETE FROM whiteboard_draws WHERE board = ${board.id} AND at < ${board.updatedAt - drawRetentionMs}`
           yield* sql`INSERT INTO whiteboard_draws (board, request, answer, at) VALUES (${board.id}, ${input.idempotencyKey}, ${yield* encodeAnswer(answer)}, ${board.updatedAt})`
         }
+
         return answer
       }),
     )

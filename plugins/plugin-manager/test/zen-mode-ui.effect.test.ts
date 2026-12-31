@@ -12,6 +12,9 @@ import { Presets } from '../src/preset-document.ts'
 import { zenModeSettingsSection } from '../src/ui-metadata.ts'
 import { AskLeave, LeaveZen, leaveWords, PreviewLeave, readActive, TurnOnZen, ZenModeMessage, zenModeComponent } from '../src/ui/zen-mode.ts'
 
+/** A question's words; these questions show no other part. */
+const textOf = (body: unknown) => (typeof body === 'string' ? body : '')
+
 /**
  * Settings › General › Zen mode: the one switch on the page. Turn on applies the preset; Turn off previews what goes back
  * in presets.leave before asking in the page dialog, and only the dialog's confirm writes. A failure says why and the
@@ -228,15 +231,15 @@ describe('Settings › Zen mode', () => {
       const fiber = yield* Effect.forkChild(call(ask({ items: changedPreview.items })), { startImmediately: true })
       const first = yield* pendingDialog
       assert.strictEqual(first.request.title, 'Turn off zen mode?')
-      assert.isTrue(first.request.body?.startsWith('This changes every device that uses this server.'))
-      assert.include(first.request.body ?? '', 'Back to how it was before zen mode:\n• web\n• threads')
-      assert.include(first.request.body ?? '', 'You changed these since, they stay:\n• threads — listSort, listDisplay')
+      assert.isTrue(textOf(first.request.body).startsWith('This changes every device that uses this server.'))
+      assert.include(textOf(first.request.body), 'Back to how it was before zen mode:\n• web\n• threads')
+      assert.include(textOf(first.request.body), 'You changed these since, they stay:\n• threads — listSort, listDisplay')
       yield* pageDialogs.answer({ id: first.id, choice: 'confirm', by: 'human' })
       const second = yield* pendingDialog
       assert.strictEqual(second.request.title, 'Put your changes back too?')
-      assert.include(second.request.body ?? '', '• threads — listSort, listDisplay')
-      assert.include(second.request.body ?? '', 'Cancel keeps them')
-      assert.include(second.request.body ?? '', 'still turns zen mode off')
+      assert.include(textOf(second.request.body), '• threads — listSort, listDisplay')
+      assert.include(textOf(second.request.body), 'Cancel keeps them')
+      assert.include(textOf(second.request.body), 'still turns zen mode off')
       assert.deepInclude(second.request.choices, { id: 'confirm', label: 'Put them back', tone: 'primary' })
       yield* pageDialogs.answer({ id: second.id, choice: 'confirm', by: 'human' })
       assert.deepStrictEqual(yield* Fiber.join(fiber), ZenModeMessage.LeaveRestored())

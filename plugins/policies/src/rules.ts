@@ -1,4 +1,5 @@
-import { compilePattern, type PatternTest } from '@notrecode/kernel/pattern'
+import { compilePattern } from '@notrecode/kernel/pattern'
+import type { PatternTest } from '@notrecode/kernel/pattern-sync'
 import { Effect, type Schema } from 'effect'
 import type { PolicyRule } from './contracts.ts'
 

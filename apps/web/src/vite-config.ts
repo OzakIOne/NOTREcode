@@ -371,6 +371,7 @@ const pageDependencies = [
   '@notrecode/compositions > yaml',
   // The whiteboard's editor chunk (`plugins/whiteboard/src/ui/canvas.ts`).
   '@notrecode/whiteboard > @excalidraw/excalidraw',
+  '@notrecode/whiteboard > @excalidraw/fractional-indexing',
   '@notrecode/whiteboard > react',
   '@notrecode/whiteboard > react-dom/client',
   // The terminal panel's emulator (`plugins/terminal`).

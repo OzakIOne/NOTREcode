@@ -1,6 +1,7 @@
 import type { ExternalProtocolArgs } from '@notrecode/agent-runtime-contracts/protocol'
 import { assert, describe, it } from '@effect/vitest'
-import { codexConfigArgs, codexProjectDocNotice } from '../src/codex-config.ts'
+import { codexConfigArgs } from '../src/codex-config.ts'
+import { codexProjectDocNotice } from '../src/codex-project-doc.ts'
 import { codexProtocol } from '../src/index.ts'
 
 /**

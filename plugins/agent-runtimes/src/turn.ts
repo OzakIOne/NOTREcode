@@ -88,7 +88,7 @@ import {
 import { callBound } from './call-bound.ts'
 import { ContributedInstructions, type SessionInstructions } from './contributed-instructions.ts'
 import type { QueueAdd } from './contributions/sources.ts'
-import { codexProjectDocNotice } from './codex-config.ts'
+import { codexProjectDocNotice } from './codex-project-doc.ts'
 import { CodexRollout } from './codex-rollout.ts'
 import { Spend } from '@notrecode/agent-runtime-contracts/spend'
 import { holdsLastLine, type LastStored, lastStoredLine } from './finished-lines.ts'

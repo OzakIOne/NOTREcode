@@ -1273,7 +1273,7 @@ describe('the change log', () => {
     for (const group of [defaultExposure, adminExposure, guestExposure]) {
       assert.notInclude(exposureOf({ expose: [group], operations }), id, group)
     }
-    assert.strictEqual(entries.find(entry => entry.operation === id)?._tag, 'View')
+    assert.strictEqual(entries.find(entry => 'operation' in entry && entry.operation === id)?._tag, 'View')
   })
 
   const target = { ...panel, panel: 'one', runId: 'run-1' }
@@ -1356,7 +1356,7 @@ describe('the change log', () => {
       yield* run(kernel)
       const before = yield* logOf
       const answer = yield* revert(kernel)
-      assert.sameMembers(answer.reverted, keys)
+      assert.sameMembers([...answer.reverted], keys)
       assert.deepStrictEqual(answer.skipped, [])
       assert.deepStrictEqual(yield* valuesOf(kernel), { 'agent/a': 0, 'agent/b': 0, 'agent/c': 0 })
       const log = yield* logOf

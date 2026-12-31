@@ -1,4 +1,4 @@
-import { PluginKvFailure, PluginKvOwner } from '@notrecode/storage/plugin-kv'
+import { PluginKvFailure, PluginKvOwner } from '@notrecode/storage/plugin-kv-contracts'
 import { TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import { ConformanceReport } from '@notrecode/conformance/report'
 import { defineOperation } from '@notrecode/kernel/operation'

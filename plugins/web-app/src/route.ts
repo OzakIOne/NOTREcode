@@ -1,6 +1,7 @@
 import { processState } from '@notrecode/kernel/process-state'
 import { pageFrameDocument, pageFramePolicies } from '@notrecode/runtime-contracts/page-frame-document'
 import { PageFrame } from '@notrecode/runtime-contracts/page-frame'
+import { pageSecurityHeaders } from '@notrecode/runtime-contracts/page-security-headers'
 import { frameStatePath, pageStateScript } from '@notrecode/runtime-contracts/page-state-script'
 import { DateTime, Effect, Option, type PlatformError, Schema } from 'effect'
 import { type HttpServerError, HttpServerRequest, HttpServerResponse } from 'effect/http'
@@ -26,30 +27,6 @@ export interface WebAppRouteOptions {
 interface PluginUiFile {
   readonly source: string
   readonly contentType: 'text/html' | 'text/javascript' | 'text/css'
-}
-
-/** The page may only run its own bundle and talk to its own origin; a fragment-delivered code never reaches a `Referer`. */
-export const pageSecurityHeaders = {
-  // `data:` scripts are the plugin UI modules (`docklayout/sources.ts` imports each plugin's own code as a data: module),
-  // which a served page has no build step to serve from a path. `default-src` still refuses every other scheme.
-  // `'wasm-unsafe-eval'` lets one of those modules run WebAssembly it carries; `eval` of a string stays refused.
-  'content-security-policy':
-    "default-src 'self'; script-src 'self' data: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-  'referrer-policy': 'no-referrer',
-  'x-content-type-options': 'nosniff',
-} as const
-
-// Both dev entries boot against a separate runtime port. Allow only that session's HTTP and WebSocket
-// origins for connections. Vite's same-origin hot reload needs no wildcard or script exception.
-export const devPageSecurityHeaders = (transport: string) => {
-  const runtime = new URL(transport)
-  const http = runtime.origin
-  runtime.protocol = runtime.protocol === 'https:' ? 'wss:' : 'ws:'
-
-  return {
-    ...pageSecurityHeaders,
-    'content-security-policy': pageSecurityHeaders['content-security-policy'].replace("connect-src 'self'", `connect-src 'self' ${http} ${runtime.origin}`),
-  }
 }
 
 const noStore = { ...pageSecurityHeaders, 'cache-control': 'no-store' } as const

@@ -391,6 +391,7 @@ plugins.permissions
 plugins.publish
 plugins.recommended
 plugins.remove
+plugins.storage
 plugins.sync
 plugins.update
 plugins.whatsNew

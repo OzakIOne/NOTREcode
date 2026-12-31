@@ -2512,8 +2512,7 @@ export const PaletteNoDeps = PaletteDef.make({
 
     /** The pinned rows lead the resting Search screen too, whose tiles take the list's place. */
     const pinnedAboveTiles = () => {
-      const pinned = pinnedRows
-      if (pinned.length === 0) return []
+      if (pinnedRows.length === 0) return []
       return [
         h.div
           .key('pinned')
@@ -2523,7 +2522,7 @@ export const PaletteNoDeps = PaletteDef.make({
           .attr('aria-label', 'Pinned')
           // No heading: the tiles' own Pinned group follows, and each row shows its pin.
           .attr('data-quiet', model.focused === true ? undefined : 'true')
-          .children(h.div.class(overlayStyles.group).children(...pinned.map(rowView))),
+          .children(h.div.class(overlayStyles.group).children(...pinnedRows.map(rowView))),
       ]
     }
 

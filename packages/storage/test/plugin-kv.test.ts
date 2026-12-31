@@ -4,7 +4,8 @@ import { Effect, FileSystem, Option, Path } from 'effect'
 import type { SqlClient } from 'effect/sql'
 import { openStorage } from '../src/index.ts'
 import { sqliteDriver } from '../src/platform-sqlite.ts'
-import { pluginKvTransfer, makePluginKv, type PluginKvOwner } from '../src/plugin-kv.ts'
+import { pluginKvTransfer, makePluginKv } from '../src/plugin-kv.ts'
+import type { PluginKvOwner } from '../src/plugin-kv-contracts.ts'
 
 /** A fresh SQLite file for one test, opened as the layer its effect is provided with. */
 const withFreshDatabase = <A, E>(use: Effect.Effect<A, E, SqlClient.SqlClient>, settings: { readonly pluginKvQuotaBytes?: number } = {}) =>

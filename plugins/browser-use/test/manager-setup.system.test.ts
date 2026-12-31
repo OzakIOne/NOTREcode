@@ -50,6 +50,7 @@ describe('Browse setup from a global package manager', () => {
             })
             const read = Effect.gen(function* () {
               const report = yield* Schema.decodeUnknownEffect(Setup)(yield* invoke('onboarding.status', { plugin: 'browser-use' }))
+
               return {
                 browse: report.steps.find(step => step.id === 'browse'),
                 extension: report.steps.find(step => step.id === 'extension'),

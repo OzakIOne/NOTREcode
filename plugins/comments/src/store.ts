@@ -67,6 +67,7 @@ export const migrations: ReadonlyArray<Migration> = [
     ),
   },
   {
+    // migration-guard-allow: people write comments by hand, so both tables stay small.
     id: '004-comment-owners',
     run: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
@@ -77,6 +78,7 @@ export const migrations: ReadonlyArray<Migration> = [
     }),
   },
   {
+    // migration-guard-allow: people write comments by hand, so the table stays small.
     id: '005-comment-metadata',
     run: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient

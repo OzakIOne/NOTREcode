@@ -21,6 +21,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "shared-panels history": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "shared-panels kinds": {
       "spawns": 0,
       "bytes": 0
@@ -498,6 +502,10 @@
       "bytes": 0
     },
     "plugins recommended": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "plugins storage": {
       "spawns": 0,
       "bytes": 0
     },

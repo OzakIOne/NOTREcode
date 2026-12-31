@@ -1177,6 +1177,8 @@ export const Queue = QueueDef.make({
         !model.folded && holds && h.p.class(styles.paused).attr('data-part', 'queue-paused').children(why),
         !model.folded &&
           h.ul
+            // Lines above it come and go while a list is being dragged: it stays the same element.
+            .key('queue-list')
             .class(styles.list)
             .attr('data-part', 'queue-list')
             .onMount(queueDrag.pipe(Mount.map(drag => QueueMessage.Dragged({ drag }))))

@@ -1,4 +1,4 @@
-import { pageSecurityHeaders } from '@notrecode/web-app/route'
+import { pageSecurityHeaders } from '@notrecode/runtime-contracts/page-security-headers'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'

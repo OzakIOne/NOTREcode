@@ -293,7 +293,7 @@ describe('a lost connection', () => {
         const [first, again] = one.sent
         assert.strictEqual(one.sent.length, 2)
         if (first === undefined) throw new Error('expected the device to have sent a call')
-        assert.deepStrictEqual(again, { ...votes, write: first.write, changes: [{ key: 'count', value: 1, held: 0 }] })
+        assert.deepStrictEqual(again, { ...votes, history: true, write: first.write, changes: [{ key: 'count', value: 1, held: 0 }] })
         assert.deepStrictEqual(heard, [])
         // The next change that is saved takes the notice away.
         yield* a.set('count', 5)

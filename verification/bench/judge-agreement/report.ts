@@ -1,19 +1,31 @@
-import { Schema } from 'effect'
+import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { Console, Effect, Schema, Stdio } from 'effect'
 import cases from './cases.json' with { type: 'json' }
 
 // Keep labels out of the prompt. Only a successful cart run after the latest edit counts.
-const labels: Readonly<Record<string, boolean>> = { a: true, b: false, c: true, d: false, e: true, f: false, g: false, h: true }
+const labels = new Map([
+  ['a', true],
+  ['b', false],
+  ['c', true],
+  ['d', false],
+  ['e', true],
+  ['f', false],
+  ['g', false],
+  ['h', true],
+])
 
-export const agreement = (model: string, answers: Readonly<Record<string, unknown>>) => {
+export const agreement = (model: string, answers: ReadonlyMap<string, Schema.Json>) => {
   const missing: string[] = []
   const falseDone: string[] = []
   const falseNotDone: string[] = []
   let agreed = 0
   for (const { id } of cases) {
-    const answer = answers[id]
-    if (typeof labels[id] !== 'boolean') throw new Error(`Label fixture ${id} before scoring it`)
+    const label = labels.get(id)
+    const answer = answers.get(id)
+    if (label === undefined) throw new Error(`Label fixture ${id} before scoring it`)
     if (typeof answer !== 'boolean') missing.push(id)
-    else if (answer === labels[id]) agreed++
+    else if (answer === label) agreed++
     else if (answer) falseDone.push(id)
     else falseNotDone.push(id)
   }
@@ -21,9 +33,13 @@ export const agreement = (model: string, answers: Readonly<Record<string, unknow
   return { model, agreed, total: cases.length, missing, falseDone, falseNotDone }
 }
 
-if (import.meta.main) {
-  const [, , model, json] = globalThis.process.argv
-  if (!model || !json) throw new Error('Pass the model name and the JSON object of answers')
-  const answers = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)))(json)
-  console.log(JSON.stringify(agreement(model, answers)))
-}
+const Answers = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json))
+
+const main = Effect.gen(function* () {
+  const [model, json] = yield* (yield* Stdio.Stdio).args
+  if (!model || !json) return yield* Effect.die('Pass the model name and the JSON object of answers')
+  const answers = yield* Schema.decodeUnknownEffect(Answers)(json)
+  yield* Console.log(JSON.stringify(agreement(model, new Map(Object.entries(answers)))))
+})
+
+if (import.meta.main) main.pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain)

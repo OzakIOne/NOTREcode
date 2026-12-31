@@ -1,4 +1,4 @@
-import { defineOperation } from '@notrecode/kernel/operation'
+import { defineOperation, PlainOptIn } from '@notrecode/kernel/operation'
 import { ParticipantRef } from '@notrecode/threads/contracts'
 import { Schema } from 'effect'
 
@@ -21,7 +21,7 @@ const ThreadId = Schema.NonEmptyString.annotate({ description: 'The thread the c
 const ownerFields = {
   thread: Schema.optionalKey(ThreadId),
   project: Schema.optionalKey(Schema.NonEmptyString),
-  installation: Schema.optionalKey(Schema.Literal(true)),
+  installation: Schema.optionalKey(PlainOptIn),
 }
 const ownerSchema = Schema.Struct(ownerFields)
 export type CommentOwner = typeof ownerSchema.Type
@@ -91,7 +91,6 @@ export type CommentAnchorKind = typeof CommentAnchorKind.Type
 
 /** Only a confirmed deletion is gone. A refused or incomplete read is unknown. */
 const anchorStates = ['current', 'outdated', 'gone', 'unknown'] as const
-export type AnchorState = (typeof anchorStates)[number]
 
 /** A thing a comment is on, as `comments.add` names it: its kind and id, and the excerpt the caller gives for a kind nobody declares. */
 const NamedAnchor = Schema.Struct({

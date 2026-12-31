@@ -873,8 +873,7 @@ const runPicker = (model: Model, action: PickerAction): Next => {
     const { screen, command } = model.overlay.pending
     const input = command.input
     if (action._tag !== 'Model' || input === null || typeof input !== 'object' || Array.isArray(input)) return stay(model)
-    const choice: Record<string, string> = { model: action.id }
-    if (action.agent !== undefined) choice.agent = action.agent
+    const choice = { model: action.id, ...(action.agent === undefined ? {} : { agent: action.agent }) }
     return run({ ...model, overlay: screen }, { ...command, input: { ...input, ...choice } })
   }
   const closed: Model = { ...model, overlay: { _tag: 'None' } }

@@ -1,4 +1,4 @@
-import { devPageSecurityHeaders, pageSecurityHeaders } from '@notrecode/web-app/route'
+import { devPageSecurityHeaders, pageSecurityHeaders } from '@notrecode/runtime-contracts/page-security-headers'
 import { Host } from '@notrecode/host/host'
 import { makeNodeHttpServer } from '@notrecode/transport'
 import { BuiltFile } from '@notrecode/transport/built-file'

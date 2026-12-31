@@ -1,4 +1,5 @@
 import type { McpGatewayServer } from '@notrecode/agent-runtime-contracts/protocol'
+import { codexDefaultProjectDocBytes } from './codex-project-doc.ts'
 import { codexReadingHook } from './only-reads-hooks.ts'
 import { Efforts, type ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 
@@ -35,21 +36,6 @@ export const codexHookArgs = (gateway: McpGatewayServer | null | undefined, only
     ...(guard.length === 0 ? [] : ['-c', `hooks.PostToolUse=[${guard.join(', ')}]`]),
   ]
 }
-
-/**
- * Codex's default `project_doc_max_bytes` set to the raised limit: a turn reads the whole project AGENTS.md (Codex keeps
- * the first 32 KiB of a longer one and drops the rest without a word). Installations change it with
- * `agent-runtimes.codexProjectDocBytes`.
- */
-const codexDefaultProjectDocBytes = 131_072
-
-export const codexProjectDocNotice = (threadId: string, bytes: number, limit = codexDefaultProjectDocBytes) =>
-  bytes > limit
-    ? {
-        once: `codex-project-doc:${threadId}:${bytes}:${limit}`,
-        text: `AGENTS.md is ${bytes} bytes. Codex reads only the first ${limit} bytes. Raise agent-runtimes.codexProjectDocBytes to at least ${bytes} to include the rest.`,
-      }
-    : undefined
 
 /**
  * The `-c` overrides a Codex turn runs with, the same for `codex exec` and `codex app-server` (both read root-level

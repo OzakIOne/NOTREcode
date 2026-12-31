@@ -121,7 +121,7 @@ const stopped = (failure: typeof HostMessage.Type) =>
   Effect.gen(function* () {
     const scene = yield* opened
 
-    return scene.click(Locator.attr('data-host-sort', 'memory')).resolve(LoadHost, failure)
+    return scene.click(Locator.attr('data-host-sort', 'memory')).resolve(hostUrl.writing, undefined).resolve(LoadHost, failure)
   })
 
 it.effect('Host access recovery describes pairing', () =>

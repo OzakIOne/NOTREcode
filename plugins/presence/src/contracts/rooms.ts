@@ -44,7 +44,7 @@ export class PresenceValueRefused extends Schema.TaggedError<PresenceValueRefuse
   hint: Schema.String,
 }) {}
 
-export const RoomError = Schema.Union([PresenceStorageFailure, PresenceDenied, PresenceInputInvalid, PresenceValueRefused])
+const RoomError = Schema.Union([PresenceStorageFailure, PresenceDenied, PresenceInputInvalid, PresenceValueRefused])
 
 export const presenceRoomJoin = defineOperation({
   id: 'presence.room.join',
@@ -111,7 +111,7 @@ export const presenceRoomWatch = defineOperation({
   onGenerationChange: 'restart',
 })
 
-export const RoomKind = Schema.Struct({
+const RoomKind = Schema.Struct({
   kind: Part,
   /** The id of the plugin that declares it. */
   plugin: Schema.NonEmptyString,
@@ -119,7 +119,6 @@ export const RoomKind = Schema.Struct({
   expects: Schema.NonEmptyString,
   maxPerSecond: Schema.Int.check(Schema.isGreaterThan(0)),
 })
-export type RoomKind = typeof RoomKind.Type
 
 export const presenceRoomKinds = defineOperation({
   id: 'presence.room.kinds',

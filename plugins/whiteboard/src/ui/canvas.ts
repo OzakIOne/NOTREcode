@@ -226,9 +226,9 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
     const hand = inHand(editor.getAppState())
     const local = new Map<string, EditorShape>()
     for (const element of editor.getSceneElementsIncludingDeleted() as ReadonlyArray<EditorShape>) local.set(element.id, element)
+    order = shapesOf(values)
     // SAFETY: the panel holds editor elements as JSON (`valueOf` on the server checks their id and place), and
     // `restoreElements` fills any field a stored shape lacks, as it does for a file.
-    order = shapesOf(values)
     const stored = restoreElements(order.elements as unknown as Parameters<typeof restoreElements>[0], null)
     const elements = stored.map((shape: EditorShape) => {
       const own = local.get(shape.id)

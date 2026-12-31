@@ -3,6 +3,7 @@ import { callerIsPerson, callerRootedAtOwner, CurrentInvocation } from '@notreco
 import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { type Migration, migrate, PluginKvQuotaBytes } from './index.ts'
+import { type PluginKvData, PluginKvFailure, PluginKvOwner } from './plugin-kv-contracts.ts'
 
 /**
  * A small key-value store a plugin keeps its few values in (a last choice, a cache of names, a list of snippets), so a
@@ -13,13 +14,6 @@ import { type Migration, migrate, PluginKvQuotaBytes } from './index.ts'
  * `makePluginKv(plugin)` returns a handle bound to that plugin's id, so no call names another plugin's keys. Every value
  * is scoped to an owner: the installation (one value for the whole install) or a project, thread or person by id. Administrative transfers stay separate from the plugin handle.
  */
-
-/** What a plugin's value is stored under: the installation as a whole, or one project, thread or person. */
-export const PluginKvOwner = Schema.Union([
-  Schema.Struct({ scope: Schema.Literal('installation') }),
-  Schema.Struct({ scope: Schema.Literals(['project', 'thread', 'person']), id: Schema.String }),
-])
-export type PluginKvOwner = typeof PluginKvOwner.Type
 
 /** One stored value and its key. */
 interface PluginKvEntry {
@@ -33,12 +27,7 @@ interface PluginKvPage {
   readonly next?: string
 }
 
-export class PluginKvFailure extends Schema.TaggedError<PluginKvFailure>()('PluginKvFailure', {
-  message: Schema.String,
-  hint: Schema.String,
-}) {}
-
-export class PluginKvQuotaExceeded extends Schema.TaggedError<PluginKvQuotaExceeded>()('PluginKvQuotaExceeded', {
+class PluginKvQuotaExceeded extends Schema.TaggedError<PluginKvQuotaExceeded>()('PluginKvQuotaExceeded', {
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -215,15 +204,6 @@ export const makePluginKv = Effect.fn('plugin-kv open')(function* (plugin: strin
   return kv
 })
 
-export const PluginKvData = Schema.Array(
-  Schema.Struct({
-    plugin: Schema.String,
-    owner: PluginKvOwner,
-    key: Schema.String,
-    value: Schema.Json,
-  }),
-)
-
 /** Administrative operations span owners. Keep them off the handle given to a plugin.
  * Reads must not create the table in a home that has never used the store. */
 export const pluginKvTransfer = Effect.gen(function* () {
@@ -242,6 +222,7 @@ export const pluginKvTransfer = Effect.gen(function* () {
     export: Effect.fn('plugin-kv export')(function* (plugins?: ReadonlyArray<string>) {
       if (Option.isNone(connection) || !(yield* exists)) return []
       const sql = connection.value
+      // whole-table-read: an export carries every plugin's values, once, when the owner asks for it.
       const rows = yield* sql<{
         plugin: string
         scope: string

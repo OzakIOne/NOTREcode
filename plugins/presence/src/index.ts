@@ -12,7 +12,6 @@ export {
 
 export { makePresencePlugin, presencePlugin } from './plugin.ts'
 export {
-  PresenceValueRefused,
   presenceRoomJoin,
   presenceRoomKinds,
   presenceRoomLeave,
@@ -20,8 +19,6 @@ export {
   presenceRoomSet,
   presenceRoomWatch,
   Room,
-  RoomKind,
-  RoomPerson,
   RoomState,
   RoomUpdate,
 } from './contracts/rooms.ts'

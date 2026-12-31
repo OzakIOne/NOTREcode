@@ -1,4 +1,4 @@
-import { devPageSecurityHeaders } from '@notrecode/web-app/route'
+import { devPageSecurityHeaders } from '@notrecode/runtime-contracts/page-security-headers'
 import { Effect } from 'effect'
 import { createServer, loadEnv } from 'vite'
 import { webViteConfig } from '../vite-config.ts'

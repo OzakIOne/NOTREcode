@@ -151,7 +151,9 @@ describe('federation: Invisible holds on the installation hosting a shared threa
     'alice, Invisible on A with the thread open, is not among the watchers A answers a peer’s presence.get with',
     () =>
       Effect.gen(function* () {
-        const shared = yield* startShared
+        const started = yield* startShared
+        // On her own server a person carries no installation; only somebody from another one does.
+        const shared = { ...started, alice: { id: started.alice.id, kind: started.alice.kind } }
         yield* shared.a.kernel.invoke(presenceSetStatus, { status: 'invisible' }).pipe(as(shared.alice))
         // Her page's live view of the thread: a `messages.watch` subscription the threads plugin counts as watching.
         const opened = yield* Queue.unbounded<unknown>()

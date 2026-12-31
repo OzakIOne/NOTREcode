@@ -543,6 +543,8 @@ describe('the queue in the composer stack', () => {
       const s = yield* HtmlScene.make(Queue, { panel: 'p1', threadId: 't1', version: 'v1', busy: false, paused: null, pending: [], ...unsent })
       const recovered = { ...queued('q1', 'first'), retryAt: 0, posted: true }
       s.subscription(Subscription.keyOf('queue', ['t1', 'v1']), QueueMessage.Loaded({ messages: [recovered], paused: false, held: null }))
+        .emitted(read('q1'))
+        .expectMount(queueDrag)
       s.expect(Locator.inside(row('q1'), Locator.attr('data-state', 'queued'))).toHaveText('Retries now')
     }),
   )
@@ -763,10 +765,9 @@ describe('the queue in the composer stack', () => {
       const at = 1_800_000_000_000
       const next = Subscription.keyOf('queue', ['t1', 'v2'])
       const tick = Subscription.keyOf('queue-age', 't1')
-      s.subscription(
-        Subscription.keyOf('queue', ['t1', 'v1']),
-        QueueMessage.Loaded({ messages: [queued('q1', 'first')], paused: false, held: null, at }),
-      ).emitted(read('q1'))
+      s.subscription(Subscription.keyOf('queue', ['t1', 'v1']), QueueMessage.Loaded({ messages: [queued('q1', 'first')], paused: false, held: null, at }))
+        .emitted(read('q1'))
+        .expectMount(queueDrag)
       s.expect(age).toBeAbsent()
       s.props({ panel: 'p1', threadId: 't1', version: 'v2', busy: true, paused: null, pending: [], ...unsent })
       s.subscription(tick, QueueMessage.Aged({ now: at + 120_000 }))

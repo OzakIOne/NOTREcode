@@ -79,6 +79,7 @@ const flashAttachments = Effect.gen(function* () {
   })
   const body = server.received[0]?.body
   const request = Schema.decodeUnknownSync(flashBody)(body)
+
   return { parts: request.messages.flatMap(message => message.content), wire: JSON.stringify(body) }
 }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ DEEPSEEK_TEST_KEY: 'sk-deepseek-test' }))))
 

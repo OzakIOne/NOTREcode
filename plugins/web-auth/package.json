@@ -46,7 +46,7 @@
     "tui": [
       {
         "screen": "browsers",
-        "title": "Browsers",
+        "title": "Signed-in browsers",
         "slash": "browsers",
         "module": "./tui/browsers",
         "operations": [

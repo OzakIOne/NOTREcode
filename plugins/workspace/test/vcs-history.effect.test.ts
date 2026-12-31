@@ -297,6 +297,7 @@ describe('VCS graph on Effect UI', () => {
       const continuation = Locator.attr('data-graph-continuation', merge.changeId)
       const button = Locator.inside(row(merge.changeId), Locator.attr('role', 'option'))
       s.click(button)
+      s.resolve(vcsUrl.writing, undefined)
       s.expect(continuation).toExist()
       s.expect(Locator.attr('data-graph-lane')).toHaveCount(log.revisions.length)
       s.resolve(ShowRevision, VcsHistoryMessage.Shown({ detail: { changeId: merge.changeId, description: 'merge', files: [] } }))
@@ -304,6 +305,7 @@ describe('VCS graph on Effect UI', () => {
         s.expect(Locator.inside(continuation, Locator.attr('d', `M ${12 + 16 * edge.to} 0 V 28`))).toExist()
       }
       s.click(button)
+      s.resolve(vcsUrl.writing, undefined)
       s.expect(continuation).toBeAbsent()
     }),
   )
@@ -1298,7 +1300,13 @@ describe('VCS graph on Effect UI', () => {
 
   it.effect('Back restores the revision from this panel’s URL and Forward closes it without writing another entry', () =>
     Effect.gen(function* () {
-      const s = yield* opened()
+      const s = yield* Story.make(VcsHistoryNoDeps, {})
+      s.resolve(ReadOpening, opening())
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       const search = PanelUrl.apply({ search: '', patch: vcsUrl.patch({ instance: 'p0', values: { revision: 'aaaaaaaa' } }) })
       const navigate = (value: string) => VcsHistoryMessage.PickedByUrl(vcsUrl.decode({ instance: 'p0', search: value }))
       s.send(navigate(search))

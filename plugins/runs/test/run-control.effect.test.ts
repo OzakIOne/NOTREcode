@@ -395,7 +395,8 @@ describe('the run control card draws the run the thread panel publishes', () => 
         Effect.gen(function* () {
           const asking = yield* Effect.forkChild(CardCalls.trustHeldProject(client, pageDialogs, project), { startImmediately: true })
           const open = pageDialogs.pending()
-          assert.match(open?.request.body ?? '', /^\/Users\/bea\/work\/strict\n\n.*config, plugins and hooks/u)
+          const body = open?.request.body
+          assert.match(typeof body === 'string' ? body : '', /^\/Users\/bea\/work\/strict\n\n.*config, plugins and hooks/u)
           const id = open?.id ?? ''
           assert.isTrue(Exit.isFailure(yield* Effect.exit(pageDialogs.answer({ id, choice: 'confirm', by: 'agent' }))), 'an agent may not answer')
           yield* pageDialogs.answer({ id, choice, by: 'human' })
