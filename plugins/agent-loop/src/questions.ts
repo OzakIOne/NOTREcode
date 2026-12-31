@@ -3184,6 +3184,24 @@ export const questionContributions = Effect.fn('question contributions')(functio
       return Stream.concat(Stream.fromIterable(found.map(changeOf)), Stream.fromSubscription(subscription))
     })
 
+  /**
+   * A write made by another process (`notre questions answer` runs in its own) never reaches `changes`, so the open set is
+   * read again every `lookEvery` and a changed one refreshes the watcher: an empty `questionId`, the scope's own thread or
+   * recipient, which the watcher's filter keeps. Without it the To answer band and the status count stay at the old number.
+   */
+  const refreshWhenOpenChanges = (
+    openSet: Effect.Effect<ReadonlyArray<{ readonly id: string; readonly status: string }>, { readonly message: string }>,
+    scope: { readonly threadId?: string; readonly recipient?: string },
+  ) => {
+    const key = Effect.map(openSet, found => found.map(row => `${row.id}:${row.status}`).join('|')).pipe(Effect.mapError(storageFailure))
+    const refresh = { questionId: '', threads: scope.threadId === undefined ? [] : [scope.threadId], recipient: scope.recipient ?? '' }
+    return Stream.concat(Stream.fromEffect(key), Stream.tick(lookEvery).pipe(Stream.mapEffect(() => key))).pipe(
+      Stream.changes,
+      Stream.drop(1),
+      Stream.map(() => refresh),
+    )
+  }
+
   /** One thread's question writes, for a reader of that thread, or every question waiting on the caller without a thread. */
   const watch = (input: typeof questionsWatch.input.Type) =>
     Stream.unwrap(
@@ -3193,14 +3211,24 @@ export const questionContributions = Effect.fn('question contributions')(functio
           const invocation = yield* CurrentInvocation
           const recipient = humanBehind(invocation.participant)
           const mine = sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'open' AND recipient = ${recipient}`
+          const openSet = sql<{ readonly id: string; readonly status: string }>`SELECT id, status FROM inbox_questions
+              WHERE status = 'open' AND recipient = ${recipient} ORDER BY id`
 
-          return (yield* openThenWrites(rows(mine))).pipe(Stream.filter(change => change.recipient === recipient))
+          return (yield* openThenWrites(rows(mine))).pipe(
+            Stream.filter(change => change.recipient === recipient),
+            Stream.merge(refreshWhenOpenChanges(openSet, { recipient })),
+          )
         }
         yield* readableThread(threadId, `the questions of thread ${threadId}`)
         const shown = sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'open'
             AND (thread_id = ${threadId} OR relay_thread_id = ${threadId})`
+        const openSet = sql<{ readonly id: string; readonly status: string }>`SELECT id, status FROM inbox_questions
+            WHERE status = 'open' AND (thread_id = ${threadId} OR relay_thread_id = ${threadId}) ORDER BY id`
 
-        return (yield* openThenWrites(rows(shown))).pipe(Stream.filter(change => change.threads.includes(threadId)))
+        return (yield* openThenWrites(rows(shown))).pipe(
+          Stream.filter(change => change.threads.includes(threadId)),
+          Stream.merge(refreshWhenOpenChanges(openSet, { threadId })),
+        )
       }),
     )
 
