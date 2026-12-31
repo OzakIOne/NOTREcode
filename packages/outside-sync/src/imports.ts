@@ -22,6 +22,7 @@ export const syncImports = Effect.fn('outside-sync reconcile')(function* <
   readonly find: (key: ImportKey) => Effect.Effect<Option.Option<Local>, E, R>
   readonly create: (issue: Remote) => Effect.Effect<void, E, R>
   readonly update: (item: Local, issue: Remote) => Effect.Effect<void, E, R>
+  readonly link?: (issues: ReadonlyArray<Remote>) => Effect.Effect<void, E, R>
   readonly missing: (item: Local) => Effect.Effect<unknown, E, R>
 }) {
   if (input.push !== undefined) yield* Effect.forEach(input.linked, input.push, { discard: true })
@@ -38,6 +39,8 @@ export const syncImports = Effect.fn('outside-sync reconcile')(function* <
     },
     { discard: true },
   )
+  // Resolve cross-issue references only once every imported key is visible.
+  if (input.link !== undefined) yield* input.link(page.issues)
   // Label filters and truncated pages cannot establish deletion.
   if (page.complete)
     yield* Effect.forEach(

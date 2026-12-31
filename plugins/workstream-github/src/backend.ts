@@ -1,5 +1,4 @@
-import type { TrackerFailure, TrackerSource } from '@notrecode/backlog/contracts'
-import { githubTrackerFailure } from '@notrecode/backlog/trackers/github'
+import { githubTrackerFailure, type TrackerFailure, type TrackerSource } from '@notrecode/backlog/contracts'
 import { makeGithubGh } from '@notrecode/host/github-cli'
 import type { PullPage, RemoteEntity, WriteRequest, Written } from '@notrecode/outside-sync/contracts'
 import { WorkstreamFailure } from '@notrecode/workstream/contracts'

@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
 import { buildSchema, isObjectType, parse, validate } from 'graphql'
-import { linearClosedStateTypes, linearCommentMutation, linearIssuesQuery, linearStatesQuery, linearUpdateMutation } from '../src/trackers/linear.ts'
+import { linearClosedStateTypes, linearCommentMutation, linearIssuesQuery, linearStatesQuery, linearUpdateMutation } from '../src/linear-tracker.ts'
 
 /**
  * The Linear tracker's documents against Linear's own schema (`plans/17`, BL2). Every query and mutation is validated

@@ -55,10 +55,10 @@ import { BacklogSettings, defaultColumns } from './settings.ts'
 import { backlogDispatchOrder, executorDispatchContributions } from './executor-dispatch.ts'
 import { makeStore, migrations } from './store.ts'
 import { titleContributions } from './titles.ts'
-import { syncSource } from './sync.ts'
+import { importTracker } from './tracker-import.ts'
 import { backlogWorkSource } from './work-source.ts'
-import { makeGithubTracker } from './trackers/github.ts'
-import { makeLinearTracker, type ResolveSecret } from './trackers/linear.ts'
+import { makeGithubTracker } from './github-tracker.ts'
+import { makeLinearTracker, type ResolveSecret } from './linear-tracker.ts'
 import {
   addCommand,
   addMessageMenuItem,
@@ -216,7 +216,7 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
               message: `no tracker source "${only}"`,
               hint: `configure it under plugins.builtin.backlog.config.sources, or use one of: ${sources.map(source => source.id).join(', ') || 'none'}`,
             })
-          return yield* Effect.forEach(chosen, source => syncSource(backlog, source))
+          return yield* Effect.forEach(chosen, source => importTracker(backlog, source))
         })
 
       const reconcile = (withSources: boolean) =>

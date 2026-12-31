@@ -288,4 +288,4 @@ notre workstream sync --from v2026.12.1 --no-dry-run  # write through every regi
 
 `workstream.backend.apply` is the other half of the seam (internal, matched on the backend id): a sync fans out over the
 registered backends and collects their calls. The GitHub Issues adapter (B9, owner decision 2026-12-12: repository
-`astahmer/NOTREcode`) builds on the `gh` plumbing in `plugins/backlog/src/trackers/github.ts` rather than a second copy.
+`astahmer/NOTREcode`) builds on the `gh` plumbing in `plugins/backlog/src/github-tracker.ts` rather than a second copy.

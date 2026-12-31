@@ -9,7 +9,7 @@ import { scratch, session } from './harness.ts'
  * `plans/17-verification-debt.md` BL1: `backlog.sync` works against the real `gh` CLI and a real repository. The sync
  * test runs a fake `gh` answering hand-written state (`test/fixtures/fake-gh.mjs`), which proves the round trip and
  * nothing about the JSON `gh` prints. This file replays one recorded conversation instead — verbatim output of the calls
- * `src/trackers/github.ts` makes — and proves the mapping the ledger's row words: `state` decides what is imported,
+ * `src/github-tracker.ts` makes — and proves the mapping the ledger's row words: `state` decides what is imported,
  * `labels` become tags, `number` becomes the external key; then a comment, a close and a reopen go back through `gh`.
  *
  * Without the recording the test skips, naming the commands that write it (`fixtures/gh-recorded/README.md`), and BL1

@@ -1,5 +1,5 @@
 /**
- * What an item mirrored from a tracker really sends back (`plugins/backlog/src/sync.ts`, `plans/work/backlog-versions.md`):
+ * What an item mirrored from a tracker really sends back (`plugins/backlog/src/tracker-import.ts`, `plans/work/backlog-versions.md`):
  * a restore keeps our text, but a column that crosses the tracker's own state is pushed at the next sync. One place names
  * the tracker and says what that push will be, so the words beside Restore and `backlog.restore`'s own preview
  * cannot come to different words. Pure: the island reads it as well as the service.
@@ -16,7 +16,7 @@ const kindName = (kind: string) => (kind === 'github' ? 'GitHub' : kind === 'lin
 
 /**
  * What the next sync sends because the item would read `status`, in one sentence, or `null` when it sends nothing: only a
- * column that crosses the tracker's own state, and only where the source pushes (`sync.ts`, `disagreedState`). A flagged
+ * column that crosses the tracker's own state, and only where the source pushes (`tracker-import.ts`, `disagreedState`). A flagged
  * disagreement does not hold it back — a restore moves the item through `moveNow`, which clears the flag, so the sync
  * sends the column the person put back.
  */

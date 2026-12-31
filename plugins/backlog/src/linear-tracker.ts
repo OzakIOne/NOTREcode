@@ -1,6 +1,6 @@
 import { Effect, Redacted, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
-import { type TrackerChange, TrackerFailure, type TrackerIssue, type TrackerSource } from '../contracts.ts'
+import { type TrackerChange, TrackerFailure, type TrackerIssue, type TrackerSource } from './contracts.ts'
 
 /**
  * Linear issues through its GraphQL API. The source names the team key (`team: ENG`) and the API key as a reference

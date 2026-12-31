@@ -10,7 +10,6 @@
     "./contracts": "./src/contracts.ts",
     "./refs": "./src/refs.ts",
     "./settings": "./src/settings.ts",
-    "./trackers/github": "./src/trackers/github.ts",
     "./tui/board": "./src/tui/board.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/board": "./src/ui/board.ts",

@@ -1,7 +1,7 @@
 # Linear's GraphQL schema, vendored
 
 `linear-schema.graphql` is Linear's public GraphQL schema, copied verbatim. `test/linear-schema.test.ts` builds it and
-validates every document `src/trackers/linear.ts` sends against it, so a typo in a query or a field Linear renamed fails
+validates every document `src/linear-tracker.ts` sends against it, so a typo in a query or a field Linear renamed fails
 the test instead of failing the first sync against a real workspace.
 
 | What    | Value                                                                                                               |

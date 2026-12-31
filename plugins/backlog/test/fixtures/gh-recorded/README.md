@@ -1,6 +1,6 @@
 # The recorded `gh issue …` output `github-recorded.test.ts` replays
 
-`plugins/backlog/src/trackers/github.ts` makes two kinds of call, and the field lists below are exactly the ones in that
+`plugins/backlog/src/github-tracker.ts` makes two kinds of call, and the field lists below are exactly the ones in that
 file:
 
 ```

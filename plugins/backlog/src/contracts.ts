@@ -1,3 +1,4 @@
+import type { GithubCliFailed } from '@notrecode/host/github-cli'
 import { ImportDetails } from '@notrecode/outside-sync/contracts'
 import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { RoutePickedBy } from '@notrecode/runtime-contracts/route-pick'
@@ -866,6 +867,19 @@ export const TrackerSource = Schema.Struct({
   ),
 })
 export type TrackerSource = typeof TrackerSource.Type
+
+/** A shared `gh` failure as the backlog's tracker failure: the recovery hint names the backlog's own command. */
+export const githubTrackerFailure = (source: TrackerSource, error: GithubCliFailed) =>
+  new TrackerFailure({
+    source: source.id,
+    message: error.message,
+    hint:
+      error.reason === 'CouldNotStart'
+        ? 'install the GitHub CLI and run `gh auth login`, or set the source `command` to its absolute path'
+        : error.reason === 'DidNotFinish'
+          ? 'check the network and `gh auth status`, then run backlog.sync again'
+          : 'run the same gh command in a terminal; `gh auth status` must show a login with access to the repository',
+  })
 
 export const TrackerIssue = Schema.Struct({
   key: ImportDetails.fields.key,

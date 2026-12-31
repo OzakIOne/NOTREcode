@@ -22,7 +22,7 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 const tagPattern = /^[\p{L}\p{N}][\p{L}\p{N}._/-]{0,39}$/u
 
-/** The report a sync fills while it runs; `syncSource` adds the source id and the error to make the contract's `SyncReport`. */
+/** The report a sync fills while it runs; `importTracker` adds the source id and the error to make the contract's `SyncReport`. */
 type SyncDraft = {
   imported: Array<string>
   updated: Array<string>
@@ -50,7 +50,7 @@ const disagreedState = (closedHere: boolean, trackerState: ExternalRef['state'])
  * the authority for its issue's text; the board is the authority for its own status. A disagreement on status (closed,
  * reopened or deleted there) becomes an attention flag a person resolves; the sync never moves an item to done.
  */
-export const syncSource = (backlog: Backlog, source: TrackerSource) =>
+export const importTracker = (backlog: Backlog, source: TrackerSource) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
     const actor: Principal = { id: `tracker:${source.id}`, kind: 'service' }
@@ -137,88 +137,60 @@ export const syncSource = (backlog: Backlog, source: TrackerSource) =>
         report.flagged.push(...outcome.flags)
       })
     const fetch = kernel.invoke(backlogTrackerFetch, { source })
-    const fetched = yield* source.kind === 'github'
-      ? syncImports({
-          source: source.id,
-          linked: mine,
-          externalId: (item: Item) => item.external?.key ?? '',
-          push: pushing ? pushItem : undefined,
-          fetch,
-          serialized: backlog.serialized,
-          find: key => backlog.store.byExternal(key.source, key.externalId),
-          create,
-          update,
-          missing: missingItem,
-        })
-      : Effect.gen(function* () {
-          if (pushing) yield* Effect.forEach(mine, pushItem, { discard: true })
-          const fetched = yield* fetch
-          const seen = new Set<string>()
-          yield* Effect.forEach(
-            fetched.issues,
-            issue =>
-              backlog.serialized(
-                Effect.gen(function* () {
-                  seen.add(issue.key)
-                  const existing = yield* backlog.store.byExternal(source.id, issue.key)
-                  yield* Option.isNone(existing) ? create(issue) : update(existing.value, issue)
-                }),
-              ),
-            { discard: true },
-          )
-          // ── Dependencies: a tracker's blocks relation becomes a `depends-on` link ──
-          // After the pull loop, so every issue it imported already has an item to link; before `missing`, so the link is
-          // written for an item this source still holds. The sync adds a link and never removes one.
-          yield* Effect.forEach(
-            fetched.issues.filter(issue => issue.blockedBy.length > 0),
-            issue =>
-              Effect.gen(function* () {
-                const blocked = yield* backlog.store.byExternal(source.id, issue.key)
-                if (Option.isNone(blocked)) return
-                yield* Effect.forEach(
-                  issue.blockedBy,
-                  key =>
-                    Effect.gen(function* () {
-                      const found = yield* backlog.store.byExternal(source.id, key)
-                      // A closed issue is never imported: a blocker with no item on the board is skipped, not created.
-                      if (Option.isNone(found)) return
-                      const blocker = found.value
-                      yield* backlog.serialized(
-                        Effect.gen(function* () {
-                          const latest = yield* backlog.load(blocked.value.id)
-                          const linked = latest.links.some(link => link.type === 'item' && link.target === blocker.id && link.relation === 'depends-on')
-                          if (linked) return
-                          const at = yield* Clock.currentTimeMillis
-                          const next = BoardRules.withLink(latest, { type: 'item', target: blocker.id, relation: 'depends-on', at })
-                          const all = yield* backlog.store.all()
-                          const loop = BoardRules.cycle(all.map(each => (each.id === next.id ? next : each)))
-                          // Storing a loop would leave every item on it waiting forever: leave it for a person instead.
-                          if (loop !== undefined) {
-                            report.flagged.push({ id: latest.id, reason: `${issue.key} blocked by ${key} on ${source.id} would close a dependency cycle` })
-                            return
-                          }
-                          yield* backlog.commit(
-                            next,
-                            { actor, kind: 'synced', text: `depends on b:${blocker.id} (${key} blocks ${issue.key} on ${source.id})` },
-                            { synced: true },
-                          )
-                        }),
-                      )
-                    }),
-                  { discard: true },
-                )
-              }),
-            { discard: true },
-          )
-          if (fetched.complete)
-            yield* Effect.forEach(
-              mine.filter(item => item.external !== null && !seen.has(item.external.key)),
-              missingItem,
-              { discard: true },
-            )
-
-          return fetched
-        })
+    const fetched = yield* syncImports({
+      source: source.id,
+      linked: mine,
+      externalId: (item: Item) => item.external?.key ?? '',
+      push: pushing ? pushItem : undefined,
+      fetch,
+      serialized: backlog.serialized,
+      find: key => backlog.store.byExternal(key.source, key.externalId),
+      create,
+      update,
+      link: issues =>
+        Effect.forEach(
+          issues.filter(issue => issue.blockedBy.length > 0),
+          issue =>
+            Effect.gen(function* () {
+              const blocked = yield* backlog.store.byExternal(source.id, issue.key)
+              if (Option.isNone(blocked)) return
+              yield* Effect.forEach(
+                issue.blockedBy,
+                key =>
+                  Effect.gen(function* () {
+                    const found = yield* backlog.store.byExternal(source.id, key)
+                    // A closed issue is never imported: a blocker with no item on the board is skipped, not created.
+                    if (Option.isNone(found)) return
+                    const blocker = found.value
+                    yield* backlog.serialized(
+                      Effect.gen(function* () {
+                        const latest = yield* backlog.load(blocked.value.id)
+                        const linked = latest.links.some(link => link.type === 'item' && link.target === blocker.id && link.relation === 'depends-on')
+                        if (linked) return
+                        const at = yield* Clock.currentTimeMillis
+                        const next = BoardRules.withLink(latest, { type: 'item', target: blocker.id, relation: 'depends-on', at })
+                        const all = yield* backlog.store.all()
+                        const loop = BoardRules.cycle(all.map(each => (each.id === next.id ? next : each)))
+                        // Storing a loop would leave every item on it waiting forever: leave it for a person instead.
+                        if (loop !== undefined) {
+                          report.flagged.push({ id: latest.id, reason: `${issue.key} blocked by ${key} on ${source.id} would close a dependency cycle` })
+                          return
+                        }
+                        yield* backlog.commit(
+                          next,
+                          { actor, kind: 'synced', text: `depends on b:${blocker.id} (${key} blocks ${issue.key} on ${source.id})` },
+                          { synced: true },
+                        )
+                      }),
+                    )
+                  }),
+                { discard: true },
+              )
+            }),
+          { discard: true },
+        ),
+      missing: missingItem,
+    })
     // After the pull loop and outside `serialized`: each start claims its item and takes the lock itself.
     if (source.autoStart !== undefined) yield* autoStartStep(backlog, source, source.autoStart, fetched.issues, actor, report)
 

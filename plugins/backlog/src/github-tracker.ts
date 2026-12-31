@@ -1,6 +1,6 @@
 import { Effect, Schema } from 'effect'
-import { type GithubCliFailed, makeGithubGh } from '@notrecode/host/github-cli'
-import { type TrackerChange, TrackerFailure, type TrackerIssue, type TrackerSource } from '../contracts.ts'
+import { makeGithubGh } from '@notrecode/host/github-cli'
+import { githubTrackerFailure, type TrackerChange, TrackerFailure, type TrackerIssue, type TrackerSource } from './contracts.ts'
 
 /**
  * GitHub issues through the official `gh` CLI (golden rule 7: the user's own login, never an extracted token). The
@@ -56,19 +56,6 @@ const toIssue = (repo: string, issue: typeof GhIssue.Type): TrackerIssue => ({
 
 /** Issues read per GitHub source: `gh issue list` pages through the API until it has this many. */
 const githubReadLimit = 10_000
-
-/** A shared `gh` failure as the backlog's tracker failure: the recovery hint names the backlog's own command. */
-export const githubTrackerFailure = (source: TrackerSource, error: GithubCliFailed) =>
-  new TrackerFailure({
-    source: source.id,
-    message: error.message,
-    hint:
-      error.reason === 'CouldNotStart'
-        ? 'install the GitHub CLI and run `gh auth login`, or set the source `command` to its absolute path'
-        : error.reason === 'DidNotFinish'
-          ? 'check the network and `gh auth status`, then run backlog.sync again'
-          : 'run the same gh command in a terminal; `gh auth status` must show a login with access to the repository',
-  })
 
 export const makeGithubTracker = Effect.gen(function* () {
   const gh = yield* makeGithubGh()
