@@ -517,7 +517,9 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           const kernel = yield* Kernel
           const as = asMailer(input.from, input.invocation)
           const text = textOf(input.mail)
-          const previous = yield* lastTurn(input.threadId)
+          // Recipient resolution already checked the run and loaded its agent. A sibling may be newer.
+          const previous =
+            input.mail.toKind === 'run' ? Option.some({ runId: parseAddress(input.mail.to).ref, agent: input.agent }) : yield* lastTurn(input.threadId)
           const agent = input.agent ?? Option.getOrUndefined(Option.flatMap(previous, turn => Option.fromUndefinedOr(turn.agent)))
           const signal = yield* Deferred.make<Option.Option<Wake>>()
           // Subscribed before anything is posted, so the event naming the mail cannot be missed.

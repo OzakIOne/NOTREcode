@@ -104,6 +104,7 @@ const noticeGate = (gate: { readonly entered: Deferred.Deferred<void>; readonly 
 
 /** The thread whose next steer meets a busy turn; null once it did. */
 interface Steers {
+  received?: string
   thread: string | null
 }
 
@@ -121,6 +122,7 @@ const busyOnce = (steers: Steers) =>
         name: 'busy-once',
         wrap: next => input =>
           Effect.gen(function* () {
+            steers.received = input.runId
             const threadId = steers.thread
             if (threadId === null) return yield* next(input)
             steers.thread = null
@@ -510,6 +512,26 @@ describe('agent mail', () => {
     // Boots the local runtime (SQLite) and runs four scripted agent turns.
     15_000,
   )
+
+  it.live('run mail steers the addressed turn even when another turn came later', () => {
+    const steers: Steers = { thread: null }
+    return session(
+      { pingPong: false, steers },
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'two turns' })
+        const turn = Effect.gen(function* () {
+          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'FYI: hello.' }] })
+          return yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'beta', wait: true })
+        })
+        const first = yield* turn
+        const second = yield* turn
+        assert.notStrictEqual(first.runId, second.runId)
+        yield* kernel.invoke(agentsSend, { to: `run:${first.runId}`, body: 'FYI: directed.', wake: true })
+        assert.strictEqual(steers.received, first.runId)
+      }),
+    )
+  })
 
   it.live(
     'a mail reads the few newest runs of a thread to find its last turn, and more only when background runs hide it',
