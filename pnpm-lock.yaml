@@ -292,6 +292,7 @@ catalogs:
 patchedDependencies:
   '@effect/sql-sqlite-node@4.2.1': 571a803fa682278866ff7ef320807eeca8692e2b8483cbf121cc3e22f3af3e68
   '@effect/ui': 85f38f83a256467a4d7abaf8729b5c3b3b5a04cd318e698adb9813b90f719619
+  '@excalidraw/excalidraw@0.18.0-6917251': d50822110990db718b23ad945d4c93c57456d79b3a8cc992f817c9d5451f2789
 
 importers:
 
@@ -13429,7 +13430,7 @@ importers:
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@4d6d7ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(patch_hash=85f38f83a256467a4d7abaf8729b5c3b3b5a04cd318e698adb9813b90f719619)(effect@4.2.1))(effect@4.2.1)
       '@excalidraw/excalidraw':
         specifier: 0.18.0-6917251
-        version: 0.18.0-6917251(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 0.18.0-6917251(patch_hash=d50822110990db718b23ad945d4c93c57456d79b3a8cc992f817c9d5451f2789)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@excalidraw/fractional-indexing':
         specifier: 0.18.0-6917251
         version: 0.18.0-6917251
@@ -20539,7 +20540,7 @@ snapshots:
       lodash.throttle: 4.1.1
       perfect-freehand: 1.2.0
 
-  '@excalidraw/excalidraw@0.18.0-6917251(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@excalidraw/excalidraw@0.18.0-6917251(patch_hash=d50822110990db718b23ad945d4c93c57456d79b3a8cc992f817c9d5451f2789)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@braintree/sanitize-url': 6.0.2
       '@codemirror/commands': 6.11.2
