@@ -159,10 +159,16 @@ describe('web: a project rule shares new threads with a team', () => {
 
           // 6. Sharing with a team by hand (D73): on his own thread, Share's Invite by name suggests Bob's team with its
           // member count, at 1280 px and at 390 px, and picking it shares the thread with the whole team.
-          const suggestTeam = (page: Page) =>
+          const suggestTeam = (page: Page, viewport: Viewport) =>
             Effect.gen(function* () {
               yield* waitStep({ page, step: 'the thread panel', locator: page.locator(`[data-thread-panel="${own.id}"]`), state: 'attached' })
-              yield* Effect.promise(() => page.locator('[data-share="open"]').click())
+              // On a phone the header's Share chip is hidden: a person opens Share from the thread's ⋯ menu.
+              if (viewport === phone) {
+                yield* Effect.promise(() => page.locator('#thread-menu').click())
+                yield* Effect.promise(() => page.locator('[data-tab-menu-item="plugin:plugin-manager/share-thread"]').click())
+              } else {
+                yield* Effect.promise(() => page.locator('[data-share="open"]').click())
+              }
               yield* Effect.promise(() => page.locator('[data-share="invite-name"]').fill('back'))
               const team = page.locator('[data-share="org-suggestion"][data-org="backend"]')
               yield* waitStep({ page, step: 'Share suggests the team', locator: team, state: 'visible', timeout: 30_000 })
@@ -172,10 +178,10 @@ describe('web: a project rule shares new threads with a team', () => {
             })
           const bobDesk = yield* signIn(desktop, 'bob')
           yield* openThread(bobDesk, desktop, own.id)
-          yield* suggestTeam(bobDesk)
+          yield* suggestTeam(bobDesk, desktop)
           yield* shootShare(bobDesk, 'share-teams-desktop-01-suggested.png')
           yield* Effect.promise(() => again.locator(`#threads li[data-thread="${own.id}"] button`).first().click())
-          const team = yield* suggestTeam(again)
+          const team = yield* suggestTeam(again, phone)
           // A finger's target at 390 px: the suggestion is at least 44 px tall.
           const box = yield* Effect.promise(() => team.boundingBox())
           assert.isAtLeast(box?.height ?? 0, 44, 'the team suggestion is a 44 px target on a phone')

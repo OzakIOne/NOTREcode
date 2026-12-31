@@ -1,18 +1,22 @@
-import type { ShownDiff } from './shown-diff.ts'
+import { Schema } from 'effect'
+import { ShownDiff } from './shown-diff.ts'
 
 export const FILE_TEXT_BYTE_LIMIT = 1024 * 1024
 
 export const FileTextUnavailableReason = ['too-large', 'not-text', 'missing', 'time', 'failed'] as const
 export type FileTextUnavailableReason = (typeof FileTextUnavailableReason)[number]
 
-export interface PullRequestFileTextRequest {
-  readonly shownDiff: ShownDiff
-  readonly path: string
-}
+export const PullRequestFileTextRequest = Schema.Struct({
+  shownDiff: ShownDiff,
+  path: Schema.String,
+})
+export type PullRequestFileTextRequest = typeof PullRequestFileTextRequest.Type
 
-export type PullRequestFileText =
-  | { readonly _tag: 'Found'; readonly text: string }
-  | { readonly _tag: 'Unavailable'; readonly reason: FileTextUnavailableReason }
+export const PullRequestFileText = Schema.TaggedUnion({
+  Found: { text: Schema.String },
+  Unavailable: { reason: Schema.Literals(FileTextUnavailableReason) },
+})
+export type PullRequestFileText = typeof PullRequestFileText.Type
 
 export const fileTextRevisionOf = (shownDiff: ShownDiff): string | null => (shownDiff._tag === 'AllChanges' ? shownDiff.headSha : shownDiff.sha)
 

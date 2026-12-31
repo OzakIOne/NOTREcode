@@ -11,7 +11,8 @@ import { LayoutMessage, LayoutModel } from '../src/ui/model.ts'
 import { layoutCommands, makeLayoutPart } from '../src/ui/update.ts'
 import { makeLayoutView } from '../src/ui/view.ts'
 import { afterEach, beforeEach, vi } from 'vitest'
-import { appeared, memoryStore } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { memoryStore } from './ui-host.ts'
 
 /**
  * A view swapped from a new build keeps each drawn instance's Model (verification/bench/hmr/README.md P1): the old Model is

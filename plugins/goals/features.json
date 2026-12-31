@@ -30,6 +30,11 @@
           "test": "tells the agent the round, the objective and the tools"
         },
         {
+          "kind": "unit",
+          "file": "plugins/goals/test/agent-tools.test.ts",
+          "test": "goal tools stay deferred, except goals.complete and goals.block on a thread whose goal is active"
+        },
+        {
           "kind": "cli",
           "recording": "plugins/goals/artifacts/goals-session.txt"
         },

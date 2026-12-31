@@ -1,16 +1,6 @@
-import { makeKernelWithBus } from '@notrecode/kernel-test/events'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { agentLoopPlugin, agentRun, agentsGet } from '@notrecode/agent-loop'
-import { ModelsConfig, modelsPlugin, scriptedModels } from '@notrecode/models'
-import { runsPlugin } from '@notrecode/runs'
-import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { threadsPlugin } from '@notrecode/threads'
-import { ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
-import { integrationQueuePlugin } from '@notrecode/integration-queue'
-import { workspacePlugin } from '@notrecode/workspace'
-import { workspacesGet, workspacesIntegrate } from '@notrecode/workspace/contracts'
+import { workspacesIntegrate } from '@notrecode/workspace/contracts'
 import { ConfigProvider, Effect, FileSystem, Layer, Path, type Scope, Stdio, Stream, Terminal } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { stdioOutput } from '../src/output.ts'
@@ -93,62 +83,6 @@ const integrateInProcess = (options: { readonly home: string; readonly project: 
   )
 
 describe.concurrent('automatic thread workspaces', () => {
-  live(
-    'the first agent.run provisions the workspace and the agent edits inside it, not the project root',
-    () =>
-      Effect.gen(function* () {
-        const dirs = yield* scratch
-        yield* initRepo(dirs.project)
-        const turns = [{ toolCalls: [{ name: 'fs_write', params: { path: 'inside.txt', content: 'thread work\n' } }] }, { text: ['Done.'] }]
-        // One layer for the whole test: a layer scoped to `makeKernel` would close the SQLite connection when it returns.
-        const services = Layer.mergeAll(
-          NodeServices.layer,
-          SqlitePlatform.node({ filename: `${dirs.root}/kernel.db` }),
-          Workspace.layer(dirs.project),
-          ShellJobs.layer,
-          Layer.succeed(ModelsConfig, {}),
-        )
-        const scenario = Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem
-          const path = yield* Path.Path
-          const kernel = yield* makeKernelWithBus([
-            runsPlugin(),
-            threadsPlugin,
-            workspacePlugin({ environment: jjEnvironment, autoWorkspace: { projectRoot: dirs.project } }),
-            toolsCorePlugin(),
-            modelsPlugin({ usage: false }),
-            // The exposed landing write an agent gets: `landing.enqueue` (the workspace plugin keeps `workspaces.integrate` Internal).
-            integrationQueuePlugin(),
-            scriptedModels({ turns }),
-            agentLoopPlugin({ defaultModel: 'scripted/default' }),
-          ])
-
-          const thread = yield* kernel.invoke(threadsCreate, { title: 'auto workspace' })
-          const missing = yield* Effect.flip(kernel.invoke(workspacesGet, { thread: thread.id }))
-          assert.strictEqual(missing._tag, 'WorkspaceNotFound', 'threads.create does no workspace work')
-
-          const agent = yield* kernel.invoke(agentsGet, { id: 'default' })
-          const agentTools = agent.tools.map(tool => tool.operationId)
-          assert.include(agentTools, 'landing.enqueue', 'the default agent gains landing.enqueue because the integration queue is loaded')
-          assert.notInclude(agentTools, 'workspaces.integrate', 'the landing primitive is Internal: the agent is offered no such tool')
-
-          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'Write inside.txt.' }] })
-          const run = yield* kernel.invoke(agentRun, { threadId: thread.id, wait: true })
-          assert.strictEqual(run.state, 'completed')
-
-          const workspace = yield* kernel.invoke(workspacesGet, { thread: thread.id })
-          assert.isTrue(yield* fs.exists(workspace.path), 'the thread workspace exists once its first turn ran')
-          assert.strictEqual(workspace.thread, thread.id)
-          assert.strictEqual(workspace.base, 'main')
-          assert.isTrue(yield* fs.exists(path.join(workspace.path, 'inside.txt')), 'the file lands in the thread workspace')
-          assert.isFalse(yield* fs.exists(path.join(dirs.project, 'inside.txt')), 'the project root is untouched')
-          assert.strictEqual(yield* fs.readFileString(path.join(workspace.path, 'inside.txt')), 'thread work\n')
-        })
-        return yield* Effect.provide(scenario, services)
-      }),
-    60_000,
-  )
-
   live(
     'notre chat new --workspace creates the workspace; notre workspaces list shows it and workspaces.integrate lands the turn',
     () =>

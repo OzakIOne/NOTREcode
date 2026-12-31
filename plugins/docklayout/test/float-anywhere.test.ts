@@ -4,7 +4,8 @@ import type { IslandParams } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
 import { documentVersion, emptyLayout, Layouts } from '@notrecode/runtime-contracts/layout'
 import { createRegistry } from '../src/ui/body.ts'
-import { appeared, mounted, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { mounted, registerDemoKinds } from './ui-host.ts'
 
 /**
  * Owner round 33 (r33-img7): a floating window stopped at the main area's edge and could not go over the left sidebar.

@@ -118,6 +118,12 @@ const pageControlsReset = ['', '::before']
  */
 const lookOnlyReset = '[data-board-look-only] .excalidraw .disable-view-mode { display: none }'
 
+/**
+ * A board's tools are its floor on a phone (`--notre-phone-floor`, read by presence's `follow-frame.ts`): follow mode's
+ * tag stands above Excalidraw's bottom row (its toolbar and the notes stacked over it) instead of over its pen and shapes.
+ */
+const phoneFloor = '.excalidraw .App-bottom-bar { anchor-name: --notre-phone-floor }'
+
 const themeOf = (): 'light' | 'dark' => (globalThis.document?.documentElement.getAttribute('data-scheme') === 'dark' ? 'dark' : 'light')
 
 /** The editor's style element, while a board is open. */
@@ -127,7 +133,7 @@ const editorStyle = Effect.acquireRelease(
   Effect.sync(() => {
     const style = document.createElement('style')
     style.dataset['whiteboardEditor'] = ''
-    style.textContent = `${pageControlsReset}\n${editorStyles}\n${lookOnlyReset}`
+    style.textContent = `${pageControlsReset}\n${editorStyles}\n${lookOnlyReset}\n${phoneFloor}`
     document.head.append(style)
     return style
   }),
@@ -328,6 +334,7 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
     else input.element.setAttribute('data-board-following', next.username)
     // SAFETY: Excalidraw brands its socket ids; the panel's sessions are the ids this canvas gave its collaborators.
     redraw?.({ userToFollow: next as EditorProps['userToFollow'] })
+    showFollowed()
   }
   /**
    * Who else looks, kept: the list heard first may come before the editor is drawn or its scene loaded, and nothing is
@@ -341,6 +348,19 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
    */
   let pageFollows: FollowedIn | null = null
   let people: ReadonlyArray<Looking> = []
+  /** The editor's own size, as it last said it: a fit made before the editor knows its new size lands wrong. */
+  let size = ''
+  /**
+   * The followed one's part of the board, fitted into this canvas: when they move, when the follow starts, once the scene
+   * is drawn (its first fit shows the whole drawing) and when this canvas changes size. A phone's board tab follows
+   * while out of sight, at no size, and is fitted again once it is brought forward (^pgphn4vw).
+   */
+  const showFollowed = () => {
+    // Before the editor said its size (`''`), or at none, a fit lands wrong: the next size it says fits again.
+    if (following === null || size === '' || size.startsWith('0x') || size.endsWith('x0')) return
+    const shown = Lookers.followedView(people, following.socketId)
+    if (shown._tag === 'View') editor?.setViewport({ target: shown.view, fit: 'contain', animation: false })
+  }
   const followPage = () => {
     if (pageFollows === null || pageFollows.id !== input.boardId) return
     const view = Lookers.viewOf(people, pageFollows.participant)
@@ -368,7 +388,7 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
         if (following === null) return
         const shown = Lookers.followedView(heard, following.socketId)
         if (shown._tag === 'Gone') follow(null)
-        else if (shown._tag === 'View') editor?.setViewport({ target: shown.view, fit: 'contain', animation: false })
+        else showFollowed()
       }),
     ),
     Effect.forkScoped,
@@ -425,11 +445,17 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
       },
       onChange: (elements: Serialized[0], appState: Serialized[1], editorFiles: Serialized[2]) => {
         tell(appState)
+        const sized = `${String(appState.width)}x${String(appState.height)}`
+        if (sized !== size) {
+          size = sized
+          if (fitted) showFollowed()
+        }
         // The first change is the restored scene arriving: fit the whole drawing, a phone's 390 px included, clear of the toolbars.
         if (!fitted && editor !== undefined && elements.length > 0) {
           fitted = true
           editor.setViewport({ target: elements, fit: 'contain', offsets: { ui: true }, animation: false })
           drawLooking()
+          showFollowed()
           // The repairs Excalidraw made while loading are not a change of this person's: they are not sent.
           for (const element of elements) known.set(element.id, versionOf(element.version, element.versionNonce))
         }

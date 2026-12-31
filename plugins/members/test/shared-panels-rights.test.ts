@@ -312,6 +312,68 @@ describe('the values of a shared panel follow the rights on their thread', { tim
     ),
   )
 
+  it.live('the edit right alone sets the shared panels and sends no message to the agents', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* scene
+        const thread = made.shared.id
+        yield* made.kernel.invoke(threadsShare, { thread, with: 'carol', rights: ['read', 'edit'] }).pipe(withInvocation(root))
+        const runsBefore = yield* made.said(root, 'runs.list', { threadId: thread })
+        assert.include(yield* setTo(made, carol, thread, 3), '"saved":true', 'an editor sets the panel')
+        assert.deepStrictEqual(yield* valuesFor(made, carol, thread), [{ count: 3 }])
+        // The agent reads what an editor changed only in a turn that already runs (hear.ts, agent.context.inject): a set starts none.
+        assert.strictEqual(yield* made.said(root, 'runs.list', { threadId: thread }), runsBefore, 'a change to a panel starts no turn of the agent')
+        assert.strictEqual(
+          yield* made.said(carol, 'messages.send', { thread, parts: [{ _tag: 'Text', text: 'ship it' }] }),
+          'OperationDenied',
+          'an editor sends no message',
+        )
+      }),
+      withCounter,
+    ),
+  )
+
+  it.live('read and queue, a guest included, still set the shared panels, and their access reports edit, so nothing offers Ask to edit', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* scene
+        const thread = made.shared.id
+        yield* made.kernel.invoke(threadsShare, { thread, with: 'carol', rights: ['read', 'queue'] }).pipe(withInvocation(root))
+        yield* made.kernel.invoke(threadsShare, { thread, with: 'guest:inv_a:*', rights: ['read', 'queue'] }).pipe(withInvocation(root))
+        let count = 0
+        for (const [name, who] of [
+          ['a person', carol],
+          ['a guest', guest],
+        ] as const) {
+          count += 1
+          assert.include(yield* setTo(made, who, thread, count), '"saved":true', `${name} with queue sets the panel`)
+          // The kit offers Ask to edit only when the rights threads.access reports lack edit (`mayWrite`): queue covers it.
+          assert.include(yield* made.said(who, 'threads.access', { thread }), '"edit"', `${name} with queue is reported as able to edit`)
+        }
+      }),
+      withCounter,
+    ),
+  )
+
+  it.live('taking the edit right back refuses the next set, also from a panel already open', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* scene
+        const thread = made.secret.id
+        yield* made.kernel.invoke(threadsShare, { thread, with: 'carol', rights: ['read', 'edit'] }).pipe(withInvocation(alice))
+        const started = yield* Deferred.make<void>()
+        // Three elements: the first values, the editor's own set, and one that never comes, as the right ends the panel first.
+        const view = yield* Effect.forkScoped(heard(made, carol, thread, 3, started))
+        yield* Deferred.await(started)
+        assert.include(yield* setTo(made, carol, thread, 1), '"saved":true', 'the editor sets the panel while the right stands')
+        yield* made.kernel.invoke(threadsUnshare, { thread, with: 'carol' }).pipe(withInvocation(alice))
+        assert.notInclude(yield* setTo(made, carol, thread, 2), '"saved":true', 'the next set after the right is taken is refused')
+        assert.strictEqual(yield* Fiber.join(view), 'OperationDenied', 'the open panel ends when the right is taken')
+      }),
+      withCounter,
+    ),
+  )
+
   it.live("a project's panel follows the roles in the project; the installation's is only for whoever manages it", () =>
     boot(
       Effect.gen(function* () {

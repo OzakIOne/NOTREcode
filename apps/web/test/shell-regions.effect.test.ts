@@ -19,7 +19,7 @@ import { ThreadRegions } from '@notrecode/threads/web/thread-regions'
 import { threadListPanel } from '@notrecode/threads/ui-metadata'
 import type { ShellBodyRequirements } from '../src/web/shell/shell-layout.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { pageRegistry } from '../src/web/shell/page-registry.ts'
 import { bootShell, commandMessages, shellRegistry, until } from './fixtures/shell-root.ts'
 

@@ -4,9 +4,9 @@ import { agentInterrupt, agentMode, agentOnlyReads, agentPlanApprove, agentRun }
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsGet } from '@notrecode/runs'
 import { messagesSend, threadsFork, threadsLink } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Option, Path, Schedule, Schema, type Scope } from 'effect'
-import { KeeperClient } from '../src/keeper/client.ts'
+import { Effect, FileSystem, Path, Schedule, Schema, type Scope } from 'effect'
 import { live, messagesOf, scratch, type Scratch, session, spawns, textOf, threadWith } from './harness.ts'
+import { reapedAtEnd } from './warm-sessions.ts'
 
 /** Real keepers and real processes around fake CLIs: whether a turn of a thread that only reads starts, and in which process. */
 
@@ -55,28 +55,6 @@ const reportOnce = (threadId: string, until: (report: typeof agentOnlyReads.outp
   Effect.flatMap(Effect.service(Kernel), kernel => kernel.invoke(agentOnlyReads, { threadId })).pipe(
     Effect.repeat({ schedule: Schedule.spaced('100 millis'), until }),
     Effect.timeout('15 seconds'),
-  )
-
-const keepers = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const names = yield* fs.readDirectory(path.join(home, 'agent-runtimes', 'keepers')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-
-    return names.filter(name => name.startsWith('session-') && name.endsWith('.json')).map(name => name.slice(0, -'.json'.length))
-  })
-
-/** Golden rule 13: a warm session waits out its idle time after the test unless it is stopped. */
-const reapedAtEnd = (home: string) =>
-  Effect.addFinalizer(() =>
-    Effect.gen(function* () {
-      for (const runId of yield* keepers(home)) {
-        const record = yield* KeeperClient.find({ home, runId })
-        if (Option.isNone(record)) continue
-        yield* KeeperClient.stop(record.value).pipe(Effect.timeout('15 seconds'), Effect.ignore)
-        yield* KeeperClient.waitLeft(record.value)
-      }
-    }).pipe(Effect.orDie),
   )
 
 const warm = (dirs: Scratch, claudeBinary: string, use: Effect.Effect<void, unknown, Kernel | NodeServices.NodeServices>) =>

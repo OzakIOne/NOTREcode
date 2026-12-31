@@ -1,5 +1,5 @@
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { RelayCarriers } from '@notrecode/relay/carrier'
+import { RelayCarriers } from '@notrecode/runtime-contracts/relay-carrier'
 import { Effect, Option, Schema } from 'effect'
 import { type LanCarriers, makeLanCarrier } from './carrier.ts'
 import { LanOptions } from './config.ts'

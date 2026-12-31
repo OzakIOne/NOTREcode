@@ -77,6 +77,39 @@ describe('plugin index', () => {
     ),
   )
 
+  it.effect('a row carries each route its manifest declares with the file its module resolves to, and a module the package does not export is reported', () =>
+    run(
+      Effect.gen(function* () {
+        const setup = yield* fixture
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const declares = (module: string) =>
+          fs.writeFileString(
+            path.join(setup.distribution, 'gamma', 'package.json'),
+            JSON.stringify({
+              name: '@fixture/gamma',
+              exports: { './route': './src/route.ts' },
+              notrecode: { id: 'gamma', mounts: [{ prefix: '/gamma/', module }] },
+            }),
+          )
+        yield* declares('./route')
+        const served = yield* buildPluginIndex({ profile: standard, sources: setup.sources })
+        assert.deepStrictEqual(
+          served.plugins.map(row => ({ id: row.id, mounts: row.mounts })),
+          [
+            { id: 'beta', mounts: [] },
+            { id: 'alpha', mounts: [] },
+            { id: 'gamma', mounts: [{ prefix: '/gamma/', path: path.join(setup.distribution, 'gamma', 'src', 'route.ts') }] },
+          ],
+        )
+
+        yield* declares('./elsewhere')
+        const lost = yield* buildPluginIndex({ profile: standard, sources: setup.sources })
+        assert.include(lost.invalid.map(row => row.problem).join('\n'), 'serves /gamma/ from ./elsewhere, which its package.json exports do not list')
+      }),
+    ),
+  )
+
   it.effect('a profile overlay turns a plugin off, and a later layer turns it back on', () =>
     run(
       Effect.gen(function* () {

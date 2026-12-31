@@ -73,8 +73,8 @@ const serverInvokeReads = [
   'accounts.list',
 ] as const
 
-/** What sets a project up there: the owner's to ask for, and done under the name of whoever asked. */
-export const serverInvokeWrites = ['projects.add', 'projects.clone', 'workspaces.startDefault'] as const
+/** What sets a project up there, or drops a text or file into the owner's inbox there (drop's `server` target): the owner's to ask for, and done under the name of whoever asked. */
+export const serverInvokeWrites = ['projects.add', 'projects.clone', 'workspaces.startDefault', 'drop.send'] as const
 
 const serverInvokeOperations = [...serverInvokeReads, ...serverInvokeWrites] as const
 
@@ -82,7 +82,7 @@ export const webServerInvoke = defineOperation({
   id: 'web.serverInvoke',
   kind: 'mutation',
   exposure: ['admin'],
-  description: `Call one operation on a paired server (\`web.servers\`) with the token this installation keeps for it, for the new-thread page's start bar, Settings › Secrets and a fleet thread's model picker: ${serverInvokeOperations.join(', ')}. The token never leaves this server; what an agent sets up there carries the agent’s name. Runs only when the user asked.`,
+  description: `Call one operation on a paired server (\`web.servers\`) with the token this installation keeps for it, for the new-thread page's start bar, Settings › Secrets, a fleet thread's model picker and a drop to one of the owner's machines: ${serverInvokeOperations.join(', ')}. The token never leaves this server; what an agent sets up there carries the agent’s name. Runs only when the user asked.`,
   input: Schema.Struct({
     server: Bounded(80).annotate({ description: 'A paired server’s name, as web.servers lists it.' }),
     operation: Schema.Literals(serverInvokeOperations).annotate({ description: 'The operation to call there.' }),

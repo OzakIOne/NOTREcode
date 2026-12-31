@@ -3,7 +3,7 @@ import type { EventBus } from '@notrecode/events-bus'
 import { BootTrace } from '@notrecode/kernel/boot-trace'
 import type { AnyOperation } from '@notrecode/kernel/operation'
 import type { Plugin } from '@notrecode/kernel/plugin'
-import type { NotificationInstallation, ProducedNotificationKind } from '@notrecode/runtime-contracts/notifications'
+import type { MentionObserver, NotificationInstallation, ProducedNotificationKind } from '@notrecode/runtime-contracts/notifications'
 import type { ContributionOffer, Contributions } from '@notrecode/runtime-contracts/contributions'
 import { Effect, type FileSystem, type Layer, type Path, Record, Result, Schema } from 'effect'
 import type { ChildProcessSpawner } from 'effect/process'
@@ -13,8 +13,9 @@ import { type BuiltinSource, LeftoverBuiltins } from './builtin-leftovers.ts'
 import { type PluginManifest, requiredPlugins } from './manifest.ts'
 import type { ServerConnections } from '@notrecode/server-clients'
 import type { Secrets } from './secrets.ts'
-import type { RelayPortals } from '@notrecode/relay/config'
+import type { RelayPortals } from '@notrecode/runtime-contracts/relay-portals'
 import { type BuiltinSwitches, isBuiltinEnabled } from './builtin-enabled.ts'
+import { closeOverRequirements } from './builtin-closure.ts'
 import type { SharingHold, SharingState } from './sharing.ts'
 import { uiHostBuiltin } from '@notrecode/runtime-contracts/ui-host-builtin'
 
@@ -121,6 +122,11 @@ export interface BuiltinPlugin {
    * or not the entry is enabled, so the package declares them and the runtime names no plugin package.
    */
   readonly notificationKinds?: () => Promise<ReadonlyArray<ProducedNotificationKind>>
+  /**
+   * The observer that hands the inbox the texts the entry's plugin writes, whose `@name` mentions reach a person. Read
+   * only while the entry is enabled, so a boot that leaves it off never evaluates its module.
+   */
+  readonly mentionWriter?: () => Promise<MentionObserver>
   /**
    * What the entry's package hands another package's contribution point (`Contributions`): read whether or not the entry
    * is enabled, before any setup, so the owner of the point imports no package that offers to it.
@@ -276,23 +282,8 @@ const builtinClosure = (options: { readonly hosted: ReadonlyArray<BuiltinPlugin>
   // rejected for everyone who boots this set). A required id this entry point does not ship stays a reported gap
   // (`plugins.list` missing), never a silent half-load.
   const byId = new Map(hosted.map(entry => [entry.id, entry]))
-  const withRequirements = (ids: Iterable<string>) => {
-    const closed = new Set(ids)
-    const pending = [...closed]
-    while (pending.length > 0) {
-      const entry = byId.get(pending.pop() ?? '')
-      if (entry === undefined) continue
-      for (const required of requiredPlugins(entry.manifest ?? {})) {
-        if (!byId.has(required.id) || closed.has(required.id)) continue
-        // An explicit `enabled: false` wins over another entry's requirement: the user turned that built-in off, and a
-        // dependency must not turn it back on behind their back (`withoutOrphans` then leaves the dependent out).
-        if (options.config.plugins.builtin[required.id]?.enabled === false) continue
-        closed.add(required.id)
-        pending.push(required.id)
-      }
-    }
-    return closed
-  }
+  // The closure itself lives in `builtin-closure.ts`, shared with the plugin manager's `configured` (one concern, one system).
+  const withRequirements = (ids: Iterable<string>) => closeOverRequirements(hosted, ids, options.config.plugins)
   // An entry whose required built-in stays off is left out too, transitively: loaded, it would contribute to operations
   // nobody defines and the whole generation would be rejected, every surface and `notre plugins enable` with it (golden
   // rule 1). `plugins.list` reports such an entry as enabled but not serving.
@@ -352,20 +343,24 @@ export const resolveBuiltins = Effect.fn('builtins resolve')(function* (options:
   const only = options.only
   const kept = only === undefined ? enabledIds : withoutOrphans(withRequirements([...enabledIds].filter(id => only.includes(id))))
   const enabled = hosted.filter(entry => kept.has(entry.id))
-  const attempted = yield* Effect.forEach(enabled, entry =>
-    BootTrace.phase('plugin resolve', entry.resolve(options.config.plugins.builtin[entry.id]?.config ?? {}), entry.id).pipe(
-      Effect.map(plugins => ({ id: entry.id, plugins, installed: true })),
-      // A build that does not ship the entry's package boots without it (golden rule 1); `plugins.list` shows it as
-      // not installed.
-      Effect.catchTag('BuiltinNotInstalled', () => Effect.succeed({ id: entry.id, plugins: [], installed: false })),
-      Effect.mapError(error =>
-        invalidConfig({
-          file: null,
-          problem: `plugins.builtin.${entry.id}.config is invalid: ${error.message}`,
-          hint: `Fix it with \`notre plugins configure ${entry.id}\`, or turn the entry off with \`notre plugins disable ${entry.id}\`.`,
-        }),
+  // Side by side: a load only imports its own package, and the list keeps its order.
+  const attempted = yield* Effect.forEach(
+    enabled,
+    entry =>
+      BootTrace.phase('plugin resolve', entry.resolve(options.config.plugins.builtin[entry.id]?.config ?? {}), entry.id).pipe(
+        Effect.map(plugins => ({ id: entry.id, plugins, installed: true })),
+        // A build that does not ship the entry's package boots without it (golden rule 1); `plugins.list` shows it as
+        // not installed.
+        Effect.catchTag('BuiltinNotInstalled', () => Effect.succeed({ id: entry.id, plugins: [], installed: false })),
+        Effect.mapError(error =>
+          invalidConfig({
+            file: null,
+            problem: `plugins.builtin.${entry.id}.config is invalid: ${error.message}`,
+            hint: `Fix it with \`notre plugins configure ${entry.id}\`, or turn the entry off with \`notre plugins disable ${entry.id}\`.`,
+          }),
+        ),
       ),
-    ),
+    { concurrency: 'unbounded' },
   )
 
   // An entry that requires one left out is left out too, transitively, like a requirement switched off.

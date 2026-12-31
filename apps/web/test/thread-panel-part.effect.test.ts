@@ -15,7 +15,7 @@ import type { SceneFixtureEntry, SceneReply } from '@notrecode/web-testing/scene
 import { Drafts } from '@notrecode/threads/web/draft-store'
 import { StripFold } from '@notrecode/web-plugin/strip-fold'
 import { threadHeaderChannels } from '@notrecode/web-plugin/thread-header-channels'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * The thread panel part drawn inside a tiny Effect UI host, as the shell root will draw it (`plans/30-effect-ui.md`

@@ -1,13 +1,10 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Schema } from 'effect'
 import { ToolExposure } from '@notrecode/runtime-contracts/exposure'
-import { catalogEntries as agentLoopRows } from '@notrecode/agent-loop/exposures'
-import { entries as backlogRows } from '@notrecode/backlog/exposures'
 import { entries as modelsRows } from '@notrecode/models/exposures'
 import { entries as inboxRows } from '@notrecode/inbox/exposures'
 import { entries as memoryRows } from '@notrecode/memory/exposures'
 import { entries as mcpRows } from '../src/exposures.ts'
-import { catalogEntries as pluginManagerRows } from '@notrecode/plugin-manager/exposures'
 import { entries as decisionsRows } from '@notrecode/decisions/decisions-exposures'
 import { entries as secretStoreRows } from '@notrecode/secret-stores/exposures'
 import type { RenderSpec } from '@notrecode/runtime-contracts/exposure-presentation'
@@ -17,18 +14,8 @@ const text = (spec: RenderSpec, output: Schema.Json, input?: Schema.Json) =>
   (renderOutput({ spec, output, input })?.lines ?? []).map(line => `${line.status ? '! ' : ''}${line.text}`)
 
 /** Terminal columns a line takes: the wide (CJK) characters below are two columns each, everything else one. */
-/** Every row a plugin moved out of the mcp catalog (composition wave 6c): the catalog is gone, so this merges the owners the render writes for. */
-const catalog = [
-  ...mcpRows,
-  ...agentLoopRows,
-  ...backlogRows,
-  ...inboxRows,
-  ...memoryRows,
-  ...modelsRows,
-  ...pluginManagerRows,
-  ...decisionsRows,
-  ...secretStoreRows,
-]
+/** The rows of mcp and of plugins that do not need it; a plugin built on mcp checks its own rows in its own tests. */
+const catalog = [...mcpRows, ...inboxRows, ...memoryRows, ...modelsRows, ...decisionsRows, ...secretStoreRows]
 
 const columnsOf = (line: string) => [...line].reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0)
 
@@ -192,22 +179,6 @@ describe('render specs', () => {
     assert.isUndefined(renderOutput({ spec: { _tag: 'Formatter', operation: 'fmt.run' }, output: {} }))
   })
 
-  it('backlog create and start read as one item line and the next step, not the whole item as JSON (dogfooding)', () => {
-    const specOf = (operation: string) => {
-      const entry = catalog.find(each => each._tag === 'Tool' && each.operation === operation)
-      return entry?._tag === 'Tool' ? entry.render : undefined
-    }
-    const created = specOf('backlog.create')
-    const started = specOf('backlog.start')
-    if (created === undefined || started === undefined) return assert.fail('backlog.create and backlog.start declare a render spec')
-    const item = { id: 'k3f9', title: 'Record T6', status: 'inbox', priority: 'medium', claim: null }
-    assert.deepStrictEqual(text(created, item), ['b:k3f9\tinbox\tmedium\t-\tRecord T6'])
-    assert.deepStrictEqual(text(started, { item: { ...item, status: 'doing' }, runId: 'r1', threadId: 't1', workspace: null, reviewMode: 'human' }), [
-      'b:k3f9 doing: run r1 on thread t1',
-      '! next: `notre runs show r1` (a parked run: `notre runs approve r1`), then `notre review list` (review gate: human)',
-    ])
-  })
-
   it('brief:N cuts at a word boundary and marks the cut, so a long failure keeps the columns beside it readable', () => {
     const spec: RenderSpec = { _tag: 'Text', lines: ['{a|brief:40}', '{b|brief:20}', '{c|brief:20}'] }
     const [wordBoundary = '', short = '', packed = ''] = text(spec, {
@@ -218,60 +189,6 @@ describe('render specs', () => {
     assert.strictEqual(wordBoundary, 'installed-hello/hello.plugin.ts: boom:…', 'the last space before the limit wins')
     assert.strictEqual(short, 'short', 'a value under the limit is untouched')
     assert.strictEqual(packed, 'nonwordpackedtokenxx…', 'no space in range: a plain cut, still marked')
-  })
-
-  it('plugins history keeps the reason short and puts the recovery after every row, once per status', () => {
-    const entry = catalog.find(each => each._tag === 'Tool' && each.operation === 'plugins.history')
-    const spec = entry?._tag === 'Tool' ? entry.render : undefined
-    if (spec === undefined) return assert.fail('plugins.history declares a render spec')
-    const reason = `installed-hello/hello.plugin.ts: IsolatedPluginFault: isolated plugin hello: its process exited with code 1: ${'at node:internal/main/run_main_module '.repeat(8)}code: 'MODULE_NOT_FOUND'`
-    const rejected = { id: 5, at: 0, status: 'rejected', changed: ['installed-hello/hello.plugin.ts'], reason }
-    const reverted = { id: 7, at: 0, status: 'reverted', changed: ['installed-greeter/greeter.plugin.ts'], reason: 'version 7 threw during probation' }
-    const rendered = text(spec, [rejected, { ...rejected, id: 6 }, reverted, { id: 8, at: 0, status: 'active' }])
-    const [first = '', second = '', third = '', good = '', ...footer] = rendered
-    // Every row first: one line each, and no advice inside any of them.
-    assert.strictEqual(rendered.filter(line => line.startsWith('#')).length, 4, rendered.join('\n'))
-    assert.isFalse(
-      rendered.slice(0, 4).some(line => line.includes('notre plugins')),
-      'a row carries no recovery',
-    )
-    assert.include(first, '#5\t1970-01-01T00:00:00.000Z\trejected (changed files: installed-hello/hello.plugin.ts) — ')
-    assert.include(first, 'IsolatedPluginFault')
-    assert.isTrue(first.endsWith('…'), 'the cut is marked')
-    assert.isBelow(first.length, 200, 'the fields beside the reason stay on screen')
-    assert.isBelow(reason.length, 500, 'the fixture is the same long failure the QA report saw')
-    // `changed` lists files, not one owner: two rows name their own file.
-    assert.include(second, '(changed files: installed-hello/hello.plugin.ts)')
-    assert.include(third, '(changed files: installed-greeter/greeter.plugin.ts)')
-    assert.strictEqual(good, '#8\t1970-01-01T00:00:00.000Z\tactive')
-    // Then the footer: a blank line and one copy of each command that acts on what the rows above showed.
-    assert.deepStrictEqual(footer, [
-      '',
-      '`notre plugins history --json` has the whole reason; `notre plugins forget` drops the versions that never served',
-      '',
-      '`notre plugins history --json` has the whole reason; `notre plugins revert <id>` serves an earlier version again',
-    ])
-    assert.strictEqual(rendered.filter(line => line.includes('notre plugins forget')).length, 1, 'one copy, not one per rejected version')
-    assert.strictEqual(rendered.filter(line => line.includes('notre plugins revert')).length, 1)
-    // A list with nothing to recover from has no footer at all.
-    assert.deepStrictEqual(text(spec, [{ id: 3, at: 0, status: 'active' }]), ['#3\t1970-01-01T00:00:00.000Z\tactive'])
-    // An empty log still says why it is empty, and stays footer-free.
-    assert.deepStrictEqual(text(spec, []), ['no plugin files have been loaded yet.'])
-  })
-
-  it('plugins revert names the version that serves now, and says what kept serving when the version did not load', () => {
-    const entry = catalog.find(each => each._tag === 'Tool' && each.operation === 'plugins.revert')
-    const spec = entry?._tag === 'Tool' ? entry.render : undefined
-    if (spec === undefined) return assert.fail('plugins.revert declares a render spec')
-    assert.deepStrictEqual(
-      text(spec, { _tag: 'Reverted', from: 5, target: 4, entry: 6, generation: 3, reason: 'reverted to version 4 on request', plugins: ['hello'] }),
-      ['reverted to version 4 (now version 6, generation 3): hello'],
-    )
-    assert.deepStrictEqual(
-      text(spec, { _tag: 'Reverted', entry: 7, generation: 3, reason: 'a version threw during probation', plugins: ['hello', 'greeter'] }),
-      ['reverted (now version 7, generation 3): hello, greeter'],
-    )
-    assert.deepStrictEqual(text(spec, { _tag: 'Kept', entry: 5, generation: 3, reason: 'version 3 is already serving' }), ['! version 3 is already serving'])
   })
 
   it('decisions print the verdict label with its reason, and say so when nothing was recorded', () => {

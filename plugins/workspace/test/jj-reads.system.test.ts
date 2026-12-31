@@ -1,10 +1,10 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, FileSystem, Layer, Path, Tracer } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path, Tracer } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { vcsDiff, vcsLog, vcsShow } from '../src/vcs-contracts.ts'
-import { workspacesChanges, workspacesCreate, workspacesStartOptions, workspacesStatus } from '../src/contracts.ts'
+import { workspacesBranch, workspacesChanges, workspacesCreate, workspacesStartOptions, workspacesStatus } from '../src/contracts.ts'
 import type { Jj } from '../src/jj.ts'
-import { initRepo, services, workspaceKernel } from './harness.ts'
+import { executable, initRepo, services, workspaceKernel } from './harness.ts'
 
 /**
  * Which `jj` reads take a working-copy snapshot, counted in a repository's operation log. The rule (owner, 2026-12-07): a
@@ -70,6 +70,26 @@ const loggingSpawner = (skipped: Array<boolean>) =>
     ),
   )
 
+const makeJjThatSleepsOnBookmarkList = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const jj = yield* executable('jj')
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-slow-branch-' })
+  const command = path.join(directory, 'jj')
+  yield* fs.writeFileString(
+    command,
+    String.raw`#!/bin/sh
+case " $* " in
+  *" bookmark list "*) exec sleep 60 ;;
+  *) exec "${jj}" "$@" ;;
+esac
+`,
+  )
+  yield* fs.chmod(command, 0o755)
+
+  return command
+})
+
 describe('jj reads', () => {
   it.live('a recorded graph starts the trunk titles while reading the revisions', () =>
     Effect.gen(function* () {
@@ -117,6 +137,66 @@ describe('jj reads', () => {
         assert.isFalse(read.revisions.find(revision => revision.workingCopy)?.empty, 'the edit no command had recorded shows')
         assert.deepStrictEqual(skipped.slice(0, 1), [false], 'the first command records it')
         assert.notInclude(skipped.slice(1), false, 'and no later one takes the lock')
+      }).pipe(Effect.provide(services)),
+    30_000,
+  )
+
+  it.live(
+    'workspaces.branch answers the parent bookmark with one command that ignores the working copy, like workspaces.changes',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const { root, jj } = yield* initRepo
+        const commands: Array<ReadonlyArray<string>> = []
+        const kernel = yield* workspaceKernel().pipe(Effect.provide(commandsSpawner(commands)))
+        const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'b1', project: root })
+        yield* fs.writeFileString(path.join(workspace.path, 'a.txt'), 'a\n')
+        yield* jj.text(['new'], { cwd: workspace.path })
+        yield* jj.text(['bookmark', 'create', 'topic', '-r', '@-'], { cwd: workspace.path })
+        commands.length = 0
+
+        const answer = yield* kernel.invoke(workspacesBranch, { thread: 'b1' })
+        assert.strictEqual(answer.branch, 'topic')
+        assert.lengthOf(commands, 1, 'one jj command answers the branch')
+        const args = commands[0] ?? []
+        assert.include(args, 'bookmark')
+        assert.include(args, 'list')
+        assert.include(args, '--ignore-working-copy')
+
+        const changes = yield* kernel.invoke(workspacesChanges, { thread: 'b1' })
+        assert.strictEqual(answer.branch, changes.branch, 'the same branch as workspaces.changes')
+      }).pipe(Effect.provide(services)),
+    30_000,
+  )
+
+  it.live(
+    'a slow branch read is stopped when its caller leaves',
+    () =>
+      Effect.gen(function* () {
+        const real = yield* ChildProcessSpawner.ChildProcessSpawner
+        const slowCommand = yield* makeJjThatSleepsOnBookmarkList
+        const captured = yield* Deferred.make<ChildProcessSpawner.ChildProcessHandle>()
+        const watching = ChildProcessSpawner.make(command =>
+          real.spawn(command).pipe(
+            Effect.tap(handle =>
+              command._tag === 'StandardCommand' && command.command === slowCommand && command.args.includes('bookmark') && command.args.includes('list')
+                ? Deferred.succeed(captured, handle).pipe(Effect.asVoid)
+                : Effect.void,
+            ),
+          ),
+        )
+        const kernel = yield* workspaceKernel({ command: slowCommand }).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, watching),
+        )
+        const { root } = yield* initRepo
+        yield* kernel.invoke(workspacesCreate, { thread: 'b2', project: root })
+
+        const reading = yield* Effect.forkChild(kernel.invoke(workspacesBranch, { thread: 'b2' }))
+        const handle = yield* Deferred.await(captured)
+        yield* Fiber.interrupt(reading)
+
+        assert.isFalse(yield* handle.isRunning, 'the slow jj command stopped with its caller')
       }).pipe(Effect.provide(services)),
     30_000,
   )

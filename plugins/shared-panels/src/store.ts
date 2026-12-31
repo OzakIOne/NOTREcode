@@ -113,6 +113,7 @@ const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredRow))
 const decodeListed = Schema.decodeUnknownEffect(Schema.Array(ListedRow))
 const decodeWrites = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int, gave_way: Keys })))
 const decodeTotals = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ keys: Schema.Int, bytes: Schema.Int, newest: Schema.Int })))
+const decodeNewest = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ newest: Schema.Int })))
 const decodeThreads = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ thread: Schema.String })))
 const decodePeople = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ person: Schema.String, participant: Schema.String, installation: Schema.NullOr(Schema.String) })),
@@ -174,6 +175,13 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       decodeEntries,
     )
     return yield* Effect.forEach(rows, toEntry)
+  }, Effect.mapError(failureOf))
+
+  /** The newest revision of a panel, 0 when it holds nothing. A removed key keeps its row, so the newest never goes back. */
+  const newest = Effect.fn('shared-panels newest')(function* (input: PanelAt) {
+    const found = yield* Effect.flatMap(sql`SELECT COALESCE(MAX(revision), 0) AS newest FROM shared_panel_value WHERE ${within(input)}`, decodeNewest)
+
+    return found[0]?.newest ?? 0
   }, Effect.mapError(failureOf))
 
   /** The panels of an owner that hold a value, with their values. */
@@ -489,7 +497,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     )
   }, Effect.mapError(failureOf))
 
-  return { entries, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
+  return { entries, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
 }
 
 export type SharedPanelStore = ReturnType<typeof makeSharedPanelStore>

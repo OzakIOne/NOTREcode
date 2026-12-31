@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import type { KernelWatch } from '@notrecode/kernel/kernel-service'
+import { Kernel, type KernelWatch } from '@notrecode/kernel/kernel-service'
 import { testBootIndexFile } from '@notrecode/runtime-contracts/generated-paths'
 import { PluginControl } from '@notrecode/runtime-contracts/services'
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Schema, Stdio } from 'effect'
@@ -12,7 +12,8 @@ import { bootScope } from '@notrecode/runtime/boot-scope'
  * `node tooling/test-boot/index-main.ts <root> [--check]`: writes `packages/runtime/src/test-boot-index.gen.json`.
  *
  * Which built-in entry defines each operation, and which others take part in its calls, read from the registrations of one
- * boot with every entry on: what a test's narrow boot (`packages/runtime/src/test-boot.ts`) resolves its set through.
+ * boot with every entry on, and which operations each one says it calls by id: what a test's narrow boot
+ * (`packages/runtime/src/test-boot.ts`) resolves its set through.
  */
 
 class StaleIndex extends Schema.TaggedError<StaleIndex>()('StaleIndex', { message: Schema.String, hint: Schema.String }) {}
@@ -40,7 +41,10 @@ const readIndex = Effect.gen(function* () {
   yield* fs.writeFileString(`${home}/config.json`, JSON.stringify({ sharing: true }))
   const contributed: Array<Contributed> = []
   bootScope.choose = () => Effect.succeed({ only: undefined, watch: { contributed: each => void contributed.push(each) } })
-  const active = yield* Effect.flatMap(Effect.service(PluginControl), control => control.active).pipe(
+  const { active, operations } = yield* Effect.all({
+    active: Effect.flatMap(Effect.service(PluginControl), control => control.active),
+    operations: Effect.flatMap(Effect.service(Kernel), kernel => kernel.operations),
+  }).pipe(
     Effect.provide(
       local({
         project: null,
@@ -69,6 +73,13 @@ const readIndex = Effect.gen(function* () {
     owners: Object.fromEntries([...owners].toSorted(([left], [right]) => (left < right ? -1 : 1))),
     contributors: sorted(contributors),
     needs: sorted(needs),
+    calls: sorted(
+      new Map(
+        operations.flatMap(({ id, callsOthersById }) =>
+          callsOthersById === undefined || callsOthersById === true ? [] : [[id, new Set(callsOthersById)] as const],
+        ),
+      ),
+    ),
   }
 }).pipe(Effect.scoped)
 
@@ -82,9 +93,9 @@ const program = Effect.gen(function* () {
   const path = yield* Path.Path
   const args = yield* (yield* Stdio.Stdio).args
   const root = args.find(arg => !arg.startsWith('-')) ?? path.resolve(import.meta.dirname, '../..')
-  const { entries, owners, contributors, needs } = yield* readIndex
+  const { entries, owners, contributors, needs, calls } = yield* readIndex
   // One line per operation, so two changes that each add one merge.
-  const text = `{\n  "entries": ${JSON.stringify(entries)},\n  "owners": {\n${rows(owners)}\n  },\n  "contributors": {\n${rows(contributors)}\n  },\n  "needs": {\n${rows(needs)}\n  }\n}\n`
+  const text = `{\n  "entries": ${JSON.stringify(entries)},\n  "owners": {\n${rows(owners)}\n  },\n  "contributors": {\n${rows(contributors)}\n  },\n  "needs": {\n${rows(needs)}\n  },\n  "calls": {\n${rows(calls)}\n  }\n}\n`
   const file = path.join(root, testBootIndexFile)
   if (!args.includes('--check')) return yield* fs.writeFileString(file, text)
   const current = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ''))

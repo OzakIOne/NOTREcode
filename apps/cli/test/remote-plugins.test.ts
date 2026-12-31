@@ -1,7 +1,7 @@
 import { distributionBuiltins } from '@notrecode/runtime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Clock, Effect, FileSystem, Path, Schema, type Scope } from 'effect'
+import { Clock, Effect, FileSystem, Path, Schedule, Schema, type Scope } from 'effect'
 import { fixedClock } from '@notrecode/cli-testing/clock'
 import { capabilities, cliBuiltins } from '../src/profile.ts'
 import { notre, parityRecorder, remoteParity } from './parity.ts'
@@ -215,6 +215,15 @@ describe('the plugin-manager batch prints what the hand-written commands printed
         assert.isTrue(installed.success, said(installed))
         const configured = yield* setState(dirs, ['plugins', 'configure', 'greeter', '{"greeting":"hey"}'])
         assert.isTrue(configured.success, said(configured))
+
+        // The server booted before the install and loads the greeter when it sees the files, on its own time.
+        yield* notre(dirs, ['plugins', 'info', 'greeter', '--remote-url', remote.url], remoteEnv).pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced('50 millis'),
+            times: 600,
+            until: info => /status +enabled/u.test(info.stdout) && info.stdout.includes('"hey"'),
+          }),
+        )
 
         // Reads: generated commands (`plugins list`, `plugins info`, `packs list`) and hand-written ones with `--remote`.
         yield* remote.check('plugins-history', ['plugins', 'history'])

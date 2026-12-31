@@ -26,9 +26,8 @@ import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { type ObserverFailureHandler } from '@notrecode/kernel/plan'
 import { type Plugin } from '@notrecode/kernel/plugin'
 import { openHealth, reportHealth } from '@notrecode/runtime-contracts/health'
-import { makeRelayCarriers, RelayCarriers } from '@notrecode/relay/carrier'
-import { makeRelayPortals, RelayPortals } from '@notrecode/relay/config'
-import { RelayPeerApp } from '@notrecode/relay/config'
+import { makeRelayCarriers, RelayCarriers } from '@notrecode/runtime-contracts/relay-carrier'
+import { makeRelayPortals, RelayPeerApp, RelayPortals } from '@notrecode/runtime-contracts/relay-portals'
 // Contracts only: the runs plugin itself (and XState) loads with its built-in, not with every module that boots a runtime.
 import { type RecoveryReport, runsLease, runsRecover } from '@notrecode/runs/contracts'
 import { openStorage, type StorageDriver } from '@notrecode/storage'
@@ -63,6 +62,7 @@ import {
 } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { HttpClient } from 'effect/http'
+import { isBuiltinAsked } from './builtin-enabled.ts'
 import { type BuiltinPlugin, distributionBuiltins, enabledBuiltinIds, resolveBuiltins, type RuntimeServices } from './builtins.ts'
 import { LeftoverBuiltins } from './builtin-leftovers.ts'
 import { distributedBuiltinIds } from './distribution-entries.ts'
@@ -82,7 +82,7 @@ import {
   runtimePaths,
 } from './config.ts'
 import { makeLockAdmit } from './content-hash.ts'
-import { bootScope } from './boot-scope.ts'
+import { type BootScope, bootScope } from './boot-scope.ts'
 import { approvedChangesLayer } from './approved-changes.ts'
 import { makeApprovalIssuer } from '@notrecode/kernel/approval'
 import { ConfigStores } from './config-store.ts'
@@ -420,33 +420,43 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       const stored: NotrecodeConfig = options.emptyDatabase === true ? { ...withoutStorage, sqlite: ':memory:' } : merged
       const config: NotrecodeConfig = { ...stored, sharing: (yield* Ref.get(sharingRef)).on }
       // Root service layers a built-in entry provides through its own package (decisions' SQL ring, usage's SQL store).
-      const providedLayers = yield* Effect.forEach(catalog, entry => {
-        const provides = entry.provides
-        return provides === undefined
-          ? Effect.succeed<ReadonlyArray<Layer.Layer<never, unknown, never>>>([])
-          : Effect.map(
-              Effect.promise(() => provides()),
-              layer => [layer],
-            )
-      }).pipe(Effect.map(layers => layers.flat()))
+      const providedLayers = yield* Effect.forEach(
+        catalog,
+        entry => {
+          const provides = entry.provides
+          return provides === undefined
+            ? Effect.succeed<ReadonlyArray<Layer.Layer<never, unknown, never>>>([])
+            : Effect.map(
+                Effect.promise(() => provides()),
+                layer => [layer],
+              )
+        },
+        { concurrency: 'unbounded' },
+      ).pipe(Effect.map(layers => layers.flat()))
       // Ids the distribution names that no entry of this build declares: a core-only build that left their package out.
       const uncarried = distributedBuiltinIds.filter(id => !distribution.some(entry => entry.id === id))
       // A boot that loads plugin files composes every enabled built-in, whatever narrowing a one-shot query asked for
       // (`onlyBuiltins`): a plugin file may target any built-in's operations — the guide's `exposeTools` targets mcp's
       // `tools.exposed` — so a narrowed base rejects the whole file with `contributions target unknown operation`.
-      const scoped =
-        load === 'off' && options.onlyBuiltins === undefined && bootScope.choose !== undefined
-          ? yield* bootScope.choose({
+      // `bootScope.choose`, which only tests set, narrows such a boot too: it hears of a targeted operation it left out.
+      const scopeFor = (current: NotrecodeConfig) =>
+        options.onlyBuiltins === undefined && bootScope.choose !== undefined
+          ? bootScope.choose({
               entries: catalog.map(entry => ({
                 id: entry.id,
                 distributed: distribution.some(own => own.id === entry.id && own.resolve === entry.resolve),
                 requires: requiredPlugins(entry.manifest ?? {}).map(required => required.id),
               })),
-              enabled: enabledBuiltinIds({ builtins: catalog, config }),
+              enabled: enabledBuiltinIds({ builtins: catalog, config: current }),
+              asked: new Set(catalog.filter(entry => isBuiltinAsked(entry, current)).map(entry => entry.id)),
             })
-          : undefined
-      const only = scoped === undefined ? options.onlyBuiltins : scoped.only
-      const narrowing = load === 'off' && only !== undefined ? { only } : {}
+          : Effect.succeed(undefined)
+      const narrowingOf = (scope: BootScope | undefined) => {
+        if (scope !== undefined) return scope.only === undefined ? {} : { only: scope.only }
+
+        return load === 'off' && options.onlyBuiltins !== undefined ? { only: options.onlyBuiltins } : {}
+      }
+      const scoped = yield* scopeFor(config)
       const builtins = yield* BootTrace.phase(
         'plugin resolution',
         resolveBuiltins({
@@ -459,7 +469,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             active: layers.profile?.active.name ?? null,
           }),
           profile,
-          ...narrowing,
+          ...narrowingOf(scoped),
         }),
       )
       // What the enabled entries serve to clients beyond `server.expose` (`BuiltinPlugin.exposes`: fleet's worker calls).
@@ -930,6 +940,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               ...LiveConfigRules.changedRuntimeKeys(previous.file, read.fresh.config),
               ...LiveConfigRules.changedBuiltins(previous.file, read.fresh.config).map(id => `plugins.builtin.${id}`),
             ]
+            const nextScope = yield* Effect.provideContext(scopeFor(next), platform)
             const resolved = yield* resolveBuiltins({
               builtins: catalog,
               config: next,
@@ -940,7 +951,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
                 active: read.fresh.profile?.active.name ?? null,
               }),
               profile,
-              ...narrowing,
+              ...narrowingOf(nextScope),
             }).pipe(Effect.mapError(applyFailed))
             const servingIds = (yield* Ref.get(activeRef)).builtin
             const served = {

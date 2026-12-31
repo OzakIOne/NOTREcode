@@ -4,6 +4,7 @@ import { Equal, Predicate, type Schema } from 'effect'
 import { isNotExposed } from './client.ts'
 import { type ClientError, describeError } from './errors.ts'
 import { passingDenials } from './passing-denials.ts'
+import type { KeptChange, KeptPanel } from './shared-panel-kept.ts'
 
 /** What one browser tab knows of a shared panel, and every step from one such state to the next, without any effect. */
 
@@ -76,6 +77,8 @@ export interface PanelState {
   /** The change is still sent again by itself. */
   readonly failed: { readonly message: string } | undefined
   readonly gaveWay: boolean
+  /** This tab holds a copy of what waits: a reload sends it (`KeptPanel`). False until a copy was written. */
+  readonly kept: boolean
   readonly views: number
   readonly ended: boolean
 }
@@ -115,6 +118,7 @@ export const emptyPanel: PanelState = {
   startsFrom: null,
   groups: 0,
   gaveWay: false,
+  kept: false,
   views: 0,
   ended: false,
 }
@@ -159,6 +163,9 @@ const dropPassed = (state: PanelState): PanelState => ({
   ...state,
   local: new Map([...state.local].filter(([key, change]) => revisionOf(state.server, key) <= change.base)),
 })
+
+/** Changes the server does not have, and that a closed tab would lose: the connection is gone, or this tab keeps no copy. */
+export const isUnsaved = (state: PanelState) => isPending(state) && (!state.connected || !state.kept)
 
 /** Whether a change made now may go out as a new one. */
 export const isLive = (state: PanelState) => state.connected && state.fresh && !state.paused
@@ -464,7 +471,90 @@ export const noticeOf = (state: PanelState): PanelNotice | null => {
     if (state.unread !== undefined) {
       return { kind: 'failed', text: `Changes here are not saved now: ${sentence(state.unread)} This is tried again by itself; keep it open.` }
     }
-    return { kind: 'offline', text: 'Not connected. Keep this open: your changes are saved when the connection is back.' }
+    return state.kept
+      ? { kind: 'offline', text: 'Not connected. Your changes are kept in this tab and saved when the connection is back.' }
+      : { kind: 'offline', text: 'Not connected. Keep this open: your changes are saved when the connection is back.' }
   }
   return state.gaveWay ? { kind: 'gave-way', text: 'This was changed elsewhere meanwhile. The newer value is shown.' } : null
+}
+
+const keptChanges = (changes: Changes): ReadonlyArray<KeptChange> =>
+  [...changes].map(([key, { value, base, was, group, unpressed, tries }]) => ({
+    key,
+    base,
+    ...(value === undefined ? {} : { value }),
+    ...(was === undefined ? {} : { was }),
+    ...(group === undefined ? {} : { group }),
+    ...(unpressed === undefined ? {} : { unpressed }),
+    ...(tries === undefined ? {} : { tries }),
+  }))
+
+/** What to keep of this state, undefined for nothing: `local` is only shown, and a panel nobody may write keeps nothing. */
+export const keptOf = (state: PanelState, writer: string): KeptPanel | undefined => {
+  if (!isPending(state) || cannotWrite(state)) return undefined
+  const { sending } = state
+  return {
+    writer,
+    count: state.count,
+    groups: state.groups,
+    sending: sending === undefined ? null : { count: sending.count, single: sending.single, together: sending.together, changes: keptChanges(sending.changes) },
+    singles: keptChanges(state.singles),
+    waiting: keptChanges(state.waiting),
+  }
+}
+
+/** Every change made before a reload is held: like after a lost connection, nobody knows whether it is still the newest. */
+const restoredChanges = (changes: ReadonlyArray<KeptChange>): Changes => new Map(changes.map(({ key, ...change }) => [key, { ...change, held: true }]))
+
+const notNewer = (state: PanelState, changes: Changes): Changes => new Map([...changes].filter(([key]) => !state.waiting.has(key)))
+
+/**
+ * A new session's state with what the tab kept: the call that was out goes again as a lost one, with its count. A change
+ * made while the entry was read stays on top of a kept one of its key.
+ */
+export const restored = (state: PanelState, kept: KeptPanel): PanelState => ({
+  ...state,
+  count: kept.count,
+  groups: kept.groups + state.groups,
+  sending:
+    kept.sending === null
+      ? undefined
+      : {
+          count: kept.sending.count,
+          changes: restoredChanges(kept.sending.changes),
+          single: kept.sending.single,
+          together: kept.sending.together,
+          lost: true,
+          fulls: 0,
+        },
+  singles: notNewer(state, restoredChanges(kept.singles)),
+  waiting: new Map([
+    ...notNewer(state, restoredChanges(kept.waiting)),
+    ...[...state.waiting].map(([key, change]) => [key, change.group === undefined ? change : { ...change, group: change.group + kept.groups }] as const),
+  ]),
+  kept: true,
+})
+
+/**
+ * This session's state with what another page of the tab left once that page is gone, sent by this session's writer.
+ * Every change is held, so the server keeps a newer value and skips one it holds already (the other page saved it). A
+ * change made here since stays on top of a left one of its key.
+ */
+export const inherited = (state: PanelState, left: KeptPanel): PanelState => {
+  const taken = new Set([...state.waiting.keys(), ...state.singles.keys(), ...(state.sending?.changes.keys() ?? [])])
+  const shift = state.groups
+  // A call that went together stays together: its changes get a group of their own.
+  const together = left.sending?.together === true ? shift + left.groups + 1 : undefined
+  const shifted = (change: KeptChange): KeptChange => (change.group === undefined ? change : { ...change, group: change.group + shift })
+  const changes = [
+    ...(left.sending?.changes ?? []).map(change => (together === undefined ? shifted(change) : { ...change, group: together })),
+    ...left.singles.map(shifted),
+    ...left.waiting.map(shifted),
+  ].filter(change => !taken.has(change.key))
+
+  return {
+    ...state,
+    groups: together ?? shift + left.groups,
+    waiting: new Map([...state.waiting, ...restoredChanges(changes)]),
+  }
 }

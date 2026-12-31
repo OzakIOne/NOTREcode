@@ -6,6 +6,8 @@
   "type": "module",
   "exports": {
     "./object": "./src/object.ts",
+    "./state-store": "./src/state-store.ts",
+    "./throttle": "./src/throttle.ts",
     "./worker": "./src/worker.ts"
   },
   "scripts": {

@@ -184,7 +184,8 @@ export interface ReviewFacts {
 
 export type ShownDraftStanding = DraftStanding | 'not-loaded' | 'not-listed'
 
-export const FILE_NOT_LISTED_SENTENCE = 'GitHub does not list this file: remove this comment before the review can be sent.'
+// oxlint-disable-next-line antislop/no-export-bag -- the review state transitions: the panel, views, conversation helpers and review tests share the state schema, task running, verdict, write and activity helpers
+export const fileNotListedSentence = (forgeName: string): string => `${forgeName} does not list this file: remove this comment before the review can be sent.`
 
 export type ReviewAsk =
   | { readonly _tag: 'Write'; readonly write: PullRequestReviewWrite }
@@ -220,7 +221,6 @@ export interface ReviewStep {
   readonly asks: ReadonlyArray<ReviewAsk>
 }
 
-// oxlint-disable-next-line antislop/no-export-bag -- the review state transitions: the panel, views, conversation helpers and review tests share the state schema, task running, verdict, write and activity helpers
 export const fieldTextOf = (review: PullRequestReviewState, field: ReviewField): string | null => {
   const key = reviewFieldKey(field)
   return review.drafts.texts.find(held => reviewFieldKey(held.field) === key)?.text ?? null

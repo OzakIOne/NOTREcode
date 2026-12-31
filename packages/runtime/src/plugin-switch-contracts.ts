@@ -111,6 +111,8 @@ export const ChangeResult = Schema.Struct({
   followUps: Schema.optionalKey(Schema.Array(ChangeFollowUp)),
   /** A disable `withDependents`: every plugin it turned off, in the order that turns them back on (requirements first). */
   turnedOff: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** An enable: every plugin it turned on with the one asked for (its requirements, transitively), requirements first. */
+  turnedOn: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 
 export const ConfigIssue = Schema.Struct({ path: Schema.String, message: Schema.String })
@@ -192,7 +194,7 @@ export const pluginsEnable = defineOperation({
   asksAs: 'switches a plugin on',
   exposure: ['admin'],
   description:
-    'Enable a plugin in the installation (default), project or active profile config and load it live. Fails with the missing requirements and how to fix them, or with the permissions to grant. `grant` adds accepted permissions to an installed plugin. Runs only when the user asked.',
+    'Enable a plugin in the installation (default), project or active profile config and load it live. The plugins it requires that are off are turned on with it (transitively, the result names them in `turnedOn`), unless the person switched one of them off by hand: that one is reported as missing with the command to run. Fails with the missing requirements and how to fix them, or with the permissions to grant. `grant` adds accepted permissions to an installed plugin. Runs only when the user asked.',
   input: Schema.Struct({ id: Schema.String, ...SwitchScopeInput, grant: Schema.optionalKey(Schema.Array(GrantToken)) }),
   output: ChangeResult,
   error: PluginManagerError,

@@ -49,7 +49,7 @@ describe('web: groups of tool calls and subagent notices in the timeline', () =>
       () =>
         Effect.gen(function* () {
           const path = yield* Path.Path
-          const project = path.resolve(import.meta.dirname, '..', '..', '..', 'apps', 'web')
+          const project = path.resolve(import.meta.dirname, '..')
           const fs = yield* FileSystem.FileSystem
           yield* fs.makeDirectory(path.join(path.resolve(import.meta.dirname, '..', 'artifacts'), 'timeline-groups'), { recursive: true })
           const { open, paths, pageErrors, invoke } = yield* openLiveSession(script, {

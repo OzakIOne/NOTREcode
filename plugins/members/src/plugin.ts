@@ -1,9 +1,9 @@
-import { notificationsAudience } from '@notrecode/runtime-contracts/notifications'
+import { NotificationKinds, notificationsAudience } from '@notrecode/runtime-contracts/notifications'
 import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { composerAudience, headerAudience, membersSettingsSection, rowAudience } from './ui-metadata.ts'
+import { composerAudience, editAskBanner, headerAudience, membersSettingsSection, rowAudience } from './ui-metadata.ts'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CallerGrant, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
+import { CallerGrant, CurrentInvocation, type Participant, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -14,6 +14,7 @@ import { Clock, Effect, Match, Option, Ref, Schema, Scope, Semaphore } from 'eff
 import { SqlClient } from 'effect/sql'
 import { type AccessState, type CachedSnapshot, makeAccess } from './access.ts'
 import type { MembersOptions } from './config.ts'
+import { editAskRule, waitsForAnswer } from './edit-asks.ts'
 import {
   builtinRoles,
   defaultApprovalPolicy,
@@ -28,6 +29,8 @@ import {
   membersInvite,
   membersList,
   threadsDecide,
+  requestMinutes,
+  type ShareRequest,
   membersMe,
   membersRemove,
   threadsRequest,
@@ -65,6 +68,7 @@ import { makeShareUntil, ShareUntil } from './share-until.ts'
 import { makeStore } from './store.ts'
 import { accessEntries, projectRulesContributions, teamRights } from './project-rules.ts'
 import { requestsContributions, requestsExposures } from './requests.ts'
+import { editRequestActions, editRequestDedupeKey, editRequestKind, membersProducer } from './notification.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /** The person a participant acts for, or undefined when it acts for none. Someone another installation vouches for is one. */
@@ -107,6 +111,12 @@ const stateFor = Effect.fn('state for')(function* (sql: SqlClient.SqlClient) {
 })
 
 const failure = (reason: MembersFailure['reason'], message: string, hint: string) => new MembersFailure({ reason, message, hint })
+
+/** The one field of `threads.get` an edit notification names the thread by. */
+const ThreadTitle = Schema.Struct({ title: Schema.String })
+
+/** How many days or minutes a request's time reads as in a sentence: a week is "7 days", an hour "60 minutes". */
+const howLong = (minutes: number): string => (minutes >= 1440 && minutes % 1440 === 0 ? `${minutes / 1440} days` : `${minutes} minutes`)
 
 /**
  * Deciding who belongs to an organization is a person's call, and only theirs in their own name: an agent turn
@@ -202,6 +212,75 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
         participant: invocation.participant,
         subject: Policy.subjectOf(invocation.participant),
       }))
+
+      /** Runs a notification call in this plugin's own name: the asker's call is not what a notification is about. */
+      const asProducer = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          withInvocation({ participant: membersProducer, scope: {}, correlationId: 'members-edit-request' }),
+          Effect.provideService(CallerGrant, undefined),
+        )
+
+      /** The thread's title as the caller reads it, or null: the notification then names the thread by its id. */
+      const threadTitleOf = (thread: string) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const output = yield* kernel.invokeEncoded('threads.get', { thread })
+
+          return Option.getOrNull(Option.map(Schema.decodeUnknownOption(ThreadTitle)(output), found => found.title))
+        }).pipe(Effect.orElseSucceed(() => null))
+
+      /**
+       * Tells the thread's managers of an ask to edit, with Allow and Refuse. The note the asker wrote stays out of it, so
+       * no agent reads it here. A receiver that is not there or fails is logged: the ask still waits for `threads.requests`.
+       */
+      const notifyEditRequest = (request: ShareRequest, facts: ThreadFacts) =>
+        Effect.gen(function* () {
+          const title = yield* threadTitleOf(facts.id)
+          const label = title ?? facts.id
+          // Those who may grant it, decided as `threads.decide` is (share with manage), not the approvers `Deciders` names:
+          // one copy each under one source key, so whoever answers first closes every copy with one resolve.
+          const managers = MembershipAudience.managers({ snapshot: yield* access.current, installationOwners, defaultVisibility, thread: facts })
+          const receipts = yield* Effect.forEach(managers, participant =>
+            asProducer(
+              NotificationKinds.publish({
+                kind: editRequestKind,
+                payload: { thread: facts.id },
+                audience: { _tag: 'Participant', participant },
+                eventId: `${editRequestDedupeKey(request.id)}:${participant}`,
+                dedupeKey: editRequestDedupeKey(request.id),
+                subject: { kind: editRequestKind.id, id: request.id, label },
+                title: `Someone asks to edit ${label}`,
+                body: `Someone who may only look at ${label} asks to edit it for ${howLong(request.minutes)}: they could change its shared panels, which its agent can read, and nothing else. Allow lets them; Refuse closes the ask. It closes by itself in seven days if nobody answers.`,
+                actions: editRequestActions,
+                occurredAt: request.createdAt,
+                expiresAt: request.createdAt + requestMinutes.max * 60_000,
+              }),
+            ),
+          )
+          if (receipts.some(receipt => receipt._tag === 'Failed'))
+            yield* Effect.logWarning('members: the edit request did not reach every manager; the ask still waits for threads.requests', {
+              failed: receipts.filter(receipt => receipt._tag === 'Failed').length,
+            })
+        })
+
+      /** The first answer to an ask to edit closes its notification for every decider. Steer asks have none to close. */
+      const closeEditRequest = (request: ShareRequest, at: number) =>
+        request.kind !== 'write'
+          ? Effect.void
+          : asProducer(
+              NotificationKinds.resolve({
+                kind: editRequestKind,
+                dedupeKey: editRequestDedupeKey(request.id),
+                resolution: 'resolved',
+                resolvedAt: at,
+              }),
+            ).pipe(
+              Effect.flatMap(receipt =>
+                receipt._tag === 'Failed'
+                  ? Effect.logWarning('members: the answered edit request stays in the inbox until it expires', { message: receipt.message })
+                  : Effect.void,
+              ),
+            )
       const fresh = Effect.andThen(access.invalidate, access.current)
 
       const orgOf = (snapshot: Snapshot, id: string): Effect.Effect<Org, MembersFailure> => {
@@ -418,6 +497,8 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
       const peerOperations = {
         read: ['messages.list', 'messages.watch'],
         comment: [],
+        // A peer's shared panels are not reached over peer operations yet: editing travels with nothing.
+        edit: [],
         queue: ['messages.send'],
         steer: ['messages.send'],
         approve: ['peers.thread.approve'],
@@ -514,6 +595,8 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
         readonly granted: ReadonlyArray<Right>
         readonly until: number | undefined
         readonly at: number
+        /** An allowed ask: its capability stands beside the share's and ends on its own time, so nothing is revoked. */
+        readonly beside?: boolean
       }) =>
         Effect.gen(function* () {
           const operations = peerOperationsOf(options.granted)
@@ -522,7 +605,7 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
           if (Option.isNone(yield* Effect.option(kernel.operation('capabilities.grant')))) return
           // Renewing or narrowing a share revokes the capability it replaces first, so the wider one never outlives it;
           // it names the grantee, because the other peers' capabilities on the same thread stay live.
-          yield* unsignShare({ thread: options.thread, participant: options.participant })
+          if (options.beside !== true) yield* unsignShare({ thread: options.thread, participant: options.participant })
           yield* Participants.asPartOf('members')(
             kernel.invokeEncoded('capabilities.grant', {
               resource: options.thread,
@@ -544,7 +627,8 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
       /**
        * One explicit grant on one thread, with the deadline that ends it when it has one: the grant row, the deadline
        * beside it, and the capability that carries it to another installation. A grant without a deadline forgets the
-       * one an earlier share set, so sharing again never inherits an expiry nobody asked for.
+       * one an earlier share set, so sharing again never inherits an expiry nobody asked for. A share a person sets this
+       * way is the one that stands: the person's asks still running end with it.
        */
       const putShare = (options: {
         readonly thread: string
@@ -560,18 +644,34 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
             thread: options.facts.id,
             grant: { participant: options.participant, rights: [...options.granted], grantedBy: options.by, at: options.at, until: options.until ?? null },
           })
-          if (options.until === undefined) yield* shares.forget({ thread: options.facts.id, participant: options.participant })
-          else {
+          yield* shares.forget({ thread: options.facts.id, participant: options.participant, at: options.at })
+          if (options.until !== undefined) {
             yield* shares.remember([{ thread: options.facts.id, participant: options.participant, until: options.until }])
             yield* startSweep
           }
-          yield* signShare({
-            thread: options.thread,
-            participant: options.participant,
-            granted: options.granted,
-            until: options.until,
-            at: options.at,
-          })
+          yield* signShare({ thread: options.thread, participant: options.participant, granted: options.granted, until: options.until, at: options.at })
+        })
+
+      /**
+       * Ends the asks still running on a thread made private: private means nobody keeps what an ask lent. A person on
+       * another installation gets their own share's capability again, without the asks'.
+       */
+      const endAsksOn = (options: { readonly thread: string; readonly facts: ThreadFacts; readonly at: number }) =>
+        Effect.gen(function* () {
+          const ended = yield* shares.endAsks({ thread: options.facts.id, at: options.at })
+          if (ended.length === 0 || !options.thread.startsWith('notre://')) return
+          const grants = (yield* fresh).threads.get(options.facts.id)?.grants ?? []
+          yield* Effect.forEach(
+            ended,
+            participant =>
+              Effect.gen(function* () {
+                yield* unsignShare({ thread: options.thread, participant })
+                const own = grants.find(grant => grant.participant === participant)
+                if (own !== undefined)
+                  yield* signShare({ thread: options.thread, participant, granted: own.rights, until: own.until ?? undefined, at: options.at })
+              }),
+            { discard: true },
+          )
         })
 
       /** What the caller may do on one thread, decided on the snapshot the deadlines already pruned. */
@@ -603,7 +703,7 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
       return [
         ...access.contributions,
         // Settings › Members: this plugin's own section, gone with the plugin.
-        contributeUi({ plugin: 'members', entries: [membersSettingsSection, composerAudience, headerAudience, rowAudience] }),
+        contributeUi({ plugin: 'members', entries: [membersSettingsSection, composerAudience, editAskBanner, headerAudience, rowAudience] }),
 
         contribute(orgsCreate).impl({
           name: 'sqlite',
@@ -1278,11 +1378,11 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
                   yield* store.setVisibility({ thread: facts.id, visibility: 'private', by: who.subject.id, at })
                   // Private revokes every capability this installation signed for the thread, not only one grantee's.
                   yield* unsignShare({ thread: input.thread })
-                  yield* shares.forget({ thread: facts.id })
+                  yield* shares.forget({ thread: facts.id, at })
                 } else {
                   yield* store.removeGrant({ thread: facts.id, participant: input.with })
                   yield* unsignShare({ thread: input.thread, participant: input.with })
-                  yield* shares.forget({ thread: facts.id, participant: input.with })
+                  yield* shares.forget({ thread: facts.id, participant: input.with, at })
                 }
                 return yield* threadAccess({ thread: facts.id, snapshot: yield* fresh, subject: who.subject.id })
               }),
@@ -1319,20 +1419,42 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
                 const facts = yield* access.factsOf(input.thread)
                 if (facts === undefined) return yield* failure('not-found', `no thread ${input.thread}`, 'List threads with `notre threads list`.')
                 const rights = rightsOn({ snapshot: yield* access.current, subject: who.subject.id, facts })
-                if (rights.includes('steer'))
+                const kind = input.kind ?? 'steer'
+                if (kind === 'steer' && rights.includes('steer'))
                   return yield* failure(
                     'invalid',
                     `${who.subject.id} already steers ${facts.id}`,
                     'Ask only for what you cannot do: you already run and steer agents there, so there is nothing to ask a manager for.',
                   )
-                return yield* shares.requests.create({
+                if (kind === 'write' && rights.includes('edit'))
+                  return yield* failure(
+                    'invalid',
+                    `${who.subject.id} already edits ${facts.id}`,
+                    'You may already change its shared panels, so there is nothing to ask for. To steer its agents, ask with `notre threads request <thread> --kind steer`.',
+                  )
+                // One ask to edit per person per thread, with a wait after a refusal and daily and per-thread caps.
+                if (kind === 'write') {
+                  const everyRequest = yield* shares.requests.list(undefined)
+                  const rule = editAskRule({
+                    person: who.subject.id,
+                    onThread: everyRequest.filter(row => row.thread === facts.id),
+                    byPerson: everyRequest.filter(row => row.createdBy === who.subject.id),
+                    now: yield* now,
+                  })
+                  if (rule._tag === 'Waiting') return rule.request
+                  if (rule._tag === 'Refused') return yield* failure('conflict', rule.message, rule.hint)
+                }
+                const request = yield* shares.requests.create({
                   thread: facts.id,
-                  kind: input.kind ?? 'steer',
-                  minutes: ShareUntil.minutes(input.minutes),
+                  kind,
+                  minutes: ShareUntil.minutes(input.minutes ?? (kind === 'write' ? requestMinutes.write : undefined)),
                   note: input.note,
                   by: who.subject.id,
                   at: yield* now,
                 })
+                if (kind === 'write') yield* notifyEditRequest(request, facts)
+
+                return request
               }),
             ),
         }),
@@ -1374,7 +1496,13 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
                   return yield* failure(
                     'conflict',
                     `request ${request.id} was already ${request.status}`,
-                    'A request is decided once; ask again with `notre threads request <thread> --kind steer` if the rights are still needed.',
+                    `A request is decided once; ask again with \`notre threads request <thread> --kind ${request.kind}\` if the rights are still needed.`,
+                  )
+                if (request.kind === 'write' && !waitsForAnswer(request, yield* now))
+                  return yield* failure(
+                    'expired',
+                    `request ${request.id} closed unanswered after a week`,
+                    'Nobody answered this ask to edit within a week, so it closed. The person can ask again with `notre threads request <thread> --kind write`.',
                   )
                 const facts = yield* access.factsOf(request.thread)
                 if (facts === undefined)
@@ -1390,21 +1518,24 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
                   const denied = yield* shares.requests.decide({ id: request.id, by: who.subject.id, at, until: undefined })
                   if (denied === undefined)
                     return yield* failure('conflict', `request ${request.id} was decided meanwhile`, 'Read it again with `notre threads requests`.')
+                  yield* closeEditRequest(request, at)
                   return denied
                 }
+                // The allowed request is the loan: its rights stand beside the person's own share until its own time.
                 const until = ShareUntil.deadline({ now: at, minutes: ShareUntil.minutes(input.minutes ?? request.minutes) })
-                yield* putShare({
-                  thread: request.thread,
-                  facts,
-                  participant: request.createdBy,
-                  granted: ['read', 'queue', 'steer'],
-                  until,
-                  by: who.subject.id,
-                  at,
-                })
                 const allowed = yield* shares.requests.decide({ id: request.id, by: who.subject.id, at, until })
                 if (allowed === undefined)
                   return yield* failure('conflict', `request ${request.id} was decided meanwhile`, 'Read it again with `notre threads requests`.')
+                yield* startSweep
+                yield* signShare({
+                  thread: request.thread,
+                  participant: request.createdBy,
+                  granted: ShareUntil.rights[request.kind],
+                  until,
+                  at,
+                  beside: true,
+                })
+                yield* closeEditRequest(request, at)
 
                 return allowed
               }),
@@ -1572,6 +1703,7 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
           requireHuman,
           decidesShares,
           threadAccess,
+          endAsksOn,
         }),
         whenLoaded(exposures),
         // Asking to join any organization, teams included: its own tables, and one writer shared with every membership change.

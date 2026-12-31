@@ -98,6 +98,7 @@ export type ThreadFacts = typeof ThreadFacts.Type
 export const threadsFacts = defineOperation({
   id: 'threads.facts',
   kind: 'query',
+  callsOthersById: ['threads.unlistedKinds'],
   exposure: ['ui'],
   description:
     "A thread list row's facts for up to 100 threads at once: unread for the caller, state and activity, the caller's notices, running jobs and subagents. Read-only.",

@@ -35,6 +35,7 @@
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/ui-scenes": "workspace:*",
     "@notrecode/web-testing": "workspace:*",
     "happy-dom": "catalog:"

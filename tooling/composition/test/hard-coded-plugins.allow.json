@@ -47,7 +47,6 @@
     "packages/runtime/src/config.ts → agent-loop",
     "packages/runtime/src/local-sign-in.ts → web-app",
     "packages/runtime/src/local-sign-in.ts → web-auth",
-    "packages/runtime/src/notification-installation.ts → comments",
     "packages/runtime/src/notification-installation.ts → inbox",
     "packages/runtime/src/notification-installation.ts → notification-os",
     "packages/runtime/src/profile-sets.ts → comments",

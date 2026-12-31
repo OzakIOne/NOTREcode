@@ -3829,6 +3829,8 @@ describe('the thread list archives a selection', () => {
         ['1 thread archived, but “c” could not be: ThreadNotFound: no thread c'],
         'the notice comes with the answer, while the rows still wait for their fold',
       )
+      // The pointer that pressed is still on the list: the fold's end takes the row away all the same.
+      s.mounted(RowPrefetch, ThreadListMessage.ListHeld({ held: true }))
       s
         // The row that went folds into the stack first: it is still drawn, marked with its place in the pile, while the
         // refused one stays picked.
@@ -4909,6 +4911,32 @@ describe("a thread's sub-threads in the list", () => {
       s.click(Locator.attr('id', 'done-selected'))
         .expectExact(MarkThread.make({ threadId: 'alone', mark: 'done', selection: ['alone'] }))
         .resolve(MarkThread, ThreadListMessage.RemoteMarked())
+    }),
+  )
+
+  it.effect('scene: a row archived here leaves at once, with the pointer still on the list', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('a', 9), thread('b', 8)])
+      s.mounted(RowPrefetch, ThreadListMessage.ListHeld({ held: true }))
+      s.expect(Locator.attr('data-thread', 'a')).toExist()
+      s.subscription('clock', ThreadListMessage.Archived({ threadId: 'a', also: [] }))
+      s.expect(Locator.attr('data-thread', 'a')).toBeAbsent()
+      // The next change that comes by itself holds the rows as they are now.
+      s.subscription('clock', ThreadListMessage.Ticked({ now: 130_000 }))
+      s.expect(Locator.attr('data-thread', 'a')).toBeAbsent()
+      s.expect(Locator.attr('data-thread', 'b')).toExist()
+    }),
+  )
+
+  it.effect('scene: a row purged here leaves at once, with the pointer still on the list', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('a', 9), thread('b', 8)])
+      s.mounted(RowPrefetch, ThreadListMessage.ListHeld({ held: true }))
+      s.subscription('clock', ThreadListMessage.Purged({ threadId: 'a', purged: ['a'], reason: '', forksLeft: 0 }))
+      s.expect(Locator.attr('data-thread', 'a')).toBeAbsent()
+      s.expect(Locator.attr('data-thread', 'b')).toExist()
+      s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [thread('b', 8)], next: null, append: false, empty: [], asked: 1 }))
+      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
     }),
   )
 

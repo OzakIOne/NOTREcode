@@ -84,6 +84,8 @@ export interface ProjectRulesOptions {
     readonly snapshot: Snapshot
     readonly subject: string
   }) => Effect.Effect<ThreadAccess, MembersFailure, Kernel>
+  /** Ends the asks still running on a thread kept private, and signs the remote shares again without them. */
+  readonly endAsksOn: (options: { readonly thread: string; readonly facts: ThreadFacts; readonly at: number }) => Effect.Effect<void, MembersFailure, Kernel>
 }
 
 export const projectRulesContributions = (options: ProjectRulesOptions) => {
@@ -223,7 +225,10 @@ export const projectRulesContributions = (options: ProjectRulesOptions) => {
                 `${who.subject.id} does not decide who reaches thread ${facts.id}`,
                 'Ask its creator, or an owner or admin of its organization, to keep it private.',
               )
-            yield* options.store.keepPrivate({ thread: facts.id, project: facts.project ?? '', by: who.subject.id, at: yield* options.now })
+            const at = yield* options.now
+            yield* options.store.keepPrivate({ thread: facts.id, project: facts.project ?? '', by: who.subject.id, at })
+            // Private means private: an ask allowed before it lends nothing after.
+            yield* options.endAsksOn({ thread: input.thread, facts, at })
             return yield* options.threadAccess({ thread: facts.id, snapshot: yield* options.fresh, subject: who.subject.id })
           }),
         ),

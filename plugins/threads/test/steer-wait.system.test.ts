@@ -142,7 +142,7 @@ describe('web: a queued steer says what it waits for', () => {
         Effect.gen(function* () {
           const path = yield* Path.Path
           const fs = yield* FileSystem.FileSystem
-          const project = path.resolve(import.meta.dirname, '../../..', 'apps', 'web')
+          const project = path.resolve(import.meta.dirname, '..')
           const gates = yield* fs.makeTempDirectoryScoped({ prefix: 'steer-wait-' })
           // The command holds until the test writes this file, so a turn can sit in it as long as the reading needs.
           const gate = (viewport: Viewport) => path.join(gates, `${viewport.name}.gate`)

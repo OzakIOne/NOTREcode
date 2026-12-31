@@ -18,6 +18,7 @@
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/ui-scenes": "workspace:*",
     "@notrecode/usage": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",

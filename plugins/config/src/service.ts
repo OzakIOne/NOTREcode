@@ -1,7 +1,7 @@
 import { principalOf } from '@notrecode/kernel/delegation'
 import { following } from '@notrecode/kernel/following'
 import { callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
-import { ConfigLayers, InstallationConfigFile, ProjectConfigFile } from '@notrecode/runtime'
+import { type BuiltinPlugin, ConfigLayers, InstallationConfigFile, ProjectConfigFile, requestedBuiltinIds } from '@notrecode/runtime'
 import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
 import { Clock, Effect, Option, PubSub, Ref, Schema, Semaphore, Stream } from 'effect'
@@ -105,6 +105,57 @@ export interface ConfigServiceOptions {
   readonly history?: ConfigHistoryShape | undefined
   /** The installation home, for the machine-path rule: a path inside it travels as `<home>/…`. */
   readonly home?: string | undefined
+  /**
+   * Whether the installation shares, as the runtime resolved it (`sharing.status`). `undefined` when nothing can say, so
+   * `config.get` keeps the shipped defaults. Read only when a people built-in's switch is asked for.
+   */
+  readonly sharing?: Effect.Effect<boolean | undefined>
+  /** The built-ins of this build, which `config.get` closes over their requirements (`requestedBuiltinIds`, as `plugins.list` does). */
+  readonly builtins?: ReadonlyArray<BuiltinPlugin>
+}
+
+type BuiltinSwitchRecord = Parameters<typeof requestedBuiltinIds>[1]['plugins']['builtin']
+
+const soloNote = 'Off until sharing is started: only you use this installation. `notre sharing start` turns it on.'
+const requiredNote = 'On because a plugin that is on requires it.'
+
+/**
+ * The switches of the request as the boot reads them: each built-in's explicit `enabled` and its `config`, as resolved
+ * for this request. Only what a person or a profile set is explicit; the rest is each entry's own default.
+ */
+const requestSwitches = (builtins: ReadonlyArray<BuiltinPlugin>, setting: (key: string) => EffectiveSetting | undefined): BuiltinSwitchRecord =>
+  Object.fromEntries(
+    builtins.map(entry => {
+      const enabled = setting(`${entry.id}.enabled`)
+      const config = setting(`${entry.id}.config`)
+      return [
+        entry.id,
+        {
+          ...(enabled !== undefined && enabled.source !== 'default' ? { enabled: enabled.value === true } : {}),
+          ...(config !== undefined && config.value !== null ? { config: config.value } : {}),
+        },
+      ]
+    }),
+  )
+
+/**
+ * A built-in's `<id>.enabled` that nothing set, as the boot loads it: `requestedBuiltinIds`, the one answer `plugins.list`
+ * reads, over the request's own switches and sharing. A built-in another one requires is on here too, with the note
+ * saying so; a people built-in on a home that does not share is off, with the way to start sharing.
+ */
+const requestedSwitch = (options: {
+  readonly definition: SettingDefinition
+  readonly setting: EffectiveSetting
+  readonly requested: ReadonlySet<string>
+  readonly people: boolean
+  readonly sharing: boolean
+}): EffectiveSetting => {
+  const { definition, setting, requested, sharing } = options
+  if (setting.source !== 'default') return setting
+  const on = requested.has(definition.info.plugin)
+  if (on) return setting.value === true ? setting : { ...setting, value: true, note: requiredNote }
+  if (setting.value === false) return setting
+  return { ...setting, value: false, note: options.people && !sharing ? soloNote : null }
 }
 
 /**
@@ -530,8 +581,26 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
   ) {
     const definitions = yield* selected(input)
     const layers = yield* readLayers(input)
+    // The answer for a built-in's own switch reads the same closure `plugins.list` does, so both agree on what is on.
+    const peopleOf = new Map(registry.builtins.map(entry => [entry.id, entry.people] as const))
+    const isSwitch = (definition: SettingDefinition) => definition.info.key === `${definition.info.plugin}.enabled` && peopleOf.has(definition.info.plugin)
+    const builtins = options.builtins
+    const sharing = builtins === undefined || !definitions.some(isSwitch) || options.sharing === undefined ? undefined : yield* options.sharing
+    if (builtins === undefined || sharing === undefined) return { settings: definitions.map(definition => resolveSetting(definition, layers)) }
 
-    return { settings: definitions.map(definition => resolveSetting(definition, layers)) }
+    const lookup = (key: string) => {
+      const definition = registry.find(key)
+      return definition === undefined ? undefined : resolveSetting(definition, layers)
+    }
+    const requested = requestedBuiltinIds(builtins, { plugins: { builtin: requestSwitches(builtins, lookup) }, sharing })
+    return {
+      settings: definitions.map(definition => {
+        const setting = resolveSetting(definition, layers)
+        return isSwitch(definition)
+          ? requestedSwitch({ definition, setting, requested, people: peopleOf.get(definition.info.plugin) === true, sharing })
+          : setting
+      }),
+    }
   })
 
   /**

@@ -1366,14 +1366,23 @@ const bootRows = Effect.fn('test-select boot rows')(function* <R>(input: {
   readonly universe: ReadonlyArray<string>
   readonly after: (file: string) => Effect.Effect<Option.Option<string>, never, R>
 }) {
+  const later: Parameters<typeof BootTables.withLater>[1] = Option.getOrElse(
+    Option.flatMap(yield* input.after(BootTables.laterPath), BootTables.laterOf),
+    () => ({}),
+  )
+  const calls: Parameters<typeof BootTables.withLater>[2] = Option.getOrElse(
+    Option.flatMap(yield* input.after(BootTables.indexPath), BootTables.callsOf),
+    () => ({}),
+  )
+
   return new Map(
     (yield* Effect.forEach(
       new Set(input.universe.flatMap(file => BootTables.packageOf(file) ?? [])),
       directory =>
         Effect.map(input.after(`${directory}/test/boot.gen.json`), text =>
-          Object.entries(Option.getOrElse(Option.flatMap(text, BootTables.rowsOf), () => ({}))).map(([file, row]): readonly [string, typeof row] => [
+          Object.entries(Option.getOrElse(Option.flatMap(text, BootTables.rowsOf), () => ({}))).map(([file, row]): readonly [string, ReadonlyArray<string>] => [
             `${directory}/${file}`,
-            row,
+            BootTables.withLater(row, later, calls),
           ]),
         ),
       { concurrency: 16 },

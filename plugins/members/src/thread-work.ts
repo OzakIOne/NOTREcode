@@ -106,7 +106,7 @@ export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<Each
     ...['artifacts.deliver', 'whiteboard.create'].map(id => own(id, 'queue')),
     ...['whiteboard.read', 'whiteboard.export'].map(id => onBoard(id, 'read')),
     // Opening a board copies its drawing into the shared panel the first time: a write, so it needs the right to draw.
-    ...['whiteboard.open', 'whiteboard.draw', 'whiteboard.restore', 'whiteboard.update'].map(id => onBoard(id, 'queue')),
+    ...['whiteboard.open', 'whiteboard.draw', 'whiteboard.restore', 'whiteboard.update'].map(id => onBoard(id, 'edit')),
     onBoard('whiteboard.remove', 'manage'),
     own('envelopes.create', 'approve'),
     // A file stored for no thread is nobody's but its reader's: a page, an upload before its message.

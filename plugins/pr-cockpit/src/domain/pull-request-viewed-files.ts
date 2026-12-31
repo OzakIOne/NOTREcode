@@ -7,9 +7,10 @@ export type ViewedFileState = typeof ViewedFileState.Type
 export const PULL_REQUEST_VIEWED_FILES_PAGE_SIZE = 100
 export const PULL_REQUEST_VIEWED_FILES_FIRST_PAGES = 3
 
-export interface PullRequestViewedFilesReadRequest {
-  readonly after?: string | null
-}
+export const PullRequestViewedFilesReadRequest = Schema.Struct({
+  after: Schema.optionalKey(Schema.NullOr(Schema.String)),
+})
+export type PullRequestViewedFilesReadRequest = typeof PullRequestViewedFilesReadRequest.Type
 
 export const PullRequestViewedFiles = Schema.Struct({
   headSha: Schema.String,

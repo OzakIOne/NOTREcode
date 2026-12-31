@@ -4,7 +4,7 @@ import { Effect } from 'effect'
 import { ForgeHost } from '../../../src/domain/forge-repository.ts'
 import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strategy.ts'
 import { makeForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
-import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/forge/forge.ts'
 import { listForgeSummaries } from '../../../src/server/forge/forge-summaries.ts'
 
 describe('listForgeSummaries', () => {

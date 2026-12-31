@@ -1,6 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities, LocalInstallation } from '@notrecode/federation'
+import { LocalInstallation } from '@notrecode/federation'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 
 import { makeMembersPlugin } from '@notrecode/members'
 import { threadsPlugin } from '@notrecode/threads'

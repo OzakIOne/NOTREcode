@@ -29,6 +29,14 @@ const unwrap = (value: Schema.Json, depth: number): AnyPoolsError | string | und
   )
 }
 
+/** `peers.call` is registered by federation only: without it the kernel's unknown-operation error names no way out. */
+const isAbsent = (error: WireError) => error._tag === 'ResolutionError' && error.kind === 'UnknownOperation'
+
+const federationOff = new PoolsFailure({
+  message: 'reaching a pool on another installation needs federation',
+  hint: 'Enable federation (`notre plugins enable federation`), then retry.',
+})
+
 const fromWire = (error: WireError): AnyPoolsError | Exclude<WireError, OperationFailed> => {
   if (!(error instanceof OperationFailed)) return error
   const found = Option.getOrUndefined(Option.map(Schema.decodeUnknownOption(Schema.Json)(error.error), json => unwrap(json, 0)))
@@ -60,7 +68,7 @@ export class Peers {
       const encoded = yield* Schema.encodeEffect(options.operation.input)(options.input).pipe(Effect.mapError(encodeFailure(options.operation.id)))
       const raw = yield* Participants.asPartOf('pools')(
         kernel.invokeEncoded('peers.call', { resource: options.resource, operation: options.operation.id, input: encoded }),
-      ).pipe(Effect.mapError(fromWire))
+      ).pipe(Effect.mapError(error => (isAbsent(error) ? federationOff : fromWire(error))))
       return yield* Schema.decodeUnknownEffect(options.operation.output)(raw).pipe(Effect.mapError(decodeFailure(options.operation.id)))
     })
 

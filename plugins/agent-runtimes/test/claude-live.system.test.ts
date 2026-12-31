@@ -42,11 +42,9 @@ import {
   filesOf,
   messagesOf,
   partsOf,
-  reapedAtEnd,
   scratch,
   session,
   sessionKeeper,
-  sessionsOf,
   shim,
   textOf,
   turn,
@@ -55,6 +53,7 @@ import {
   type Scratch,
   type SessionOptions,
 } from './harness.ts'
+import { reapedAtEnd, sessionsOf } from './warm-sessions.ts'
 // oxlint-disable-next-line no-restricted-imports -- a heap snapshot of this process: no Effect platform service takes one
 import { writeHeapSnapshot } from 'node:v8'
 

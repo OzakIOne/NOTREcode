@@ -11,11 +11,17 @@
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@notrecode/chat-bridge": "workspace:*",
+    "@notrecode/chat-bridge-test": "workspace:*",
     "@notrecode/chat-discord": "workspace:*",
     "@notrecode/chat-discord-test": "workspace:*",
     "@notrecode/chat-relay": "workspace:*",
     "@notrecode/chat-slack": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/models": "workspace:*",
+    "@notrecode/runs": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
+    "@notrecode/threads": "workspace:*",
     "effect": "catalog:"
   }
 }

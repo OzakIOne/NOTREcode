@@ -29,6 +29,7 @@
     "@effect/vitest": "catalog:",
     "@notrecode/decide": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/ui-scenes": "workspace:*",
     "@playwright/test": "catalog:",
     "happy-dom": "catalog:",

@@ -2,7 +2,7 @@ import type { Plugin } from '@notrecode/kernel/plugin'
 import { Effect, Option, Schema, Struct, type Layer, type Types } from 'effect'
 import type { AsksWhile, BuiltinManifest, BuiltinPlugin, BuiltinProfile, BuiltinServe, BuiltinWriteProblem, Loosens, RuntimeServices } from './builtins.ts'
 import { missingPackageOf } from '@notrecode/runtime-contracts/not-installed'
-import type { ProducedNotificationKind } from '@notrecode/runtime-contracts/notifications'
+import type { MentionObserver, ProducedNotificationKind } from '@notrecode/runtime-contracts/notifications'
 import type { ContributionOffer } from '@notrecode/runtime-contracts/contributions'
 
 type BuiltinOptions<A, Live extends keyof A & string = never> = {
@@ -27,6 +27,7 @@ type BuiltinOptions<A, Live extends keyof A & string = never> = {
   readonly serves?: ReadonlyArray<BuiltinServe>
   readonly exposes?: ReadonlyArray<string>
   readonly notificationKinds?: () => Promise<ReadonlyArray<ProducedNotificationKind>>
+  readonly mentionWriter?: () => Promise<MentionObserver>
   readonly writeProblems?: (config: Schema.Json) => ReadonlyArray<BuiltinWriteProblem>
   readonly offers?: () => Promise<ReadonlyArray<ContributionOffer>>
   /** Root service layer the entry provides (its SQL store/ring), loaded lazily through the entry's own package. */
@@ -130,6 +131,7 @@ export const builtin = <A extends object, const Live extends keyof A & string = 
   if (options.serves !== undefined) entry.serves = options.serves
   if (options.exposes !== undefined) entry.exposes = options.exposes
   if (options.notificationKinds !== undefined) entry.notificationKinds = options.notificationKinds
+  if (options.mentionWriter !== undefined) entry.mentionWriter = options.mentionWriter
   if (options.writeProblems !== undefined) entry.writeProblems = options.writeProblems
   if (options.offers !== undefined) entry.offers = options.offers
   if (options.provides !== undefined) entry.provides = options.provides

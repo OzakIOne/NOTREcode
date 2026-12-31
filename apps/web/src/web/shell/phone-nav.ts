@@ -40,6 +40,8 @@ const styles = {
       $raw: {
         marginBottom: 'calc(-1 * env(safe-area-inset-bottom, 0px))',
         paddingBottom: 'max(0px, calc(env(safe-area-inset-bottom, 0px) - 18px))',
+        // Named for what floats over the page: follow mode's tag stands on the bar, not over its places (`follow-frame.ts`).
+        anchorName: '--notre-phone-nav',
       },
       // A home-screen window shorter than the screen already ends above the home indicator (`theme-boot.js`).
       ':root[data-ios-short] &': { marginBottom: 0, paddingBottom: 0 },

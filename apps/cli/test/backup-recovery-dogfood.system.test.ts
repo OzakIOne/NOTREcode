@@ -14,9 +14,9 @@ import { builtCli } from '@notrecode/cli-testing/served'
  * The agent is a real turn on the real CLI (`notre -p … --yes`, the scripted model, no tokens spent): its tools are the
  * commands below, and what it read back is stored on the thread as the tool results this test compares against the
  * homes themselves. The claims are the operator's, not the model's — an installation copied to a second home keeps its
- * thread and its setting, `backup preview` writes nothing into the target, and only `backup restore --yes`, run
- * explicitly, changes it. Swapping the apply for a second preview (the mutation recorded in the dogfood report) leaves
- * the target empty and the last assertion fails.
+ * thread and its setting, `backup preview` writes nothing into the target, and only `backup restore --yes`, run by the
+ * person, changes it: the agent's own restore is refused with the command to ask for (`personOnly`) and writes nothing.
+ * Swapping the person's apply for a second preview leaves the target empty and the last assertions fail.
  *
  * What this does not prove: a home of hundreds of MB (T11's own claim), a live migration of a running server, or any
  * judgement the scripted model would have made; the commands are the ones this repository's dogfood run found.
@@ -24,10 +24,6 @@ import { builtCli } from '@notrecode/cli-testing/served'
 
 /** `notre` as the agent reaches it: a real process, so a nested command inherits the home the turn runs in. */
 const notre = (options: { readonly entry: string; readonly args: ReadonlyArray<string> }) => `node ${options.entry} ${options.args.join(' ')}`
-
-/** The command a `shell.run` call carries, with the home a restored installation is reopened in. */
-const inHome = (options: { readonly home: string; readonly entry: string; readonly args: ReadonlyArray<string> }) =>
-  `NOTRECODE_HOME=${options.home} ${notre(options)}`
 
 interface Spawned {
   readonly stdout: string
@@ -85,7 +81,7 @@ const Messages = Schema.fromJsonString(
     ),
   }),
 )
-const ShellOutput = Schema.Struct({ exitCode: Schema.Int, stdout: Schema.String })
+const ShellOutput = Schema.Struct({ exitCode: Schema.Int, stdout: Schema.String, stderr: Schema.String })
 
 /** What the agent's shell tool answered, in order: the transcript the report is written from. */
 const toolOutputs = (stdout: string) =>
@@ -102,7 +98,7 @@ const live = (name: string, test: () => Effect.Effect<void, unknown, NodeService
 
 describe('an agent recovers a scratch installation from its own backup', () => {
   live(
-    'the preview writes nothing, the explicit restore keeps the thread and the setting, and reopening the second home proves it',
+    'the preview writes nothing, the agent may not restore, and the restore the person runs keeps the thread and the setting',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -123,7 +119,7 @@ describe('an agent recovers a scratch installation from its own backup', () => {
         assert.isTrue(setting.success, setting.output)
         assert.isFalse(yield* fs.exists(target), 'the second home starts as a directory that does not exist')
 
-        // The commands the turn runs, in order: back up, read the preview (and prove it wrote nothing), apply, reopen.
+        // The commands the turn runs, in order: back up, read the preview (and prove it wrote nothing), try to apply.
         const command = (args: ReadonlyArray<string>) => notre({ entry, args })
         const turns = [
           { text: ['Backing the source home up.'], toolCalls: [{ name: 'shell_run', params: { command: command(['backup', 'create', '--out', archive]) } }] },
@@ -142,11 +138,7 @@ describe('an agent recovers a scratch installation from its own backup', () => {
             text: ['Applying it there.'],
             toolCalls: [{ name: 'shell_run', params: { command: command(['backup', 'restore', archive, '--home', target, '--yes']) } }],
           },
-          {
-            text: ['Reopening the recovered home.'],
-            toolCalls: [{ name: 'shell_run', params: { command: inHome({ home: target, entry, args: ['threads', 'list', '--json'] }) } }],
-          },
-          { text: ['Recovered the thread and the setting into the second home.'] },
+          { text: ['The backup is ready and checked. Only you may restore it: run the restore command.'] },
         ]
         const script = dirs.file('recovery.json')
         yield* fs.writeFileString(script, JSON.stringify(turns))
@@ -170,8 +162,8 @@ describe('an agent recovers a scratch installation from its own backup', () => {
         assert.isDefined(run, `the turn reported a result:\n${ran.stdout.slice(-800)}`)
         assert.deepStrictEqual(
           lines.filter(line => line.type === 'tool_call').map(line => line.operationId),
-          Array.from({ length: 4 }, () => 'shell.run'),
-          'the agent ran the four commands as shell tools',
+          Array.from({ length: 3 }, () => 'shell.run'),
+          'the agent ran the three commands as shell tools',
         )
         assert.isTrue(
           lines.filter(line => line.type === 'tool_result').every(line => line.is_error === false),
@@ -185,10 +177,22 @@ describe('an agent recovers a scratch installation from its own backup', () => {
         const stored = yield* source(['ops', 'run', 'messages.list', JSON.stringify({ thread: turn }), '--json'])
         assert.isTrue(stored.success, stored.output)
         const outputs = toolOutputs(stored.stdout).map(output => Schema.decodeUnknownSync(ShellOutput)(output))
-        assert.strictEqual(outputs.length, 4, `one tool result per command:\n${stored.stdout.slice(0, 800)}`)
-        for (const output of outputs) assert.strictEqual(output.exitCode, 0, output.stdout)
-        /** What the nth command answered; `outputs.length` is the four commands, checked above. */
+        assert.strictEqual(outputs.length, 3, `one tool result per command:\n${stored.stdout.slice(0, 800)}`)
+        assert.deepStrictEqual(
+          outputs.map(output => output.exitCode),
+          [0, 0, 1],
+          outputs.map(output => `${output.stdout}${output.stderr}`).join('\n'),
+        )
+        /** What the nth command answered; `outputs.length` is the three commands, checked above. */
         const answered = (index: number) => outputs[index]?.stdout ?? ''
+        const refused = outputs[2]?.stderr ?? ''
+        assert.include(refused, 'only a person may', 'the restore was refused for another reason')
+        assert.include(refused, 'notre backup restore <archive>', 'the refusal names the command to ask for')
+        assert.isFalse(yield* fs.exists(target), 'a refused restore writes nothing')
+
+        // The person runs the command the agent was told to ask for.
+        const restored = yield* source(['backup', 'restore', archive, '--home', target, '--yes'])
+        assert.isTrue(restored.success, restored.output)
         // The homes themselves, reopened before the agent's report is read: the state on disk is the claim.
         const recovered = yield* reopened(['threads', 'list', '--json'])
         assert.isTrue(recovered.success, recovered.output)
@@ -205,8 +209,7 @@ describe('an agent recovers a scratch installation from its own backup', () => {
         assert.include(answered(0), 'left out  ai-accounts')
         assert.include(answered(1), '(fresh home) · checksums verified')
         assert.include(answered(1), 'the target is still absent', 'a preview writes nothing into the target home')
-        assert.include(answered(2), `restored ${archive} into ${target}`)
-        assert.include(answered(3), thread)
+        assert.include(restored.stdout, `restored ${archive} into ${target}`)
 
         const replace: ReadonlyArray<readonly [string, string]> = [
           [dirs.root, '<tmp>'],
@@ -218,12 +221,13 @@ describe('an agent recovers a scratch installation from its own backup', () => {
           directory: 'apps/cli/artifacts',
           name: 'backup-recovery-dogfood',
           command:
-            'notre -p "Copy my thread and my setting into the second home, check the preview, then apply it" --yes (one turn: create, preview, restore, reopen)',
+            'notre -p "Copy my thread and my setting into the second home, check the preview, then apply it" --yes (one turn: create, preview, a refused restore), then the person restores',
           text: [
             `# the turn's tools, in order (Scripted model, no tokens spent)\n${turns
               .flatMap(turn => (turn.toolCalls ?? []).map(call => `$ ${call.params.command}`))
               .join('\n')}`,
-            outputs.map(output => output.stdout).join('\n'),
+            outputs.map(output => `${output.stdout}${output.stderr}`).join('\n'),
+            `# the person\n$ notre backup restore <tmp>/backup.tar.gz --home <tmp>/recovered --yes\n${restored.stdout}`,
             `$ NOTRECODE_HOME=<tmp>/recovered notre threads list --json\n${recovered.stdout}`,
             `$ NOTRECODE_HOME=<tmp>/recovered notre config get secret-stores.writeTo --json\n${kept.stdout}`,
           ]
@@ -232,11 +236,12 @@ describe('an agent recovers a scratch installation from its own backup', () => {
             .replaceAll(/"createdAt":\s*\d+/gu, '"createdAt": <ms>')
             .replaceAll(/"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/gu, '"<id>"')
             .replaceAll(/\d+ bytes/gu, '<n> bytes')
+            .replaceAll(/"since": "[^"]+"/gu, '"since": "<cursor>"')
             .replaceAll(/\b\d{13}\b/gu, '<ms>'),
           replace,
         })
       }),
-    // One `notre -p` process whose four tools each boot a runtime on a real SQLite file, then a fifth boot to reopen.
+    // One `notre -p` process whose three tools each boot a runtime on a real SQLite file, then the restore and the reopened home.
     180_000,
   )
 })

@@ -1,6 +1,6 @@
 import { type AccountView, accountsList } from '@notrecode/ai-accounts/contracts'
 import { allowPeerOperations, identitiesEnsure, ResourceIds } from '@notrecode/federation/contracts'
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { loadInstallationIdentity } from '@notrecode/federation/installation-identity'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
 import { type InvokeError, type WireError } from '@notrecode/kernel/errors'

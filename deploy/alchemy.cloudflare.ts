@@ -1,7 +1,8 @@
 import * as Cloudflare from '@alchemy.run/cloudflare'
 import * as Alchemy from 'alchemy'
-import { Config, Effect } from 'effect'
+import { Config, Effect, Redacted } from 'effect'
 import { keepSideEffects } from './src/bundle.ts'
+import { StateStore } from '@notrecode/work-service/state-store'
 
 /**
  * Cloudflare profile: one async Worker routes every installation to its own `ThreadsObject` Durable Object, which hosts
@@ -10,8 +11,12 @@ import { keepSideEffects } from './src/bundle.ts'
  * `main` is a plain module (no Alchemy imports at runtime), so the same file is bundled by `src/build-worker.ts` for the
  * local workerd test. `build.input.treeshake` mirrors that build: without it the transport barrel keeps `node:http`.
  *
- * Nothing here runs against a real account without credentials. See README.md for the exact commands.
+ * Deploy records live in NOTREcode's own store, `notrecode-state` (made once with `node --run state -- bootstrap
+ * notrecode-state` in `apps/work-service`), never in the account's default one. Nothing here runs against a real account
+ * without credentials. See README.md for the exact commands.
  */
+const shortestToken = 32
+
 const ThreadsWorker = Cloudflare.Worker('NotrecodeThreads', {
   main: './src/worker.ts',
   compatibility: { date: '2026-11-01' },
@@ -20,16 +25,33 @@ const ThreadsWorker = Cloudflare.Worker('NotrecodeThreads', {
     THREADS: Cloudflare.DurableObject('ThreadsObject'),
     // One relay room per rendezvous id: phones reach installations behind NAT through it, end-to-end encrypted.
     RELAY: Cloudflare.DurableObject('RelayRoom'),
-    // Resolved at deploy time from the environment and bound as a `secret_text`: never in state, never in the repo.
+    // Counted per caller's address before a relay room is reached. Ids are per account, so this one differs from the work
+    // service's (2711).
+    ROOM_THROTTLE: Cloudflare.RateLimit('NotrecodeRoomThrottle', { namespaceId: 2712, simple: { limit: 20, period: 60 } }),
+    // Counted per caller's address before an installation's object is reached, on every other route.
+    REQUEST_THROTTLE: Cloudflare.RateLimit('NotrecodeRequestThrottle', { namespaceId: 2713, simple: { limit: 600, period: 60 } }),
+    // Resolved at deploy time from the environment and bound as a `secret_text`, never in the repository. The deploy's
+    // record keeps it encrypted in `notrecode-state`, so whoever reads that store with its key reads the token too.
     NOTRECODE_TOKEN: Config.Redacted('NOTRECODE_TOKEN'),
     NOTRECODE_PARTICIPANT: Config.String('NOTRECODE_PARTICIPANT').pipe(Config.withDefault('cloudflare-worker')),
+    // Comma-separated installations this Worker serves; empty means the one named `default`. Any other is answered 404.
+    NOTRECODE_INSTALLATIONS: Config.String('NOTRECODE_INSTALLATIONS').pipe(Config.withDefault('')),
+    // Pairing by code through this Worker's own relay room: off unless `on`, and then offers name NOTRECODE_RELAY_URL
+    // (`wss://<this worker's host>`), read from the environment so no address lives in the repository.
+    NOTRECODE_PAIRING: Config.String('NOTRECODE_PAIRING').pipe(Config.withDefault('off')),
+    NOTRECODE_RELAY_URL: Config.String('NOTRECODE_RELAY_URL').pipe(Config.withDefault('')),
   },
 })
 
 export default Alchemy.Stack(
   'notrecode-cloudflare',
-  { providers: Cloudflare.providers(), state: Cloudflare.state() },
+  { providers: Cloudflare.providers(), state: Cloudflare.state({ workerName: StateStore.workerName }) },
   Effect.gen(function* () {
+    // The token is the only way in for the owner: refuse a short one before anything is created.
+    if (Redacted.value(yield* Config.Redacted('NOTRECODE_TOKEN')).length < shortestToken)
+      return yield* Effect.die(
+        new Error(`NOTRECODE_TOKEN has fewer than ${String(shortestToken)} characters. Make one with \`openssl rand -hex 32\`, then deploy again.`),
+      )
     const worker = yield* ThreadsWorker
 
     return { url: worker.url }

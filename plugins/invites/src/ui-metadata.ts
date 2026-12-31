@@ -1,3 +1,4 @@
+import { shareLinksList } from '@notrecode/share-links/contracts'
 import { PageCommands } from '@notrecode/runtime-contracts/page-commands'
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
 import { Schema } from 'effect'
@@ -20,6 +21,7 @@ export const shareButton = {
 /**
  * "Share from here" (multiplayer M23): opens Share on its Publish tab with the range starting at the message picked. A
  * page event, so nothing reaches the server until the person publishes; Share ignores it in a thread they may not manage.
+ * It needs share-links (the Publish tab is its page): the palette and the message menu offer it only while that is on.
  */
 export const publishFromCommand = {
   _tag: 'PageCommand',
@@ -30,6 +32,7 @@ export const publishFromCommand = {
     "Open Share on its Publish tab with the public page's range starting at this message: nothing is published until the person presses Publish. Run only when the user asked.",
   input: PageCommands.input(Schema.Struct({ threadId: Schema.NonEmptyString, messageId: Schema.NonEmptyString })),
   authority: 'human',
+  requires: [shareLinksList.id],
   run: { _tag: 'PageEvent', event: 'notre:share-publish', input: { threadId: '{input.threadId}', messageId: '{input.messageId}' } },
 } satisfies UiContribution
 
@@ -43,4 +46,5 @@ export const publishFromMessage = {
   icon: 'globe',
   command: 'page.invites.publish',
   input: { threadId: '{threadId}', messageId: '{messageId}' },
+  requires: [shareLinksList.id],
 } satisfies UiContribution

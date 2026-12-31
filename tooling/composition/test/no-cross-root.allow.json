@@ -119,7 +119,6 @@
     "tooling/fleet-lead/test/legacy-receipt.system.test.ts → ../../../plugins/plans/src/contracts.ts",
     "tooling/fleet-lead/test/legacy-receipt.system.test.ts → ../../../plugins/plans/src/orders.ts",
     "tooling/fleet-lead/test/notre-provider-recovery.test.ts → ../../../packages/events-bus/src/testing.ts",
-    "tooling/fleet-lead/test/notre-provider-recovery.test.ts → ../../../packages/kernel/test/database.ts",
     "tooling/fleet-lead/test/notre-provider-recovery.test.ts → ../../../packages/kernel/test/invocation.ts",
     "tooling/fleet-lead/test/notre-provider-recovery.test.ts → ../../../packages/storage/src/platform-sqlite.ts",
     "tooling/fleet-lead/test/notre-provider-recovery.test.ts → ../../../plugins/backlog/src/contracts.ts",
@@ -199,6 +198,7 @@
     "tooling/vitest/database-template.ts → ../../packages/storage/src/database-template.ts",
     "tooling/vitest/database-template.ts → ../../packages/storage/src/fresh-database.ts",
     "tooling/vitest/load-sensitive.ts → ../../packages/runtime-contracts/src/text.ts",
-    "tooling/whats-new/test/draft.test.ts → ../../../plugins/plugin-manager/src/whats-new.ts"
+    "tooling/whats-new/test/draft.test.ts → ../../../plugins/plugin-manager/src/whats-new.ts",
+    "tooling/fleet-lead/test/notre-provider-recovery.test.ts → ../../../packages/storage/test/database.ts"
   ]
 }

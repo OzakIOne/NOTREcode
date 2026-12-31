@@ -2,45 +2,30 @@ import type { DurableObjectState, Response as WorkerResponse } from '@cloudflare
 import { EventBuses } from '@notrecode/events-bus'
 import { loadInstallationIdentity } from '@notrecode/federation/installation-identity'
 import { pairByCode, relayCryptoLayer, RelaySocket } from '@notrecode/relay/client'
-import { installationAddress, runRelayHost } from '@notrecode/relay/host'
-import { makeDeviceStore, migrations } from '@notrecode/relay/store'
+import { installationAddress } from '@notrecode/relay/host'
+import { makeDeviceStore } from '@notrecode/relay/store'
 import { hostedKernel } from '@notrecode/runtime/hosted'
-import { migrate } from '@notrecode/storage'
 import { durableObject } from '@notrecode/storage/durable-object'
 import { threadsCreate, threadsList } from '@notrecode/threads/contracts'
 import { makePortableThreadsPlugin } from '@notrecode/threads/portable'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { connect } from '@notrecode/transport/client'
-import { Deferred, Effect, Layer, PubSub, Ref, Schedule } from 'effect'
+import { Deferred, Effect, Layer, Schedule, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
+import { makePairingHost } from '../../../src/pairing-host.ts'
 import { relaySocketLayer } from '../../../src/relay-socket.ts'
-import { workerExposedOperations } from '../../../src/worker-app.ts'
 import type { RelayHostEnv } from './worker.ts'
 
 declare const Response: typeof WorkerResponse
 
 // Keep both peers alive for exactly one fixture request. Only the room sees both connections.
 const exchange = Effect.gen(function* () {
-  const identity = yield* loadInstallationIdentity
-  yield* migrate({ plugin: 'relay', migrations })
-  const store = makeDeviceStore(yield* SqlClient.SqlClient, { waiting: 8, singleUse: true })
   const relay = 'wss://relay.internal'
+  // The row re-read is pushed far past the fixture's life, so only the revoke itself can close the device's session.
+  const pairing = yield* makePairingHost({ relay, revocationCheck: '10 minutes', reconnect: Schedule.recurs(0), requestDecisionCheck: '20 millis' })
+  const { identity, store } = pairing
   const ready = yield* Deferred.make<string>()
-  const revoked = yield* PubSub.sliding<string>(8)
-  const sessions = yield* Ref.make(0)
-  const host = runRelayHost(
-    {
-      relay,
-      identity,
-      store,
-      sessions,
-      revoked,
-      exposureOf: device => new Set(device.expose.filter(id => workerExposedOperations.includes(id))),
-      reconnect: Schedule.recurs(0),
-      requestDecisionCheck: '20 millis',
-    },
-    event => (event._tag === 'Connected' ? Deferred.succeed(ready, event.rendezvous).pipe(Effect.asVoid) : Effect.void),
-  )
+  const host = pairing.run(event => (event._tag === 'Connected' ? Deferred.succeed(ready, event.rendezvous).pipe(Effect.asVoid) : Effect.void))
 
   const join = Effect.gen(function* () {
     const rendezvous = yield* Deferred.await(ready)
@@ -87,6 +72,20 @@ const exchange = Effect.gen(function* () {
     }
     const refusedAfterFive = (yield* knock(attempts.id, 6)) === undefined
 
+    // Revoked while connected: the open session closes at once, and the same credential is refused on reconnect.
+    yield* pairing.revoke(decision.device.id)
+    const cutOff = yield* client.status.pipe(
+      Stream.filter(status => status === 'closed'),
+      Stream.runHead,
+      Effect.timeout('3 seconds'),
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    )
+    const reconnect = yield* Effect.flip(
+      connect(RelaySocket.url(credentials), { token: credentials.token }).pipe(Effect.provide(RelaySocket.layer(credentials))),
+    )
+    const revoked = yield* store.byId(decision.device.id)
+
     return {
       rendezvous,
       spent,
@@ -98,6 +97,9 @@ const exchange = Effect.gen(function* () {
       admitted: stored?.id === decision.device.id && stored.did === decision.did && credentials.deviceId === stored.id,
       wroteAsDevice: thread.createdBy.id === decision.did && client.participant.id === decision.did,
       outsideGrant: denied._tag,
+      cutOff,
+      refusedOnReconnect: reconnect._tag,
+      revokedRow: revoked !== undefined && revoked.revokedAt !== null,
     }
   })
 
@@ -125,9 +127,13 @@ export class PairingObject {
       const restored = Effect.gen(function* () {
         const { rendezvous } = yield* installationAddress(yield* loadInstallationIdentity)
         const store = makeDeviceStore(yield* SqlClient.SqlClient)
-        const [device] = yield* store.list(false)
+        const [device] = yield* store.list(true)
 
-        return { rendezvous, admitted: device !== undefined && device.confirmedAt !== null && device.name === 'phone' }
+        return {
+          rendezvous,
+          admitted: device !== undefined && device.confirmedAt !== null && device.name === 'phone',
+          stillRevoked: device !== undefined && device.revokedAt !== null,
+        }
       })
       return Response.json({ instance: this.#instance, ...(await Effect.runPromise(restored.pipe(Effect.provide(services)))) })
     }

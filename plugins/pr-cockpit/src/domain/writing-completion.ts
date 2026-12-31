@@ -105,7 +105,7 @@ const startsWord = (text: string, signIndex: number): boolean => {
   return before === '\n' || (before !== undefined && BOUNDARY_BEFORE.has(before))
 }
 
-// oxlint-disable-next-line antislop/no-export-bag -- the writing completion domain: contracts, forge search, GitHub completion and the completion tests share completion types, triggers, reference searches and mention matching
+// oxlint-disable-next-line antislop/no-export-bag -- the writing completion domain: contracts, triggers, reference searches and mention matching are shared by the panels, the forge contract and the completion tests
 export const completionWordAt = (text: string, caret: number): CompletionWord | null => {
   const at = Math.max(0, Math.min(text.length, caret))
   if (insideFencedBlock(text, at) || insideInlineCode(text, at)) {
@@ -135,14 +135,6 @@ export const completionWordAt = (text: string, caret: number): CompletionWord | 
   }
 }
 
-export const withoutGitHubSearchSyntax = (search: string): string =>
-  search
-    .replaceAll(/[\p{Cc}"]/gu, ' ')
-    .replaceAll('\\', ' ')
-    .replaceAll(':', ' ')
-    .replaceAll(/\s+/gu, ' ')
-    .trim()
-
 const isReferenceNumberQuery = (query: string): boolean => /^\d+$/u.test(query)
 
 export const referenceNumberFor = (search: string): number | null => {
@@ -152,11 +144,6 @@ export const referenceNumberFor = (search: string): number | null => {
   }
   const number = Number.parseInt(trimmed, 10)
   return Number.isSafeInteger(number) && number >= 1 && number <= 2_147_483_647 ? number : null
-}
-
-export const gitHubReferenceSearchQuery = (repository: string, search: string): string => {
-  const safe = withoutGitHubSearchSyntax(search)
-  return safe === '' ? `repo:${repository} sort:updated-desc` : `repo:${repository} in:title "${safe}"`
 }
 
 export const matchesMention = (candidate: MentionSuggestion, query: string): boolean => {

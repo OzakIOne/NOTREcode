@@ -11,6 +11,7 @@
     "@notrecode/kernel": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
     "@notrecode/models": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "effect": "catalog:"
   }
 }

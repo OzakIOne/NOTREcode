@@ -19,7 +19,7 @@ import type { MountedApp, MountedRoute } from '@notrecode/transport/http-mount'
 import { Duration, Effect, Exit, Layer, Option, Path, Redacted, Ref, Schedule, Schema, Scope, Semaphore, Stream } from 'effect'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { invalidConfig, type NotrecodeConfig } from './config.ts'
-import { httpMounts } from './http-mounts.gen.ts'
+import { distributionMounts } from './distribution-entries.ts'
 import { httpStreamsRoute } from './http-streams-mount.ts'
 import { type LocalCredential, type LocalMode, LocalSignIn } from './local-sign-in.ts'
 import { adminExposure, exposureOf, toolsExposure } from '@notrecode/runtime-contracts/exposure-groups'
@@ -355,12 +355,13 @@ export const startServer = Effect.fn('runtime server start')(function* (options:
       Effect.orElseSucceed(() => undefined),
       Effect.provideContext(services),
     )
+  const mounts = yield* distributionMounts({ home: options.config.home })
   /**
-   * The routes the shipped plugins declare (`http-mounts.gen.ts`), built from each plugin's own settings on every apply,
+   * The routes the shipped plugins declare (`notrecode.mounts`), built from each plugin's own settings on every apply,
    * so a rotated secret or a moved path needs no restart. A module that answers nothing serves no route.
    */
   const pluginRoutes = (config: NotrecodeConfig) =>
-    Effect.forEach(httpMounts, row =>
+    Effect.forEach(mounts, row =>
       loadPluginEffect(row.plugin, row.load).pipe(
         Effect.flatMap(module =>
           module.httpMount({

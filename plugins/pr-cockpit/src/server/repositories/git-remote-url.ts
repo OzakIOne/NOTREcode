@@ -34,7 +34,7 @@ const sshLocationOf = (user: string, host: string, path: string): Option.Option<
 
 const remoteLocationOf = (url: string): Option.Option<RemoteLocation> => {
   const trimmed = url.trim()
-  // As git tells them apart: without `://`, `github-work:owner/name` names a host, though it parses as a URL of that scheme.
+  // As git tells them apart: without `://`, `forge-work:owner/name` names a host, though it parses as a URL of that scheme.
   if (trimmed.includes('://')) {
     if (!URL.canParse(trimmed)) {
       return Option.none()

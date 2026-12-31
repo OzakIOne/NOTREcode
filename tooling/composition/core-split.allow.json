@@ -9,12 +9,12 @@
       "reason": "static import: apps/cli/src/commands/repl.ts \u2192 @notrecode/cli-repl/loop; apps/cli/src/shared-server/thin-repl.ts \u2192 @notrecode/cli-repl/loop"
     },
     {
-      "package": "@notrecode/federation",
-      "reason": "static import: packages/runtime/src/config.ts \u2192 @notrecode/federation/redaction; plugins/plugin-manager/src/plugin.ts \u2192 @notrecode/federation/identity; plugins/plugin-manager/src/plugin-index.ts \u2192 @notrecode/federation/identity"
+      "package": "@notrecode/models",
+      "reason": "static import: plugins/agent-loop/src/contributions/turns.ts \u2192 @notrecode/models/contracts/serving; plugins/agent-loop/src/contributions/thread-route.ts \u2192 @notrecode/models/picker-contracts"
     },
     {
-      "package": "@notrecode/relay",
-      "reason": "static import: packages/runtime/src/profiles.ts \u2192 @notrecode/relay/carrier"
+      "package": "@notrecode/runs",
+      "reason": "static import: plugins/agent-loop/src/plugin.ts \u2192 @notrecode/runs/authoring; plugins/agent-loop/src/thread-facts.ts \u2192 @notrecode/runs/slot-place; plugins/agent-loop/src/contributions/turns.ts \u2192 @notrecode/runs/continued-elsewhere"
     },
     {
       "package": "@notrecode/skills",
@@ -26,14 +26,6 @@
     }
   ],
   "binary": [
-    {
-      "package": "@notrecode/federation",
-      "reason": "static import: packages/runtime/src/config.ts \u2192 @notrecode/federation/redaction; plugins/plugin-manager/src/plugin.ts \u2192 @notrecode/federation/identity; plugins/plugin-manager/src/plugin-index.ts \u2192 @notrecode/federation/identity"
-    },
-    {
-      "package": "@notrecode/relay",
-      "reason": "static import: packages/runtime/src/profiles.ts \u2192 @notrecode/relay/carrier"
-    },
     {
       "package": "@notrecode/skills",
       "reason": "static import: plugins/plugin-manager/src/claude-code.ts \u2192 @notrecode/skills/frontmatter"

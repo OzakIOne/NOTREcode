@@ -1,10 +1,11 @@
+import type { ForgeLinks } from '../../domain/forge-links.ts'
 import { parsePullRequestRemarkLink } from '../../domain/pull-request-remark-link.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
 import { samePullRequestTarget } from '../../domain/pull-request-target.ts'
 import { PullRequestDetailPanelMessage } from './pull-request-detail-panel-message.ts'
 
-export const remarkLinkMessageFor = (address: string, current: PullRequestTarget): PullRequestDetailPanelMessage | undefined => {
-  const link = parsePullRequestRemarkLink(address)
+export const remarkLinkMessageFor = (address: string, current: PullRequestTarget, links: ForgeLinks): PullRequestDetailPanelMessage | undefined => {
+  const link = parsePullRequestRemarkLink(address, current.host, links)
   if (link === null) {
     return undefined
   }

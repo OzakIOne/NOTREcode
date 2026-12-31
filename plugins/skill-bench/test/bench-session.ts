@@ -1,4 +1,5 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { checkout } from '@notrecode/cli-testing/checkout'
 import { withConfigBuiltin } from '@notrecode/config/builtin'
 import { evalsBuiltin, type EvalsOptions } from '@notrecode/evals/builtin'
 import { evalsPlugin } from '@notrecode/evals'
@@ -14,8 +15,8 @@ import { ConfigProvider, Effect, FileSystem, Layer, Path, Schema } from 'effect'
 /** The distribution's built-in entries, the runtime's and those its plugin packages carry. */
 const builtinPlugins = await Effect.runPromise(distributionBuiltins().pipe(Effect.provide(NodeServices.layer)))
 
-/** The repository's own `notre`, so each eval run starts the code under test rather than an installed release. */
-const notre = new URL('../../../apps/cli/src/main.ts', import.meta.url).pathname
+/** The checkout's own `notre`, so each eval run starts the code under test rather than an installed release. */
+const { cliMain } = await Effect.runPromise(checkout.pipe(Effect.provide(NodeServices.layer)))
 
 /** A home for the installation, the directory runs make their scratch homes in, and one for skill folders. */
 export const scratch = Effect.gen(function* () {
@@ -53,7 +54,7 @@ export const session = <A, E>(
 ) =>
   Effect.gen(function* () {
     const host = yield* Host
-    const evals: EvalsOptions = { cli: { command: host.execPath, args: ['--no-warnings', notre] }, ...options.evals }
+    const evals: EvalsOptions = { cli: { command: host.execPath, args: ['--no-warnings', cliMain] }, ...options.evals }
     const models = builtin({
       id: 'models',
       description: 'Models with a priced scripted provider.',

@@ -142,7 +142,7 @@ child's queue) is told when that turn ends: the child's row follows the new run 
 it, so a restart in between changes nothing. No report comes for mail with `wake: false`, for a turn somebody else
 started, or when the child ended its turn by mailing the coordinator and that mail reached a turn. A coordinator that
 waits for the run (`agent.run` with `wait`) gets none, and one with its own wake on the run gets the message without a
-second wake. The end of such a turn never starts another one in the child. `test/later-briefs.test.ts` proves each.
+second wake. The end of such a turn never starts another one in the child. `plugins/agent-mail/test/delegation-later-briefs.test.ts` proves each.
 
 A child that mailed with `wake: false`, or whose mail still waits in a queue at the end of its turn, is reported as well.
 A mail handed to a running turn of a CLI is part of that turn. When the turn ends without reading it, the mail goes back to

@@ -21,7 +21,7 @@ import type { PullRequestFilters } from '../../domain/pull-request-filters.ts'
 import type { PullRequestListEntry } from '../../domain/pull-request.ts'
 import { ForgeRateLimits } from '../forge/forge-rate-limits.ts'
 import { ForgeRegistry } from '../forge/forge-registry.ts'
-import type { PullRequestSearchReadEnd } from '../forge/forge-strategy.ts'
+import type { PullRequestSearchReadEnd } from '../../forge/forge.ts'
 import { ProjectDirectory } from '../projects/project-directory.ts'
 import { Repositories } from '../repositories/repositories.ts'
 import { RefetchSignals } from './refetch-signals.ts'
@@ -224,7 +224,10 @@ export const makePullRequestList: Effect.Effect<PullRequestListShape, never, Rep
     const answers = yield* Cache.makeWith(readList, {
       capacity: 200,
       requireServicesAt: 'lookup',
-      timeToLive: exit => (Exit.isSuccess(exit) && !exit.value.skippedAForge ? LIST_ANSWER_TIME_TO_LIVE : Duration.zero),
+      timeToLive: exit =>
+        Exit.isSuccess(exit) && !exit.value.skippedAForge && !exit.value.output.problems.some(problem => problem._tag === 'NoCodeHost')
+          ? LIST_ANSWER_TIME_TO_LIVE
+          : Duration.zero,
     })
 
     const readThroughCache = (input: PullRequestListInput, initiator: ReadInitiator) =>

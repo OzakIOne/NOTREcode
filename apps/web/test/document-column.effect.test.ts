@@ -5,7 +5,7 @@ import { Effect } from 'effect'
 import { documentColumnClass, documentColumnFallback } from '@notrecode/web-plugin/document-column'
 import { DocumentColumn, documentWidthOverride, documentWidthPatch } from '../src/web/views/column-handle-component.ts'
 import { DocumentWidth } from '../src/web/document-width.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * Every panel page's width handle (`views/column-handle-component.ts`): the shared page marker gives a panel a column,

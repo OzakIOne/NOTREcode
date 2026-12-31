@@ -1,4 +1,4 @@
-import type { KeyIdentity } from '@notrecode/federation/identity'
+import type { KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { contribute, type Contribution } from '@notrecode/kernel/contribution'
 import {
   PairingCodes,
@@ -18,7 +18,7 @@ import {
 } from '@notrecode/pairing/contracts'
 import { Duration, Effect, Layer, Option, Schedule, Schema, Stream } from 'effect'
 import { Socket } from 'effect/socket'
-import type { CarrierPath, DirectCarrier, DirectReach } from './carrier.ts'
+import type { CarrierPath, DirectCarrier, DirectReach } from '@notrecode/runtime-contracts/relay-carrier'
 import { relayCryptoLayer } from './channel.ts'
 import { type HeadStarts, pairByCode, pairDevice } from './client.ts'
 import { type PairingDoor, PairingDoors } from './door.ts'

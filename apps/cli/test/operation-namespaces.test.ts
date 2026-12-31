@@ -59,6 +59,11 @@ const sharedNamespaces: ReadonlyArray<{ readonly namespace: string; readonly ent
     entries: ['federation', 'host-monitor'],
     reason: 'federation owns the peer verbs; the host monitor answers what a peer machine runs (`peers.host.metrics`, `peers.host.processes`)',
   },
+  {
+    namespace: 'prCockpit',
+    entries: ['pr-cockpit', 'pr-cockpit-github'],
+    reason: 'pr-cockpit-github implements the PR Cockpit forge host seam (`prCockpit.forge.*`) for GitHub on github.com',
+  },
   { namespace: 'presence', entries: ['presence', 'threads'], reason: 'the threads store answers who is in a thread; the presence plugin streams it' },
   { namespace: 'processes', entries: ['processes', 'processes-supervisor'], reason: 'one process table, served in-process or by the supervisor daemon' },
   {

@@ -72,8 +72,7 @@ describe('web: project bubbles', () => {
             yield* invoke('messages.send', { thread, parts: [{ _tag: 'Text', text: message }] })
           }
           yield* invoke('plugins.enable', { id: 'bubblify' })
-          const root = path.resolve(import.meta.dirname, '..', '..', '..')
-          const shot = shootInto({ directory: path.join(root, 'plugins', 'bubblify', 'artifacts') })
+          const shot = shootInto({ directory: path.resolve(import.meta.dirname, '..', 'artifacts') })
 
           const wide = yield* open(desktop)
           // The rail draws the bubbles only once the layout scopes a project (scope off keeps today's rail).

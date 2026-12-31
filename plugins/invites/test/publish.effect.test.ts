@@ -383,7 +383,7 @@ const reach = {
   usable: ['tailscale-funnel' as const],
   why: null,
 }
-const shared = ShareMessage.Loaded({ threadId: 't1', access: manager, invites: [], names: { local: 'Sam' }, links: {}, now, reach })
+const shared = ShareMessage.Loaded({ threadId: 't1', access: manager, invites: [], names: { local: 'Sam' }, links: {}, now, reach, publish: true })
 
 describe('Share | Publish', () => {
   it.effect('Share keeps today’s sheet; Publish draws the Publish tab for this thread', () =>
@@ -403,6 +403,21 @@ describe('Share | Publish', () => {
 
       s.click(Locator.attr('data-share-tab', 'share'))
       s.expect(Locator.attr('data-share', 'foot')).toExist()
+    }),
+  )
+
+  // Publish is share-links' page: without that plugin the sheet has no Publish tab to fail on, and only Share is drawn.
+  it.effect('without share-links the sheet draws no Publish tab, and no tab row at all', () =>
+    Effect.gen(function* () {
+      const off = ShareMessage.Loaded({ threadId: 't1', access: manager, invites: [], names: { local: 'Sam' }, links: {}, now, reach })
+      const s = yield* HtmlScene.make(shareComponent, {})
+      s.resolve(LoadShare, off)
+      s.childEmit(Popover, 'share', PopoverEvents.RequestedOpen({ triggerId: 'share-open', reason: 'trigger-press' }))
+      s.resolve(LoadShare, off)
+      s.expect(Locator.attr('data-share-tab', 'publish')).toBeAbsent()
+      s.expect(Locator.attr('data-share-tab', 'share')).toBeAbsent()
+      s.expect(Locator.attr('data-share', 'foot')).toExist()
+      assert.isUndefined(childProps(s.view, 'publish-0'))
     }),
   )
 

@@ -122,8 +122,8 @@ describe('fleet.drain needs an explicit confirm', () => {
   )
 })
 
-/** Where the recording lives: beside the other CLI transcripts, which are the evidence for a user-visible feature. */
-const artifactOf = new URL('../../../apps/cli/artifacts/fleet-drain.txt', import.meta.url)
+/** Where the recording lives: beside the plugin's other evidence. */
+const artifactOf = new URL('../artifacts/fleet-drain.txt', import.meta.url)
 
 /** One command and what it printed: stdout, its `! ` status lines, and the `error:`/`hint:` pair when it refused. */
 const recordingOf = (options: { readonly command: string; readonly recorded: Recorded; readonly failure?: CliFailure | undefined }) =>
@@ -152,7 +152,7 @@ const keepRecording = (text: string) =>
     assert.strictEqual(
       committed.trimEnd(),
       text.trimEnd(),
-      'apps/cli/artifacts/fleet-drain.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run plugins/fleet/test/drain-command.test.ts',
+      'plugins/fleet/artifacts/fleet-drain.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run plugins/fleet/test/drain-command.test.ts',
     )
   })
 

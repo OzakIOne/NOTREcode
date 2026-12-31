@@ -10,10 +10,10 @@
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
-    "@notrecode/federation": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/relay": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

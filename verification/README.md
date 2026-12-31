@@ -110,7 +110,8 @@ not in a sandbox.
 
 From the second boot of a plugin set on, a unit test's new home starts from a copy of a database those migrations made
 (`tooling/vitest/database-template.ts`). A test about migrations, backups, setup or the first start never does; it is
-recognised by its path (`migratesItself` in that file), so name such a file after its subject.
+recognised by its path (`migratesItself` in that file), so name such a file after its subject. A test that builds its
+kernel itself with `makeKernelWithBus` gets the copy too, when its database is an empty file (not `:memory:`).
 `NOTRECODE_TEST_DATABASE_COPY=0` turns copies off for a whole run: use it when a boot fails only in a test.
 No run sets it by itself today: the run after every push, which had copies off, is on hold. A fault a copy hides shows only
 in a run that sets it, so set it once when you change how a home is created or migrated.
@@ -121,15 +122,28 @@ A unit test's boot composes the package's own plugin, plus every plugin that def
 operation the test file reaches (`packages/runtime/src/test-boot.ts`). Two generated files say which:
 
 - `<package>/test/boot.gen.json` holds the operations each test file reaches. `node --run test:boot -- plugins/<id>`
-  writes it. A package without one fails and names that command, unless `tooling/test-boot/whole-set.json` lists it with
-  its reason: a test about the whole set, or a package still waiting for its recording. The list can only shrink.
-- `packages/runtime/src/test-boot-index.gen.json` holds who takes part in each operation. `node --run regen` writes it,
-  so a guard you add to a recorded operation boots in those tests with no new recording.
+  writes it and keeps what an earlier recording saw, because a turn still running when its test ends does not get
+  equally far each time; add `--fresh` to start a row over. A package without one fails and names that command, unless
+  `tooling/test-boot/whole-set.json` lists it with its reason: a test about the whole set.
+  `tooling/test-boot/also.json` names the plugins a test needs without calling them, such as one that acts on its own.
+  Both lists can only shrink.
+  `tooling/test-boot/later.json` names the operations another one calls by id only when the timing asks for them, or
+  without its contract saying so, such as the record of a shell command that outlives its call: every file that reaches the first boots for the others too. A
+  plugin's id in its place names what every boot with that plugin starts by itself, such as the recovery of runs.
+- `packages/runtime/src/test-boot-index.gen.json` holds who takes part in each operation, and the calls its contract
+  declares (`callsOthersById`). `node --run regen` writes it, so a guard you add to a recorded operation, or a call you
+  declare on it, boots in those tests with no new recording. A call no contract declares belongs in `later.json`.
 
 A test that reaches an operation with a participant left out fails, and the message names the operation, the plugin and
-the command that records it. What it cannot see is a left-out plugin that acts on its own, without taking part in a call
-the test makes: main-check's run after every push boots everything (`NOTRECODE_TEST_BOOT=full`), so that is red on main
-the same day. Set it yourself when a test fails only in a narrow boot.
+the command that records it. Two things it cannot see: a left-out plugin that acts on its own, without taking part in a
+call the test makes, and an answer that lists what is loaded (`tools.list`, `plugins.list`), which is shorter in a narrow
+boot. Only a boot of everything (`NOTRECODE_TEST_BOOT=full`) shows either. main-check's run sets it, but that run is on hold
+and no landing sets it, so until it runs again nothing looks for them by itself. Set it yourself when a test fails only in
+a narrow boot.
+
+A CLI test reads the generated command table, as the shipped CLI does, instead of booting every plugin in each new home to
+write one. After adding or renaming an exposed operation, run `node --run regen`, or its command is unknown there too.
+The full run on main writes the table from a boot, so both paths are tested.
 
 ### A web test opens a browser only for what a browser decides
 
@@ -209,7 +223,7 @@ catches. A case that stays above 1 s says why in one line.
 git ends a commit, a fetch or a push by starting `git maintenance`, which runs detached: it outlives the command, holds a lock file while
 the test reads or copies the repository, and writes into a folder the test is removing. A repository a test makes and
 git writes to sets `maintenance.auto=false`, and `receive.autogc=false` where it is pushed to (`withoutMaintenance`,
-`plugins/integration-queue/test/ready-folder.ts`).
+`packages/kernel/test/ready-folder.ts`, imported as `@notrecode/kernel-test/ready-folder`).
 
 A test that waits for a poll, a retry or a lease runs on `IdleTime` (`packages/kernel/test/idle-time.ts`, imported as
 `@notrecode/kernel-test/idle-time`; name `@notrecode/kernel-test` in the test folder's own `package.json`): files and

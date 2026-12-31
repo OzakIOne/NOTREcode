@@ -1,4 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
+import { fakeProgram } from '@notrecode/agent-runtimes-test/fake-programs'
+import { reapedAtEnd } from '@notrecode/agent-runtimes-test/warm-sessions'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { closeStatus, openSession, openStatus, platform, type Viewport } from '@notrecode/web-plugin/testing'
@@ -91,7 +93,7 @@ describe('web: a recorded Claude Code turn draws its nested subagents', () => {
           const project = path.join(scratch, 'project')
           const gate = path.join(scratch, 'gate')
           for (const directory of [shims, path.join(loginHome, '.claude'), project]) yield* fs.makeDirectory(directory, { recursive: true })
-          const fixtures = path.join(import.meta.dirname, '..', '..', 'agent-runtimes', 'test', 'fixtures', 'claude-live')
+          const fixtures = fakeProgram('claude-live')
           const replay = [
             `FAKE_CLAUDE_CAPTURE='${path.join(fixtures, 'real-nested-agent.ndjson')}'`,
             `FAKE_CLAUDE_HOLD_AFTER=${heldAfter},10000`,
@@ -105,7 +107,7 @@ describe('web: a recorded Claude Code turn draws its nested subagents', () => {
           yield* fs.chmod(path.join(shims, 'claude'), 0o755)
           yield* fs.makeDirectory(path.join(import.meta.dirname, '..', 'artifacts', 'turn-subagents'), { recursive: true })
 
-          const { paths, open, pageErrors } = yield* openSession('[]', {
+          const { paths, open, pageErrors, home } = yield* openSession('[]', {
             devArgs: ['--project', project],
             env: {
               HOME: loginHome,
@@ -117,6 +119,7 @@ describe('web: a recorded Claude Code turn draws its nested subagents', () => {
             },
             artifacts: new URL('../artifacts', import.meta.url).pathname,
           })
+          yield* reapedAtEnd(home)
           const first = yield* open(viewports[0] ?? { name: 'desktop', width: 1280, height: 800 })
           const server = yield* meta(first, 'notrecode-server')
           const token = yield* meta(first, 'notrecode-token')

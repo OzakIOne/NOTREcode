@@ -6,7 +6,7 @@ import { documentColumnFallback, pageColumnOf } from '@notrecode/web-plugin/docu
 import { Effect, Schema } from 'effect'
 import { PanelPage } from '../src/web/shell/panel-page.ts'
 import { documentWidthPatch } from '../src/web/views/column-handle-component.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * A panel's page comes from the shell (golden rule 16): the kind declares how wide its page is (`PanelKind.pageColumn`,

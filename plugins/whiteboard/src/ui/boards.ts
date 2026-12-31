@@ -9,12 +9,11 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { srOnly } from '@notrecode/web-plugin/design'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
-import { Notice } from '@notrecode/web-plugin/notice'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { FocusedThread } from '@notrecode/web-plugin/focused-thread'
 import { sharedIdAttribute, sharedPanelAttribute } from '@notrecode/web-plugin/page-focus'
 import { panelClasses, panelIcons, PanelParts } from '@notrecode/web-plugin/panel'
-import { followedIn } from '@notrecode/web-plugin/shared-panel'
+import { AskToEdit, followedIn } from '@notrecode/web-plugin/shared-panel'
 import { Effect, Layer, Match, Queue, Schema, Stream } from 'effect'
 import { BoardSummary, boardPanelKind, whiteboardCreate, whiteboardList, whiteboardRemove } from '../contracts.ts'
 import type { CanvasEvent } from './canvas.ts'
@@ -47,10 +46,32 @@ export const BoardsMessage = UiSchema.TaggedEnum({
   CanvasConflict: {},
   Failed: { message: Schema.String },
   CanvasLookOnly: { message: Schema.String },
+  /** The look-only notice's Ask to edit button was pressed. */
+  ClickedAskEdit: {},
+  AskedEdit: {},
+  AskEditFailed: { message: Schema.String },
 })
 type BoardsMessage = typeof BoardsMessage.Type
 
 const failed = (error: unknown) => Effect.succeed(BoardsMessage.Failed({ message: describeError(error) }))
+
+/**
+ * Asks the managers of the board's thread to let this person edit it: `threads.request` of kind `write`. Called by id, so
+ * the whiteboard does not import members; without members the call fails and the notice says why, with the step.
+ */
+export class AskEdit extends Command.Service<AskEdit>()('whiteboard-panel/AskEdit', { args: { thread: Schema.String }, success: BoardsMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ thread }: { readonly thread: string }) =>
+        AskToEdit.request('threads.request', thread).pipe(
+          Effect.provideService(KernelClient, client),
+          Effect.match({ onSuccess: () => BoardsMessage.AskedEdit(), onFailure: message => BoardsMessage.AskEditFailed({ message }) }),
+        )
+    }),
+  )
+}
 
 /** Every board this page may read, newest edit first: the browser has no thread scope, so it sees them all. */
 export class LoadBoards extends Command.Service<LoadBoards>()('whiteboard-panel/LoadBoards', { args: {}, success: BoardsMessage, mode: 'switch' }) {
@@ -150,6 +171,8 @@ export const BoardCanvas = Mount.makeStream('WhiteboardCanvas', { args: { boardI
 
 const Status = Schema.Literals(['loading', 'saved', 'saving', 'conflict', 'look-only'])
 type Status = typeof Status.Type
+/** The look-only notice's Ask to edit: idle (button), asking (button busy), asked (no button), failed (message, button back). */
+const AskStatus = Schema.Literals(['idle', 'asking', 'asked', 'failed'])
 const statusWords = {
   loading: 'Opening…',
   saved: 'Saved',
@@ -192,6 +215,11 @@ const BoardsModel = Schema.Struct({
   error: Schema.String,
   /** Why this board only shows: a warning, never the error line, since nothing failed. */
   notice: Schema.String,
+  /** The thread the open board belongs to; `''` when it belongs to none (or the list did not say), so there is no one to ask. */
+  openThread: Schema.String,
+  askStatus: AskStatus,
+  /** Why the ask failed, with its next step; shown in the error line, and the button comes back. */
+  askMessage: Schema.String,
   busy: Schema.Boolean,
 })
 type BoardsModel = typeof BoardsModel.Type
@@ -293,7 +321,15 @@ const boardView = BoardsDef.fragment((h, model: BoardsModel) =>
           : [],
       ),
       model.error === '' ? [] : PanelParts.error(h, { message: model.error }),
-      model.notice === '' ? [] : Notice.view(h, { tone: 'warning', marker: 'board-look-only', text: model.notice, actions: [] }),
+      model.askMessage === '' ? [] : h.div.attr('data-board-ask-error', '').children(PanelParts.error(h, { message: model.askMessage })),
+      model.notice === ''
+        ? []
+        : AskToEdit.notice(h, {
+            marker: 'board-look-only',
+            text: model.notice,
+            status: model.askStatus,
+            onAsk: model.openThread === '' ? null : BoardsMessage.ClickedAskEdit(),
+          }),
       h.div
         .key(`${model.openId}:${String(model.generation)}`)
         .attr('data-board-canvas', '')
@@ -306,7 +342,20 @@ const boardView = BoardsDef.fragment((h, model: BoardsModel) =>
 
 export const BoardsNoDeps = BoardsDef.make({
   init: $ =>
-    $.set({ boards: [], title: '', openId: '', openTitle: '', generation: 0, status: 'loading', error: '', notice: '', busy: true }).run(LoadBoards.make({})),
+    $.set({
+      boards: [],
+      title: '',
+      openId: '',
+      openTitle: '',
+      generation: 0,
+      status: 'loading',
+      error: '',
+      notice: '',
+      openThread: '',
+      askStatus: 'idle',
+      askMessage: '',
+      busy: true,
+    }).run(LoadBoards.make({})),
   update: {
     Loaded: ($, { boards }) => $.evolve({ boards: [...boards], busy: false, error: '' }),
     TypedTitle: ($, { value }) => $.evolve({ title: value }),
@@ -321,15 +370,27 @@ export const BoardsNoDeps = BoardsDef.make({
         status: 'loading',
         error: '',
         notice: '',
+        openThread: board.thread ?? '',
+        askStatus: 'idle',
+        askMessage: '',
       }).emit(IslandEvents.TitleChanged({ title: board.title })),
     ClickedOpen: ($, { id }) => {
       const board = $.model.boards.find(candidate => candidate.id === id)
       return board === undefined
         ? $
-        : $.evolve({ openId: id, openTitle: board.title, status: 'loading', error: '', notice: '' }).emit(IslandEvents.TitleChanged({ title: board.title }))
+        : $.evolve({
+            openId: id,
+            openTitle: board.title,
+            status: 'loading',
+            error: '',
+            notice: '',
+            openThread: board.thread ?? '',
+            askStatus: 'idle',
+            askMessage: '',
+          }).emit(IslandEvents.TitleChanged({ title: board.title }))
     },
     ClickedBack: $ =>
-      $.evolve({ openId: '', openTitle: '', error: '', notice: '', busy: true })
+      $.evolve({ openId: '', openTitle: '', error: '', notice: '', openThread: '', askStatus: 'idle', askMessage: '', busy: true })
         .emit(IslandEvents.TitleChanged({ title: '' }))
         .run(LoadBoards.make({})),
     ClickedRemove: ($, { id }) => {
@@ -342,10 +403,20 @@ export const BoardsNoDeps = BoardsDef.make({
     // The board of the person this page follows; the tab names it, as an Open press does.
     FollowedToBoard: ($, { id }) => {
       if (id === $.model.openId) return $
-      const title = $.model.boards.find(board => board.id === id)?.title ?? ''
-      return $.evolve({ openId: id, openTitle: title, status: 'loading', error: '', notice: '' }).emit(IslandEvents.TitleChanged({ title }))
+      const board = $.model.boards.find(candidate => candidate.id === id)
+      const title = board?.title ?? ''
+      return $.evolve({
+        openId: id,
+        openTitle: title,
+        status: 'loading',
+        error: '',
+        notice: '',
+        openThread: board?.thread ?? '',
+        askStatus: 'idle',
+        askMessage: '',
+      }).emit(IslandEvents.TitleChanged({ title }))
     },
-    ClickedReload: $ => $.evolve({ generation: $.model.generation + 1, status: 'loading', error: '', notice: '' }),
+    ClickedReload: $ => $.evolve({ generation: $.model.generation + 1, status: 'loading', error: '', notice: '', askStatus: 'idle', askMessage: '' }),
     // A board the list did not know yet (followed into before the list caught up) gets its name once it loads.
     CanvasLoaded: ($, { title }) =>
       title === $.model.openTitle ? $.evolve({ status: 'saved' }) : $.evolve({ openTitle: title, status: 'saved' }).emit(IslandEvents.TitleChanged({ title })),
@@ -354,6 +425,12 @@ export const BoardsNoDeps = BoardsDef.make({
     CanvasConflict: $ => $.evolve({ status: 'conflict' }),
     Failed: ($, { message }) => $.evolve({ busy: false, error: message }),
     CanvasLookOnly: ($, { message }) => $.evolve({ status: 'look-only', notice: message }),
+    ClickedAskEdit: $ =>
+      $.model.openThread === '' || $.model.askStatus === 'asking'
+        ? $
+        : $.evolve({ askStatus: 'asking', askMessage: '' }).run(AskEdit.make({ thread: $.model.openThread })),
+    AskedEdit: $ => $.evolve({ askStatus: 'asked', askMessage: '' }),
+    AskEditFailed: ($, { message }) => $.evolve({ askStatus: 'failed', askMessage: message }),
   },
   // Following somebody onto a board shows it here; following them about it is the canvas's.
   subscriptions: () => [
@@ -374,6 +451,7 @@ export const BoardsEvents = IslandEvents
 export const Boards = BoardsNoDeps.pipe(
   Component.provide([
     LoadBoards.layer,
+    AskEdit.layer,
     CreateBoard.layer.pipe(Layer.provide(FocusedThread.layer)),
     RemoveBoard.layer,
     AskRemove.layer.pipe(Layer.provide(PageDialog.layer)),

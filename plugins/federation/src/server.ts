@@ -17,7 +17,7 @@ import {
   revocationsAccept,
 } from './contracts.ts'
 import { ResourceIds } from './resources.ts'
-import { KeyIdentities, type KeyIdentity } from './identity.ts'
+import { KeyIdentities, type KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { ParticipantWire } from './participant.ts'
 import type { Json } from './redaction.ts'
 import type { FederationEvents } from './services.ts'

@@ -1130,12 +1130,14 @@ export const showThread = (
     readonly runId: string
     /** The folder a new-thread tab opened in (`page.thread.new { project }`, a project's `+` in the thread list). */
     readonly project?: string
+    /** The person's folder its thread goes into (`page.thread.new { folder }`, a folder's `+` in the thread list). */
+    readonly listFolder?: string
     /** A new-thread tab opened on its Clone a repository… form (the launcher's New project). */
     readonly addingProject?: boolean
     readonly cloning?: boolean
   },
 ): ThreadPanelModel => {
-  const opened = openThread(model.threadView, thread.threadId, thread.title, thread.choice, thread.project, thread.draftKey)
+  const opened = openThread(model.threadView, thread.threadId, thread.title, thread.choice, thread.project, thread.draftKey, thread.listFolder)
   return {
     ...model,
     threadView:
@@ -1756,8 +1758,10 @@ const styles = {
    */
   meterLine: css.class({
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 2,
+    columnGap: 2,
+    rowGap: 0.5,
     minHeight: '32px',
     paddingTop: 0.5,
     paddingInline: 1,
@@ -2112,6 +2116,8 @@ const styles = {
     composerTouchCompact: foldedSeat,
     phoneLayout: foldedSeat,
   }),
+  // The same chip on the meter line, where an open thread keeps it on a wide page: the line wraps instead of folding it.
+  meterFolderSeat: css.class({ display: 'contents' }),
   // The Your messages button's seat in the row (`your-messages-button.ts`): a phone's row that already holds every way to
   // send, or plan mode's chip and Approve, folds it into ⋯ with its number, where its press is the same press. A phone
   // folds it always: its row is 356 px wide at 390, the Send seat needs 88 of them, and a fifth button there pushed Send
@@ -2934,7 +2940,16 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                 .key(`meter:${inputs.panel}:${model.threadView.threadId}`)
                                 .class(styles.meterLine)
                                 .attr('data-part', 'meter-line')
-                                .children(inputs.region(ThreadRegions.composerMeter, {}, itemEvent)),
+                                .children(
+                                  inputs.region(
+                                    ThreadRegions.composerMeter,
+                                    {
+                                      'core:folder': () => folderChip(h, model, { panel: inputs.panel, seat: styles.meterFolderSeat, toThreadView }),
+                                      'core:quota': () => contextView(h, { panel: inputs.panel, part: 'quota', wrap: inputs.wrap }),
+                                    },
+                                    itemEvent,
+                                  ),
+                                ),
                         ),
                   h.div
                     .key('thread-scroll')

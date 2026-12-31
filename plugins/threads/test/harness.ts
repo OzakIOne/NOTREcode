@@ -1,6 +1,6 @@
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
-import { temporaryDatabase, temporaryDatabaseFile } from '@notrecode/kernel-test/database'
+import { temporaryDatabase, temporaryDatabaseFile } from '@notrecode/storage-test/database'
 import { human } from '@notrecode/kernel-test/invocation'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, Layer, Queue, Stream, Tracer } from 'effect'

@@ -4,6 +4,7 @@ import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { Kernel, type GenerationInfo } from '@notrecode/kernel/kernel-service'
 import { Effect, FileSystem, Option, Path } from 'effect'
 import { isBuiltinEnabled } from './builtin-enabled.ts'
+import { requestedBuiltinIds } from './builtin-closure.ts'
 import { ConfigFile } from './config-file.ts'
 import { PersonSettings } from './person-settings.ts'
 import {
@@ -47,12 +48,14 @@ const entriesOf = Effect.fn('entries of')(function* (control: PluginControlShape
   const config = yield* control.read.pipe(Effect.mapError(error => ConfigFile.failed(error.message, error.hint)))
   const active = yield* control.active
 
+  // `configured` is what the boot loads: a built-in its requirement turns on counts as on (builtin-closure.ts).
+  const requested = requestedBuiltinIds(control.catalog, config)
   const builtins: ReadonlyArray<Entry> = control.catalog.map(entry => ({
     id: entry.id,
     section: 'builtin',
     name: entry.manifest?.name ?? entry.id,
     description: entry.description,
-    configured: isBuiltinEnabled(entry, config),
+    configured: requested.has(entry.id),
     members: active.members[entry.id] ?? [],
     notInstalled: active.notInstalled.includes(entry.id),
     version: entry.manifest?.version ?? null,

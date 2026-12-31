@@ -8,13 +8,36 @@ An installation keeps its own Ed25519 key, its own sqlite file, its own HTTP por
 another installation posts to that id; the federation plugin resolves the owner-signed host record, signs the request,
 and the host (the single writer) runs the same `messages.send` operation a local caller would.
 
+## Status
+
+What a person can do today, and how far each part is proven. **Two machines** means two installations on two fleet
+hosts over their LAN: scratch homes, the scripted model, 2026-12-30, main `da800ea6e748`. The guest was behind NAT, so
+only the guest dialled the host. **Two processes** means a system test that runs two `notre serve` on one machine.
+**One process** means the unit tests (several installations in one test process, real HTTP over loopback).
+
+| A person can                                                                                                | Surfaces                                       | Proven                                                                                           |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Name their installation and person (`notre federation id`, `identities.ensure`)                             | CLI, agent tool                                | two machines                                                                                     |
+| Share one thread (`notre share`, `notre accept`, `notre threads remote list`)                               | CLI, agent tool                                | two machines                                                                                     |
+| Read, post and follow live a thread shared with them                                                        | CLI (`threads messages/send/tail`), web, agent | two machines (CLI). Web: the guest's list shows it with `remote`, and it opens and takes a reply |
+| Rename, archive or fork a shared thread with the manage right; steer and approve its runs                   | CLI, agent tool, web                           | two processes (`apps/cli/test/remote-thread-ops.system.test.ts`), runs: one process              |
+| Share an agent and run it from the other side (`notre agents share`, `peers discover`, `agents remote run`) | CLI, agent tool                                | two machines (describe, run). The events stream and approvals: one process                       |
+| Revoke a share and see the audit (`notre shares list/revoke/audit`)                                         | CLI, agent tool. No web view                   | two machines                                                                                     |
+| Share a fleet worker, or run one edit tested on several (`workers share`, `federation.spread`)              | CLI, agent tool                                | one process                                                                                      |
+| Run a shared agent's loop on the guest's own thread (VT1)                                                   | agent tool, `op run`                           | one process: needs the host to dial the guest                                                    |
+| Move a thread's hosting (`hosting.export` / `hosting.import`)                                               | agent tool, `op run`. No named command         | one process                                                                                      |
+| Reach a peer behind NAT through the relay (`relays://`)                                                     | config                                         | one process: _unverified_ across machines                                                        |
+| Redaction of what leaves (`notre redaction preview`)                                                        | CLI, agent tool                                | one process: the two-machine run carried no secret to redact                                     |
+
+The two-machine run, its faults and what is left: [plans/work/federation-two-hosts.md](../../plans/work/federation-two-hosts.md).
+A trial for two people who each run an installation: [docs/guide/federation-trial.md](../../docs/guide/federation-trial.md).
+
 ## What it provides
 
 | Entry                                         | Exports                                                                                                                                                                                                                                                    |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@notrecode/federation`                       | `federationPlugin` (setup needs `SqlClient`, `KeyIdentities`, `LocalInstallation`, `FederationEvents`, `HttpClient`, `SecureRandom`), `KeyIdentities`, `LocalInstallation`, `makeFederationApp`, `bindFederationServer`, the two service layers            |
+| `@notrecode/federation`                       | `federationPlugin` (setup needs `SqlClient`, `KeyIdentities`, `LocalInstallation`, `FederationEvents`, `HttpClient`, `SecureRandom`), `LocalInstallation`, `makeFederationApp`, `bindFederationServer`, the two service layers                             |
 | `@notrecode/federation/contracts`             | Operation definitions, Schemas (`ResourceId`, `Capability`, `SignedCapability`, `HostRecord`, `SignedHostRecord`, `Invitation`, `ThreadBundle`, `SignedBundle`, `Revocation`), errors, `ResourceIds`, `FederatedOperations`, `FederatedRequest`            |
-| `@notrecode/federation/identity`              | `KeyIdentities`, `KeyIdentity`, `canonicalJson`: browser-safe (Effect and `effect/crypto` only); the relay's device keys and signed handshake use it                                                                                                       |
 | `@notrecode/federation/installation-identity` | `loadInstallationIdentity` alone (the installation key on a `SqlClient`, applying federation's migrations: the relay signs with it whether federation is on or not): what a plugin that only signs or names this installation imports, instead of the root |
 | `@notrecode/federation/node`                  | `startInstallation` (one Node installation: sqlite file + key + port + kernel), `layerFederatedInstallation` (the same identity and services inside another composition root, port-free), `InstallationOptions`, `Installation`, `nodeFederationLayer`     |
 

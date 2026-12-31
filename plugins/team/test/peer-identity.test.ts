@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities, type KeyIdentity } from '@notrecode/federation'
+import { KeyIdentities, type KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { type Installation, startInstallation } from '@notrecode/federation/node'
 import { WireError } from '@notrecode/kernel/errors'
 import { type Participant, withInvocation } from '@notrecode/kernel/invocation'

@@ -15,6 +15,7 @@ import type { PullRequestFile } from '../../../src/domain/pull-request-files.ts'
 import { PullRequestTarget } from '../../../src/domain/pull-request-target.ts'
 import type { LinkedThread } from '../../../src/domain/thread-pull-request-link.ts'
 import { ThreadId } from '../../../src/domain/thread-pull-request-link.ts'
+import { githubForgeLinks } from '../../support/forge-links-fixtures.ts'
 import {
   FIXTURE_HEAD_SHA,
   makePullRequestActivity,
@@ -226,6 +227,9 @@ const headUnknownContext: ReviewContext = {
   revealedWhitespace: [],
   pullRequest: target,
   pullRequestUrl: 'https://github.com/octo-org/octo-repo/pull/7',
+  forgeName: 'GitHub',
+  fileListLimit: 3000,
+  links: githubForgeLinks,
   newCommits: 'none',
   newestHeadSha: null,
   permissions: noReviewPermissions,

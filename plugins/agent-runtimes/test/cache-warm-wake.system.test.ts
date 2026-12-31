@@ -14,7 +14,6 @@ import {
   leasedAs,
   live,
   movableClock,
-  reapedAtEnd,
   routingFixture,
   scratch,
   session,
@@ -27,6 +26,7 @@ import {
   type Scratch,
   type SessionOptions,
 } from './harness.ts'
+import { reapedAtEnd } from './warm-sessions.ts'
 
 /**
  * One boot of a warm Claude Code home. Every command the boot starts is recorded in `starts`; `pinged` completes when a

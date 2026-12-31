@@ -23,7 +23,7 @@ import {
   type SignedHostRecord,
   resourcesAnnounce,
 } from './contracts.ts'
-import type { KeyIdentity } from './identity.ts'
+import type { KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { PeerClient } from './peer-client.ts'
 import type { Json, Redactor } from './redaction.ts'
 import type { FederationStore } from './store.ts'

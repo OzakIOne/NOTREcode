@@ -1,5 +1,5 @@
-import type { KeyIdentity } from '@notrecode/federation/identity'
-import { KeyIdentities } from '@notrecode/federation/identity'
+import type { KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { ServerConnections } from '@notrecode/server-clients/contracts'
 import { Authenticate, serveSocket, Unauthenticated } from '@notrecode/transport/server'
@@ -7,11 +7,19 @@ import { Cause, Clock, Duration, Effect, Match, Option, type PubSub, Queue, Ref,
 import { Digest, Signature } from 'effect/crypto'
 import { Base64Url } from 'effect/encoding'
 import { Socket } from 'effect/socket'
-import { type Carrier, CarrierClosed, type CarrierPath, CarrierMalformed, CarrierWriteFailed, type DirectCarrier, type DirectReach } from './carrier.ts'
+import {
+  type Carrier,
+  CarrierClosed,
+  type CarrierPath,
+  CarrierMalformed,
+  CarrierWriteFailed,
+  type DirectCarrier,
+  type DirectReach,
+} from '@notrecode/runtime-contracts/relay-carrier'
 import { acceptClient, askCodeOf, Bytes, channelError, ClientAuth, ChannelMessages, HostAuth, type SecureSession, sasOf } from './channel.ts'
-import { PortalRecordTooLarge, portalRecordBytes, RelayPortals, type PortalChannel } from './config.ts'
+import { type PeerApp, PortalRecordTooLarge, portalRecordBytes, RelayPortals, type PortalChannel } from '@notrecode/runtime-contracts/relay-portals'
 import type { Device, RelayEvent } from './contracts.ts'
-import { type PeerApp, serveHttpTunnel } from './peer.ts'
+import { serveHttpTunnel } from './peer.ts'
 import { decodeRelayFrame, encodeHostFrame, type HostToRelay, Rendezvous, rendezvousOf } from './hub.ts'
 import { defaultLinkPacing, defaultPortalPacing, makeRelayPacer, type RelayPacer, type RelayPacing } from './pace.ts'
 import type { DeviceStore } from './store.ts'
@@ -34,6 +42,12 @@ const HostCloseCodes = {
 
 /** Frames a device may have queued at the installation before it is dropped. */
 const mailboxCapacity = 256
+
+/** Bytes a device may have queued at the installation before its authentication is accepted: a handshake is far smaller. */
+const unauthenticatedMailboxBytes = 64 * 1024
+
+/** Bytes a device may have queued once its channel is authenticated: enough for a message in parts, not for a flood. */
+const authenticatedMailboxBytes = 8 * 1024 * 1024
 
 /**
  * The largest message a paired device may send in parts: the transport's own largest frame (`maxFrameBytes`, 32 MiB),
@@ -162,15 +176,22 @@ export const runRelayHost = Effect.fn('relay host run')(function* (options: Rela
       })
     yield* emit({ _tag: 'Connected', relay: options.relay, rendezvous: address.rendezvous, path })
 
-    const mailboxes = new Map<string, Queue.Queue<string, Cause.Done>>()
+    const mailboxes = new Map<string, Mailbox>()
     const closeClient = (client: string, code: number, reason: string) =>
       send({ _tag: 'Close', client, code, reason }).pipe(Effect.ignore({ log: 'Debug' }), Effect.andThen(Effect.sync(() => mailboxes.delete(client))))
 
     const open = Effect.fn('relay device open')(function* (client: string) {
-      const mailbox = yield* Queue.bounded<string, Cause.Done>(mailboxCapacity)
+      const mailbox: Mailbox = {
+        frames: yield* Queue.bounded<string, Cause.Done>(mailboxCapacity),
+        bytes: 0,
+        limit: unauthenticatedMailboxBytes,
+      }
       mailboxes.set(client, mailbox)
       const carrier = relayCarrier({ client, path, mailbox, send })
-      yield* serveDevice({ ...options, kernel, client, rendezvous: address.rendezvous, carrier, portalPacer }).pipe(
+      const admitted = () => {
+        mailbox.limit = authenticatedMailboxBytes
+      }
+      yield* serveDevice({ ...options, kernel, client, rendezvous: address.rendezvous, carrier, portalPacer, admitted }).pipe(
         Effect.catchTag('ChannelError', error =>
           Effect.logDebug('relay device refused', error.reason).pipe(Effect.andThen(closeClient(client, HostCloseCodes.refused, error.message))),
         ),
@@ -189,13 +210,17 @@ export const runRelayHost = Effect.fn('relay host run')(function* (options: Rela
               Open: opened => open(opened.client),
               Data: data => {
                 const mailbox = mailboxes.get(data.client)
-                if (mailbox === undefined || Queue.offerUnsafe(mailbox, data.data)) return Effect.void
+                if (mailbox === undefined) return Effect.void
+                if (mailbox.bytes + data.data.length <= mailbox.limit && Queue.offerUnsafe(mailbox.frames, data.data)) {
+                  mailbox.bytes += data.data.length
+                  return Effect.void
+                }
                 return closeClient(data.client, HostCloseCodes.refused, 'too many frames queued')
               },
               Closed: closed =>
                 Effect.sync(() => {
                   const mailbox = mailboxes.get(closed.client)
-                  if (mailbox !== undefined) Queue.endUnsafe(mailbox)
+                  if (mailbox !== undefined) Queue.endUnsafe(mailbox.frames)
                   mailboxes.delete(closed.client)
                 }),
               Challenge: () => Effect.void,
@@ -231,18 +256,29 @@ class DeviceClosed extends Schema.TaggedError<DeviceClosed>()('DeviceClosed', {
 }) {}
 
 /**
+ * One device's queue at the installation: its frames, the base64url bytes they hold now, and the most bytes it may hold.
+ * The limit starts at `unauthenticatedMailboxBytes` and rises to `authenticatedMailboxBytes` once the device is admitted.
+ */
+interface Mailbox {
+  readonly frames: Queue.Queue<string, Cause.Done>
+  bytes: number
+  limit: number
+}
+
+/**
  * One device's records as the relay carries them: base64url frames waiting in its mailbox, `Data` frames back. The
  * installation's end of the seam: `serveDevice` runs the same handshake and transport over it as over any carrier.
  */
 const relayCarrier = (options: {
   readonly client: string
   readonly path: CarrierPath
-  readonly mailbox: Queue.Queue<string, Cause.Done>
+  readonly mailbox: Mailbox
   readonly send: (frame: HostToRelay) => Effect.Effect<void, Socket.SocketError>
 }): Carrier => ({
   path: options.path,
-  receive: Queue.take(options.mailbox).pipe(
+  receive: Queue.take(options.mailbox.frames).pipe(
     Effect.catchTag('Done', () => Effect.fail(new CarrierClosed({ code: 1000, reason: 'closed' }))),
+    Effect.tap(text => Effect.sync(() => (options.mailbox.bytes -= text.length))),
     Effect.flatMap(text => {
       const bytes = Bytes.fromBase64Url(text)
       return bytes === undefined ? Effect.fail(new CarrierMalformed({ message: 'a relay frame is not base64url' })) : Effect.succeed(bytes)
@@ -266,6 +302,8 @@ const serveDevice = (
     readonly client: string
     readonly rendezvous: string
     readonly carrier: Carrier
+    /** Called once a paired device's Resume is accepted: its mailbox may then hold the authenticated byte limit. */
+    readonly admitted?: (() => void) | undefined
   },
 ) =>
   Effect.gen(function* () {
@@ -326,13 +364,26 @@ const serveDevice = (
         .pipe(Effect.mapError(error => refused(error.message)))
       if (parked === undefined)
         return yield* refused('this pairing code expired or was refused too many times; ask for a fresh pairing code with notre get-help')
-      const decided = yield* options.store.request(parked.id).pipe(
+      const awaited = options.store.request(parked.id).pipe(
         Effect.repeat({
           until: row => row === undefined || row.status !== 'pending',
           schedule: Schedule.spaced(options.requestDecisionCheck ?? Duration.seconds(1)),
         }),
         Effect.mapError(error => refused(error.message)),
       )
+      // The joiner reads nothing until the owner decides: any record or a close means it left, and its place is freed.
+      const hungUp = Effect.forever(next).pipe(Effect.catch(() => Effect.succeed('gone' as const)))
+      const decided = yield* Effect.raceFirst(awaited, hungUp).pipe(Effect.onInterrupt(() => options.store.goneRequest(parked.id).pipe(Effect.ignore)))
+      if (decided === 'gone') {
+        yield* options.store
+          .goneRequest(parked.id)
+          .pipe(Effect.catchTag('RelayFailure', error => Effect.logWarning('relay request could not be ended', error.message)))
+        return yield* new DeviceClosed({
+          code: 1000,
+          reason: 'request left',
+          hint: 'Nothing to do: the joiner closed before the owner decided; ask for a fresh pairing code if it is still needed.',
+        })
+      }
       // The token is minted here, in memory, for this channel only: the approval stored none.
       const handed =
         decided !== undefined && decided.status === 'allowed'
@@ -442,6 +493,7 @@ const serveDevice = (
         hint: 'On the installation run `notre devices list`, then `notre devices confirm <id> --code XXXX-XXXX` with the code the device shows.',
       })
     }
+    options.admitted?.()
     // Ends the session when the device is revoked here (at once) or by another process, or when its lifetime runs out.
     const revokedHere = Stream.fromPubSub(options.revoked).pipe(
       Stream.filter(id => id === device.id),

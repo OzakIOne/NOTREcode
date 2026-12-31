@@ -202,13 +202,13 @@ notre-live chat-bridge bind --thread <thread id> --remote
    from roles and overwrites, add all-or-none with the repair, remove preview, per-channel profile.
 9. `plugins/chat-bridge/test/links.test.ts`: entries written before the turn, verdicts rewrite them (also a rejection),
    pending entries kept when the agent records nothing, a verdict on an untracked entry refused.
-10. `plugins/chat-slack/test/adapter.test.ts` and `plugins/chat-bridge/test/slack.test.ts` (M57): against a fake Slack on a
+10. `plugins/chat-slack/test/adapter.test.ts` and `plugins/chat-slack/test/bridge.test.ts` (M57): against a fake Slack on a
     loopback socket, an unsigned, forged, stale or tampered delivery is refused with 401, the Request URL handshake is
     answered only once signed, bots, edits and other workspaces are dropped, a thread opens under a root post and its
     replies are read after a cursor; end to end, a signed post by a stranger with guests on `queue` is authored by
     `bridge:slack:U0ADA`, named and pictured from `users.info`, and the agent answers in the same Slack thread.
-11. `plugins/chat-slack/test/interactions.test.ts`, `plugins/chat-bridge/test/slack-actions.test.ts` and
-    `plugins/chat-bridge/test/both-platforms.test.ts` (M59): Block Kit buttons, unsigned presses and commands refused, a
+11. `plugins/chat-slack/test/interactions.test.ts`, `plugins/chat-slack/test/bridge-actions.test.ts` and
+    `plugins/chat-slack/test/both-platforms.test.ts` (M59): Block Kit buttons, unsigned presses and commands refused, a
     guest's press answered privately and the run left waiting, a prompter's press approving as Ada and rewriting the
     message, `/notre status|profile|bridge` answered ephemerally with their rights, a slow command answered at its
     `response_url`; Discord and Slack together, each mirror read and answered only on its own platform.

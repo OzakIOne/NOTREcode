@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { LayoutMessage } from '@notrecode/docklayout'
 import { Effect } from 'effect'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, until } from './fixtures/shell-root.ts'
 
 /** Owner round 33: the dock's chrome in the shell (the right-panel toggle, status chips that open panels). */

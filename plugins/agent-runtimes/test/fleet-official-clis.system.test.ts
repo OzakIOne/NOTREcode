@@ -493,7 +493,7 @@ describe.concurrent('the official CLI lanes a fleet worker qualifies', () => {
               assert.strictEqual(turn.started.state, 'failed')
               const reason = turn.detail.reason ?? ''
               assert.include(reason, 'codex-app-server')
-              assert.include(reason, 'keeps a server per thread')
+              assert.include(reason, 'requires a local session')
               assert.include(reason, 'lives on w1')
               assert.include(reason, 'codex exec', 'the recovery path names the runtime that can run there')
               assert.isFalse(yield* fs.exists(record), 'no app-server process started for the remote turn')

@@ -6,7 +6,8 @@ import { documentVersion, emptyLayout, Layouts } from '@notrecode/runtime-contra
 import { createRegistry } from '../src/ui/body.ts'
 import { LayoutMessage, type LayoutModel } from '../src/ui/model.ts'
 import { makeLayoutPart } from '../src/ui/update.ts'
-import { appeared, emptyDocument, mounted, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { emptyDocument, mounted, registerDemoKinds } from './ui-host.ts'
 
 /**
  * Open another in a tab (owner round 32): every panel's ⋯ menu opens a second instance of its kind in the main area's

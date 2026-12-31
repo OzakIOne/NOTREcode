@@ -15,6 +15,8 @@ export const presenceBuiltin = {
     tags: ['collaboration'] as const,
     area: 'general' as const,
     name: 'Presence',
+    // Names and pictures of who is here come from participants (`avatar-pictures.ts`), so it is enabled with presence.
+    requires: { plugins: ['participants'] },
     capabilities: {
       operations: [
         'presence.watch',

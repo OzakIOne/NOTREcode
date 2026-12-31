@@ -7,7 +7,7 @@ import { ChildProcessSpawner } from 'effect/process'
 import { makeLandingPush } from '../src/landing-push.ts'
 import { checkGitPullRequests, checkWorkspacePullRequests } from '../src/pull-request-check.ts'
 import { type Answering, answeredPrograms } from './answered-programs.ts'
-import { readyFolder } from './ready-folder.ts'
+import { readyFolder } from '@notrecode/kernel-test/ready-folder'
 import { fixture as laneFixture, live as laneLive } from './lane-fixture.ts'
 
 const ada = 'ada@example.com'

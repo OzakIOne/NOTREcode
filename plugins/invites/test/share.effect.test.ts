@@ -236,6 +236,21 @@ describe('Share', () => {
     }),
   )
 
+  it.effect('a person let edit after asking shows as Edit panels with its end, and Remove access takes it back', () =>
+    Effect.gen(function* () {
+      const cam = { participant: 'cam', rights: ['read' as const, 'edit' as const], grantedBy: 'local', at: 4, until: now + 7 * 86_400_000 }
+      const s = yield* openSheetWith(
+        ShareMessage.Loaded({ ...shared, access: { ...manager, grants: [...manager.grants, cam] }, names: { local: 'Sam', bea: 'Bea', cam: 'Cam' } }),
+      )
+      // Allow on an ask to edit gives read and edit: the row says so, never View, and shows when it ends.
+      s.expect(Locator.attr('data-share-person', 'cam')).toHaveAttribute('data-role', 'editor')
+      s.expect(Locator.attr('data-share-person', 'cam')).toHaveText(/Cam\s*Until 7 d from now/)
+      s.childEmit(SelectField, 'role-cam', SelectFieldEvents.Changed({ value: 'remove' }))
+      s.expectHas(AskShareChange.make({ change: { _tag: 'Unshare', thread: 't1', participant: 'cam', label: 'Cam' } }))
+      s.resolve(AskShareChange, ShareMessage.Cancelled())
+    }),
+  )
+
   it.effect('a role changes in place, and the last choice removes after asking', () =>
     Effect.gen(function* () {
       const s = yield* openSheet

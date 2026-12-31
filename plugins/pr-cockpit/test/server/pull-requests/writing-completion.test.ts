@@ -7,7 +7,7 @@ import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strateg
 import type { InMemoryForgeOptions } from '../../support/in-memory-forge-strategy.ts'
 import { makePullRequestDetail, makePullRequestTarget } from '../../support/pull-request-fixtures.ts'
 import { makeForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
-import { ForgeRequestFailed } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeRequestFailed } from '../../../src/forge/forge.ts'
 import { readWritingCompletion } from '../../../src/server/pull-requests/writing-completion.ts'
 
 const target = makePullRequestTarget(7)

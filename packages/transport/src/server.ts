@@ -921,7 +921,7 @@ const serveConnection = (options: {
         // A legacy client cannot resume a dropped stream, so it keeps its own source. It sends no credit and a socket write
         // never waits, so the stream yields after every element: its `Cancel` is read before a fast source runs far ahead.
         if (gate === undefined)
-          return yield* stream(dispatch, request, frame.cursor).pipe(
+          return yield* whileCredentialHolds(dispatch, frame.operation, options.credentialRecheck, stream(dispatch, request, frame.cursor)).pipe(
             Stream.runForEach(outgoing => Effect.andThen(element(frame.id)(outgoing), Effect.yieldNow)),
             Effect.as<ServerFrame>({ _tag: 'Complete', id: frame.id }),
           )

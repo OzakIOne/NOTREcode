@@ -27,8 +27,7 @@ describe('web: a new thread opens on the scoped project', () => {
             yield* invoke('projects.add', { path: folder })
           }
           yield* invoke('plugins.enable', { id: 'bubblify' })
-          const root = path.resolve(import.meta.dirname, '..', '..', '..')
-          const shot = shootInto({ directory: path.join(root, 'plugins', 'bubblify', 'artifacts') })
+          const shot = shootInto({ directory: path.resolve(import.meta.dirname, '..', 'artifacts') })
 
           // 1280: the rail's bubble, then New thread.
           const wide = yield* open(desktop)

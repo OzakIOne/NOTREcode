@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { migrate } from '@notrecode/storage'
 import { statementPlans } from '@notrecode/storage/testing'
 import { Effect } from 'effect'

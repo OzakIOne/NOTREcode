@@ -17,8 +17,8 @@ import {
   threadsUnarchive,
 } from '@notrecode/threads/contracts'
 import { Effect, Layer, Random, Ref } from 'effect'
-import { browserList, type Client, converged, follower, reader } from '../../threads/test/followers.ts'
-import { localWire, socketWires } from '../../threads/test/wires.ts'
+import { browserList, type Client, converged, follower, reader } from '@notrecode/threads-test/followers'
+import { localWire, socketWires } from '@notrecode/threads-test/wires'
 import { membersAdd, membersRemove, orgsCreate, threadsShare, threadsUnshare } from '../src/contracts.ts'
 import { makeMembersPlugin } from '../src/plugin.ts'
 import { alice, bob, database, root, text } from './harness.ts'

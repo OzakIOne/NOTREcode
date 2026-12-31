@@ -9,7 +9,7 @@ import { pageRegistry } from '../src/web/shell/page-registry.ts'
 import { PhoneNav } from '../src/web/shell/phone-nav.ts'
 import { ShellMessage, type ShellModel } from '../src/web/shell/shell-model.ts'
 import { makeShellActions, makeShellUpdate } from '../src/web/shell/shell-update.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry, until } from './fixtures/shell-root.ts'
 
 /**

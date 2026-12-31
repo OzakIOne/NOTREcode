@@ -39,6 +39,8 @@ export const membersBuiltin = {
     after: ['spaces'],
     capabilities: { operations: ['orgs.*', 'members.*', 'threads.access', 'threads.ruleShared', 'threads.share', 'threads.unshare'] },
   },
+  // The ask-to-edit kind this package notifies the thread's managers with: the runtime reads it whether or not the entry is on.
+  notificationKinds: async () => (await import('./notification.ts')).membersNotificationKinds,
   load: async (config: MembersOptions) => {
     const [{ makeMembersPlugin }, { operations }] = await Promise.all([import('./plugin.ts'), import('./contracts.ts')])
     return [

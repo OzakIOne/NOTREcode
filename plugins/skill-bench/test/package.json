@@ -11,6 +11,7 @@
     "@effect/vitest": "catalog:",
     "@notrecode/agent-loop": "workspace:*",
     "@notrecode/ai-accounts": "workspace:*",
+    "@notrecode/cli-testing": "workspace:*",
     "@notrecode/config": "workspace:*",
     "@notrecode/evals": "workspace:*",
     "@notrecode/events-bus": "workspace:*",

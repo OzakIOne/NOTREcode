@@ -4,19 +4,22 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./fixtures/health": "./fixtures/health.ts",
+    "./fixtures/journal": "./fixtures/journal.ts",
+    "./harness": "./harness.ts"
+  },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@notrecode/agent-loop": "workspace:*",
-    "@notrecode/backlog": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/decisions": "workspace:*",
-    "@notrecode/federation": "workspace:*",
+    "@notrecode/events-bus": "workspace:*",
     "@notrecode/inbox": "workspace:*",
+    "@notrecode/leftovers": "workspace:*",
     "@notrecode/memory": "workspace:*",
     "@notrecode/models": "workspace:*",
-    "@notrecode/plugin-manager": "workspace:*",
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/secret-stores": "workspace:*",
@@ -26,7 +29,6 @@
     "@notrecode/tools-core": "workspace:*",
     "@notrecode/watchtower": "workspace:*",
     "@notrecode/web-testing": "workspace:*",
-    "@notrecode/webmcp": "workspace:*",
     "@playwright/test": "catalog:",
     "effect": "catalog:"
   }

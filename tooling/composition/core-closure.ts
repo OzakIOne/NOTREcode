@@ -3,13 +3,14 @@ import { ImportScan } from '../tree-rules/rules/imports.ts'
 import { CompositionImports } from './imports.ts'
 
 /**
- * Which plugin packages a core statically needs (tooling/composition/README.md, the CLI core split S1): the source-level twin of
- * `core-bundle.ts`. Starting at `apps/cli/src/main.ts`, it follows every import a module can load — static, and literal
- * `import()` — the way a bundle with every plugin outside `keep` left external would. A module of a kept package, of a
- * library (`packages/*`, `apps/*`), or the entry of a contract or registry subpath (`contracts`, `settings`, `builtin`…:
- * the command metadata the core carries for what it does not ship) is in, and so is every module it reaches inside its own
- * package. A **static** import of an outside plugin's runtime code (its root entry or any other subpath) is a violation:
- * that module fails to load as soon as its importer does. A dynamic one is a loader row and fails only when it runs.
+ * Which plugin packages a core statically needs (tooling/composition/README.md, the CLI core split S1): the
+ * source-level twin of `core-bundle.ts`. Starting at `apps/cli/src/main.ts` and at the built-in entry of each kept
+ * package, it follows every import a module can load — static, and literal `import()` — the way a bundle with every
+ * plugin outside `keep` left external would. A module of a kept package, of a library (`packages/*`, `apps/*`), or the
+ * entry of a contract or registry subpath (`contracts`, `settings`, `builtin`…: the command metadata the core carries
+ * for what it does not ship) is in, and so is every module it reaches inside its own package. A **static** import of an
+ * outside plugin's runtime code (its root entry or any other subpath) is a violation: that module fails to load as soon
+ * as its importer does. A dynamic one is a loader row and fails only when it runs.
  */
 
 /** One static import of an outside plugin's runtime code. */
@@ -95,7 +96,9 @@ export const makeCoreClosure = Effect.fn('composition core-closure make')(functi
     Effect.gen(function* () {
       const violations: Array<CoreViolation> = []
       const seen = new Set<string>()
-      const pending = ['apps/cli/src/main.ts']
+      // The bundle embeds the built-in entry of every kept package (`distributionEntriesPlugin`): no source file imports it.
+      const entries = [...keep].flatMap(name => bareTarget(`${name}/builtin`)?.file ?? [])
+      const pending = ['apps/cli/src/main.ts', ...entries]
       while (pending.length > 0) {
         const file = pending.pop() ?? ''
         if (seen.has(file)) continue

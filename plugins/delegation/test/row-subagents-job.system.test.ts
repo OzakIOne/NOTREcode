@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import { fakeProgram } from '@notrecode/agent-runtimes-test/fake-programs'
 import { Effect, FileSystem, Path, Schema, Schedule } from 'effect'
 import { liveTimeout, openSession, openThreads, platform, seeText, type Viewport } from '@notrecode/web-plugin/testing'
 
@@ -34,7 +35,7 @@ describe('web: a waiting subagent names its background job', () => {
           const [shims, login, gate] = [path.join(scratch, 'bin'), path.join(scratch, 'login', '.claude'), path.join(scratch, 'job.done')]
           for (const directory of [shims, login]) yield* fs.makeDirectory(directory, { recursive: true })
           const job = 'Fleet tests of the thread list'
-          const fake = path.resolve(import.meta.dirname, '..', '..', 'agent-runtimes', 'test', 'fixtures', 'fake-claude-warm.mjs')
+          const fake = fakeProgram('fake-claude-warm.mjs')
           yield* fs.writeFileString(
             path.join(shims, 'claude'),
             `#!/bin/sh\n[ "$1" = "--version" ] && { echo '2.1.332 (Claude Code)'; exit 0; }\n[ "$1" = "auth" ] && { echo '{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}'; exit 0; }\nFAKE_WARM_TASK_NAME='${job}' FAKE_WARM_TASK_GATE='${gate}' exec '${process.execPath}' '${fake}' "$@"\n`,

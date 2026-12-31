@@ -18,7 +18,7 @@ import { Clock, Deferred, Effect, Fiber, Option, Queue, Schema, type Scope, Stre
 import { SqlClient } from 'effect/sql'
 import { makeInboxPlugin } from '@notrecode/inbox'
 import { inboxCounts, inboxList } from '@notrecode/inbox/contracts'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import {
   questionOperations,

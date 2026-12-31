@@ -10,6 +10,7 @@
     "@effect/ui": "catalog:",
     "@effect/vitest": "catalog:",
     "@notrecode/agent-loop": "workspace:*",
+    "@notrecode/agent-runtimes-test": "workspace:*",
     "@notrecode/ai-accounts": "workspace:*",
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/config": "workspace:*",

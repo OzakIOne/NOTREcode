@@ -2,16 +2,18 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentRun } from '@notrecode/agent-loop'
 import { instructionsResolve } from '@notrecode/instructions/contracts'
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { contribute } from '@notrecode/kernel/contribution'
+import { CallerGrant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { ConfigStore, LiveConfig } from '@notrecode/runtime-contracts/services'
 import { lockedThreads } from '@notrecode/threads/ancestry'
-import { messagesList, threadsArchive, threadsGet, threadsList, threadsPurge, threadsTree, threadsUnarchive } from '@notrecode/threads/contracts'
+import { messagesList, messagesSend, threadsArchive, threadsGet, threadsList, threadsPurge, threadsTree, threadsUnarchive } from '@notrecode/threads/contracts'
 import { runsList } from '@notrecode/runs/contracts'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
-import { Effect, Exit, FileSystem, Option, Path, Schema } from 'effect'
+import { Effect, Exit, FileSystem, Option, Path, Ref, Schema } from 'effect'
 import { operations, sideChatLinkKind, sideChatNoteExtension, threadsSideAsk, threadsSideOpen, threadsSidePromote } from '../src/index.ts'
 import { createThread, messagesOf, prompt, say, scratch, session, settled, textOf, transcript } from './harness.ts'
 
@@ -74,6 +76,61 @@ describe('side chat', () => {
             if (refused._tag !== 'SideChatRefused') return assert.fail(`expected a refusal, got ${refused._tag}`)
             assert.include(refused.hint, `agents.send with to: "thread:${other.id}"`)
             assert.strictEqual((yield* kernel.invoke(threadsList, {})).threads.length, before)
+          }),
+        )
+      }),
+    firstBoot,
+  )
+
+  it.live(
+    "in an organization a side chat answers whoever may read its thread, in that thread's folder, and is archived and back with it",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session(
+          { home: dirs.home, script, shared: true },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* kernel.invokeEncoded('orgs.create', { id: 'acme' })
+            yield* kernel.invokeEncoded('members.add', { org: 'acme', participant: 'bob', role: 'member' })
+            const main = yield* createThread(kernel, 'Work of the team', dirs.folder)
+            yield* prompt(kernel, main.id, 'the parser drops the last line')
+            /** bob comes in through a server, with a credential of his own. */
+            const asBob = <A, E, R>(call: Effect.Effect<A, E, R>) =>
+              call.pipe(
+                withInvocation({ participant: { id: 'bob', kind: 'human' }, scope: {}, correlationId: 'side-chat-by-bob' }),
+                Effect.provideService(CallerGrant, new Set([...operations.map(operation => operation.id), 'agent.run'])),
+              )
+
+            const byOwner = yield* kernel.invoke(threadsSideAsk, { thread: main.id, text: 'why?', wait: true })
+            assert.strictEqual(byOwner.state, 'completed', 'the owner')
+            const byMember = yield* asBob(kernel.invoke(threadsSideAsk, { thread: main.id, text: 'and why?', wait: true }))
+            assert.strictEqual(byMember.state, 'completed', 'a member')
+
+            const side = byOwner.sideChat.threadId
+            const { root } = yield* kernel
+              .invoke(workspaceRoot, {})
+              .pipe(withInvocation({ participant: { id: 'alice', kind: 'human' }, scope: { thread: side }, correlationId: 'side-chat-folder' }))
+            assert.strictEqual(root, dirs.folder)
+
+            const archivedAt = Effect.map(kernel.invoke(threadsGet, { thread: side }), thread => thread.archivedAt)
+            yield* kernel.invoke(threadsArchive, { thread: main.id })
+            assert.isNotNull(yield* archivedAt, 'archived with its thread')
+            yield* kernel.invoke(threadsUnarchive, { thread: main.id })
+            assert.isNull(yield* archivedAt, 'back with its thread')
+
+            // Only this server's own jobs: a credential that calls itself one reads, lists and archives nothing.
+            const posing = <A, E, R>(call: Effect.Effect<A, E, R>) =>
+              call.pipe(
+                withInvocation({ participant: { id: 'side-chat', kind: 'service' }, scope: {}, correlationId: 'side-chat-posing' }),
+                Effect.provideService(CallerGrant, new Set([threadsGet.id, threadsList.id, threadsArchive.id])),
+              )
+            for (const operation of [threadsGet, threadsArchive]) {
+              const refused = yield* Effect.exit(posing(kernel.invoke(operation, { thread: side })))
+              assert.include(JSON.stringify(refused), 'is not a member of organization acme', operation.id)
+            }
+            const listed = yield* posing(kernel.invoke(threadsList, { parent: main.id, linkKind: sideChatLinkKind, localOnly: true }))
+            assert.deepStrictEqual(listed.threads, [])
           }),
         )
       }),
@@ -692,5 +749,52 @@ describe('side chat', () => {
       }),
     // 200 messages are written before the turn runs; the harness's 8 s covers a boot, not 200 writes.
     20_000,
+  )
+
+  it.live(
+    'a message to a thread another installation hosts is never read for a side-chat title',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const asked = yield* Ref.make<ReadonlyArray<string>>([])
+        const hosted = yield* Ref.make('')
+        const remote = 'notre://z6MkHostOfTheSharedThread/thread/shared'
+        // What federation's routing does for an owner-keyed id: the host writes it, and the answer names the resource id.
+        // The host is this session's own store here, so the test needs no second installation.
+        const host = definePlugin({
+          id: 'remote-host',
+          version: '1.0.0',
+          setup: Effect.succeed([
+            contribute(messagesSend).around({
+              name: 'route-to-host',
+              wrap: next => input =>
+                input.thread === remote
+                  ? Effect.flatMap(Ref.get(hosted), thread => Effect.map(next({ ...input, thread }), message => ({ ...message, thread: remote })))
+                  : next(input),
+            }),
+            contribute(threadsGet).prepare({
+              name: 'record-threads-get',
+              map: input =>
+                Effect.as(
+                  Ref.update(asked, ids => [...ids, input.thread]),
+                  input,
+                ),
+            }),
+          ]),
+        })
+        yield* session(
+          { home: dirs.home, script, plugins: [host] },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* Ref.set(hosted, (yield* createThread(kernel, 'Shared by a friend', dirs.folder)).id)
+            const sent = yield* say(kernel, remote, 'hi from the other installation')
+
+            assert.strictEqual(sent.thread, remote)
+            // A side chat is a fork made here: the host would refuse the read, and the person's send printed its warning.
+            assert.notInclude(yield* Ref.get(asked), remote)
+          }),
+        )
+      }),
+    firstBoot,
   )
 })

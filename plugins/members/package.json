@@ -17,6 +17,7 @@
     "./audience": "./src/audience.ts",
     "./audience-signal": "./src/ui/audience-signal.ts",
     "./ui/composer-audience": "./src/ui/composer-audience.ts",
+    "./ui/edit-ask-banner": "./src/ui/edit-ask-banner.ts",
     "./ui/header-audience": "./src/ui/header-audience.ts",
     "./ui/row-audience": "./src/ui/row-audience.ts"
   },

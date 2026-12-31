@@ -4,7 +4,7 @@ import { LayoutMessage } from '@notrecode/docklayout'
 import { viewer } from '@notrecode/web-plugin/viewer'
 import { Effect, Option } from 'effect'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry } from './fixtures/shell-root.ts'
 
 /**

@@ -1,0 +1,318 @@
+import { assert, describe, it } from '@effect/vitest'
+import { makeKernelWithBus } from '@notrecode/events-bus/testing'
+import { withInvocation } from '@notrecode/kernel/invocation'
+import type { KernelShape } from '@notrecode/kernel/kernel-service'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
+import { human } from '@notrecode/kernel-test/invocation'
+import { sharedPanelsWatch } from '@notrecode/runtime-contracts/shared-panel-feed'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { openSharedPanel } from '@notrecode/web-plugin/shared-panel'
+import { KeptChanges, keptPanels, scopeOf } from '@notrecode/web-plugin/shared-panel-kept'
+import { Effect, Equal, Exit, Option, Path, type Schema, Scope, Stream } from 'effect'
+import type { SqlClient } from 'effect/sql'
+import { sharedPanelsPlugin } from '../src/index.ts'
+import counterPlugin from './counter/src/plugin.ts'
+import { type Device, makeDevice } from './device.ts'
+
+/** A change made without a connection survives a reload of the tab (^pgkeept5): a reload is a new client of the same person. */
+
+/** Each test its own panel: a session of an earlier test lives on, as in a page. */
+const panelOf = (id: string) => ({ thread: 't1', kind: 'counter', id })
+const run = <A, E>(test: Effect.Effect<A, E, Scope.Scope | SqlClient.SqlClient | Path.Path>) =>
+  test.pipe(Effect.scoped, Effect.provide([temporaryDatabase('kept-panel.db'), Path.layer]))
+
+/** Node's own Web Locks, one lock manager for every client of this process: as the tabs of one browser share it. */
+const webLocks = globalThis.navigator.locks
+
+const grants = new Set<(name: string) => void>()
+
+/** The pages' lock manager: Node's, telling the test each lock it grants. */
+const pageLocks = {
+  query: () => webLocks.query(),
+  request: (name: string, ...rest: [LockGrantedCallback<unknown>] | [LockOptions, LockGrantedCallback<unknown>]) => {
+    const [options, granted] = rest.length === 1 ? [{}, rest[0]] : rest
+    return webLocks.request(name, options, lock => {
+      for (const each of grants) each(name)
+      return granted(lock)
+    })
+  },
+}
+
+/**
+ * One tab's sessionStorage, without Web Locks until `locks(true)`: without them a reload's earlier page holds nothing,
+ * while here its session lives on.
+ */
+const tab = Effect.acquireRelease(
+  Effect.sync(() => {
+    const items = new Map<string, string>()
+    const storage = {
+      get length() {
+        return items.size
+      },
+      key: (index: number) => [...items.keys()][index] ?? null,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+      clear: () => items.clear(),
+    }
+    const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    const locks = (on: boolean) => Object.defineProperty(globalThis, 'navigator', { value: on ? { locks: pageLocks } : {}, configurable: true })
+    Object.defineProperty(globalThis, 'sessionStorage', { value: storage, configurable: true })
+    locks(false)
+    return { items, navigator, locks }
+  }),
+  ({ navigator }) =>
+    Effect.sync(() => {
+      Reflect.deleteProperty(globalThis, 'sessionStorage')
+      if (navigator !== undefined) Object.defineProperty(globalThis, 'navigator', navigator)
+    }),
+)
+
+/** Holds a Web Lock as another page does, until the returned effect lets it go. */
+const holding = (lock: string) =>
+  Effect.promise(
+    () =>
+      new Promise<Effect.Effect<void>>(held => {
+        void webLocks.request(lock, () => new Promise<void>(release => held(Effect.sync(release))))
+      }),
+  )
+
+/** The panel's entry the tab kept, and the lock its writer is held by. */
+const keptEntry = (device: Device, id: string) => {
+  const scope = scopeOf(device.client.participant)
+  const entry = keptPanels.read(scope).find(each => JSON.parse(each.id)[3] === id)
+  if (entry === undefined) throw new Error(`nothing is kept for ${id}`)
+  const writers = `notrecode.shared-panels/${scope}/${entry.id}/`
+  return { writer: entry.body.writer, lock: `${writers}${entry.body.writer}`, writers }
+}
+
+/** Waits until a page holds a writer of this panel other than `writer`: it stopped waiting for that one. */
+const holdsAnother = (writers: string, lock: string) =>
+  Effect.callback<void>(resume => {
+    const another = (name: string) => name.startsWith(writers) && name !== lock
+    const heard = (name: string) => {
+      if (another(name)) resume(Effect.void)
+    }
+    grants.add(heard)
+    void webLocks.query().then(({ held = [] }) => {
+      if (held.some(each => each.name !== undefined && another(each.name))) resume(Effect.void)
+    })
+    return Effect.sync(() => grants.delete(heard))
+  })
+
+const open = Effect.fnUntraced(function* (device: Device, id: string) {
+  const scope = yield* Effect.acquireRelease(Scope.make(), made => Scope.close(made, Exit.void))
+  const panel = yield* openSharedPanel(panelOf(id)).pipe(Effect.provideService(KernelClient, device.client), Scope.provide(scope))
+  const now = <A>(stream: Stream.Stream<A>) => Effect.map(Stream.runHead(stream), Option.getOrThrow)
+
+  return {
+    ...panel,
+    /** The view closes, as a page that is gone. */
+    close: Scope.close(scope, Exit.void),
+    shows: (values: Record<string, Schema.Json>) => now(panel.values.pipe(Stream.filter(seen => seen.loaded && Equal.equals(seen.values, values)))),
+    /** Waits until the view says exactly this. */
+    reads: (text: string) => now(panel.notice.pipe(Stream.filter(notice => notice?.text === text))),
+    says: (kind: string) =>
+      now(
+        panel.notice.pipe(
+          Stream.filter(notice => notice?.kind === kind),
+          Stream.map(notice => notice?.text ?? ''),
+        ),
+      ),
+  }
+})
+
+const keptWords = 'Not connected. Your changes are kept in this tab and saved when the connection is back.'
+const openWords = 'Not connected. Keep this open: your changes are saved when the connection is back.'
+
+/** The revision of the change that set a key: another call that saves it again counts one more. */
+const revisionOf = (kernel: KernelShape, id: string, key: string) =>
+  kernel.stream(sharedPanelsWatch, panelOf(id)).pipe(
+    Stream.runHead,
+    Effect.map(element => Option.getOrThrow(element).entries.find(entry => entry.key === key)?.revision),
+    withInvocation(human('watcher')),
+  )
+
+/** Waits until the server holds a value. */
+const until = (kernel: KernelShape, id: string, value: Schema.Json) =>
+  kernel.stream(sharedPanelsWatch, panelOf(id)).pipe(
+    Stream.filter(element => element.entries.some(entry => entry.value === value)),
+    Stream.runHead,
+    withInvocation(human('watcher')),
+  )
+
+describe('a change made without a connection', () => {
+  it.effect('is kept in the tab, and the page after a reload saves it', () =>
+    run(
+      Effect.gen(function* () {
+        yield* tab
+        const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+        const before = yield* makeDevice(kernel)
+        const a = yield* open(before, 'reload')
+        yield* a.shows({})
+        yield* before.cut
+        yield* a.set('count', 3)
+        yield* a.reads(keptWords)
+        assert.strictEqual(KeptChanges.count(), 1)
+
+        const after = yield* makeDevice(kernel)
+        const b = yield* open(after, 'reload')
+        yield* b.shows({ count: 3 })
+        yield* until(kernel, 'reload', 3)
+      }),
+    ),
+  )
+
+  it.effect('does not give way after the reload to the call of the same tab whose answer was lost', () =>
+    run(
+      Effect.gen(function* () {
+        yield* tab
+        const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+        const before = yield* makeDevice(kernel)
+        const a = yield* open(before, 'lost')
+        yield* a.shows({})
+        // Stored, but the answer never came: the tab does not know the new revision, so the next change is made on the old one.
+        yield* before.hold
+        yield* before.meets('answer-lost')
+        yield* a.set('count', 1)
+        yield* until(kernel, 'lost', 1)
+        yield* a.set('count', 2)
+        yield* a.reads(keptWords)
+
+        const after = yield* makeDevice(kernel)
+        const b = yield* open(after, 'lost')
+        yield* until(kernel, 'lost', 2)
+        yield* b.shows({ count: 2 })
+        // The same writer goes on: the call that was out is sent again with its count, then the next one.
+        assert.deepStrictEqual(
+          after.sent.map(input => input.write),
+          [before.sent[0]?.write, { client: before.sent[0]?.write.client, count: 2 }],
+        )
+      }),
+    ),
+  )
+
+  it.effect('a duplicated tab starts as a new writer, and its original sends its changes once', () =>
+    run(
+      Effect.gen(function* () {
+        const { locks } = yield* tab
+        locks(true)
+        const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+        const original = yield* makeDevice(kernel)
+        const a = yield* open(original, 'duplicate')
+        yield* a.shows({})
+        yield* original.cut
+        yield* a.set('count', 3)
+        yield* a.reads(keptWords)
+        const { writer } = keptEntry(original, 'duplicate')
+
+        // The duplicate reads the same storage, as a copy of the tab's, while the original holds its writer.
+        const copy = yield* makeDevice(kernel)
+        const b = yield* open(copy, 'duplicate')
+        yield* b.shows({})
+        yield* b.set('other', 1)
+        yield* until(kernel, 'duplicate', 1)
+        assert.notStrictEqual(copy.sent[0]?.write.client, writer, 'the duplicate sends as a writer of its own')
+
+        yield* original.join
+        yield* until(kernel, 'duplicate', 3)
+        const saved = yield* revisionOf(kernel, 'duplicate', 'count')
+        // The original is gone: the duplicate sends what it left, and the server skips what it holds already.
+        yield* a.close
+        yield* copy.calls(2)
+        yield* b.shows({ count: 3, other: 1 })
+        assert.deepStrictEqual(
+          original.sent.map(input => input.write.client),
+          [writer],
+          'the original sent its change once',
+        )
+        assert.strictEqual(yield* revisionOf(kernel, 'duplicate', 'count'), saved, 'the second call saved nothing again')
+      }),
+    ),
+  )
+
+  it.effect('is saved after a reload whose earlier page lets go of its writer late', () =>
+    run(
+      Effect.gen(function* () {
+        const { items, locks } = yield* tab
+        const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+        const before = yield* makeDevice(kernel)
+        const a = yield* open(before, 'late')
+        yield* a.shows({})
+        yield* before.cut
+        yield* a.set('count', 3)
+        yield* a.reads(keptWords)
+        // The page before the reload still holds its writer when the next one loads.
+        const { writer, lock, writers } = keptEntry(before, 'late')
+        locks(true)
+        const letGo = yield* holding(lock)
+
+        const after = yield* makeDevice(kernel)
+        const b = yield* open(after, 'late')
+        yield* b.shows({})
+        yield* holdsAnother(writers, lock)
+        assert.strictEqual(KeptChanges.count(), 1, 'the change waits aside, and signing out still counts it')
+        assert.deepStrictEqual(after.sent, [], 'nothing is sent while the earlier page holds its writer')
+        yield* letGo
+        yield* until(kernel, 'late', 3)
+        yield* b.shows({ count: 3 })
+        assert.notStrictEqual(after.sent[0]?.write.client, writer, 'sent by the new page as its own writer')
+        assert.strictEqual(items.size, 0, 'nothing is left kept')
+      }),
+    ),
+  )
+
+  it.effect('is deleted when the person signs out, and nothing more is kept for them', () =>
+    run(
+      Effect.gen(function* () {
+        const { items } = yield* tab
+        const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+        const device = yield* makeDevice(kernel)
+        const a = yield* open(device, 'signed-out')
+        yield* a.shows({})
+        yield* device.cut
+        yield* a.set('count', 3)
+        yield* a.reads(keptWords)
+        assert.strictEqual(items.size, 1)
+
+        yield* KeptChanges.forget(device.client.participant)
+        assert.strictEqual(KeptChanges.count(), 0)
+        yield* a.set('count', 4)
+        yield* a.reads(openWords)
+        assert.strictEqual(items.size, 0)
+      }),
+    ),
+  )
+})
+
+describe('a page that cannot keep changes', () => {
+  // happy-dom gives `navigator.locks` as null, a page over plain http has none, and a browser may refuse storage.
+  for (const [page, setUp] of [
+    ['whose navigator.locks is null', () => Object.defineProperty(globalThis, 'navigator', { value: { locks: null }, configurable: true })],
+    [
+      'whose storage throws',
+      () =>
+        Object.defineProperty(globalThis, 'sessionStorage', {
+          get: () => {
+            throw new Error('refused')
+          },
+          configurable: true,
+        }),
+    ],
+  ] as const) {
+    it.effect(`still saves a change, on a page ${page}`, () =>
+      run(
+        Effect.gen(function* () {
+          yield* tab
+          setUp()
+          const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+          const device = yield* makeDevice(kernel)
+          const a = yield* open(device, 'unkept')
+          yield* a.shows({})
+          yield* a.set('count', 5)
+          yield* until(kernel, 'unkept', 5)
+        }),
+      ),
+    )
+  }
+})

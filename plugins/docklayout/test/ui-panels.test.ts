@@ -9,7 +9,8 @@ import { createRegistry, slotItemKey } from '../src/ui/body.ts'
 import { LayoutMessage, type LayoutModel, mountOf } from '../src/ui/model.ts'
 import { LayoutMenus, RailPopoversChunk } from '../src/ui/view.ts'
 import { ApplyPreset, FocusSelector, type LayoutStep, LoadLayout, LoadPresets, makeLayoutPart, SaveLayout, SavePreset } from '../src/ui/update.ts'
-import { appeared, emptyDocument, instanceBody, labelBody, layoutHost, mounted, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { emptyDocument, instanceBody, labelBody, layoutHost, mounted, registerDemoKinds } from './ui-host.ts'
 
 /**
  * `panels.test.ts` on the Effect UI layout part (`src/ui/`): the same Messages through `layoutUpdate`, the same

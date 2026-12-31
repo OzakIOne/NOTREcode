@@ -11,11 +11,12 @@ import { ApprovalPolicy } from './config.ts'
 
 /**
  * What a participant may do on one thread. `comment` adds, resolves and edits (its own) people-only comments
- * (`comments.add`, `comments.resolve`, `comments.edit`); `queue` sends messages; `steer` runs, steers and stops agents; `manage` renames, archives and shares.
+ * (`comments.add`, `comments.resolve`, `comments.edit`); `edit` changes the thread's shared panels and boards, and
+ * nothing else; `queue` sends messages, and holding it also edits; `steer` runs, steers and stops agents; `manage` renames, archives and shares.
  */
-export const Right = Schema.Literals(['read', 'comment', 'queue', 'steer', 'approve', 'manage'])
+export const Right = Schema.Literals(['read', 'comment', 'edit', 'queue', 'steer', 'approve', 'manage'])
 export type Right = typeof Right.Type
-export const rights: ReadonlyArray<Right> = ['read', 'comment', 'queue', 'steer', 'approve', 'manage']
+export const rights: ReadonlyArray<Right> = ['read', 'comment', 'edit', 'queue', 'steer', 'approve', 'manage']
 
 export const OrgId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,63}$/))
 
@@ -33,6 +34,11 @@ export const ThreadGrant = Schema.Struct({
   until: Schema.optionalKey(Schema.NullOr(Millis)),
   /** `project-rule`: added once, when the thread was created in a project with a rule (`orgs.rules.set`); absent: given by a person. */
   via: Schema.optionalKey(Schema.Literal('project-rule')),
+  /**
+   * What each allowed ask still running lends beside the share, until its own time; `rights` above already holds it.
+   * Read only: `until` stays the share's own end, and a share written again carries none of it.
+   */
+  lent: Schema.optionalKey(Schema.Array(Schema.Struct({ rights: Schema.Array(Right), until: Millis }))),
 })
 export type ThreadGrant = typeof ThreadGrant.Type
 

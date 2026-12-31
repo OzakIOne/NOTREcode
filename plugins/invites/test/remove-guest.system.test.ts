@@ -75,7 +75,13 @@ describe('web: removing one guest of a link for anyone', () => {
               await sam.keyboard.press('Escape')
               await sam.locator('[data-share="sheet"]').waitFor({ state: 'detached' })
               await sam.setViewportSize({ width: viewport.width, height: viewport.height })
-              await sam.locator('[data-share="open"]:visible').first().click()
+              // On a phone the header's Share chip is hidden: a person opens Share from the thread's ⋯ menu.
+              if (viewport === phone) {
+                await sam.locator('#thread-menu').click()
+                await sam.locator('[data-tab-menu-item="plugin:plugin-manager/share-thread"]').click()
+              } else {
+                await sam.locator('[data-share="open"]:visible').first().click()
+              }
             })
           for (const size of ['desktop', 'phone'] as const) {
             if (size === 'phone') yield* resizeSheet(phone)

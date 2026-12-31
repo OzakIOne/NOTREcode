@@ -5,12 +5,16 @@ import {
   answered,
   type Call,
   changedTogether,
+  connection,
   emptyPanel,
+  inherited,
+  keptOf,
   type Merge,
   noticeOf,
   type PanelState,
   received,
   refused,
+  restored,
   take,
   wireChanges,
 } from '../src/shared-panel-state.ts'
@@ -58,7 +62,7 @@ describe('a panel whose id stands for another one now', () => {
   it('drops a message that was still being sent again and tells the person why its changes stayed here', () => {
     const sending: Call = { count: 2, changes: new Map([['a', change(1)]]), single: false, lost: false, together: false, fulls: 0 }
     const state: PanelState = { ...emptyPanel, panel: 'one', sending, failed: { message: 'x' } }
-    const next = received(state, { _tag: 'Values', panel: 'two', closed: null, all: false, entries: [], you: null })
+    const next = received(state, { _tag: 'Values', panel: 'two', closed: null, all: false, entries: [], you: null, upTo: 0 })
     assert.isUndefined(next.failed)
     assert.deepStrictEqual(noticeOf(next), {
       kind: 'failed',
@@ -229,5 +233,116 @@ describe('keys changed from their revision', () => {
     assert.strictEqual(first.changes.size, 499)
     assert.isFalse(first.together)
     assert.deepStrictEqual([...rest.waiting.keys()], ['shape:p', 'shape:q'])
+  })
+})
+
+describe('what a tab keeps of a panel for a reload (^pgkeept5)', () => {
+  const live: PanelState = { ...emptyPanel, panel: 'p', fresh: true, mayWrite: true }
+
+  it('keeps nothing while nothing waits, and never what is only shown here', () => {
+    assert.isUndefined(keptOf(live, 'w'))
+    assert.isUndefined(keptOf({ ...live, local: new Map([['a', change(1)]]) }, 'w'))
+  })
+
+  it('keeps the call that is out with its count, what waits and the last group, under its writer', () => {
+    const [call, sent] = take(changedTogether(live, [['a', { value: 1, held: false }]], true, false))
+    assert.isDefined(call)
+    const next = changedTogether(
+      sent,
+      [
+        ['b', { value: 2, held: false }],
+        ['c', { value: 3, held: false }],
+      ],
+      true,
+      true,
+    )
+    assert.deepStrictEqual(keptOf(next, 'w'), {
+      writer: 'w',
+      count: 1,
+      groups: 1,
+      sending: { count: 1, single: false, together: false, changes: [{ key: 'a', base: 0, value: 1 }] },
+      singles: [],
+      waiting: [
+        { key: 'b', base: 0, value: 2, group: 1 },
+        { key: 'c', base: 0, value: 3, group: 1 },
+      ],
+    })
+  })
+
+  it('brings it back held, the call that was out as a lost one with its count, below a change made since', () => {
+    const [, sent] = take(changedTogether(live, [['a', { value: 1, held: false }]], true, false))
+    const kept = keptOf(
+      changedTogether(
+        sent,
+        [
+          ['b', { value: 2, held: false }],
+          ['c', { value: 3, held: false }],
+        ],
+        true,
+        true,
+      ),
+      'w',
+    )
+    assert.isDefined(kept)
+    if (kept === undefined) return
+    const meanwhile = changedTogether(
+      changedTogether(emptyPanel, [['c', { value: 9, held: false }]], true, false),
+      [
+        ['d', { value: 4, held: false }],
+        ['e', { value: 5, held: false }],
+      ],
+      true,
+      true,
+    )
+    const back = restored(meanwhile, kept)
+    assert.strictEqual(back.count, 1)
+    assert.strictEqual(back.sending?.lost, true)
+    assert.strictEqual(back.sending?.count, 1)
+    assert.strictEqual(back.sending?.changes.get('a')?.held, true)
+    assert.deepStrictEqual([...back.waiting.keys()], ['b', 'c', 'd', 'e'])
+    assert.deepStrictEqual(back.waiting.get('b'), { base: 0, value: 2, group: 1, held: true })
+    assert.strictEqual(back.waiting.get('c')?.value, 9)
+    // The group made meanwhile is numbered after the kept ones, so the two never merge.
+    assert.strictEqual(back.waiting.get('d')?.group, 2)
+    assert.strictEqual(back.groups, 2)
+    assert.isTrue(back.kept)
+  })
+
+  it("takes another page's changes into this writer, held, after its own, with groups of their own", () => {
+    const left = {
+      writer: 'other',
+      count: 4,
+      groups: 1,
+      sending: { count: 4, single: false, together: true, changes: [{ key: 'a', base: 2, value: 1 }] },
+      singles: [],
+      waiting: [
+        { key: 'b', base: 2, value: 2, group: 1 },
+        { key: 'c', base: 2, value: 3 },
+      ],
+    }
+    const mine = changedTogether(
+      changedTogether(live, [['c', { value: 9, held: false }]], true, false),
+      [
+        ['d', { value: 4, held: false }],
+        ['e', { value: 5, held: false }],
+      ],
+      true,
+      true,
+    )
+    const taken = inherited(mine, left)
+    // Its count stays this writer's, and nothing goes as the other page's call.
+    assert.strictEqual(taken.count, mine.count)
+    assert.strictEqual(taken.sending, mine.sending)
+    assert.deepStrictEqual([...taken.waiting.keys()], ['c', 'd', 'e', 'a', 'b'])
+    assert.strictEqual(taken.waiting.get('c')?.value, 9, 'a change made here stays on top')
+    assert.deepStrictEqual(taken.waiting.get('a'), { base: 2, value: 1, group: 3, held: true })
+    assert.deepStrictEqual(taken.waiting.get('b'), { base: 2, value: 2, group: 2, held: true })
+    assert.strictEqual(taken.groups, 3)
+  })
+
+  it('says the changes are kept in this tab only once a copy was written', () => {
+    const offline = connection(changedTogether(live, [['a', { value: 1, held: false }]], true, false), false)
+    assert.strictEqual(noticeOf(offline)?.text, 'Not connected. Keep this open: your changes are saved when the connection is back.')
+    assert.strictEqual(noticeOf({ ...offline, kept: true })?.text, 'Not connected. Your changes are kept in this tab and saved when the connection is back.')
   })
 })

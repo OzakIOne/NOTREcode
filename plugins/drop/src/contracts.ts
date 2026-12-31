@@ -86,9 +86,20 @@ const ChannelTarget = Schema.Struct({
   /** Where on that channel, in its own words (a tailnet host for Taildrop). */
   address: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
 })
-export const Target = Schema.Union([DeviceTarget, ParticipantTarget, PeerTarget, ChannelTarget])
+/**
+ * One of the owner's own machines: a server this installation is paired with (`web.servers`), by its name. No share
+ * step, as Taildrop treats one person's devices: the drop rides the link paired-servers keeps, and lands in the owner's
+ * own inbox there.
+ */
+const ServerTarget = Schema.Struct({
+  kind: Schema.Literal('server'),
+  server: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+})
+/** The owner's own inbox on this installation: what a paired machine's drop names when it arrives here. */
+const SelfTarget = Schema.Struct({ kind: Schema.Literal('self') })
+export const Target = Schema.Union([DeviceTarget, ParticipantTarget, PeerTarget, ChannelTarget, ServerTarget, SelfTarget])
 export type Target = typeof Target.Type
-const targetKinds = ['device', 'participant', 'peer', 'channel'] as const
+const targetKinds = ['device', 'participant', 'peer', 'channel', 'server', 'self'] as const
 export const TargetKind = Schema.Literals(targetKinds)
 export type TargetKind = typeof TargetKind.Type
 
@@ -171,7 +182,8 @@ export type OpenedDrop = typeof OpenedDrop.Type
 export const TargetCandidate = Schema.Struct({
   target: Target,
   label: Schema.String,
-  online: Schema.Boolean,
+  /** Whether it answers now; `null` when nothing has checked yet (a machine this process has not reached), never a guess. */
+  online: Schema.NullOr(Schema.Boolean),
   /** False when the recipient never registered a key: a secret fails `no-recipient-key` with the hint to open notrecode there. */
   secretCapable: Schema.Boolean,
 })
@@ -202,6 +214,7 @@ const dropFailureReasons = [
   'no-secret-store',
   'storage',
   'invalid',
+  'unreachable',
 ] as const
 
 /** One refusal type: `reason` drives the caller's branch, `hint` is the command or action that recovers. */
@@ -218,7 +231,7 @@ export const dropTargets = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'Who the caller may drop to: paired relay devices, people in a thread, and federation peers, each with its label, whether it is online now and whether it holds a key for a secret. `query` filters by name or id; ambiguous names come back as the candidates. Only targets the caller may send to are listed. Read-only.',
+    'Who the caller may drop to: the owner’s own paired machines (servers) first, then paired relay devices, people in a thread, and federation peers, each with its label, whether it is online now and whether it holds a key for a secret. `query` filters by name or id; ambiguous names come back as the candidates. Only targets the caller may send to are listed. Read-only.',
   input: Schema.Struct({
     query: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
     thread: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))),
@@ -234,7 +247,7 @@ export const dropSend = defineOperation({
   asksAs: 'sends a text, a file or a secret',
   exposure: ['default', 'guest'],
   description:
-    'Send one text, file or sealed secret to one target: a paired device, a person in a thread the caller can queue on, or another installation. The recipient gets a notification and one inbox row; the payload never appears in either. Sending a secret needs the recipient’s key (`drop.keys.get`; a `secret:ALIAS` payload is sealed here and the value never leaves the server). An agent may send to the owner’s own devices and to thread participants, never a bare tailnet host, and a `secret:ALIAS` needs `approveSecret: true`. Runs only when the user asked.',
+    "Send one text, file or sealed secret to one target: one of the owner’s own paired machines (`{ kind: 'server', server: <name> }`, text and files only; it lands in the owner’s inbox there), a paired device, a person in a thread the caller can queue on, or another installation. The recipient gets a notification and one inbox row; the payload never appears in either. Sending a secret needs the recipient’s key (`drop.keys.get`; a `secret:ALIAS` payload is sealed here and the value never leaves the server). An agent may send to the owner’s own devices and to thread participants, never a bare tailnet host, and a `secret:ALIAS` needs `approveSecret: true`. Runs only when the user asked.",
   input: Schema.Struct({
     target: Target,
     payload: Payload,

@@ -9,7 +9,7 @@ import { realProjectsInFilter } from '../../domain/real-projects.ts'
 import type { PullRequestFilterOptionKind } from '../../domain/pull-request-filter-options.ts'
 import { ForgeRateLimits } from '../forge/forge-rate-limits.ts'
 import { ForgeRegistry } from '../forge/forge-registry.ts'
-import type { ForgeError, ForgeStrategy } from '../forge/forge-strategy.ts'
+import type { ForgeError, ForgeStrategy } from '../../forge/forge.ts'
 import { ProjectDirectory } from '../projects/project-directory.ts'
 import { Repositories } from '../repositories/repositories.ts'
 import { resolveRepositoryScope } from './repository-scope.ts'
@@ -65,7 +65,10 @@ export const makePullRequestFilterChoices: Effect.Effect<PullRequestFilterChoice
           reads.flatMap(({ options }) => options),
           PULL_REQUEST_FILTER_OPTIONS_LIMIT,
         ),
-        problems: reads.flatMap(({ problems }) => problems),
+        problems: [
+          ...scope.problems.filter((problem): problem is Extract<PullRequestListProblem, { readonly _tag: 'NoCodeHost' }> => problem._tag === 'NoCodeHost'),
+          ...reads.flatMap(({ problems }) => problems),
+        ],
       }
       return output
     })

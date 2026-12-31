@@ -9,7 +9,8 @@ import { createRegistry } from '../src/ui/body.ts'
 import { LayoutMessage, LayoutModel } from '../src/ui/model.ts'
 import { ApplyPreset, layoutCommands, type LayoutStep, makeLayoutPart, RemovePreset, RenamePreset, SaveLayout } from '../src/ui/update.ts'
 import { RailPopoversChunk, makeLayoutView } from '../src/ui/view.ts'
-import { appeared, emptyDocument, layoutHost, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { emptyDocument, layoutHost, registerDemoKinds } from './ui-host.ts'
 
 /**
  * Lead review of round 33's named layouts: switching asks nothing and loses nothing, as JetBrains' layouts and Arc's

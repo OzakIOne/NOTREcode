@@ -1,4 +1,4 @@
-import { Clock, Duration, Effect, Match, Option, Schema } from 'effect'
+import { Clock, Duration, Effect, Fiber, Match, Option, Schema } from 'effect'
 import { Digest, SecureRandom, Signature } from 'effect/crypto'
 import { Base64Url } from 'effect/encoding'
 
@@ -9,7 +9,8 @@ import { Base64Url } from 'effect/encoding'
  *
  * Only the holder of the installation key can host a rendezvous: the id is derived from the installation's Ed25519
  * public key, and the host signs a fresh challenge. Clients need no account; the channel authenticates them end to end.
- * Everything is bounded: frame size, clients per room, bytes buffered while the host is away, and messages per second.
+ * Everything is bounded: frame size, clients per room, hosts waiting for their challenge, frames and bytes buffered while
+ * the host is away, messages per second, and how long a socket may stay open without authenticating.
  */
 const relayProtocol = 'notrecode-relay/1'
 
@@ -37,15 +38,15 @@ export const decodeRelayFrame = Schema.decodeUnknownOption(Schema.fromJsonString
 
 /** Close codes the relay uses, in the application range so clients can tell them from network drops. */
 export const RelayCloseCodes = {
-  /** The host left or was replaced; reconnect with backoff. */
+  /** The host left or was replaced, or no host came within `authDeadline`; reconnect with backoff. */
   hostGone: 4100,
   /** A frame larger than `maxFrameBytes`, or one that does not decode. */
   policy: 4108,
-  /** The room already holds `maxClientsPerRoom` clients. */
+  /** The room already holds `maxClientsPerRoom` clients, or `maxPendingHosts` hosts are waiting for their challenge. */
   full: 4129,
-  /** Too many bytes buffered while the host was away. */
+  /** Too many frames or bytes buffered while the host was away. */
   backlog: 4113,
-  /** The host failed its challenge. */
+  /** The host failed its challenge, or did not answer it within `authDeadline`. */
   unauthorized: 4401,
   /** Another authenticated host took over this rendezvous. */
   replaced: 4409,
@@ -56,6 +57,12 @@ export interface RelayLimits {
   readonly maxClientsPerRoom: number
   /** Bytes a client may send before the host is there to receive them. */
   readonly maxBufferedBytes: number
+  /** Frames a client may send before the host is there to receive them, empty frames included. */
+  readonly maxBufferedFrames: number
+  /** Hosts in one room that have not answered their challenge yet; the next one is closed with `full`. */
+  readonly maxPendingHosts: number
+  /** How long a host may take to answer its challenge, and how long a client may wait for a host to come. */
+  readonly authDeadline: Duration.Duration
   /** Sustained messages per second per connection, with `burst` on top; faster senders are paced, never closed. */
   readonly messagesPerSecond: number
   readonly burst: number
@@ -65,6 +72,9 @@ export const defaultRelayLimits: RelayLimits = {
   maxFrameBytes: 1024 * 1024,
   maxClientsPerRoom: 32,
   maxBufferedBytes: 256 * 1024,
+  maxBufferedFrames: 256,
+  maxPendingHosts: 4,
+  authDeadline: Duration.seconds(10),
   messagesPerSecond: 200,
   burst: 400,
 }
@@ -101,6 +111,8 @@ interface ClientSlot {
   /** Frames sent before a host was there to take them. */
   backlog: Array<string>
   backlogBytes: number
+  /** Closes the client with `hostGone` if no host has authenticated by then; cleared when a host does or the client leaves. */
+  deadline: Fiber.Fiber<void> | undefined
 }
 
 interface HostSlot {
@@ -108,10 +120,16 @@ interface HostSlot {
   readonly bucket: Bucket
   readonly nonce: string
   authenticated: boolean
+  /** Closed by the hub (challenge failed or timed out) or by the socket; its frames are ignored from then on. */
+  done: boolean
+  /** Closes the host with `unauthorized` if it has not answered its challenge by then. */
+  deadline: Fiber.Fiber<void> | undefined
 }
 
 interface Room {
   host: HostSlot | undefined
+  /** Hosts that were challenged and have not answered yet. They keep the room alive, so it is not forgotten under them. */
+  readonly pending: Set<HostSlot>
   readonly clients: Map<string, ClientSlot>
 }
 
@@ -127,6 +145,20 @@ export interface RelayHub {
   /** Rooms with a host or a client, for tests and status. */
   readonly rooms: Effect.Effect<number>
 }
+
+/** What a host gets when it is refused at connect: the peer is already closed, so nothing reaches it. */
+const refusedHost: HubConnection = { receive: () => Effect.void, closed: Effect.void }
+
+/** Stops a slot's deadline, if it is still running. Safe to call twice. */
+const disarm = (slot: { deadline: Fiber.Fiber<void> | undefined }) =>
+  Effect.suspend(() => {
+    const fiber = slot.deadline
+    slot.deadline = undefined
+    return fiber === undefined ? Effect.void : Fiber.interrupt(fiber)
+  })
+
+/** Runs `expire` once `authDeadline` has passed, on a detached fiber: `disarm` cancels it, `TestClock` drives it in tests. */
+const armDeadline = (limits: RelayLimits, expire: Effect.Effect<void>) => Effect.sleep(limits.authDeadline).pipe(Effect.andThen(expire), Effect.forkDetach)
 
 /** One token per frame, refilled at `messagesPerSecond` and capped at `burst`; waits for the next token instead of dropping. */
 const waitForTurn = Effect.fn('for turn wait')(function* (bucket: Bucket, limits: RelayLimits) {
@@ -152,12 +184,12 @@ export const makeRelayHub = (limits: RelayLimits = defaultRelayLimits): RelayHub
   const roomOf = (id: string) => {
     const existing = rooms.get(id)
     if (existing !== undefined) return existing
-    const room: Room = { host: undefined, clients: new Map() }
+    const room: Room = { host: undefined, pending: new Set(), clients: new Map() }
     rooms.set(id, room)
     return room
   }
   const forget = (id: string, room: Room) => {
-    if (room.host === undefined && room.clients.size === 0) rooms.delete(id)
+    if (room.host === undefined && room.clients.size === 0 && room.pending.size === 0 && rooms.get(id) === room) rooms.delete(id)
   }
   const newBucket = Effect.map(Clock.currentTimeMillis, at => ({ tokens: limits.burst, at }) satisfies Bucket)
 
@@ -188,11 +220,27 @@ export const makeRelayHub = (limits: RelayLimits = defaultRelayLimits): RelayHub
 
   const connectHost: RelayHub['connectHost'] = (rendezvous, peer) =>
     Effect.gen(function* () {
+      const room = roomOf(rendezvous)
+      if (room.pending.size >= limits.maxPendingHosts) {
+        peer.close(RelayCloseCodes.full, 'this rendezvous has too many hosts waiting for their challenge')
+        forget(rendezvous, room)
+        return refusedHost
+      }
       const random = yield* SecureRandom.SecureRandom
       const nonce = Base64Url.encode(yield* random.randomBytes(24))
-      const slot: HostSlot = { peer, bucket: yield* newBucket, nonce, authenticated: false }
-      const room = roomOf(rendezvous)
+      const slot: HostSlot = { peer, bucket: yield* newBucket, nonce, authenticated: false, done: false, deadline: undefined }
+      room.pending.add(slot)
       peer.send(encodeRelayFrame({ _tag: 'Challenge', nonce }))
+      slot.deadline = yield* armDeadline(
+        limits,
+        Effect.sync(() => {
+          if (slot.authenticated || slot.done) return
+          slot.done = true
+          peer.close(RelayCloseCodes.unauthorized, 'host challenge timed out')
+          room.pending.delete(slot)
+          forget(rendezvous, room)
+        }),
+      )
 
       const authenticate = (key: string, sig: string) =>
         Effect.gen(function* () {
@@ -209,13 +257,23 @@ export const makeRelayHub = (limits: RelayLimits = defaultRelayLimits): RelayHub
 
       const receive: HubConnection['receive'] = text =>
         Effect.gen(function* () {
-          if (!(yield* admit(peer, slot.bucket, text))) return
+          if (!(yield* admit(peer, slot.bucket, text)) || slot.done) return
           const frame = decodeHostFrame(text)
           if (Option.isNone(frame)) return peer.close(RelayCloseCodes.policy, 'undecodable frame')
           const message = frame.value
           if (!slot.authenticated) {
-            if (message._tag !== 'Auth' || !(yield* authenticate(message.key, message.sig)))
+            if (message._tag !== 'Auth' || !(yield* authenticate(message.key, message.sig))) {
+              slot.done = true
+              yield* disarm(slot)
+              room.pending.delete(slot)
+              forget(rendezvous, room)
               return peer.close(RelayCloseCodes.unauthorized, 'host challenge failed')
+            }
+            // Everything that can wait happens before the first send to the host: a client that connects meanwhile
+            // still buffers, so no client frame can overtake its backlog.
+            yield* disarm(slot)
+            room.pending.delete(slot)
+            for (const waiting of room.clients.values()) yield* disarm(waiting)
             const previous = room.host
             if (previous !== undefined && previous !== slot) {
               previous.peer.close(RelayCloseCodes.replaced, 'another host took over this rendezvous')
@@ -223,6 +281,8 @@ export const makeRelayHub = (limits: RelayLimits = defaultRelayLimits): RelayHub
             }
             slot.authenticated = true
             room.host = slot
+            // The room may have been forgotten while this host was answering (a peer left and nothing else held it).
+            rooms.set(rendezvous, room)
             peer.send(encodeRelayFrame({ _tag: 'Ready' }))
             for (const [client, waiting] of room.clients) {
               peer.send(encodeRelayFrame({ _tag: 'Open', client }))
@@ -246,10 +306,14 @@ export const makeRelayHub = (limits: RelayLimits = defaultRelayLimits): RelayHub
 
       return {
         receive,
-        closed: Effect.sync(() => {
-          if (room.host !== slot) return forget(rendezvous, room)
-          room.host = undefined
-          dropClients(room, RelayCloseCodes.hostGone, 'host disconnected')
+        closed: Effect.gen(function* () {
+          slot.done = true
+          yield* disarm(slot)
+          room.pending.delete(slot)
+          if (room.host === slot) {
+            room.host = undefined
+            dropClients(room, RelayCloseCodes.hostGone, 'host disconnected')
+          }
           forget(rendezvous, room)
         }),
       } satisfies HubConnection
@@ -265,24 +329,38 @@ export const makeRelayHub = (limits: RelayLimits = defaultRelayLimits): RelayHub
       }
       const random = yield* SecureRandom.SecureRandom
       const id = Base64Url.encode(yield* random.randomBytes(12))
-      const slot: ClientSlot = { peer, bucket: yield* newBucket, backlog: [], backlogBytes: 0 }
+      const slot: ClientSlot = { peer, bucket: yield* newBucket, backlog: [], backlogBytes: 0, deadline: undefined }
 
       room.clients.set(id, slot)
       toHost(room, { _tag: 'Open', client: id })
+      if (room.host?.authenticated !== true) {
+        slot.deadline = yield* armDeadline(
+          limits,
+          Effect.sync(() => {
+            if (room.clients.get(id) !== slot || room.host?.authenticated === true) return
+            room.clients.delete(id)
+            peer.close(RelayCloseCodes.hostGone, 'the installation is not connected')
+            forget(rendezvous, room)
+          }),
+        )
+      }
       const connection: HubConnection = {
         receive: text =>
           Effect.gen(function* () {
-            if (!(yield* admit(peer, slot.bucket, text))) return
+            if (!(yield* admit(peer, slot.bucket, text)) || room.clients.get(id) !== slot) return
             if (room.host?.authenticated === true) return toHost(room, { _tag: 'Data', client: id, data: text })
             // Frames are base64url, so characters are bytes.
             slot.backlogBytes += text.length
-            if (slot.backlogBytes > limits.maxBufferedBytes) {
+            if (slot.backlogBytes > limits.maxBufferedBytes || slot.backlog.length >= limits.maxBufferedFrames) {
               room.clients.delete(id)
+              yield* disarm(slot)
+              forget(rendezvous, room)
               return peer.close(RelayCloseCodes.backlog, 'the installation is offline and the buffer is full')
             }
             slot.backlog.push(text)
           }),
-        closed: Effect.sync(() => {
+        closed: Effect.gen(function* () {
+          yield* disarm(slot)
           if (room.clients.get(id) === slot) {
             room.clients.delete(id)
             toHost(room, { _tag: 'Closed', client: id })
@@ -290,6 +368,7 @@ export const makeRelayHub = (limits: RelayLimits = defaultRelayLimits): RelayHub
           forget(rendezvous, room)
         }),
       }
+
       return Option.some(connection)
     })
 

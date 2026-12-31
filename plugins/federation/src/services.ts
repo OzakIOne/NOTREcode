@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, PubSub } from 'effect'
 import type { SignedHostRecord } from './contracts.ts'
-import type { KeyIdentity } from './identity.ts'
+import type { KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 
 /** What one installation provides to its plugins once: its key and the address peers reach it at. */
 export class LocalInstallation extends Context.Service<LocalInstallation, { readonly identity: KeyIdentity; readonly url: string }>()(

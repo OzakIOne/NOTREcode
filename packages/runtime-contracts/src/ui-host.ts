@@ -3,7 +3,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
-import { Clock, Context, Deferred, Effect, FileSystem, Layer, Option, Path, type Schema, Stream } from 'effect'
+import { Cause, Clock, Context, Deferred, Effect, Exit, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { ContextCards } from './context-cards.ts'
 import { exposeTools } from './exposure.ts'
@@ -12,7 +12,7 @@ import { uiContextCards, uiContextCardsChanges, uiContextCardsLate } from './con
 import { uiStatusItems } from './status-items.ts'
 import { ThreadBands, uiThreadBands, uiThreadBandsChanges } from './thread-bands.ts'
 import { uiModule, UiModuleUnavailable, uiOperations } from './ui.ts'
-import { uiContributions } from './ui-contribution.ts'
+import { UiContribution, uiContributions } from './ui-contribution.ts'
 import type { UiHostOptions } from './ui-host-builtin.ts'
 import { embeddedUi } from './ui-host-embedded.ts'
 
@@ -187,13 +187,52 @@ const shareRuns = () => {
       )
 }
 
+/** True while the UI host reads the declarations for what it draws itself: nothing of that read is sent as it is. */
+const DrawnHere = Context.Reference<boolean>('notrecode/ui-host/DrawnHere', { defaultValue: () => false })
+
+/** The entries the host reads to draw cards, bands and status items itself, with no check of the other kinds. */
+const declarations = (kernel: KernelShape) => kernel.invoke(uiContributions, {}).pipe(Effect.provideService(DrawnHere, true))
+
 /**
  * How the cards, the bands and the status items read an operation by id. What every plugin declares is taken as it is:
  * each of them decodes the few entries of its own kind, so writing all of them as JSON first (360 entries, 150 KB with the
  * built-ins) was a third of what one read of the cards cost, on every read of every open thread.
  */
 const readBy = (kernel: KernelShape) => (operation: string, payload: Schema.Json) =>
-  operation === uiContributions.id ? kernel.invoke(uiContributions, {}) : kernel.invokeEncoded(operation, payload)
+  operation === uiContributions.id ? declarations(kernel) : kernel.invokeEncoded(operation, payload)
+
+/** Each entry's verdict, once: `null` when it encodes, else why not. The entries a plugin declares are the same objects on every read. */
+const verdicts = new WeakMap<UiContribution, string | null>()
+const encodeEntry = Schema.encodeUnknownExit(UiContribution)
+
+/**
+ * Leaves out the entries a page could not decode, so one wrong entry of one plugin (a panel's `instanceKey` that is not
+ * one of its params) does not fail the whole answer and keep the page from opening. Each one is named once in the log.
+ */
+const keepSendable = Effect.fnUntraced(function* (entries: ReadonlyArray<UiContribution>) {
+  // A read for the host's own cards and bands encodes nothing it does not send (context-card.test.ts).
+  if (yield* DrawnHere) return entries
+  const refused: Array<string> = []
+  const kept = entries.filter(entry => {
+    const known = verdicts.get(entry)
+    if (known !== undefined) return known === null
+    const encoded = encodeEntry(entry)
+    if (Exit.isSuccess(encoded)) {
+      verdicts.set(entry, null)
+      return true
+    }
+    const failure = Cause.squash(encoded.cause)
+    const reason = failure instanceof Error ? failure.message : String(failure)
+    verdicts.set(entry, reason)
+    refused.push(
+      `the ${entry._tag} ${entry.plugin}/${entry.id} is left out of the page: ${reason}. Fix it in the plugin ${entry.plugin}; notre plugins disable ${entry.plugin} turns it off meanwhile.`,
+    )
+    return false
+  })
+  yield* Effect.forEach(refused, message => Effect.logWarning(message), { discard: true })
+
+  return kept
+})
 
 const uiHostOperations = [
   uiContributions,
@@ -276,6 +315,7 @@ export const uiHostPlugin = (options: UiHostOptions = {}) =>
         // Exposure marks apply only when the mcp plugin (tools.exposed) is loaded.
         whenLoaded(exposures),
         contribute(uiContributions).impl({ name: 'base', strength: 'default', run: () => Effect.succeed([]) }),
+        contribute(uiContributions).finalize({ name: 'sendable', band: 'outermost', map: keepSendable }),
         contribute(uiOperations).impl({
           name: 'served',
           strength: 'default',
@@ -330,7 +370,7 @@ export const uiHostPlugin = (options: UiHostOptions = {}) =>
           run: input =>
             Stream.unwrap(
               Effect.flatMap(Kernel, kernel =>
-                kernel.invoke(uiContributions, {}).pipe(
+                declarations(kernel).pipe(
                   Effect.map(answer =>
                     ContextCards.changes((operation, payload) => kernel.streamEncoded(operation, payload), ContextCards.of(answer), input.threadId),
                   ),
@@ -350,7 +390,7 @@ export const uiHostPlugin = (options: UiHostOptions = {}) =>
           run: input =>
             Stream.unwrap(
               Effect.flatMap(Kernel, kernel =>
-                kernel.invoke(uiContributions, {}).pipe(
+                declarations(kernel).pipe(
                   Effect.map(answer =>
                     ThreadBands.changes((operation, payload) => kernel.streamEncoded(operation, payload), ThreadBands.of(answer), input.threadId),
                   ),

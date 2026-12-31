@@ -4,7 +4,7 @@ import { Cause, Deferred, Effect, Queue, Schema, type Sink, Stream } from 'effec
 type RequestId = string | number
 
 /** One JSON-RPC 2.0 message: a request and a notification both carry `method`, a response carries `result` or `error`. */
-const Envelope = Schema.Struct({
+export const Envelope = Schema.Struct({
   jsonrpc: Schema.Literal('2.0'),
   id: Schema.optionalKey(Schema.NullOr(Schema.Union([Schema.String, Schema.Number]))),
   method: Schema.optionalKey(Schema.String),
@@ -12,7 +12,7 @@ const Envelope = Schema.Struct({
   result: Schema.optionalKey(Schema.Json),
   error: Schema.optionalKey(Schema.Struct({ code: Schema.Int, message: Schema.String, data: Schema.optionalKey(Schema.Json) })),
 })
-type Envelope = typeof Envelope.Type
+export type Envelope = typeof Envelope.Type
 
 const decodeEnvelope = Schema.decodeUnknownEffect(Schema.fromJsonString(Envelope))
 

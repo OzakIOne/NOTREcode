@@ -5,7 +5,7 @@ import { pageDialogs } from '@notrecode/web-plugin/dialog'
 import { pageActions } from '../src/web/shell-actions.ts'
 import { ShellMessage, type ShellModel } from '../src/web/shell/shell-model.ts'
 import { WebOverlays, webPlaceOf, webUiSnapshot } from '../src/web/ui-control/snapshot.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, until } from './fixtures/shell-root.ts'
 
 /**

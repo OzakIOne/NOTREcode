@@ -131,8 +131,8 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   },
   {
     name: 'thread.composer.start',
-    params: ['threadId', 'project'],
-    what: "The composer card's control row, before the model chip; a new thread hands `project` too (the folder picked for it, empty for the server's own), so an item can name what the thread will run with.",
+    params: ['threadId', 'project', 'controls'],
+    what: "The composer card's control row, before the model chip; a new thread hands `project` too (the folder picked for it, empty for the server's own), so an item can name what the thread will run with. `controls` (for `when` only) is `meter` where an open thread's settings stand on the meter line instead (a wide page).",
   },
   {
     name: 'thread.composer.end',
@@ -147,8 +147,8 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   { name: 'thread.composer.working', params: ['threadId', 'runId', 'panel'], what: "The running turn's Working line." },
   {
     name: 'thread.composer.meter',
-    params: ['threadId', 'panel', 'anchor'],
-    what: 'The meter line under the composer card: what the thread ran and cost; `anchor` is the card a popover opens above, and `panel` the tab whose turns the line lists.',
+    params: ['threadId', 'panel', 'anchor', 'controls'],
+    what: 'The meter line under the composer card: what the thread ran and cost, after its folder, approval mode and auto-retry on a wide page; `anchor` is the card a popover opens above, and `panel` the tab whose turns the line lists. `controls` (for `when` only) is `meter` where those settings stand here.',
   },
   {
     name: 'thread.composer.popover',

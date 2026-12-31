@@ -12,25 +12,30 @@ const BootIndex = Schema.Struct({
   owners: Schema.Record(Schema.String, Schema.String),
   contributors: Schema.Record(Schema.String, Names),
   needs: Schema.Record(Schema.String, Names),
+  /** Operation → the operations its contract says it calls by id. */
+  calls: Schema.Record(Schema.String, Names),
 })
 type BootIndex = typeof BootIndex.Type
 
 const Rows = Schema.Record(Schema.String, Schema.Json)
 const Record = Schema.Record(Schema.String, Names)
 const Also = Schema.Record(Schema.String, Schema.Struct({ plugins: Names }))
+const Later = Schema.Record(Schema.String, Schema.Struct({ reaches: Names }))
 
 const indexPath = 'packages/runtime/src/test-boot-index.gen.json'
 /** Keyed by test file, or by package folder for a whole package. */
 const alsoPath = 'tooling/test-boot/also.json'
 const wholePath = 'tooling/test-boot/whole-set.json'
+/** Operation → the operations it calls only when the timing asks for them, which a recording may have missed. */
+const laterPath = 'tooling/test-boot/later.json'
 const listPaths: ReadonlySet<string> = new Set([wholePath, alsoPath])
 const recordPath = /^((?:apps|packages|plugins)\/[^/]+)\/test\/boot\.gen\.json$/u
 const packageOf = (file: string) => /^(?:apps|packages|plugins)\/[^/]+(?=\/)/u.exec(file)?.[0]
 
-const isTable = (path: string) => path === indexPath || listPaths.has(path) || recordPath.test(path)
+const isTable = (path: string) => path === indexPath || path === laterPath || listPaths.has(path) || recordPath.test(path)
 
 interface Rowed {
-  /** The operations a test file is recorded to reach; undefined when no row names it. */
+  /** The operations a test file is recorded to reach, with those they call by contract or later; undefined when no row names it. */
   readonly operations: (file: string) => ReadonlyArray<string> | undefined
   /** Named in `whole-set.json`, by file or by package: it boots every plugin, whatever its row says. */
   readonly whole: (file: string) => boolean
@@ -53,7 +58,7 @@ const same = (left: Schema.Json | undefined, right: Schema.Json | undefined) => 
 const participants = (index: BootIndex, operation: string) => [index.owners[operation] ?? '', ...(index.contributors[operation] ?? [])]
 
 /**
- * An index edit reaches a file whose row names an operation with other participants, and one that composes the owner of
+ * An index edit reaches a file whose row names an operation with other participants or other declared calls, and one that composes the owner of
  * such an operation: it may reach it although its row predates it. An operation the edit adds is in no row, and whoever
  * calls it was edited too; only a file that boots every plugin may check the list of operations. A boot also keeps the
  * plugins its configuration asks for and those a plugin requires, which no table names: that matters for an old row only. The index does not hold what a plugin requires, so an entry with other needs may be in any boot.
@@ -72,7 +77,8 @@ const indexReaches = (sides: Sides, rows: Rowed): Option.Option<(file: string) =
     )
     return file => {
       const row = rows.operations(file)
-      if (row === undefined || rows.whole(file) || row.some(operation => moved.has(operation))) return true
+      if (row === undefined || rows.whole(file) || row.some(operation => moved.has(operation) || !same(before.calls[operation], after.calls[operation])))
+        return true
       const kept = new Set([packageOf(file)?.split('/')[1] ?? '', ...rows.also(file), ...row.flatMap(operation => participants(after, operation))])
       // A set visits what is added while it is walked.
       for (const id of kept) for (const needed of after.needs[id] ?? []) kept.add(needed)
@@ -86,6 +92,13 @@ const indexReaches = (sides: Sides, rows: Rowed): Option.Option<(file: string) =
  */
 const reaches = (path: string, sides: Sides, rows: Rowed): Option.Option<(file: string) => boolean> => {
   if (path === indexPath) return indexReaches(sides, rows)
+  if (path === laterPath)
+    return Option.map(
+      decoded(Schema.fromJsonString(Rows), sides),
+      ([before, after]) =>
+        file =>
+          rows.operations(file)?.some(operation => !same(before[operation], after[operation])) ?? true,
+    )
   const directory = recordPath.exec(path)?.[1]
   const prefix = directory === undefined ? '' : `${directory}/`
   return Option.map(decoded(Schema.fromJsonString(directory === undefined ? Rows : Record), sides), ([before, after]) => file => {
@@ -97,13 +110,26 @@ const reaches = (path: string, sides: Sides, rows: Rowed): Option.Option<(file: 
   })
 }
 
+/** A recorded row with what its operations call by contract and later, as the boot itself expands it. */
+const withLater = (row: ReadonlyArray<string>, later: typeof Later.Type, calls: BootIndex['calls']): ReadonlyArray<string> => {
+  const operations = new Set(row)
+  // A set visits what is added while it is walked, so an operation reached later brings its own later ones.
+  for (const operation of operations) for (const after of [...(later[operation]?.reaches ?? []), ...(calls[operation] ?? [])]) operations.add(after)
+  return [...operations]
+}
+
 export class BootTables {
   static readonly isTable = isTable
   static readonly reaches = reaches
   static readonly packageOf = packageOf
   static readonly alsoPath = alsoPath
   static readonly wholePath = wholePath
+  static readonly laterPath = laterPath
+  static readonly indexPath = indexPath
+  static readonly withLater = withLater
   static readonly rowsOf = (text: string) => Schema.decodeUnknownOption(Schema.fromJsonString(Record))(text)
   static readonly wholeOf = (text: string) => Schema.decodeUnknownOption(Schema.fromJsonString(Rows))(text)
   static readonly alsoOf = (text: string) => Schema.decodeUnknownOption(Schema.fromJsonString(Also))(text)
+  static readonly callsOf = (text: string) => Option.map(Schema.decodeUnknownOption(Schema.fromJsonString(BootIndex))(text), index => index.calls)
+  static readonly laterOf = (text: string) => Schema.decodeUnknownOption(Schema.fromJsonString(Later))(text)
 }

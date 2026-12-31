@@ -32,7 +32,7 @@ export const prCockpitPullRequestsFiles = defineOperation({
   id: 'prCockpit.pullRequests.files',
   kind: 'query',
   exposure: ['ui'],
-  description: `The files one pull request changes for the PR Cockpit Pull request panel: path, status, line counts and unified diff. Without page, up to the first 300 files in three pages of 100; with page and expectedHeadSha, that one later page of 100, or HeadMoved when the files belong to another head. Stops at GitHub’s ${PULL_REQUEST_FILES_LIMIT} files. The patch limit applies to each page read. Answers are shared for 60 seconds, or until the pull request is seen to change. Read-only.`,
+  description: `The files one pull request changes for the PR Cockpit Pull request panel: path, status, line counts and unified diff. Without page, up to the first 300 files in three pages of 100; with page and expectedHeadSha, that one later page of 100, or HeadMoved when the files belong to another head. Stops at the code host’s ${PULL_REQUEST_FILES_LIMIT} files. The patch limit applies to each page read. Answers are shared for 60 seconds, or until the pull request is seen to change. Read-only.`,
   input: PullRequestFilesInput,
   output: PullRequestFilesOutput,
 })

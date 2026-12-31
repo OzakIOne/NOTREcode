@@ -54,6 +54,40 @@ describe('following a participant', () => {
     assert.strictEqual(left.model.follow?.participant, 'alice')
   })
 
+  // ^pgphn4vw: a phone shows one pane; the board panel open behind the thread is offered, and Show brings it forward.
+  it('on a phone, a board panel kept behind the thread is offered, and Show brings that tab forward and keeps following', () => {
+    const base = started()
+    const layout = base.panels.layout
+    const groupId = layout.active ?? Object.keys(layout.groups)[0] ?? ''
+    const group = layout.groups[groupId]
+    assert.isDefined(group)
+    if (group === undefined) return
+    const threadTab = group.active
+    const withBoard: ShellModel = {
+      ...base,
+      panels: {
+        ...base.panels,
+        phone: true,
+        layout: {
+          ...layout,
+          panels: { ...layout.panels, pw: { id: 'pw', kind: 'whiteboard', params: {}, title: 'Sign-up form' } },
+          groups: { ...layout.groups, [groupId]: { ...group, panels: [...group.panels, 'pw'], active: threadTab } },
+        },
+      },
+    }
+    const board = { kind: 'whiteboard', id: 'board-1' }
+    const following = update.update(followed(withBoard), ShellMessage.FollowMoved({ thread: null, panel: 'shared', anchor: null, shared: board })).model
+    assert.deepStrictEqual(ShellRead.followShow(following), { panel: 'pw', title: 'Sign-up form' })
+    assert.isNull(ShellRead.followShow({ ...following, panels: { ...following.panels, phone: false } }), 'a desktop shows several panes')
+    assert.isNull(ShellRead.followShow(followed(withBoard)), 'nothing shared, nothing offered')
+
+    const shown = update.update(following, ShellMessage.ShowedFollowed()).model
+    assert.strictEqual(shown.panels.layout.groups[groupId]?.active, 'pw', 'the board tab comes forward')
+    assert.deepStrictEqual(Object.keys(shown.panels.layout.panels).sort(), Object.keys(following.panels.layout.panels).sort(), 'no panel opened (D2)')
+    assert.strictEqual(shown.follow?.participant, 'alice', 'Show keeps the follow')
+    assert.isNull(ShellRead.followShow(shown), 'shown, it is offered no more')
+  })
+
   it('the fold control tucks the tag away and keeps following; the status bar’s chip brings the tag back', () => {
     const following = followed(started())
     assert.isFalse(following.follow?.folded ?? true, 'a new follow shows its tag')

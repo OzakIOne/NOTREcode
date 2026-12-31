@@ -4,7 +4,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 import { unstable_startWorker } from 'wrangler'
 import { bundleWorker } from '../src/build-worker.ts'
 
-const Restored = Schema.Struct({ instance: Schema.String, rendezvous: Schema.String, admitted: Schema.Boolean })
+const Restored = Schema.Struct({ instance: Schema.String, rendezvous: Schema.String, admitted: Schema.Boolean, stillRevoked: Schema.Boolean })
 const Pairing = Schema.Struct({
   instance: Schema.String,
   rendezvous: Schema.String,
@@ -17,12 +17,15 @@ const Pairing = Schema.Struct({
   admitted: Schema.Boolean,
   wroteAsDevice: Schema.Boolean,
   outsideGrant: Schema.String,
+  cutOff: Schema.Boolean,
+  refusedOnReconnect: Schema.String,
+  revokedRow: Schema.Boolean,
 })
 
 describe('Cloudflare profile: the object answers its room as the installation', () => {
   it.layer(NodeServices.layer, { excludeTestServices: true })(it => {
     it.effect(
-      'pairs by code through the relay plugin and reconnects with only the granted thread operation',
+      'pairs by code through the relay plugin, reaches only the granted thread operation, and a revoke closes the open session',
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
@@ -92,7 +95,11 @@ describe('Cloudflare profile: the object answers its room as the installation', 
           assert.strictEqual(answer.pairing.outsideGrant, 'OperationDenied')
           assert.notStrictEqual(answer.restored.instance, answer.pairing.instance)
           assert.strictEqual(answer.restored.rendezvous, answer.pairing.rendezvous)
+          assert.isTrue(answer.pairing.revokedRow, 'the revoke is written to the device row')
+          assert.isTrue(answer.pairing.cutOff, 'the revoked device loses its open session at once, long before the row is re-read')
+          assert.strictEqual(answer.pairing.refusedOnReconnect, 'Unauthenticated')
           assert.isTrue(answer.restored.admitted)
+          assert.isTrue(answer.restored.stillRevoked, 'a restart does not bring a revoked device back')
           assert.deepStrictEqual([answer.pairing.waiting, answer.pairing.stable, answer.pairing.spent, answer.pairing.refusedAfterFive], [8, true, true, true])
         }),
       // One local workerd boot, a code exchange and a second encrypted channel for the thread.

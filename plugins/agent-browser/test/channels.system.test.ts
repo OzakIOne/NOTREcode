@@ -1,5 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { checkout } from '@notrecode/cli-testing/checkout'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Deferred, Duration, Effect, FileSystem, Option, Path, Schedule, Schema, Stream } from 'effect'
 import { createServer } from 'vite'
@@ -29,7 +30,7 @@ interface Spawned {
 /** The built CLI inside apps/cli, as `notre-update` installs it: it finds playwright-core in that directory's node_modules. */
 const installedCli = Effect.gen(function* () {
   const path = yield* Path.Path
-  const parent = yield* path.fromFileUrl(new URL('../../../apps/cli/.tmp', import.meta.url))
+  const parent = path.join((yield* checkout).cli, '.tmp')
 
   return path.join((yield* bundleCopy({ bundle: yield* cliBundle, parent })).dist, 'notre.mjs')
 })

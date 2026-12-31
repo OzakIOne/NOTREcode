@@ -80,6 +80,13 @@ const sources = [
      * `notre.init` and keeps the ones a `notre.url` asks for only when these words allow them.
      */
     url: Schema.optionalKey(Schema.Record(PanelParam, Schema.NonEmptyArray(Schema.NonEmptyString))),
+    /**
+     * The shared panel the frame keeps its values in, through `notre.state` (the helper served at
+     * `/ui/frame/notre/state.js`): a kind its own plugin declared with `sharePanel`, of the thread the panel is open
+     * for (`threadId`). `id` names the panel param whose value is the panel's id; without it the thread has one panel
+     * of the kind, named by the kind. The page draws a line under the frame when nothing it changes is saved.
+     */
+    shared: Schema.optionalKey(Schema.Struct({ kind: Schema.NonEmptyString, id: Schema.optionalKey(PanelParam) })),
   }),
 ] as const
 export const UiSource = Schema.Union(sources)

@@ -12,7 +12,8 @@ import { ClaudeSessions } from '../src/claude-session.ts'
 import { KeeperClient } from '../src/keeper/client.ts'
 import { KeeperTurns } from '../src/keeper/turns.ts'
 import { McpGatewayServers } from '../src/mcp-gateway.ts'
-import { live, messagesOf, scratch, session, sessionsOf, spawns, textOf, type Scratch } from './harness.ts'
+import { live, messagesOf, scratch, session, spawns, textOf, type Scratch } from './harness.ts'
+import { sessionsOf } from './warm-sessions.ts'
 
 /**
  * The arguments and NOTRE_PRESET_ID every fake Claude was started with, one per line: the shim writes them itself, so a

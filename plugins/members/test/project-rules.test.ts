@@ -14,7 +14,9 @@ import {
   orgsRulesRemove,
   orgsRulesSet,
   threadsAccess,
+  threadsDecide,
   threadsKeepPrivate,
+  threadsRequest,
   threadsRuleShared,
   threadsShare,
 } from '../src/contracts.ts'
@@ -64,7 +66,11 @@ describe('project rules', () => {
       const access = yield* kernel.invoke(threadsAccess, { thread: thread.id }).pipe(withInvocation(bob))
       assert.deepStrictEqual(access.rights, ['read'])
       assert.deepInclude(access.grants[0], { participant: 'org:backend', rights: ['read'], via: 'project-rule' })
-      assert.deepInclude(access.entries ?? [], { subject: 'alice', rights: ['read', 'comment', 'queue', 'steer', 'approve', 'manage'], source: 'owner' })
+      assert.deepInclude(access.entries ?? [], {
+        subject: 'alice',
+        rights: ['read', 'comment', 'edit', 'queue', 'steer', 'approve', 'manage'],
+        source: 'owner',
+      })
       assert.deepInclude(access.entries ?? [], { subject: 'org:backend', rights: ['read'], source: 'project-rule', org: 'backend', name: 'Backend' })
       assert.deepInclude(access.entries ?? [], { subject: 'org:acme', rights: ['read'], source: 'organization', org: 'acme', name: 'Acme' })
       // A direct grant and an invitation say so too.
@@ -89,6 +95,30 @@ describe('project rules', () => {
       // Another thread of another project gets nothing.
       const other = yield* kernel.invoke(threadsCreate, { title: 'Elsewhere', project: 'web' }).pipe(withInvocation(alice))
       assert.isTrue(Exit.isFailure(yield* Effect.exit(kernel.invoke(messagesList, { thread: other.id }).pipe(withInvocation(bob)))))
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('Keep private ends an ask to edit still running: nothing of the rule or the ask comes back after the week', () =>
+    Effect.gen(function* () {
+      const kernel = yield* teams
+      yield* TestClock.setTime(1_000)
+      yield* kernel.invoke(orgsRulesSet, { org: 'backend', project: 'api', role: 'viewer', confirm: true }).pipe(withInvocation(root))
+      const thread = yield* kernel.invoke(threadsCreate, { title: 'Fix login', project: 'api' }).pipe(withInvocation(alice))
+      const asked = yield* kernel.invoke(threadsRequest, { thread: thread.id, kind: 'write' }).pipe(withInvocation(bob))
+      yield* kernel.invoke(threadsDecide, { request: asked.id, allow: true }).pipe(withInvocation(alice))
+      assert.includeMembers([...(yield* kernel.invoke(threadsAccess, { thread: thread.id }).pipe(withInvocation(bob))).rights], ['read', 'edit'])
+
+      yield* TestClock.adjust(60_000)
+      yield* kernel.invoke(threadsKeepPrivate, { thread: thread.id }).pipe(withInvocation(alice))
+      assert.isTrue(
+        Exit.isFailure(yield* Effect.exit(kernel.invoke(threadsAccess, { thread: thread.id }).pipe(withInvocation(bob)))),
+        'private means private: the ask lends nothing after it',
+      )
+      yield* TestClock.adjust(8 * 24 * 60 * 60_000)
+      assert.isTrue(
+        Exit.isFailure(yield* Effect.exit(kernel.invoke(messagesList, { thread: thread.id }).pipe(withInvocation(bob)))),
+        'and nothing comes back once its week is over',
+      )
     }).pipe(Effect.provide(database)),
   )
 

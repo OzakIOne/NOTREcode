@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { SqlitePlatform } from '@notrecode/kernel-test/database'
+import { SqlitePlatform } from '@notrecode/web-testing/database'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'

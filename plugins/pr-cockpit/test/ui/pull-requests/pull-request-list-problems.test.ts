@@ -13,6 +13,7 @@ const project = { path: '/work/notes', name: 'notes' }
 describe('describePullRequestListProblem', () => {
   it('names what could not be listed and why, in the server’s words', () => {
     const problems: ReadonlyArray<PullRequestListProblem> = [
+      { _tag: 'NoCodeHost', message: 'PR Cockpit has no code host to read.' },
       {
         _tag: 'UnsupportedHost',
         repository: makeRepositoryRef({ host: 'gitlab.example', owner: 'team', name: 'app' }),
@@ -24,6 +25,7 @@ describe('describePullRequestListProblem', () => {
       { _tag: 'ForgeRequestFailed', host, forgeName: 'GitHub', message: 'GitHub answered 502' },
     ]
     expect(problems.map(problem => describePullRequestListProblem(problem, now))).toEqual([
+      { subject: '', text: 'PR Cockpit has no code host to read.', hint: null },
       { subject: 'team/app', text: 'No forge serves gitlab.example', hint: null },
       { subject: 'notes', text: 'The project has no origin remote', hint: null },
       { subject: 'octo-org/gone', text: 'GitHub shows no such repository', hint: null },

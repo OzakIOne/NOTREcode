@@ -6,7 +6,7 @@ import { Clock, Deferred, Effect, Layer, Option, Schema } from 'effect'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { showThread, ThreadPanelMessage, ThreadPanelModel, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { providePageViews } from './fixtures/page-views.ts'
 
 providePageViews()

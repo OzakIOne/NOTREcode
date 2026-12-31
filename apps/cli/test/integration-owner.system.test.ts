@@ -81,7 +81,10 @@ const configure = (dirs: Scratch) =>
     yield* fs.makeDirectory(dirs.home, { recursive: true })
     yield* fs.writeFileString(
       `${dirs.home}/config.json`,
-      JSON.stringify({ trust: { default: 'trusted' }, plugins: { builtin: { 'integration-queue': { enabled: true } } } }),
+      JSON.stringify({
+        trust: { default: 'trusted' },
+        plugins: { builtin: { 'integration-queue': { enabled: true, config: { ownAuthors: [identity.JJ_EMAIL] } } } },
+      }),
     )
   })
 

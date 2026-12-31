@@ -1,7 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
-import { temporaryDatabaseFile } from '@notrecode/kernel-test/database'
+import { temporaryDatabaseFile } from '@notrecode/storage-test/database'
 import { HostLifetime } from '@notrecode/runtime-contracts/services'
 import { migrate } from '@notrecode/storage'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'

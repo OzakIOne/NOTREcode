@@ -118,8 +118,26 @@ const registerPluginApi = Effect.fn('plugin api register')(function* (args: Read
 /** What a rejected `import` says, with the code Node attached (`ERR_MODULE_NOT_FOUND`, `ERR_ACCESS_DENIED`). */
 const describeImportError = (error: unknown) => {
   if (!(error instanceof Error)) return String(error)
-  const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? `${error.code}: ` : ''
-  return `${code}${error.message}`
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
+  const missing = code === undefined ? undefined : missingModule(code, error.message)
+  if (missing !== undefined)
+    return `it imports ${missing}, ${isPath(missing) ? 'which is not in the plugin' : 'which the host does not provide'} (${code}): ${error.message}`
+  return `${code === undefined ? '' : `${code}: `}${error.message}`
+}
+
+/** Node names a missing file of the plugin's own by its absolute path or URL: the plugin's mistake, not the host's. */
+const isPath = (module: string) => module.startsWith('/') || module.startsWith('file:') || /^[A-Za-z]:[\\/]/.test(module)
+
+/**
+ * The module a failed import named, as the plugin wrote it. Node names a missing package as written, but a part of a
+ * package that is not exported only by its subpath and the package's manifest path.
+ */
+const missingModule = (code: string, message: string) => {
+  if (code === 'ERR_MODULE_NOT_FOUND') return /^Cannot find (?:package|module) '([^']+)'/.exec(message)?.[1]
+  if (code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') return undefined
+  const subpath = /subpath '\.\/([^']+)'/.exec(message)?.[1]
+  const manifest = /node_modules\/((?:@[^/]+\/)?[^/]+)\/package\.json/.exec(message)?.[1]
+  return subpath === undefined || manifest === undefined ? undefined : `${manifest}/${subpath}`
 }
 
 const main = Effect.gen(function* () {

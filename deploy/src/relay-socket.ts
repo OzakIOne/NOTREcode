@@ -3,8 +3,9 @@ import { Rendezvous } from '@notrecode/relay/hub'
 import { Layer } from 'effect'
 import { Socket } from 'effect/socket'
 
-interface RelayBinding {
-  getByName(name: string): { fetch(request: Request): Promise<WorkerResponse> }
+/** What the socket reads of the room's upgrade answer: its status and the socket workerd hands back with it. */
+export interface RelayBinding {
+  getByName(name: string): { fetch(request: Request): Promise<Pick<WorkerResponse, 'status'> & { readonly webSocket?: WorkerSocket | null }> }
 }
 
 /** Effect constructs the socket synchronously. The binding delivers the socket later, in the upgrade response. */

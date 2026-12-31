@@ -17,5 +17,7 @@
     "NOTRECODE_TOKEN": "local-test-token",
     "NOTRECODE_PARTICIPANT": "local-test",
     "NOTRECODE_PROBE": "1",
+    // Installations this local Worker serves; any other name is answered 404 (src/worker.ts).
+    "NOTRECODE_INSTALLATIONS": "default,other-installation,another-installation",
   },
 }

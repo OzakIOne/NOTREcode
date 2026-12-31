@@ -4,7 +4,7 @@ import { BrowserHost, Html } from '@effect/ui/html'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { stoppedPage } from '../src/web/shell/stopped-page.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /** A page's root whose own code cannot be fetched after it drew: what one lost file did to the shell. */
 const LostCode = Mount.make('LostCode', { args: {} }, () => Effect.die(new TypeError('Failed to fetch dynamically imported module: /assets/keys.js')))

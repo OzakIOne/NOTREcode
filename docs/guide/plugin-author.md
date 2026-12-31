@@ -300,6 +300,34 @@ button {
 }
 ```
 
+**A frame that keeps values for everyone in the thread** declares the shared panel it keeps them in:
+`{ _tag: 'Frame', path: 'ui/board.html', shared: { kind: 'board', id: 'board' } }`. The kind is one your own plugin
+declared with `sharePanel`; `id` names the panel param whose value is the panel's id (without it the thread has one
+panel of the kind). The page opens that panel of the thread the panel is open for (`threadId`), so a frame never
+names a thread or a panel itself, and it never calls `sharedPanels.*`: such a call is refused. Load the helper the
+host serves and use the same `notre.state` an agent's page does:
+
+```html
+<script src="/ui/frame/notre/state.js"></script>
+<script src="board.js"></script>
+```
+
+```js
+// ui/board.js: the frame runs only scripts the host serves, none written inline.
+let count = 0
+notre.state.on(values => {
+  count = values.count ?? 0
+  draw(count)
+})
+button.onclick = () => notre.state.set('count', count + 1)
+```
+
+Under the frame the page draws one line when what changes there is not saved (opened from no thread, a kind your
+plugin did not declare, a page that failed to load its part) and says what to do. A frame that writes its own
+messages posts `{ type: 'notre.state-on' }`, gets `notre.state-values { post, seen, values }` and sets a key with
+`notre.state-set { n, key, value, pressed, at }`. A frame opens panels of its own thread only: `notre.open` naming
+another `threadId` is dropped, one naming none gets the frame's own.
+
 6. **A full Effect UI view outside the page's bundle** ships as a prebuilt island:
    `{ _tag: 'Island', module: '@me/cameras/ui/panel', path: 'ui/panel.js', style: 'ui/panel.css' }`. Write the view as a
    bundled plugin does (`src/ui/panel.ts`, default-exporting its `IslandModule`, importing `@effect/ui`,
@@ -311,7 +339,9 @@ button {
    To colour code, use the page's highlighter (`Highlight` from `@notrecode/web-plugin/highlight`) instead of bundling
    shiki: `Highlight.lines({ code, language: path })` yields lines of `{ text, tone }` tokens, or `null` for plain text.
    Draw each token as a span with `Highlight.toneClasses[tone]`; those classes are styled by the page's stylesheet.
-   `plugins/reviews/src/ui/review.ts` is the worked example.
+   `plugins/shared-panels/test/counter/src/ui/panel.ts` is a worked example built and installed as anybody's plugin is
+   (`plugins/shared-panels/test/counter.system.test.ts`). `plugins/reviews/src/ui/review.ts` shows a larger view, but it
+   is bundled with the page and imports parts the page does not lend to an installed plugin.
    With `plugins.imports: 'closure'`, `watch: true` rebuilds on save and the open panel loads the new build
    ([hot reload](hot-reload.md#multi-file-local-plugins)).
 7. **First-party plugins ship `Module` bodies**, not frames: a frame still cannot use the page's primitives (its
@@ -348,7 +378,8 @@ button {
     `CodeBlockAction` puts a button before the block's Copy on the blocks whose language (the fence's word, lowercase)
     is in its `languages`: the page command it runs, with `{text}` (the code), `{language}` and `{threadId}` filled, and a
     `rank`. A slot item of `markdown.code:<language>` draws a whole block in place of its code with
-    `{ threadId, language, text }`; the bar keeps its buttons and Copy. Both wait for the closing fence, so a streaming
+    `{ threadId, language, text }`; the bar keeps its buttons and Copy. `language` and `text` also come as the component's own
+    props (both optional strings), so it can draw them in its first frame. Both wait for the closing fence, so a streaming
     block stays code. `plugins/terminal/src/ui-metadata.ts` (`runCodeBlock`) is the worked example of an action. A
     block-level HTML comment whose first word names it (`<!--name …-->`) is never drawn as text: a slot item of
     `markdown.comment:<name>` draws it where it stands with `{ threadId, name }`. The body comes as the component's own
@@ -380,6 +411,10 @@ button {
     id), rings the control inside the focused panel of that kind and puts a small card beside it; missing or hidden
     controls are skipped, and nothing opens on its own or is stored. `plugins/backlog/src/ui-metadata.ts`
     (`boardWalkthrough`) is the worked example.
+17. **A page's floor on a phone.** What floats over a phone's page (follow mode's tag) stands above the bottom bar and
+    above the page's own bottom controls, which carry the CSS anchor name `--notre-phone-floor` (the thread's composer,
+    a board's toolbar). A panel kind with buttons at its bottom edge names its control row the same way, as a literal
+    `anchorName: '--notre-phone-floor'`, or the tag covers them.
 
 Try it in the dev app: `NOTRECODE_WEB_PLUGINS=docs/guide/hello-panel/src/plugin.ts pnpm --filter @notrecode/web run dev`
 (`NOTRECODE_WEB_ENABLE=members` also turns on a built-in that is off by default).

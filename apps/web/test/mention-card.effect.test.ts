@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, Fiber, Stream } from 'effect'
 import { composerRequests } from '@notrecode/web-plugin/composer-requests'
 import { bindMentionCards } from '@notrecode/threads/web/mention-card'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * Owner round 13: each reference kind has its own hover card and click (DSH's). A reference whose plugin declares a page

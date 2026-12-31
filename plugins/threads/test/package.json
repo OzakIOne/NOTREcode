@@ -1,0 +1,36 @@
+{
+  "name": "@notrecode/threads-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./followers": "./followers.ts",
+    "./wires": "./wires.ts"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/ui": "catalog:",
+    "@effect/ui-kit": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@notrecode/cli-plugin": "workspace:*",
+    "@notrecode/cli-testing": "workspace:*",
+    "@notrecode/events-bus": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/leftovers": "workspace:*",
+    "@notrecode/runs": "workspace:*",
+    "@notrecode/runs-test": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/storage": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
+    "@notrecode/threads": "workspace:*",
+    "@notrecode/transport": "workspace:*",
+    "@notrecode/ui-scenes": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
+    "@playwright/test": "catalog:",
+    "effect": "catalog:",
+    "happy-dom": "catalog:",
+    "vitest": "catalog:"
+  }
+}

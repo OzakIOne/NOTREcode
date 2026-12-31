@@ -51,7 +51,14 @@ import type { ShellActions } from './shell-update.ts'
 import { toastView } from './shell-toast.ts'
 import { ThemeMessage } from './theme-part.ts'
 import { type ThreadPanelModel, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
-import { composerPopoverSlot, threadRegionExtra, type ThreadRegionName, ThreadRegions, threadScope } from '@notrecode/threads/web/thread-regions'
+import {
+  composerPopoverSlot,
+  threadControls,
+  threadRegionExtra,
+  type ThreadRegionName,
+  ThreadRegions,
+  threadScope,
+} from '@notrecode/threads/web/thread-regions'
 import { ThreadAccess } from '@notrecode/threads/web/thread-rights'
 import { ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 
@@ -446,7 +453,12 @@ export const makeShellView = (options: ShellViewOptions) => {
     const context = contextPlace({ shown: item.contextShown, open: model.contextColumn.open })
     // The plan's step line gives way to the column's Plan card while it is on screen: its `when` reads `context`, which
     // stays out of the items' params, so folding the column mounts none of them again.
-    const regionWhen = (name: ThreadRegionName) => (name === ThreadRegions.composerDock ? { context } : undefined)
+    // An open thread's settings leave the card's row for the meter line on a wide page (`threadControls`).
+    const controls = model.panels.phone ? undefined : { [threadControls.param]: threadControls.meter }
+    const regionWhen = (name: ThreadRegionName) => {
+      if (name === ThreadRegions.composerDock) return { context }
+      return name === ThreadRegions.composerStart || name === ThreadRegions.composerMeter ? controls : undefined
+    }
     // The first-run card belongs to the machine that runs the installation: its steps are that machine's own shell work.
     const gate = { threadId, remote: viewer.remote }
     const setup = EmptyActions.setupPrompt(gate)
@@ -1129,8 +1141,18 @@ export const makeShellView = (options: ShellViewOptions) => {
                       : h.div.class(styles.seat).children(
                           FollowFrame(h, {
                             key: 'follow-frame',
-                            props: { name: model.follow.name, color: model.follow.color, folded: model.follow.folded },
-                            onEmit: event => (event._tag === 'Fold' ? ShellMessage.FoldedFollow() : ShellMessage.Unfollowed()),
+                            props: {
+                              name: model.follow.name,
+                              color: model.follow.color,
+                              folded: model.follow.folded,
+                              show: ShellRead.followShow(model)?.title ?? null,
+                            },
+                            onEmit: event =>
+                              event._tag === 'Fold'
+                                ? ShellMessage.FoldedFollow()
+                                : event._tag === 'Show'
+                                  ? ShellMessage.ShowedFollowed()
+                                  : ShellMessage.Unfollowed(),
                           }),
                         ),
                   'core:rail-undo': () =>

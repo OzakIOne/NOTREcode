@@ -6,7 +6,8 @@ import { Effect, Layer } from 'effect'
 import { createRegistry } from '../src/ui/body.ts'
 import { LayoutMessage, needsReload } from '../src/ui/model.ts'
 import { layoutCommands, makeLayoutPart } from '../src/ui/update.ts'
-import { appeared, emptyDocument, labelBody, memoryStore, mounted, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { emptyDocument, labelBody, memoryStore, mounted, registerDemoKinds } from './ui-host.ts'
 
 /**
  * A view whose code was fetched while the connection was down keeps "could not load" until the page reloads; the host

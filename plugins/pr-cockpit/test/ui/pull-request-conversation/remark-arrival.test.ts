@@ -1,6 +1,8 @@
 import '../../support/no-network.ts'
 import { afterEach, describe, expect, it } from '@effect/vitest'
 import { vi } from 'vitest'
+import { ForgeHost } from '../../../src/domain/forge-repository.ts'
+import { githubForgeLinks } from '../../support/forge-links-fixtures.ts'
 import { makePullRequestActivity, makePullRequestComment, makeReviewThread, makeSubmittedReview } from '../../support/pull-request-fixtures.ts'
 import { initialReviewState } from '../../../src/ui/pull-request-review/pull-request-review-state.ts'
 import {
@@ -16,6 +18,7 @@ afterEach(() => {
 })
 
 const base = 'https://github.com/octo-org/octo-repo/pull/7'
+const host = ForgeHost.make('github.com')
 
 describe('remark arrival search', () => {
   const comment = makePullRequestComment({ id: 'comment-1', url: `${base}#issuecomment-5` })
@@ -25,23 +28,23 @@ describe('remark arrival search', () => {
 
   it('finds a comment, a review and a line comment in the loaded conversation', () => {
     const activity = makePullRequestActivity({ comments: [comment], reviews: [review], threads: [thread] })
-    expect(locateRemarkInConversation(activity, initialReviewState, 'issuecomment-5')).toEqual({ _tag: 'Entry', entryId: 'comment-1' })
-    expect(locateRemarkInConversation(activity, initialReviewState, 'pullrequestreview-9')).toEqual({
+    expect(locateRemarkInConversation(activity, initialReviewState, 'issuecomment-5', host, githubForgeLinks)).toEqual({ _tag: 'Entry', entryId: 'comment-1' })
+    expect(locateRemarkInConversation(activity, initialReviewState, 'pullrequestreview-9', host, githubForgeLinks)).toEqual({
       _tag: 'Entry',
       entryId: 'review-1',
     })
-    expect(locateRemarkInConversation(activity, initialReviewState, 'discussion_r12')).toEqual({
+    expect(locateRemarkInConversation(activity, initialReviewState, 'discussion_r12', host, githubForgeLinks)).toEqual({
       _tag: 'ThreadComment',
       threadId: 'thread-1',
       commentId: 'thread-comment',
     })
-    expect(locateRemarkInConversation(activity, initialReviewState, 'issuecomment-6')).toBeNull()
+    expect(locateRemarkInConversation(activity, initialReviewState, 'issuecomment-6', host, githubForgeLinks)).toBeNull()
   })
 
   it('does not treat an empty commented review as a row', () => {
     const empty = makeSubmittedReview({ id: 'review-empty', url: `${base}#pullrequestreview-10`, state: 'commented', body: '' })
     const activity = makePullRequestActivity({ reviews: [empty] })
-    expect(locateRemarkInConversation(activity, initialReviewState, 'pullrequestreview-10')).toBeNull()
+    expect(locateRemarkInConversation(activity, initialReviewState, 'pullrequestreview-10', host, githubForgeLinks)).toBeNull()
   })
 
   it('asks to read deeper while a truncated kind can still be read', () => {
@@ -51,6 +54,8 @@ describe('remark arrival search', () => {
         activity: shallow,
         review: initialReviewState,
         anchor: 'issuecomment-6',
+        host,
+        links: githubForgeLinks,
         depth: 1,
         activityLoading: false,
         tried: [],
@@ -61,6 +66,8 @@ describe('remark arrival search', () => {
         activity: shallow,
         review: initialReviewState,
         anchor: 'issuecomment-6',
+        host,
+        links: githubForgeLinks,
         depth: 1,
         activityLoading: true,
         tried: [],
@@ -71,6 +78,8 @@ describe('remark arrival search', () => {
         activity: shallow,
         review: initialReviewState,
         anchor: 'issuecomment-6',
+        host,
+        links: githubForgeLinks,
         depth: 20,
         activityLoading: false,
         tried: [],
@@ -92,6 +101,8 @@ describe('remark arrival search', () => {
         activity: cutThreads,
         review: initialReviewState,
         anchor: 'issuecomment-6',
+        host,
+        links: githubForgeLinks,
         depth: 1,
         activityLoading: false,
         tried: [],
@@ -111,6 +122,8 @@ describe('remark arrival search', () => {
         activity,
         review: initialReviewState,
         anchor: 'discussion_r13',
+        host,
+        links: githubForgeLinks,
         depth: 1,
         activityLoading: false,
         tried: [],
@@ -125,6 +138,8 @@ describe('remark arrival search', () => {
         activity,
         review: reading,
         anchor: 'discussion_r13',
+        host,
+        links: githubForgeLinks,
         depth: 1,
         activityLoading: false,
         tried: [],
@@ -135,6 +150,8 @@ describe('remark arrival search', () => {
         activity,
         review: initialReviewState,
         anchor: 'discussion_r13',
+        host,
+        links: githubForgeLinks,
         depth: 1,
         activityLoading: false,
         tried: [threadCursorKey('thread-1', 'cursor-1')],
@@ -150,7 +167,7 @@ describe('remark arrival search', () => {
       ...initialReviewState,
       laterComments: { 'thread-1': { comments: [later], nextCommentsCursor: 'cursor-2' } },
     }
-    expect(locateRemarkInConversation(activity, review, 'discussion_r13')).toEqual({
+    expect(locateRemarkInConversation(activity, review, 'discussion_r13', host, githubForgeLinks)).toEqual({
       _tag: 'ThreadComment',
       threadId: 'thread-1',
       commentId: 'thread-later',

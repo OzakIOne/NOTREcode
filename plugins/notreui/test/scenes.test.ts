@@ -84,6 +84,8 @@ describe('the notreui scenes', () => {
       'notreui-empty',
       'notreui-error',
       'notreui-loading',
+      'notreui-look-only',
+      'notreui-look-only-phone',
       'notreui-phone',
       'notreui-phone-answered',
       'notreui-populated',

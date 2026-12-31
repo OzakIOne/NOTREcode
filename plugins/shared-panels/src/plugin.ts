@@ -162,11 +162,13 @@ const follow = (options: {
       let shown: Effect.Success<typeof place> = yield* place
       let cursor = 0
 
-      const read = Effect.fnUntraced(function* (all: boolean) {
-        const entries = shown.panel === null ? [] : yield* options.store.entries({ ...owner, kind, panel: shown.panel, after: all ? 0 : cursor })
+      /** The entries after a revision: every entry with `all`, else those after `cursor`. */
+      const read = Effect.fnUntraced(function* (all: boolean, after = all ? 0 : cursor) {
+        const entries = shown.panel === null ? [] : yield* options.store.entries({ ...owner, kind, panel: shown.panel, after })
+        cursor = entries.at(-1)?.revision ?? after
 
-        cursor = entries.at(-1)?.revision ?? (all ? 0 : cursor)
-        return { _tag: 'Values', ...shown, all, entries, you } satisfies SharedPanelsWatchElement
+        // The last revision delivered, not a second read: a write between the two would claim a change the client never got.
+        return { _tag: 'Values', ...shown, all, entries, you, upTo: cursor } satisfies SharedPanelsWatchElement
       })
       const readNew = Effect.gen(function* () {
         // oxlint-disable-next-line antislop/no-passthrough-variable -- a snapshot: `read` below moves `cursor`
@@ -189,10 +191,27 @@ const follow = (options: {
         if (shown.panel !== before.panel) return [yield* read(true)]
 
         // Only the words changed: the entries the view holds are still right.
-        return shown.closed === before.closed ? [] : [{ _tag: 'Values', ...shown, all: false, entries: [], you } satisfies SharedPanelsWatchElement]
+        return shown.closed === before.closed
+          ? []
+          : [{ _tag: 'Values', ...shown, all: false, entries: [], you, upTo: cursor } satisfies SharedPanelsWatchElement]
       })
 
-      const first = yield* read(true)
+      /** The revision the client holds, when the first element may carry only what came after it, and a full list is not due. */
+      const heldRevision = Effect.fnUntraced(function* () {
+        const since = options.at.since
+        if (since === undefined || shown.panel === null || since.panel !== shown.panel) return undefined
+
+        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+        const remembered = Math.min(declared?.limits.keys ?? 0, options.ceiling)
+        const newest = yield* options.store.newest({ ...owner, kind, panel: shown.panel })
+
+        // Ahead of the panel (its file was replaced), only a full list is right. Further behind than the removed keys the
+        // kind remembers, the same rule as `readNew`: only a full list says what is gone.
+        return since.revision <= newest && newest - since.revision <= remembered ? since.revision : undefined
+      })
+
+      const held = yield* heldRevision()
+      const first = yield* held === undefined ? read(true) : read(false, held)
       type Delivery = Stream.Success<typeof changed> | Stream.Success<typeof refreshed>
       const next = Effect.fnUntraced(function* (delivery: Delivery) {
         // Notices were lost, and nobody knows which or how many: ask again, and read everything.

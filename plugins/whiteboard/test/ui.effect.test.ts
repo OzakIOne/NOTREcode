@@ -10,6 +10,7 @@ import { Effect, Schema } from 'effect'
 import type { BoardSummary } from '../src/contracts.ts'
 import { whiteboardPlugin } from '../src/index.ts'
 import BoardsIsland, {
+  AskEdit,
   AskRemove,
   BoardCanvas,
   Boards,
@@ -155,7 +156,7 @@ describe('Whiteboards panel', () => {
         .expect(Locator.attr('data-board-status'))
         .toHaveText('Look only')
         .expect(Locator.attr('data-notice-tone', 'warning'))
-        .toHaveText('You may look at this board, not draw on it.')
+        .toHaveText(/^You may look at this board, not draw on it\.Ask to edit$/u)
         .expect(Locator.attr('data-boards-error'))
         .toBeAbsent()
         .expect(Locator.attr('role', 'alert'))
@@ -165,6 +166,46 @@ describe('Whiteboards panel', () => {
         .resolve(LoadBoards, BoardsMessage.Loaded({ boards: [auth] }))
         .expect(Locator.attr('data-notice-tone'))
         .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: Ask to edit on a look-only thread board asks its thread for write and then says it was asked', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(BoardsNoDeps, {})
+      listed(s, [auth])
+        .click(Locator.attr('data-board-action', 'open'))
+        .emitted(IslandEvents.TitleChanged({ title: 'Auth flow' }))
+        .mounted(BoardCanvas, { _tag: 'Loaded', title: 'Auth flow', revision: 1 })
+        .mounted(BoardCanvas, { _tag: 'LookOnly', message: 'You may look at this board, not draw on it.' })
+        .click(Locator.attr('data-notice-action', 'Ask to edit'))
+        .expectExact(AskEdit.make({ thread: 't1' }))
+        .expect(Locator.attr('data-notice-action', 'Ask to edit'))
+        .toHaveText('Asking…')
+        .resolve(AskEdit, BoardsMessage.AskedEdit())
+        .expect(Locator.attr('data-notice-tone', 'warning'))
+        .toHaveText('Asked to edit. Those who may share this thread are told.')
+        .expect(Locator.attr('data-notice-action', 'Ask to edit'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: a failed ask shows its message and the Ask to edit button again', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(BoardsNoDeps, {})
+      listed(s, [auth])
+        .click(Locator.attr('data-board-action', 'open'))
+        .emitted(IslandEvents.TitleChanged({ title: 'Auth flow' }))
+        .mounted(BoardCanvas, { _tag: 'Loaded', title: 'Auth flow', revision: 1 })
+        .mounted(BoardCanvas, { _tag: 'LookOnly', message: 'You may look at this board, not draw on it.' })
+        .click(Locator.attr('data-notice-action', 'Ask to edit'))
+        .expectExact(AskEdit.make({ thread: 't1' }))
+        .resolve(AskEdit, BoardsMessage.AskEditFailed({ message: 'members is not installed — run notre plugins enable members' }))
+        .expect(Locator.attr('data-board-ask-error'))
+        .toHaveText(/members is not installed/u)
+        .expect(Locator.attr('data-notice-action', 'Ask to edit'))
+        .toHaveText('Ask to edit')
+        .expect(Locator.attr('data-notice-tone', 'warning'))
+        .toHaveText(/^You may look at this board, not draw on it\.Ask to edit$/u)
     }),
   )
 

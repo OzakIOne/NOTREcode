@@ -22,7 +22,7 @@ import { ChosenLinesFieldButton, ChosenLinesFieldFeedback } from '../pull-reques
 import { chosenLinesInFilesOf, chosenLinesLabelOf, neighbourAnchorOf, stretchedAnchorTaken } from '../pull-request-handoff/chosen-lines-state.ts'
 import { reviewFieldKey, ReviewMessage } from './pull-request-review-message.ts'
 import type { ClosedText, KeptComment, LineField } from './pull-request-review-message.ts'
-import { FILE_NOT_LISTED_SENTENCE, threadCommentsOf } from './pull-request-review-state.ts'
+import { fileNotListedSentence, threadCommentsOf } from './pull-request-review-state.ts'
 import type { PullRequestReviewState, ShownDraftStanding } from './pull-request-review-state.ts'
 import { reviewCardClasses } from './review-card-style.ts'
 import { reviewing } from './review-context.ts'
@@ -333,18 +333,24 @@ export const hasFileReview = (review: FileReview): boolean => review.byLine.size
 
 const isEmptySpot = (spot: ReviewSpot) => spot.threads.length === 0 && spot.kept.length === 0 && spot.closed.length === 0 && spot.writing.length === 0
 
-const standingNotes = {
-  placed: null,
-  changed: 'These lines or the ones next to them may have changed since you wrote this.',
-  missing: 'The diff no longer shows these lines, so this cannot be sent: copy what you need, then remove it.',
-  'not-loaded': null,
-  'not-listed': FILE_NOT_LISTED_SENTENCE,
-} satisfies Readonly<Record<ShownDraftStanding, string | null>>
+const standingNoteOf = (standing: ShownDraftStanding, forgeName: string): string | null => {
+  switch (standing) {
+    case 'placed':
+    case 'not-loaded':
+      return null
+    case 'changed':
+      return 'These lines or the ones next to them may have changed since you wrote this.'
+    case 'missing':
+      return 'The diff no longer shows these lines, so this cannot be sent: copy what you need, then remove it.'
+    case 'not-listed':
+      return fileNotListedSentence(forgeName)
+  }
+}
 
-const KeptCommentCard = (h: ReviewH, comment: KeptComment, standing: ShownDraftStanding) => {
+const KeptCommentCard = (h: ReviewH, comment: KeptComment, standing: ShownDraftStanding, forgeName: string) => {
   const { anchor, body, quote } = comment
   const place = anchorLabel(anchor)
-  const note = standingNotes[standing]
+  const note = standingNoteOf(standing, forgeName)
   return h.article
     .key(`kept:${reviewAnchorKey(anchor)}`)
     .class(`${reviewCardClasses.dashedCard} ${styles.kept} ${phoneTargets}`)
@@ -475,7 +481,7 @@ const Spot = (h: ReviewH, context: ReviewContext, options: { readonly spot: Revi
   const { spot, onItsLine } = options
   return [
     ...spot.threads.map(thread => ThreadCard(h, { thread, context, onItsLine })),
-    ...spot.kept.map(({ comment, standing }) => KeptCommentCard(h, comment, standing)),
+    ...spot.kept.map(({ comment, standing }) => KeptCommentCard(h, comment, standing, context.forgeName)),
     ...spot.closed.map(closed =>
       onItsLine
         ? ClosedTextLine(h, { closed, context })
@@ -523,25 +529,27 @@ export const DraftsOffTheDiff = (
     const atLimit = options.filesAtLimit === true
     const standing = atLimit ? ('not-listed' as const) : ('not-loaded' as const)
     const spot: ReviewSpot = { threads, kept: kept.map(comment => ({ comment, standing })), closed, writing }
+    const forgeName = context.forgeName
+    const limit = context.fileListLimit.toLocaleString('en-US')
     return (
       !isEmptySpot(spot) &&
       h.section
         .key(atLimit ? 'comments-not-listed' : 'comments-not-loaded')
         .class(styles.under)
-        .attr('aria-label', atLimit ? 'Comments and discussions on files GitHub does not list' : 'Comments and discussions on files not loaded yet')
+        .attr('aria-label', atLimit ? `Comments and discussions on files ${forgeName} does not list` : 'Comments and discussions on files not loaded yet')
         .children(
           h.p
             .class(panelClasses.note)
             .children(
               atLimit
-                ? 'These are on files past the 3,000 that GitHub lists for a pull request.'
+                ? `These are on files past the ${limit} that ${forgeName} lists for a pull request.`
                 : 'These are on files not among the files loaded so far: load more files to check whether they are in this diff.',
             ),
           ...Spot(h, context, {
             spot,
             onItsLine: false,
             lostClosedNote: atLimit
-              ? 'This unfinished comment is on a file past the 3,000 that GitHub lists: copy what you need, then discard it.'
+              ? `This unfinished comment is on a file past the ${limit} that ${forgeName} lists: copy what you need, then discard it.`
               : 'This unfinished comment is on a file not loaded yet: copy what you need, then discard it.',
           }),
         )

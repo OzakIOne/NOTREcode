@@ -8,6 +8,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/ui": "catalog:",
     "@effect/vitest": "catalog:",
+    "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/docklayout": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",

@@ -636,7 +636,11 @@ const scratchFleet = () =>
             // The stand-in answers no `hooks/list`, so a launch that reads the guard hook's trust fails the turn: that
             // trust is `codex-guard-hook.system.test.ts`'s claim, and this run is about the review and the landing.
             'agent-runtimes': { enabled: true, config: { shellHook: false } },
-            'integration-queue': { enabled: true, config: { remote: { name: 'origin', fetch: true, push: true } } },
+            // The commits here are the test author's, so the queue is told that this address lands its own work.
+            'integration-queue': {
+              enabled: true,
+              config: { remote: { name: 'origin', fetch: true, push: true }, ownAuthors: [jjEnvironment.JJ_EMAIL] },
+            },
           },
         },
       }),

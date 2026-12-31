@@ -1485,6 +1485,9 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
           .on('pointerdown', pointer =>
             wrap(LayoutMessage.PressedTab({ panel: panel.id, x: pointer.x, y: pointer.y, button: pointer.pointerType === 'mouse' ? pointer.button : 0 })),
           )
+          .on('mousedown', pointer => (pointer.button === 1 && panel.pinned !== true ? wrap(LayoutMessage.ClosedTab({ panel: panel.id })) : undefined), {
+            preventDefault: true,
+          })
           .on('dblclick', wrap(LayoutMessage.KeptTab({ panel: panel.id })))
           // A right click opens the tab's own menu (DSH's), not the browser's.
           .attr('data-menu-point', openedAt(tabMenuOpen(panel)))

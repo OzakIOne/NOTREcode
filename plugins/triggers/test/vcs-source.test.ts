@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { Effect, FileSystem, Layer, Path, Schema, Stream } from 'effect'
 import { type SourceEvent, triggersCheck, triggersPlugin, triggersSource } from '../src/index.ts'
 

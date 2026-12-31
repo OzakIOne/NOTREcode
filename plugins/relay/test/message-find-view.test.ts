@@ -1,7 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { human } from '@notrecode/kernel-test/invocation'
 import { makeMembersPlugin } from '@notrecode/members'

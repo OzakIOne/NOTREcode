@@ -1,4 +1,4 @@
-import type { ViewExposure } from '@notrecode/runtime-contracts/exposure'
+import type { Exposure, ViewExposure } from '@notrecode/runtime-contracts/exposure'
 import { prCockpitForgesList } from './contracts/forges-list-contract.ts'
 import { prCockpitProjectsList } from './contracts/projects-list-contract.ts'
 import { prCockpitPullRequestsRunAction } from './contracts/pull-request-action-contract.ts'
@@ -29,6 +29,7 @@ import {
   prCockpitThreadsPullRequests,
   prCockpitThreadsUnlinkPullRequest,
 } from './contracts/thread-pull-requests-contracts.ts'
+import { prCockpitForgeOperations } from './forge/forge.ts'
 
 export const prCockpitViewExposures: ReadonlyArray<ViewExposure> = [
   { _tag: 'View', operation: prCockpitPullRequestsList.id, reason: 'The PR Cockpit list view reads it; agents have their own forge tools.' },
@@ -123,3 +124,9 @@ export const prCockpitViewExposures: ReadonlyArray<ViewExposure> = [
     reason: 'The PR Cockpit row badges, thread header and thread panel follow it; agents have their own forge tools.',
   },
 ]
+
+export const prCockpitForgeExposures: ReadonlyArray<Exposure> = prCockpitForgeOperations.map((operation): Exposure => ({
+  _tag: 'Internal',
+  operation: operation.id,
+  reason: 'forge seam: called in-process by PR Cockpit core, never served to agents, CLI, MCP or browser clients',
+}))

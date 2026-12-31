@@ -76,5 +76,7 @@ export const threadMeter = {
   slot: 'thread.composer.meter',
   id: 'usage.meter',
   title: 'Thread statistics and token usage',
+  // After the thread's settings the line holds on a wide page (its folder, approval mode and auto-retry).
+  rank: 1000,
   source: { _tag: 'Island', module: '@notrecode/usage/ui/thread-meter' },
 } satisfies UiContribution

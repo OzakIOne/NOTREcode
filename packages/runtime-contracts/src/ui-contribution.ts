@@ -522,6 +522,11 @@ const MenuItem = Schema.TaggedStruct('MenuItem', {
   rank: Schema.optionalKey(Schema.Number),
   command: CommandSource.fields.command,
   input: JsonObject,
+  /**
+   * Operation ids the entry needs: the menu leaves it out while one is not served by an enabled plugin, so an entry never
+   * offers a page that opens without its plugin (Share from here with share-links off). Default: no requirement.
+   */
+  requires: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
 }).check(
   Schema.makeFilter(item => {
     const known: ReadonlyArray<string> = menuFacts[item.menu]
@@ -1214,6 +1219,11 @@ export const UiContribution = Schema.Union([
     authority: Schema.Literals(['human', 'any']),
     readOnly: Schema.optionalKey(Schema.Boolean),
     destructive: Schema.optionalKey(Schema.Boolean),
+    /**
+     * Operation ids the command needs: the palette and the shortcuts leave it out while one is not served by an enabled
+     * plugin (`SlotItem.requires`, for commands). Default: no requirement.
+     */
+    requires: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
     /** `true`: it acts on the focused thread; its rows are listed and it runs only while a thread tab is focused. */
     needsThread: Schema.optionalKey(Schema.Boolean),
     /**

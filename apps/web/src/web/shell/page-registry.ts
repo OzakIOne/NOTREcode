@@ -1,7 +1,7 @@
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { resolveSlot } from '@notrecode/runtime-contracts/slot-order'
 import { slotCatalog } from '@notrecode/runtime-contracts/slot-catalog'
-import { createRegistry, slotItemKey } from '@notrecode/docklayout/ui/body'
+import { createRegistry, type Registry, slotItemKey } from '@notrecode/docklayout/ui/body'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { pageMenuItems } from '@notrecode/web-plugin/menu-items'
 import { pagePanels } from '@notrecode/web-plugin/page-panels'
@@ -19,12 +19,22 @@ import { provideFleetLink } from './fleet-link.ts'
 import { ShellLayout, shellKinds, type ShellRegistry } from './shell-layout.ts'
 
 /**
+ * The registry with its page commands and menu entries filtered by `requires`: one whose operations `serves` does not
+ * answer is left out (Share from here with share-links off). The registry it wraps is unchanged.
+ */
+export const withRequires = <R>(registry: Registry<R>, serves: (requires: ReadonlyArray<string> | undefined) => boolean): Registry<R> => ({
+  ...registry,
+  pageCommands: () => registry.pageCommands().filter(command => serves(command.requires)),
+  menuItems: () => registry.menuItems().filter(item => serves(item.requires)),
+})
+
+/**
  * The page's one registry of panel kinds and slot items: the shell's own kinds and what plugins contribute once
  * connected. The entry mounts the root on it; the shell actions and the WebMCP glue read the kinds it holds when they
  * list them. A slot item stands aside while the page serves the control it stands in for (`SlotItem.unlessServed`: the
  * solo Share on a home that shares).
  */
-export const pageRegistry: ShellRegistry = createRegistry({ servesAny: pageOperations.servesAny })
+export const pageRegistry: ShellRegistry = withRequires(createRegistry({ servesAny: pageOperations.servesAny }), pageOperations.serves)
 ShellLayout.registerKinds(pageRegistry)
 
 // What a plugin's view may offer to open (the new tab's launcher, from the same offers the rail `+` lists), after the

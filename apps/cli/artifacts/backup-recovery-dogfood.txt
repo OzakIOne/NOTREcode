@@ -1,13 +1,12 @@
-$ notre -p "Copy my thread and my setting into the second home, check the preview, then apply it" --yes (one turn: create, preview, restore, reopen)
+$ notre -p "Copy my thread and my setting into the second home, check the preview, then apply it" --yes (one turn: create, preview, a refused restore), then the person restores
 # the turn's tools, in order (Scripted model, no tokens spent)
 $ notre backup create --out <tmp>/backup.tar.gz
 $ notre backup preview <tmp>/backup.tar.gz --home <tmp>/recovered; test ! -e <tmp>/recovered && echo "the target is still absent"
 $ notre backup restore <tmp>/backup.tar.gz --home <tmp>/recovered --yes
-$ NOTRECODE_HOME=<tmp>/recovered notre threads list --json
 
 ✓ backed up to <tmp>/backup.tar.gz
   size      <n> bytes
-  database  <n> bytes, 88 migrations, 2 file(s)
+  database  <n> bytes, 342 migrations, 4 file(s)
   sha256    <sha256>
   left out  secret values: config keeps `secret:ALIAS` references and env var names only; export the variables on the restored machine
   left out  ai-accounts: official CLI logins hold credentials; log in again with `notre accounts`
@@ -16,51 +15,25 @@ $ NOTRECODE_HOME=<tmp>/recovered notre threads list --json
 restore <tmp>/backup.tar.gz (from <tmp>/home, <time>) into <tmp>/recovered (fresh home) · checksums verified
 database add	<tmp>/recovered/data/notrecode.sqlite
 add	<tmp>/recovered/config.json
+add	<tmp>/recovered/sharing-recognised.json
+add	<tmp>/recovered/data/config/threads/<id-1>.json
 add	<tmp>/recovered/data/plugin-history/history.json
 Run installation.restore with confirm: true (`notre backup restore <tmp>/backup.tar.gz --home <tmp>/recovered` --yes`) to apply it.
 the target is still absent
 
+error: installation.restore was refused by runtime/person-only: agent "agent:default" cannot call installation.restore: only a person may. Ask the user to run `notre backup restore <archive>`.
+hint: runtime/person-only refused this call: run operations.explain on installation.restore to see the guard, then change its configuration or ask a person to allow the call.
+
+
+# the person
+$ notre backup restore <tmp>/backup.tar.gz --home <tmp>/recovered --yes
 restored <tmp>/backup.tar.gz into <tmp>/recovered
 database add	<tmp>/recovered/data/notrecode.sqlite
 add	<tmp>/recovered/config.json
+add	<tmp>/recovered/sharing-recognised.json
+add	<tmp>/recovered/data/config/threads/<id-1>.json
 add	<tmp>/recovered/data/plugin-history/history.json
 Restored. Use it with NOTRECODE_HOME=<tmp>/recovered notre status; export the secret variables the config references, then run `notre plugins sync` if plugins had dependencies.
-
-{
-  "threads": [
-    {
-      "id": "<id>",
-      "title": "Copy my thread and my setting into the second home, check...",
-      "project": "<tmp>/project",
-      "createdBy": {
-        "id": "local",
-        "kind": "human",
-        "installation": null
-      },
-      "createdAt": <ms>,
-      "updatedAt": <ms>,
-      "archivedAt": null,
-      "forkedFrom": null,
-      "importedFrom": null
-    },
-    {
-      "id": "<id>",
-      "title": "kept by the recovery",
-      "project": "<tmp>/project",
-      "createdBy": {
-        "id": "local",
-        "kind": "human",
-        "installation": null
-      },
-      "createdAt": <ms>,
-      "updatedAt": <ms>,
-      "archivedAt": null,
-      "forkedFrom": null,
-      "importedFrom": null
-    }
-  ],
-  "next": null
-}
 
 
 $ NOTRECODE_HOME=<tmp>/recovered notre threads list --json
@@ -68,7 +41,7 @@ $ NOTRECODE_HOME=<tmp>/recovered notre threads list --json
   "threads": [
     {
       "id": "<id>",
-      "title": "Copy my thread and my setting into the second home, check...",
+      "title": "Copy my thread and my setting into the second home, check t…",
       "project": "<tmp>/project",
       "createdBy": {
         "id": "local",
@@ -97,7 +70,11 @@ $ NOTRECODE_HOME=<tmp>/recovered notre threads list --json
       "importedFrom": null
     }
   ],
-  "next": null
+  "next": null,
+  "empty": [
+    "<id>"
+  ],
+  "since": "<cursor>"
 }
 
 

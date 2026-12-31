@@ -1,5 +1,6 @@
 import { Html } from '@effect/ui/html'
 import { phoneTargets } from '@notrecode/web-plugin/design'
+import type { ForgeLinks } from '../../domain/forge-links.ts'
 import { COMMENT_MAX_LENGTH } from '../../domain/pull-request-review.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
 import type { MentionSuggestion } from '../../domain/writing-completion.ts'
@@ -299,6 +300,7 @@ export interface WritingFieldProps {
   readonly choosingLines: boolean
   readonly pullRequestUrl: string
   readonly pullRequest: PullRequestTarget
+  readonly links: ForgeLinks
   readonly mode: WritingMode
   readonly writing: WritingFieldState
   readonly people: ReadonlyArray<MentionSuggestion>
@@ -486,7 +488,7 @@ export const WritingFieldSurface = (h: ReviewH, props: WritingFieldProps) => {
           baseUrl: props.pullRequestUrl,
           pullRequest: props.pullRequest,
           imageText: { _tag: 'Unsent' },
-          ...(props.field._tag === 'Summary' ? null : { onRemarkLink: (address: string) => remarkLinkMessageFor(address, props.pullRequest) }),
+          ...(props.field._tag === 'Summary' ? null : { onRemarkLink: (address: string) => remarkLinkMessageFor(address, props.pullRequest, props.links) }),
         })
   return h.div
     .key(`writing:${key}`)

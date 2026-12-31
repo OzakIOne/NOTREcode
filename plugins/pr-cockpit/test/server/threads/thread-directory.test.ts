@@ -75,17 +75,17 @@ describe('makeKernelThreadDirectory', () => {
 
   it.effect('reads a thread workspace’s branch; none without a workspace or without a single bookmark', () =>
     Effect.gen(function* () {
-      const directory = makeKernelThreadDirectory(
-        makeInMemoryThreadKernel([
-          { id: 'with-branch', project: '/work', createdAt: 0, updatedAt: 0, workspaceBranch: 'merge-queue' },
-          { id: 'no-bookmark', project: '/work', createdAt: 0, updatedAt: 0, workspaceBranch: null },
-          { id: 'no-workspace', project: '/work', createdAt: 0, updatedAt: 0 },
-        ]).kernel,
-      )
+      const threads = makeInMemoryThreadKernel([
+        { id: 'with-branch', project: '/work', createdAt: 0, updatedAt: 0, workspaceBranch: 'merge-queue' },
+        { id: 'no-bookmark', project: '/work', createdAt: 0, updatedAt: 0, workspaceBranch: null },
+        { id: 'no-workspace', project: '/work', createdAt: 0, updatedAt: 0 },
+      ])
+      const directory = makeKernelThreadDirectory(threads.kernel)
 
       expect(yield* directory.workspaceBranch(ThreadId.make('with-branch'))).toEqual(Option.some('merge-queue'))
       expect(yield* directory.workspaceBranch(ThreadId.make('no-bookmark'))).toEqual(Option.none())
       expect(yield* directory.workspaceBranch(ThreadId.make('no-workspace'))).toEqual(Option.none())
+      expect(new Set(threads.calls().map(call => call.operation))).toEqual(new Set(['workspaces.branch']))
     }),
   )
 })

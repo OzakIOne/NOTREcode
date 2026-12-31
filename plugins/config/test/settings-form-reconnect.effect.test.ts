@@ -12,7 +12,7 @@ import { human } from '@notrecode/kernel-test/invocation'
 import type { ConnectionStatus } from '@notrecode/transport/client'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { Effect, Queue, Stream, SubscriptionRef } from 'effect'
-import { appeared } from '../../docklayout/test/ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { Config, ConfigMessage, ConfigNoDeps, SetConfigValue } from '../src/ui/settings-form.ts'
 
 const alice = human('alice')

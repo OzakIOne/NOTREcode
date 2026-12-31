@@ -1,8 +1,16 @@
-import { KeyIdentities, type KeyIdentity } from '@notrecode/federation/identity'
+import { KeyIdentities, type KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { Cause, Clock, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Schema } from 'effect'
 import { Base64Url } from 'effect/encoding'
 import { Socket } from 'effect/socket'
-import { type Carrier, type CarrierPath, CarrierClosed, CarrierMalformed, CarrierWriteFailed, type DirectCarrier, DirectReach } from './carrier.ts'
+import {
+  type Carrier,
+  type CarrierPath,
+  CarrierClosed,
+  CarrierMalformed,
+  CarrierWriteFailed,
+  type DirectCarrier,
+  DirectReach,
+} from '@notrecode/runtime-contracts/relay-carrier'
 import {
   Bytes,
   channelError,

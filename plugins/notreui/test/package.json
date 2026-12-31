@@ -15,6 +15,7 @@
     "@notrecode/notreui": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/shared-panels": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "@notrecode/ui-scenes": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",

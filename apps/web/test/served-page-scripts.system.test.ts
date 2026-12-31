@@ -96,6 +96,8 @@ const isFault = (error: string) => !error.includes('broken on purpose') && !(eng
 interface FrameDocuments {
   mode: 'served' | 'held' | 'refused'
   readonly waiting: Array<() => void>
+  /** Told when the handler holds a request: a check of what the page draws meanwhile waits for it, never a sleep. */
+  readonly arrived: Array<() => void>
 }
 
 const Created = Schema.Struct({ id: Schema.String })
@@ -221,15 +223,21 @@ describe('web: scripts of a page an agent wrote, on the built app', () => {
               }),
             )
             // The frame's document as a slow server sends it (held until released), or as one that never does (refused).
-            const frames: FrameDocuments = { mode: 'served', waiting: [] }
+            const frames: FrameDocuments = { mode: 'served', waiting: [], arrived: [] }
             const release = () => {
               frames.mode = 'served'
               for (const go of frames.waiting.splice(0)) go()
             }
+            /** Until the browser's request for the frame's document is held by the handler. */
+            const held = Effect.promise(() => (frames.waiting.length > 0 ? Promise.resolve() : new Promise<void>(resolve => frames.arrived.push(resolve))))
             yield* Effect.promise(() =>
               page.context().route('**/ui/frame/page', async route => {
                 if (frames.mode === 'refused') return route.abort()
-                if (frames.mode === 'held') await new Promise<void>(resolve => frames.waiting.push(resolve))
+                if (frames.mode === 'held')
+                  await new Promise<void>(resolve => {
+                    frames.waiting.push(resolve)
+                    for (const tell of frames.arrived.splice(0)) tell()
+                  })
 
                 return route.continue()
               }),
@@ -268,6 +276,7 @@ describe('web: scripts of a page an agent wrote, on the built app', () => {
             // Drawn anew while its document is still on the way, the card has the height it had.
             frames.mode = 'held'
             yield* Effect.promise(() => page.getByRole('button', { name: 'Close full screen' }).click())
+            yield* held
             yield* takesHeight(page, cardFrame, planHeight)
             assert.isAbove(frames.waiting.length, 0, 'the document of the frame had not arrived yet')
             release()
@@ -287,6 +296,7 @@ describe('web: scripts of a page an agent wrote, on the built app', () => {
                   .last()
                   .evaluate((element, place) => element.scrollIntoView({ block: place }), block),
               )
+              yield* held
               yield* settled(page)
               const before = { top: yield* topOf(page, text), frame: yield* heightOf(page, cardFrame) }
               assert.strictEqual(before.frame, 360, `${name}: the frame has not heard its height`)

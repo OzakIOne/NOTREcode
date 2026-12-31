@@ -7,11 +7,14 @@
   "exports": {
     "./builtin": "./src/builtin.ts",
     ".": "./src/index.ts",
+    "./client": "./src/client.ts",
     "./schema": "./src/schema.ts",
     "./cli/acp": "./src/cli/acp.ts"
   },
   "dependencies": {
     "@notrecode/agent-loop": "workspace:*",
+    "@notrecode/agent-runtime-contracts": "workspace:*",
+    "@notrecode/agent-runtimes": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/runs": "workspace:*",

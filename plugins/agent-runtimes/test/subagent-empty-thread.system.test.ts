@@ -4,36 +4,14 @@ import { agentRun } from '@notrecode/agent-loop'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsGet } from '@notrecode/runs'
 import { messagesSend, threadsCreate, threadsList } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Option, Path, type Scope } from 'effect'
-import { KeeperClient } from '../src/keeper/client.ts'
+import { Effect, FileSystem, Path, type Scope } from 'effect'
 import { messagesOf, scratch, session, type Scratch } from './harness.ts'
+import { reapedAtEnd } from './warm-sessions.ts'
 
 const timeout = 40_000
 
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>) =>
   it.live(name, () => Effect.scoped(Effect.provide(test(), NodeServices.layer)), timeout)
-
-const sessionsOf = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const names = yield* fs.readDirectory(path.join(home, 'agent-runtimes', 'keepers')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-
-    return names.filter(name => name.startsWith('session-') && name.endsWith('.json') && !name.endsWith('.wake.json'))
-  })
-
-/** Stops every warm session this home still has once the case ends. */
-const reapedAtEnd = (home: string) =>
-  Effect.addFinalizer(() =>
-    Effect.gen(function* () {
-      const names = yield* sessionsOf(home)
-      yield* Effect.forEach(
-        names.map(name => name.slice(0, -'.json'.length)),
-        runId => Effect.flatMap(KeeperClient.find({ home, runId }), record => (Option.isSome(record) ? KeeperClient.reap(record.value) : Effect.void)),
-        { discard: true },
-      )
-    }).pipe(Effect.ignore),
-  )
 
 const shim = (dirs: Scratch, capture: string) =>
   Effect.gen(function* () {

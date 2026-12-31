@@ -848,7 +848,7 @@ const detailView = DropsDef.fragment((h, model: DropModel) => {
     )
 })
 
-/** What a target is, in a person's words: a paired device, another installation, a person or a channel's address. */
+/** What a target is, in a person's words: one of your machines, a paired device, another installation, a person or a channel's address. */
 const targetKind = (target: Target): string => {
   switch (target.kind) {
     case 'device':
@@ -859,6 +859,10 @@ const targetKind = (target: Target): string => {
       return 'person'
     case 'channel':
       return target.channel
+    case 'server':
+      return 'machine'
+    case 'self':
+      return 'you'
   }
 }
 
@@ -897,7 +901,9 @@ const sendView = DropsDef.fragment((h, model: DropModel) => {
                     .class(styles.target)
                     .children(
                       h.span.class(styles.title).children(candidate.label),
-                      h.span.class(styles.facts).children(`${targetKind(candidate.target)} · ${candidate.online ? 'online' : 'offline'}`),
+                      h.span
+                        .class(styles.facts)
+                        .children(`${targetKind(candidate.target)} · ${candidate.online === null ? 'not checked' : candidate.online ? 'online' : 'offline'}`),
                     ),
                 ),
               ),

@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { makeKernel } from '@notrecode/kernel/kernel'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { Effect } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { delegationPlugin } from '../src/index.ts'

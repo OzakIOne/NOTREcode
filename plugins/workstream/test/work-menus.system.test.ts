@@ -16,15 +16,18 @@ const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
 const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
 const front = (lines: ReadonlyArray<string>) => ['---', ...lines, '---', ''].join('\n')
 
+/** The workstream the sample worklist (`worklist.md`) belongs to. */
+const roadmap = `${front(['work: workstream', 'id: rcjhw814'])}# NOTREcode workstream\n`
+
 /** A jj repository holding the long sample worklist, so the list scrolls, and one plan with four items. */
-const seedRepository = (project: string, root: string) =>
+const seedRepository = (project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const work = path.join(project, 'plans', 'work')
     yield* fs.makeDirectory(work, { recursive: true })
-    yield* fs.copyFile(path.join(root, 'plans', 'work', 'notrecode-roadmap.md'), path.join(work, 'notrecode-roadmap.md'))
-    yield* fs.copyFile(path.join(root, 'plugins', 'workstream', 'test', 'worklist.md'), path.join(work, 'worklist.md'))
+    yield* fs.writeFileString(path.join(work, 'roadmap.md'), roadmap)
+    yield* fs.copyFile(path.join(import.meta.dirname, 'worklist.md'), path.join(work, 'worklist.md'))
     yield* fs.writeFileString(path.join(work, 'files.md'), `${front(['work: workstream', 'id: ws000001'])}# Files panel\n`)
     yield* fs.writeFileString(
       path.join(work, 'files-highlight.md'),
@@ -143,12 +146,11 @@ const session = () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const root = path.resolve(import.meta.dirname, '..', '..', '..')
     const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notre-work-menus-' })
     const project = path.join(scratch, 'project')
     yield* fs.makeDirectory(project, { recursive: true })
-    yield* seedRepository(project, root)
-    const opened = yield* openSession('[]', { devArgs: ['--project', project], artifacts: path.join(root, 'plugins', 'workstream', 'artifacts') })
+    yield* seedRepository(project)
+    const opened = yield* openSession('[]', { devArgs: ['--project', project], artifacts: path.resolve(import.meta.dirname, '..', 'artifacts') })
     if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(opened.paths.artifacts, 'work-menus'), { recursive: true })
 
     return opened

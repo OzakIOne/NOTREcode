@@ -239,7 +239,7 @@ describe('the persistent fleet coordinator lane', () => {
                   enabled: true,
                   config: { minFreeDiskMb: 256, leaseTtlMs: 4_000, heartbeatMs: 1_000, listen: { host: '127.0.0.1', port: fleetPort } },
                 },
-                'integration-queue': { enabled: true },
+                'integration-queue': { enabled: true, config: { ownAuthors: [identity.JJ_EMAIL] } },
               },
             },
           }),
@@ -252,7 +252,11 @@ describe('the persistent fleet coordinator lane', () => {
         yield* git({ args: ['add', '.'], cwd: project })
         yield* git({ args: ['commit', '-qm', 'base'], cwd: project })
 
-        const serveEnv = { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project }
+        // A pinned fleet port is claimed in a folder of the temporary directory that every installation of this user shares:
+        // this run's claim stays in its own root, so it goes with it.
+        const temporary = path.join(root, 'tmp')
+        yield* fs.makeDirectory(temporary, { recursive: true })
+        const serveEnv = { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, TMPDIR: temporary }
         /** The coordinator as the unit runs it: `serve`, this home, bound to a port a restart can take again. */
         const startCoordinator = (port: number) =>
           startProcess({ args: ['serve', '--no-hot', '--host', '127.0.0.1', '--port', String(port)], env: serveEnv, cwd: project })

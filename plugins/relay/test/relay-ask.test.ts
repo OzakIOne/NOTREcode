@@ -1,7 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities, type KeyIdentity } from '@notrecode/federation/identity'
+import { KeyIdentities, type KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { makeInboxPlugin } from '@notrecode/inbox'
 import { inboxAct, inboxList } from '@notrecode/inbox/contracts'
 import { invitesAskLink, invitesDeny, invitesList, invitesPending, invitesRevoke, makeInvitesPlugin } from '@notrecode/invites'

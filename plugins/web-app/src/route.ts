@@ -1,6 +1,7 @@
 import { processState } from '@notrecode/kernel/process-state'
 import { pageFrameDocument, pageFramePolicies } from '@notrecode/runtime-contracts/page-frame-document'
 import { PageFrame } from '@notrecode/runtime-contracts/page-frame'
+import { frameStatePath, pageStateScript } from '@notrecode/runtime-contracts/page-state-script'
 import { DateTime, Effect, Option, type PlatformError, Schema } from 'effect'
 import { type HttpServerError, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { BuiltFile, type BuiltFileFailure, type CompressedFile } from '@notrecode/transport/built-file'
@@ -201,6 +202,14 @@ const serve = Effect.fn('web-app serve')(function* (
       body: new TextEncoder().encode(pageFrameDocument),
       contentType: 'text/html; charset=utf-8',
       headers: pageFrameHeaders,
+    })
+  // The `notre.state` helper a plugin frame loads with `<script src>`: its policy runs only scripts served from here.
+  if (path === frameStatePath)
+    return BuiltFile.respond(request, {
+      status: 200,
+      body: new TextEncoder().encode(pageStateScript),
+      contentType: 'text/javascript; charset=utf-8',
+      headers: frameSecurityHeaders,
     })
   const frame = framePathOf(path)
   if (frame !== null) {

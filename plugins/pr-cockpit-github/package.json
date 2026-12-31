@@ -1,0 +1,31 @@
+{
+  "name": "@notrecode/pr-cockpit-github",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builtin": "./src/builtin.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/pr-cockpit": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-gfm": "3.1.0",
+    "micromark-extension-gfm": "3.0.0"
+  },
+  "notrecode": {
+    "id": "pr-cockpit-github",
+    "name": "PR Cockpit for GitHub",
+    "description": "Connects PR Cockpit to GitHub: its pull requests, reviews and actions, through your signed-in gh CLI. Needs PR Cockpit."
+  }
+}

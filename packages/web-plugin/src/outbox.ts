@@ -24,6 +24,10 @@ export interface Outbox<Body> {
   /** Writes an entry, in place of the one with its id. False when this browser did not keep it (storage refused or full). */
   readonly put: (scope: string, entry: OutboxEntry<Body>) => boolean
   readonly drop: (scope: string, id: string) => void
+  /** Every entry of every scope this browser (or with `keep: 'tab'`, this tab) holds; for a count before a sign-out. */
+  readonly readAll: () => ReadonlyArray<OutboxEntry<Body>>
+  /** Drops every entry of every scope: the person signed out. */
+  readonly dropAll: () => void
   /** One element each time another tab wrote or dropped an entry of the scope; never with `keep: 'tab'`. */
   readonly changes: (scope: string) => Stream.Stream<void>
 }
@@ -51,6 +55,9 @@ export const outbox = <S extends Schema.Codec<unknown, unknown>>(
   const encodeEntry = Schema.encodeSync(Entry)
   const encodeBody = Schema.encodeSync(schema)
   const encode = (entry: OutboxEntry<S['Type']>) => encodeEntry({ ...entry, body: encodeBody(entry.body) })
+  const ofKind = `${prefix}${kind}/`
+  const keysOfKind = (storage: Storage) =>
+    Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter((key): key is string => key?.startsWith(ofKind) === true)
   const under = (scope: string) => `${prefix}${kind}/${encodeURIComponent(scope)}/`
   const keyOf = (scope: string, id: string) => `${under(scope)}${encodeURIComponent(id)}`
 
@@ -76,6 +83,24 @@ export const outbox = <S extends Schema.Codec<unknown, unknown>>(
     drop: (scope, id) => {
       try {
         store().removeItem(keyOf(scope, id))
+      } catch {
+        // A browser that refuses storage kept nothing to drop.
+      }
+    },
+    readAll: () => {
+      try {
+        const storage = store()
+        return keysOfKind(storage)
+          .flatMap(key => Option.toArray(decode(storage.getItem(key))))
+          .sort((left, right) => left.at - right.at)
+      } catch {
+        return []
+      }
+    },
+    dropAll: () => {
+      try {
+        const storage = store()
+        for (const key of keysOfKind(storage)) storage.removeItem(key)
       } catch {
         // A browser that refuses storage kept nothing to drop.
       }

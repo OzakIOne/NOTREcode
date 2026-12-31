@@ -4,7 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { cliBundle } from '@notrecode/cli-testing/served'
 import { runChild } from '@notrecode/kernel-test/child'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Context, Deferred, Effect, FileSystem, Layer, Path, Ref } from 'effect'
+import { Context, Deferred, Effect, Fiber, FileSystem, Layer, Path, Ref } from 'effect'
 import { SqlClient } from 'effect/sql'
 
 /** The one-shot commands a person runs while a server starts; none of them needs that server or a database write. */
@@ -51,11 +51,14 @@ describe('one-shot commands behind a starting server, from the bundle', () => {
           const connections = yield* Ref.make(0)
           const server = yield* NodeSocketServer.make({ host: '127.0.0.1', port: 0 })
           yield* server
-            .run(() =>
-              Effect.andThen(
-                Ref.update(connections, count => count + 1),
-                Effect.never,
-              ),
+            .run(socket =>
+              Effect.gen(function* () {
+                yield* Ref.update(connections, count => count + 1)
+                // Taking the socket is what closes it with the test: one nobody took keeps the server open for good, and
+                // the test would time out instead of saying which command connected.
+                yield* socket.reader
+                return yield* Effect.never
+              }).pipe(Effect.scoped),
             )
             .pipe(Effect.forkScoped)
           const port = server.address._tag === 'InetAddressV4' ? server.address.port : 0
@@ -69,7 +72,9 @@ describe('one-shot commands behind a starting server, from the bundle', () => {
           const held = yield* Deferred.make<void>()
           const release = yield* Deferred.make<void>()
           const writer = Context.get(yield* Layer.build(SqlitePlatform.open({ filename: path.join(home, 'data', 'notrecode.sqlite') })), SqlClient.SqlClient)
-          yield* writer
+          // Let go when the test ends, however it ends: a failed assertion would leave the transaction waiting for a release
+          // that never comes, and the test would time out instead of saying what failed.
+          const holding = yield* writer
             .withTransaction(
               Effect.gen(function* () {
                 yield* writer`CREATE TABLE IF NOT EXISTS server_boot_hold (x INTEGER)`
@@ -78,6 +83,7 @@ describe('one-shot commands behind a starting server, from the bundle', () => {
               }),
             )
             .pipe(Effect.forkScoped)
+          yield* Effect.addFinalizer(() => Effect.andThen(Deferred.succeed(release, undefined), Fiber.await(holding)))
           yield* Deferred.await(held)
 
           for (const args of commands) {
@@ -87,7 +93,6 @@ describe('one-shot commands behind a starting server, from the bundle', () => {
             assert.notMatch(`${ran.stdout}${ran.stderr}`, /database is locked|SQLITE_BUSY/, `notre ${args.join(' ')} waited on the server's lock`)
             assert.strictEqual(yield* Ref.get(connections), 0, `notre ${args.join(' ')} connected to the starting server unasked`)
           }
-          yield* Deferred.succeed(release, undefined)
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
     // Bundles every plugin with rolldown, then runs nine real CLI processes.

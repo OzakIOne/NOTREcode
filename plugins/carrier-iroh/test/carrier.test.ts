@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { relayCryptoLayer } from '@notrecode/relay'
 import { Bytes, ChannelMessages, ClientAuth, HostAuth, acceptClient, sasOf } from '@notrecode/relay/channel'
 import { openChannel } from '@notrecode/relay/client'

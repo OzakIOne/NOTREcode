@@ -4,7 +4,7 @@ import { Effect } from 'effect'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { ShellRead } from '../src/web/shell/shell-read.ts'
 import { OpenSideChat, sideChatColumnKey, SideChatKey } from '../src/web/shell/side-chat-state.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, until } from './fixtures/shell-root.ts'
 
 /** A side chat drawn beside its thread: the thread's own view twice, told apart by their bars, their ids and one line.

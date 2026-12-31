@@ -20,7 +20,8 @@ export const readersPlugin = definePlugin({
   setup: Effect.succeed([
     contribute(threadsAccess).impl({
       name: 'one-reader',
-      run: () => Effect.map(CurrentInvocation, ({ participant }) => ({ enforced: true, rights: participant.id === 'reader' ? ['read'] : ['read', 'queue'] })),
+      run: () =>
+        Effect.map(CurrentInvocation, ({ participant }) => ({ enforced: true, rights: participant.id === 'reader' ? ['read'] : ['read', 'edit', 'queue'] })),
     }),
   ]),
 })

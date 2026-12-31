@@ -1,4 +1,4 @@
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { loadInstallationIdentity } from '@notrecode/federation/installation-identity'
 import { contribute, contributeEach } from '@notrecode/kernel/contribution'
 import { callerRootedAtOwner, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'

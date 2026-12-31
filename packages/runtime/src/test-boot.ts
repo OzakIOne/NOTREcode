@@ -22,6 +22,8 @@ const BootIndex = Schema.Struct({
   contributors: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   /** Entry → the entries whose operations it contributes to unconditionally: without them its generation is rejected. */
   needs: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  /** Operation → the operations its contract says it calls by id (`callsOthersById`). A row recorded before such a call was written lacks them. */
+  calls: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 })
 type BootIndex = typeof BootIndex.Type
 
@@ -40,17 +42,21 @@ interface Miss {
   readonly entries: ReadonlyArray<string>
 }
 
-/** The entries a boot keeps: those the entry point brought, `subject`, and every participant of `operations`. */
+/** The entries a boot keeps: those the entry point brought, those the configuration asks for, `subject`, `also`, and every participant of `operations`. */
 const scopeOf = (options: {
   readonly index: BootIndex
   readonly request: BootScopeRequest
   readonly subject: string | undefined
   readonly operations: Iterable<string>
+  /** Entries the test needs without calling them (`TestBootOptions.also`). */
+  readonly also?: ReadonlyArray<string>
 }): ReadonlySet<string> => {
   const { index, request } = options
   const known = new Set(index.entries)
   const byId = new Map(request.entries.map(entry => [entry.id, entry]))
-  const kept = new Set(request.entries.filter(entry => !entry.distributed || !known.has(entry.id) || entry.id === options.subject).map(entry => entry.id))
+  const always = (entry: BootScopeRequest['entries'][number]) =>
+    !entry.distributed || !known.has(entry.id) || entry.id === options.subject || request.asked.has(entry.id)
+  const kept = new Set([...request.entries.filter(always).map(entry => entry.id), ...(options.also ?? [])])
   for (const operation of options.operations) {
     const owner = index.owners[operation]
     if (owner !== undefined) kept.add(owner)
@@ -95,6 +101,17 @@ interface TestBootOptions {
   readonly testFile: () => string | undefined
   /** Test file or package folder → why its boots compose every built-in (`tooling/test-boot/whole-set.json`). */
   readonly wholeSet: Readonly<Record<string, string>>
+  /**
+   * Test file → the built-ins it needs though no call of it reaches them: one that acts on its own, or one the test finds
+   * in a listing (`tooling/test-boot/also.json`).
+   */
+  readonly also?: Readonly<Record<string, { readonly plugins: ReadonlyArray<string>; readonly why: string }>>
+  /**
+   * Operation → the operations it calls by id only when the timing asks for them, such as a shell command's record once it
+   * outlives its call (`tooling/test-boot/later.json`). A recording sees them in some runs only, so a file that reaches the
+   * first boots who takes part in the others too. A plugin's id in its place names what every boot with that plugin starts.
+   */
+  readonly later?: Readonly<Record<string, { readonly reaches: ReadonlyArray<string>; readonly why: string }>>
   /** `record`: boot from what `learned` answers instead of the package's record. */
   readonly learned?: (file: string) => Effect.Effect<Iterable<string>>
 }
@@ -123,9 +140,17 @@ const make = (options: TestBootOptions) => {
       return undefined
     }
     // A file nobody recorded yet starts from what its package's other files reach; what it needs beyond that is a miss.
-    const operations =
-      options.learned === undefined ? (recorded?.[path.relative(directory, file)] ?? Object.values(recorded ?? {}).flat()) : yield* options.learned(file)
-    const kept = scopeOf({ index: table, request, subject: path.basename(directory), operations })
+    const operations = new Set(
+      options.learned === undefined ? (recorded?.[path.relative(directory, file)] ?? Object.values(recorded ?? {}).flat()) : yield* options.learned(file),
+    )
+    const compose = () => scopeOf({ index: table, request, subject: path.basename(directory), operations, also: options.also?.[relative]?.plugins ?? [] })
+    let kept = compose()
+    // An operation reached later may bring its own later ones, and a plugin it adds may start work of its own at boot.
+    for (let before = -1; before !== operations.size; kept = compose()) {
+      before = operations.size
+      for (const id of [...operations, ...kept])
+        for (const after of [...(options.later?.[id]?.reaches ?? []), ...(table.calls[id] ?? [])]) operations.add(after)
+    }
     const leftOut = (ids: ReadonlyArray<string>) => ids.filter(id => request.enabled.has(id) && !kept.has(id))
     const calls = reached.get(file) ?? new Set<string>()
     reached.set(file, calls)
@@ -173,4 +198,8 @@ export class TestBoot {
   static readonly scopeOf = scopeOf
   static readonly describe = describe
   static readonly recordFile = recordFile
+  /** Every built-in entry the index names. */
+  static readonly entries: ReadonlyArray<string> = index.entries
+  /** Every operation the index names. */
+  static readonly operations: ReadonlyArray<string> = Object.keys(index.owners)
 }

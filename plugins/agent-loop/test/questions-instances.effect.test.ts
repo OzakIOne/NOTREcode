@@ -8,7 +8,7 @@ import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/k
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { agent, human } from '@notrecode/kernel-test/invocation'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { threadsSee } from '@notrecode/threads/seen'
 import { threadsPlugin } from '@notrecode/threads'

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
-import { SqlitePlatform, temporaryDatabaseFile } from '@notrecode/kernel-test/database'
+import { SqlitePlatform, temporaryDatabaseFile } from '@notrecode/storage-test/database'
 import { agent } from '@notrecode/kernel-test/invocation'
 import { Effect } from 'effect'
 import { SqlClient } from 'effect/sql'

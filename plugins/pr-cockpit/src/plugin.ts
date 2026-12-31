@@ -4,7 +4,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { Context, Effect, FileSystem, Layer, Option, Schema, Stream } from 'effect'
+import { Context, Duration, Effect, FileSystem, Layer, Option, Schema, Stream } from 'effect'
 import { prCockpitForgesList } from './contracts/forges-list-contract.ts'
 import { prCockpitOperations } from './contracts/pr-cockpit-operations.ts'
 import { prCockpitProjectsList } from './contracts/projects-list-contract.ts'
@@ -37,8 +37,11 @@ import {
   prCockpitThreadsUnlinkPullRequest,
 } from './contracts/thread-pull-requests-contracts.ts'
 import { ThreadId } from './domain/thread-pull-request-link.ts'
-import { ForgeRegistry } from './server/forge/forge-registry.ts'
+import { type ForgeStrategy, forgeStrategyOf, prCockpitForgeHosts } from './forge/forge.ts'
+import { ForgeRegistry, makeLazyForgeRegistry } from './server/forge/forge-registry.ts'
+import { codeHostMessage, CodeHostGuidance } from './server/forge/code-host-guidance.ts'
 import { listForgeSummaries } from './server/forge/forge-summaries.ts'
+import { describeWireError } from './server/kernel/describe-wire-error.ts'
 import { layerPrCockpitServer } from './server/pr-cockpit-server.ts'
 import { makeKernelProjectDirectory, ProjectDirectory } from './server/projects/project-directory.ts'
 import type { DiskFolders } from './server/projects/project-directory.ts'
@@ -62,7 +65,7 @@ import { readableBadges } from './server/thread-links/thread-pull-request-badges
 import { ThreadPullRequests } from './server/thread-links/thread-pull-requests.ts'
 import { makeKernelThreadDirectory, ThreadDirectory } from './server/threads/thread-directory.ts'
 import { makeKernelThreadWorkspaces, ThreadWorkspaces } from './server/workspaces/thread-workspaces.ts'
-import { prCockpitViewExposures } from './exposures.ts'
+import { prCockpitForgeExposures, prCockpitViewExposures } from './exposures.ts'
 import { prCockpitUiContributions } from './ui-metadata.ts'
 
 const withCallerProjects = Effect.fnUntraced(function* <A, E>(disk: DiskFolders, read: Effect.Effect<A, E, ProjectDirectory>): Effect.fn.Return<A, E, Kernel> {
@@ -96,12 +99,29 @@ export const prCockpitPlugin = definePlugin({
   setup: Effect.gen(function* () {
     const kernelHandle = yield* KernelHandle
     const disk = yield* FileSystem.FileSystem
+    const readForges = Effect.flatMap(kernelHandle.ready, kernel =>
+      kernel.invoke(prCockpitForgeHosts, {}).pipe(
+        Effect.map(descriptors => descriptors.map(descriptor => forgeStrategyOf(descriptor, kernel))),
+        Effect.tapError(error => Effect.logWarning(`PR Cockpit code hosts unreadable: ${describeWireError(error)}`)),
+        Effect.orElseSucceed((): ReadonlyArray<ForgeStrategy> => []),
+      ),
+    )
+    const guidance = yield* Effect.cachedWithTTL(
+      Effect.flatMap(kernelHandle.ready, kernel => CodeHostGuidance.read(kernel)),
+      Duration.seconds(30),
+    )
+    const noCodeHostMessage = codeHostMessage(
+      Effect.flatMap(kernelHandle.ready, kernel => kernel.invoke(prCockpitForgeHosts, {})),
+      guidance,
+    )
+    const registry = makeLazyForgeRegistry(readForges, noCodeHostMessage)
     const pluginThreads = makeKernelThreadDirectory({
       invokeEncoded: (operationId, input) => Effect.flatMap(kernelHandle.ready, kernel => kernel.invokeEncoded(operationId, input)),
     })
-    const services = yield* Layer.build(layerPrCockpitServer.pipe(Layer.provide(Layer.succeed(ThreadDirectory, pluginThreads))))
+    const services = yield* Layer.build(
+      layerPrCockpitServer.pipe(Layer.provide(Layer.succeed(ThreadDirectory, pluginThreads)), Layer.provide(Layer.succeed(ForgeRegistry, registry))),
+    )
     const pullRequestList = Context.get(services, PullRequestList)
-    const registry = Context.get(services, ForgeRegistry)
     const refetchSignals = Context.get(services, RefetchSignals)
     const pullRequestDetails = Context.get(services, PullRequestDetails)
     const pullRequestFilterChoices = Context.get(services, PullRequestFilterChoices)
@@ -122,6 +142,7 @@ export const prCockpitPlugin = definePlugin({
     )
 
     return [
+      contribute(prCockpitForgeHosts).impl({ name: 'registry', strength: 'default', run: () => Effect.succeed([]) }),
       contribute(prCockpitPullRequestsList).impl({ name: 'pr-cockpit', run: input => withCallerProjects(disk, pullRequestList.list(input)) }),
       contribute(prCockpitPullRequestsFilterOptions).impl({
         name: 'pr-cockpit',
@@ -198,7 +219,7 @@ export const prCockpitPlugin = definePlugin({
                 }),
         }),
       }),
-      whenLoaded(exposeTools({ name: 'pr-cockpit', entries: prCockpitViewExposures })),
+      whenLoaded(exposeTools({ name: 'pr-cockpit', entries: [...prCockpitViewExposures, ...prCockpitForgeExposures] })),
       contributeUi({ plugin: 'pr-cockpit', entries: prCockpitUiContributions }),
     ]
   }),

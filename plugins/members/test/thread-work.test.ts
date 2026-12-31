@@ -4,6 +4,7 @@ import { contribute, contributeEach } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin } from '@notrecode/runtime'
+import { threadsShare } from '@notrecode/members/contracts'
 import { threadsArchive, threadsPurge } from '@notrecode/threads/contracts'
 import { Array, Effect, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -157,6 +158,10 @@ const posting = ({ id, draft, board }: On): ReadonlyArray<Call> => [
   ['drafts.append', { draftId: draft, text: 'words' }],
   ['sharedPanels.set', { thread: id, kind: 'page', id: 'none', changes: [{ key: 'one', value: true }], write: { client: 'phone', count: 1 } }],
   ['sharedPanels.change', { thread: id, kind: 'page', id: 'none', changes: [{ key: 'agent/one', value: true, revision: 0 }] }],
+  [
+    'artifacts.pageErrors.report',
+    { thread: id, artifact: 'sha256:0000000000000000000000000000000000000000000000000000000000000000', kind: 'error', text: 'x is not defined' },
+  ],
   ['artifacts.pageErrors.tell', { thread: id, artifact: 'sha256:0000000000000000000000000000000000000000000000000000000000000000' }],
   ['notreui.card.open', { threadId: id, cardKey: 'id:one' }],
   ['threads.side.promote', { thread: id, messageIds: ['none'] }],
@@ -166,10 +171,6 @@ const reading = ({ id, board }: On): ReadonlyArray<Call> => [
   ['notreui.saved.save', { threadId: id, source: 'root = Card("One", [])' }],
   ['viewer.open', { thread: id, sourceText: 'words' }],
   ['artifacts.pageErrors.get', { thread: id, artifact: 'sha256:0000000000000000000000000000000000000000000000000000000000000000' }],
-  [
-    'artifacts.pageErrors.report',
-    { thread: id, artifact: 'sha256:0000000000000000000000000000000000000000000000000000000000000000', kind: 'error', text: 'x is not defined' },
-  ],
   ['threads.side.open', { thread: id }],
   ['threads.side.ask', { thread: id, text: 'Which table?' }],
 ]
@@ -178,6 +179,13 @@ const managing = (made: Work, { id, run, board }: On): ReadonlyArray<Call> => [
   ['threads.setProject', { thread: id, project: `/nowhere/${made.shared.id}` }],
   ['runs.prune', { runIds: [run], confirm: true }],
   ['threads.purge', { threads: [id] }],
+]
+/** What the `edit` right opens: the thread's boards and shared panels, and the card that reads them. */
+const editing = ({ id, board }: On): ReadonlyArray<Call> => [
+  ...drawing(board),
+  ['sharedPanels.set', { thread: id, kind: 'page', id: 'none', changes: [{ key: 'one', value: true }], write: { client: 'phone', count: 1 } }],
+  ['sharedPanels.change', { thread: id, kind: 'page', id: 'none', changes: [{ key: 'agent/one', value: true, revision: 0 }] }],
+  ['notreui.card.open', { threadId: id, cardKey: 'id:one' }],
 ]
 const changing = (made: Work, of: On) => [...steering(of), ...approving(of), ...posting(of), ...managing(made, of)]
 const withWork = {
@@ -256,6 +264,32 @@ describe('work in a thread needs the right to do it there', { timeout: 30_000 },
         yield* made.read(alice, 'notreui.card.open', { threadId: shared.id, cardKey: 'id:one' })
         assert.include(JSON.stringify(yield* made.read(alice, 'sharedPanels.get', { thread: shared.id, kind: 'notreui-card' })), '"var/n":2')
         assert.include(JSON.stringify(yield* made.read(alice, 'sharedPanels.get', { thread: shared.id, kind: 'notreui-thread' })), '"var/team":"blue"')
+      }),
+      withWork,
+    ),
+  )
+
+  it.live('whoever holds read and edit changes its boards and shared panels, and sends, steers or approves nothing', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* work
+        const shared = on(made, 'shared')
+        yield* made.kernel.invoke(threadsShare, { thread: shared.id, with: 'carol', rights: ['read', 'edit'] }).pipe(withInvocation(root))
+        const opened = new Set(editing(shared).map(([operation]) => operation))
+        // The side chat asks a model, which is posting: it stays with queue, as every call below.
+        const sideChat = (call: Call) => call[0].startsWith('threads.side.')
+        yield* refused(made, carol, [...reading(shared).filter(call => !sideChat(call)), ...editing(shared)], false, 'an editor')
+        yield* refused(
+          made,
+          carol,
+          [
+            ['messages.send', { thread: shared.id, parts: [{ _tag: 'Text', text: 'ship it' }] }],
+            ...reading(shared).filter(sideChat),
+            ...[...posting(shared), ...steering(shared), ...approving(shared), ...managing(made, shared)].filter(([operation]) => !opened.has(operation)),
+          ],
+          true,
+          'an editor',
+        )
       }),
       withWork,
     ),

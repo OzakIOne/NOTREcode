@@ -20,7 +20,8 @@
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@notrecode/agent-runtime-contracts": "workspace:*"
+    "@notrecode/agent-runtime-contracts": "workspace:*",
+    "@notrecode/ai-accounts-test": "workspace:*"
   },
   "notrecode": {
     "id": "codex-resets"

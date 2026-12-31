@@ -3,6 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { agentRun } from '@notrecode/agent-loop'
 import { Host } from '@notrecode/host'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { checkout } from '@notrecode/cli-testing/checkout'
 import { runsGet } from '@notrecode/runs'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Fiber, FileSystem, Path, Schedule, type Scope } from 'effect'
@@ -11,8 +12,8 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
  * The chaos matrix of plans/work/runtime-hardening.md §2.2 (R4): one process killed (`SIGKILL`) at one step of a turn.
- * Each cell names the test that proves it. A cell owned elsewhere links to that test rather than copying it (rule 15),
- * a cell nothing proves yet names the plan row that will. Every cell asserts the same three things: the thread holds the
+ * Each cell names the test that proves it. A cell owned elsewhere links to that test rather than copying it (rule 15).
+ * Every cell asserts the same three things: the thread holds the
  * answer once or never, the run settles in one of completed / failed / cancelled / delivery uncertain, and no process
  * of the scratch home stays behind.
  */
@@ -91,12 +92,12 @@ const settledRun = (runId: string) =>
 
 describe('the chaos matrix: one process killed at one step of a turn', () => {
   it.layer(NodeServices.layer)(it => {
-    it.effect('every cell names the test that proves it, or the plan row that will', () =>
+    it.effect('every cell names the test that proves it', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const here = yield* path.fromFileUrl(new URL('.', import.meta.url))
-        const plan = yield* fs.readFileString(path.join(here, '..', '..', '..', 'plans', 'work', 'runtime-hardening.md'))
+        const { root } = yield* checkout
         const owned = [
           ...cells.map(cell => ({ label: `${cell.victim} killed at ${cell.step} (${cell.mode})`, owner: cell.owner })),
           ...slowCells.map(cell => ({ label: `a slow ${cell.read} read at ${cell.step}`, owner: cell.owner })),
@@ -104,12 +105,8 @@ describe('the chaos matrix: one process killed at one step of a turn', () => {
         for (const cell of owned) {
           const [file, name] = cell.owner.split(': ')
           if (file?.includes('/') === true) {
-            const source = yield* fs.readFileString(path.join(here, '..', '..', '..', file))
+            const source = yield* fs.readFileString(path.join(root, file))
             assert.include(source, name ?? '', `${cell.label} names a test in ${file}`)
-            continue
-          }
-          if (file === 'runtime-hardening.md') {
-            assert.include(plan, `| ${name} `, `${cell.label} names a plan row that exists`)
             continue
           }
           const source = yield* fs.readFileString(path.join(here, `${file}.test.ts`))

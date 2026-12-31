@@ -73,9 +73,14 @@ const roleRights = {
   viewer: ['read'],
   commenter: ['read', 'comment'],
   member: ['read', 'queue', 'steer'],
+  /** What Allow on an ask to edit grants: the shared panels alone, no message to the agents. Shown, never offered. */
+  editor: ['read', 'edit'],
 } as const satisfies Record<string, ReadonlyArray<Right>>
-const RoleChoice = Schema.Literals(['viewer', 'commenter', 'member'])
+const RoleChoice = Schema.Literals(['viewer', 'commenter', 'member', 'editor'])
 type RoleChoice = typeof RoleChoice.Type
+/** The roles an invitation can carry: Edit panels comes only from an allowed ask to edit. */
+const InviteRole = Schema.Literals(['viewer', 'commenter', 'member'])
+type InviteRole = typeof InviteRole.Type
 
 const roleOptions: ReadonlyArray<{ readonly value: RoleChoice; readonly label: string }> = [
   { value: 'viewer', label: 'View' },
@@ -83,9 +88,12 @@ const roleOptions: ReadonlyArray<{ readonly value: RoleChoice; readonly label: s
   { value: 'member', label: 'Prompt agents' },
 ]
 
+/** The role an allowed ask to edit leaves: a row that holds it shows it as what it is, nobody picks it from the list. */
+const editorOption = { value: 'editor', label: 'Edit panels' } as const
+
 const LinkLimits = { ttlSeconds: Schema.optionalKey(Schema.Int), maxUses: Schema.optionalKey(Schema.Int) }
 const LinkSettings = { ...LinkLimits, immediate: Schema.optionalKey(Schema.Boolean) }
-const DraftLink = Schema.Struct({ role: RoleChoice, immediate: Schema.Boolean, maxUses: Schema.Int, ttlSeconds: Schema.Int })
+const DraftLink = Schema.Struct({ role: InviteRole, immediate: Schema.Boolean, maxUses: Schema.Int, ttlSeconds: Schema.Int })
 
 /** A live link cannot be upgraded to prompting. Choose admission when making a new link. */
 const linkRoleOptions = roleOptions.filter(option => option.value !== 'member')
@@ -98,6 +106,7 @@ export const roleChoicesFor = (participant: string): ReadonlyArray<{ readonly va
 const choiceOf = (rights: ReadonlyArray<string>): RoleChoice => {
   if (rights.includes('queue') || rights.includes('steer')) return 'member'
   if (rights.includes('comment')) return 'commenter'
+  if (rights.includes('edit')) return 'editor'
   return 'viewer'
 }
 
@@ -204,7 +213,7 @@ export const keptToCreator = (access: ThreadAccess) =>
 const membersText = (count: number | null) => (count === null ? 'team' : count === 1 ? '1 member' : `${count} members`)
 
 /** What a person asked for before the server was reachable: done the moment it is. */
-const Pending = Schema.Struct({ ...LinkSettings, from: Schema.Literals(['link', 'name']), target: LinkTarget, name: Schema.String, role: RoleChoice })
+const Pending = Schema.Struct({ ...LinkSettings, from: Schema.Literals(['link', 'name']), target: LinkTarget, name: Schema.String, role: InviteRole })
 
 export const ShareMessage = UiSchema.TaggedEnum({
   Loaded: {
@@ -229,6 +238,8 @@ export const ShareMessage = UiSchema.TaggedEnum({
     open: Schema.optionalKey(Schema.Boolean),
     /** M53 (D133): the relay is loaded, so a pending person's row offers Invite a phone; absent without it. */
     phones: Schema.optionalKey(Schema.Boolean),
+    /** Publish (M23) is share-links' page: true only where share-links answers; absent (off) hides the Publish tab. */
+    publish: Schema.optionalKey(Schema.Boolean),
     /** M63: the link phones ask on while the thread is open to phone requests; absent while it is closed. */
     askLink: Schema.optionalKey(Schema.String),
   },
@@ -474,6 +485,7 @@ export class LoadShare extends Command.Service<LoadShare>()('invites/LoadShare',
                 waiting: [...waitingNow],
                 orgs,
                 ...(page.phones === true ? { phones: true } : {}),
+                ...(page.publish === true ? { publish: true } : {}),
                 ...(page.askLink === undefined ? {} : { askLink: page.askLink }),
                 ...((yield* ShareIntent.take(thread)) ? { open: true } : {}),
               })
@@ -489,7 +501,7 @@ export class CreateShareInvite extends Command.Service<CreateShareInvite>()('inv
     from: Schema.Literals(['link', 'name']),
     target: LinkTarget,
     name: Schema.String,
-    role: RoleChoice,
+    role: InviteRole,
     ...LinkSettings,
     /** The opened sheet's idempotency key; `''` makes one. */
     intent: Schema.String,
@@ -505,7 +517,7 @@ export class CreateShareInvite extends Command.Service<CreateShareInvite>()('inv
         readonly from: 'link' | 'name'
         readonly target: LinkTarget
         readonly name: string
-        readonly role: RoleChoice
+        readonly role: InviteRole
         readonly immediate?: boolean
         readonly maxUses?: number
         readonly ttlSeconds?: number
@@ -716,7 +728,7 @@ const changed = (change: ShareChange): string =>
     Unshare: unshare => `Removed ${unshare.label}.`,
     RemoveGuest: remove => `Removed ${remove.label}. The link still works for everyone else.`,
     Revoke: revoke => (revoke.stopOnly === true ? 'Restricted: only people with access can open it.' : `Removed ${revoke.label}.`),
-    Role: role => `${role.label}: ${roleOptions.find(option => option.value === role.role)?.label ?? role.role}.`,
+    Role: role => `${role.label}: ${[...roleOptions, editorOption].find(option => option.value === role.role)?.label ?? role.role}.`,
     Approvals: approvals => `Needs approval: ${policyLabel[approvals.policy]}.`,
     Org: org => `Shared with ${org.label}: every member can ${org.role === 'viewer' ? 'view' : 'comment'}.`,
   })
@@ -761,6 +773,12 @@ export class RunShareChange extends Command.Service<RunShareChange>()('invites/R
         })
     }),
   )
+}
+
+/** When a person's access next changes: their share's own end or the end of a right an allowed ask lends, the sooner. */
+const endOf = (grant: { readonly until?: number | null; readonly lent?: ReadonlyArray<{ readonly until: number }> }) => {
+  const ends = [...(grant.until === undefined || grant.until === null ? [] : [grant.until]), ...(grant.lent ?? []).map(each => each.until)]
+  return ends.length === 0 ? undefined : Math.min(...ends)
 }
 
 /** How long until a moment, in a row's words: "18 h", "3 d". */
@@ -960,7 +978,7 @@ const Model = Schema.Struct({
   draft: Schema.NullOr(DraftLink),
   maxUses: Schema.Int,
   ttlSeconds: Schema.Int,
-  inviteRole: RoleChoice,
+  inviteRole: InviteRole,
   /** The caller's teams Invite by name suggests as the name is typed. */
   orgs: Schema.Array(OrgChoice),
   minted: Schema.NullOr(Minted),
@@ -984,6 +1002,8 @@ const Model = Schema.Struct({
   pending: Schema.NullOr(Pending),
   /** The tab shown, the message Publish's range starts at, and a count that remounts Publish when "Share from here" asks again. */
   tab: Schema.Literals(['share', 'publish']),
+  /** Whether share-links answers here: the Publish tab exists only then. */
+  publish: Schema.Boolean,
   publishFrom: Schema.NullOr(Schema.String),
   publishKey: Schema.Number,
   /** Browsers waiting on a named link for this sharer (D66). */
@@ -1033,7 +1053,11 @@ const roleSelect = (
       label: `Access for ${options.label}`,
       value: choiceOf(options.rights),
       disabled: options.disabled,
-      options: [...(options.options ?? roleChoicesFor(options.participant)), { value: 'remove', label: options.removeLabel }],
+      options: [
+        ...(options.options ?? roleChoicesFor(options.participant)),
+        ...(choiceOf(options.rights) === 'editor' ? [editorOption] : []),
+        { value: 'remove', label: options.removeLabel },
+      ],
     },
     onEmit: ({ value }) => ShareMessage.PickedRole({ participant: options.participant, label: options.label, value, invite: options.invite }),
   })
@@ -1390,13 +1414,16 @@ const tabOptions: ReadonlyArray<{ readonly value: Model['tab']; readonly label: 
 const sheetHeader = (h: Html.H<ShareMessage>, model: Model) =>
   h.div.class(anchoredPanel.header).children(
     h.h2.class(anchoredPanel.title).children('Share'),
-    PanelParts.segmented(h, {
-      label: 'Share or publish',
-      value: model.tab,
-      options: tabOptions,
-      onPick: value => ShareMessage.PickedTab({ value }),
-      marker: 'data-share-tab',
-    }),
+    // Publish is offered only where share-links answers (`model.publish`): one tab would be no choice, so none is drawn.
+    model.publish
+      ? PanelParts.segmented(h, {
+          label: 'Share or publish',
+          value: model.tab,
+          options: tabOptions,
+          onPick: value => ShareMessage.PickedTab({ value }),
+          marker: 'data-share-tab',
+        })
+      : h.span.attr('hidden', ''),
     h.div
       .class(styles.headActions)
       .children(
@@ -1456,7 +1483,7 @@ const sheetView = (h: Html.H<ShareMessage>, model: Model, access: typeof ThreadA
   const linkRights = link === undefined ? [] : grantOf(link)
   // D86: everyone who joined through a link for anyone is a person here too, each removable alone; the role is the link's.
   const linkGuests = shared.flatMap(each => each.joined.map(guest => ({ invite: each, guest })))
-  const roleLabelOf = (invite: Invite) => roleOptions.find(option => option.value === choiceOf(grantOf(invite)))?.label ?? ''
+  const roleLabelOf = (invite: Invite) => [...roleOptions, editorOption].find(option => option.value === choiceOf(grantOf(invite)))?.label ?? ''
   // The link for anyone Copy link hands out: the server keeps it (D43), so it is there after a reload too.
   const linkInHand = anyoneLinkOf(model)
   const accessRow = (label: string, value: View.Children<ShareMessage>[number]) =>
@@ -1695,13 +1722,14 @@ const sheetView = (h: Html.H<ShareMessage>, model: Model, access: typeof ThreadA
           ...people.map(grant => {
             const label = model.names[grant.participant] ?? grant.participant
             const managing = grant.rights.includes('manage')
+            const end = endOf(grant)
             return personRow(h, {
               key: grant.participant,
               attr: 'data-share-person',
               label,
               photo: model.pictures[grant.participant],
               agent: model.agents[grant.participant],
-              facts: grant.until === undefined || grant.until === null ? '' : `Until ${until(model.now, grant.until)} from now`,
+              facts: end === undefined ? '' : `Until ${until(model.now, end)} from now`,
               needsApproval: needsApproval(grant.rights, access.approvals),
               role: managing ? 'owner' : choiceOf(grant.rights),
               control: managing
@@ -1852,6 +1880,7 @@ const sheetView = (h: Html.H<ShareMessage>, model: Model, access: typeof ThreadA
 }
 
 const decodeRole = Schema.decodeUnknownOption(RoleChoice)
+const decodeInviteRole = Schema.decodeUnknownOption(InviteRole)
 
 /** The Share button and its sheet, without services: what a scene test drives. */
 export const shareComponent = Html.component({ name: 'Share', model: Model, message: ShareMessage, events: IslandEvents }).make({
@@ -1889,6 +1918,7 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
       reachLink: null,
       pending: null,
       tab: 'share',
+      publish: false,
       publishFrom: null,
       publishKey: 0,
       waiting: [],
@@ -1900,7 +1930,10 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
       asking: false,
     }).run(LoadShare.make()),
   update: {
-    Loaded: ($, { threadId, access, invites, ttlSeconds, maxUses, names, pictures, agents, links, now, reach, waiting, orgs, open, phones, askLink }) =>
+    Loaded: (
+      $,
+      { threadId, access, invites, ttlSeconds, maxUses, names, pictures, agents, links, now, reach, waiting, orgs, open, phones, publish, askLink },
+    ) =>
       $.evolve({
         ...(open === true ? { open: true } : {}),
         ...(liveAnyone(invites) === undefined ? {} : { draft: null }),
@@ -1919,6 +1952,9 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
         waiting: [...(waiting ?? [])],
         orgs: [...(orgs ?? $.model.orgs)],
         phones: phones === true,
+        // Without share-links the Publish tab is not there, so a sheet left on it falls back to Share.
+        publish: publish === true,
+        tab: publish === true ? $.model.tab : 'share',
         askLink: askLink ?? null,
         askShown: askLink === undefined ? false : $.model.askShown,
       }),
@@ -2010,7 +2046,7 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
             }),
           ),
     PickedInviteRole: ($, { value }) => {
-      const role = decodeRole(value)
+      const role = decodeInviteRole(value)
       return role._tag === 'Some' ? $.evolve({ inviteRole: role.value }) : $
     },
     ClickedInvite: $ => {
@@ -2046,7 +2082,7 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
       const draft = $.model.draft
       if (draft === null || $.model.busy) return $
       if (field === 'role') {
-        const role = decodeRole(value)
+        const role = decodeInviteRole(value)
         return role._tag === 'Some' ? $.evolve({ intent: '', draft: { ...draft, role: role.value, immediate: false } }) : $
       }
       if (field === 'admission') return $.evolve({ intent: '', draft: { ...draft, immediate: draft.role === 'member' && value === 'now' } })
@@ -2220,7 +2256,7 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
                   .popup(h.div.class(classes(anchoredPanel.popup, phoneTargets)))
                   .attr('data-share', 'sheet')
                   .attr('aria-label', 'Share this thread')
-                  .children(...(model.tab === 'publish' ? publishView(h, model) : sheetView(h, model, access))),
+                  .children(...(model.publish && model.tab === 'publish' ? publishView(h, model) : sheetView(h, model, access))),
               ),
             ),
         )

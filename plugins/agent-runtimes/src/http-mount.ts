@@ -9,7 +9,7 @@ import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { runShellHook } from './shell-hook.ts'
 
 /** The status a Pre answer carries when its claim holds a slot, so the hook knows a Post must give it back. */
-export const slotHeldStatus = 201
+const slotHeldStatus = 201
 
 const refusedStatus = 401
 

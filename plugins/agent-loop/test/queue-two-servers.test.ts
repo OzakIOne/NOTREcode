@@ -459,7 +459,8 @@ describe('a message for a turn another server drives', () => {
               // Read by the running turn after everything older that is aimed at it.
               yield* kernel.invoke(agentQueueAdd, { threadId, text: 'aimed', steers: { runId } })
               yield* until(messagesOf(threadId), found => found.includes('human:aimed'))
-              if (moved) yield* until(queueOf(threadId), found => found.length === 1)
+              // The message is posted before its row leaves the queue.
+              yield* until(queueOf(threadId), found => found.length === (moved ? 1 : 2))
               assert.deepStrictEqual(yield* queueOf(threadId), moved ? ['typed:queued'] : ['typed:queued', 'mail:queued'], 'a person first')
               const posts = (yield* messagesOf(threadId)).filter(text => text.endsWith(':mail'))
               assert.deepStrictEqual(posts, moved ? ['automation:mail'] : [], 'posted once, while the turn runs')

@@ -178,8 +178,32 @@ const drawnThreads = (threads: ReadonlyArray<Thread>, filter: ThreadFilter, unre
       ? threads.filter(thread => thread.archivedAt === null && unread.some(row => row.thread === thread.id))
       : threads.filter(thread => thread.archivedAt === null)
 
+interface RankedProject {
+  readonly key: string
+  readonly lastActivity: number
+}
+
 /**
- * Threads by project, named projects in name order and the projectless group last (QA C: web threads carry
+ * The order of the project headers under a `sort`: a time sort ranks each project by its latest thread activity, so the
+ * project worked on last heads the list on Newest (and trails on Oldest); every other sort keeps name order. A project
+ * with no thread yet follows the active ones, and the projectless group stays last.
+ */
+const projectOrder =
+  (sort: ThreadSort) =>
+  (left: RankedProject, right: RankedProject): number => {
+    if (left.key === '') return 1
+    if (right.key === '') return -1
+    const byName = left.key.localeCompare(right.key)
+    const leftEmpty = left.lastActivity === -Infinity
+    const rightEmpty = right.lastActivity === -Infinity
+    if (leftEmpty || rightEmpty) return leftEmpty === rightEmpty ? byName : leftEmpty ? 1 : -1
+    if (sort === 'oldest') return left.lastActivity - right.lastActivity || byName
+    if (sort === 'title' || sort === 'title-desc') return byName
+    return right.lastActivity - left.lastActivity || byName
+  }
+
+/**
+ * Threads by project, the latest active project first on a time sort and in name order otherwise, with the projectless group last (QA C: web threads carry
  * `project: null`, so one group holds them until the create path records a project). A collapsed key hides only its
  * own rows; rows are drawn in the order `sort` names inside a group. Two folders with the same name are told apart by
  * the shortest parent suffix that does it, and the key stays the path a collapse remembers. A `known` project with no
@@ -201,13 +225,14 @@ const projectGroups = (
   }
   const labels = distinguishingLabels([...byKey.keys()].filter(key => key !== ''))
   return [...byKey.entries()]
-    .map(([key, items]) => ({
-      key,
-      label: key === '' ? projectLabel(null) : (labels.get(key) ?? key),
-      threads: orderThreads(items, sort, naming),
-      collapsed: collapsed.includes(key),
+    .map(([key, items]) => ({ key, items, lastActivity: Math.max(-Infinity, ...items.map(thread => thread.updatedAt)) }))
+    .sort(projectOrder(sort))
+    .map(project => ({
+      key: project.key,
+      label: project.key === '' ? projectLabel(null) : (labels.get(project.key) ?? project.key),
+      threads: orderThreads(project.items, sort, naming),
+      collapsed: collapsed.includes(project.key),
     }))
-    .sort((left, right) => (left.key === '' ? 1 : right.key === '' ? -1 : left.key.localeCompare(right.key)))
 }
 
 /**

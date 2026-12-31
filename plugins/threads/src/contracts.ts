@@ -160,6 +160,8 @@ const LinkKind = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,39}$/))
 export const threadsList = defineOperation({
   id: 'threads.list',
   kind: 'query',
+  // The plugins that keep a kind of fork out of lists (a side chat) complete this answer, so a quick start holds them too.
+  callsOthersById: ['threads.unlistedKinds'],
   exposure: ['default', 'guest'],
   description: 'Thread page, newest update first, ties by id. Use next as cursor (null at end). empty lists threads on this page with no messages ever sent.',
   input: Schema.Struct({
@@ -790,6 +792,7 @@ export const threadsArchiveHolds = defineOperation({
 export const threadsHousekeeping = defineOperation({
   id: 'threads.housekeeping',
   kind: 'query',
+  callsOthersById: ['threads.unlistedKinds'],
   description:
     'Auto-archive state: whether the sweeper runs, how long a thread idles before it settles and before its total idle time archives it, and every settled thread with its archive time and why it is kept. Read-only.',
   input: Schema.Struct({ project: Schema.optionalKey(Schema.String) }),

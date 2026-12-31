@@ -56,7 +56,8 @@ through it in local workerd and checks the bundle stays free of `node:`. Not yet
 
 Served operations (Worker): the allow-list above over `POST /invoke/<operation id>` with `Authorization: Bearer
 <NOTRECODE_TOKEN>`, plus an unauthenticated `GET /health`. `x-notrecode-installation` picks the Durable Object (one isolated
-SQLite database per installation; default `default`). With `NOTRECODE_PROBE=1` (or `probe: true`) an unauthenticated
+SQLite database per installation; left out, the first one listed, else `default`), among the ones `NOTRECODE_INSTALLATIONS` lists (comma-separated;
+unset, the default alone): any other name is answered 404 before an object exists. With `NOTRECODE_PROBE=1` (or `probe: true`) an unauthenticated
 `GET /probe` runs the kernel probe and returns one `{ name, ok, detail }` per feature. VPS: the runtime's default
 exposure (`threads.*`, `messages.*`, `runs.*`, `runtime.info`, …), same HTTP contract. Both answer `GET /health` with
 `{ "status": "ok" }` from the transport itself (`health: true`), so a probe treats them alike.
@@ -252,6 +253,19 @@ to the `ThreadsObject` Durable Object class (SQLite storage; Alchemy ships the `
 `NOTRECODE_TOKEN` from the environment as a `secret_text`. Its `build.input.treeshake` mirrors `src/bundle.ts`, so the
 deployed bundle is as free of `node:` imports as the tested one.
 
+The stack keeps its deploy records in the store `notrecode-state`, made once with `node --run state -- bootstrap notrecode-state`
+in `apps/work-service`, so it never reads or writes the account's default store. `/v1/rendezvous/*` is limited to 20
+connections a minute per address (IPv6 per /64), and a caller over that gets a 429 before its relay room is reached;
+every other route is limited to 600 requests a minute per address the same way. A `NOTRECODE_TOKEN` shorter than 32
+characters is refused before anything is created.
+
+Pairing is off unless `NOTRECODE_PAIRING=on`; it also needs `NOTRECODE_RELAY_URL`, this Worker's own address as
+`wss://<host>`, which every offer names. Turned on, the owner's token gets `pairing.offer` (method `code`),
+`pairing.requests`, `pairing.decide`, `devices.list` and `devices.revoke`; a device paired that way calls the Worker with
+its own credential, as itself, on the thread operations its offer granted and nothing else, until it is revoked
+(`src/pairing-profile.ts`, `src/device-auth.ts`). An offer lives at most an hour; an object that restarted while one was
+open dials its room again when the owner next reads `pairing.requests`.
+
 ```sh
 cd deploy
 
@@ -259,8 +273,9 @@ cd deploy
 pnpm exec alchemy profile create prod
 pnpm exec alchemy profile edit --profile prod --add cloudflare
 
-# The bearer token every client presents. Anything random qualifies.
-export NOTRECODE_TOKEN="$(node -e 'console.log(crypto.randomUUID())')"
+# The bearer token every client presents: random, at least 32 characters.
+export NOTRECODE_TOKEN="$(openssl rand -hex 32)"
+export NOTRECODE_INSTALLATIONS=me
 export ALCHEMY_PROFILE=prod
 
 pnpm exec alchemy plan --config alchemy.cloudflare.ts --stage prod     # preview: Worker + DO namespace

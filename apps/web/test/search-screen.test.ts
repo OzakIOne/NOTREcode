@@ -9,7 +9,7 @@ import type { PhoneBar } from '../src/web/shell/phone-places.ts'
 import { pageRegistry } from '../src/web/shell/page-registry.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { SearchPins } from '../src/web/views/search-pins.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry, until, untilDrawn } from './fixtures/shell-root.ts'
 
 /**

@@ -4,10 +4,12 @@ import { type EventBus, EventBuses } from '@notrecode/events-bus'
 import { hostedKernel } from '@notrecode/runtime/hosted'
 import { durableObject } from '@notrecode/storage/durable-object'
 import { makePortableThreadsPlugin } from '@notrecode/threads/portable'
-import { type Authenticated, layerStaticTokens, makeTransportApp } from '@notrecode/transport/server'
+import { type Authenticated, makeTransportApp } from '@notrecode/transport/server'
 import { Effect, Layer } from 'effect'
+import { Digest } from 'effect/crypto'
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import type { SqlClient } from 'effect/sql'
+import { WorkerAuth } from './device-auth.ts'
 import { runKernelProbe } from './kernel-probe.ts'
 import { makeUploadsHandler, type UploadsOptions, uploadsCryptoLayer } from './uploads.ts'
 
@@ -43,6 +45,11 @@ export interface WorkerAppOptions {
    * the token and the participant come from this app's own options, so a key can only name the caller.
    */
   readonly uploads?: Omit<UploadsOptions, 'token' | 'participant'> | undefined
+  /**
+   * Admits the devices the relay store paired besides the owner's token, each capped at `exposure`. Only for a profile
+   * whose plugins migrate that store (`./pairing-profile.ts`); omitted, the token table is the owner's token alone.
+   */
+  readonly devices?: { readonly exposure: ReadonlyArray<string> } | undefined
 }
 
 const participantOf = (id: string): Authenticated['participant'] => ({ id, kind: 'service' })
@@ -59,11 +66,17 @@ export const makeWorkerApp = (options: WorkerAppOptions) => {
   const tokens = new Map<string, Authenticated>(
     token.length === 0 ? [] : [[token, { participant: participantOf(options.participantId ?? 'cloudflare-worker'), scope: {} }]],
   )
+  const storage = durableObject(options.storage)
   const kernel = hostedKernel({
     plugins: [threadsPlugin, ...(options.additionalPlugins ?? [])],
-    storage: durableObject(options.storage),
+    storage,
     bus: EventBuses.layerInProcess(),
   })
+  // Built after the kernel, so the plugins have migrated the device store before the first lookup reads it.
+  const authenticate =
+    options.devices === undefined
+      ? WorkerAuth.ownerToken(tokens)
+      : WorkerAuth.deviceTokens({ owner: tokens, exposure: options.devices.exposure }).pipe(Layer.provide(Layer.merge(storage, Digest.layerWebCrypto)))
   // The transport app is built per request from the services in the route's context; building it costs two lookups.
   // `GET /health` is the transport's own (`health: true`), so the Worker and the VPS answer it identically.
   const transportRoute = HttpRouter.add('*', '/*', () => Effect.flatMap(makeTransportApp({ expose, health: true }), handler => handler))
@@ -91,5 +104,5 @@ export const makeWorkerApp = (options: WorkerAppOptions) => {
           transportRoute,
         )
       : Layer.mergeAll(uploadRoutes, transportRoute)
-  return HttpRouter.toWebHandler(routes.pipe(Layer.provideMerge(Layer.mergeAll(kernel, layerStaticTokens(tokens)))), { disableLogger: true })
+  return HttpRouter.toWebHandler(routes.pipe(Layer.provideMerge(Layer.provideMerge(authenticate, kernel))), { disableLogger: true })
 }

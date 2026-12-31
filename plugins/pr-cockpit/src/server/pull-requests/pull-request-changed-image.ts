@@ -1,6 +1,6 @@
 import { Effect, Option } from 'effect'
 import type { PullRequestChangedImageInput, PullRequestChangedImageOutput } from '../../contracts/pull-request-image-contract.ts'
-import type { ForgeRegistryShape } from '../forge/forge-registry.ts'
+import { ForgeStrategies, type ForgeRegistryShape } from '../forge/forge-registry.ts'
 import { pullRequestReadFailureOf, unsupportedHost } from './pull-request-details.ts'
 
 export const readPullRequestChangedImage = Effect.fn('pull request changed image read')(function* (
@@ -8,9 +8,10 @@ export const readPullRequestChangedImage = Effect.fn('pull request changed image
   input: PullRequestChangedImageInput,
 ) {
   const { pullRequest, shownDiff, path, previousPath, status } = input
-  const strategy = registry.strategyFor(pullRequest.host)
+  const strategies = yield* registry.strategies
+  const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
   if (Option.isNone(strategy)) {
-    return unsupportedHost(pullRequest.host)
+    return yield* unsupportedHost(registry, pullRequest.host, strategies)
   }
   const read = yield* Effect.result(strategy.value.pullRequestChangedImage(pullRequest, { shownDiff, path, previousPath, status }))
 

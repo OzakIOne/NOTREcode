@@ -9,6 +9,7 @@ import { Effect, Option, Schema } from 'effect'
 import { renderCardSlot } from '../src/ui-metadata.ts'
 import renderCardIsland, {
   ArtifactRenderCard,
+  AskEdit,
   composerText,
   LoadCard,
   RenderCardEvents,
@@ -164,6 +165,53 @@ describe('the page and diagram card on Effect UI', () => {
     }),
   )
 
+  it.effect('a page the person may only look at draws no notice in the thread, and Ask to edit on its line in full screen, which only a press sends', () =>
+    Effect.gen(function* () {
+      const source = '<head><meta name="notre-page" content="trip"></head><p>Checklist</p>'
+      const port: PageStatePort = { attach: () => ({ receive: () => undefined, detach: () => undefined }), withoutScripts: () => undefined }
+      const notice = Locator.attr('data-artifact-notice')
+      const ask = Locator.attr('data-notice-action', 'Ask to edit')
+      const readOnly = 'Changes here are not saved: you can read this thread, but not write in it.'
+      const s = yield* HtmlScene.make(RenderCardNoDeps, {})
+      s.resolve(LoadCard, RenderCardMessage.Loaded({ card: { kind: 'html', title: 'plan.html', source, truncated: false, state: port } })).expectMount(
+        SandboxedPage.drawn({ label: 'plan.html', html: source, state: port, fit: { min: 48, max: 360 } }),
+      )
+      s.subscription('notice', RenderCardMessage.Noticed({ notice: readOnly }))
+        .expect(ask)
+        .toBeAbsent()
+      s.subscription('look-only', RenderCardMessage.LookOnly({ lookOnly: true }))
+        // In the thread the one Ask to edit line above the composer says it for every card and page.
+        .expect(notice)
+        .toBeAbsent()
+        .expect(ask)
+        .toBeAbsent()
+      // Full screen hides that line, so the page says it there.
+      s.click(Locator.attr('data-artifact-open-fullscreen'))
+        .expectMount(SandboxedPage.drawn({ label: 'plan.html', html: source, state: port }))
+        .expect(ask)
+        .toHaveText('Ask to edit')
+        // One line in the quiet tone, the kit's own piece the board and the card draw too.
+        .expect(Locator.attr('data-notice', 'artifact-look-only'))
+        .toHaveAttribute('data-notice-layout', 'line')
+        .expect(Locator.attr('data-notice', 'artifact-look-only'))
+        .toHaveAttribute('data-notice-tone', 'warning')
+      s.click(ask).expect(ask).toHaveText('Asking…')
+      s.resolve(AskEdit, RenderCardMessage.AskedEdit({ error: 'You can ask again from 2026-12-31 09:00 UTC.' }))
+        .expect(Locator.attr('data-artifact-ask-error'))
+        .toHaveText('You can ask again from 2026-12-31 09:00 UTC.')
+        .expect(ask)
+        .toHaveText('Ask to edit')
+      s.click(ask)
+      s.resolve(AskEdit, RenderCardMessage.AskedEdit({ error: '' }))
+        .expect(notice)
+        .toHaveText('Asked to edit. Those who may share this thread are told.')
+        .expect(ask)
+        .toBeAbsent()
+        .expect(Locator.attr('data-artifact-ask-error'))
+        .toBeAbsent()
+    }),
+  )
+
   it.effect('what the page reported is one line with Tell the agent, which only a press runs; a new count asks again', () =>
     Effect.gen(function* () {
       const source = '<head><meta name="notre-page" content="trip"></head><p>Checklist</p>'
@@ -278,6 +326,9 @@ describe('the page and diagram card on Effect UI', () => {
         fullScreen: false,
         registry: 0,
         notice: null,
+        lookOnly: false,
+        asked: 'no',
+        askError: '',
         errors: 0,
         told: 'no',
         toldError: '',

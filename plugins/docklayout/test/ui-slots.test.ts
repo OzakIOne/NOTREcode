@@ -8,7 +8,8 @@ import { IslandEvents, IslandParams } from '@notrecode/web-plugin'
 import { pageOperations } from '@notrecode/web-plugin/page-sources'
 import { Deferred, Effect, Schema } from 'effect'
 import { type Body, createRegistry, slotItemKey } from '../src/ui/body.ts'
-import { appeared, emptyDocument, labelBody, layoutHost, mounted } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { emptyDocument, labelBody, layoutHost, mounted } from './ui-host.ts'
 
 /** `slots.test.ts` on the Effect UI layout part: the same slot budgets, drawn by the part's view in a scene. */
 

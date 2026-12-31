@@ -9,7 +9,8 @@ import { createRegistry } from '../src/ui/body.ts'
 import { LayoutMessage, LayoutModel } from '../src/ui/model.ts'
 import { layoutCommands, makeLayoutPart } from '../src/ui/update.ts'
 import { makeLayoutView } from '../src/ui/view.ts'
-import { appeared, layoutHost, memoryStore, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { layoutHost, memoryStore, registerDemoKinds } from './ui-host.ts'
 
 /**
  * The lead's review of round 33: the bottom panel hides and maximizes as VS Code's Panel does, instead of a minimised

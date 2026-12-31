@@ -4,6 +4,12 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./fake-programs": "./fake-programs.ts",
+    "./one-spent-program": "./one-spent-program.ts",
+    "./thread-settings": "./thread-settings.ts",
+    "./warm-sessions": "./warm-sessions.ts"
+  },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
@@ -17,6 +23,7 @@
     "@notrecode/instructions": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
+    "@notrecode/mcp-test": "workspace:*",
     "@notrecode/notification-routing": "workspace:*",
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime": "workspace:*",

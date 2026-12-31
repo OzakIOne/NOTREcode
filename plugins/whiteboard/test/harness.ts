@@ -1,4 +1,4 @@
-import { temporaryDatabase, withDatabaseFile as withFreshDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase, withDatabaseFile as withFreshDatabase } from '@notrecode/storage-test/database'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, type FileSystem, Layer, type Path, type Scope } from 'effect'
 import { SqlClient } from 'effect/sql'

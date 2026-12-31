@@ -3,6 +3,7 @@ import { contributeHttpStream } from '@notrecode/runtime-contracts/http-streams'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import {
   approvalModeChip,
+  approvalModeMeterChip,
   approvalModePanel,
   filesGoToFileCommand,
   filesMentionSource,
@@ -212,6 +213,7 @@ export const toolsCorePlugin = (options: ToolsCoreOptions = {}) =>
             folderAsk,
             approvalModePanel,
             approvalModeChip,
+            approvalModeMeterChip,
             filesPanel,
             filesOpenCommand,
             filesGoToFileCommand,

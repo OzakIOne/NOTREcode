@@ -10,10 +10,9 @@
  */
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { checkout } from '@notrecode/cli-testing/checkout'
 import { ChildProcess } from 'effect/process'
 import { Config, Console, Effect, FileSystem, Path, Schema, Stream } from 'effect'
-
-const cli = new URL('../../../apps/cli/src/main.ts', import.meta.url)
 
 /** The one account the smoke spends: a reference, so the key stays in the environment. */
 const model = 'deepseek/deepseek-flash'
@@ -59,8 +58,7 @@ interface Ran {
 /** One `notre` process on the scratch home, exactly as a person runs it. */
 const notre = (dirs: Dirs, args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const path = yield* Path.Path
-    const entry = yield* path.fromFileUrl(cli)
+    const { cliMain: entry } = yield* checkout
     return yield* Effect.scoped(
       Effect.gen(function* () {
         const child = yield* ChildProcess.make(process.execPath, [entry, ...args], {

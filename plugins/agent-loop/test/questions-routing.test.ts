@@ -7,7 +7,7 @@ import { CurrentInvocation, type Invocation, type Participant, withInvocation } 
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { agent, human } from '@notrecode/kernel-test/invocation'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { makeInboxPlugin } from '@notrecode/inbox'
 import { makeHttpApp, mcpPlugin } from '@notrecode/mcp'
 import { inboxList } from '@notrecode/inbox/contracts'

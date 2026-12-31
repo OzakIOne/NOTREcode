@@ -1,4 +1,5 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { checkout } from '@notrecode/cli-testing/checkout'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { assert, describe, it } from '@effect/vitest'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -14,8 +15,6 @@ import { leftoversPlugin } from '../src/index.ts'
  *
  * The test starts the real CLI once, on a fresh home, and signals only the pid it started.
  */
-
-const main = new URL('../../../apps/cli/src/main.ts', import.meta.url)
 
 const decodeLedger = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(OwnedRecord)))
 
@@ -85,7 +84,7 @@ describe('who started the shared server daemon', () => {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
           const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-          const entry = yield* path.fromFileUrl(main)
+          const entry = (yield* checkout).cliMain
           const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-daemon-owner-' })
           // `USER` is what the daemon names its starter from: a login, never the pid of the terminal that typed the
           // command (that pid is gone as soon as the terminal exits, which is the point of a shared server). A long idle

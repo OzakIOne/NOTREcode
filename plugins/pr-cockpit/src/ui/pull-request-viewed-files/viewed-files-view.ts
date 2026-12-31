@@ -86,7 +86,7 @@ export const ViewedFileToggle = (h: ReviewH, options: { readonly file: PullReque
     .children(busy ? 'Saving…' : 'Viewed')
 }
 
-const problemTexts = (write: Exclude<ViewedFileWrite, { readonly _tag: 'Busy' }>): string => {
+const problemTexts = (write: Exclude<ViewedFileWrite, { readonly _tag: 'Busy' }>, forgeName: string): string => {
   return Match.valueTags(write, {
     HeadMoved: () => {
       return 'New commits were pushed since you read this file, so it was not marked as viewed.'
@@ -95,13 +95,16 @@ const problemTexts = (write: Exclude<ViewedFileWrite, { readonly _tag: 'Busy' }>
       return `Not changed: ${write.message}`
     },
     Unconfirmed: write => {
-      return `GitHub did not confirm the change. ${write.message}`
+      return `${forgeName} did not confirm the change. ${write.message}`
     },
   })
 }
 
-export const ViewedFileAside = (h: ReviewH, options: { readonly file: PullRequestFile; readonly viewed: ViewedFilesHere | undefined }) => {
-  const { file, viewed } = options
+export const ViewedFileAside = (
+  h: ReviewH,
+  options: { readonly file: PullRequestFile; readonly viewed: ViewedFilesHere | undefined; readonly forgeName: string },
+) => {
+  const { file, viewed, forgeName } = options
   if (viewed === undefined) {
     return false
   }
@@ -121,7 +124,7 @@ export const ViewedFileAside = (h: ReviewH, options: { readonly file: PullReques
           .attr('role', 'alert')
           .attr('data-pr-viewed-problem', file.path)
           .attr('data-pr-viewed-write', problem._tag)
-          .children(problemTexts(problem)),
+          .children(problemTexts(problem, forgeName)),
     )
 }
 
@@ -163,6 +166,9 @@ export const ViewedFilesCount = (h: ReviewH, options: { readonly files: Readonly
     .children(`${viewed} of ${total} files viewed`)
 }
 
-export const ViewedFilesTruncatedNote = (h: ReviewH, options: { readonly viewed: ViewedFilesHere }) =>
+export const ViewedFilesTruncatedNote = (h: ReviewH, options: { readonly viewed: ViewedFilesHere; readonly forgeName: string }) =>
   options.viewed.answer?.truncated === true &&
-  h.p.class(styles.note).attr('data-pr-viewed-truncated', '').children("GitHub's marks were only read for part of the files; files without a mark are unknown.")
+  h.p
+    .class(styles.note)
+    .attr('data-pr-viewed-truncated', '')
+    .children(`${options.forgeName}'s marks were only read for part of the files; files without a mark are unknown.`)

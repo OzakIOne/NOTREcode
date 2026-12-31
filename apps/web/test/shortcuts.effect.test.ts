@@ -10,7 +10,7 @@ import { Effect, FileSystem, Path } from 'effect'
 import { bindingOf, listsBinding, shortcutGroups } from '../src/web/views/shortcuts-list.ts'
 import { ChromeParts, ShortcutsMessage } from '../src/web/shell/chrome-parts.ts'
 import { Shortcuts, ShortcutsEvents } from '../src/web/views/shortcuts-component.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * The `?` shortcut sheet (`plans/onboarding.md`, chunk G): the bindings the shell really answers, grouped and

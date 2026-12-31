@@ -6,7 +6,7 @@ import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { mountIsland } from '../src/web/effect-ui/island.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { Traces, TracesEvents } from '@notrecode/tracing/ui/traces'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * Settings › Traces lists the newest traces, and the page stores one for each of its own reads: opening Settings on a

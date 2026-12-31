@@ -137,6 +137,14 @@ describe('policy', () => {
     assert.isTrue(Policy.decide({ ...guest, snapshot: granted(['read'], 'guest:inv_a:1') }).allowed, 'an exact grant still matches')
   })
 
+  it("a page's error report is kept from a person who may post in the thread, and refused to one who may only read", () => {
+    const asked = (subject: string, operation: 'artifacts.pageErrors.report' | 'artifacts.pageErrors.get') =>
+      Policy.decide({ ...base, subject, operation, right: defaultOperationRights[operation] }).allowed
+    assert.isFalse(asked('ben', 'artifacts.pageErrors.report'), 'a viewer of the organization may not post: their report is refused')
+    assert.isTrue(asked('ben', 'artifacts.pageErrors.get'), 'and still reads the count under the card')
+    assert.isTrue(asked('ana', 'artifacts.pageErrors.report'), 'a person who may post is counted')
+  })
+
   it("a guest grant pattern matches only its own invitation's guests", () => {
     assert.isTrue(Policy.grantMatches('guest:inv_a:*', 'guest:inv_a:3'))
     assert.isFalse(Policy.grantMatches('guest:inv_a:*', 'guest:inv_ab:1'), 'a prefix is not a match')

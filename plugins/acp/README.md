@@ -7,7 +7,22 @@ and each tool-call permission request an editor shows is a `runs.approve` / `run
 
 ACP is a channel, like MCP: this plugin adds no business operation. Everything it does is an existing one.
 
-## Wiring
+## Gemini CLI over ACP
+
+Install [Gemini CLI](https://geminicli.com/docs/cli/acp-mode/) on the machine serving NOTREcode and sign in there.
+Enable the `acp.gemini` setting (off by default), then choose `gemini` in the thread. The runtime starts `gemini --acp` in the workspace,
+passes an explicit model with `--model`, and uses the CLI's own credentials and settings. Model calls can incur charges.
+
+Each local turn opens a fresh stdio connection. Later turns load the saved session and skip the history Gemini replays.
+Text, thoughts, tool calls and results stream into the thread. The CLI decides which operations require confirmation.
+For each ACP permission request the runtime applies the thread's approval policy and selects only a one-time option.
+If no matching option exists, it cancels that request. Interrupting a turn stops the local process.
+
+This client supports text prompts and agents that exit on stdin EOF. It does not delegate file or terminal operations,
+forward MCP servers, run on remote workers or preserve a live process across a server restart. Another local ACP agent
+can use `acpProtocol` from `@notrecode/acp/client` and supply its own binary, arguments, id and default model.
+
+## Editor wiring
 
 ```json
 { "agent_servers": { "notrecode": { "type": "custom", "command": "notre", "args": ["acp"] } } }

@@ -1,7 +1,7 @@
 // Kept in the boot chunk: the plugin contracts below need it on every load, and alone it was one more chunk to fetch.
 import '@notrecode/runtime-contracts/settings-category'
 import { encodedOperation } from '@notrecode/transport/client'
-import { Effect } from 'effect'
+import { Effect, Stream } from 'effect'
 import { loadChunk } from '@notrecode/web-plugin/chunk-load'
 import { pageDialogs } from '@notrecode/web-plugin/dialog'
 import { pageOperations } from '@notrecode/web-plugin/page-sources'
@@ -97,6 +97,17 @@ export const makePluginContributions = (registry: ShellRegistry) => {
         toast: toasts.show,
         // `api.dialog` and a frame's `notre.ask`: the page's one dialog, in the asking plugin's name.
         dialogs: pageDialogs,
+        // A frame source's `shared`: its panel's values, loaded with the first frame that shares one. A chunk that does not
+        // load keeps nothing, and the line under the frame says to reload.
+        frameState: at =>
+          loadChunk(() => import('@notrecode/web-plugin/frame-state')).pipe(
+            Effect.flatMap(({ openFrameState }) => openFrameState(at)),
+            Effect.provideService(KernelClient, client),
+            Effect.orElseSucceed(() => ({
+              port: { attach: () => ({ receive: () => undefined, detach: () => undefined }), withoutScripts: () => undefined },
+              notice: Stream.succeed('Changes here are not saved: this part of the page did not load. Reload the page to try again.'),
+            })),
+          ),
       })
       return { entries: entries.length, enabled }
     })

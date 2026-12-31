@@ -1,6 +1,6 @@
-import { KeyIdentities, type KeyIdentity } from '@notrecode/federation/identity'
+import { KeyIdentities, type KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { Host } from '@notrecode/host'
-import { CarrierDialFailed, CarrierMalformed, CarrierWriteFailed, type Carrier, type CarrierPath } from '@notrecode/relay/carrier'
+import { CarrierDialFailed, CarrierMalformed, CarrierWriteFailed, type Carrier, type CarrierPath } from '@notrecode/runtime-contracts/relay-carrier'
 import { Effect, Exit, Layer, Option, Queue, Ref, Schema, Scope } from 'effect'
 import { SecureRandom, Signature } from 'effect/crypto'
 import { Base64Url } from 'effect/encoding'

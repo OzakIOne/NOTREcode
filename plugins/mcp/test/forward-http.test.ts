@@ -184,6 +184,34 @@ describe('the MCP address a session keeps', () => {
     ),
   )
 
+  it.live('an answer over the 1 MiB request limit arrives whole, not as lost', () =>
+    run(
+      Effect.gen(function* () {
+        const home = yield* installation()
+        const session = yield* home.session
+        const large = 'x'.repeat(4_000_000)
+        yield* home.start(says(large))
+        assert.strictEqual(textOf(yield* session.call(1, 'journal.write')), JSON.stringify(large))
+      }),
+    ),
+  )
+
+  it.live('an answer over 32 MiB names its next step instead of saying the server stopped', () =>
+    run(
+      Effect.gen(function* () {
+        const home = yield* installation()
+        const session = yield* home.session
+        yield* home.start(journalPlugin({ read: Effect.sync(() => 'x'.repeat(33 * 1024 * 1024)), write: Effect.succeed('small') }))
+        const answer = yield* session.call(1, 'journal.read')
+        assert.isTrue(answer?.result?.isError)
+        assert.include(textOf(answer), 'larger than 32 MiB')
+        assert.include(textOf(answer), 'Narrow the call')
+        assert.notInclude(textOf(answer), 'stopped')
+        assert.strictEqual(textOf(yield* session.call(2, 'journal.write')), '"small"')
+      }),
+    ),
+  )
+
   it.live('nothing is sent to a program that listens where a dead server was', () =>
     run(
       Effect.gen(function* () {

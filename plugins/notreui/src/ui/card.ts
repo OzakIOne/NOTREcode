@@ -6,7 +6,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { openLink } from '@notrecode/web-plugin/open-link'
 import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
-import { openSharedPanel } from '@notrecode/web-plugin/shared-panel'
+import { AskToEdit, openSharedPanel } from '@notrecode/web-plugin/shared-panel'
 import { Effect, Equal, Match, Predicate, Record, Schema, Stream } from 'effect'
 import { answeredKey, cardKind, closedKey, lockedKey, threadKind, threadPanel, varPrefix } from '../card-values.ts'
 import { notreuiCardOpen, notreuiSavedList, notreuiSavedRemove, notreuiSavedSave, replyPartKind } from '../contracts.ts'
@@ -55,8 +55,8 @@ export const CardMessage = UiSchema.TaggedEnum({
   Configured: { source: Schema.String, threadId: Schema.String, cardKey: Schema.String },
   /** What the card's panel and the thread's panel hold, with this page's changes on top. */
   ValuesChanged: { card: Values, thread: Values, loaded: Schema.Boolean },
-  /** The one thing to tell the person about their changes. */
-  NoticeChanged: { text: Schema.NullOr(Schema.String) },
+  /** The one thing to tell the person about their changes; `readOnly` when it says they may only look. */
+  NoticeChanged: { text: Schema.NullOr(Schema.String), readOnly: Schema.Boolean },
   /** Shared panels are off: the card keeps its values on this page. */
   Unshared: {},
   SavedFound: { savedId: Schema.NullOr(Schema.String) },
@@ -160,6 +160,17 @@ const answeredOf = (model: CardModel): ReadonlyArray<string> => {
 /** Closed and never answered: read-only, with the Closed label beside its actions (upstream `retired && !answered`). */
 /** Takes no press and no typing: answered once, closed, still loading, or the person may only read. */
 const frozenOf = (model: CardModel): boolean => lockedOf(model) || isClosed(model) || model.loading || model.lookOnly
+
+/**
+ * Why a look-only card's controls are greyed (orchestrator, 30 Dec: "a greyed control on a card says why when it's
+ * touched or focused"): the page's tip on a pointer resting on the card, the same words for a screen reader, and on a
+ * press (a finger has no hover, `tips.ts`) one quiet line under the card. The thread's View only line holds the ask.
+ */
+export const lookOnlyReason = 'View only: Ask to edit below'
+/** The same once this page asked: the button below is gone. */
+export const lookOnlyAskedReason = 'View only: Asked to edit'
+const lookOnlyTouched = 'lookOnly:touched'
+const reasonOf = (model: CardModel) => (model.ui[lookOnlyTouched] === 'asked' ? lookOnlyAskedReason : lookOnlyReason)
 
 const isClosed = (model: CardModel): boolean => model.values[closedKey] === true && answeredOf(model).length === 0
 
@@ -459,6 +470,10 @@ const modelFor = (model: CardModel, source: string): CardModel =>
  * to post; somebody refused it still follows both panels with the right to read and sees the card look-only, as a board
  * opens to look at only.
  */
+/** Once this page asked to edit the thread, the press line has nothing below to point at: it goes, and stays gone. */
+const editAsked = ([threadId]: readonly [string]) =>
+  AskToEdit.sentOn(threadId).pipe(Stream.map(() => CardMessage.SetUi({ key: lookOnlyTouched, value: 'asked' })))
+
 const followPanels = ([threadId, cardKey]: readonly [string, string]) =>
   Stream.unwrap(
     Effect.gen(function* () {
@@ -474,7 +489,10 @@ const followPanels = ([threadId, cardKey]: readonly [string, string]) =>
           Stream.map(([one, two]): CardMessage => CardMessage.ValuesChanged({ card: one.values, thread: two.values, loaded: one.loaded && two.loaded })),
         ),
         Stream.zipLatest(card.notice, thread.notice).pipe(
-          Stream.map(([one, two]): CardMessage => CardMessage.NoticeChanged({ text: (one ?? two)?.text ?? null })),
+          Stream.map(([one, two]): CardMessage => {
+            const notice = one ?? two
+            return CardMessage.NoticeChanged({ text: notice?.text ?? null, readOnly: notice?.kind === 'read-only' })
+          }),
         ),
       )
 
@@ -515,6 +533,7 @@ export const NotreUiCard = CardDef.make({
   subscriptions: $ => [
     $.props.open !== 'true' && Subscription.make('program', [$.props.text ?? ''] as const, configured),
     $.model.threadId !== '' && $.model.cardKey !== '' && Subscription.make('panels', [$.model.threadId, $.model.cardKey] as const, followPanels),
+    $.model.lookOnly && $.model.threadId !== '' && Subscription.make('edit-asked', [$.model.threadId] as const, editAsked),
   ],
   update: {
     Configured: ($, { source, threadId, cardKey }) => {
@@ -527,7 +546,9 @@ export const NotreUiCard = CardDef.make({
       const model: CardModel = { ...$.model, values: card, threadValues: thread, shared: true, loading: !loaded }
       return $.set({ ...model, answering: answeringOf(model) })
     },
-    NoticeChanged: ($, { text }) => $.set({ ...$.model, notice: text ?? '' }),
+    // A thread whose rule lets this person only read makes the card look-only, as a refused open does; the thread's one
+    // Ask to edit line above the composer says so for every card (members' banner), so the card draws no notice.
+    NoticeChanged: ($, { text, readOnly }) => $.set({ ...$.model, notice: text ?? '', lookOnly: $.model.lookOnly || readOnly }),
     Unshared: $ => $.set({ ...$.model, shared: false, loading: false }),
     LookOnly: $ => $.set({ ...$.model, lookOnly: true }),
     SavedFound: ($, { savedId }) => $.set({ ...$.model, savedId }),
@@ -612,10 +633,21 @@ export const NotreUiCard = CardDef.make({
       .attr('data-notreui-closed', String(closed))
       .attr('aria-busy', String(model.loading || model.replying))
       .children(
-        h.div.class(chromeClasses.body).children(...(draws ? cardBody(h, model, { evaluation, program, path: 'root' }) : [codeFallback(h, model.source)])),
+        h.div
+          .class(chromeClasses.body)
+          .attr('data-tip', model.lookOnly ? reasonOf(model) : undefined)
+          .attr('aria-description', model.lookOnly ? reasonOf(model) : undefined)
+          .on('pointerdown', () =>
+            model.lookOnly && model.ui[lookOnlyTouched] === undefined ? CardMessage.SetUi({ key: lookOnlyTouched, value: true }) : undefined,
+          )
+          .children(...(draws ? cardBody(h, model, { evaluation, program, path: 'root' }) : [codeFallback(h, model.source)])),
+        model.lookOnly &&
+          model.ui[lookOnlyTouched] === true &&
+          h.p.class(chromeClasses.note).attr('role', 'status').attr('data-notreui-look-only', '').children(lookOnlyReason),
         answered(),
         diagnosticsDisclosure(h, evaluation.diagnostics),
-        errorLine(h, model.error === '' ? model.notice : model.error),
+        // A look-only card draws no notice: the thread's one Ask to edit line says it for every card (owner, 30 Dec).
+        errorLine(h, model.error === '' && !model.lookOnly ? model.notice : model.error),
         actionsRow(h, {
           expand: draws ? CardMessage.Expand() : null,
           pin: draws && !model.loading ? { pinned: model.savedId !== null, busy: model.pinning, onPress: CardMessage.PinToggled() } : null,

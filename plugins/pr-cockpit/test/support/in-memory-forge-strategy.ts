@@ -1,6 +1,7 @@
 import { DateTime, Effect, Option, Schema } from 'effect'
 import { preferredBranchPullRequest } from '../../src/domain/branch-pull-request.ts'
 import type { ForgeCapabilities } from '../../src/domain/forge-capabilities.ts'
+import type { ForgeLinks } from '../../src/domain/forge-links.ts'
 import type { ForgeRateLimit } from '../../src/domain/forge-rate-limit.ts'
 import { ForgeHost, repositoryKey, repositorySlug } from '../../src/domain/forge-repository.ts'
 import type { RepositoryRef } from '../../src/domain/forge-repository.ts'
@@ -12,6 +13,7 @@ import type { PullRequestCheck } from '../../src/domain/pull-request-checks.ts'
 import type { PullRequestDetail } from '../../src/domain/pull-request-detail.ts'
 import {
   PULL_REQUEST_FILES_FIRST_PAGES,
+  PULL_REQUEST_FILES_LIMIT,
   PULL_REQUEST_FILES_PAGE_LIMIT,
   PULL_REQUEST_FILES_PAGE_SIZE,
   isRepositoryFilePath,
@@ -32,6 +34,7 @@ import type {
   PullRequestChangedImage,
   PullRequestChangedImageRequest,
   PullRequestImage,
+  PullRequestImageMediaType,
   PullRequestImageRef,
   PullRequestImageText,
 } from '../../src/domain/pull-request-image.ts'
@@ -39,7 +42,7 @@ import { pullRequestLabelsChangeRefusal } from '../../src/domain/pull-request-la
 import type { ChangeLabelsResult, LabelChangeRefusal, PullRequestLabelCandidate, PullRequestLabelsChange } from '../../src/domain/pull-request-labels.ts'
 import { pullRequestReviewWriteRefusal } from '../../src/domain/pull-request-review.ts'
 import type { PullRequestReviewResult, PullRequestReviewWrite, ReviewerCandidate } from '../../src/domain/pull-request-review.ts'
-import { matchesMention, referenceNumberFor, withoutGitHubSearchSyntax } from '../../src/domain/writing-completion.ts'
+import { matchesMention, referenceNumberFor } from '../../src/domain/writing-completion.ts'
 import type { CompletionKind, MentionSuggestion, ReferenceSuggestion, WritingCompletion } from '../../src/domain/writing-completion.ts'
 import type { PullRequestTimeline } from '../../src/domain/pull-request-timeline.ts'
 import type { PullRequestFileViewedWrite, PullRequestViewedFilesReadRequest, ViewedFileState } from '../../src/domain/pull-request-viewed-files.ts'
@@ -53,7 +56,7 @@ import type { PullRequestTextEdit, PullRequestTextEditResult } from '../../src/d
 import type { PullRequestTarget } from '../../src/domain/pull-request-target.ts'
 import { PullRequestNumber } from '../../src/domain/pull-request.ts'
 import type { PullRequestAuthor, PullRequestLabel, PullRequestListEntry } from '../../src/domain/pull-request.ts'
-import { ForgeCommitNotFound, ForgePullRequestNotFound, ForgeRepositoryNotFound, ForgeRequestFailed } from '../../src/server/forge/forge-strategy.ts'
+import { ForgeCommitNotFound, ForgePullRequestNotFound, ForgeRepositoryNotFound, ForgeRequestFailed } from '../../src/forge/forge.ts'
 import type {
   BranchPullRequestAnswer,
   BranchPullRequestRequest,
@@ -67,8 +70,8 @@ import type {
   PullRequestSearchReadEnd,
   PullRequestSearchRequest,
   RepositoryLookup,
-} from '../../src/server/forge/forge-strategy.ts'
-import { imageMediaTypeOf } from '../../src/server/github/github-image-bytes.ts'
+} from '../../src/forge/forge.ts'
+import { githubForgeLinks } from './forge-links-fixtures.ts'
 import { noInMemoryPullRequestCommits, readInMemoryPullRequestCommitFiles, readInMemoryPullRequestCommits } from './in-memory-pull-request-commits.ts'
 import type { InMemoryCommit, InMemoryPullRequestCommits } from './in-memory-pull-request-commits.ts'
 import { applyInMemoryReviewWrite } from './in-memory-review-writes.ts'
@@ -100,6 +103,8 @@ export interface InMemoryForgeOptions {
   readonly sshOnlyHosts?: ReadonlyArray<string>
   readonly forgeName?: string
   readonly capabilities?: ForgeCapabilities
+  readonly fileListLimit?: number
+  readonly links?: ForgeLinks
   readonly viewer: string | ForgeError
   readonly pullRequests?: ReadonlyArray<PullRequestListEntry>
   readonly branchDeletions?: ReadonlyArray<InMemoryBranchDeletion>
@@ -252,6 +257,15 @@ export interface InMemoryForgeStrategy {
 }
 
 const decodeOffsetCursor = Schema.decodeOption(Schema.FiniteFromString)
+
+const fixtureImageMediaTypeOf = (bytes: Uint8Array): PullRequestImageMediaType | null => {
+  const ascii = (offset: number, length: number) => String.fromCodePoint(...bytes.subarray(offset, offset + length))
+  if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => bytes[index] === byte)) return 'image/png'
+  if ([0xff, 0xd8, 0xff].every((byte, index) => bytes[index] === byte)) return 'image/jpeg'
+  if (['GIF87a', 'GIF89a'].includes(ascii(0, 6))) return 'image/gif'
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp'
+  return null
+}
 
 const branchInUseMessage = (number: number, repository: string | undefined, pullRequestRepository: string): string => {
   const reference = repository !== undefined && repository.toLowerCase() !== pullRequestRepository.toLowerCase() ? `${repository}#${number}` : `#${number}`
@@ -647,9 +661,11 @@ export const makeInMemoryForgeStrategy = (options: InMemoryForgeOptions): InMemo
       })
     })
 
-  const pullRequestTargetFromUrl = (url: URL): Option.Option<PullRequestTarget> => {
+  const pullRequestTargetFromUrl = (url: URL): Effect.Effect<Option.Option<PullRequestTarget>, ForgeError> => {
     const groups = url.hostname.toLowerCase() === host ? PULL_REQUEST_PATH.exec(url.pathname)?.groups : undefined
-    return groups === undefined ? Option.none() : decodeTarget({ host, repository: `${groups.owner}/${groups.name}`, number: Number(groups.number) })
+    return Effect.succeed(
+      groups === undefined ? Option.none() : decodeTarget({ host, repository: `${groups.owner}/${groups.name}`, number: Number(groups.number) }),
+    )
   }
 
   const actionRuns: Array<InMemoryActionRun> = []
@@ -1022,7 +1038,7 @@ export const makeInMemoryForgeStrategy = (options: InMemoryForgeOptions): InMemo
     if (isGitLfsPointer(found.bytes)) {
       return { _tag: 'Unavailable', reason: 'lfs' }
     }
-    const mediaType = imageMediaTypeOf(found.bytes)
+    const mediaType = fixtureImageMediaTypeOf(found.bytes)
     return mediaType === null ? { _tag: 'Unavailable', reason: 'type' } : imageSideOf(mediaType, found.bytes)
   }
 
@@ -1184,8 +1200,7 @@ export const makeInMemoryForgeStrategy = (options: InMemoryForgeOptions): InMemo
       yield* findDetail(pullRequest)
 
       if (request.kind === 'mention') {
-        const wanted = withoutGitHubSearchSyntax(request.search)
-        const matches = (options.writingPeople ?? []).filter(candidate => matchesMention(candidate, wanted))
+        const matches = (options.writingPeople ?? []).filter(candidate => matchesMention(candidate, request.search.trim()))
         const completion: WritingCompletion = {
           _tag: 'Mention',
           candidates: matches.slice(0, 8),
@@ -1193,12 +1208,12 @@ export const makeInMemoryForgeStrategy = (options: InMemoryForgeOptions): InMemo
         }
         return completion
       }
-      const safe = withoutGitHubSearchSyntax(request.search)
+      const wanted = request.search.trim().toLowerCase()
       const all = options.writingReferences ?? []
       const ranked =
-        safe === ''
+        wanted === ''
           ? [...all].sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0))
-          : all.filter(candidate => candidate.title.toLowerCase().includes(safe.trim().toLowerCase()))
+          : all.filter(candidate => candidate.title.toLowerCase().includes(wanted))
       const exactNumber = referenceNumberFor(request.search)
       const exact = exactNumber === null ? undefined : all.find(candidate => candidate.number === exactNumber)
       const ordered = exact === undefined ? ranked : [exact, ...ranked.filter(candidate => candidate.number !== exact.number)]
@@ -1283,6 +1298,8 @@ export const makeInMemoryForgeStrategy = (options: InMemoryForgeOptions): InMemo
     sshOnlyHosts: (options.sshOnlyHosts ?? []).map(sshHost => ForgeHost.make(sshHost)),
     forgeName,
     capabilities: options.capabilities ?? { actions: ['merge', 'ready'], mergeMethods: ['squash'] },
+    fileListLimit: options.fileListLimit ?? PULL_REQUEST_FILES_LIMIT,
+    links: options.links ?? githubForgeLinks,
     viewer,
     lookUpRepository,
     listPullRequests,

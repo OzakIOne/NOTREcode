@@ -256,42 +256,7 @@
         {
           "kind": "unit",
           "file": "plugins/fleet/test/host-connect.test.ts",
-          "test": "a person's click starts NOTREcode there and pairs it, and the one-time code is written nowhere"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/fleet/test/host-connect.test.ts",
-          "test": "a second click finds the server that runs, and a click that fails never stops it"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/fleet/test/host-connect.test.ts",
-          "test": "a cancel while it starts leaves no server and no pairing"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/fleet/test/host-connect.test.ts",
-          "test": "a pairing that is refused leaves no server and no pairing"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/fleet/test/host-connect.test.ts",
-          "test": "nobody but a person here starts it: the operation refuses, and so does the machine itself"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/fleet/test/host-connect.test.ts",
           "test": "a caller this machine has not joined starts nothing: the frame ends the join"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/fleet/test/host-connect.test.ts",
-          "test": "a machine that is not for threads or paused is refused here too, for a start and for a thread"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/fleet/test/host-connect.test.ts",
-          "test": "outside its allowed hours a machine still starts for its owner, and refuses a thread from anyone else"
         },
         {
           "kind": "unit",

@@ -9,7 +9,7 @@
     "plugins/goals": 7,
     "plugins/paired-servers": 11,
     "plugins/plans": 9,
-    "plugins/plugin-manager": 7,
+    "plugins/plugin-manager": 6,
     "plugins/replay": 6,
     "plugins/swarm": 8,
     "plugins/agent-mail": 6,

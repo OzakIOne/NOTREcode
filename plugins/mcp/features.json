@@ -66,6 +66,35 @@
       ]
     },
     {
+      "id": "cleanup-step-calls",
+      "title": "A clean-up step runs its tool as the agent that declared it",
+      "summary": "tools.call makes the call an agent left for its thread's clean-up, with that agent's own rights and only after a person confirmed; a tool that is hidden, unknown, a command or given the wrong input is refused when the step is declared.",
+      "surfaces": ["server"],
+      "operations": ["tools.call"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/mcp/test/leftovers-cleanup-steps.test.ts",
+          "test": "a declared step is listed with its exact call, and runs once, last declared first, as the agent that declared it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/mcp/test/leftovers-cleanup-steps.test.ts",
+          "test": "refuses a command, the clean-up itself, an unknown or hidden tool, and an input that does not fit"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/mcp/test/leftovers-cleanup-steps.test.ts",
+          "test": "a step that fails or does not answer stays, says why, and holds what would be deleted after it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/mcp/test/leftovers-cleanup-steps.test.ts",
+          "test": "only a person runs a step, and only the declaring thread withdraws it"
+        }
+      ]
+    },
+    {
       "id": "standing-approvals",
       "title": "A person lets one client run a pattern unasked",
       "summary": "A middle ground between asking for every write and turning full access on for everything: a person grants one MCP client an operation id or a `prefix.*` pattern with mcp.approvals.grant, reads the rows with mcp.approvals.list and withdraws one by id with mcp.approvals.revoke, as `notre mcp approvals [grant|revoke]`. The rows live in the plugin's own table, so a grant is listed and revoked by the id it was written under. The caller-writes guard consults the approval of the calling client before it asks, and still asks for a destructive operation — one whose input takes `confirm: true`, or whose exposure says destructive — because a standing approval covers the calls that can be taken back. Only a person may grant: an MCP caller or an agent asking for itself is denied.",

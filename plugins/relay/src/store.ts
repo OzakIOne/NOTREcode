@@ -254,7 +254,8 @@ export interface PairingRequestRow {
   readonly name: string
   /** The 8-character code both sides show; what the owner compares before deciding. */
   readonly code: string
-  readonly status: 'pending' | 'allowed' | 'refused' | 'expired'
+  /** `gone`: the joiner left or a newer request from its device replaced it; it counts against no door. */
+  readonly status: 'pending' | 'allowed' | 'refused' | 'expired' | 'gone'
   /** The device an approval created for it. */
   readonly deviceId: string | null
   readonly createdAt: number
@@ -326,13 +327,14 @@ const RequestRow = Schema.Struct({
   name: Schema.String,
   code: Schema.String,
   /** A row this build does not know is a decode failure, not a request silently treated as pending. */
-  status: Schema.Literals(['pending', 'allowed', 'refused', 'expired']),
+  status: Schema.Literals(['pending', 'allowed', 'refused', 'expired', 'gone']),
   device_id: Schema.NullOr(Schema.String),
   created_at: Schema.Number,
   door_expires_at: Schema.Number,
 })
 const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(RequestRow))
 const decodeStatusCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ status: Schema.String, count: Schema.Number })))
+const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Number })))
 const decodeDeviceIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ device_id: Schema.String })))
 const decodeAddedInvites = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ invite: Schema.String })))
 const decodePendingApprovals = Schema.decodeUnknownEffect(
@@ -676,8 +678,13 @@ export const makeDeviceStore = (sql: SqlClient.SqlClient, code: { readonly waiti
             Effect.flatMap(decodeStatusCounts),
           )
         const of = (status: string) => counts.find(row => row.status === status)?.count ?? 0
+        // One place per device at a door: the device's own waiting request is replaced, so it does not count against the limit.
+        const own = yield* sql`SELECT COUNT(*) AS count FROM relay_requests WHERE door = ${options.door} AND did = ${options.did} AND status = 'pending'`.pipe(
+          Effect.flatMap(decodeCounts),
+        )
         if (of('refused') >= maxRefusedRequests) return undefined
-        if (of('pending') >= waitingLimit) return undefined
+        if (of('pending') - (own[0]?.count ?? 0) >= waitingLimit) return undefined
+        yield* sql`UPDATE relay_requests SET status = 'gone' WHERE door = ${options.door} AND did = ${options.did} AND status = 'pending'`
         const id = yield* randomId('req_', 9)
         yield* sql`INSERT INTO relay_requests (id, door, did, name, code, status, created_at) VALUES (${id}, ${options.door}, ${options.did}, ${options.name}, ${options.sas}, 'pending', ${now})`
 
@@ -764,6 +771,16 @@ export const makeDeviceStore = (sql: SqlClient.SqlClient, code: { readonly waiti
   const refuseRequest = (id: string) =>
     Effect.gen(function* () {
       yield* run(sql`UPDATE relay_requests SET status = 'refused' WHERE id = ${id} AND status = 'pending'`)
+      return yield* request(id)
+    })
+
+  /**
+   * A request that stops waiting because its joiner left, or because a newer request from the same device replaced it.
+   * Unlike a refusal it counts against no door, and it frees the place the request held.
+   */
+  const goneRequest = (id: string) =>
+    Effect.gen(function* () {
+      yield* run(sql`UPDATE relay_requests SET status = 'gone' WHERE id = ${id} AND status = 'pending'`)
       return yield* request(id)
     })
 
@@ -1130,6 +1147,7 @@ export const makeDeviceStore = (sql: SqlClient.SqlClient, code: { readonly waiti
     pendingRequests,
     approveRequest,
     refuseRequest,
+    goneRequest,
     handOverToken,
     deviceByPairing,
     pairing,

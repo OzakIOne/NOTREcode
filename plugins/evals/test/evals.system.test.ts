@@ -1,5 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it, vi } from '@effect/vitest'
+import { fakeProgram } from '@notrecode/agent-runtimes-test/fake-programs'
 import { builtCli } from '@notrecode/cli-testing/served'
 import { evalsEstimate, evalsHistory, evalsNew, evalsResults, evalsRun, evalsTasks, type EvalTask } from '@notrecode/evals/contracts'
 import { accountsAdd } from '@notrecode/ai-accounts/contracts'
@@ -205,7 +206,7 @@ describe('evals', () => {
         yield* fs.makeDirectory(bin)
         yield* fs.writeFileString(path.join(profile, '.credentials.json'), 'made-up-login')
         // The fake `claude` of the agent-runtimes tests, which also says where it ran and which copies of the login it finds.
-        const fake = yield* path.fromFileUrl(new URL('../../agent-runtimes/test/fixtures/fake-cli.mjs', import.meta.url))
+        const fake = fakeProgram('fake-cli.mjs')
         yield* fs.writeFileString(
           path.join(bin, 'claude'),
           [

@@ -77,6 +77,9 @@ const git = (args: ReadonlyArray<string>) =>
 
 const front = (lines: ReadonlyArray<string>) => ['---', ...lines, '---', ''].join('\n')
 
+/** The workstream the sample worklist (`worklist.md`) belongs to. */
+const roadmap = `${front(['work: workstream', 'id: rcjhw814'])}# NOTREcode workstream\n`
+
 const asksFile = (landedRev: string) =>
   [
     front(['work: workstream', 'id: ws000003']),
@@ -93,14 +96,14 @@ const ThreadCreated = Schema.Struct({ id: Schema.String })
 const decodeThread = Schema.decodeUnknownEffect(Schema.fromJsonString(ThreadCreated))
 
 /** A jj repository whose `main` is trunk: two items and an ask landed with trailers, one item built off trunk. */
-const seedRepository = (project: string, root: string) =>
+const seedRepository = (project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const work = path.join(project, 'plans', 'work')
     yield* fs.makeDirectory(work, { recursive: true })
-    yield* fs.copyFile(path.join(root, 'plans', 'work', 'notrecode-roadmap.md'), path.join(work, 'notrecode-roadmap.md'))
-    yield* fs.copyFile(path.join(root, 'plugins', 'workstream', 'test', 'worklist.md'), path.join(work, 'worklist.md'))
+    yield* fs.writeFileString(path.join(work, 'roadmap.md'), roadmap)
+    yield* fs.copyFile(path.join(import.meta.dirname, 'worklist.md'), path.join(work, 'worklist.md'))
     const run = (args: ReadonlyArray<string>) => jj({ args: [...args], cwd: project })
     yield* run(['git', 'init'])
     yield* fs.writeFileString(path.join(work, 'files.md'), `${front(['work: workstream', 'id: ws000001'])}# Files panel\n`)
@@ -135,15 +138,15 @@ const seedRepository = (project: string, root: string) =>
   })
 
 /** A jj repository whose `main` is trunk: six landed days of `Changelog:` lines, so the changelog scrolls under its rail. */
-const seedDays = (project: string, root: string) =>
+const seedDays = (project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const now = yield* Clock.currentTimeMillis
     const work = path.join(project, 'plans', 'work')
     yield* fs.makeDirectory(work, { recursive: true })
-    yield* fs.copyFile(path.join(root, 'plans', 'work', 'notrecode-roadmap.md'), path.join(work, 'notrecode-roadmap.md'))
-    yield* fs.copyFile(path.join(root, 'plugins', 'workstream', 'test', 'worklist.md'), path.join(work, 'worklist.md'))
+    yield* fs.writeFileString(path.join(work, 'roadmap.md'), roadmap)
+    yield* fs.copyFile(path.join(import.meta.dirname, 'worklist.md'), path.join(work, 'worklist.md'))
     const run = (args: ReadonlyArray<string>, env?: Record<string, string>) => jj({ args: [...args], cwd: project, ...(env === undefined ? {} : { env }) })
     yield* run(['git', 'init'])
     yield* fs.writeFileString(path.join(work, 'files.md'), `${front(['work: workstream', 'id: ws000001'])}# Files panel\n`)
@@ -240,13 +243,12 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const root = path.resolve(import.meta.dirname, '..', '..', '..')
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-changelog-' })
           const project = path.join(scratch, 'workbench')
           yield* fs.makeDirectory(project, { recursive: true })
-          yield* seedRepository(project, root)
+          yield* seedRepository(project)
           const { open, pageErrors } = yield* openSession('[]', { devArgs: ['--project', project] })
-          const workShot = shoot({ fs, path, directory: path.join(root, 'plugins', 'workstream', 'artifacts') })
+          const workShot = shoot({ fs, path, directory: path.resolve(import.meta.dirname, '..', 'artifacts') })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             yield* openWork(page)
@@ -272,13 +274,12 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const root = path.resolve(import.meta.dirname, '..', '..', '..')
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-changelog-days-' })
           const project = path.join(scratch, 'days')
           yield* fs.makeDirectory(project, { recursive: true })
-          yield* seedDays(project, root)
+          yield* seedDays(project)
           const { open, pageErrors } = yield* openSession('[]', { devArgs: ['--project', project] })
-          const workShot = shoot({ fs, path, directory: path.join(root, 'plugins', 'workstream', 'artifacts') })
+          const workShot = shoot({ fs, path, directory: path.resolve(import.meta.dirname, '..', 'artifacts') })
           const active = (page: Page, day: string | null) =>
             Effect.promise(() =>
               page.waitForFunction(
@@ -368,16 +369,15 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const root = path.resolve(import.meta.dirname, '..', '..', '..')
           // A copy made without VCS metadata (a lander's, or a system gate's) has no jj repository to read, so the page
           // opens on a scratch project instead of on whatever repository the checkout happens to be.
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-work-panel-' })
           const project = path.join(scratch, 'project')
           yield* fs.makeDirectory(project, { recursive: true })
-          yield* seedRepository(project, root)
+          yield* seedRepository(project)
           const { open, pageErrors, home } = yield* openSession('[]', { devArgs: ['--project', project] })
           const at = { home, cwd: project }
-          const workShot = shoot({ fs, path, directory: path.join(root, 'plugins', 'workstream', 'artifacts') })
+          const workShot = shoot({ fs, path, directory: path.resolve(import.meta.dirname, '..', 'artifacts') })
 
           // A fresh installation: the panel is already there, one action away, before any thread or work file exists.
           const fresh = yield* open(viewports[0] ?? { name: 'desktop', width: 1280, height: 800 })

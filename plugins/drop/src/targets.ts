@@ -1,4 +1,4 @@
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { callerRootedAtOwner, CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { Effect, Option, Schema } from 'effect'
 import { type DropFailure, DropFailure as Failure, type Target, type TargetCandidate } from './contracts.ts'
@@ -56,7 +56,7 @@ export const isMissingImpl = (error: unknown): boolean => {
   return tag === 'ResolutionError' && kind === 'MissingImpl'
 }
 
-const isDenied = (error: unknown): boolean => tagOf(error).tag === 'OperationDenied'
+export const isDenied = (error: unknown): boolean => tagOf(error).tag === 'OperationDenied'
 
 const unexpected = (what: string): DropFailure =>
   failure('storage', `${what} answered an unexpected shape`, `Check that the ${what} plugin is up to date, then retry.`)
@@ -110,6 +110,32 @@ const DeviceRow = Schema.Struct({
 })
 type Device = typeof DeviceRow.Type
 const DeviceList = Schema.decodeUnknownOption(Schema.Struct({ devices: Schema.Array(DeviceRow) }))
+
+const ServerList = Schema.decodeUnknownOption(Schema.Struct({ servers: Schema.Array(Schema.Struct({ name: Schema.String, status: Schema.String })) }))
+
+/**
+ * The owner's own machines: the servers this installation is paired with (`web.servers`, paired-servers). Only a caller
+ * rooted at the owner gets them, as paired-servers itself guards; without that plugin, or for anyone else, this source
+ * offers nothing, which is not a failure.
+ */
+type PairedServer = { readonly name: string; readonly status: string }
+const noServers: ReadonlyArray<PairedServer> = []
+
+const serversOf = Effect.fn('drop servers list')(function* (kernel: KernelShape) {
+  if (!(yield* callerRootedAtOwner)) return noServers
+  return yield* kernel.invokeEncoded('web.servers', {}).pipe(
+    Effect.flatMap(output => decodeSome(ServerList(output), 'web.servers')),
+    Effect.map((list): ReadonlyArray<PairedServer> => list.servers),
+    Effect.catch((error: unknown) =>
+      isUnknownOperation(error) || isDenied(error)
+        ? Effect.succeed(noServers)
+        : Effect.fail(failure('storage', `web.servers failed: ${messageOf(error)}`, 'Check that the paired-servers plugin is up to date, then retry.')),
+    ),
+  )
+})
+
+/** The person a call acts for: the root of its `onBehalfOf` chain, so an agent's drop to `self` lands with its owner. */
+const rootOf = (participant: Participant): Participant => (participant.onBehalfOf === undefined ? participant : rootOf(participant.onBehalfOf))
 
 /** Five minutes without a heartbeat: online enough to show a live dot, never a promise of delivery. */
 const onlineWindowMillis = 300_000
@@ -230,6 +256,15 @@ export const listTargets = Effect.fn('targets list')(function* (options: {
   readonly limit: number
 }): Effect.fn.Return<ReadonlyArray<TargetCandidate>, DropFailure> {
   const { kernel, store, caller } = options
+  const servers = yield* serversOf(kernel)
+  const fromServers: ReadonlyArray<TargetCandidate> = servers.map(server => ({
+    target: { kind: 'server', server: server.name },
+    label: server.name,
+    // `unknown` is a link nobody opened yet, not an offline machine: the candidate says so instead of guessing.
+    online: server.status === 'unknown' ? null : server.status === 'online',
+    // A secret to another machine waits for that machine's installation key (plans/work/drop-finish.md F5).
+    secretCapable: false,
+  }))
   const devices = yield* devicesOf(kernel)
   const fromDevices: ReadonlyArray<TargetCandidate> = yield* Effect.forEach(
     devices.filter(device => deviceIsLive(device, options.now) && deviceMaySend(device, caller)),
@@ -283,7 +318,7 @@ export const listTargets = Effect.fn('targets list')(function* (options: {
   })
 
   const query = options.query?.toLowerCase()
-  const all = [...fromDevices, ...fromThread]
+  const all = [...fromServers, ...fromDevices, ...fromThread]
   const seen = new Set<string>()
   const deduped = all.filter(candidate => {
     const key = targetKey(candidate.target)
@@ -309,6 +344,10 @@ const targetKey = (target: Target): string => {
       return `channel:${target.channel}:${target.address}`
     case 'peer':
       return `peer:${target.installation}`
+    case 'server':
+      return `server:${target.server}`
+    case 'self':
+      return 'self'
   }
 }
 
@@ -323,6 +362,31 @@ export const resolveTarget = Effect.fn('target resolve')(function* (options: {
   const { kernel, store, target, caller } = options
   if (target.kind !== 'participant' && isGuestSubject(caller.id))
     return yield* failure('forbidden', 'a guest may only drop to participants of the invited thread', 'Choose a participant in the thread you joined.')
+  if (target.kind === 'self') {
+    if (!(yield* callerRootedAtOwner))
+      return yield* failure(
+        'forbidden',
+        'only the installation owner, or what they started, may drop into the owner’s own inbox',
+        'Send to a participant of a thread you share with them instead.',
+      )
+    const owner = rootOf((yield* CurrentInvocation).participant)
+    return {
+      target,
+      recipient: owner.id,
+      recipientKind: 'human',
+      label: yield* labelOf(kernel, owner.id),
+      online: true,
+      secretCapable: (yield* store.keyOf(owner.id)) !== undefined,
+      thread: null,
+    }
+  }
+  // A paired machine is delivered by `drop.send` itself, over paired-servers' link; it holds no key here yet (F5).
+  if (target.kind === 'server')
+    return yield* failure(
+      'invalid',
+      `a secret cannot go to ${target.server} yet: that machine has no drop key this installation can seal to`,
+      'Send it as a text, or open notrecode on that machine and send it to a device paired there.',
+    )
   if (target.kind === 'participant') {
     yield* authorizeParticipant({ kernel, thread: target.thread, participant: target.participant, caller })
     const [label, key, online] = yield* Effect.all(

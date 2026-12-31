@@ -4,9 +4,9 @@ import { makeHttpApp, mcpPlugin } from '@notrecode/mcp'
 import { layerStaticTokens, makeNodeHttpServer } from '@notrecode/transport'
 import { Config, Effect, FileSystem, Path } from 'effect'
 import { HttpServer } from 'effect/http'
-import { withHealth } from '../../../mcp/test/fixtures/health.ts'
-import { journalPlugin } from '../../../mcp/test/fixtures/journal.ts'
-import { services } from '../../../mcp/test/harness.ts'
+import { withHealth } from '@notrecode/mcp-test/fixtures/health'
+import { journalPlugin } from '@notrecode/mcp-test/fixtures/journal'
+import { services } from '@notrecode/mcp-test/harness'
 
 /**
  * A server process a test kills: the real `/mcp` endpoint, recorded in the home as `notre serve` records itself. Each

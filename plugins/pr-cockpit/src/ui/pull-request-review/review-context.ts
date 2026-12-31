@@ -1,5 +1,6 @@
 import type { Html } from '@effect/ui/html'
 import { Match } from 'effect'
+import type { ForgeLinks } from '../../domain/forge-links.ts'
 import type { PullRequestActivity, ReviewPermissions } from '../../domain/pull-request-activity.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
 import type { MentionSuggestion } from '../../domain/writing-completion.ts'
@@ -31,6 +32,9 @@ export interface ReviewContext {
   readonly revealedWhitespace: ReadonlyArray<string>
   readonly pullRequest: PullRequestTarget
   readonly pullRequestUrl: string
+  readonly forgeName: string
+  readonly fileListLimit: number
+  readonly links: ForgeLinks
   readonly baseBranch?: string | null
   readonly newCommits: ReviewFacts['newCommits']
   readonly newestHeadSha: string | null

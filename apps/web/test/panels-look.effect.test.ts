@@ -11,7 +11,7 @@ import { mountIsland } from '../src/web/effect-ui/island.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { ViewTables } from '../src/web/view-tables.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry } from './fixtures/shell-root.ts'
 
 /**

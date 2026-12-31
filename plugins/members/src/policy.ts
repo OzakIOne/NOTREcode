@@ -115,9 +115,8 @@ export const defaultOperationRights = {
   'sharedPanels.look': 'read',
   'sharedPanels.show': 'read',
   'sharedPanels.kinds': 'read',
-  // What a page in the thread reported: every reader's frame counts it, and everyone who reads the thread sees the count.
+  // What a page in the thread reported: everyone who reads the thread sees the count.
   'artifacts.pageErrors.get': 'read',
-  'artifacts.pageErrors.report': 'read',
   'thread.pullRequest.list': 'read',
   'prCockpit.threads.pullRequests': 'read',
   'deviceCockpit.accessibility.read': 'read',
@@ -274,20 +273,22 @@ export const defaultOperationRights = {
   'artifacts.deliver': 'queue',
   'whiteboard.create': 'queue',
   // Opening a board copies its drawing into the shared panel the first time: a write, like drawing.
-  'whiteboard.open': 'queue',
-  'whiteboard.draw': 'queue',
-  'whiteboard.restore': 'queue',
-  'whiteboard.update': 'queue',
+  'whiteboard.open': 'edit',
+  'whiteboard.draw': 'edit',
+  'whiteboard.restore': 'edit',
+  'whiteboard.update': 'edit',
   'whiteboard.remove': 'manage',
   'drafts.create': 'queue',
   'drafts.append': 'queue',
-  'sharedPanels.set': 'queue',
+  'sharedPanels.set': 'edit',
   // The agent's own values in a shared panel: the same right as `sharedPanels.set`.
-  'sharedPanels.change': 'queue',
+  'sharedPanels.change': 'edit',
+  // A page's error reports are kept from people who may post in the thread.
+  'artifacts.pageErrors.report': 'queue',
   // Posts the page's reports as the person's message: the right to post.
   'artifacts.pageErrors.tell': 'queue',
   // Copies what an older version kept of a card into its shared panels: a write, like `whiteboard.open`.
-  'notreui.card.open': 'queue',
+  'notreui.card.open': 'edit',
   'questions.ask': 'steer',
   'questions.escalate': 'steer',
   'questions.link': 'steer',
@@ -608,6 +609,9 @@ const settingOf = (options: { readonly snapshot: Snapshot; readonly thread: Thre
   return { ...named, visibility: 'private', grants: named.grants.filter(grant => grant.via !== 'project-rule') }
 }
 
+/** Whether granted rights hold one right: `queue` also edits the shared panels, `edit` alone never sends a message. */
+const covers = (granted: ReadonlyArray<Right>, right: Right) => granted.includes(right) || (right === 'edit' && granted.includes('queue'))
+
 /**
  * The rule, in order: a guest is decided by its invitation's grant on the thread it names — with or without an
  * organization, and only there — so a browser joiner never inherits the open single-user behavior; no organization →
@@ -622,7 +626,7 @@ const decide = (options: DecideOptions): Decision => {
       return deny(`a guest acts only on the thread it was invited to, and ${options.operation} names none; ask for a new invitation to that thread`)
     const right = options.right
     const setting = settingOf({ snapshot: options.snapshot, thread: options.thread, defaultVisibility: options.defaultVisibility })
-    if (right !== undefined && setting.grants.some(grant => grantMatches(grant.participant, options.subject) && grant.rights.includes(right))) return allow
+    if (right !== undefined && setting.grants.some(grant => grantMatches(grant.participant, options.subject) && covers(grant.rights, right))) return allow
     return guestRefused({ subject: options.subject, right })
   }
   if (!enforced(options.snapshot) || options.installationOwners.has(options.subject)) return allow
@@ -636,7 +640,7 @@ const decide = (options: DecideOptions): Decision => {
     const setting = settingOf({ snapshot: options.snapshot, thread: options.thread, defaultVisibility: options.defaultVisibility })
     const right = options.right
     const granted = (grants: ReadonlyArray<ThreadGrant>) =>
-      right !== undefined && grants.some(grant => grantHolds(options.snapshot, grant.participant, options.subject) && grant.rights.includes(right))
+      right !== undefined && grants.some(grant => grantHolds(options.snapshot, grant.participant, options.subject) && covers(grant.rights, right))
     if (granted(setting.grants)) return allow
     // The people of the thread an agent made it for are not shut out of it while nobody chose for it; their role still decides, below.
     const theirs = (options.thread.worksFor ?? []).some(

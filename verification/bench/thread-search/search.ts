@@ -11,7 +11,7 @@
  */
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { makeKernelWithBus } from '../../../packages/events-bus/src/testing.ts'
-import { SqlitePlatform } from '../../../packages/kernel/test/database.ts'
+import { SqlitePlatform } from '../../../packages/storage/test/database.ts'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { human } from '../../../packages/kernel/test/invocation.ts'
 import { Console, Effect, FileSystem, Layer, Stdio } from 'effect'

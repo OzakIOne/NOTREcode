@@ -1,6 +1,7 @@
 import '../support/no-network.ts'
 import { describe, expect, it } from '@effect/vitest'
 import { DateTime, Schema } from 'effect'
+import { githubForgeLinks } from '../support/forge-links-fixtures.ts'
 import { makePullRequestCheck, makePullRequestDetail } from '../support/pull-request-fixtures.ts'
 import { makePullRequestChecks } from '../../src/domain/pull-request-checks.ts'
 import { PullRequestChecksOutput, prCockpitPullRequestsChecks } from '../../src/contracts/pull-request-checks-contract.ts'
@@ -41,6 +42,8 @@ describe('prCockpit.pullRequests.detail and .checks contracts', () => {
       }),
       forgeName: 'GitHub',
       capabilities: { actions: ['merge'], mergeMethods: ['squash'] },
+      fileListLimit: 3000,
+      links: githubForgeLinks,
       fetchedAt: DateTime.makeUnsafe('2026-12-13T11:00:00Z'),
     }
 

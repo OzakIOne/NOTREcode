@@ -144,7 +144,7 @@ describe('Cloudflare profile: Worker + Durable Object SQLite in workerd', () => 
               no_bundle: true,
               durable_objects: { bindings: [{ name: 'THREADS', class_name: 'HostedObject' }] },
               migrations: [{ tag: 'v1', new_sqlite_classes: ['HostedObject'] }],
-              vars: { NOTRECODE_TOKEN: token, NOTRECODE_PARTICIPANT: 'local-test' },
+              vars: { NOTRECODE_TOKEN: token, NOTRECODE_PARTICIPANT: 'local-test', NOTRECODE_INSTALLATIONS: 'default,other-installation,another-installation' },
             }),
           )
           const persist = path.join(directory, 'state')

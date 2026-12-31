@@ -1,6 +1,6 @@
 import { type ScreenRow, type ScreenSpec, ScreenSpecs } from '@notrecode/cli-plugin/tui'
 import { Schema } from 'effect'
-import { describeCarrierPath } from '../carrier.ts'
+import { describeCarrierPath } from '@notrecode/runtime-contracts/relay-carrier'
 import { Device, devicesList, devicesRevoke, devicesTrust, relayStatus, RelayStatus } from '../contracts.ts'
 import { guestStanding } from '../standing.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'

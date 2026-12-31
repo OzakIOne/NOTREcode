@@ -6,7 +6,7 @@ import { FILE_TEXT_BYTE_LIMIT } from '../../../src/domain/pull-request-file-text
 import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strategy.ts'
 import { makePullRequestDetail, makePullRequestTarget, makeRepositoryRef } from '../../support/pull-request-fixtures.ts'
 import { makeForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
-import { ForgeSignInRequired } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeSignInRequired } from '../../../src/forge/forge.ts'
 import { readPullRequestFileText } from '../../../src/server/pull-requests/pull-request-file-text.ts'
 
 const target = makePullRequestTarget(7)

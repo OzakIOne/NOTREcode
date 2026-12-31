@@ -6,7 +6,7 @@ import type {
   ReviewerCandidatesOutput,
   WritePullRequestReviewInput,
 } from '../../contracts/pull-request-review-contracts.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
 import type { ThreadPullRequests } from '../thread-links/thread-pull-requests.ts'
 import { pullRequestReadFailureOf, unsupportedHost } from './pull-request-details.ts'
 import type { PullRequestDetails } from './pull-request-details.ts'
@@ -31,9 +31,10 @@ const makePullRequestReviews: Effect.Effect<PullRequestReviewsShape, never, Forg
       return yield* runPullRequestWrite(
         Effect.gen(function* () {
           const { pullRequest } = input
-          const strategy = registry.strategyFor(pullRequest.host)
+          const strategies = yield* registry.strategies
+          const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
           if (Option.isNone(strategy)) {
-            return unsupportedHost(pullRequest.host)
+            return yield* unsupportedHost(registry, pullRequest.host, strategies)
           }
           const result = yield* Effect.result(strategy.value.runReviewWrite(pullRequest, input.write))
           yield* announceAttemptedWrite(pullRequest)
@@ -45,9 +46,10 @@ const makePullRequestReviews: Effect.Effect<PullRequestReviewsShape, never, Forg
     })
 
     const threadComments = Effect.fn('pull request reviews thread comments')(function* ({ pullRequest, threadId, cursor }: ReviewThreadCommentsInput) {
-      const strategy = registry.strategyFor(pullRequest.host)
+      const strategies = yield* registry.strategies
+      const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
       if (Option.isNone(strategy)) {
-        return unsupportedHost(pullRequest.host)
+        return yield* unsupportedHost(registry, pullRequest.host, strategies)
       }
       const read = yield* Effect.result(strategy.value.reviewThreadComments(pullRequest, threadId, cursor))
 
@@ -57,9 +59,10 @@ const makePullRequestReviews: Effect.Effect<PullRequestReviewsShape, never, Forg
     })
 
     const reviewerCandidates = Effect.fn('pull request reviews reviewer candidates')(function* ({ pullRequest, query }: ReviewerCandidatesInput) {
-      const strategy = registry.strategyFor(pullRequest.host)
+      const strategies = yield* registry.strategies
+      const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
       if (Option.isNone(strategy)) {
-        return unsupportedHost(pullRequest.host)
+        return yield* unsupportedHost(registry, pullRequest.host, strategies)
       }
       const read = yield* Effect.result(strategy.value.reviewerCandidates(pullRequest, query))
 

@@ -1,6 +1,6 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { Participants, CallerGrant, CurrentInvocation, withInvocation, callerIsPerson } from '@notrecode/kernel/invocation'
-import { Kernel } from '@notrecode/kernel/kernel-service'
+import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
@@ -8,6 +8,7 @@ import { publishFromCommand, publishFromMessage, shareButton } from './ui-metada
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { NotificationKinds } from '@notrecode/runtime-contracts/notifications'
 import { threadsShare } from '@notrecode/members/contracts'
+import { shareLinksList } from '@notrecode/share-links/contracts'
 import { Clock, Context, Effect, Layer, Option, Schema } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import { SqlClient } from 'effect/sql'
@@ -1194,10 +1195,12 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
           const invites = yield* Effect.forEach(rows, row => viewOf(row, sessionsOf(row), names, browsers.uses.get(prefixOf(row.id))))
 
           const result = { thread: thread ?? null, invites, maxUses: settings.maxUses, ttlSeconds: settings.ttlSeconds }
-          if (!(yield* phonesHere)) return result
+          // Publish is share-links' tab: named only while that plugin is loaded, so the sheet never offers a tab it cannot fill.
+          const withPublish = (yield* publishHere) ? { ...result, publish: true } : result
+          if (!(yield* phonesHere)) return withPublish
           const askLink = thread === undefined ? undefined : yield* openAskLink(thread)
 
-          return { ...result, phones: true, ...(askLink === undefined ? {} : { askLink }) }
+          return { ...withPublish, phones: true, ...(askLink === undefined ? {} : { askLink }) }
         })
 
       /**
@@ -1231,6 +1234,8 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
        * with relay.url and relay.appUrl both set. Anything else (not loaded, either one unset, an error) leaves Share as it
        * was, rather than offering a button whose press could only be refused.
        */
+      const publishHere = Effect.flatMap(Kernel, kernel => isLoaded(kernel, shareLinksList.id))
+
       const phonesHere = Effect.gen(function* () {
         const kernel = yield* Kernel
         const output = yield* kernel.invokeEncoded('relay.status', {}).pipe(Effect.option)

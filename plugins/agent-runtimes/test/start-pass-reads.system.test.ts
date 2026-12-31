@@ -59,9 +59,10 @@ describe('the passes of one server start', () => {
             assert.strictEqual(yield* pass, 2, 'the first pass looks at each thread')
             assert.strictEqual(yield* pass, 0, 'the second pass reads no thread again')
 
-            // The server this one replaces, over the same database: this process sees no event of the message.
+            // The server this one replaces, over the same database: this process sees no event of the message. Its own start
+            // pass is long over by then, so it makes none here: that one would read both threads and log into this test.
             yield* session(
-              { ...dirs, mode: 'claude' },
+              { ...dirs, mode: 'claude', lifetime: { recoverRuns: false } },
               Effect.flatMap(Effect.service(Kernel), old =>
                 Effect.asVoid(old.invoke(messagesSend, { thread: written, parts: [{ _tag: 'Text', text: 'sent during the hand-over' }] })),
               ),

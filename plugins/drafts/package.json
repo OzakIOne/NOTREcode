@@ -33,6 +33,7 @@
     "@effect/vitest": "catalog:",
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/ui-scenes": "workspace:*",
     "@playwright/test": "catalog:",
     "happy-dom": "catalog:"

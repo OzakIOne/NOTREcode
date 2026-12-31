@@ -1,6 +1,6 @@
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CallerGrant, CallerOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { callerIsPerson, CallerGrant, CallerOwner, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Secrets, type SecretsShape } from '@notrecode/runtime-contracts/secrets'
@@ -41,7 +41,7 @@ import { dropOutboxDrain, dropPeerDeliver, makeDropOutbox } from './outbox.ts'
 import { DropCryptoLayer, openEnvelope, seal } from './seal.ts'
 import { DropOptions } from './settings.ts'
 import { makeDropStore, type DropStore, type StoredDrop, viewOf } from './store.ts'
-import { type Caller, isMissingImpl, isUnknownOperation, labelOf, listTargets, resolveTarget, type ResolvedTarget } from './targets.ts'
+import { type Caller, isDenied, isMissingImpl, isUnknownOperation, labelOf, listTargets, resolveTarget, type ResolvedTarget } from './targets.ts'
 import { dropsPanel } from './ui-metadata.ts'
 import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
 
@@ -102,6 +102,20 @@ const forbidden = (message: string, hint: string) => failure('forbidden', messag
 const invalid = (message: string, hint: string) => failure('invalid', message, hint)
 
 const storageOf = (message: string, hint: string) => failure('storage', message, hint)
+
+/** What paired-servers says when a machine refused or missed a call: its words, passed on as they are. */
+const ServerRefusal = Schema.decodeUnknownOption(
+  Schema.Struct({
+    _tag: Schema.Literal('OperationFailed'),
+    error: Schema.Struct({ _tag: Schema.Literal('WebServerFailure'), message: Schema.String, hint: Schema.String }),
+  }),
+)
+/** The far side's own `drop.send` answer: the metadata it stored, so the sent row shows what arrived there. */
+const SentAnswer = Schema.decodeUnknownOption(
+  Schema.Struct({
+    drop: Schema.Struct({ name: Schema.NullOr(Schema.String), size: Schema.Int, mediaType: Schema.NullOr(Schema.String), viewOnce: Schema.Boolean }),
+  }),
+)
 
 const sizeBucket = (bytes: number): string => {
   if (bytes < 1_024) return '<1KiB'
@@ -348,6 +362,102 @@ const makeDrop = (deps: DropPluginDeps) => {
       return { drop: viewOf(stored) }
     })
 
+  /**
+   * One of the owner's machines (`web.servers`): the drop is handed over the link paired-servers keeps, as
+   * `drop.send { target: { kind: 'self' } }` there, so it lands in the owner's own inbox on that machine and its
+   * notification fires there. No share step: a paired server is the owner's fleet (Taildrop's own-devices rule), and
+   * paired-servers' own guard admits only a caller rooted at the owner. Text and files only until that machine has a
+   * key to seal to (plans/work/drop-finish.md F5). The row here keeps metadata only; the payload lives on that machine.
+   */
+  const sendToServer = (options: { readonly input: typeof dropSend.input.Type; readonly server: string; readonly caller: Caller; readonly now: number }) =>
+    Effect.gen(function* () {
+      const { input, server, caller, now } = options
+      const kernel = yield* Kernel
+      if (!(yield* callerRootedAtOwner))
+        return yield* forbidden(
+          `only the owner may drop to their machine ${server}`,
+          'Ask the owner to send it, or drop to a participant of a thread you share.',
+        )
+      const payload = input.payload
+      if (payload.kind === 'secret')
+        return yield* invalid(
+          `a secret cannot go to ${server} yet: that machine has no drop key this installation can seal to`,
+          'Send it as a text instead, or send it from that machine to a device paired there.',
+        )
+      const size = payload.kind === 'text' ? encoder.encode(payload.text).length : base64Bytes(payload.base64)
+      if (payload.kind === 'text' && size > textLimitBytes)
+        return yield* failure(
+          'too-large',
+          `the text is ${size} bytes, above the ${textLimitBytes}-byte limit`,
+          'Send it as a file instead (`notre drop <target> <file>`).',
+        )
+      if (payload.kind === 'file' && size > settings.maxBytes)
+        return yield* failure(
+          'too-large',
+          `the file is ${size} bytes, above this installation’s ${settings.maxBytes}-byte drop limit`,
+          'Send a smaller file (compress it, or split it), or raise `drop.maxBytes` up to the artifacts limit in the plugin config.',
+        )
+      const ttlSeconds = input.ttlSeconds ?? settings.ttlSeconds
+      const expiresAt = input.expiresAt ?? now + ttlSeconds * 1_000
+      if (expiresAt <= now || expiresAt > now + maxTtlSeconds * 1_000)
+        return yield* invalid('the drop would expire now or live longer than a week', `Set \`ttlSeconds\` between ${minTtlSeconds} and ${maxTtlSeconds}.`)
+      const id = input.id ?? (yield* newId)
+      const name = payload.kind === 'file' ? safeFileName(payload.name) : null
+      const remote = {
+        target: { kind: 'self' as const },
+        payload,
+        expiresAt,
+        ...(input.note === undefined ? {} : { note: input.note }),
+        ...(input.viewOnce === undefined ? {} : { viewOnce: input.viewOnce }),
+      }
+      const answer = yield* kernel.invokeEncoded('web.serverInvoke', { server, operation: 'drop.send', input: remote }).pipe(
+        Effect.catch((error: unknown) => {
+          if (isUnknownOperation(error))
+            return Effect.fail(
+              invalid(
+                'the paired-servers plugin is off, so no machine of yours can be reached',
+                'Enable it with `notre plugins enable paired-servers`, then pair the machine with `notre servers add`.',
+              ),
+            )
+          if (isDenied(error)) return Effect.fail(forbidden(`only the owner may drop to their machine ${server}`, 'Ask the owner to send it.'))
+          const told = ServerRefusal(error)
+          return Effect.fail(
+            failure(
+              'unreachable',
+              Option.isSome(told) ? told.value.error.message : `${server} did not take the drop`,
+              Option.isSome(told) ? told.value.error.hint : `Check that ${server} is running (\`notre web servers\`), then retry.`,
+            ),
+          )
+        }),
+      )
+      const delivered = SentAnswer(answer)
+      const stored: StoredDrop = {
+        id,
+        recipient: `server:${server}`,
+        sender: caller.id,
+        targetKind: 'server',
+        kind: payload.kind,
+        name: Option.isSome(delivered) ? delivered.value.drop.name : name,
+        size: Option.isSome(delivered) ? delivered.value.drop.size : size,
+        risky: name !== null && riskyFileName(name),
+        mediaType: Option.isSome(delivered) ? delivered.value.drop.mediaType : null,
+        thread: input.thread ?? null,
+        note: input.note ?? null,
+        status: 'delivered',
+        viewOnce: Option.isSome(delivered) ? delivered.value.drop.viewOnce : false,
+        text: null,
+        artifact: null,
+        envelope: null,
+        createdAt: now,
+        expiresAt,
+      }
+      yield* store.insert(stored)
+      yield* store.appendEvent({ drop: id, at: now, event: 'sent', actor: caller.id, targetKind: 'server' })
+      yield* store.appendEvent({ drop: id, at: now, event: 'delivered', actor: caller.id, targetKind: 'server' })
+
+      return { drop: viewOf(stored) }
+    }).pipe(Effect.withSpan('drop send server'))
+
   const send = (input: typeof dropSend.input.Type) =>
     Effect.gen(function* () {
       const invocation = yield* CurrentInvocation
@@ -356,6 +466,7 @@ const makeDrop = (deps: DropPluginDeps) => {
       const kernel = yield* Kernel
       yield* sweep(now)
       if (input.target.kind === 'channel') return yield* sendToChannel({ input, target: input.target, caller, now })
+      if (input.target.kind === 'server') return yield* sendToServer({ input, server: input.target.server, caller, now })
       const resolved = yield* resolveTarget({ kernel, store, target: input.target, caller, now })
 
       const ttlSeconds = input.ttlSeconds ?? settings.ttlSeconds

@@ -7,6 +7,7 @@ import { makeConditionalReads } from '@notrecode/transport/conditional-reads'
 import { BrowserDevice } from '@notrecode/web-plugin/browser-device'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { followReads } from '@notrecode/web-plugin/followed-reads'
+import { KeptChanges } from '@notrecode/web-plugin/shared-panel-kept'
 import { cacheAnswerStore } from './answer-store.ts'
 import { DrawnLayout } from './shell/drawn-layout.ts'
 import { webClients } from './web-clients.gen.ts'
@@ -199,9 +200,10 @@ export const kernelClientLayer = (options: {
         (wrapped, part) => part.wrap(wrapped),
       )
 
-      // Signing this device out drops the kept answers too, not only the thread pages, and the arrangement it drew last.
+      // Signing this device out drops the kept answers too, not only the thread pages, the arrangement it drew last and the
+      // shared panels' unsent changes this tab kept (the question before it counted them).
       const forget = kept.forget === undefined ? answers.clear : Effect.andThen(kept.forget, answers.clear)
-      return { ...kept, forget: Effect.andThen(Effect.sync(DrawnLayout.clear), forget) }
+      return { ...kept, forget: Effect.andThen(Effect.andThen(Effect.sync(DrawnLayout.clear), KeptChanges.forget(kept.participant)), forget) }
     }).pipe(
       Effect.flatMap(client => followReads(holdingDriftedWatches(holdingEndedReads(client)))),
       Effect.map(ReadQueriesById.of),

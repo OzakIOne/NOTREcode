@@ -256,7 +256,7 @@ exposures and the Settings module; `test/owned.test.ts` covers the ledger itself
 owner is not listed, a dead one is, a reused pid is refused, a folder without the marker is kept, an unreadable ledger fails
 its kind). `test/builtin.test.ts` covers the built-in in a booted runtime
 (its Settings section and the default kinds), `test/cleanup-card.test.ts` renders the card from real list answers,
-`test/panel-opened-with.effect.test.ts` mounts two panels with different params, `plugins/leftovers/test/cleanup-steps.test.ts`
+`test/panel-opened-with.effect.test.ts` mounts two panels with different params, `plugins/mcp/test/leftovers-cleanup-steps.test.ts`
 runs steps through a real tool registry, and `plugins/leftovers/test/screen-leftovers.test.ts` renders the screen in the TUI's real loop: the
 sections, the armed `x` and the reload after the removal result. Each owner's `test/leftovers*.test.ts` covers its own kind
 against the real operation; the `system` ones start a real supervisor, a real JJ repository and real workspaces.

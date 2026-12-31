@@ -273,7 +273,11 @@ describe('web: the account chips in the status bar', () => {
           const toggle = (account: string) => Effect.promise(() => page.locator(`[data-account-enable="${account}"]`).click())
           yield* toggle('codex-team')
           yield* Effect.promise(() => page.locator('[data-account-chip="codex-team"]').waitFor({ state: 'detached', timeout: 10_000 }))
-          const stored = JSON.stringify(yield* invoke('accounts.list', { kind: 'codex' }))
+          // The chip leaves the bar at once, before the switch's write has landed: read the list until the write shows.
+          const stored = yield* Effect.repeat(
+            Effect.map(invoke('accounts.list', { kind: 'codex' }), list => JSON.stringify(list)),
+            { schedule: Schedule.spaced('250 millis'), until: text => text.replace(/\s+/gu, '').includes('"enabled":false'), times: 40 },
+          )
           assert.include(stored.replace(/\s+/gu, ''), '"enabled":false', 'the switch wrote accounts.disable')
           yield* Effect.promise(() =>
             page.locator('[data-account-card="codex-team"][data-disabled] [data-account-enable][aria-checked="false"]').waitFor({ timeout: 5_000 }),

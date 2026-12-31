@@ -225,6 +225,22 @@ const pluginUiHeld = (model: ShellModel): boolean => Object.values(pluginUiReads
 /** The server refused the read the palette's plugin commands come from. */
 const pluginCommandsHeld = (model: ShellModel): boolean => model.refused.includes(pluginUiReads.commands)
 
+/**
+ * The panel open here that the followed person's shared panel is drawn in, while a phone shows another (^pgphn4vw): a
+ * phone shows one pane, so the board a follow moved stays behind the thread. The follow frame offers it, and the
+ * person's own press brings that tab forward; nothing opens for it (D2). A shared panel's kind is the panel kind that
+ * draws it (`whiteboard`); a kind no panel here has, a page's card in the thread, is offered nothing. A desktop shows
+ * several panes, so it is never offered there.
+ */
+const followShow = (model: Pick<ShellModel, 'follow' | 'panels'>): { readonly panel: string; readonly title: string } | null => {
+  const shared = model.follow?.shared
+  if (shared === undefined || !model.panels.phone) return null
+  const layout = model.panels.layout
+  if (ShellLayout.shownKinds(layout).includes(shared.kind)) return null
+  const panel = Object.values(layout.panels).find(candidate => candidate.kind === shared.kind && candidate.copy !== true)
+  return panel === undefined ? null : { panel: panel.id, title: panel.title ?? '' }
+}
+
 /** What the shell's update, subscriptions and view read from its Model. */
 export class ShellRead {
   static readonly focusedPanel = focusedPanel
@@ -254,4 +270,5 @@ export class ShellRead {
   static readonly contextColumnWidth = contextColumnWidthOf
   static readonly pluginUiHeld = pluginUiHeld
   static readonly pluginCommandsHeld = pluginCommandsHeld
+  static readonly followShow = followShow
 }

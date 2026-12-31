@@ -494,6 +494,8 @@ export const ShellMessage = UiSchema.TaggedEnum({
   Unfollowed: {},
   /** The frame's minimize control: the tag folds into the status bar's chip, and the follow goes on. */
   FoldedFollow: {},
+  /** The follow frame's Show: a phone brings forward the tab the followed one's shared panel is drawn in (^pgphn4vw). */
+  ShowedFollowed: {},
   /** The status bar's chip: the follow's tag comes back where this browser left it. */
   RestoredFollow: {},
   /** The followed participant moved (`presence.whereabouts`): its thread, if the follower can read one, and its anchor. */

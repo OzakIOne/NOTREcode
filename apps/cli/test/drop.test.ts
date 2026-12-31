@@ -85,7 +85,7 @@ describe('notre drop', () => {
       const refused = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['drop', 'send', 'nobody', '-'], stdin: 'hello' })
       assert.isFalse(refused.success)
       assert.include(refused.failure?.message, 'no target named "nobody"')
-      assert.include(refused.failure?.hint, 'pair a phone or a laptop with `notre pair`')
+      assert.include(refused.failure?.hint, 'pair your other machine with `notre servers add`, a phone with `notre pair`')
     }),
   )
 })

@@ -2,6 +2,7 @@ $ notre agents share (B) / notre peers discover (A) / notre agents send --via pe
 [A] $ notre federation id
 <A installation>
 http://127.0.0.1:<A port>
+enabled true
 
 [A] $ notre op run identities.ensure {"name":"local"}
 {
@@ -23,9 +24,9 @@ thread <id-3>
 [B] $ notre agents read --box all
 <id-4>	read	<A participant> → agent:default	What is 2+2?
 
-[B] $ notre agents send --reply-to <id-4> --body '4, from B'
+[B] $ notre agents send notre://<A installation>/thread/<id-3> --reply-to <id-4> --body '4, from B'
 message <id-5> to notre://<A installation>/thread/<id-3>: delivered
-thread notre://<A installation>/thread/<id-3>
+thread notre://<A installation>/thread/<id-3> (Mailbox · notre://<B installation>/agent/default)
 
 [B] $ notre agents read --box all
 <id-5>	delivered	agent:default → notre://<A installation>/thread/<id-3>	4, from B

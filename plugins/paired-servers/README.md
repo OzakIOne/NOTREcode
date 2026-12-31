@@ -26,7 +26,7 @@ servers add`), opened by name, and their threads listed beside this server's own
   approves, rejects, stops, runs a plan or changes the approval mode there, from the thread's page; an answer sent there
   takes words and choices, no file kept here; streams
   resume from their cursor after a drop, a read gives up after 15 s, a write is never resent. Its model picker lists
-  that machine's agents, models and accounts through `web.serverInvoke`, never this server's. Verify with
+  that machine's agents, models and accounts through `web.serverInvoke`, never this server's. The `members` and `presence` contracts it imports are a soft dependency, not in `requires`: only server-owned ids reach them (`routeBy` in `server-thread-routes.ts`). Verify with
   `pnpm exec vitest run --project unit plugins/paired-servers/test/server-threads.test.ts plugins/paired-servers/test/sync-divergence-paired.property.test.ts apps/web/test/fleet-catalog.test.ts`.
 - A message from an agent shows the agent's name on a paired machine too: a person's message or run arrives there as the
   person's, an agent's as the agent's (`agent:helper@paired`). The server there has to know such names and be paired as its

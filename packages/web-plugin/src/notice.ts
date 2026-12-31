@@ -2,26 +2,25 @@ import type { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
 import { buttonClasses } from './button-classes.ts'
+import { classes } from './design.ts'
 import { HintActions } from './hint-actions.ts'
 import { PanelParts } from './panel.ts'
 
 const touchTarget = { minHeight: 'tap' } as const
 
 const styles = {
-  base: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 1,
-    margin: 0,
-    paddingBlock: 1.25,
-    paddingInline: 1.5,
-    borderRadius: 'md',
-    fontSize: 'sm',
-    overflowWrap: 'anywhere',
-  }),
+  // No direction or padding here: two atomic classes setting one property resolve by stylesheet order, not class
+  // order, so `stack` and `line` each set their own.
+  base: css.class({ display: 'flex', gap: 1, margin: 0, paddingInline: 1.5, borderRadius: 'md', fontSize: 'sm', overflowWrap: 'anywhere' }),
+  stack: css.class({ flexDirection: 'column', paddingBlock: 1.25 }),
   warning: css.class({ backgroundColor: 'warning-subtle', color: 'warning-ink' }),
   danger: css.class({ backgroundColor: 'danger-subtle', color: 'danger-ink' }),
   text: css.class({ margin: 0 }),
+  // One row: the text takes what is left and the steps sit at its end, for a notice that should take as little height
+  // as it can; the steps wrap below only when the text cannot fit beside them.
+  line: css.class({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5, paddingBlock: 0.5 }),
+  lineText: css.class({ flex: '1 1 12rem', minWidth: 0 }),
+  lineActions: css.class({ flexWrap: 'nowrap', flexShrink: 0 }),
   actions: css.class({
     display: 'flex',
     flexWrap: 'wrap',
@@ -51,6 +50,8 @@ interface NoticeOptions<M> {
   readonly busy?: boolean
   /** The attribute tests and the shell find this notice by (`data-notice="insecure-origin"`). */
   readonly marker: string
+  /** `line` puts the text and its steps on one short row (a notice over a canvas); `stack` (default) puts the steps below. */
+  readonly layout?: 'stack' | 'line'
 }
 
 const view = <M>(h: Html.H<M>, options: NoticeOptions<M>) =>
@@ -58,12 +59,13 @@ const view = <M>(h: Html.H<M>, options: NoticeOptions<M>) =>
     .attr('role', options.tone === 'danger' ? 'alert' : 'status')
     .attr('data-notice', options.marker)
     .attr('data-notice-tone', options.tone)
-    .class(styles.base, styles[options.tone])
+    .attr('data-notice-layout', options.layout === 'line' ? 'line' : undefined)
+    .class(classes(styles.base, styles[options.tone], options.layout === 'line' ? styles.line : styles.stack))
     .children(
-      h.p.class(styles.text).children(...PanelParts.inlineCode(h, options.text)),
+      h.p.class(classes(styles.text, options.layout === 'line' && styles.lineText)).children(...PanelParts.inlineCode(h, options.text)),
       options.actions.length === 0
         ? []
-        : h.div.class(styles.actions).children(
+        : h.div.class(classes(styles.actions, options.layout === 'line' && styles.lineActions)).children(
             ...options.actions.map(action =>
               Button(h, { props: { type: 'button', disabled: options.busy === true }, onPress: action.onPress })
                 .attr('data-notice-action', action.label)
@@ -83,7 +85,7 @@ const hint = <M>(h: Html.H<M>, options: Omit<NoticeOptions<M>, 'actions' | 'busy
     .attr('role', options.tone === 'danger' ? 'alert' : 'status')
     .attr('data-notice', options.marker)
     .attr('data-notice-tone', options.tone)
-    .class(styles.base, styles[options.tone])
+    .class(styles.base, styles.stack, styles[options.tone])
     .children(h.p.class(styles.text).children(...PanelParts.inlineCode(h, options.text)), HintActions.buttons(h, options.text))
 
 /** A warning or error with the one-click steps that fix it (ui-kit `notice`): its own buttons, or the steps its hint names. */

@@ -6,6 +6,7 @@ import { type GenerationInfo, Kernel, type KernelShape } from '@notrecode/kernel
 import {
   type BuiltinPlugin,
   isBuiltinEnabled,
+  requestedBuiltinIds,
   joinBuiltins,
   type OnboardingStep,
   profileSets,
@@ -239,6 +240,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     const generation = yield* kernel.generation
     const lock = yield* Store.readLock(lockFile)
     const loadedIds = new Set(generation.plugins.map(plugin => plugin.id))
+    // `configured` is what the boot loads: a built-in another on built-in requires is on too (builtin-closure.ts), and
+    // one whose requirement is off reads `failed` below, never `disabled`.
+    const requested = requestedBuiltinIds(control.catalog, config)
     const builtins: Array<Known> = control.catalog.map(entry => ({
       id: entry.id,
       kind: 'builtin',
@@ -247,7 +251,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       source: 'builtin',
       builtin: entry,
       lock: undefined,
-      configured: isBuiltinEnabled(entry, config),
+      configured: requested.has(entry.id),
       members: active.members[entry.id] ?? [],
     }))
     // A built-in this build names but carries no entry for (a core-only build): only its id is known here.
@@ -329,8 +333,10 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     if (!known.configured) return 'disabled'
     if (known.kind === 'installed' && !collected.active.hosting) return 'pending'
     if (known.kind === 'builtin' && collected.active.notInstalled.includes(known.id)) return 'not-installed'
-    // A built-in entry that resolves no plugin holds settings only (its config). It loads no code, so it cannot fail.
-    if (known.kind === 'builtin' && known.members.length === 0) return 'settings-only'
+    // A built-in entry that resolves no plugin holds settings only (its config). It loads no code, so it cannot fail, unless
+    // a plugin it requires is configured off: then the boot drops it and it reads `failed` with that requirement's fix.
+    const requirementOff = requiredPlugins(known.manifest).some(each => collected.known.some(other => other.id === each.id && !other.configured))
+    if (known.kind === 'builtin' && known.members.length === 0 && !requirementOff) return 'settings-only'
     const loaded = known.members.length > 0 && known.members.every(member => collected.loadedIds.has(member))
     return loaded ? 'enabled' : 'failed'
   }
@@ -1077,6 +1083,58 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         )
       : Effect.void
 
+  /**
+   * The plugins `known` requires that are off and that enabling `known` turns on, transitively: an installed or built-in
+   * plugin this installation has. A requirement the person switched off by hand stays off and is reported as missing by
+   * `unmet`, with the command that fixes it; so does a requirement this installation does not have.
+   */
+  const requirementsToTurnOn = (collected: Collected, known: Known): ReadonlyArray<Known> => {
+    const found: Array<Known> = []
+    const seen = new Set([known.id])
+    const pending = [known]
+    while (pending.length > 0) {
+      const current = pending.pop()
+      if (current === undefined) break
+      for (const required of requiredPlugins(current.manifest)) {
+        if (seen.has(required.id)) continue
+        seen.add(required.id)
+        const target = collected.known.find(other => other.id === required.id)
+        if (target === undefined || target.configured || target.kind === 'hot') continue
+        const offByHand =
+          target.kind === 'builtin'
+            ? collected.config.plugins.builtin[target.id]?.enabled === false
+            : collected.config.plugins.installed?.[target.id]?.enabled === false
+        if (offByHand) continue
+        found.push(target)
+        pending.push(target)
+      }
+    }
+    return found
+  }
+
+  /** A people built-in with no switch of its own: off only because the home is solo, and on whenever something needs it. */
+  const isSoloPeople = (collected: Collected, known: Known) =>
+    known.builtin?.people === true && collected.config.plugins.builtin[known.id]?.enabled === undefined
+
+  /**
+   * What turning `known` on needs before anything is written: its config is valid and, when installed, the permissions
+   * it asks for are granted (`grant` adds to the ones it holds). A failure names the plugin and the command that fixes it.
+   */
+  const readyToEnable = (collected: Collected, known: Known, grant: ReadonlyArray<string> | undefined) =>
+    Effect.gen(function* () {
+      const issues = yield* configIssues(known, effectiveConfig(collected, known) ?? {})
+      if (issues !== undefined && issues.length > 0)
+        return yield* new PluginConfigInvalid({
+          id: known.id,
+          issues,
+          message: `${known.id} needs a config before it can be enabled: ${describeIssues(issues)}`,
+          hint: `Configure it first (notre plugins configure ${known.id} '<json>'; notre plugins info ${known.id} --json shows the Schema), then enable it.`,
+        })
+      const lock = known.lock
+      if (lock !== undefined)
+        yield* checkGrant({ id: known.id, manifest: known.manifest, granted: Grants.merge(lock.grant, grant), retry: `notre plugins enable ${known.id}` })
+    })
+
   const setEnabled = (input: {
     readonly id: string
     readonly scope?: SwitchScope | undefined
@@ -1096,7 +1154,10 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           `Set plugins.builtin.${known.id}.enabled to false in ${control.files.installation} by hand if you really want it off.`,
         )
       const enabled = enabledSet(collected)
+      // Enabling a plugin turns on the plugins it requires, transitively, in one change (requirements first).
+      const turnedOn = input.enabled ? requirementsToTurnOn(collected, known) : []
       if (input.enabled) {
+        for (const each of turnedOn) enabled.add(each.id)
         enabled.add(known.id)
         const missing = yield* unmet(collected, known, enabled)
         if (missing.length > 0) return yield* requirementsRefusal(known.id, missing)
@@ -1114,29 +1175,44 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           })
         if (dependents.length > 0) return yield* disableWithDependents(collected, known, input.scope)
       }
+      // Every plugin this turns on is checked alike, before anything is written: a plugin whose defaults are not a valid
+      // config (budgets needs its budgets) is configured first, and an installed one loads with what the person granted.
+      const switched = [known, ...turnedOn]
       if (input.enabled) {
-        // A plugin whose defaults are not a valid config (budgets needs its budgets) is configured first.
-        const issues = yield* configIssues(known, effectiveConfig(collected, known) ?? {})
-        if (issues !== undefined && issues.length > 0)
-          return yield* new PluginConfigInvalid({
-            id: known.id,
-            issues,
-            message: `${known.id} needs a config before it can be enabled: ${describeIssues(issues)}`,
-            hint: `Configure it first (notre plugins configure ${known.id} '<json>'; notre plugins info ${known.id} --json shows the Schema), then enable it.`,
-          })
+        for (const each of switched) yield* readyToEnable(collected, each, each.id === known.id ? input.grant : undefined)
       }
-      // An installed plugin loads with what the user granted: enabling needs every requested permission, and `grant` adds to it.
+      // An installed plugin loads with what the user granted: `grant` adds to the grant it already holds.
       const lock = known.lock
       const granted = Grants.merge(lock?.grant, input.grant)
-      if (input.enabled && lock !== undefined) yield* checkGrant({ id: known.id, manifest: known.manifest, granted, retry: `notre plugins enable ${known.id}` })
       const regrant = lock !== undefined && !sameTokens(lock.grant, granted)
       const extra = regrant ? yield* place([{ id: known.id, entry: { ...lock, grant: granted } }]) : []
       const target = yield* switchEdit(input.scope)
-      const edits = yield* releasingJoined([target(file => settingEdit({ file, known, key: 'enabled', value: input.enabled }))], [known.id])
+      // A people built-in turned on only as a requirement of a solo home stores no switch: the closure loads it.
+      const written = switched.filter(each => each.id === known.id || !isSoloPeople(collected, each))
+      const edits = yield* releasingJoined(
+        written.map(each => target(file => settingEdit({ file, known: each, key: 'enabled', value: input.enabled }))),
+        written.map(each => each.id),
+      )
       const result = yield* transact({ edits, extra })
 
       const grantFiles = regrant ? [Store.describeChange(lockFile, `${known.id}: grant ${granted.join(', ') || '(none)'}`)] : []
-      return { id: known.id, files: [...grantFiles, ...result.files], generation: changeOf(result.info) }
+      const turnedOnOrder = input.enabled
+        ? Anatomy.enablingOrder({
+            ids: switched.map(each => each.id),
+            nodes: collected.known.map(each => ({
+              id: each.id,
+              configured: each.configured,
+              requires: requiredPlugins(each.manifest).map(required => required.id),
+              calls: [],
+            })),
+          }).filter(id => id !== known.id)
+        : undefined
+      return {
+        id: known.id,
+        files: [...grantFiles, ...result.files],
+        generation: changeOf(result.info),
+        ...(turnedOnOrder === undefined ? {} : { turnedOn: turnedOnOrder }),
+      }
     })
 
   /**

@@ -32,8 +32,9 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/transport": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "happy-dom": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

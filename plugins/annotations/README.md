@@ -22,7 +22,8 @@ comments (`@notrecode/tools-core`) are annotations, so the one draft list carrie
 `Annotation 1 on src/a.ts:4-5:` with the code fenced, the timeline draws `path:line` and the code's first line.
 
 Drafts are one person's on one thread, kept in this plugin's SQLite table: a reload or a second device keeps them,
-another participant never sees them. Sending is a `messages.send` contribution: `prepare` adds the sender's drafts as
+another participant never sees them.
+Sending drafts when the caller's rights are unknown (no members plugin) is on purpose: a solo home has one person, and a guest cannot exist without members. Sending is a `messages.send` contribution: `prepare` adds the sender's drafts as
 quote parts (`@notrecode/threads` `quotePartKind`), `finalize` settles them once the message is written, so a failed send
 keeps them. The agent loop gives each quote to the model as a Markdown quote with its comment; the web timeline draws
 them as quote blocks in the sent message; `notre threads messages` prints them.

@@ -5,6 +5,7 @@ import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { AskToEdit } from '@notrecode/web-plugin/shared-panel'
 import { sharedIdAttribute, sharedPanelAttribute } from '@notrecode/web-plugin/page-focus'
 import { inlineError } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -70,6 +71,12 @@ export const RenderCardMessage = UiSchema.TaggedEnum({
   Fullscreen: { open: Schema.Boolean },
   /** The line under a page that keeps what people set, or `null` for none. */
   Noticed: { notice: Schema.NullOr(Schema.String) },
+  /** Whether the person may only look at the page's thread: then the notice offers Ask to edit. */
+  LookOnly: { lookOnly: Schema.Boolean },
+  /** The person pressed Ask to edit. */
+  AskEdit: {},
+  /** The ask to edit was sent (`error` empty), or why not. */
+  AskedEdit: { error: Schema.String },
   /** Plugin UI registered after the first frame: the diagram's slot item may have arrived. */
   RegistryChanged: { version: Schema.Int },
   /** How many errors the page reported today, as the server counts them. */
@@ -111,6 +118,9 @@ class CardPage extends Context.Service<
     /** Opens it the first time; undefined where there is no thread to keep anything in. */
     readonly port: Effect.Effect<PageStatePort | undefined>
     readonly notices: Stream.Stream<string | null>
+    readonly lookOnly: Stream.Stream<boolean>
+    /** Asks those who may share the thread to let this person edit it; fails with what to do next. */
+    readonly askEdit: Effect.Effect<void, string>
     /** How many errors the page reported today; nothing where it keeps nothing. */
     readonly errors: Stream.Stream<number>
     /** Posts them as the person's message; fails with what to do next. */
@@ -134,6 +144,8 @@ class CardPage extends Context.Service<
         return {
           port: Effect.succeed(undefined),
           notices: Stream.empty,
+          lookOnly: Stream.empty,
+          askEdit: Effect.fail('This card has no thread to ask about.'),
           errors: Stream.empty,
           tell: Effect.fail('This card has no thread to post in.'),
           prepared: Stream.empty,
@@ -150,6 +162,8 @@ class CardPage extends Context.Service<
       return {
         port: Effect.map(opened, ({ port }) => port),
         notices: Stream.unwrap(Effect.map(opened, ({ notice }) => notice)),
+        lookOnly: Stream.unwrap(Effect.map(opened, ({ lookOnly }) => lookOnly)),
+        askEdit: AskToEdit.request('threads.request', thread).pipe(Effect.provideService(KernelClient, client)),
         errors: Stream.unwrap(Effect.map(opened, ({ errors }) => errors)).pipe(
           Stream.map(read => read?.count ?? 0),
           Stream.changes,
@@ -224,6 +238,18 @@ export class TellAgent extends Command.Service<TellAgent>()('artifact-card/TellA
   )
 }
 
+export class AskEdit extends Command.Service<AskEdit>()('artifact-card/AskEdit', { args: {}, success: RenderCardMessage, mode: 'queue' }) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      CardPage,
+      page => () =>
+        page.askEdit.pipe(
+          Effect.match({ onSuccess: () => RenderCardMessage.AskedEdit({ error: '' }), onFailure: error => RenderCardMessage.AskedEdit({ error }) }),
+        ),
+    ),
+  )
+}
+
 const styles = {
   card: css.class({
     marginBlock: 0.5,
@@ -287,6 +313,10 @@ const RenderCardModel = Schema.Struct({
   fullScreen: Schema.Boolean,
   registry: Schema.Int,
   notice: Schema.NullOr(Schema.String),
+  /** The person may only look at the page's thread, and what became of their Ask to edit. */
+  lookOnly: Schema.Boolean,
+  asked: Schema.Literals(['no', 'asking', 'asked', 'failed']),
+  askError: Schema.String,
   /** Errors the page reported today, and what became of Tell the agent since the count last changed. */
   errors: Schema.Int,
   told: Schema.Literals(['no', 'telling', 'told', 'failed']),
@@ -327,18 +357,34 @@ const body = RenderCardDef.fragment((h, card: RenderCard, full: boolean) =>
  * Drawn after the frame, so the frame keeps its place and its page when the line comes or goes. Below the line is a button
  * for each command it names, which the app runs.
  */
-const noticeLine = RenderCardDef.fragment((h, notice: string | null) =>
-  notice === null
-    ? []
-    : h.div.class(styles.notice).children(
-        h.p
-          .attr('role', 'status')
-          .attr('data-artifact-notice', '')
-          .class(styles.noticeText)
-          .children(...PanelParts.inlineCode(h, notice)),
-        HintActions.buttons(h, notice),
-      ),
-)
+const noticeLine = RenderCardDef.fragment((h, model: RenderCardModel, full: boolean) => {
+  if (model.notice === null) return []
+  // A page the person may only look at says nothing in the thread: the thread's one Ask to edit line above the composer
+  // says it for every card and page (owner, 30 Dec: "we shouldnt have that 10 times on the screen"). Full screen hides
+  // that line, so there the page draws the kit's one-line notice, its words and Ask to edit side by side.
+  if (model.lookOnly && !full) return []
+  if (model.lookOnly)
+    return h.div
+      .attr('data-artifact-notice', '')
+      .class(styles.notice)
+      .children(
+        model.asked === 'failed' ? h.p.attr('role', 'alert').attr('data-artifact-ask-error', '').class(inlineError).children(model.askError) : [],
+        AskToEdit.notice(h, {
+          marker: 'artifact-look-only',
+          text: model.notice,
+          status: model.asked === 'no' ? 'idle' : model.asked,
+          onAsk: RenderCardMessage.AskEdit(),
+        }),
+      )
+  return h.div.class(styles.notice).children(
+    h.p
+      .attr('role', 'status')
+      .attr('data-artifact-notice', '')
+      .class(styles.noticeText)
+      .children(...PanelParts.inlineCode(h, model.notice)),
+    HintActions.buttons(h, model.notice),
+  )
+})
 
 const errorCount = (count: number) => (count === 1 ? '1 error' : `${count.toLocaleString('en')} errors`)
 
@@ -409,6 +455,9 @@ export const RenderCardNoDeps = RenderCardDef.make({
       fullScreen: false,
       registry: 0,
       notice: null,
+      lookOnly: false,
+      asked: 'no',
+      askError: '',
       errors: 0,
       told: 'no',
       toldError: '',
@@ -420,6 +469,9 @@ export const RenderCardNoDeps = RenderCardDef.make({
     Failed: ($, { message }) => $.evolve({ loading: false, error: message }),
     Fullscreen: ($, { open }) => $.evolve({ fullScreen: open }),
     Noticed: ($, { notice }) => $.evolve({ notice }),
+    LookOnly: ($, { lookOnly }) => $.evolve({ lookOnly }),
+    AskEdit: $ => ($.model.asked === 'asking' ? $.evolve({}) : $.evolve({ asked: 'asking', askError: '' }).run(AskEdit.make())),
+    AskedEdit: ($, { error }) => $.evolve({ asked: error === '' ? 'asked' : 'failed', askError: error }),
     RegistryChanged: ($, { version }) => $.evolve({ registry: version }),
     // A new count is news the agent was not told yet.
     ErrorsCounted: ($, { count }) => $.evolve({ errors: count, told: 'no', toldError: '' }),
@@ -446,6 +498,12 @@ export const RenderCardNoDeps = RenderCardDef.make({
       : Subscription.make(
           'notice',
           Stream.unwrap(Effect.map(CardPage, page => page.notices)).pipe(Stream.map(notice => RenderCardMessage.Noticed({ notice }))),
+        ),
+    model.card?.state === undefined
+      ? false
+      : Subscription.make(
+          'look-only',
+          Stream.unwrap(Effect.map(CardPage, page => page.lookOnly)).pipe(Stream.map(lookOnly => RenderCardMessage.LookOnly({ lookOnly }))),
         ),
     model.card?.state === undefined
       ? false
@@ -478,7 +536,7 @@ export const RenderCardNoDeps = RenderCardDef.make({
               .children('Open full screen'),
           ),
           model.fullScreen ? [] : body(h, card, false),
-          model.fullScreen ? [] : noticeLine(h, model.notice),
+          model.fullScreen ? [] : noticeLine(h, model, false),
           model.fullScreen ? [] : errorLine(h, model),
           model.fullScreen ? [] : preparedLine(h, model),
         ),
@@ -499,7 +557,7 @@ export const RenderCardNoDeps = RenderCardDef.make({
                   .children('Close full screen'),
               ),
               body(h, card, true),
-              noticeLine(h, model.notice),
+              noticeLine(h, model, true),
               errorLine(h, model),
               preparedLine(h, model),
             )
@@ -513,7 +571,9 @@ export const RenderCardEvents = IslandEvents
 
 /** Per instance: each card reads its own tool call's params (a shared layer would read the first card's for all). */
 export const ArtifactRenderCard = RenderCardNoDeps.pipe(
-  Component.provide([Layer.mergeAll(LoadCard.layer, TellAgent.layer, TakePrepared.layer).pipe(Layer.provideMerge(CardPage.layer))], { local: true }),
+  Component.provide([Layer.mergeAll(LoadCard.layer, TellAgent.layer, AskEdit.layer, TakePrepared.layer).pipe(Layer.provideMerge(CardPage.layer))], {
+    local: true,
+  }),
 )
 
 export default { component: ArtifactRenderCard, events: RenderCardEvents } satisfies IslandModule

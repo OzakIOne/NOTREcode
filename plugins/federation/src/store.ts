@@ -4,7 +4,7 @@ import { SqlClient } from 'effect/sql'
 import type { SqlError } from 'effect/sql/SqlError'
 import { CachedThreadRun, FederationStorageFailure, SignedCapability, SignedHostRecord } from './contracts.ts'
 import type { Json } from './redaction.ts'
-import { KeyIdentities, type KeyIdentity } from './identity.ts'
+import { KeyIdentities, type KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 const tables = [
   'CREATE TABLE IF NOT EXISTS identities (name TEXT PRIMARY KEY, did TEXT NOT NULL UNIQUE, seed BLOB NOT NULL)',
   'CREATE TABLE IF NOT EXISTS host_records (resource TEXT PRIMARY KEY, version INTEGER NOT NULL, signed TEXT NOT NULL)',

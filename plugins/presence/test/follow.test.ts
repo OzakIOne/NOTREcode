@@ -148,7 +148,7 @@ describe('the following tag moves, docks and tucks away', () => {
   it.effect('docks on the page’s bottom edge, where no tab’s close button is, and an arrow key moves it from there', () =>
     Effect.gen(function* () {
       yield* forgetSpot
-      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false })
+      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: null })
       s.expect(tag).toHaveAttribute('data-dock', 'panel')
       assert.notInclude(styleOf(s), 'top:', 'its docked style stands it on the bottom edge, not a spot hung from the top')
       s.keydown(Locator.attr('id', 'follow-frame-name'), 'ArrowUp')
@@ -161,14 +161,14 @@ describe('the following tag moves, docks and tucks away', () => {
   it.effect('a drag leaves the tag where it was dropped, and this browser keeps the spot', () =>
     Effect.gen(function* () {
       yield* forgetSpot
-      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false })
+      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: null })
       s.drop(frame, { data: { [followTagDrag]: 'tag' }, x: 256, y: 192, width: 1024, height: 768 })
       s.expect(tag).toHaveAttribute('data-dock', 'free')
       assert.include(styleOf(s), 'left:25%')
       assert.include(styleOf(s), 'top:25%')
       assert.deepStrictEqual(yield* spotStored, { x: 0.25, y: 0.25 })
       // A reload docks nothing: the next page mounts the tag where this one left it.
-      const next = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false })
+      const next = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: null })
       next.expect(tag).toHaveAttribute('data-dock', 'free')
       assert.include(styleOf(next), 'left:25%')
     }),
@@ -177,7 +177,7 @@ describe('the following tag moves, docks and tucks away', () => {
   it.effect('a drop past an edge, or an arrow key on the handle, keeps the tag inside the window and remembers it', () =>
     Effect.gen(function* () {
       yield* forgetSpot
-      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false })
+      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: null })
       s.drop(frame, { data: { [followTagDrag]: 'tag' }, x: 2000, y: 900, width: 1024, height: 768 })
       assert.include(styleOf(s), 'left:100%', 'a drop past the edge stops at it')
       assert.include(styleOf(s), 'top:100%')
@@ -193,11 +193,11 @@ describe('the following tag moves, docks and tucks away', () => {
   it.effect('the fold control tucks the tag into a status-bar chip that brings it back, and × still stops following', () =>
     Effect.gen(function* () {
       yield* forgetSpot
-      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false })
+      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: null })
       s.click(Locator.attr('id', 'follow-frame-fold')).emitted(FollowFrameEvents.Fold())
       s.click(Locator.attr('id', 'follow-frame-stop')).emitted(FollowFrameEvents.Stop())
       // Folded, the page still wears her outline and the tag is gone: the status bar carries it.
-      const folded = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: true })
+      const folded = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: true, show: null })
       folded.expect(frame).toHaveAttribute('data-color', 'green')
       assert.isUndefined(folded.query(tag))
       const chip = yield* HtmlScene.make(FollowTagChip, { name: 'Bea', color: 'green' })
@@ -212,7 +212,7 @@ describe('the following tag moves, docks and tucks away', () => {
 describe('the follow frame', () => {
   it.effect('frames the page in the person’s colour with their name and Stop on its top edge', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false })
+      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: null })
       s.expect(Locator.attr('id', 'follow-frame')).toHaveAttribute('data-color', 'green')
       s.expect(Locator.attr('id', 'follow-frame')).toHaveAttribute('role', 'status')
       s.expect(Locator.attr('id', 'follow-frame-name')).toHaveText('Following Bea')
@@ -222,9 +222,25 @@ describe('the follow frame', () => {
     }),
   )
 
+  // ^pgphn4vw: a phone keeps their board behind the thread; Show is the person's own press, and it keeps the follow.
+  it.effect('offers Show for the panel a phone keeps behind another, as a follow control, and nothing without one', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: 'Sign-up form' })
+      const show = Locator.attr('id', 'follow-frame-show')
+      s.expect(show).toHaveText('Show')
+      s.expect(show).toHaveAttribute('aria-label', 'Show Sign-up form, where Bea works')
+      s.expect(show).toHaveAttribute('data-follow-control', '')
+      s.click(show).emitted(FollowFrameEvents.Show())
+      const untitled = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: '' })
+      untitled.expect(show).toHaveAttribute('aria-label', 'Show what Bea works on')
+      const none = yield* HtmlScene.make(FollowFrame, { name: 'Bea', color: 'green', folded: false, show: null })
+      assert.isUndefined(none.query(show))
+    }),
+  )
+
   it.effect('a person with no colour yet wears the accent', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bob', color: null, folded: false })
+      const s = yield* HtmlScene.make(FollowFrame, { name: 'Bob', color: null, folded: false, show: null })
       s.expect(Locator.attr('id', 'follow-frame')).toHaveAttribute('data-color', 'cobalt')
     }),
   )

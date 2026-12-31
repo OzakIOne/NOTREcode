@@ -890,6 +890,7 @@ export const runExternalProcess = <E>(
   Effect.scoped(
     Effect.gen(function* () {
       const images = request.images ?? []
+      const readSession = request.protocol.stdioTurn?.(request)
       const stdin = request.protocol.stdin(request.prompt, images)
       // A CLI that asks on its stdin (permission, or a question), on a turn someone can answer: its stdin stays open for the answers.
       const ask = request.askPermission
@@ -994,7 +995,7 @@ export const runExternalProcess = <E>(
        * it. A person decides that one in every mode, full access included (orchestrator, 2026-12-23): what it was asked for
        * may be long past, so it is shown and never allowed unasked.
        */
-      const answerAsk = (prompt: ExternalPermissionPrompt, asked: ExternalPermissionAsk, missed = false) =>
+      const answerAsk = (prompt: Omit<ExternalPermissionPrompt, 'request' | 'turnEnds'>, asked: ExternalPermissionAsk, missed = false) =>
         Effect.gen(function* () {
           const person = missed ? request.askMissed : ask
           const cut = () =>
@@ -1060,6 +1061,21 @@ export const runExternalProcess = <E>(
        */
       const handleLine = (line: string, replay = false, key?: string, backfill = false, position?: string, finished = false) =>
         Effect.gen(function* () {
+          if (readSession !== undefined) {
+            if (yield* Ref.get(sawResult)) return
+            const frame = readSession(line)
+            if (frame.permission !== undefined) yield* answerAsk(frame.permission, frame.permission.ask)
+            if (frame.events !== undefined && frame.events.length > 0) {
+              yield* Ref.update(seen, count => count + 1)
+              yield* request.onEvents(frame.events)
+            }
+            if (frame.reply !== undefined) yield* Queue.offer(answers, frame.reply)
+            if (frame.done) {
+              yield* Ref.set(sawResult, true)
+              yield* Queue.end(answers)
+            }
+            return
+          }
           const notice = LogNotice.read(line)
           if (Option.isSome(notice)) {
             if (!replay && request.onKeeperNotice !== undefined) yield* request.onKeeperNotice(notice.value, key, position)
@@ -1168,7 +1184,7 @@ export const runExternalProcess = <E>(
         }
         request.register({ kill, pid: handle.pid })
         yield* Effect.addFinalizer(() => Effect.sync(request.unregister))
-        if (stdin !== null && prompt !== undefined) {
+        if (stdin !== null && (prompt !== undefined || readSession !== undefined)) {
           yield* Queue.offer(answers, stdin)
           yield* Effect.forkScoped(
             Stream.run(Stream.fromQueue(answers).pipe(Stream.map(line => encoder.encode(line))), handle.stdin).pipe(
@@ -1178,7 +1194,7 @@ export const runExternalProcess = <E>(
             ),
           )
         }
-        if (stdin !== null && prompt === undefined) {
+        if (stdin !== null && prompt === undefined && readSession === undefined) {
           yield* Stream.run(Stream.make(encoder.encode(stdin)), handle.stdin).pipe(
             Effect.catchIf(PlatformError.isPlatformError, error =>
               Effect.logWarning('the external agent closed its input before the prompt was written; reading what it produced', {
@@ -1926,7 +1942,7 @@ export const runExternalProcess = <E>(
       // A CLI that reports its whole turn on one final line produces no answer when that line never arrives: a run that
       // exits cleanly after only frames (or after text this protocol cannot read) is a failure with the way out, not a
       // turn that completed with nothing.
-      if (resultLine !== undefined && exit.signal === null && exit.exitCode === 0 && !(yield* Ref.get(sawResult)))
+      if ((resultLine !== undefined || readSession !== undefined) && exit.signal === null && exit.exitCode === 0 && !(yield* Ref.get(sawResult)))
         return yield* new ExternalAgentFailure({
           message: `${request.binary} exited before it printed the result line of its turn, so this turn has no answer: ${unhandledLines} line(s) were not in the ${request.protocol.id} shape and ${events} were`,
           hint: 'Retry agent.run: the CLI session keeps what it did. If it keeps happening, run the same prompt in the CLI itself to see why it stops early.',

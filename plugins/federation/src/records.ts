@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { type FederationStorageFailure, type HostRecord, InvalidRecord, type SignedCapability, type SignedHostRecord, UnknownResource } from './contracts.ts'
-import type { KeyIdentities } from './identity.ts'
+import type { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { ResourceIds } from './resources.ts'
 import type { FederationStore } from './store.ts'
 

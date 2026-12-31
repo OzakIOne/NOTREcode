@@ -4,10 +4,13 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./agent-installation": "./agent-installation.ts",
+    "./harness": "./harness.ts"
+  },
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@notrecode/agent-loop": "workspace:*",
-    "@notrecode/agent-mail": "workspace:*",
     "@notrecode/artifacts": "workspace:*",
     "@notrecode/budgets": "workspace:*",
     "@notrecode/config": "workspace:*",
@@ -17,8 +20,6 @@
     "@notrecode/instructions": "workspace:*",
     "@notrecode/members": "workspace:*",
     "@notrecode/models": "workspace:*",
-    "@notrecode/participants": "workspace:*",
-    "@notrecode/presence": "workspace:*",
     "@notrecode/runtime": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/thread-titles": "workspace:*",

@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
+import { ownedByTestAuthor } from '@notrecode/kernel-test/ready-folder'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Schedule } from 'effect'
 import { railOfferedKey } from '@notrecode/web-plugin/rail-offers'
@@ -35,6 +36,7 @@ const makeProject = Effect.gen(function* () {
   const project = path.join(root, 'project')
   yield* fs.makeDirectory(project, { recursive: true })
   yield* jj({ args: ['git', 'init'], cwd: project })
+  yield* ownedByTestAuthor(path.join(project, '.git', 'config'))
   yield* fs.writeFileString(path.join(project, 'app.ts'), 'export const app = 1\nexport const name = "app"\n')
   yield* jj({ args: ['describe', '-m', 'base'], cwd: project })
   yield* jj({ args: ['bookmark', 'create', 'main', '-r', '@'], cwd: project })

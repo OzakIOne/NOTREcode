@@ -8,7 +8,7 @@
 #               that cannot be told: then all of it counts as someone's
 #   INPUT_AGE   seconds since the last key, mouse or controller input
 # or "unknown" when Windows does not answer. It reads numbers only, never the
-# window of a program or its name. The one program it looks up is the WSL machine.
+# window of a program or its name. The one thing it looks up is the WSL machine.
 $ErrorActionPreference = 'Stop'
 $every = 10
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
@@ -36,7 +36,7 @@ public static class PlayWatch {
   [DllImport("pdh.dll")]
   static extern uint PdhGetFormattedCounterArrayW(IntPtr counter, uint format, ref uint size, out uint count, IntPtr items);
 
-  // The process number of the WSL machine, 0 when it is not known.
+  // The process number of the program that runs the WSL machine, 0 when it is not known.
   public static int Own;
 
   static IntPtr query, counter;
@@ -113,8 +113,12 @@ public static class PlayWatch {
 }
 '@
 
-$wsl = @(Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue)
-if ($wsl.Count -eq 1) { [PlayWatch]::Own = $wsl[0].Id }
+# Windows gives the graphics load of the WSL machine to the program that runs it, a `vmwp.exe`, and none to `vmmemWSL`.
+# Every virtual machine has a `vmwp.exe`: ours is the one that started `vmmemWSL`.
+$vms = @(Get-CimInstance Win32_Process -Filter "Name = 'vmmemWSL' OR Name = 'vmwp.exe'" -ErrorAction SilentlyContinue)
+$wsl = @($vms | Where-Object { $_.Name -eq 'vmmemWSL' })
+$runs = @($vms | Where-Object { $_.Name -eq 'vmwp.exe' -and $wsl.Count -eq 1 -and $_.ProcessId -eq $wsl[0].ParentProcessId })
+if ($runs.Count -eq 1) { [PlayWatch]::Own = $runs[0].ProcessId }
 [PlayWatch]::Open()
 while ($true) {
   Start-Sleep -Seconds $every

@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Data, Deferred, Duration, Effect, Exit, Fiber, Ref, Scope } from 'effect'
-import type { Carrier, CarrierPath } from '../src/carrier.ts'
+import type { Carrier, CarrierPath } from '@notrecode/runtime-contracts/relay-carrier'
 import { raceCarriers } from '../src/race.ts'
 
 /**

@@ -318,6 +318,12 @@ generated databases. Age and size alone cannot tell those cases apart.
    during removal, keep it. Keep changed or replaced folders, links, unsaved edits, local-only
    history and any output whose recovery is uncertain. Include ignored files and nested repositories in
    that decision. Report what stayed and why, without opening sign-in files.
+4. **DECIDED** (orchestrator, after a test host ran low on disk). A checkout made for one measurement or one
+   gate loses its installed packages (`node_modules`) as soon as the run it names has ended, without the
+   approval of step 3: they come back with an install and hold no work. The rest of the folder still
+   follows steps 1 to 3. The packages of such checkouts are most of the space they take.
+5. **DECIDED** (orchestrator). A host warns its watcher when it has less than 40 GB free, instead of 18 GB, so
+   there is time to clear folders before runs refuse to start at 10 GB.
 
 **Resume here** when implementation is cleared. Start with a preview on a scratch home in
 `tooling/test-remote/test/job-runner-stub.sh` and register its checks in `job-runner.test.ts`.
@@ -410,7 +416,7 @@ stale; a lockfile change. Each must turn red or force a run.
 - [x] A test host also used for games: the graphics load of its empty desktop is 0 to 1 %, a game's 18 to 31 % (_measured_), so the limit is 10 % instead of 20 % ^pwvxty97
 - [ ] A test host also used for games: check on it that controller input counts as input ^pw9a9wgs
 - [x] A test host also used for games: a program started after the watcher is part of the graphics load (_measured_) ^pwrctpr5
-- [ ] A test host also used for games: check with 60 to 90 s of graphics load of its own Linux side that Windows gives this load to the WSL machine, and that a job there ends within a minute ^pwn7xk2q
+- [x] A test host also used for games: its own graphics load counted as playing, because Windows gives it to the `vmwp.exe` that started `vmmemWSL`. Fixed and measured there: with 3 minutes of training at 100 percent all of it is left out and the answer stays `no`; before the fix, a job told `yes` was gone within 10 s ^pwn7xk2q
 - [ ] A test host also used for games: remove the second service there that turns its `boot` line, once every checkout sends a `host.sh` that reads `quiet` ^pwg4tebr
 - [ ] A test host also used for games: one whole run through its queue with the new `host.sh`, once it is open ^pwfj9zaj
 - [x] A `landing` wake armed after its line was cancelled fired at once on that old verdict (seen twice on 2026-12-24). On main such a wait now follows the change by its commit into another line, and only when no line has it does it take the old verdict; since then a change in no line ends the wait with `unqueued` (read in `armLanding`, `plugins/triggers/src/sources/landing.ts`; not tried again) ^w7kcncd4
@@ -561,9 +567,16 @@ stale; a lockfile change. Each must turn red or force a run.
 - [x] The after-push list keeps every left-out system file and at most the 300 closest unit files; the cut unit files are named skipped, never queued, run or counted green, and main-check keeps their names per sha. Proof: tooling/land-queue/test/system-deferred.test.ts ^cp3hn7wk
   - Case 9e in `tooling/land-queue/test/system-plan-cut.test.ts` compared every queued and skipped name after a repeat reused the system step. Passed in fleet run 276902c1989fb86f.
 - [x] Run plugins/plugin-manager/test/checkout-update.system.test.ts for bda0c95fa8f2. All 19 passed on cascade in 3ba57438a5e519fd (orchestrator d58a953d) ^ck27jjem
-- [ ] Remove the test loops left on G18's list (35 on 2026-12-30: some of the first 29, some that relative imports used to hide, and 7 main added since) by moving the test to the plugin that already depends on the other, or by sharing a fixture; a loop in a `test/harness.ts` or a recorded boot is agreed with the owner of the test boots first ^p4rtw7k2
+- [ ] Remove the test loops left on G18's list (9 left on 2026-12-31, of 35) by moving the test to the plugin that already depends on the other, or by sharing a fixture; a loop in a `test/harness.ts` or a recorded boot is agreed with the owner of the test boots first ^p4rtw7k2
+  - `kernel → storage` is gone: the test database lives in `packages/storage/test/database.ts` (`@notrecode/storage-test/database`); the web app's tests take it from `@notrecode/web-testing/database`.
+  - Most loops left come from `packages/runtime` importing plugins, not from the tests. The routes cut below took 13 to 9.
+- [x] `KeyIdentities` moves from `federation` to `runtime-contracts`, so the plugin manager needs no federation code (the core still carries it through relay's plugin module, until the relay line below). Proof: `plugins/federation/test/identities.test.ts` and `tooling/composition/test/core-split.test.ts` ^k3yd7gwn
+- [x] The runtime reads plugin routes from the plugin index and the embedded chunks; `http-mounts.gen.ts` is gone. The same 7 routes, and a dropped one is red: `packages/runtime/test/distribution-mounts.test.ts` (source), `tooling/composition/test/distribution-entries.test.ts` (bundle) ^m7nts4rx
+- [x] The runtime loads no `relay` or `comments` code to start: the relay's carrier and portal contracts are in `runtime-contracts`, the mention writer is declared by `comments`' entry, and `relay/peer` stays a lazy import. Proof: `packages/runtime/test/minimal-boot-closure.test.ts`, `tooling/composition/test/core-split.test.ts`, `packages/runtime/test/notification-mention-writers.test.ts` ^r2cmt5vz
+- [ ] The plugin manager applies a pack's triggers without importing `triggers`: the last edge behind `triggers → config` ^t8pck3dq
 - [x] The tests of `evals`, `inspect` and `swarm` start only the built-ins each uses: `plugins/evals/test/evals-session.ts` and `plugins/swarm/test/harness.ts` name theirs, `plugins/inspect/test/provenance.test.ts` already did ^s3tb8m5q
   - The whole app on purpose: `evals-panel.system.test.ts` and `inspect.system.test.ts` open the served web app, `swarm-channels.system.test.ts` the real command line.
   - Passed on m1: the two swarm files in 5b88ebbce60e969d, the two evals files in 0bbf582c0e9f41ec. With usage recording broken on purpose, the swarm status case fails (3faab8a973cc36e3).
-- [ ] Shrink G20's list: plugin files that still reach outside their plugin by path ^g2zr6x9d
+- [ ] Shrink G20's list (50 left on 2026-12-30, of 86): plugin files that still reach outside their plugin by path ^g2zr6x9d
+  - A unit test that starts the CLI keeps the written path to `apps/cli/src/main.ts` for now: the test picker finds it by that text, and through `@notrecode/cli-testing/checkout` an edit of `main.ts` would no longer pick it (`plugins/leftovers/test/daemon-owner.test.ts`).
 - [ ] Pack `goals` and `activity` and run their tests outside the repository again once the recorded boots of the test-boot line are on main, and drop the hand-written plugin lists a record then covers ^w8pc5n3h

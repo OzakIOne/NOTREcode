@@ -346,6 +346,72 @@ describe('both status bar popovers', () => {
       180_000,
     )
 
+    // Alt+↓ then Tab, with no wait in between: the focus must stay on the next control. With `hold`, the moved eye's
+    // focus() call lands about 50 ms late, after Tab, as the status bar's own focus command did before the fix.
+    const tabRightAfterKeyboardMove = (hold: boolean) =>
+      Effect.gen(function* () {
+        const { open, pageErrors, invoke } = yield* openSession(script)
+        yield* seed(invoke)
+        const page = yield* open(desktop)
+        yield* ready(page)
+        yield* Effect.promise(() => page.locator('#status-items-menu').click())
+        yield* wait(page.locator('[data-status-items] [data-status-items-row]'))
+        const initial = yield* itemsOrder(page)
+        assert.isAtLeast(initial.length, 3, 'the popover lists several items')
+        const third = initial[2]
+        assert.isDefined(third)
+        if (third === undefined) return yield* Effect.die(new Error('the popover has no third row'))
+
+        const movedEye = page.locator(`[data-status-items-eye="${third}"]`)
+        yield* Effect.promise(() => movedEye.focus())
+        if (hold) {
+          // From here on the moved eye's focus call waits three animation frames (about 50 ms) before it lands.
+          yield* Effect.promise(() =>
+            page.evaluate(() => {
+              // SAFETY: the patch forwards the caller's own arguments to the native focus, unchanged.
+              const native = HTMLElement.prototype.focus
+              const forward = (self: HTMLElement, args: Array<unknown>) => native.apply(self, args as never)
+              HTMLElement.prototype.focus = function (this: HTMLElement, ...args: Array<unknown>) {
+                if (!this.hasAttribute('data-status-items-eye')) return forward(this, args)
+                let waiting = 3
+                const land = () => {
+                  waiting -= 1
+                  if (waiting > 0) requestAnimationFrame(land)
+                  else forward(this, args)
+                }
+                requestAnimationFrame(land)
+              }
+            }),
+          )
+        }
+
+        yield* pressKey(page, 'Alt+ArrowDown')
+        yield* pressKey(page, 'Tab')
+        // Twelve animation frames (about 200 ms at 60 Hz) let a held focus call land before the check.
+        for (let frame = 0; frame < 12; frame++) yield* frames(page)
+        const afterTab = yield* Effect.promise(() =>
+          page.evaluate(() => {
+            const active = document.activeElement
+            return {
+              inside: active !== null && active.closest('[data-status-items]') !== null,
+              eye: active?.getAttribute('data-status-items-eye') ?? '',
+            }
+          }),
+        )
+        assert.isTrue(afterTab.inside, 'Tab stays inside the popover on its next control')
+        assert.notStrictEqual(afterTab.eye, third, 'Tab leaves the moved eye for another control')
+        assert.deepStrictEqual(pageErrors, [], 'no page errors after a keyboard move')
+      }).pipe(Effect.scoped)
+
+    it.effect(
+      'desktop: Tab right after a keyboard move goes to the next control and stays there, even when the moved eye’s focus call lands late',
+      () => tabRightAfterKeyboardMove(true),
+      // Justified: one dev process per session and Chromium, real keyboard presses and a held focus call.
+      180_000,
+    )
+
+    it.effect('desktop: Tab right after a keyboard move goes to the next control and stays there', () => tabRightAfterKeyboardMove(false), 180_000)
+
     it.effect(
       'desktop: the Processes popover groups by thread, stops a process, opens a thread and opens the Processes panel',
       () =>
@@ -429,7 +495,8 @@ describe('both status bar popovers', () => {
           yield* Effect.promise(() => page.locator('#status-items-menu').tap())
           yield* wait(page.locator('[data-status-items] [data-status-items-row]'))
           yield* paths.shoot(page, 'status-popovers/after/items-390.png')
-          yield* wait(page.locator('#threads:not([aria-busy="true"])'), 'attached')
+          // The phone's start screen is the composer and draws no thread list (#threads is absent there): wait for the composer.
+          yield* wait(page.locator('#message-draft').first(), 'attached')
           yield* scrollItemsToWatchtower(page)
           yield* paths.shoot(page, 'status-popovers/after/items-end-390.png')
           yield* scrollItemsTop(page)

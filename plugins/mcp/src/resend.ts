@@ -137,6 +137,14 @@ export class Unanswered {
     )
   }
 
+  /** The call ran and was answered, but the answer is larger than the pipe carries. */
+  static tooLarge(id: RpcId, limit: string): string {
+    return toolNotice(
+      id,
+      `This call ran, but its answer is larger than ${limit}, the most an MCP answer may carry, so it was not passed on. Narrow the call before calling it again: a filter, a lower limit or the next page through its cursor. A call that changes something already took effect.`,
+    )
+  }
+
   /** The call reached no server in the time it could wait. */
   static neverSent(id: RpcId, waited: string): string {
     return toolNotice(

@@ -1,0 +1,70 @@
+{
+  "agent.run": {
+    "reaches": [
+      "agent.context.inject",
+      "agentPresets.resolve",
+      "artifacts.put",
+      "goals.get",
+      "instructions.resolve",
+      "memory.digest",
+      "models.invoke",
+      "models.limits",
+      "models.list",
+      "models.unserved",
+      "reviews.mode",
+      "reviews.open",
+      "runs.body",
+      "runs.drive",
+      "runs.kinds",
+      "runs.start",
+      "usage.record",
+      "workspace.root",
+      "workspaces.revision"
+    ],
+    "why": "the turn goes on in the background once its run is started: a test that does not wait for its end records only how far it got"
+  },
+  "landing.enqueue": {
+    "reaches": ["leftovers.own"],
+    "why": "records the landing process it started, after it answered the rest"
+  },
+  "runs": {
+    "reaches": ["health.list", "runs.recover"],
+    "why": "every boot with this plugin reads the open timer failures and takes up interrupted runs in the background: a test may be over before it does"
+  },
+  "runs.start": {
+    "reaches": ["notifications.deliver", "notify.route", "presence.get"],
+    "why": "the inbox follows the run and tells of its end, after the call answered"
+  },
+  "shell.run": {
+    "reaches": ["agent.queue.add", "leftovers.disown", "leftovers.own"],
+    "why": "records a command that may outlive its call, drops the record when the command ends, and tells the thread of a job's end: a test may be over by then"
+  },
+  "threads.counts": {
+    "reaches": ["threads.unlistedKinds"],
+    "why": "leaves out the threads of a kind nobody lists: a call its contract does not name"
+  },
+  "threads.factsNotify": {
+    "reaches": ["threads.facts"],
+    "why": "whoever follows the threads reads the facts again after they are told: a test may be over by then"
+  },
+  "threads.markAllRead": {
+    "reaches": ["threads.unlistedKinds"],
+    "why": "leaves out the threads of a kind nobody lists: a call its contract does not name"
+  },
+  "threads.placementFacts": {
+    "reaches": ["threads.unlistedKinds"],
+    "why": "leaves out the threads of a kind nobody lists: a call its contract does not name"
+  },
+  "threads.watch": {
+    "reaches": ["threads.unlistedKinds"],
+    "why": "leaves out the threads of a kind nobody lists: a call its contract does not name"
+  },
+  "ui.statusItems": {
+    "reaches": ["runs.list", "runs.statusLines", "threads.counts", "threads.placementFacts"],
+    "why": "the status bar asks what is at work once it has its items: a screen test may be over by then"
+  },
+  "web.login": {
+    "reaches": ["runs.kinds", "runs.takeOver"],
+    "why": "a server reads it at its start, and then asks in the background whether it can take over the runs of an older one"
+  }
+}

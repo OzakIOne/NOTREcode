@@ -79,8 +79,8 @@ A recorded session: [`artifacts/multiplayer-session.txt`](artifacts/multiplayer-
 
 ## Operations
 
-All five are `@ui` only: never `@guest`, never `@default` (`packages/runtime/test/guest-exposure.test.ts`,
-`apps/cli/test/exposure-audiences.snapshot.json`).
+All five are in the `@ui` audience and are also `notre multiplayer` commands (see CLI above, from `exposeTools` in `src/plugin.ts`):
+never `@guest`, never `@default` (`packages/runtime/test/guest-exposure.test.ts`, `apps/cli/test/exposure-audiences.snapshot.json`).
 
 | Operation               | Kind     | What it does                                                                  |
 | ----------------------- | -------- | ----------------------------------------------------------------------------- |

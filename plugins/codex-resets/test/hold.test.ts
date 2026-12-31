@@ -3,7 +3,7 @@ import { accountsAdd, accountsList, accountsMarkRefused, accountsObserveRateLimi
 import { accountsUpdate } from '@notrecode/ai-accounts/panel-contracts'
 import { expect, it } from '@effect/vitest'
 import { Clock, Effect } from 'effect'
-import { accountsKernel, fakeCli, scratch } from '../../ai-accounts/test/harness.ts'
+import { accountsKernel, fakeCli, scratch } from '@notrecode/ai-accounts-test/harness'
 import { AccountHold } from '../src/hold.ts'
 import { ResetRule } from '../src/rule.ts'
 

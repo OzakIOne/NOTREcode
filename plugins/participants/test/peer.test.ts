@@ -1,7 +1,7 @@
 import * as NodeCrypto from '@effect/platform-node/NodeCrypto'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities } from '@notrecode/federation'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { capabilitiesAccept, capabilitiesGrant, identitiesEnsure, Invitation, ResourceIds } from '@notrecode/federation/contracts'
 import { startInstallation, type Installation } from '@notrecode/federation/node'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'

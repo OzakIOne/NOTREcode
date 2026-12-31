@@ -7,6 +7,7 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@notrecode/agent-loop": "workspace:*",
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/inbox": "workspace:*",
@@ -15,6 +16,7 @@
     "@notrecode/kernel-test": "workspace:*",
     "@notrecode/leftovers": "workspace:*",
     "@notrecode/mcp": "workspace:*",
+    "@notrecode/models": "workspace:*",
     "@notrecode/notification-routing": "workspace:*",
     "@notrecode/project-checks": "workspace:*",
     "@notrecode/runs": "workspace:*",
@@ -24,6 +26,7 @@
     "@notrecode/tools-core": "workspace:*",
     "@notrecode/web-testing": "workspace:*",
     "@notrecode/workspace": "workspace:*",
+    "@notrecode/workspace-test": "workspace:*",
     "@notrecode/workstream": "workspace:*",
     "@playwright/test": "catalog:",
     "effect": "catalog:",

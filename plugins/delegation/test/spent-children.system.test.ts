@@ -18,10 +18,10 @@ import { HostLifetime } from '@notrecode/runtime-contracts/services'
 import { messagesWatch, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { triggersPlugin, triggersRun } from '@notrecode/triggers'
 import { Clock, Effect, Option, Ref, Schedule, Schema, type Scope, Stream } from 'effect'
-import { oneSpentProgram } from '../../agent-runtimes/test/one-spent-program.ts'
-import { configSet } from '../../agent-runtimes/test/thread-settings.ts'
+import { oneSpentProgram } from '@notrecode/agent-runtimes-test/one-spent-program'
+import { configSet } from '@notrecode/agent-runtimes-test/thread-settings'
 import { threadsHandoff } from '@notrecode/handoff'
-import { messagesOf, scratch, session, textsOf } from '../../handoff/test/harness.ts'
+import { messagesOf, scratch, session, textsOf } from '@notrecode/handoff-test/harness'
 
 /** Boots the whole distribution and starts the fake Claude Code and Codex CLIs up to six times: the claim is cross-process. */
 const timeout = 40_000

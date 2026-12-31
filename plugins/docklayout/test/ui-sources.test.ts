@@ -15,7 +15,8 @@ import type { Invoke } from '../src/store.ts'
 import { createRegistry, slotItemKey } from '../src/ui/body.ts'
 import { type PluginEffectUi, PluginUi } from '../src/ui/sources.ts'
 import { exposureBase, services } from './harness.ts'
-import { appeared, labelBody, mounted } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { labelBody, mounted } from './ui-host.ts'
 
 /**
  * Plugin UI sources on the registry (`src/ui/sources.ts`): the grants, the refusals, and every kind of contribution served from a real `ui/` folder over a real kernel, drawn by the

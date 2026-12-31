@@ -30,7 +30,13 @@ const stayingLoops: ReadonlyMap<string, readonly [count: number, reason: string]
   ['plugins/mcp/src/client.ts', [1, 'reads the notifications of the clients this generation opened']],
   ['plugins/processes/src/supervisor/daemon.ts', [1, 'runs in the supervisor, another process with no plugin generations']],
   ['plugins/relay/src/client.ts', [2, 'read and write one connection, and end with it']],
-  ['plugins/relay/src/host.ts', [7, 'serve the relay link, its devices and its direct listeners, and end with the `relay.serve` call that runs them']],
+  [
+    'plugins/relay/src/host.ts',
+    [
+      8,
+      'serve the relay link, its devices and its direct listeners, and end with the `relay.serve` call that runs them; the two hang-up waits end with their device channel',
+    ],
+  ],
   ['plugins/relay/src/peer.ts', [1, 'closes the idle connections this generation pooled']],
   ['plugins/relay/src/plugin.ts', [1, 'ends with the `relay.serve` call that runs it']],
   ['plugins/relay/src/relay-app.ts', [2, 'run in the relay, for one connection']],

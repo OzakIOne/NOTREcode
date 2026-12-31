@@ -1,4 +1,4 @@
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { ContentHash } from '@notrecode/kernel/hash'
 import { PluginTag } from '@notrecode/runtime-contracts/plugin-tag'
 import { SettingsCategory } from '@notrecode/runtime-contracts/settings-category'

@@ -9,6 +9,7 @@
     "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@notrecode/agent-loop": "workspace:*",
+    "@notrecode/agent-loop-test": "workspace:*",
     "@notrecode/budgets": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/config": "workspace:*",

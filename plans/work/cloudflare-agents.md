@@ -52,15 +52,40 @@ What each can do, costs and leaves out is in [the research page](../../research/
 - [ ] What the local stores do not do yet, from the store step's own list, one row each:
   - [x] Pair by code in local workerd through the relay host and the object's SQLite store (ask b0v7h22f). `deploy/test/relay-host.system.test.ts` on a fleet host covers matching codes, eight waiting requests, five refusals, one approval per offer, reconnect, a thread created under the device ID, a denied operation and the device row and rendezvous after restart. ^cfag0011
         Resume step 1 with the participant kind across the thread and transport contracts.
-  - [ ] Put the store in the deployment's plugin set: its tables are migrated only in a fixture object today, so a deploy would not have them. The Worker profile then pairs single-use by default (`singleUse`), as the fixture does ^cfag0012
-  - [ ] Give the store readers: an operation or page that lists devices, shows the hands waiting and revokes one ^cfagread
-  - [ ] Issue a credential in the store itself, shown once; `keep` today only records one a caller made ^cfagcred
-  - [ ] Open item before any deploy ^cfagrevk
-  - [ ] Open item before any deploy ^cfagaddr
+  - [x] Put the store in the deployment's plugin set, single use, opt-in (`NOTRECODE_PAIRING=on` with the `RELAY` binding): `deploy/src/pairing-profile.ts`, a device's own credential over HTTP in `deploy/src/device-auth.ts`; `deploy/test/worker-pairing.system.test.ts` pairs a device by code through the deployed entry, writes as it, refuses it outside its grant and after a revoke (fleet `a43f70774e5a0cbd`, with the six other deploy system files) ^cfag0012
+  - [x] Give the store readers: `devices.list`, `pairing.requests` and `devices.revoke` for the owner's token, never a device's; proven by the same test ^cfagread
+  - [x] Issue a credential in the store itself, shown once. The relay plugin's store mints it (32 random bytes, kept only as
+        its sha-256, a later hand-over replaces the hash); the `keep` that recorded a caller's credential belonged to the
+        copy under `deploy/src/` that was removed. The object pairs through that store (`deploy/src/pairing-host.ts`), and
+        `deploy/test/relay-host.system.test.ts` resolves the handed-over credential to the admitted device ^cfagcred
+  - [x] Revoking a paired device ends its open session at once and survives a restart: `deploy/src/pairing-host.ts`,
+        `deploy/test/relay-host.system.test.ts` (red before, fleet `a1bbb5d04944eb2c`; green after, `8fccaa119f6895bb`) ^cfagrevk
+  - [x] A per-address limit in front of the relay room: `deploy/src/room-gate.ts` with the work service's throttle, bound in `deploy/alchemy.cloudflare.ts`; `deploy/test/room-gate.test.ts` (fleet `2808ef8931d2f5f6`) ^cfagaddr
   - [ ] Care for the seed: a backup, a way to rotate it, and a word about losing the rendezvous with the row ^cfagseed
+- [x] The Cloudflare stack keeps its deploy records in NOTREcode's own state store (`notrecode-state`, already made for the task server), never in the account's default store, so its first deploy needs no bootstrap and touches no other project (ask ewctfffv): `deploy/alchemy.cloudflare.ts` names `StateStore.workerName`, handover `999d8cff83fbb1ff` ^cfagstat
+- [x] One outside security read of the deploy stack and the task server, by a read-only council seat, before either is called ready; its findings went by mail, and what it asked for first is on main in landing 4948 (ask ewctfffv) ^cfagsecr
+- [ ] The outside read's follow-ups that a deploy with the agent loop and uploads off does not need, listed in its mail: each gets its own line when the agent loop or uploads are turned on in this profile, or after the first real deploy (ask ewctfffv) ^cfagnxt2
+- [x] The exact deploy steps for the owner's yes: each command, what it changes on the account, how to undo it, and what other projects need afterwards: mailed; what a deploy makes is [below](#what-a-deploy-makes-and-how-to-undo-it) (ask ewctfffv) ^cfagstep
+- [ ] The pairing operations and `devices.revoke` declare their audience on the operation itself, like the others; starts now that the stack is on main (ask ewctfffv) ^cfagwnr2
+- [ ] An unlabelled request belongs to the first installation `NOTRECODE_INSTALLATIONS` lists, so a bare `GET /health` answers 200 on a deployment with a list: `deploy/src/worker.ts`, `deploy/test/room-gate.test.ts`; redeploy once it is on main (ask ewctfffv) ^cfaghea7
 - [ ] One real task in a Sandbox: clone, change, test and push one repository; measure the start, the cost and what a sudden stop loses. Starts after step 1's limits and pairing, and only with the owner's yes to the cost and the key (asks sge6gstm, b0v7h22f) ^cfagsbx2
 - [ ] Stop the object in the middle of a model call and of a tool call, and show what is repeated and what is reported. Starts after step 1 (asks sge6gstm, b0v7h22f) ^cfagrcv3
 - [x] Say which of our tools can run on an adapter in a Durable Object and which cannot: [the section below](#which-of-our-tools-could-run-there-on-an-adapter), read from source and official documentation, nothing built (ask 8srn7n5q) ^cfagadpt
+
+### What a deploy makes, and how to undo it
+
+`deploy/alchemy.cloudflare.ts` creates one Worker with its bindings and changes nothing else on the account. The address and the token of a
+real deployment stay out of this repository.
+
+| Resource | What |
+| --- | --- |
+| The Worker | on workers.dev unless a domain is configured |
+| Durable Objects `ThreadsObject`, `RelayRoom` | SQLite classes of that Worker |
+| Rate limits `ROOM_THROTTLE`, `REQUEST_THROTTLE` | bindings of that Worker |
+| Deploy record | one per stage, in `notrecode-state` |
+
+Undo, from `deploy/`: `pnpm exec alchemy destroy --config alchemy.cloudflare.ts --stage <stage> --yes` deletes the Worker, its objects' data,
+its bindings and its record. Leave `notrecode-state` in place: the task server keeps its records there.
 
 ## Which of our tools could run there on an adapter
 

@@ -55,7 +55,11 @@ describe('Cloudflare verification profile: wrangler.proof.jsonc', () => {
           assert.strictEqual(proof.compatibility_date, local.compatibility_date, 'same workerd compatibility date as the local config')
           assert.deepStrictEqual(proof.durable_objects?.bindings, [{ name: 'THREADS', class_name: 'ThreadsObject' }], 'one Durable Object binding')
           assert.deepStrictEqual(proof.migrations, [{ tag: 'v1', new_sqlite_classes: ['ThreadsObject'] }], 'its first migration creates that class on SQLite')
-          assert.deepStrictEqual(proof.vars, { NOTRECODE_PARTICIPANT: 'cloudflare-proof' }, 'its own participant, and no credential var')
+          assert.deepStrictEqual(
+            proof.vars,
+            { NOTRECODE_PARTICIPANT: 'cloudflare-proof', NOTRECODE_INSTALLATIONS: 'default,proof-primary,proof-isolation' },
+            'its own participant, the installations the periodic proof reads, and no credential var',
+          )
 
           const source = yield* fs.readFileString(configPath)
           assert.match(source, new RegExp(`wrangler secret put ${secretName}`, 'u'), 'the config names the secret it needs')

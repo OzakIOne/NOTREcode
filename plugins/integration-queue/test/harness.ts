@@ -1,5 +1,4 @@
 import { layerSqlite } from '@notrecode/events-bus'
-import { captureProcess } from '@notrecode/kernel/bounded-output'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { makeInboxPlugin } from '@notrecode/inbox'
@@ -29,7 +28,7 @@ import { type IntegrationEntry, type IntegrationQueueOptions, integrationsWatch,
 import { integrationQueuePlugin } from '../src/index.ts'
 import { queueNotificationKinds } from '../src/notification.ts'
 import { makeEntryStore } from '../src/store.ts'
-import { readyFolder, withoutMaintenance } from './ready-folder.ts'
+import { ownedByTestAuthor, readyFolder, withoutMaintenance } from '@notrecode/kernel-test/ready-folder'
 
 /**
  * The jj-and-kernel fixture both integration-queue suites drive: a real project repository per test, a kernel with
@@ -262,22 +261,7 @@ const copyRepository = readyFolder(
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       yield* jj(command, ['git', 'init'], root)
-      // The landing queue reads its own address from the repository, without this test's environment.
-      yield* jj(command, ['config', 'set', '--repo', 'user.name', 'Notrecode Test'], root)
-      yield* jj(command, ['config', 'set', '--repo', 'user.email', 'test@notrecode.local'], root)
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-      const gitDir = yield* jj(command, ['git', 'root'], root)
-      for (const [key, value] of [
-        ['user.name', 'Notrecode Test'],
-        ['user.email', 'test@notrecode.local'],
-      ] as const)
-        yield* captureProcess({
-          command: 'git',
-          args: ['--git-dir', gitDir, 'config', key, value],
-          cwd: root,
-          timeout: '30 seconds',
-          maxBytes: 16 * 1024,
-        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner), Effect.orDie)
+      yield* ownedByTestAuthor(path.join(root, '.git', 'config'))
       yield* withoutMaintenance(path.join(root, '.git', 'config'))
       yield* fs.writeFileString(path.join(root, 'README.md'), 'base\n')
       yield* jj(command, ['describe', '-m', 'base'], root)

@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { human } from '@notrecode/kernel-test/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'

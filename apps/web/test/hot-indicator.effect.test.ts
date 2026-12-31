@@ -8,7 +8,7 @@ import { HotUpdate } from '@notrecode/runtime-contracts/serve-restart'
 import { Effect, Fiber, Option, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { HotBar, HotIndicator, HotIndicatorMessage, hotChangeResult, hotChangeWhen } from '../src/web/shell/hot-indicator.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell } from './fixtures/shell-root.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 

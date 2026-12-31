@@ -29,8 +29,8 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@notrecode/events-bus": "workspace:*",
-    "@notrecode/kernel-test": "workspace:*",
     "@notrecode/shared-panels": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/react": "18.3.31",

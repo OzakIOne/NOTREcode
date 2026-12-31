@@ -12,7 +12,7 @@ import { Effect, Option } from 'effect'
 import { pageRegistry } from '../src/web/shell/page-registry.ts'
 import { coreRegionItems, ShellRegions } from '../src/web/shell/regions.ts'
 import { type RegionLayout, ShellMessage } from '../src/web/shell/shell-model.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry, until } from './fixtures/shell-root.ts'
 
 /**

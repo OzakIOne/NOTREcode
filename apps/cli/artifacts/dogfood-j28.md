@@ -4,7 +4,8 @@
 Can I move my threads and my settings there, see what the move would do before it does it, and be sure nothing was
 touched until I said so?"
 
-**The answer, measured.** Yes, in three commands an agent can run. `notre backup create --out <archive>` writes the
+**The answer, measured.** Yes, in three commands. An agent runs the first two; since 25 December 2026 only a person runs
+the third, and an agent that tries is refused with the command to ask for. `notre backup create --out <archive>` writes the
 archive; `notre backup preview <archive> --home <target>` prints the plan, verifies every checksum and writes nothing (it
 does not even create `<target>`); `notre backup restore <archive> --home <target> --yes` applies it, and only then does a
 second home list the source thread and resolve the source setting. `--yes` is required — without it the restore refuses
@@ -45,8 +46,8 @@ The exact commands and both outputs, scrubbed: [`backup-recovery-dogfood.txt`](b
 ## What the transcript is compared against
 
 The agent's own tool results are the claim; the homes are the check. The test keeps both in one run: it spawns
-`notre -p "<the recovery task>" --yes`, reads the four `shell.run` results back off the thread with `messages.list`
-(exit codes and stdout), then — before it reads a single line of that report — reopens the target home and asserts the
+`notre -p "<the recovery task>" --yes`, reads the three `shell.run` results back off the thread with `messages.list`
+(exit codes and output: the restore is refused and the target still absent), runs the restore as the person, then reopens the target home and asserts the
 thread id and title and the setting value and source. A transcript that says "restored" over an empty directory fails.
 
 One honest surprise, recorded rather than smoothed over: the recovered home holds **two** threads. `backup create` ran

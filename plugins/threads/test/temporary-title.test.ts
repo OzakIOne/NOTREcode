@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
-import { withDatabaseFile } from '@notrecode/kernel-test/database'
+import { withDatabaseFile } from '@notrecode/storage-test/database'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import {
   messagesList,

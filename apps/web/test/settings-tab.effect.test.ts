@@ -4,7 +4,7 @@ import { Layouts, type Panel } from '@notrecode/runtime-contracts/layout'
 import { Effect } from 'effect'
 import { LayoutMessage } from '@notrecode/docklayout'
 import { ShellMessage, type ShellModel } from '../src/web/shell/shell-model.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, commandMessages, until } from './fixtures/shell-root.ts'
 
 /**

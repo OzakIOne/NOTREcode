@@ -280,6 +280,14 @@ export interface ExternalProtocolReport {
   readonly finished?: (json: Schema.Json) => boolean
 }
 
+/** A session protocol's answer to one stdout line. The runner writes replies and closes stdin on done. */
+export interface ExternalStdioFrame {
+  readonly events?: ReadonlyArray<ExternalEvent>
+  readonly reply?: string
+  readonly done?: true
+  readonly permission?: { readonly ask: ExternalPermissionAsk; readonly answer: ExternalPermissionPrompt['answer'] }
+}
+
 /**
  * One CLI adapter: how to build its argument list, what to write to its stdin, and how to decode its output lines. The
  * runtime ships six; a team with its own CLI fills the same shape and registers it, without touching this package.
@@ -315,6 +323,8 @@ export interface ExternalProtocol {
    * in neither `args` nor `stdin` and the runtime drives the turn through that protocol's own session runner.
    */
   readonly promptOnSession?: true
+  /** A local session over the process pipes. Start with stdin(), then drive this fresh reader until it returns done. */
+  readonly stdioTurn?: (input: { readonly cwd: string; readonly sessionId: string | null; readonly prompt: string }) => (line: string) => ExternalStdioFrame
   /**
    * The CLI has an option that appends to its own system prompt and `args` (or the session runner) passes `instructions`
    * through it. Absent: the documents plugins contribute open the session's first message instead.

@@ -2,7 +2,7 @@ import { Schema } from 'effect'
 
 /**
  * The `pr-cockpit` built-in entry, as data: pull requests across the projects' repositories in one panel, each thread's
- * linked pull requests, and the row badge. Off by default: it reads GitHub on its own with the person's `gh` login.
+ * linked pull requests, and the row badge. Off by default: it reads the projects' repositories on its own once a code host plugin is on.
  * Enable it with `notre plugins enable pr-cockpit`; it needs the threads and workspace operations it reads.
  */
 export const prCockpitBuiltin = {

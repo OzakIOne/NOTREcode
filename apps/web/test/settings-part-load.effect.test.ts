@@ -13,7 +13,7 @@ import { makeShellRoot } from '../src/web/shell/root.ts'
 import { type ShellBodyRequirements, ShellLayout } from '../src/web/shell/shell-layout.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import '@notrecode/web-plugin/testing-popover-api'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * The Settings part is loaded beside the connection, and its failure never keeps the shell from mounting (A24). The

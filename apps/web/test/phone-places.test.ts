@@ -6,7 +6,7 @@ import { viewer } from '@notrecode/web-plugin/viewer'
 import { Effect, Option } from 'effect'
 import { decodePhoneBar, PhonePlaces, resolvePhonePlaces, type PhoneBar } from '../src/web/shell/phone-places.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry, untilDrawn } from './fixtures/shell-root.ts'
 
 const everyone = () => true

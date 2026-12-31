@@ -1,4 +1,5 @@
 import { assert, it } from '@effect/vitest'
+import { checkout } from '@notrecode/cli-testing/checkout'
 import { launchBrowser, mintOwnerLink, platform, runNotre, servedBundle, startServe } from '@notrecode/web-testing'
 import { Effect, FileSystem, Path } from 'effect'
 
@@ -40,11 +41,12 @@ it.layer(platform, { excludeTestServices: true })(it => {
         const source = path.join(scratch, 'scratchpad')
         yield* fs.makeDirectory(home)
         yield* fs.makeDirectory(cwd)
-        yield* fs.copy(path.resolve(import.meta.dirname, '../../../docs/guide/hello-panel'), source)
+        const { cli, root } = yield* checkout
+        yield* fs.copy(path.join(root, 'docs', 'guide', 'hello-panel'), source)
         yield* fs.writeFileString(path.join(source, 'ui/note.js'), panel)
 
         // Plugin installation resolves runtime dependencies beside the CLI, as it does under apps/cli/dist.
-        const dist = yield* fs.makeTempDirectoryScoped({ directory: path.resolve(import.meta.dirname, '../../../apps/cli'), prefix: 'wasm-panel-' })
+        const dist = yield* fs.makeTempDirectoryScoped({ directory: cli, prefix: 'wasm-panel-' })
         yield* fs.copy(yield* servedBundle, path.join(dist, 'bundle'))
         const bundle = path.join(dist, 'bundle', 'notre.mjs')
         const install = yield* runNotre({ home, cwd, bundle, args: ['plugins', 'add', source] })

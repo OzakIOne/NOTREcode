@@ -338,7 +338,8 @@ and opens by itself after 15 quiet minutes. `play-watch.sh FILE QUEUE` is the wa
 
 - **What it reads**, every 10 s, through `play-watch.ps1`: whether a program fills the screen (yes or no), the graphics load in percent, how much of
   it is the PC's own Linux side, and the seconds since the last key, mouse or controller input. It tells programs apart by process number only and
-  never reads the name of one or anything of a window. The one program it looks up is the WSL machine (`vmmemWSL`), once at its start.
+  never reads the name of one or anything of a window. The one thing it looks up is the WSL machine, once at its start:
+  Windows gives its graphics load to the `vmwp.exe` that started `vmmemWSL`, not to `vmmemWSL` itself.
 - **What it stores**: one line in FILE, `yes SINCE` or `no SINCE`, each time in place of the one before. The four numbers are not stored,
   and no history is kept, in the journal neither.
 - **What counts as playing**: a full screen or a load of at least `NOTRECODE_PLAY_LOAD` (10), unless there was no input for 2 hours.
@@ -354,8 +355,8 @@ Manager configuration; the `quiet` line is written once in `host-limits`, as on 
 
 Another program asks with `play-watch.sh answer FILE`: it prints `yes SINCE`, `no SINCE` or `unknown`, and succeeds only for `no`.
 A graphics job of the PC's own Linux side asks it every few seconds and ends on anything but `no`. A job that fills the card can push the load of a
-light game in a window under the limit: it has to rest now and then for 20 s, so that one whole reading shows that game. Not measured yet: whether
-Windows gives such a job's load to `vmmemWSL`. If not, its load counts as playing and ends the job.
+light game in a window under the limit: it has to rest now and then for 20 s, so that one whole reading shows that game. If the probe does not find
+the program that runs the WSL machine, such a job's own load counts as playing and ends the job.
 
 While the answer is `yes`, the slice `fj.slice` has one processor thread (`CPUQuota=100%`) and the watcher touches `QUEUE/slowed`. The limit
 lifts itself: after a `no`, when the watcher ends for any reason (`ExecStopPost` covers a kill), and when nothing readable came for 120 s. A run or

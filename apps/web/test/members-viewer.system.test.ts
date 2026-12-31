@@ -451,7 +451,7 @@ describe('web: a viewer session', () => {
             // M4 guest-clean: the page reads the invitation's rights (`threads.access`), so the viewer is offered what it
             // may do — reading — and nothing the server would refuse: View only where the composer was, the parked call
             // waiting without Approve or Reject, and no red line for a read its credential may not make.
-            yield* Effect.promise(() => page.locator('#view-only').waitFor({ state: 'visible', timeout: 30_000 }))
+            yield* Effect.promise(() => page.locator('[data-part="view-only"]').waitFor({ state: 'visible', timeout: 30_000 }))
             yield* Effect.promise(() => page.locator('#approval-waiting').waitFor({ state: 'visible', timeout: 30_000 }))
             assert.strictEqual(yield* Effect.promise(() => page.locator('#message-draft').count()), 0, 'a viewer is handed no composer')
             assert.strictEqual(yield* Effect.promise(() => page.locator('#approve, #reject').count()), 0, 'a viewer is offered no answer to the approval')

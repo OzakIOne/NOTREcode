@@ -13,6 +13,7 @@ import { workspacePlugin, type WorkspaceOptions } from '@notrecode/workspace'
 import { integrationQueuePlugin } from '@notrecode/integration-queue'
 import type { IntegrationQueueOptions } from '@notrecode/integration-queue/contracts'
 import { Clock, ConfigProvider, Effect, FileSystem, Layer, Path, Schema, Stream } from 'effect'
+import { ownedByTestAuthor, readyFolder, withoutMaintenance } from '@notrecode/kernel-test/ready-folder'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import type { SqlClient } from 'effect/sql'
 import { backlogGet, backlogWatch, type Item, type ItemDetail } from '../src/contracts.ts'
@@ -163,6 +164,23 @@ const jj = (args: ReadonlyArray<string>, cwd: string) =>
     )
   })
 
+const copyRepository = readyFolder(
+  root =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      yield* jj(['git', 'init'], root)
+      yield* ownedByTestAuthor(path.join(root, '.git', 'config'))
+      yield* withoutMaintenance(path.join(root, '.git', 'config'))
+      yield* fs.writeFileString(path.join(root, 'README.md'), 'base\n')
+      yield* fs.writeFileString(path.join(root, 'AGENTS.md'), 'Project rules.\n')
+      yield* jj(['describe', '-m', 'base'], root)
+      yield* jj(['bookmark', 'create', 'main', '-r', '@'], root)
+      yield* jj(['new'], root)
+    }),
+  { onFirstUse: true },
+)
+
 /** A JJ project with a `main` bookmark and an empty working-copy change on top, under `root`. */
 export const initRepo = (root: string) =>
   Effect.gen(function* () {
@@ -170,15 +188,7 @@ export const initRepo = (root: string) =>
     const path = yield* Path.Path
     const project = path.join(root, 'project')
     yield* fs.makeDirectory(project, { recursive: true })
-    yield* jj(['git', 'init'], project)
-    // The landing queue reads its own address from the repository, without this test's environment.
-    yield* jj(['config', 'set', '--repo', 'user.name', jjEnvironment.JJ_USER], project)
-    yield* jj(['config', 'set', '--repo', 'user.email', jjEnvironment.JJ_EMAIL], project)
-    yield* fs.writeFileString(path.join(project, 'README.md'), 'base\n')
-    yield* fs.writeFileString(path.join(project, 'AGENTS.md'), 'Project rules.\n')
-    yield* jj(['describe', '-m', 'base'], project)
-    yield* jj(['bookmark', 'create', 'main', '-r', '@'], project)
-    yield* jj(['new'], project)
+    yield* copyRepository(project)
 
     return project
   })

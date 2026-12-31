@@ -16,7 +16,9 @@
     "./targets": "./src/targets.ts",
     "./scenes/contracts": "./src/scenes-contracts.ts",
     "./scenes/kernel": "./src/scenes-kernel.ts",
-    "./scenes/discovery": "./src/scenes-discovery.ts"
+    "./scenes/discovery": "./src/scenes-discovery.ts",
+    "./appeared": "./src/appeared.ts",
+    "./database": "./src/database.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
@@ -26,6 +28,7 @@
     "@notrecode/kernel-test": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/serve-testing": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/transport": "workspace:*",
     "@notrecode/ui-scenes": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",

@@ -31,6 +31,7 @@ describe('web: the composer’s approval mode chip', () => {
             Effect.promise(() => page.locator(`[data-approval-mode-chip="${label}"]`).waitFor({ state: 'visible', timeout: 15_000 }))
 
           yield* names('Ask')
+          yield* seeVisible(page, '[data-part="meter-line"] [data-approval-mode-chip]', 10_000)
           yield* shoot(page, 'chip-desktop.png')
           // By keyboard: the menu opens on the mode in effect, the next row is Auto-edit.
           yield* Effect.promise(() => page.locator('[data-approval-mode-chip]').focus())

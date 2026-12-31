@@ -21,6 +21,7 @@ export const commentsBuiltin = {
     requires: { plugins: ['threads'] },
     capabilities: { operations: ['comments.*'] },
   },
+  mentionWriter: async () => (await import('./mentions.ts')).commentMentions,
   // The plugin stays lazily imported: a boot never evaluates it until the entry is enabled.
   load: async () => {
     const { commentsPlugin } = await import('./index.ts')

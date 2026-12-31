@@ -1,13 +1,14 @@
 import { Effect, Option } from 'effect'
 import type { WritingCompletionInput, WritingCompletionOutput } from '../../contracts/writing-completion-contract.ts'
-import type { ForgeRegistryShape } from '../forge/forge-registry.ts'
+import { ForgeStrategies, type ForgeRegistryShape } from '../forge/forge-registry.ts'
 import { pullRequestReadFailureOf, unsupportedHost } from './pull-request-details.ts'
 
 export const readWritingCompletion = Effect.fn('writing completion read')(function* (registry: ForgeRegistryShape, input: WritingCompletionInput) {
   const { pullRequest, kind, search } = input
-  const strategy = registry.strategyFor(pullRequest.host)
+  const strategies = yield* registry.strategies
+  const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
   if (Option.isNone(strategy)) {
-    return unsupportedHost(pullRequest.host)
+    return yield* unsupportedHost(registry, pullRequest.host, strategies)
   }
   const read = yield* Effect.result(strategy.value.writingCompletion(pullRequest, { kind, search }))
 

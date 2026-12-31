@@ -778,6 +778,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         choice,
         runId: model.runFollow[threadId] ?? '',
         project: ShellLayout.projectOf(panel),
+        listFolder: ShellLayout.listFolderOf(panel),
         // The launcher's New project: a new-thread tab that opens on its Clone a repository… form.
         addingProject: panel.params['add'] === 'project',
         cloning: panel.params['add'] === 'clone',
@@ -1281,6 +1282,11 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       },
       // A tucked tag still follows: only the frame's tag goes, into the status bar's chip.
       FoldedFollow: (): ShellStep => step(model.follow === null ? model : { ...model, follow: { ...model.follow, folded: true } }),
+      // The person's own press (D2): the tab is already open here, so it only comes forward, and the follow goes on.
+      ShowedFollowed: (): ShellStep => {
+        const shown = ShellRead.followShow(model)
+        return shown === null ? step(model) : update(model, ShellMessage.GotPanelsMessage({ message: LayoutMessage.ActivatedTab({ panel: shown.panel }) }))
+      },
       RestoredFollow: (): ShellStep => step(model.follow === null ? model : { ...model, follow: { ...model.follow, folded: false } }),
       Unfollowed: (): ShellStep => step(model.follow === null ? model : { ...model, follow: null }),
       InterruptedFollow: (): ShellStep => step(model.follow === null ? model : { ...model, follow: null }),

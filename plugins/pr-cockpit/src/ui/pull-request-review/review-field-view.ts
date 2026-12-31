@@ -110,6 +110,7 @@ export const ReviewTextArea = (
     choosingLines: options.context.review.choosingLines !== null,
     pullRequest: context.pullRequest,
     pullRequestUrl: context.pullRequestUrl,
+    links: context.links,
     mode: writing.mode,
     writing,
     people: context.writingPeople ?? [],

@@ -1,29 +1,73 @@
+import { processState } from '@notrecode/kernel/process-state'
+import type { ForgeLinks, ForgeRemarkAnchorForm } from './forge-links.ts'
 import { ForgeHost } from './forge-repository.ts'
 import { PullRequestNumber } from './pull-request.ts'
 import { PullRequestTarget } from './pull-request-target.ts'
 
-const KNOWN_HOSTS: ReadonlySet<string> = new Set(['github.com'])
+interface CompiledAnchorForm {
+  readonly pattern: RegExp | null
+  readonly prefix: string
+  readonly use: ForgeRemarkAnchorForm['use']
+  readonly remark: ForgeRemarkAnchorForm['remark']
+}
 
-const BASE_PATH = /^\/([^/\s]+)\/([^/\s]+)\/pull\/([1-9]\d*)\/?$/u
-const CODE_PATH = /^\/([^/\s]+)\/([^/\s]+)\/pull\/([1-9]\d*)\/(files|changes)\/?$/u
-const ANCHOR_FORMS = [
-  { pattern: /^issuecomment-([1-9]\d*)$/iu, prefix: 'issuecomment-', use: 'anchor' },
-  { pattern: /^pullrequestreview-([1-9]\d*)$/iu, prefix: 'pullrequestreview-', use: 'anchor' },
-  { pattern: /^discussion_r([1-9]\d*)$/iu, prefix: 'discussion_r', use: 'anchor' },
-  { pattern: /^r([1-9]\d*)$/iu, prefix: 'discussion_r', use: 'line' },
-] as const
+interface CompiledLinks {
+  readonly pullRequestAddress: RegExp | null
+  readonly pullRequestFilesAddress: RegExp | null
+  readonly remarkAnchors: ReadonlyArray<CompiledAnchorForm>
+}
+
+const compiledLinks = processState({
+  key: '@notrecode/pr-cockpit/pull-request-remark-link#compiledLinks',
+  make: () => new WeakMap<ForgeLinks, CompiledLinks>(),
+})
+
+const compilePattern = (pattern: string, flags: string): RegExp | null => {
+  try {
+    return new RegExp(pattern, flags)
+  } catch {
+    return null
+  }
+}
+
+const compiledLinksOf = (links: ForgeLinks): CompiledLinks => {
+  const held = compiledLinks.get(links)
+  if (held !== undefined) {
+    return held
+  }
+  const compiled: CompiledLinks = {
+    pullRequestAddress: compilePattern(links.pullRequestAddress.pattern, links.pullRequestAddress.flags),
+    pullRequestFilesAddress: compilePattern(links.pullRequestFilesAddress.pattern, links.pullRequestFilesAddress.flags),
+    remarkAnchors: links.remarkAnchors.map(form => ({
+      pattern: compilePattern(form.pattern, form.flags),
+      prefix: form.prefix,
+      use: form.use,
+      remark: form.remark,
+    })),
+  }
+  compiledLinks.set(links, compiled)
+  return compiled
+}
+
+const execPattern = (pattern: RegExp | null, text: string): RegExpExecArray | null => {
+  if (pattern === null) {
+    return null
+  }
+  pattern.lastIndex = 0
+  return pattern.exec(text)
+}
 
 const numberFrom = (digits: string): number | null => {
   const number = Number(digits)
   return Number.isSafeInteger(number) && number >= 1 ? number : null
 }
 
-const canonicalAnchorOf = (text: string, use: (typeof ANCHOR_FORMS)[number]['use']): string | null => {
-  for (const form of ANCHOR_FORMS) {
+const canonicalAnchorOf = (text: string, use: ForgeRemarkAnchorForm['use'], links: ForgeLinks): string | null => {
+  for (const form of compiledLinksOf(links).remarkAnchors) {
     if (form.use !== use) {
       continue
     }
-    const matched = form.pattern.exec(text)
+    const matched = execPattern(form.pattern, text)
     if (matched === null) {
       continue
     }
@@ -50,41 +94,23 @@ const fragmentOf = (hash: string): string | null => {
   }
 }
 
-const anchorOfHash = (hash: string): string | null => {
+const anchorOfHash = (hash: string, links: ForgeLinks): string | null => {
   if (hash === '' || hash === '#') {
     return null
   }
   const fragment = fragmentOf(hash)
-  return fragment === null ? null : canonicalAnchorOf(fragment, 'anchor')
+  return fragment === null ? null : canonicalAnchorOf(fragment, 'anchor', links)
 }
 
-const lineAnchorOfHash = (hash: string): string | null => {
+const lineAnchorOfHash = (hash: string, links: ForgeLinks): string | null => {
   if (hash === '' || hash === '#') {
     return null
   }
   const fragment = fragmentOf(hash)
-  return fragment === null ? null : canonicalAnchorOf(fragment, 'line')
+  return fragment === null ? null : canonicalAnchorOf(fragment, 'line', links)
 }
 
-// oxlint-disable-next-line antislop/no-export-bag -- the remark link parser: remark arrival, the detail panel and params, link presses and the domain tests parse and build remark anchors and pull request links together
-export const parseRemarkAnchor = (anchor: string): string | null => canonicalAnchorOf(anchor, 'anchor')
-
-export const remarkAnchorOfUrl = (url: string): string | null => {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return null
-  }
-  return anchorOfHash(parsed.hash) ?? (CODE_PATH.test(parsed.pathname) ? lineAnchorOfHash(parsed.hash) : null)
-}
-
-export interface PullRequestRemarkLink {
-  readonly target: PullRequestTarget
-  readonly remark: string | null
-}
-
-export const parsePullRequestRemarkLink = (address: string): PullRequestRemarkLink | null => {
+const parsedAddressOf = (address: string, host: ForgeHost): URL | null => {
   let parsed: URL
   try {
     parsed = new URL(address)
@@ -97,12 +123,45 @@ export const parsePullRequestRemarkLink = (address: string): PullRequestRemarkLi
   if (parsed.username !== '' || parsed.password !== '' || parsed.port !== '') {
     return null
   }
-  const host = parsed.hostname.toLowerCase()
-  if (!KNOWN_HOSTS.has(host)) {
+  return parsed.hostname.toLowerCase() === host.toLowerCase() ? parsed : null
+}
+
+// oxlint-disable-next-line antislop/no-export-bag -- the remark link parser: remark arrival, the detail panel and params, link presses and the domain tests parse and build remark anchors and pull request links together
+export const parseRemarkAnchor = (anchor: string, links: ForgeLinks): string | null => canonicalAnchorOf(anchor, 'anchor', links)
+
+export const remarkAnchorKindOf = (anchor: string, links: ForgeLinks): ForgeRemarkAnchorForm['remark'] | null => {
+  for (const form of compiledLinksOf(links).remarkAnchors) {
+    if (execPattern(form.pattern, anchor) !== null) {
+      return form.remark
+    }
+  }
+  return null
+}
+
+export const remarkAnchorOfUrl = (url: string, host: ForgeHost, links: ForgeLinks): string | null => {
+  const parsed = parsedAddressOf(url, host)
+  if (parsed === null) {
     return null
   }
-  const base = BASE_PATH.exec(parsed.pathname)
-  const code = CODE_PATH.exec(parsed.pathname)
+  return (
+    anchorOfHash(parsed.hash, links) ??
+    (execPattern(compiledLinksOf(links).pullRequestFilesAddress, parsed.pathname) !== null ? lineAnchorOfHash(parsed.hash, links) : null)
+  )
+}
+
+export interface PullRequestRemarkLink {
+  readonly target: PullRequestTarget
+  readonly remark: string | null
+}
+
+export const parsePullRequestRemarkLink = (address: string, host: ForgeHost, links: ForgeLinks): PullRequestRemarkLink | null => {
+  const parsed = parsedAddressOf(address, host)
+  if (parsed === null) {
+    return null
+  }
+  const compiled = compiledLinksOf(links)
+  const base = execPattern(compiled.pullRequestAddress, parsed.pathname)
+  const code = execPattern(compiled.pullRequestFilesAddress, parsed.pathname)
   const matched = base ?? code
   if (matched === null) {
     return null
@@ -116,19 +175,19 @@ export const parsePullRequestRemarkLink = (address: string): PullRequestRemarkLi
   const hasHash = parsed.hash !== '' && parsed.hash !== '#'
   let remark: string | null
   if (code !== null) {
-    remark = hasHash ? lineAnchorOfHash(parsed.hash) : null
+    remark = hasHash ? lineAnchorOfHash(parsed.hash, links) : null
     if (remark === null) {
       return null
     }
   } else {
-    remark = hasHash ? anchorOfHash(parsed.hash) : null
+    remark = hasHash ? anchorOfHash(parsed.hash, links) : null
     if (hasHash && remark === null) {
       return null
     }
   }
   return {
     target: PullRequestTarget.make({
-      host: ForgeHost.make(host),
+      host: ForgeHost.make(parsed.hostname.toLowerCase()),
       repository: `${owner.toLowerCase()}/${name.toLowerCase()}`,
       number: PullRequestNumber.make(number),
     }),

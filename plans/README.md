@@ -51,8 +51,16 @@ An assistant recommendation is not a decision until the user accepts it. Do not 
 31. [31-deferred.md](31-deferred.md) — the index of every deferred, candidate and open item from the plans that had no versioned home (portals, spaces, team space, invites, secrets, runtimes, onboarding, obvious, lazy boot, ui parity, remote visibility, profiles, delta, and the assists, ACP, notifications, sharing, browser UI, features and queue holds).
 32. [32-plans-as-steps.md](32-plans-as-steps.md) — `DECIDED` 2026-11-28: a plan is steps with win conditions (checks, an event, a judge through `decide.ask`, or a rare human gate that must name its reason); `goals` stays its own plugin.
 33. [33-backlog-harvest.md](33-backlog-harvest.md) — `CANDIDATE` 2026-12-19: every item on the dshfiles backlog (688) checked against notrecode. 120 kept and ranked by area with sources, the top 15 and a suggested order; the done, dropped and not-applicable items each carry a one-line reason.
-34. [Working plans](work/README.md) — the roadmap of agreed work not yet done and the working plans that still hold open chunks.
-35. [Dropped ideas](dropped/README.md) — every idea the owner or the lead dropped or rejected, one line each with why and when, so the live plans carry current intent only.
+34. [34-duplicate-systems.md](34-duplicate-systems.md) — `CANDIDATE` 2026-12-30: systems that do one job twice (cursors, presence, comments, sync, trackers, forwarders, invitations, history…), merge / keep / remove each with its reason.
+35. [35-sync-engines.md](35-sync-engines.md) — `CANDIDATE`: one local-first sync engine (server-authoritative, optimistic mutations, keyed and text merge types) and one external data sync (`outside-sync`).
+36. [36-presence-channel.md](36-presence-channel.md) — `CANDIDATE`: one presence channel with rooms for live cursors, who is here, broadcast events and agent presence.
+37. [37-anchored-comments.md](37-anchored-comments.md) — `CANDIDATE`: one comments store, anchor kinds declared by plugins, owner scopes beyond threads.
+38. [38-shared-history.md](38-shared-history.md) — `CANDIDATE`: undo of one's own changes and history for synced documents, written forward.
+39. [39-shared-text.md](39-shared-text.md) — `CANDIDATE`: a text key type merged with Yjs so two people typing keep every word.
+40. [40-plugin-storage.md](40-plugin-storage.md) — `CANDIDATE`: plugin-scoped key-value storage for small plugins.
+41. [41-duplicates-refactor.md](41-duplicates-refactor.md) — `CANDIDATE`: the order of plans 35–40 and the slices that move each duplicate onto them.
+42. [Working plans](work/README.md) — the roadmap of agreed work not yet done and the working plans that still hold open chunks.
+43. [Dropped ideas](dropped/README.md) — every idea the owner or the lead dropped or rejected, one line each with why and when, so the live plans carry current intent only.
 
 ## Sources
 

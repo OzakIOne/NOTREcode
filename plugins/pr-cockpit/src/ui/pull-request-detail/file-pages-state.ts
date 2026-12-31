@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { PULL_REQUEST_FILES_FIRST_PAGES, PULL_REQUEST_FILES_LIMIT, PULL_REQUEST_FILES_PAGE_LIMIT } from '../../domain/pull-request-files.ts'
+import { PULL_REQUEST_FILES_FIRST_PAGES, PULL_REQUEST_FILES_PAGE_LIMIT } from '../../domain/pull-request-files.ts'
 import type { PullRequestFile } from '../../domain/pull-request-files.ts'
 
 export const FilePageEntry = Schema.Struct({
@@ -19,8 +19,8 @@ export const initialFilePagesState: FilePagesState = { entries: {} }
 // oxlint-disable-next-line antislop/no-export-bag -- the file pages state seam: the detail panel tracks per-diff page entries and limits through these pure helpers, and the page state tests drive them by name
 export const initialFilePageEntry = (): FilePageEntry => ({ nextPage: PULL_REQUEST_FILES_FIRST_PAGES + 1, loading: false, failure: null })
 
-export const filePageLimitReached = (filesCount: number, entry: FilePageEntry): boolean =>
-  filesCount >= PULL_REQUEST_FILES_LIMIT || entry.nextPage > PULL_REQUEST_FILES_PAGE_LIMIT
+export const filePageLimitReached = (filesCount: number, entry: FilePageEntry, fileListLimit: number | null): boolean =>
+  (fileListLimit !== null && filesCount >= fileListLimit) || entry.nextPage > PULL_REQUEST_FILES_PAGE_LIMIT
 
 export interface FilePageIdentity {
   readonly pullRequest: string

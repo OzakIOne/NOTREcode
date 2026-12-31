@@ -5,21 +5,18 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    "./database": "./database.ts",
     "./invocation": "./invocation.ts",
     "./child": "./child.ts",
     "./browser-safe": "./browser-safe.ts",
-    "./events": "./events.ts",
     "./idle-time": "./idle-time.ts",
     "./page-time": "./page-time.ts",
+    "./ready-folder": "./ready-folder.ts",
     "./repository-root": "./repository-root.ts"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@notrecode/events-bus": "workspace:*",
     "@notrecode/kernel": "workspace:*",
-    "@notrecode/storage": "workspace:*",
     "effect": "catalog:",
     "oxc-parser": "catalog:"
   }

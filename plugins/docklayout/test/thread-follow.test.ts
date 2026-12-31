@@ -6,7 +6,8 @@ import { IslandEvents, IslandParams } from '@notrecode/web-plugin'
 import { Effect, Option, Schema } from 'effect'
 import { documentVersion, emptyLayout, type LayoutDocument, Layouts } from '@notrecode/runtime-contracts/layout'
 import { type Body, createRegistry } from '../src/ui/body.ts'
-import { appeared, mounted } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { mounted } from './ui-host.ts'
 
 /**
  * A view of one thread follows the focused thread or stays pinned to one (owner 2026-12-17, item 1). A view the rail `+`

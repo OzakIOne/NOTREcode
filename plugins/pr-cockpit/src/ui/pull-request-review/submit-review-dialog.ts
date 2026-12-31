@@ -11,8 +11,8 @@ import { css } from '@notrecode/design/css'
 import { ReviewMessage } from './pull-request-review-message.ts'
 import type { KeptComment, ReviewField } from './pull-request-review-message.ts'
 import {
-  FILE_NOT_LISTED_SENTENCE,
   fieldTextOf,
+  fileNotListedSentence,
   isTaskRunning,
   loadedHeadShaOf,
   newCommitsOfReview,
@@ -133,12 +133,18 @@ const verdictTexts = {
   'request-changes': { label: 'Request changes', hint: 'Something must change before the merge. Say what in the summary.' },
 } satisfies Readonly<Record<ReviewVerdict, { readonly label: string; readonly hint: string }>>
 
-const standingWarnings = {
-  changed: 'These lines or the ones next to them may have changed since you wrote this.',
-  missing: 'The diff no longer shows these lines: remove this comment to submit the review.',
-  'not-loaded': 'This comment is on a file not among the files loaded so far: load more files to check it.',
-  'not-listed': FILE_NOT_LISTED_SENTENCE,
-} satisfies Readonly<Record<Exclude<ShownDraftStanding, 'placed'>, string>>
+const standingWarningOf = (standing: Exclude<ShownDraftStanding, 'placed'>, forgeName: string): string => {
+  switch (standing) {
+    case 'changed':
+      return 'These lines or the ones next to them may have changed since you wrote this.'
+    case 'missing':
+      return 'The diff no longer shows these lines: remove this comment to submit the review.'
+    case 'not-loaded':
+      return 'This comment is on a file not among the files loaded so far: load more files to check it.'
+    case 'not-listed':
+      return fileNotListedSentence(forgeName)
+  }
+}
 
 const missingSummaryTexts = {
   comment: 'Write a summary, or comment on a line of the diff: this review says nothing yet.',
@@ -146,7 +152,7 @@ const missingSummaryTexts = {
   'request-changes': 'Write a summary that says what must change.',
 } satisfies Readonly<Record<ReviewVerdict, string>>
 
-const blockText = (block: SubmissionBlock, diffFailure: string | null): string =>
+const blockText = (block: SubmissionBlock, diffFailure: string | null, forgeName: string): string =>
   Match.valueTags(block, {
     NoVerdict: () => 'You cannot review this pull request: it is locked, its repository is archived, or your permissions could not be read.',
     VerdictToPick: () => 'Your last review was settled in another panel: pick a verdict for this one.',
@@ -164,7 +170,7 @@ const blockText = (block: SubmissionBlock, diffFailure: string | null): string =
       `You changed your comment on ${edit.anchor.path}, ${anchorLabel(edit.anchor)}, without updating it. Update it or cancel the change first.`,
     LinesMissing: () => 'The diff no longer shows the lines of one of your comments: remove that comment first.',
     LinesNotLoaded: () => 'A comment is on a file not among the files loaded so far: load more files to check it before sending the review.',
-    FileNotListed: () => FILE_NOT_LISTED_SENTENCE,
+    FileNotListed: () => fileNotListedSentence(forgeName),
     SummaryTooLong: () => 'The summary is too long for the forge: shorten it.',
     SummaryMissing: missing => missingSummaryTexts[missing.verdict],
   })
@@ -178,14 +184,15 @@ const SubmissionStatus = (
     readonly standing: SubmissionStanding
     readonly diffFailure: string | null
     readonly coverageText: string | null
+    readonly forgeName: string
   },
 ) => {
-  const { running, standing, diffFailure, coverageText } = options
+  const { running, standing, diffFailure, coverageText, forgeName } = options
   const block = !running && standing._tag === 'Blocked' ? standing.block : null
   const commit = !running && standing._tag === 'Ready' ? standing.submission.expectedHeadSha : null
   const text =
     block !== null
-      ? blockText(block, diffFailure)
+      ? blockText(block, diffFailure, forgeName)
       : commit !== null
         ? `This review goes to commit ${commit.slice(0, 7)}.${coverageText === null ? '' : ` ${coverageText}`}`
         : ''
@@ -221,7 +228,7 @@ const SubmissionStatus = (
 
 const summary: ReviewField = { _tag: 'Summary' }
 
-const KeptCommentRow = (h: ReviewH, comment: KeptComment, standing: ShownDraftStanding) => {
+const KeptCommentRow = (h: ReviewH, comment: KeptComment, standing: ShownDraftStanding, forgeName: string) => {
   const place = `${comment.anchor.path}, ${anchorLabel(comment.anchor)}`
   return h.li
     .key(reviewAnchorKey(comment.anchor))
@@ -235,7 +242,7 @@ const KeptCommentRow = (h: ReviewH, comment: KeptComment, standing: ShownDraftSt
             .class(styles.place)
             .children(h.span.class(styles.path).children(comment.anchor.path), h.span.class(styles.range).children(`, ${anchorLabel(comment.anchor)}`)),
           h.span.class(styles.commentText).children(comment.body),
-          standing !== 'placed' && h.span.class(styles.warning).children(standingWarnings[standing]),
+          standing !== 'placed' && h.span.class(styles.warning).children(standingWarningOf(standing, forgeName)),
         ),
       h.button
         .attr('type', 'button')
@@ -435,6 +442,7 @@ export const SubmitReviewDialog = (h: ReviewH, options: { readonly context: Revi
                                       : 'not-loaded'
                                     : 'missing'
                                 : 'placed',
+                              options.context.forgeName,
                             ),
                           ),
                         ),
@@ -463,6 +471,7 @@ export const SubmitReviewDialog = (h: ReviewH, options: { readonly context: Revi
                     standing,
                     diffFailure: options.context.diffFailure,
                     coverageText: oneCommitCoverageTextOf(options.context.shownDiff),
+                    forgeName: options.context.forgeName,
                   }),
                   h.div.class(dialogClasses.actions).children(
                     h.button.attr('type', 'button').class(buttonClasses.ghostSm).on('click', close).children('Cancel'),

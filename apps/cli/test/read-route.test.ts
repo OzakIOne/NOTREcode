@@ -34,11 +34,13 @@ const recordingServer = (answer: { readonly status: number; readonly body: unkno
   Effect.gen(function* () {
     const received = yield* Ref.make<ReadonlyArray<string>>([])
     const signedInWith = yield* Ref.make<ReadonlyArray<string | undefined>>([])
+    const requests = yield* Ref.make(0)
     const context = yield* Layer.build(NodeHttpServer.layerTest)
     const url = yield* Effect.gen(function* () {
       yield* HttpServer.serveEffect(
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest
+          yield* Ref.update(requests, count => count + 1)
           yield* Ref.update(signedInWith, all => [...all, request.headers['authorization']])
           if (request.url.startsWith('/health')) {
             const proof = answer.proves === false ? {} : { proof: yield* HealthProof.answer(password, request.url) }
@@ -52,7 +54,12 @@ const recordingServer = (answer: { readonly status: number; readonly body: unkno
       return yield* HttpServer.addressFormattedWith(address => Effect.succeed(address))
     }).pipe(Effect.provideContext(context))
 
-    return { url, received: Ref.get(received), signedInWith: Effect.map(Ref.get(signedInWith), all => all.filter(value => value !== undefined)) }
+    return {
+      url,
+      requests: Ref.get(requests),
+      received: Ref.get(received),
+      signedInWith: Effect.map(Ref.get(signedInWith), all => all.filter(value => value !== undefined)),
+    }
   })
 
 /** This home's `notre serve`, recorded at `url` by a live pid, as this build unless the test says otherwise. */
@@ -145,6 +152,19 @@ describe('a read the running server can answer', () => {
         const ran = yield* call(dirs, threadsOp)
         assert.strictEqual(ran.exitCode, 0, ran.stderr)
         assert.deepStrictEqual(yield* server.received, [], `stayed here with ${JSON.stringify(options)}`)
+      }
+    }),
+  )
+
+  live('it does not even call a server whose record names another build or a recovery boot', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const server = yield* recordingServer({ status: 200, body: noThreads })
+      for (const options of [{ build: 'another-build' }, { safe: true }]) {
+        yield* servedHome(dirs, server.url, options)
+        const ran = yield* call(dirs, threadsOp)
+        assert.strictEqual(ran.exitCode, 0, ran.stderr)
+        assert.strictEqual(yield* server.requests, 0, `called it with ${JSON.stringify(options)}`)
       }
     }),
   )

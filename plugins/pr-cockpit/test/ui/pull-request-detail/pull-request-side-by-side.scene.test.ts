@@ -14,6 +14,7 @@ import { ThreadId } from '../../../src/domain/thread-pull-request-link.ts'
 import type { LinkedThread } from '../../../src/domain/thread-pull-request-link.ts'
 import { PullRequestTarget } from '../../../src/domain/pull-request-target.ts'
 import { parseUnifiedPatch } from '../../../src/domain/unified-patch.ts'
+import { githubForgeLinks } from '../../support/forge-links-fixtures.ts'
 import {
   makePullRequestActivity,
   makePullRequestComment,
@@ -356,6 +357,9 @@ const harnessContext = (settings: DiffSettings): ReviewContext => ({
   revealedWhitespace: [],
   pullRequest: target,
   pullRequestUrl: 'https://github.com/octo-org/octo-repo/pull/7',
+  forgeName: 'GitHub',
+  fileListLimit: 3000,
+  links: githubForgeLinks,
   newCommits: 'none',
   newestHeadSha: head,
   permissions: noReviewPermissions,

@@ -1,6 +1,8 @@
-import type { DurableObjectState } from '@cloudflare/workers-types'
+import type { DurableObjectState, RateLimit } from '@cloudflare/workers-types'
 import { AlarmScheduler, type Wake } from './alarm-scheduler.ts'
 import { type AgentProfileEnv, makeProfileApp, type ProfileApp } from './agent-profile.ts'
+import type { PairingProfileEnv } from './pairing-profile.ts'
+import { requestGate, roomGate } from './room-gate.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 interface ThreadsNamespace {
@@ -9,19 +11,28 @@ interface ThreadsNamespace {
 
 /**
  * What this deployment binds. The agent loop is off unless `NOTRECODE_AGENT_LOOP` is `on`, and then needs its limits;
- * see `./agent-profile.ts`.
+ * see `./agent-profile.ts`. Pairing is off unless `NOTRECODE_PAIRING` is `on` and `RELAY` is bound; see `./pairing-profile.ts`.
  */
-export interface WorkerEnv extends AgentProfileEnv {
+export interface WorkerEnv extends AgentProfileEnv, PairingProfileEnv {
   /** Durable Object namespace: one instance per installation, each with its own SQLite database. */
   readonly THREADS: ThreadsNamespace
   /** Durable Object namespace: one relay room per rendezvous id (`/v1/rendezvous/<id>`); stores nothing. */
   readonly RELAY?: ThreadsNamespace | undefined
+  /** Per caller's address, counted before a relay room is reached (`alchemy.cloudflare.ts`). Absent in a local workerd run. */
+  readonly ROOM_THROTTLE?: Pick<RateLimit, 'limit'> | undefined
+  /** Per caller's address, counted before an installation's object is reached, on every other route. */
+  readonly REQUEST_THROTTLE?: Pick<RateLimit, 'limit'> | undefined
   /** Bearer token every HTTP caller must present. Bind it as a secret (`secret_text`) at deploy time. */
   readonly NOTRECODE_TOKEN: string
   /** Participant id stamped into writes. Default `cloudflare-worker`. */
   readonly NOTRECODE_PARTICIPANT?: string | undefined
-  /** Installation an unlabelled request belongs to. Default `default`. */
+  /** Installation an unlabelled request belongs to. Default: the first of `NOTRECODE_INSTALLATIONS`, else `default`. */
   readonly NOTRECODE_INSTALLATION?: string | undefined
+  /**
+   * Comma-separated installations this deployment serves; a request naming any other one is answered 404 before an
+   * object is created. Empty or unset: `NOTRECODE_INSTALLATION` alone.
+   */
+  readonly NOTRECODE_INSTALLATIONS?: string | undefined
   /** `1` mounts the kernel probe at `GET /probe` for rollout checks. Anything else (the default) leaves it out. */
   readonly NOTRECODE_PROBE?: string | undefined
 }
@@ -61,6 +72,7 @@ export class ThreadsObject {
   fetch(request: Request): Promise<Response> {
     this.#app ??= makeProfileApp({
       env: this.#env,
+      relay: this.#env.RELAY,
       storage: this.#state.storage,
       token: this.#env.NOTRECODE_TOKEN ?? '',
       participantId: this.#env.NOTRECODE_PARTICIPANT ?? 'cloudflare-worker',
@@ -103,7 +115,27 @@ export class ThreadsObject {
   }
 }
 
-const installationOf = (request: Request, env: WorkerEnv): string => request.headers.get('x-notrecode-installation') ?? env.NOTRECODE_INSTALLATION ?? 'default'
+/** The installation a request names, or `undefined` when it names one this deployment does not serve. */
+const installationOf = (request: Request, env: WorkerEnv): string | undefined => {
+  const listed = (env.NOTRECODE_INSTALLATIONS ?? '')
+    .split(',')
+    .map(name => name.trim())
+    .filter(name => name !== '')
+  const fallback = env.NOTRECODE_INSTALLATION ?? listed[0] ?? 'default'
+  const served = listed.length === 0 ? [fallback] : listed
+  const named = request.headers.get('x-notrecode-installation') ?? fallback
+  return served.includes(named) ? named : undefined
+}
+
+const noSuchInstallation = () =>
+  new Response(
+    JSON.stringify({
+      _tag: 'NotFound',
+      message: 'This deployment serves no such installation.',
+      hint: 'Leave out the x-notrecode-installation header, or ask the owner for the installation name.',
+    }),
+    { status: 404, headers: { 'content-type': 'application/json' } },
+  )
 
 export { RelayRoom } from './relay-object.ts'
 
@@ -111,12 +143,21 @@ const rendezvousOf = (request: Request) => /^\/v1\/rendezvous\/([A-Za-z0-9_-]{16
 
 /**
  * Routes `/v1/rendezvous/<id>` to that rendezvous' relay room (when the `RELAY` binding exists), and every other request
- * to its installation's Durable Object; auth happens inside, per request.
+ * to its installation's Durable Object; auth happens inside, per request. Each route is counted per address first, and
+ * only a served installation's object is ever created or woken.
  */
 export default {
-  fetch: (request: Request, env: WorkerEnv): Promise<Response> => {
+  fetch: async (request: Request, env: WorkerEnv): Promise<Response> => {
     const rendezvous = rendezvousOf(request)
-    if (rendezvous !== undefined && env.RELAY !== undefined) return env.RELAY.getByName(rendezvous).fetch(request)
-    return env.THREADS.getByName(installationOf(request, env)).fetch(request)
+    if (rendezvous !== undefined && env.RELAY !== undefined) {
+      const refused = await roomGate(request, env.ROOM_THROTTLE)
+      if (refused !== undefined) return refused
+      return env.RELAY.getByName(rendezvous).fetch(request)
+    }
+    const refused = await requestGate(request, env.REQUEST_THROTTLE)
+    if (refused !== undefined) return refused
+    const installation = installationOf(request, env)
+    if (installation === undefined) return noSuchInstallation()
+    return env.THREADS.getByName(installation).fetch(request)
   },
 }

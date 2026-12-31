@@ -10,7 +10,7 @@ import { ComposerBar } from '@notrecode/threads/web/composer-bar'
 import { ThreadPanelMessage, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
 import { ThreadViewMessage, ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * The send seat while the turn waits on its own question (council round 10, codex-ask20): under the composer's Answering

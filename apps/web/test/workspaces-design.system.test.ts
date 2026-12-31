@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { IntegrationEntry, isSettled } from '@notrecode/integration-queue/contracts'
 import type { Page } from '@playwright/test'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
+import { ownedByTestAuthor } from '@notrecode/kernel-test/ready-folder'
 import { Effect, FileSystem, Path, Schedule, Schema } from 'effect'
 import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
@@ -31,6 +32,7 @@ const makeProject = (name: string) =>
     const project = path.join(root, 'projects', 'a-quite-long-project-directory-name', name)
     yield* fs.makeDirectory(project, { recursive: true })
     yield* jj({ args: ['git', 'init'], cwd: project })
+    yield* ownedByTestAuthor(path.join(project, '.git', 'config'))
     yield* fs.writeFileString(path.join(project, 'notes.txt'), 'hello world\n')
     yield* jj({ args: ['describe', '-m', 'base'], cwd: project })
     yield* jj({ args: ['bookmark', 'create', 'main', '-r', '@'], cwd: project })
@@ -134,7 +136,11 @@ describe('the Workspaces landing board on the real app', () => {
         Effect.gen(function* () {
           const notrecode = yield* makeProject('notrecode')
           const dshfiles = yield* makeProject('dshfiles')
-          const { open, pageErrors, paths } = yield* openSession(script, { devArgs: ['--project', notrecode] })
+          const { open, pageErrors, paths } = yield* openSession(script, {
+            devArgs: ['--project', notrecode],
+            // The server describes the threads' work itself: it signs as the tests' author, the only one the queue takes here.
+            env: { JJ_USER: 'Notrecode Test', JJ_EMAIL: 'test@notrecode.local' },
+          })
           let setup: Effect.Success<ReturnType<typeof fixture>> | undefined
           const section = (project: string) => `[data-project="${project}"]`
 

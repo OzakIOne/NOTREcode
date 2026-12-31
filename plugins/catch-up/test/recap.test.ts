@@ -6,7 +6,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { human } from '@notrecode/kernel-test/invocation'
 import { threadsPlugin } from '@notrecode/threads'
 import {

@@ -154,6 +154,7 @@ describe('the team screen', () => {
 
   it('loads team.list then team.feed, and its sections are the roster and the feed', () => {
     // The screen is a plugin's: Enter opens the overlay and asks for its module, and the module's spec starts the read.
+    ScreenRegistry.forget('team')
     const typed = type(model({ exposed: true }), '/team')
     const opening = Update.apply(typed, key('return'))
     assert.strictEqual(opening.commands[0]?._tag, 'LoadScreenSpec')

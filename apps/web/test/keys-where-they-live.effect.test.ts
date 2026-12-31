@@ -7,7 +7,7 @@ import { WebKeys } from '../src/web/ui-control/key-bindings.ts'
 import { FocusInput, LoadTools, PaletteMessage, PaletteNoDeps, type PaletteProps, ReadScopes } from '../src/web/views/palette-component.ts'
 import { loadShellActions, type PaletteContext } from '../src/web/views/palette.ts'
 import { loadPaletteTools } from '../src/web/views/palette-tools.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell } from './fixtures/shell-root.ts'
 
 /**

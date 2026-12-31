@@ -3,7 +3,6 @@ import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { ModelRequest } from '@notrecode/models/contracts'
-import { goalsCreate } from '@notrecode/goals/contracts'
 import { runsApprove } from '@notrecode/runs'
 import { type Message, messagesList, messagesSend, threadsCreate, threadsLink } from '@notrecode/threads/contracts'
 import { human as asHuman } from '@notrecode/kernel-test/invocation'
@@ -265,33 +264,6 @@ describe('agent modes, prompt prefix and context inspector', () => {
             const threadId = yield* startThread('hi')
             assert.strictEqual((yield* kernel.invoke(agentMode, { threadId })).mode, 'build')
             assert.isFalse((yield* kernel.operations).some(operation => operation.id === 'tools.exposed'))
-          }),
-        )
-      }),
-    // Boots the local runtime profile on a temp home (SQLite, every built-in): about 1 s alone, more under a loaded machine.
-    kernelBoot,
-  )
-
-  live(
-    'goal tools stay deferred, except goals.complete and goals.block on a thread whose goal is active',
-    () =>
-      Effect.gen(function* () {
-        const dirs = yield* scratch
-        yield* session(
-          {
-            home: dirs.home,
-            workspace: dirs.workspace,
-            agentLoop: { defaultModel: model, agents: [{ id: 'default', tools: ['fs.read'], deferredTools: ['goals.*'], deferred: 'always' }] },
-            turns: [],
-          },
-          Effect.gen(function* () {
-            const kernel = yield* Kernel
-            const plain = yield* startThread('no goal here')
-            const working = yield* startThread('ship the feature')
-            yield* kernel.invoke(goalsCreate, { threadId: working, objective: 'Ship the feature with tests.', start: false }).pipe(human(working))
-            const names = (threadId: string) => Effect.map(kernel.invoke(agentContext, { threadId }), context => context.tools.map(tool => tool.name))
-            assert.deepStrictEqual(yield* names(plain), ['fs_read', 'tools_search'])
-            assert.deepStrictEqual(yield* names(working), ['fs_read', 'goals_complete', 'goals_block', 'tools_search'])
           }),
         )
       }),

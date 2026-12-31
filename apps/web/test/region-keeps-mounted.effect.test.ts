@@ -10,7 +10,7 @@ import { makeRegion, ShellRegions } from '../src/web/shell/regions.ts'
 import { type ShellBodyRequirements, ShellLayout } from '../src/web/shell/shell-layout.ts'
 import { ShellMessage, ShellModel } from '../src/web/shell/shell-model.ts'
 import { makeShellActions, makeShellUpdate } from '../src/web/shell/shell-update.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * 2026-12-19, cold load of :7340: the owner's tab paired WebMCP itself at 9.35 s and its folded strip took the status

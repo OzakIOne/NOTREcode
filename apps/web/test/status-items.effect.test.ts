@@ -13,7 +13,7 @@ import { Effect, Schema } from 'effect'
 import type { ShellBodyRequirements } from '../src/web/shell/shell-layout.ts'
 import { StatusItems } from '../src/web/shell/status-items.ts'
 import { StatusItemsEvents, StatusItemsView } from '../src/web/shell/status-items-view.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, commandMessages, shellRegistry, until } from './fixtures/shell-root.ts'
 
 /**

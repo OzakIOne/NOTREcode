@@ -1,7 +1,7 @@
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { FederationMount, FederationPeerClient, RuntimeServerAddress } from '@notrecode/runtime-contracts/services'
 import { Context, Effect, Layer, Option, Ref, Schema } from 'effect'
-import { KeyIdentities } from './identity.ts'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { layerFederatedInstallation } from './node.ts'
 import { federationPlugin, makeFederationPlugin } from './plugin.ts'
 import { makeFederationApp } from './server.ts'

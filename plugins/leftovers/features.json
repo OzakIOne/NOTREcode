@@ -263,23 +263,8 @@
       "proof": [
         {
           "kind": "unit",
-          "file": "plugins/leftovers/test/cleanup-steps.test.ts",
-          "test": "a declared step is listed with its exact call, and runs once, last declared first, as the agent that declared it"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/leftovers/test/cleanup-steps.test.ts",
-          "test": "refuses a command, the clean-up itself, an unknown or hidden tool, and an input that does not fit"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/leftovers/test/cleanup-steps.test.ts",
-          "test": "a step that fails or does not answer stays, says why, and holds what would be deleted after it"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/leftovers/test/cleanup-steps.test.ts",
-          "test": "only a person runs a step, and only the declaring thread withdraws it"
+          "file": "plugins/leftovers/test/cleanup-step-no-tools.test.ts",
+          "test": "a step is refused with the plugin to enable, and leaves no row"
         },
         {
           "kind": "cli",

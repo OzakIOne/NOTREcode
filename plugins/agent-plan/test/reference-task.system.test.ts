@@ -1,5 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { checkout } from '@notrecode/cli-testing/checkout'
 import { ChildProcess } from 'effect/process'
 import { Effect, FileSystem, Path, Schema, type Scope, Stream } from 'effect'
 
@@ -16,7 +17,6 @@ import { Effect, FileSystem, Path, Schema, type Scope, Stream } from 'effect'
  * `artifacts/dogfood-k29.md`.
  */
 
-const cli = new URL('../../../apps/cli/src/main.ts', import.meta.url)
 const noteFixture = new URL('./fixtures/reference-task/api-note.md', import.meta.url)
 
 /** The project file the turn must bring in line with the note: `retries` is not a field the partner API accepts. */
@@ -104,8 +104,7 @@ interface Ran {
 /** One `notre` process on the scratch home, exactly as a person or a script runs it: its stdout, stderr and exit code. */
 const notre = (dirs: Dirs, args: ReadonlyArray<string>, extra: Record<string, string> = {}) =>
   Effect.gen(function* () {
-    const path = yield* Path.Path
-    const entry = yield* path.fromFileUrl(cli)
+    const { cliMain: entry } = yield* checkout
     return yield* Effect.scoped(
       Effect.gen(function* () {
         const child = yield* ChildProcess.make(process.execPath, [entry, ...args], {
@@ -175,9 +174,10 @@ describe('a reference task on the real CLI', () => {
         // The path the read below must land under, taken from the attachment rather than written into the test twice.
         const referenceNote = `${path.relative(dirs.project, reference.path)}/api-note.md`
 
-        // The attachment seam, before the turn: the prompt carries the note's absolute path and never the note's text.
+        // The attachment seam, before the turn: the prompt carries the note's absolute path and never the note's text. On the
+        // turn's own model: a context is drawn for a model, and this home has no other.
         const context = yield* json(Context)(
-          (yield* ok(yield* notre(home, ['ops', 'run', 'agent.context', JSON.stringify({ threadId: thread.id }), '--json']))).stdout,
+          (yield* ok(yield* notre(home, ['ops', 'run', 'agent.context', JSON.stringify({ threadId: thread.id }), '--json'], scripted))).stdout,
         )
         assert.include(context.instructions, `notrecode:references/${thread.id}`, 'the reference document is in the thread’s instructions')
         assert.include(context.system, `- api-note: ${reference.path} — the partner API note`, 'the agent finds the note by the path it was attached with')

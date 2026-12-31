@@ -3,7 +3,7 @@ import { BrowserHost, Html } from '@effect/ui/html'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { Draft, filesView } from '@notrecode/threads/web/answer-files'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 const chart = { name: 'chart.png', mediaType: 'image/png', size: 4096, dataUrl: 'data:image/png;base64,AA==' }
 const empty: Draft = { selected: [], custom: '', notice: 'Not attached: late.log.' }

@@ -5,7 +5,7 @@ import type {
   SetPullRequestFileViewedInput,
 } from '../../contracts/pull-request-viewed-files-contract.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
 import { pullRequestReadFailureOf, unsupportedHost } from './pull-request-details.ts'
 
 export interface PullRequestViewedFilesShape {
@@ -24,9 +24,10 @@ export const makePullRequestViewedFiles: Effect.Effect<PullRequestViewedFilesSha
     after,
     ...pullRequest
   }: PullRequestTarget & { readonly after?: string | null }) {
-    const strategy = registry.strategyFor(pullRequest.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(pullRequest.host)
+      return yield* unsupportedHost(registry, pullRequest.host, strategies)
     }
     const read = yield* Effect.result(strategy.value.pullRequestViewedFiles(pullRequest, after === undefined ? undefined : { after }))
     if (read._tag === 'Failure') {
@@ -38,9 +39,10 @@ export const makePullRequestViewedFiles: Effect.Effect<PullRequestViewedFilesSha
   })
 
   const setFileViewed = Effect.fn('pull request file viewed set')(function* ({ pullRequest, path, viewed, expectedHeadSha }: SetPullRequestFileViewedInput) {
-    const strategy = registry.strategyFor(pullRequest.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(pullRequest.host)
+      return yield* unsupportedHost(registry, pullRequest.host, strategies)
     }
     const result = yield* Effect.result(strategy.value.setPullRequestFileViewed(pullRequest, { path, viewed, expectedHeadSha }))
 

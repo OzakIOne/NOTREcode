@@ -3235,7 +3235,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             if (unheldList !== undefined) return yield* unheldList
             if (!local && deps.protocol.promptOnSession === true)
               return yield* new ExternalAgentFailure({
-                message: `${deps.protocol.id} keeps a server per thread, which a worker cannot run for this turn (account ${leased.account ?? 'none'} lives on ${host})`,
+                message: `${deps.protocol.id} requires a local session, which a worker cannot run for this turn (account ${leased.account ?? 'none'} lives on ${host})`,
                 hint: 'Run this account on the machine that serves notrecode, or name the codex runtime (codex exec) for an account that lives on a worker.',
               })
             // `codex exec` on a worker has no way to ask either: under a mode that asks it would refuse every write and settle
@@ -3250,7 +3250,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 message: `an isolated turn runs only on this machine, and account ${leased.account ?? 'none'} lives on ${host}, so it was not started`,
                 hint: 'Use an account signed in on the machine that serves notrecode (`notre accounts list` shows where each one lives).',
               })
-            const run = runsOnAppServer({ local }) ? runCodexAppServerTurn : runExternalProcess
+            const run = runsOnAppServer({ local }) && deps.protocol.stdioTurn === undefined ? runCodexAppServerTurn : runExternalProcess
             // Nothing starts behind a drive that cannot prove it is the one dispatching: the intent is journaled here,
             // after every pre-dispatch refusal and before the process exists.
             const fence = yield* dispatch({ fenced: request.keeper !== undefined, resumes: cut !== null })

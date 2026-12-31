@@ -12,6 +12,7 @@ import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { KeptChanges } from '@notrecode/web-plugin/shared-panel-kept'
 import { LoginStore } from '../login-store.ts'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 
@@ -97,15 +98,24 @@ export class AskSignOut extends Command.Service<AskSignOut>()('sessions-island/A
   args: { id: Schema.String, name: Schema.String },
   success: SessionsMessage,
 }) {
+  /** The question's words; `unsaved`: the shared panels' changes this tab kept, which signing this device out deletes. */
+  static readonly body = (unsaved: number) => {
+    const words = 'It will need a new link to sign in again: run notre web login on the server.'
+    if (unsaved === 0) return words
+    if (unsaved === 1) return `${words} 1 change on shared panels in this tab is not saved yet. Signing out deletes it.`
+    return `${words} ${unsaved} changes on shared panels in this tab are not saved yet. Signing out deletes them.`
+  }
+
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const dialogs = yield* PageDialog
+      const session = yield* CurrentSession
 
       return ({ id, name }: { readonly id: string; readonly name: string }) =>
         askPerson<typeof SessionsMessage.Type>(dialogs, {
           plugin: 'web-auth',
           title: `Sign out ${name}?`,
-          body: 'Its next call is refused, and only a fresh `notre web login` link signs it back in.',
+          body: AskSignOut.body(Option.contains(session.id, id) ? KeptChanges.count() : 0),
           confirmLabel: 'Sign out',
           tone: 'danger',
           yes: SessionsMessage.SignOut({ id }),
@@ -123,11 +133,12 @@ export class RevokeSession extends Command.Service<RevokeSession>()('sessions-is
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
+      const session = yield* CurrentSession
 
       return ({ id }: { readonly id: string }) =>
         client.invoke(webRevoke, { id, confirm: true }).pipe(
-          // Nothing of this person's threads stays on a device they signed out of.
-          Effect.tap(() => client.forget ?? Effect.void),
+          // Nothing of this person's threads stays on a device they signed out of; another device's sign-out leaves this one as it is.
+          Effect.tap(() => (Option.contains(session.id, id) ? (client.forget ?? Effect.void) : Effect.void)),
           Effect.match({
             onSuccess: () => SessionsMessage.SignedOut({ id }),
             onFailure: error => SessionsMessage.Failed({ message: describeError(error) }),

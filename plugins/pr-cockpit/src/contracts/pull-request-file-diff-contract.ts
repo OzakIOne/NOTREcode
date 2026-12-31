@@ -29,7 +29,7 @@ export const prCockpitPullRequestsFileDiff = defineOperation({
   kind: 'query',
   exposure: ['ui'],
   description:
-    'The unified diff of one file of a pull request at the exact shown revisions (merge base to head for all changes, or one commit), for a diff too large to show in the PR Cockpit Files changed list. First uses the file list page if it carries the patch, else reads the diff of the compare or commit up to 32 MB and cuts this file out; the patch must parse and match the file’s line counts. Answers unavailable with a reason when too large, refused by GitHub, absent, not text, missing, timed out or failed, or a sign-in, not-found or forge failure outcome. Read-only.',
+    'The unified diff of one file of a pull request at the exact shown revisions (merge base to head for all changes, or one commit), for a diff too large to show in the PR Cockpit Files changed list. First uses the file list page if it carries the patch, else reads the diff of the compare or commit up to 32 MB and cuts this file out; the patch must parse and match the file’s line counts. Answers unavailable with a reason when too large, refused by the code host, absent, not text, missing, timed out or failed, or a sign-in, not-found or forge failure outcome. Read-only.',
   input: PullRequestFileDiffInput,
   output: PullRequestFileDiffOutput,
 })

@@ -2,7 +2,7 @@ import { Context, Effect, Layer, Option, Semaphore } from 'effect'
 import type { EditPullRequestTextInput, PullRequestTextEditOutput } from '../../contracts/pull-request-text-edit-contract.ts'
 import { pullRequestTargetKey } from '../../domain/pull-request-target.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
 import type { ThreadPullRequests } from '../thread-links/thread-pull-requests.ts'
 import { PullRequestDetails, pullRequestReadFailureOf, unsupportedHost } from './pull-request-details.ts'
 import type { PullRequestList } from './pull-request-list.ts'
@@ -49,9 +49,10 @@ const makePullRequestTextEdits: Effect.Effect<PullRequestTextEditsShape, never, 
         withPullRequestLock(
           pullRequest,
           Effect.gen(function* () {
-            const strategy = registry.strategyFor(pullRequest.host)
+            const strategies = yield* registry.strategies
+            const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
             if (Option.isNone(strategy)) {
-              return unsupportedHost(pullRequest.host)
+              return yield* unsupportedHost(registry, pullRequest.host, strategies)
             }
             const fresh = yield* details.readFreshDetail(pullRequest)
             if (fresh._tag !== 'Found') {

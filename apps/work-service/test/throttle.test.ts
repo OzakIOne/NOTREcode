@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { Throttle } from '../src/worker.ts'
+import { Throttle } from '../src/throttle.ts'
 
 /**
  * The throttle in front of the object, on its own: a flood is answered by the Worker with one 429 and never reaches a

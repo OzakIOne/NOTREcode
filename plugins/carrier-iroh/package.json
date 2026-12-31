@@ -10,9 +10,9 @@
     "./carrier": "./src/carrier.ts"
   },
   "dependencies": {
-    "@notrecode/federation": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/relay": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
     "@number0/iroh": "1.2.0",
     "effect": "catalog:"
   },

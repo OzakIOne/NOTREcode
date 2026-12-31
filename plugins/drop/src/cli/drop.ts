@@ -66,6 +66,10 @@ const describeTarget = (target: Target): string => {
       return target.participant === undefined ? target.installation : `${target.participant} (on ${target.installation})`
     case 'channel':
       return `${target.address} (${target.channel})`
+    case 'server':
+      return target.server
+    case 'self':
+      return 'you'
   }
 }
 
@@ -74,7 +78,7 @@ const candidateLine = (candidate: TargetCandidate, ids: ReadonlyArray<string>): 
     String(ids.indexOf(describeTarget(candidate.target)) + 1),
     candidate.label,
     candidate.target.kind,
-    candidate.online ? 'online' : 'away',
+    candidate.online === null ? 'not checked' : candidate.online ? 'online' : 'away',
     candidate.secretCapable ? 'secret' : 'no-secret',
   ].join('\t')
 
@@ -95,7 +99,7 @@ const pickTarget = (targets: ReadonlyArray<TargetCandidate>, name: string, threa
       failure(
         chosen === undefined ? `no target named "${name}"` : `"${name}" names ${matches.length} targets`,
         inThread.length === 0
-          ? 'No target is reachable yet: pair a phone or a laptop with `notre pair`, or drop into a thread you can queue on.'
+          ? 'No target is reachable yet: pair your other machine with `notre servers add`, a phone with `notre pair`, or drop into a thread you can queue on.'
           : `Name one of:\n${lines.join('\n')}`,
         'invalid_value',
       ),
@@ -415,7 +419,7 @@ const text = (description: string) => Schema.optionalKey(Schema.String.annotate(
 const integer = (description: string) => Schema.optionalKey(Schema.Int.annotate({ description }))
 const toggle = (description: string) => Schema.optionalKey(Schema.Boolean.annotate({ description }))
 
-const targetDescription = 'A target from `notre drop targets`: a device, a person in a thread, or another installation.'
+const targetDescription = 'A target from `notre drop targets`: one of your machines by name, a device, a person in a thread, or another installation.'
 const file = text('The file to send, or `-` for stdin. Omitted on a terminal, nothing is sent; omitted in a pipe, stdin is the text.')
 const sendFlags = Schema.Struct({
   secret: toggle('Send a secret: typed at a hidden prompt or piped on stdin, never as an argument, and sealed before it leaves this machine.'),

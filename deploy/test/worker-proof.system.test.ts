@@ -141,7 +141,11 @@ describe('Cloudflare smoke: authenticated Durable Object writes and per-installa
                 { tag: 'v1', new_sqlite_classes: ['ThreadsObject'] },
                 { tag: 'v2', new_sqlite_classes: ['RelayRoom'] },
               ],
-              vars: { NOTRECODE_TOKEN: Redacted.value(token), NOTRECODE_PARTICIPANT: 'proof-runner' },
+              vars: {
+                NOTRECODE_TOKEN: Redacted.value(token),
+                NOTRECODE_PARTICIPANT: 'proof-runner',
+                NOTRECODE_INSTALLATIONS: 'default,proof-primary,proof-isolation',
+              },
             }),
           )
           const worker = yield* start({ config, persist: path.join(directory, 'state') })

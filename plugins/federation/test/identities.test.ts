@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { FederatedOperations, ResourceId, capabilitiesGrant, federatedOperations } from '../src/contracts.ts'
-import { KeyIdentities } from '../src/identity.ts'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { nodeFederationLayer } from '../src/platform.ts'
 import { ResourceIds } from '../src/resources.ts'
 import { startInstallation, startPair } from './harness.ts'

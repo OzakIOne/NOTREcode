@@ -1,7 +1,7 @@
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { awaitApproval, runKind, runsApprove, runsStart } from '@notrecode/runs'
 import { type MessagePart, messagesSend, type MessagesEvent, messagesWatch, type ParticipantRef, threadsCreate } from '@notrecode/threads/contracts'

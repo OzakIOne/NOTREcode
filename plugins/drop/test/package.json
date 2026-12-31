@@ -9,6 +9,7 @@
     "@effect/vitest": "catalog:",
     "@notrecode/activity": "workspace:*",
     "@notrecode/artifacts": "workspace:*",
+    "@notrecode/cli-testing": "workspace:*",
     "@notrecode/drop": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/federation": "workspace:*",

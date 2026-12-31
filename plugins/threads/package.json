@@ -37,6 +37,7 @@
     "./message-repeats": "./src/message-repeats.ts",
     "./history-hint": "./src/history-hint.ts",
     "./projects": "./src/projects-contracts.ts",
+    "./folders": "./src/folders-contracts.ts",
     "./ui/breadcrumb": "./src/ui/breadcrumb.ts",
     "./header-measures": "./src/ui/header-measures.ts",
     "./ui/thread-list": "./src/ui/thread-list.ts",
@@ -131,7 +132,6 @@
     "./project-mark": "./src/ui/project-mark.ts"
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@effect/ui": "catalog:",
     "@effect/ui-kit": "catalog:",
     "@notrecode/cli-plugin": "workspace:*",
@@ -149,15 +149,7 @@
     "xstate": "catalog:"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
-    "@notrecode/cli-testing": "workspace:*",
-    "@notrecode/kernel-test": "workspace:*",
-    "@notrecode/runs-test": "workspace:*",
-    "@notrecode/transport": "workspace:*",
-    "@notrecode/ui-scenes": "workspace:*",
-    "@playwright/test": "catalog:",
-    "happy-dom": "catalog:",
-    "vitest": "catalog:"
+    "@notrecode/ui-scenes": "workspace:*"
   },
   "notrecode": {
     "id": "threads",

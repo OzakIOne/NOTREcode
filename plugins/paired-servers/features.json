@@ -100,6 +100,55 @@
       ]
     },
     {
+      "id": "fleet-machine-pairing",
+      "title": "Choosing a machine of the fleet pairs it",
+      "summary": "With the fleet plugin on, choosing one of its machines under Runs on starts NOTREcode there and pairs it here with a one-time code that is written nowhere. A cancel or a refused pairing leaves no server and no pairing, a pairing a person made at another address is never replaced, and a machine that is paused or not for threads takes no thread through its pairing either.",
+      "surfaces": ["server"],
+      "operations": ["servers.add", "servers.remove", "web.serverStart"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "a person's click starts NOTREcode there and pairs it, and the one-time code is written nowhere"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "a second click finds the server that runs, and a click that fails never stops it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "a cancel while it starts leaves no server and no pairing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "a pairing that is refused leaves no server and no pairing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "nobody but a person here starts it: the operation refuses, and so does the machine itself"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "a machine that is not for threads or paused is refused here too, for a start and for a thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "outside its allowed hours a machine still starts for its owner, and refuses a thread from anyone else"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/paired-servers/test/fleet-machine-pairing.test.ts",
+          "test": "a pairing a person made at another address is never replaced"
+        }
+      ]
+    },
+    {
       "id": "machine-suggestions",
       "title": "Suggested machines in Add a machine…",
       "summary": "servers.suggest is the seam Add a machine… reads for machines worth pairing: on its own it answers none, and a plugin that knows machines (tailscale) wraps it, appending its machines and one note per source that could not answer.",

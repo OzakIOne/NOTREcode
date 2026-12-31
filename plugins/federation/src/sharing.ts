@@ -27,7 +27,7 @@ import {
   federatedOperations,
 } from './contracts.ts'
 import { InvalidRecord, ShareTargetMissing, UnknownResource } from './errors.ts'
-import type { KeyIdentities, KeyIdentity } from './identity.ts'
+import type { KeyIdentities, KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import { PeerClient } from './peer-client.ts'
 import { Offer, type PeerOperation, peersAuthorize, peersCall, peersDiscover, peersOffers, peersOperations, peersRedact, peersWatch } from './peer-contracts.ts'
 import { Records } from './records.ts'

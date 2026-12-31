@@ -134,7 +134,8 @@ answer)
 unit)
   unit=$(bash "$HERE/tooling/test-remote/play-watch.sh" unit "$playing" "$T/q")
   check "the unit runs the watcher, lifts the limit after it ends, restarts it after 30 s and runs at nice 19" 'grep -Fq "ExecStart=\"$HERE/tooling/test-remote/play-watch.sh\" \"$playing\" \"$T/q\"" <<<"$unit" && grep -Eq "^ExecStopPost=.* lift\$" <<<"$unit" && grep -qx "Restart=always" <<<"$unit" && grep -qx "RestartSec=30" <<<"$unit" && grep -qx "Nice=19" <<<"$unit"'
-  check "the probe looks up one program only, the WSL machine, and leaves out nothing unless it finds exactly one" 'grep -Fqx "\$wsl = @(Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue)" "$HERE/tooling/test-remote/play-watch.ps1" && grep -Fqx "if (\$wsl.Count -eq 1) { [PlayWatch]::Own = \$wsl[0].Id }" "$HERE/tooling/test-remote/play-watch.ps1" && [ "$(grep -c Get-Process "$HERE/tooling/test-remote/play-watch.ps1")" = 2 ]'
+  probe=$HERE/tooling/test-remote/play-watch.ps1
+  check "the probe looks up the WSL machine only, takes the program that runs it, and leaves out nothing unless it finds exactly one" 'grep -Fq "Win32_Process -Filter \"Name = '"'vmmemWSL' OR Name = 'vmwp.exe'"'\"" "$probe" && grep -Fq "\$wsl.Count -eq 1 -and \$_.ProcessId -eq \$wsl[0].ParentProcessId" "$probe" && grep -Fqx "if (\$runs.Count -eq 1) { [PlayWatch]::Own = \$runs[0].ProcessId }" "$probe" && [ "$(grep -cE "Get-(Process|CimInstance)" "$probe")" = 2 ]'
   check "printing the unit installs nothing" '[ ! -e "$HOME/.config" ]'
   default_probe='"$powershell" -NoProfile -NonInteractive -Command '\''[scriptblock]::Create([Console]::In.ReadToEnd()).Invoke()'\'' <"$here/play-watch.ps1"'
   check "the default probe is the PowerShell command that reads play-watch.ps1 on stdin, as written" 'grep -Fqx "powershell=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" "$HERE/tooling/test-remote/play-watch.sh" && grep -Fq -- "$default_probe" "$HERE/tooling/test-remote/play-watch.sh"'

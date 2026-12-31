@@ -1,0 +1,235 @@
+import { assert, describe, it } from '@effect/vitest'
+import type { Page, WebSocketRoute } from '@playwright/test'
+import { Effect, Schema } from 'effect'
+import { desktop, openSettings, phone, platform, servedSession, settingsTab, shootInto, type Viewport, waitStep } from '@notrecode/web-testing'
+
+/**
+ * A tick made on a page while the connection is gone survives a reload of the tab (^pgkeept5), on the real `notre serve`
+ * at 1280 and 390 px. A tab that may keep nothing says to keep it open, and its tick is lost with it; a tab that keeps it
+ * says so, and after a reload it is saved once the connection is back. Signing this device out says how many changes it
+ * would delete. `NOTRECODE_SCREENSHOTS=1` writes `kept-<viewport>-*` under `plugins/shared-panels/artifacts/`: `before-*`
+ * is the tab that keeps nothing, which reads as the panel did before.
+ */
+
+const packingList =
+  '<!doctype html><html><head><title>Packing list</title><meta name="notre-page" content="lake-weekend-packing">' +
+  '<style>main{display:grid;grid-template-columns:1fr 1fr;column-gap:6px;padding:0 8px}h1{grid-column:1/-1;margin:0;font-size:16px;line-height:32px}label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}input{flex:none;width:18px;height:18px;margin:0}</style></head>' +
+  '<body><main><h1>A weekend by the lake</h1>' +
+  ['towels', 'torch', 'jackets']
+    .map(key => `<label><input type="checkbox" data-key="${key}" disabled>${key[0]?.toUpperCase()}${key.slice(1)}</label>`)
+    .join('') +
+  '</main><script>const boxes=[...document.querySelectorAll("input")]\n' +
+  'for(const box of boxes)box.addEventListener("change",()=>notre.state.set(box.dataset.key,box.checked))\n' +
+  'notre.state.on(values=>{for(const box of boxes){box.disabled=false;box.checked=values[box.dataset.key]===true}})</script></body></html>'
+
+const ask = 'Make us a packing list for the lake'
+/** The turns are played once each, so each viewport's thread has its own pair. */
+const turns = [
+  { match: ask, toolCalls: [{ name: 'artifacts_put', params: { text: packingList, mediaType: 'text/html', name: 'packing.html' } }] },
+  { match: ask, text: ['Tick what is packed.'] },
+]
+const script = JSON.stringify([...turns, ...turns])
+const Created = Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
+
+const cardFrame = 'figure[data-artifact-card="html"] iframe'
+const cardNotice = 'figure[data-artifact-card="html"] [data-artifact-notice]'
+const keptWords = 'Not connected. Your changes are kept in this tab and saved when the connection is back.'
+const openWords = 'Not connected. Keep this open: your changes are saved when the connection is back.'
+const signOutWords = '1 change on shared panels in this tab is not saved yet. Signing out deletes it.'
+
+/** The page's connection, which the test cuts (`cut`) or lets through without its calls to set a value (`holdSets`). */
+interface Wire {
+  cut: boolean
+  holdSets: boolean
+  readonly links: Set<WebSocketRoute>
+}
+
+const wired = (page: Page): Effect.Effect<Wire> =>
+  Effect.gen(function* () {
+    const wire: Wire = { cut: false, holdSets: false, links: new Set() }
+    yield* Effect.promise(() =>
+      page.context().routeWebSocket(
+        () => true,
+        (ws: WebSocketRoute) => {
+          if (ws.protocols().includes('vite-hmr')) {
+            ws.connectToServer()
+            return
+          }
+          if (wire.cut) {
+            void ws.close()
+            return
+          }
+          const server = ws.connectToServer()
+          wire.links.add(ws)
+          ws.onClose(() => wire.links.delete(ws))
+          ws.onMessage(message => {
+            // One message can carry several frames, one per line.
+            const lines = String(message)
+              .split('\n')
+              .filter(line => !(wire.holdSets && line.includes('"operation":"sharedPanels.set"')))
+            if (lines.length > 0) server.send(lines.join('\n'))
+          })
+          server.onMessage(message => ws.send(message))
+        },
+      ),
+    )
+
+    return wire
+  })
+
+const cut = (wire: Wire) =>
+  Effect.promise(async () => {
+    wire.cut = true
+    await Promise.all([...wire.links].map(link => link.close()))
+  })
+
+const tick = (page: Page, label: string) => Effect.promise(() => page.locator(cardFrame).last().contentFrame().getByLabel(label, { exact: true }).click())
+
+const ticked = (page: Page, step: string, key: string) =>
+  waitStep({ page, step, locator: page.locator(cardFrame).last().contentFrame().locator(`[data-key="${key}"]:checked`), timeout: 60_000 })
+
+const says = (page: Page, step: string, words: string) =>
+  waitStep({ page, step, locator: page.locator(cardNotice, { hasText: words }).first(), timeout: 30_000 })
+
+/** The question Sign out this device asks, drawn, and left without an answer. */
+const signOutQuestion = Effect.fn('kept sign out question')(function* <E, R>(
+  page: Page,
+  viewport: Viewport,
+  shoot: (name: string) => Effect.Effect<void, E, R>,
+) {
+  yield* openSettings(page, viewport)
+  yield* settingsTab(page, 'Signed-in browsers')
+  yield* Effect.promise(() => page.locator('[data-sessions-action="sign-out"]').click())
+  const dialog = page.locator('[data-page-dialog]')
+  yield* waitStep({ page, step: 'the sign-out question is drawn', locator: dialog.getByRole('button', { name: 'Sign out', exact: true }) })
+  // More signed-in browsers push the button down: the section goes back to its top, so both pictures show the same part.
+  yield* Effect.promise(() =>
+    page.locator('[data-sessions-action="sign-out"]').evaluate(button => {
+      let node = button.parentElement
+      while (node !== null && !(node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement
+      node?.scrollTo(0, 0)
+    }),
+  )
+  yield* shoot(`kept-${viewport.name}`)
+  const text = yield* Effect.promise(() => dialog.innerText())
+  yield* Effect.promise(() => page.keyboard.press('Escape'))
+  yield* waitStep({ page, step: 'the question is gone', locator: dialog.getByRole('button', { name: 'Sign out', exact: true }), state: 'detached' })
+  // Settings itself closes too, or it covers the card the next tick is made on.
+  yield* Effect.promise(() => page.keyboard.press('Escape'))
+  yield* waitStep({ page, step: 'Settings is closed', locator: page.getByRole('dialog'), state: 'detached' })
+
+  return text
+})
+
+describe('web: a tick made without a connection', () => {
+  it.layer(platform, { excludeTestServices: true })(it => {
+    it.effect(
+      'is lost with a tab that keeps nothing, and saved after a reload by one that keeps it; signing out says it would go',
+      () =>
+        Effect.gen(function* () {
+          const { call, loginLink, open, pageErrors } = yield* servedSession({
+            mintedOwner: true,
+            script,
+            plugins: {
+              'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default', tools: ['artifacts.put'] }] } },
+              'shared-panels': { enabled: true, config: {} },
+            },
+          })
+          const shootTo = shootInto({ directory: new URL('../../../plugins/shared-panels/artifacts', import.meta.url).pathname })
+          yield* call('owner', 'config.set', { key: 'approvals.mode', value: 'full-access' })
+          // The sign-out question is read in the Settings dialog, which a served session opens in a tab by default.
+          yield* call('owner', 'config.set', { key: 'web.settingsOpensIn', value: 'overlay' })
+
+          for (const viewport of [desktop, phone]) {
+            const thread = Schema.decodeUnknownSync(Created)(yield* call('owner', 'threads.create', { title: `A weekend by the lake, ${viewport.name}` })).id
+            yield* call('owner', 'messages.send', { thread, parts: [{ _tag: 'Text', text: ask }] })
+            yield* call('owner', 'agent.run', { threadId: thread, wait: true })
+            const threadUrl = (page: Page) => `${new URL(page.url()).origin}/?thread=${encodeURIComponent(thread)}`
+
+            const signIn = Effect.fn('kept sign in')(function* (name: string, keepsNothing: boolean) {
+              const page = yield* open(viewport, `${name} ${viewport.name}`)
+              if (keepsNothing) {
+                // A browser that refuses this tab's storage: the panel keeps nothing, and says what it said before.
+                yield* Effect.promise(() =>
+                  page.addInitScript(() => {
+                    const setItem = Storage.prototype.setItem
+                    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+                      if (this === globalThis.sessionStorage && key.startsWith('notrecode.outbox.shared-panels/'))
+                        throw new DOMException('full', 'QuotaExceededError')
+                      setItem.call(this, key, value)
+                    }
+                  }),
+                )
+              }
+              const wire = yield* wired(page)
+              const link = yield* loginLink('owner')
+              yield* Effect.promise(() => page.goto(link))
+              yield* waitStep({
+                page,
+                step: 'the owner is connected',
+                locator: page.locator('#connection[data-status="connected"]'),
+                state: 'attached',
+                timeout: 60_000,
+              })
+
+              return { page, wire }
+            })
+            const visit = Effect.fn('kept visit')(function* (page: Page) {
+              yield* Effect.promise(() => page.goto(threadUrl(page)))
+              yield* waitStep({ page, step: 'the page is drawn', locator: page.locator(cardFrame).last(), timeout: 30_000 })
+              yield* waitStep({
+                page,
+                step: 'the page has its values',
+                locator: page.locator(cardFrame).last().contentFrame().locator('input:not([disabled])').first(),
+              })
+            })
+
+            // Before: the tab keeps nothing, says to keep it open, and its tick goes with it.
+            const before = yield* signIn('before', true)
+            yield* visit(before.page)
+            const beforeQuestion = yield* signOutQuestion(before.page, viewport, name => shootTo(before.page, `${name}-before-sign-out.png`))
+            assert.notInclude(beforeQuestion, 'shared panels', 'nothing kept, nothing said')
+            yield* cut(before.wire)
+            yield* tick(before.page, 'Towels')
+            yield* says(before.page, 'the tab says to keep it open', openWords)
+            yield* shootTo(before.page, `kept-${viewport.name}-before-offline.png`)
+            yield* Effect.promise(() => before.page.close())
+
+            // After: the tab keeps the tick, says so, and a reload saves it once the connection is back.
+            const after = yield* signIn('after', false)
+            yield* visit(after.page)
+            yield* cut(after.wire)
+            yield* tick(after.page, 'Towels')
+            yield* says(after.page, 'the tab says the tick is kept', keptWords)
+            yield* shootTo(after.page, `kept-${viewport.name}-after-offline.png`)
+            yield* Effect.promise(() => after.page.reload({ waitUntil: 'domcontentloaded' }))
+            after.wire.cut = false
+            yield* waitStep({
+              page: after.page,
+              step: 'connected again after the reload',
+              locator: after.page.locator('#connection[data-status="connected"]'),
+              state: 'attached',
+              timeout: 90_000,
+            })
+            yield* ticked(after.page, 'the kept tick is back after the reload', 'towels')
+
+            // Somebody who never saw the tick reads it from the server.
+            const reader = yield* signIn('reader', false)
+            yield* visit(reader.page)
+            yield* ticked(reader.page, 'the server holds the tick', 'towels')
+            yield* Effect.promise(() => reader.page.close())
+
+            // A change the server has not answered yet is counted before this device signs out.
+            after.wire.holdSets = true
+            yield* tick(after.page, 'Torch')
+            const afterQuestion = yield* signOutQuestion(after.page, viewport, name => shootTo(after.page, `${name}-after-sign-out.png`))
+            assert.include(afterQuestion, signOutWords)
+            yield* Effect.promise(() => after.page.close())
+          }
+          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+        }),
+      // Justified: one served process, Chromium, per viewport three tabs, a reload and a reconnect.
+      300_000,
+    )
+  })
+})

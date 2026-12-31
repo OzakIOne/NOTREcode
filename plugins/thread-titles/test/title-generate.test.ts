@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import { fakeProgram } from '@notrecode/agent-runtimes-test/fake-programs'
 import { agentRun } from '@notrecode/agent-loop/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { withInvocation } from '@notrecode/kernel/invocation'
@@ -1065,7 +1066,7 @@ describe('threads.generateTitle when an external CLI turn fails', () => {
   const model = 'claude-code/claude-haiku-9-9'
   const hint = 'Check the account and its CLI or provider, or name another model in Settings › Plugins › Generated titles.'
   const cliFixture = new URL('./fixtures/fake-title-cli.mjs', import.meta.url).pathname
-  const agentRuntimeCli = new URL('../../agent-runtimes/test/fixtures/fake-cli.mjs', import.meta.url).pathname
+  const agentRuntimeCli = fakeProgram('fake-cli.mjs')
 
   const failTitle = (kernel: KernelShape, prompt: string) =>
     Effect.gen(function* () {

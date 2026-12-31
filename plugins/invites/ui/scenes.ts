@@ -12,16 +12,22 @@ import type { Invite } from '../src/contracts.ts'
 
 const at = 1_796_490_000_000
 
-const access = (grants: ReadonlyArray<{ readonly participant: string; readonly rights: ReadonlyArray<string> }>) => ({
+const access = (grants: ReadonlyArray<{ readonly participant: string; readonly rights: ReadonlyArray<string>; readonly until?: number }>) => ({
   thread: 't1',
   org: null,
   visibility: 'shared',
   approvals: 'everyone',
   createdBy: 'local',
-  rights: ['read', 'comment', 'queue', 'steer', 'approve', 'manage'],
+  rights: ['read', 'comment', 'edit', 'queue', 'steer', 'approve', 'manage'],
   enforced: true,
   mayShare: true,
-  grants: grants.map(grant => ({ participant: grant.participant, rights: [...grant.rights], grantedBy: 'local', at })),
+  grants: grants.map(grant => ({
+    participant: grant.participant,
+    rights: [...grant.rights],
+    grantedBy: 'local',
+    at,
+    ...(grant.until === undefined ? {} : { until: grant.until }),
+  })),
 })
 
 const invite = (id: string, over: Partial<Invite>): Invite => ({
@@ -69,6 +75,16 @@ const shared = {
     invite('inv_lee', { name: 'Lee', uses: 1, status: 'joined', joined: [{ participant: 'guest:inv_lee:1', name: 'Lee', at: at - 3_600_000 }] }),
     invite('inv_link', { role: 'viewer', target: 'anyone', rights: ['read'], maxUses: 10 }),
   ],
+}
+
+/** Cam asked to edit and Sam allowed it: read and edit for a week, the shared panels alone (^pgask9dr). */
+const editor = {
+  profiles: [profile('local', 'Sam'), profile('bea', 'Bea'), profile('cam', 'Cam')],
+  access: access([
+    { participant: 'bea', rights: ['read', 'comment', 'queue', 'steer'] },
+    { participant: 'cam', rights: ['read', 'edit'], until: at + 7 * 86_400_000 },
+  ]),
+  invites: [],
 }
 
 /** The link for anyone two browsers joined: each is its own row with Remove, which ends that guest alone (D86). */
@@ -173,6 +189,14 @@ export default defineScenes({
       fixtures: reads(shared),
     },
     { id: 'invites-phone', label: 'The same Share sheet on a phone', state: 'phone', viewport: 'phone', fixtures: reads(shared) },
+    {
+      id: 'invites-editor',
+      label: 'A person let edit after asking: Edit panels, with when it ends, and Remove access to take it back',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: reads(editor),
+    },
+    { id: 'invites-editor-phone', label: 'The same person let edit, on a phone', state: 'phone', viewport: 'phone', fixtures: reads(editor) },
     {
       id: 'invites-waiting',
       label: 'A browser waits on Ana’s link with two words, beside a joined guest named with the browser on its device',

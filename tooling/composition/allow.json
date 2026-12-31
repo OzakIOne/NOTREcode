@@ -29,11 +29,5 @@
       "reason": "the thin client's REPL is the same cli-repl loop over the shared server's connection, so a detached and a local REPL behave alike."
     }
   ],
-  "runtimeStatic": [
-    {
-      "file": "packages/runtime/src/profiles.ts",
-      "specifier": "@notrecode/relay/carrier",
-      "reason": "Same composition: the carrier the relay built-in uses to host its channels."
-    }
-  ]
+  "runtimeStatic": []
 }

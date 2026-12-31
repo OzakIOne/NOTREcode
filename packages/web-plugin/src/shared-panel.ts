@@ -1,3 +1,4 @@
+import type { Html } from '@effect/ui/html'
 import {
   type PanelPlace as PlaceInPanel,
   type PanelWatcher,
@@ -7,8 +8,11 @@ import {
   sharedPanelsWatch,
 } from '@notrecode/runtime-contracts/shared-panel-feed'
 import { Disconnected, type TransportClient } from '@notrecode/transport/client'
-import { Effect, Equal, Option, Queue, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
+import { Clock, Effect, Equal, Option, Queue, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
 import { Connection, Intent, KernelClient } from './client.ts'
+import { describeError } from './errors.ts'
+import { Notice } from './notice.ts'
+import { claimPatience, keptFor, keptPanels, scopeOf, signedOut } from './shared-panel-kept.ts'
 import { followingAttribute, followingSharedAttribute } from './page-focus.ts'
 import {
   answered,
@@ -17,9 +21,12 @@ import {
   changedTogether,
   connection,
   emptyPanel,
+  inherited,
   isIdle,
   isLive,
   isReady,
+  isUnsaved,
+  keptOf,
   type Merge,
   noticeOf,
   type PanelError,
@@ -27,6 +34,7 @@ import {
   type PanelState,
   received,
   refused,
+  restored,
   rights,
   shownValues,
   take,
@@ -87,6 +95,118 @@ const rightsPatience = '5 seconds'
 
 const until = (state: State, test: (state: PanelState) => boolean) => SubscriptionRef.changes(state).pipe(Stream.filter(test), Stream.runHead, Effect.asVoid)
 
+/** The panels whose changes a closed tab would lose now. */
+const unsaved = new Set<State>()
+let warning = false
+
+/** Asks the browser to confirm leaving while a panel has changes a closed tab would lose (Figma, Google Docs). */
+const warnBeforeLeaving = () => {
+  if (warning || typeof globalThis.window === 'undefined') return
+  warning = true
+  globalThis.window.addEventListener('beforeunload', event => {
+    if (unsaved.size > 0) event.preventDefault()
+  })
+}
+
+/** The Web Lock a page holds while it sends as this writer. */
+const lockOf = (scope: string, name: string, writer: string) => `notrecode.shared-panels/${scope}/${name}/${writer}`
+/** The entry of changes another page of this tab left as `writer`, waiting until that page is gone. */
+const leftId = (name: string, writer: string) => `${name} ${writer}`
+
+/** Web Locks, undefined where the page has none: a page served over plain http has no `navigator.locks`, and some hosts give `null`. */
+const navigatorLocks = (): LockManager | undefined => {
+  const locks: LockManager | null | undefined = typeof globalThis.navigator === 'undefined' ? undefined : globalThis.navigator.locks
+  return locks ?? undefined
+}
+
+/** Waits as long as it takes until no page holds the lock, and lets it go at once. Without Web Locks, nobody holds it. */
+const freed = (lock: string): Effect.Effect<void> => {
+  const locks = navigatorLocks()
+  if (locks === undefined) return Effect.void
+  return Effect.callback<void>((resume, signal) => {
+    locks.request(lock, { signal }, () => resume(Effect.void)).catch(() => undefined)
+  })
+}
+
+/**
+ * Holds the entry for this writer as long as the scope is open. A duplicated tab copies sessionStorage, and finds its
+ * original holding the lock: it then starts afresh, and the original sends the changes. Without Web Locks, nothing is held.
+ */
+const claimed = (lock: string): Effect.Effect<boolean, never, Scope.Scope> => {
+  const locks = navigatorLocks()
+  if (locks === undefined) return Effect.succeed(true)
+  return Effect.acquireRelease(
+    Effect.callback<{ readonly held: boolean; readonly release: () => void }>(resume => {
+      let release = () => {}
+      const done = new Promise<void>(resolve => {
+        release = resolve
+      })
+      locks
+        .request(lock, { signal: AbortSignal.timeout(claimPatience) }, () => {
+          resume(Effect.succeed({ held: true, release }))
+          return done
+        })
+        .catch(() => resume(Effect.succeed({ held: false, release })))
+    }),
+    ({ release }) => Effect.sync(release),
+  ).pipe(Effect.map(({ held }) => held))
+}
+
+/**
+ * Brings back what the tab kept of this panel, and keeps every unsent change from then on. Returns the writer: the kept
+ * one when its entry came back, else a new one. Changes another page still sends as its own writer (a duplicated tab's
+ * original, or the page before a reload that lets go late) wait aside, and this session sends them once that page is gone.
+ */
+const keepChanges = Effect.fnUntraced(function* (client: TransportClient, name: string, state: State) {
+  const scope = scopeOf(client.participant)
+  const entry = keptPanels.read(scope).find(each => each.id === name)
+  const now = yield* Clock.currentTimeMillis
+  const fresh = (at: number) => now - at <= keptFor
+  let writer = Intent.fresh()
+  if (entry !== undefined && fresh(entry.at) && (yield* claimed(lockOf(scope, name, entry.body.writer)))) {
+    writer = entry.body.writer
+    yield* SubscriptionRef.update(state, current => restored(current, entry.body))
+  } else {
+    if (entry !== undefined) {
+      keptPanels.drop(scope, name)
+      if (fresh(entry.at)) keptPanels.put(scope, { ...entry, id: leftId(name, entry.body.writer) })
+    }
+    yield* claimed(lockOf(scope, name, writer))
+  }
+  const save = Effect.gen(function* () {
+    const current = SubscriptionRef.getUnsafe(state)
+    const body = signedOut.has(scope) ? undefined : keptOf(current, writer)
+    if (body === undefined) keptPanels.drop(scope, name)
+    const at = yield* Clock.currentTimeMillis
+    const kept = body !== undefined && keptPanels.put(scope, { id: name, person: client.participant.id, at, body })
+    yield* SubscriptionRef.update(state, next => (next.kept === kept ? next : { ...next, kept }))
+  })
+  warnBeforeLeaving()
+  yield* Effect.addFinalizer(() => Effect.sync(() => unsaved.delete(state)))
+  yield* SubscriptionRef.changes(state).pipe(
+    Stream.tap(current => Effect.sync(() => (isUnsaved(current) ? unsaved.add(state) : unsaved.delete(state)))),
+    Stream.map(current => keptOf(current, writer)),
+    Stream.changesWith((one, two) => Equal.equals(one, two)),
+    Stream.runForEach(() => save),
+    Effect.forkScoped,
+  )
+  // Taken over only once kept under this writer, so that no moment holds them nowhere.
+  const takeOver = Effect.fnUntraced(function* (id: string) {
+    const left = keptPanels.read(scope).find(each => each.id === id)
+    const at = yield* Clock.currentTimeMillis
+    if (left !== undefined && !signedOut.has(scope) && at - left.at <= keptFor) {
+      yield* SubscriptionRef.update(state, current => inherited(current, left.body))
+      yield* save
+    }
+    keptPanels.drop(scope, id)
+  })
+  for (const left of keptPanels.read(scope).filter(each => each.id.startsWith(leftId(name, '')))) {
+    yield* Effect.forkScoped(Effect.andThen(freed(lockOf(scope, name, left.body.writer)), takeOver(left.id)))
+  }
+
+  return { writer, save }
+})
+
 const isConnected = (client: TransportClient) => Effect.map(Stream.runHead(client.status), Option.contains('connected'))
 
 /** Follows the panel while there is a connection, and again when the plugins changed or after a while when it failed. */
@@ -132,7 +252,7 @@ const askRights = Effect.fnUntraced(function* (client: TransportClient, thread: 
   const access = yield* client
     .invokeById('threads.access', { thread }, { readOnly: true, maxAge: 10_000 })
     .pipe(Effect.timeoutOption(rightsPatience), Effect.orElseSucceed(Option.none))
-  const mayWrite = !(Option.isSome(access) && isAccess(access.value) && access.value.enforced && !access.value.rights.includes('queue'))
+  const mayWrite = !(Option.isSome(access) && isAccess(access.value) && access.value.enforced && !access.value.rights.includes('edit'))
   yield* SubscriptionRef.update(state, now => rights(now, mayWrite))
 })
 
@@ -168,9 +288,15 @@ const sendCall = Effect.fn('shared-panel send')(function* (
   yield* SubscriptionRef.update(state, yield* Effect.raceFirst(dropped, answer))
 })
 
-/** Sends what waits, one call at a time. */
-const sendAll = Effect.fnUntraced(function* (client: TransportClient, at: PanelPlace, state: State, merge: Merge | undefined) {
-  const writer = Intent.fresh()
+/** Sends what waits, one call at a time. Each call is kept before it goes, so a reload sends it again with its count. */
+const sendAll = Effect.fnUntraced(function* (
+  client: TransportClient,
+  at: PanelPlace,
+  state: State,
+  merge: Merge | undefined,
+  kept: { readonly writer: string; readonly save: Effect.Effect<void> },
+) {
+  const { writer, save } = kept
   while (true) {
     yield* until(state, now => isReady(now) || now.paused)
     const { paused, fulls } = SubscriptionRef.getUnsafe(state)
@@ -182,6 +308,7 @@ const sendAll = Effect.fnUntraced(function* (client: TransportClient, at: PanelP
       yield* SubscriptionRef.update(state, now => ({ ...now, paused: false }))
     } else if (yield* isConnected(client)) {
       const call = yield* SubscriptionRef.modify(state, take)
+      if (call !== undefined) yield* save
       if (call !== undefined) yield* sendCall(client, at, writer, state, call, merge)
     } else {
       // The connection went and this state does not know it yet.
@@ -191,12 +318,21 @@ const sendAll = Effect.fnUntraced(function* (client: TransportClient, at: PanelP
 })
 
 /** Runs until no view is open and nothing waits, longer than the view that started it: closing one loses no change. */
-const runSession = (client: TransportClient, at: PanelPlace, state: State, merge: Merge | undefined, end: Effect.Effect<void>) =>
+const runSession = (client: TransportClient, at: PanelPlace, name: string, state: State, merge: Merge | undefined, end: Effect.Effect<void>) =>
   Effect.gen(function* () {
     yield* Effect.forkScoped(follow(client, at, state))
     yield* Effect.forkScoped(askRights(client, at.thread, state))
-    yield* Effect.forkScoped(sendAll(client, at, state, merge))
     yield* Effect.forkScoped(Effect.andThen(Effect.sleep(patience), SubscriptionRef.update(state, waitedLong)))
+    // Nothing is sent before the kept changes are back: they were made first. A tab that cannot keep them still sends.
+    const kept = yield* keepChanges(client, name, state).pipe(
+      Effect.catchDefect(defect =>
+        Effect.as(Effect.logWarning('shared panel changes are not kept in this tab; they are sent as usual', defect), {
+          writer: Intent.fresh(),
+          save: Effect.void,
+        }),
+      ),
+    )
+    yield* Effect.forkScoped(sendAll(client, at, state, merge, kept))
     let ended = false
     while (!ended) {
       yield* until(state, isIdle)
@@ -226,7 +362,7 @@ const join = Effect.fnUntraced(function* (client: TransportClient, options: Pane
       if (mine.get(name) === state) mine.delete(name)
     })
     // The first view's merge serves the session: every view of one kind shares its code.
-    if (joined && state === made) yield* Effect.forkDetach(runSession(client, at, state, options.merge, forget))
+    if (joined && state === made) yield* Effect.forkDetach(runSession(client, at, name, state, options.merge, forget))
     if (joined) return state
     yield* forget
   }
@@ -301,6 +437,72 @@ const lookAt = Effect.fnUntraced(function* (
     Stream.runDrain,
   )
 })
+
+/**
+ * The one step a look-only panel offers (ask council, 30 Dec, ^pgask9dr): its words, the same on a board, a card and a
+ * page, and the ask itself.
+ */
+export class AskToEdit {
+  static readonly label = 'Ask to edit'
+  /** The button's words while the ask is sent. */
+  static readonly busy = 'Asking…'
+  /** The line that replaces the notice once the ask was sent. */
+  static readonly asked = 'Asked to edit. Those who may share this thread are told.'
+  /**
+   * The one notice a look-only board, card or page draws: its text and Ask to edit on one short row in the quiet
+   * warning tone, wrapping below only when the text cannot fit (orchestrator, 30 Dec: "one shared piece for this notice
+   * everywhere"). Once asked it says so and offers nothing; `onAsk: null` (nothing owns the panel) offers nothing either.
+   */
+  static readonly notice = <M>(
+    h: Html.H<M>,
+    options: { readonly marker: string; readonly text: string; readonly status: 'idle' | 'asking' | 'asked' | 'failed'; readonly onAsk: M | null },
+  ) =>
+    Notice.view(h, {
+      tone: 'warning',
+      marker: options.marker,
+      layout: 'line',
+      text: options.status === 'asked' ? AskToEdit.asked : options.text,
+      actions:
+        options.onAsk === null || options.status === 'asked'
+          ? []
+          : [{ label: AskToEdit.label, onPress: options.onAsk, primary: true, busyLabel: AskToEdit.busy }],
+      busy: options.status === 'asking',
+    })
+  /**
+   * Asks those who may share `thread` to let this person edit it: the view passes members' request operation
+   * (`threads.request`), called by id with kind `write` so a view does not import members. Fails with the refusal in
+   * the page's words and its next step (when to ask again, or that members is off).
+   */
+  static readonly request = Effect.fn('edit ask send')(function* (operation: string, thread: string) {
+    const client = yield* KernelClient
+    yield* client.invokeById(operation, { thread, kind: 'write' }).pipe(Effect.mapError(describeError))
+  })
+  /**
+   * Tells the page an ask to edit `thread` was sent, so whatever pointed at Ask to edit on its cards stops (orchestrator,
+   * 30 Dec: once asked, a hint naming the button points at nothing). In-page only, like members' audience signal.
+   */
+  static readonly sent = (thread: string) =>
+    Effect.sync(() => {
+      for (const listener of askListeners) listener(thread)
+    })
+  /** One signal each time this page sends an ask to edit `thread`. */
+  static readonly sentOn = (thread: string): Stream.Stream<void> =>
+    Stream.callback<string>(queue =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const listener = (asked: string) => Queue.offerUnsafe(queue, asked)
+          askListeners.add(listener)
+          return listener
+        }),
+        listener => Effect.sync(() => askListeners.delete(listener)),
+      ),
+    ).pipe(
+      Stream.filter(asked => thread !== '' && asked === thread),
+      Stream.as(undefined),
+    )
+}
+
+const askListeners = new Set<(thread: string) => void>()
 
 /**
  * Opens a panel whose values everybody who looks at it shares (`sharePanel` declares its kind on the server). A change

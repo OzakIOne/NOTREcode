@@ -444,7 +444,7 @@ const projectsOfProblem = (problem: PullRequestListProblem): ReadonlyArray<Proje
   return Match.value(problem).pipe(
     Match.tag('RepositoryUnreadable', problem => [problem.project]),
     Match.tag('UnsupportedHost', 'RepositoryNotFound', problem => problem.projects),
-    Match.tag('SignInRequired', 'ForgeRequestFailed', 'RateLimited', () => []),
+    Match.tag('SignInRequired', 'ForgeRequestFailed', 'RateLimited', 'NoCodeHost', () => []),
     Match.exhaustive,
   )
 }
@@ -455,6 +455,14 @@ const goneProjectsOf = (listed: ListedPullRequests, ticked: ProjectFilter): Proj
 }
 
 const EmptyList = (h: H, listed: ListedPullRequests, params: PullRequestListParams) => {
+  const noCodeHost = listed.problems.find(problem => problem._tag === 'NoCodeHost')
+  if (noCodeHost !== undefined) {
+    return PanelParts.empty(h, {
+      icon: panelIcons.box,
+      title: noCodeHost.message,
+      marker: 'data-pr-empty',
+    })
+  }
   const search = params.search.trim()
   const ticked = projectsOfParams(params)
   const gone = goneProjectsOf(listed, ticked)
@@ -566,7 +574,8 @@ const ProblemsBanner = (
     readonly retry?: boolean
   },
 ) => {
-  const { problems, nowMillis, update, retry = false } = options
+  const { nowMillis, update, retry = false } = options
+  const problems = options.problems.filter(problem => problem._tag !== 'NoCodeHost')
   if (problems.length === 0) {
     return false
   }

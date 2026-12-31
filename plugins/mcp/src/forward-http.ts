@@ -1,7 +1,7 @@
 import { Host } from '@notrecode/host'
 import { withBodyLimit } from '@notrecode/transport/body-limit'
 import { HealthProof } from '@notrecode/transport/health'
-import { Cause, Clock, Duration, Effect, FileSystem, Option, Path, Queue, Schedule, Schema, Stream } from 'effect'
+import { ByteSize, Cause, Clock, Duration, Effect, FileSystem, Option, Path, Queue, Schedule, Schema, Stream } from 'effect'
 import { Headers, HttpClient, HttpClientRequest, type HttpClientResponse, HttpMethod, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { ForwardedCaller, forwardedCallerHeader, mcpBodyLimit } from './forward.ts'
 import { decodeRpc, HeldRequests, ReadOnlyTools, type RpcId, type RpcMessage, Unanswered } from './resend.ts'
@@ -64,6 +64,29 @@ const surfaceOf = (header: string | undefined) =>
 
 const isEvents = (response: HttpClientResponse.HttpClientResponse) => (response.headers['content-type'] ?? '').startsWith('text/event-stream')
 const isOk = (response: HttpClientResponse.HttpClientResponse) => response.status >= 200 && response.status < 300
+
+/** An answer over `mcpBodyLimit`: the server sent it whole, and it is not passed on. */
+// audit-justified error-hint: internal to the forwarder, which answers it with `Unanswered.tooLarge` and its next step
+class AnswerTooLarge extends Schema.TaggedError<AnswerTooLarge>()('AnswerTooLarge', {}) {}
+
+const answerLimit = ByteSize.format(mcpBodyLimit)
+
+/**
+ * A whole answer as text, up to `mcpBodyLimit`. Read from its stream with a limit of its own: the server this app runs in
+ * caps what it reads at the request body limit (1 MiB), and the client's `text` takes that cap for the server's answer too.
+ */
+const answerText = (response: HttpClientResponse.HttpClientResponse) =>
+  Effect.suspend(() => {
+    let read = 0
+    return response.stream.pipe(
+      Stream.mapEffect(chunk => {
+        read += chunk.length
+        return BigInt(read) > mcpBodyLimit ? Effect.fail(new AnswerTooLarge()) : Effect.succeed(chunk)
+      }),
+      Stream.decodeText(),
+      Stream.mkString,
+    )
+  })
 
 /** An event stream as whole events, each with its closing blank line. The last one, when the stream was cut inside it, is left out. */
 const eventsOf = (response: HttpClientResponse.HttpClientResponse) =>
@@ -286,6 +309,17 @@ export const forwardHttp = Effect.fn('mcp forward http')(function* (options: For
       return Option.some(tool === undefined ? refusal(message.id) : bodyOf(Unanswered.neverSent(tool, Duration.format(limit))))
     })
 
+    const tooLarge =
+      tool === undefined
+        ? bodyOf(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: message.id ?? null,
+              error: { code: -32603, message: `The answer is larger than ${answerLimit}, the most an MCP answer may carry: narrow the request.` },
+            }),
+          )
+        : bodyOf(Unanswered.tooLarge(tool, answerLimit))
+
     /** `again` is the one repeat a request whose answer was lost gets, when repeating it is safe. */
     const attempt = (again: boolean): Effect.Effect<Answer> => {
       const cut = Effect.suspend(() => {
@@ -299,9 +333,10 @@ export const forwardHttp = Effect.fn('mcp forward http')(function* (options: For
           if (response.status === 503) return Effect.andThen(Effect.ignore(response.text), cut)
           const headers = passing(response.headers)
           if (!isOk(response) || !isEvents(response) || message.id === undefined)
-            return response.text.pipe(
+            return answerText(response).pipe(
               Effect.tap(text => Option.match(decodeRpc(text), { onNone: () => Effect.void, onSome: seen })),
               Effect.map((text): Answer => ({ _tag: 'Body', status: response.status, headers, text })),
+              Effect.catchTag('AnswerTooLarge', () => Effect.succeed(tooLarge)),
             )
           let answered = false
           const events = eventsOf(response).pipe(

@@ -9,7 +9,7 @@ import { ProgramCheck } from '../src/check.ts'
 import { upstreamPrograms } from './upstream-programs.ts'
 import { notreuiPlugin } from '../src/plugin.ts'
 import { makeStore } from '../src/store.ts'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 
 /** A fresh SQLite file per test; scoped to the test that created it. */
 const database = temporaryDatabase('notreui.db')

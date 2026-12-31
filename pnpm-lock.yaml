@@ -1419,6 +1419,9 @@ importers:
       '@notrecode/models':
         specifier: workspace:*
         version: link:../plugins/models
+      '@notrecode/pairing':
+        specifier: workspace:*
+        version: link:../plugins/pairing
       '@notrecode/relay':
         specifier: workspace:*
         version: link:../plugins/relay
@@ -1440,6 +1443,9 @@ importers:
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../packages/transport
+      '@notrecode/work-service':
+        specifier: workspace:*
+        version: link:../apps/work-service
       alchemy:
         specifier: 'catalog:'
         version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(effect@4.2.1)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.1)
@@ -1740,15 +1746,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@notrecode/events-bus':
-        specifier: workspace:*
-        version: link:../../events-bus
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:..
-      '@notrecode/storage':
-        specifier: workspace:*
-        version: link:../../storage
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -1877,18 +1877,6 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
-      '@notrecode/agent-runtimes':
-        specifier: workspace:*
-        version: link:../../plugins/agent-runtimes
-      '@notrecode/artifacts':
-        specifier: workspace:*
-        version: link:../../plugins/artifacts
-      '@notrecode/chat-bridge':
-        specifier: workspace:*
-        version: link:../../plugins/chat-bridge
-      '@notrecode/comments':
-        specifier: workspace:*
-        version: link:../../plugins/comments
       '@notrecode/docklayout':
         specifier: workspace:*
         version: link:../../plugins/docklayout
@@ -1925,9 +1913,6 @@ importers:
       '@notrecode/server-clients':
         specifier: workspace:*
         version: link:../../plugins/server-clients
-      '@notrecode/share-links':
-        specifier: workspace:*
-        version: link:../../plugins/share-links
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../storage
@@ -1937,9 +1922,6 @@ importers:
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../transport
-      '@notrecode/triggers':
-        specifier: workspace:*
-        version: link:../../plugins/triggers
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -1947,6 +1929,12 @@ importers:
       '@notrecode/activity':
         specifier: workspace:*
         version: link:../../plugins/activity
+      '@notrecode/artifacts':
+        specifier: workspace:*
+        version: link:../../plugins/artifacts
+      '@notrecode/chat-bridge':
+        specifier: workspace:*
+        version: link:../../plugins/chat-bridge
       '@notrecode/compute':
         specifier: workspace:*
         version: link:../../plugins/compute
@@ -1971,12 +1959,21 @@ importers:
       '@notrecode/pairing':
         specifier: workspace:*
         version: link:../../plugins/pairing
+      '@notrecode/share-links':
+        specifier: workspace:*
+        version: link:../../plugins/share-links
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../storage/test
       '@notrecode/team':
         specifier: workspace:*
         version: link:../../plugins/team
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../plugins/threads
+      '@notrecode/triggers':
+        specifier: workspace:*
+        version: link:../../plugins/triggers
       '@notrecode/web-auth':
         specifier: workspace:*
         version: link:../../plugins/web-auth
@@ -2255,6 +2252,9 @@ importers:
       '@notrecode/serve-testing':
         specifier: workspace:*
         version: link:../serve-testing
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../storage/test
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../transport
@@ -2295,6 +2295,12 @@ importers:
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../agent-loop
+      '@notrecode/agent-runtime-contracts':
+        specifier: workspace:*
+        version: link:../../packages/agent-runtime-contracts
+      '@notrecode/agent-runtimes':
+        specifier: workspace:*
+        version: link:../agent-runtimes
       '@notrecode/cli-plugin':
         specifier: workspace:*
         version: link:../../packages/cli-plugin
@@ -2586,9 +2592,6 @@ importers:
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../../packages/events-bus
-      '@notrecode/goals':
-        specifier: workspace:*
-        version: link:../../goals
       '@notrecode/inbox':
         specifier: workspace:*
         version: link:../../inbox
@@ -2619,6 +2622,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -2637,9 +2643,6 @@ importers:
       '@notrecode/web-testing':
         specifier: workspace:*
         version: link:../../../packages/web-testing
-      '@notrecode/workspace':
-        specifier: workspace:*
-        version: link:../../workspace
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
@@ -2725,6 +2728,15 @@ importers:
       '@notrecode/config':
         specifier: workspace:*
         version: link:../../config
+      '@notrecode/delegation':
+        specifier: workspace:*
+        version: link:../../delegation
+      '@notrecode/federation':
+        specifier: workspace:*
+        version: link:../../federation
+      '@notrecode/federation-test':
+        specifier: workspace:*
+        version: link:../../federation/test
       '@notrecode/inbox':
         specifier: workspace:*
         version: link:../../inbox
@@ -2734,18 +2746,33 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../../packages/kernel/test
+      '@notrecode/members':
+        specifier: workspace:*
+        version: link:../../members
       '@notrecode/models':
         specifier: workspace:*
         version: link:../../models
+      '@notrecode/runs':
+        specifier: workspace:*
+        version: link:../../runs
       '@notrecode/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
+      '@notrecode/storage':
+        specifier: workspace:*
+        version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
+      '@notrecode/triggers':
+        specifier: workspace:*
+        version: link:../../triggers
       '@notrecode/web-testing':
         specifier: workspace:*
         version: link:../../../packages/web-testing
@@ -2988,6 +3015,9 @@ importers:
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../../mcp
+      '@notrecode/mcp-test':
+        specifier: workspace:*
+        version: link:../../mcp/test
       '@notrecode/notification-routing':
         specifier: workspace:*
         version: link:../../notification-routing
@@ -3531,9 +3561,15 @@ importers:
       '@notrecode/shared-panels':
         specifier: workspace:*
         version: link:../../shared-panels
+      '@notrecode/shared-panels-test':
+        specifier: workspace:*
+        version: link:../../shared-panels/test
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../../packages/ui-scenes
@@ -3686,6 +3722,9 @@ importers:
       '@notrecode/agent-runtimes':
         specifier: workspace:*
         version: link:../../agent-runtimes
+      '@notrecode/agent-runtimes-test':
+        specifier: workspace:*
+        version: link:../../agent-runtimes/test
       '@notrecode/backlog':
         specifier: workspace:*
         version: link:..
@@ -4073,6 +4112,9 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -4254,15 +4296,15 @@ importers:
 
   plugins/carrier-iroh:
     dependencies:
-      '@notrecode/federation':
-        specifier: workspace:*
-        version: link:../federation
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
       '@notrecode/relay':
         specifier: workspace:*
         version: link:../relay
+      '@notrecode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../packages/runtime-contracts
       '@number0/iroh':
         specifier: 1.2.0
         version: 1.2.0
@@ -4310,9 +4352,6 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
-      '@notrecode/federation':
-        specifier: workspace:*
-        version: link:../federation
       '@notrecode/host':
         specifier: workspace:*
         version: link:../../packages/host
@@ -4322,6 +4361,9 @@ importers:
       '@notrecode/relay':
         specifier: workspace:*
         version: link:../relay
+      '@notrecode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../packages/runtime-contracts
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -4404,6 +4446,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../../packages/kernel/test
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -4491,12 +4536,6 @@ importers:
       '@notrecode/chat-relay':
         specifier: workspace:*
         version: link:../../../packages/chat-relay
-      '@notrecode/chat-slack':
-        specifier: workspace:*
-        version: link:../../chat-slack
-      '@notrecode/chat-slack-test':
-        specifier: workspace:*
-        version: link:../../chat-slack/test
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
@@ -4587,6 +4626,9 @@ importers:
       '@notrecode/chat-bridge':
         specifier: workspace:*
         version: link:../../chat-bridge
+      '@notrecode/chat-bridge-test':
+        specifier: workspace:*
+        version: link:../../chat-bridge/test
       '@notrecode/chat-discord':
         specifier: workspace:*
         version: link:../../chat-discord
@@ -4599,9 +4641,24 @@ importers:
       '@notrecode/chat-slack':
         specifier: workspace:*
         version: link:..
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../../packages/kernel
+      '@notrecode/models':
+        specifier: workspace:*
+        version: link:../../models
+      '@notrecode/runs':
+        specifier: workspace:*
+        version: link:../../runs
+      '@notrecode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../../packages/runtime-contracts
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/threads':
+        specifier: workspace:*
+        version: link:../../threads
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -4666,6 +4723,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../packages/storage/test
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../packages/ui-scenes
@@ -5139,6 +5199,9 @@ importers:
       '@notrecode/agent-runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/agent-runtime-contracts
+      '@notrecode/ai-accounts-test':
+        specifier: workspace:*
+        version: link:../ai-accounts/test
 
   plugins/comments:
     dependencies:
@@ -5557,6 +5620,9 @@ importers:
       '@notrecode/skills':
         specifier: workspace:*
         version: link:../../skills
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -5569,6 +5635,9 @@ importers:
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../../packages/web-plugin
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../../packages/web-testing
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
@@ -5626,15 +5695,15 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
-      '@notrecode/kernel-test':
-        specifier: workspace:*
-        version: link:../../../packages/kernel/test
       '@notrecode/models':
         specifier: workspace:*
         version: link:../../models
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../../packages/web-plugin
@@ -5747,12 +5816,18 @@ importers:
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../../agent-loop
-      '@notrecode/agent-mail':
+      '@notrecode/agent-runtimes':
         specifier: workspace:*
-        version: link:../../agent-mail
+        version: link:../../agent-runtimes
+      '@notrecode/agent-runtimes-test':
+        specifier: workspace:*
+        version: link:../../agent-runtimes/test
       '@notrecode/backlog':
         specifier: workspace:*
         version: link:../../backlog
+      '@notrecode/cli-testing':
+        specifier: workspace:*
+        version: link:../../../packages/cli-testing
       '@notrecode/config':
         specifier: workspace:*
         version: link:../../config
@@ -5768,6 +5843,9 @@ importers:
       '@notrecode/handoff':
         specifier: workspace:*
         version: link:../../handoff
+      '@notrecode/handoff-test':
+        specifier: workspace:*
+        version: link:../../handoff/test
       '@notrecode/host-monitor':
         specifier: workspace:*
         version: link:../../host-monitor
@@ -5798,6 +5876,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -6027,12 +6108,15 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@notrecode/kernel-test':
+      '@notrecode/storage-test':
         specifier: workspace:*
-        version: link:../../packages/kernel/test
+        version: link:../../packages/storage/test
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../../packages/transport
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../packages/web-testing
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
@@ -6177,6 +6261,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../packages/storage/test
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../packages/ui-scenes
@@ -6241,6 +6328,9 @@ importers:
       '@notrecode/artifacts':
         specifier: workspace:*
         version: link:../../artifacts
+      '@notrecode/cli-testing':
+        specifier: workspace:*
+        version: link:../../../packages/cli-testing
       '@notrecode/drop':
         specifier: workspace:*
         version: link:..
@@ -6344,6 +6434,9 @@ importers:
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../../agent-loop
+      '@notrecode/agent-runtimes-test':
+        specifier: workspace:*
+        version: link:../../agent-runtimes/test
       '@notrecode/ai-accounts':
         specifier: workspace:*
         version: link:../../ai-accounts
@@ -6552,9 +6645,6 @@ importers:
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../../agent-loop
-      '@notrecode/agent-mail':
-        specifier: workspace:*
-        version: link:../../agent-mail
       '@notrecode/artifacts':
         specifier: workspace:*
         version: link:../../artifacts
@@ -6582,12 +6672,6 @@ importers:
       '@notrecode/models':
         specifier: workspace:*
         version: link:../../models
-      '@notrecode/participants':
-        specifier: workspace:*
-        version: link:../../participants
-      '@notrecode/presence':
-        specifier: workspace:*
-        version: link:../../presence
       '@notrecode/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
@@ -6697,9 +6781,6 @@ importers:
       '@notrecode/leftovers':
         specifier: workspace:*
         version: link:../../leftovers
-      '@notrecode/paired-servers':
-        specifier: workspace:*
-        version: link:../../paired-servers
       '@notrecode/processes':
         specifier: workspace:*
         version: link:../../processes
@@ -6715,6 +6796,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/triggers':
         specifier: workspace:*
         version: link:../../triggers
@@ -6851,6 +6935,9 @@ importers:
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../../agent-loop
+      '@notrecode/agent-loop-test':
+        specifier: workspace:*
+        version: link:../../agent-loop/test
       '@notrecode/budgets':
         specifier: workspace:*
         version: link:../../budgets
@@ -6950,6 +7037,9 @@ importers:
       '@notrecode/models':
         specifier: workspace:*
         version: link:../../models
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -7297,24 +7387,75 @@ importers:
         specifier: 'catalog:'
         version: 4.2.1
     devDependencies:
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@notrecode/cli-testing':
-        specifier: workspace:*
-        version: link:../../packages/cli-testing
-      '@notrecode/kernel-test':
-        specifier: workspace:*
-        version: link:../../packages/kernel/test
-      '@notrecode/transport':
-        specifier: workspace:*
-        version: link:../../packages/transport
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../packages/ui-scenes
+
+  plugins/inbox/test:
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(patch_hash=85f38f83a256467a4d7abaf8729b5c3b3b5a04cd318e698adb9813b90f719619)(effect@4.2.1)
+      '@effect/ui-kit':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@4d6d7ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(patch_hash=85f38f83a256467a4d7abaf8729b5c3b3b5a04cd318e698adb9813b90f719619)(effect@4.2.1))(effect@4.2.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/cli-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/cli-plugin
+      '@notrecode/cli-testing':
+        specifier: workspace:*
+        version: link:../../../packages/cli-testing
+      '@notrecode/events-bus':
+        specifier: workspace:*
+        version: link:../../../packages/events-bus
+      '@notrecode/health':
+        specifier: workspace:*
+        version: link:../../health
+      '@notrecode/inbox':
+        specifier: workspace:*
+        version: link:..
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../../packages/kernel
+      '@notrecode/kernel-test':
+        specifier: workspace:*
+        version: link:../../../packages/kernel/test
+      '@notrecode/leftovers':
+        specifier: workspace:*
+        version: link:../../leftovers
+      '@notrecode/runs':
+        specifier: workspace:*
+        version: link:../../runs
+      '@notrecode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../../packages/runtime-contracts
+      '@notrecode/storage':
+        specifier: workspace:*
+        version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
+      '@notrecode/threads':
+        specifier: workspace:*
+        version: link:../../threads
+      '@notrecode/transport':
+        specifier: workspace:*
+        version: link:../../../packages/transport
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/web-plugin
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
@@ -7473,6 +7614,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/agent-loop':
+        specifier: workspace:*
+        version: link:../../agent-loop
       '@notrecode/cli-testing':
         specifier: workspace:*
         version: link:../../../packages/cli-testing
@@ -7497,6 +7641,9 @@ importers:
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../../mcp
+      '@notrecode/models':
+        specifier: workspace:*
+        version: link:../../models
       '@notrecode/notification-routing':
         specifier: workspace:*
         version: link:../../notification-routing
@@ -7524,6 +7671,9 @@ importers:
       '@notrecode/workspace':
         specifier: workspace:*
         version: link:../../workspace
+      '@notrecode/workspace-test':
+        specifier: workspace:*
+        version: link:../../workspace/test
       '@notrecode/workstream':
         specifier: workspace:*
         version: link:../../workstream
@@ -7594,9 +7744,9 @@ importers:
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../packages/events-bus
-      '@notrecode/kernel-test':
+      '@notrecode/storage-test':
         specifier: workspace:*
-        version: link:../../packages/kernel/test
+        version: link:../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../threads
@@ -7764,36 +7914,21 @@ importers:
       '@notrecode/cli-plugin':
         specifier: workspace:*
         version: link:../../../packages/cli-plugin
-      '@notrecode/events-bus':
+      '@notrecode/cli-testing':
         specifier: workspace:*
-        version: link:../../../packages/events-bus
+        version: link:../../../packages/cli-testing
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
       '@notrecode/leftovers':
         specifier: workspace:*
         version: link:..
-      '@notrecode/mcp':
-        specifier: workspace:*
-        version: link:../../mcp
-      '@notrecode/runs':
-        specifier: workspace:*
-        version: link:../../runs
       '@notrecode/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
-      '@notrecode/storage':
-        specifier: workspace:*
-        version: link:../../../packages/storage
-      '@notrecode/threads':
-        specifier: workspace:*
-        version: link:../../threads
-      '@notrecode/triggers':
-        specifier: workspace:*
-        version: link:../../triggers
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../../packages/ui-scenes
@@ -7851,12 +7986,6 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@notrecode/agent-loop':
-        specifier: workspace:*
-        version: link:../../agent-loop
-      '@notrecode/backlog':
-        specifier: workspace:*
-        version: link:../../backlog
       '@notrecode/cli-plugin':
         specifier: workspace:*
         version: link:../../../packages/cli-plugin
@@ -7866,21 +7995,21 @@ importers:
       '@notrecode/decisions':
         specifier: workspace:*
         version: link:../../decisions
-      '@notrecode/federation':
+      '@notrecode/events-bus':
         specifier: workspace:*
-        version: link:../../federation
+        version: link:../../../packages/events-bus
       '@notrecode/inbox':
         specifier: workspace:*
         version: link:../../inbox
+      '@notrecode/leftovers':
+        specifier: workspace:*
+        version: link:../../leftovers
       '@notrecode/memory':
         specifier: workspace:*
         version: link:../../memory
       '@notrecode/models':
         specifier: workspace:*
         version: link:../../models
-      '@notrecode/plugin-manager':
-        specifier: workspace:*
-        version: link:../../plugin-manager
       '@notrecode/runs':
         specifier: workspace:*
         version: link:../../runs
@@ -7908,9 +8037,6 @@ importers:
       '@notrecode/web-testing':
         specifier: workspace:*
         version: link:../../../packages/web-testing
-      '@notrecode/webmcp':
-        specifier: workspace:*
-        version: link:../../webmcp
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
@@ -8025,6 +8151,12 @@ importers:
       '@notrecode/spaces':
         specifier: workspace:*
         version: link:../../spaces
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
+      '@notrecode/threads-test':
+        specifier: workspace:*
+        version: link:../../threads/test
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../../packages/web-plugin
@@ -8077,6 +8209,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../packages/storage/test
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../packages/ui-scenes
@@ -8332,6 +8467,9 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../../packages/ui-scenes
@@ -8417,6 +8555,9 @@ importers:
       '@notrecode/shared-panels':
         specifier: workspace:*
         version: link:../../shared-panels
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -8516,6 +8657,9 @@ importers:
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../../packages/events-bus
+      '@notrecode/host':
+        specifier: workspace:*
+        version: link:../../../packages/host
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
@@ -8537,9 +8681,15 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
+      '@notrecode/threads-test':
+        specifier: workspace:*
+        version: link:../../threads/test
       '@notrecode/tools-core':
         specifier: workspace:*
         version: link:../../tools-core
@@ -8791,9 +8941,6 @@ importers:
       '@notrecode/design':
         specifier: workspace:*
         version: link:../../packages/design
-      '@notrecode/federation':
-        specifier: workspace:*
-        version: link:../federation
       '@notrecode/host':
         specifier: workspace:*
         version: link:../../packages/host
@@ -9046,6 +9193,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../threads
@@ -9055,6 +9205,12 @@ importers:
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../packages/ui-scenes
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../packages/web-testing
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.2
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
@@ -9113,6 +9269,34 @@ importers:
       '@types/hast':
         specifier: 3.0.5
         version: 3.0.5
+
+  plugins/pr-cockpit-github:
+    dependencies:
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@notrecode/pr-cockpit':
+        specifier: workspace:*
+        version: link:../pr-cockpit
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      mdast-util-from-markdown:
+        specifier: 2.1.0
+        version: 2.1.0(supports-color@10.2.2)
+      mdast-util-gfm:
+        specifier: 3.1.0
+        version: 3.1.0(supports-color@10.2.2)
+      micromark-extension-gfm:
+        specifier: 3.0.0
+        version: 3.0.0
 
   plugins/pr-cockpit/test:
     devDependencies:
@@ -9274,9 +9458,18 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/agent-loop':
+        specifier: workspace:*
+        version: link:../../agent-loop
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../../packages/events-bus
+      '@notrecode/federation':
+        specifier: workspace:*
+        version: link:../../federation
+      '@notrecode/federation-test':
+        specifier: workspace:*
+        version: link:../../federation/test
       '@notrecode/host':
         specifier: workspace:*
         version: link:../../../packages/host
@@ -9295,6 +9488,9 @@ importers:
       '@notrecode/presence':
         specifier: workspace:*
         version: link:..
+      '@notrecode/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
@@ -9687,6 +9883,9 @@ importers:
       '@notrecode/members':
         specifier: workspace:*
         version: link:../members
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../packages/storage/test
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../packages/ui-scenes
@@ -9819,6 +10018,9 @@ importers:
       '@notrecode/inbox':
         specifier: workspace:*
         version: link:../inbox
+      '@notrecode/inbox-test':
+        specifier: workspace:*
+        version: link:../inbox/test
       '@notrecode/invites':
         specifier: workspace:*
         version: link:../invites
@@ -9837,6 +10039,9 @@ importers:
       '@notrecode/runs':
         specifier: workspace:*
         version: link:../runs
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../threads
@@ -10176,6 +10381,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../../../packages/transport
@@ -10681,6 +10889,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/cli-testing':
+        specifier: workspace:*
+        version: link:../../../packages/cli-testing
       '@notrecode/design':
         specifier: workspace:*
         version: link:../../../packages/design
@@ -10699,6 +10910,9 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -10926,6 +11140,9 @@ importers:
       '@notrecode/ai-accounts':
         specifier: workspace:*
         version: link:../../ai-accounts
+      '@notrecode/cli-testing':
+        specifier: workspace:*
+        version: link:../../../packages/cli-testing
       '@notrecode/config':
         specifier: workspace:*
         version: link:../../config
@@ -11023,9 +11240,6 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
-      '@notrecode/kernel-test':
-        specifier: workspace:*
-        version: link:../../../packages/kernel/test
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../../mcp
@@ -11038,6 +11252,9 @@ importers:
       '@notrecode/skills':
         specifier: workspace:*
         version: link:..
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -11149,6 +11366,9 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -11373,6 +11593,9 @@ importers:
       '@notrecode/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/swarm':
         specifier: workspace:*
         version: link:..
@@ -11898,6 +12121,9 @@ importers:
       '@notrecode/agent-runtimes':
         specifier: workspace:*
         version: link:../../agent-runtimes
+      '@notrecode/agent-runtimes-test':
+        specifier: workspace:*
+        version: link:../../agent-runtimes/test
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../../packages/events-bus
@@ -11919,6 +12145,9 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/thread-titles':
         specifier: workspace:*
         version: link:..
@@ -11940,9 +12169,6 @@ importers:
 
   plugins/threads:
     dependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
       '@effect/ui':
         specifier: 'catalog:'
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(patch_hash=85f38f83a256467a4d7abaf8729b5c3b3b5a04cd318e698adb9813b90f719619)(effect@4.2.1)
@@ -11989,27 +12215,75 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-beta.13
     devDependencies:
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@notrecode/cli-testing':
-        specifier: workspace:*
-        version: link:../../packages/cli-testing
-      '@notrecode/kernel-test':
-        specifier: workspace:*
-        version: link:../../packages/kernel/test
-      '@notrecode/runs-test':
-        specifier: workspace:*
-        version: link:../runs/test
-      '@notrecode/transport':
-        specifier: workspace:*
-        version: link:../../packages/transport
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../packages/ui-scenes
+
+  plugins/threads/test:
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(patch_hash=85f38f83a256467a4d7abaf8729b5c3b3b5a04cd318e698adb9813b90f719619)(effect@4.2.1)
+      '@effect/ui-kit':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@4d6d7ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(patch_hash=85f38f83a256467a4d7abaf8729b5c3b3b5a04cd318e698adb9813b90f719619)(effect@4.2.1))(effect@4.2.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/cli-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/cli-plugin
+      '@notrecode/cli-testing':
+        specifier: workspace:*
+        version: link:../../../packages/cli-testing
+      '@notrecode/events-bus':
+        specifier: workspace:*
+        version: link:../../../packages/events-bus
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../../packages/kernel
+      '@notrecode/kernel-test':
+        specifier: workspace:*
+        version: link:../../../packages/kernel/test
+      '@notrecode/leftovers':
+        specifier: workspace:*
+        version: link:../../leftovers
+      '@notrecode/runs':
+        specifier: workspace:*
+        version: link:../../runs
+      '@notrecode/runs-test':
+        specifier: workspace:*
+        version: link:../../runs/test
+      '@notrecode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../../packages/runtime-contracts
+      '@notrecode/storage':
+        specifier: workspace:*
+        version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
+      '@notrecode/threads':
+        specifier: workspace:*
+        version: link:..
+      '@notrecode/transport':
+        specifier: workspace:*
+        version: link:../../../packages/transport
+      '@notrecode/ui-scenes':
+        specifier: workspace:*
+        version: link:../../../packages/ui-scenes
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/web-plugin
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
@@ -12384,6 +12658,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../../../packages/transport
@@ -12639,6 +12916,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/ui-scenes':
         specifier: workspace:*
         version: link:../../../packages/ui-scenes
@@ -12820,6 +13100,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/cli-testing':
+        specifier: workspace:*
+        version: link:../../../packages/cli-testing
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
@@ -13041,6 +13324,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/cli-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/cli-plugin
       '@notrecode/docklayout':
         specifier: workspace:*
         version: link:../../docklayout
@@ -13123,12 +13409,12 @@ importers:
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../packages/events-bus
-      '@notrecode/kernel-test':
-        specifier: workspace:*
-        version: link:../../packages/kernel/test
       '@notrecode/shared-panels':
         specifier: workspace:*
         version: link:../shared-panels
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../threads
@@ -13298,6 +13584,9 @@ importers:
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../../agent-loop
+      '@notrecode/agent-loop-test':
+        specifier: workspace:*
+        version: link:../../agent-loop/test
       '@notrecode/agent-runtimes':
         specifier: workspace:*
         version: link:../../agent-runtimes
@@ -13307,9 +13596,6 @@ importers:
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../../packages/events-bus
-      '@notrecode/integration-queue':
-        specifier: workspace:*
-        version: link:../../integration-queue
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
@@ -13334,6 +13620,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
@@ -13483,6 +13772,9 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads

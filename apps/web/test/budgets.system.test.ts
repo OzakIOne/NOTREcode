@@ -173,13 +173,16 @@ describe('web: budgets', () => {
               .first()
               .evaluate(slot => {
                 const bar = slot.getBoundingClientRect()
-                return [...slot.querySelectorAll('button, a[href], input, [tabindex]:not([tabindex="-1"])')]
-                  .filter(control => control.getClientRects().length > 0)
-                  .filter(control => {
-                    const box = control.getBoundingClientRect()
-                    return box.top < bar.top - 1 || box.bottom > bar.bottom + 1 || box.right > bar.right + 1 || box.left < bar.left - 1
-                  })
-                  .map(control => control.getAttribute('aria-label') ?? control.textContent ?? control.tagName)
+                return (
+                  [...slot.querySelectorAll('button, a[href], input, [tabindex]:not([tabindex="-1"])')]
+                    // Share stays mounted but unseen in a phone's bar: its way in there is the row in the ⋯ (`headerChip.inMenu`).
+                    .filter(control => control.checkVisibility({ visibilityProperty: true }))
+                    .filter(control => {
+                      const box = control.getBoundingClientRect()
+                      return box.top < bar.top - 1 || box.bottom > bar.bottom + 1 || box.right > bar.right + 1 || box.left < bar.left - 1
+                    })
+                    .map(control => control.getAttribute('aria-label') ?? control.textContent ?? control.tagName)
+                )
               }),
           )
           assert.deepStrictEqual(clipped, [], 'no control is clipped by the bar')

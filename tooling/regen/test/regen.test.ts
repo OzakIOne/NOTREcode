@@ -83,7 +83,6 @@ describe('the generated list', () => {
       'docs/reference/commands.md',
       'docs/reference/config.md',
       'docs/reference/operations.md',
-      'packages/runtime/src/http-mounts.gen.ts',
       'packages/runtime/src/plugin-loaders.gen.ts',
       'packages/runtime/src/test-boot-index.gen.json',
       'packages/sdk/src/generated/operations.ts',

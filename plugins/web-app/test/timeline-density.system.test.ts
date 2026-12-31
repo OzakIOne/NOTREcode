@@ -77,7 +77,7 @@ describe('web: the process list is as dense as DSH’s transcript', () => {
       () =>
         Effect.gen(function* () {
           const path = yield* Path.Path
-          const project = path.resolve(import.meta.dirname, '..', '..', '..', 'apps', 'web')
+          const project = path.resolve(import.meta.dirname, '..')
           const fs = yield* FileSystem.FileSystem
           yield* fs.makeDirectory(path.join(path.resolve(import.meta.dirname, '..', 'artifacts'), 'r52-timeline'), { recursive: true })
           const { open, paths, pageErrors, invoke } = yield* openSession(script, {

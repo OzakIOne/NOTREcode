@@ -33,11 +33,12 @@ describe('file pages state', () => {
     expect(Object.keys(forgetFilePageEntry(next, 'all-key').entries)).toEqual([])
   })
 
-  it('treats page 31 and 3,000 files as the limit', () => {
+  it('treats page 31 and the host file limit as the limit', () => {
     const initial = initialFilePageEntry()
-    expect(filePageLimitReached(1, initial)).toBe(false)
-    expect(filePageLimitReached(1, { ...initial, nextPage: 31 })).toBe(true)
-    expect(filePageLimitReached(3000, { ...initial, nextPage: 30 })).toBe(true)
+    expect(filePageLimitReached(1, initial, 3000)).toBe(false)
+    expect(filePageLimitReached(1, { ...initial, nextPage: 31 }, 3000)).toBe(true)
+    expect(filePageLimitReached(3000, { ...initial, nextPage: 30 }, 3000)).toBe(true)
+    expect(filePageLimitReached(500, { ...initial, nextPage: 4 }, 500)).toBe(true)
   })
 
   it('says a page entry belongs to the same pull request, base, head or commit and first-read list', () => {

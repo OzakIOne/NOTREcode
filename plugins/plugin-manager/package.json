@@ -43,7 +43,6 @@
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/conformance": "workspace:*",
     "@notrecode/design": "workspace:*",
-    "@notrecode/federation": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",

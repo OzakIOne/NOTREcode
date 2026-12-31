@@ -166,7 +166,7 @@ by waking a turn, which an agent or person asked for.
 
 ## Tests
 
-`pnpm exec vitest run plugins/agent-mail plugins/federation/test/agent-mail.test.ts`
+`pnpm exec vitest run plugins/agent-mail`
 
 ## Not built
 

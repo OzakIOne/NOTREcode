@@ -2,7 +2,8 @@ import { Context, Duration, Effect, Layer, Option, Schema } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { ForgeHost, RepositoryUnreadableReason } from '../../domain/forge-repository.ts'
 import type { RepositoryRef } from '../../domain/forge-repository.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
+import type { ForgeStrategy } from '../../forge/forge.ts'
 import { runProcessToCompletion } from '../process/run-process.ts'
 import type { FinishedProcess } from '../process/run-process.ts'
 import { parseGitRemoteUrl, sshDestinationOfRemoteUrl } from './git-remote-url.ts'
@@ -82,10 +83,11 @@ export const makeGitRepositories: Effect.Effect<RepositoriesShape, never, ChildP
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const registry = yield* ForgeRegistry
 
-  const forgeHostOf = (host: ForgeHost) => Option.map(registry.strategyForSshHost(host), strategy => strategy.host)
+  const forgeHostOf = (strategies: ReadonlyArray<ForgeStrategy>, host: ForgeHost) =>
+    Option.map(ForgeStrategies.forSshHost(strategies, host), strategy => strategy.host)
 
   /**
-   * Asks `ssh` only about a host no forge serves: `~/.ssh/config` may send `github.com` itself to another name, and the
+   * Asks `ssh` only about a host no forge serves: `~/.ssh/config` may send a host a forge serves to another name, and the
    * forge is already known.
    */
   const withRealHost = Effect.fnUntraced(function* (repository: RepositoryRef, remote: string) {
@@ -93,7 +95,8 @@ export const makeGitRepositories: Effect.Effect<RepositoriesShape, never, ChildP
     if (Option.isNone(sshDestination)) {
       return repository
     }
-    const written = forgeHostOf(repository.host)
+    const strategies = yield* registry.strategies
+    const written = forgeHostOf(strategies, repository.host)
     if (Option.isSome(written)) {
       return { ...repository, host: written.value }
     }
@@ -101,7 +104,7 @@ export const makeGitRepositories: Effect.Effect<RepositoriesShape, never, ChildP
 
     return Option.match(resolved, {
       onNone: () => repository,
-      onSome: host => ({ ...repository, host: Option.getOrElse(forgeHostOf(host), () => host) }),
+      onSome: host => ({ ...repository, host: Option.getOrElse(forgeHostOf(strategies, host), () => host) }),
     })
   })
 

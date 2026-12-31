@@ -130,8 +130,13 @@ const serveRoute = Effect.gen(function* () {
   const { home } = yield* installation
   if (home === undefined) return Option.none<QueryRoute>()
   const { served } = yield* Effect.promise(() => import('../served.ts'))
+  // The record alone rules out another build or a recovery boot. Calling that server first cost a read a second whenever it
+  // was still starting, for an answer nobody uses.
+  const recorded = yield* served.recorded(home)
+  if (Option.isNone(recorded) || recorded.value.safe || recorded.value.build !== (yield* buildKey)) return Option.none<QueryRoute>()
   const live = yield* served.liveServer(home)
-  if (Option.isNone(live) || live.value.safe || live.value.build !== (yield* buildKey)) return Option.none<QueryRoute>()
+  // Read again: a restart may have recorded another server meanwhile.
+  if (Option.isNone(live) || live.value.safe || live.value.build !== recorded.value.build) return Option.none<QueryRoute>()
   if (!(yield* answersAsHere(live.value))) return Option.none<QueryRoute>()
   const { thinServerTarget } = yield* Effect.promise(() => import('../remote.ts'))
 

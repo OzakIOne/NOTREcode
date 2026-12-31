@@ -31,16 +31,17 @@ export const LABEL_FILTER_MAX = 10
 export const LabelFilter = Schema.Array(Schema.String.check(Schema.isMaxLength(100))).check(Schema.isMaxLength(LABEL_FILTER_MAX))
 export type LabelFilter = typeof LabelFilter.Type
 
-export interface PullRequestFilters {
-  readonly state: PullRequestStateFilter
-  readonly involvement: InvolvementFilter
-  readonly draft: DraftFilter
-  readonly review: ReviewFilter
-  readonly checks: ChecksFilter
-  readonly author: AuthorFilter
-  readonly labels: LabelFilter
-  readonly search: string
-}
+export const PullRequestFilters = Schema.Struct({
+  state: PullRequestStateFilter,
+  involvement: InvolvementFilter,
+  draft: DraftFilter,
+  review: ReviewFilter,
+  checks: ChecksFilter,
+  author: AuthorFilter,
+  labels: LabelFilter,
+  search: Schema.String,
+})
+export type PullRequestFilters = typeof PullRequestFilters.Type
 
 export const defaultPullRequestFilters: PullRequestFilters = {
   state: 'open',

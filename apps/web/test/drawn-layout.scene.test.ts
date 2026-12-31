@@ -6,7 +6,7 @@ import { LayoutMessage } from '@notrecode/docklayout/ui/model'
 import { DrawnLayout } from '../src/web/shell/drawn-layout.ts'
 import { drawnAtBoot } from '../src/web/shell/layout-store.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellUpdate, until } from './fixtures/shell-root.ts'
 // @vitest-environment happy-dom
 

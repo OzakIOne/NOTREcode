@@ -61,6 +61,20 @@ const styles = {
     paddingBlock: 0,
     borderTopLeftRadius: 'md',
     borderTopRightRadius: 'md',
+    // A phone's bottom is its bar and the page's own bottom controls, not a status bar. The tag stands on the page's floor
+    // (`--notre-phone-floor`: the thread's composer, a board's tools) or else on the bar (`--notre-phone-nav`,
+    // `phone-nav.ts`), so every place, the send button and the tools stay reachable; with neither, the window's edge.
+    // Fixed, so an anchor outside the frame counts. Literals: the stylesheet folds nothing imported.
+    ':root[data-phone-nav] &': {
+      position: 'fixed',
+      borderRadius: 'md',
+      $raw: { bottom: 'anchor(--notre-phone-floor top, anchor(--notre-phone-nav top, 0px))' },
+    },
+    // A browser without anchors drops that `bottom`: the tag stands on the bar's own height (its 56 px places, its 1 px
+    // line and what it keeps of the home indicator's inset, `phone-nav.ts`), so the places stay reachable there too.
+    '@supports not (anchor-name: --notre-phone-nav)': {
+      ':root[data-phone-nav] &': { $raw: { bottom: 'calc(57px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 18px)))' } },
+    },
   }),
   /** Moved, the tag is a card where it was put down: rounded all round. */
   free: css.class({ paddingBlock: 0.25, borderRadius: 'md' }),
@@ -78,6 +92,8 @@ const styles = {
   }),
   // The tag's own ink on its colour: the ghost icon buttons keep their shape, not their muted grey.
   tagControl: css.class({ color: 'inherit', _hover: { color: 'inherit', backgroundColor: 'transparent', opacity: 0.8 } }),
+  /** Show keeps its word when the name runs out of room: the name is the one that ellipsizes. */
+  show: css.class({ flexShrink: 0 }),
   /** The status bar's compact chip: her tone on the bar's quiet line, a press brings the tag back. */
   chip: css.class({ maxWidth: '14rem', fontSize: 'xs' }),
   chipTone: {
@@ -113,23 +129,40 @@ const FollowFrameModel = Schema.Struct({ spot: Schema.Struct({ x: Schema.Number,
 const FollowFrameMessage = UiSchema.TaggedEnum({
   Pressed: {},
   PressedFold: {},
+  PressedShow: {},
   Picked: {},
   Dropped: { dropped: Schema.Boolean },
   Moved: { x: Schema.Number, y: Schema.Number },
   Nudged: { dx: Schema.Number, dy: Schema.Number },
 })
-export const FollowFrameEvents = UiSchema.TaggedEnum({ Stop: {}, Fold: {} })
+export const FollowFrameEvents = UiSchema.TaggedEnum({ Stop: {}, Fold: {}, Show: {} })
 
 const FollowFrameDef = Html.component({
   name: 'FollowFrame',
-  props: Schema.Struct({ name: Schema.String, color: Schema.NullOr(Schema.String), folded: Schema.Boolean }),
+  /**
+   * `show`: the title of the panel open here that the followed one's shared panel is drawn in, while a phone shows another
+   * (`''` when it has none of its own); `null` offers nothing.
+   */
+  props: Schema.Struct({ name: Schema.String, color: Schema.NullOr(Schema.String), folded: Schema.Boolean, show: Schema.NullOr(Schema.String) }),
   model: FollowFrameModel,
   message: FollowFrameMessage,
   events: FollowFrameEvents,
 })
 
-/** The tag itself: the name's handle, the fold control and Stop, where this person put it for this browser. */
-const tagView = (h: Html.H<typeof FollowFrameMessage.Type>, model: typeof FollowFrameModel.Type, tone: Tone, spot: FollowTagSpot, name: string) =>
+/**
+ * The tag itself: the name's handle, Show when a phone keeps their panel behind another (^pgphn4vw), the fold control
+ * and Stop, where this person put it for this browser. Show is the person's own press that brings that tab forward, as
+ * Meet's "Show the presentation" (D2: following never moves the layout on its own); it is a follow control, so it keeps
+ * the follow.
+ */
+const tagView = (
+  h: Html.H<typeof FollowFrameMessage.Type>,
+  model: typeof FollowFrameModel.Type,
+  tone: Tone,
+  spot: FollowTagSpot,
+  name: string,
+  show: string | null,
+) =>
   h.div
     .attr('id', 'follow-frame-tag')
     .attr('data-dock', model.placed ? 'free' : 'panel')
@@ -156,6 +189,16 @@ const tagView = (h: Html.H<typeof FollowFrameMessage.Type>, model: typeof Follow
           { preventDefault: true },
         )
         .children(`Following ${name}`),
+      show === null
+        ? []
+        : h.button
+            .attr('type', 'button')
+            .attr('id', 'follow-frame-show')
+            .attr('data-follow-control', '')
+            .attr('aria-label', show === '' ? `Show what ${name} works on` : `Show ${show}, where ${name} works`)
+            .class(classes(buttonClasses.ghostSm, styles.tagControl, styles.show))
+            .on('click', FollowFrameMessage.PressedShow())
+            .children('Show'),
       h.button
         .attr('type', 'button')
         .attr('id', 'follow-frame-fold')
@@ -184,6 +227,7 @@ export const FollowFrame = FollowFrameDef.make({
   update: {
     Pressed: $ => $.emit(FollowFrameEvents.Stop()),
     PressedFold: $ => $.emit(FollowFrameEvents.Fold()),
+    PressedShow: $ => $.emit(FollowFrameEvents.Show()),
     Picked: $ => $.evolve({ dragging: true }),
     Dropped: $ => $.evolve({ dragging: false }),
     Moved: ($, { x, y }) => {
@@ -210,7 +254,7 @@ export const FollowFrame = FollowFrameDef.make({
         // Dropped, the tag is where the pointer let it go, as a fraction of the window: the frame is the whole window.
         .dropTarget({ accepts: [followTagDrag], dropEffect: 'move' })
         .on('drop', ({ x, y, width, height }) => FollowFrameMessage.Moved({ x: width === 0 ? spot.x : x / width, y: height === 0 ? spot.y : y / height }))
-        .children(!h.props.folded && tagView(h, model, tone, spot, h.props.name))
+        .children(!h.props.folded && tagView(h, model, tone, spot, h.props.name, h.props.show))
     )
   },
 })

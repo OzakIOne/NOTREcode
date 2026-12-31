@@ -9,7 +9,8 @@ import { services } from './harness.ts'
  * (`fixtures/obvious-server.ts`), the same `layerStdio` path `notre mcp serve` runs.
  */
 
-const repository = Effect.map(Path.Path, path => path.resolve(import.meta.dirname, '..', '..', '..'))
+/** This plugin's own folder: the server under test and what it loads live in it. */
+const plugin = Effect.map(Path.Path, path => path.resolve(import.meta.dirname, '..'))
 
 const CallResult = Schema.Struct({
   content: Schema.Array(Schema.Struct({ type: Schema.String, text: Schema.optionalKey(Schema.String) })),
@@ -25,10 +26,10 @@ const decodeResponse = Schema.decodeUnknownOption(Response)
 /** `obvious-server.ts` over stdio as an MCP client: newline-delimited JSON-RPC, one request at a time. */
 const session = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const root = yield* repository
+  const root = yield* plugin
   const requests = yield* Queue.unbounded<string>()
   const child = yield* spawner.spawn(
-    ChildProcess.make('node', ['plugins/mcp/test/fixtures/obvious-server.ts'], {
+    ChildProcess.make('node', ['test/fixtures/obvious-server.ts'], {
       cwd: root,
       extendEnv: true,
       killSignal: 'SIGKILL',

@@ -47,6 +47,20 @@ const sizeOf = (key: string | number, inArray: boolean, raw: unknown, ancestors:
   if (typeof value === 'boolean') return value ? 4 : 5
   if (typeof value === 'bigint') throw new TypeError('a bigint has no JSON form')
   if (typeof value !== 'object') return inArray ? 4 : omitted
+  if (value instanceof Uint8Array) {
+    let bytes = 2
+    let keyDigits = 1
+    let nextPowerOfTen = 10
+    for (let index = 0; index < value.length; index += 1) {
+      if (index >= nextPowerOfTen) {
+        keyDigits += 1
+        nextPowerOfTen *= 10
+      }
+      const item = value[index]!
+      bytes += (index > 0 ? 1 : 0) + keyDigits + 3 + (item < 10 ? 1 : item < 100 ? 2 : 3)
+    }
+    return bytes
+  }
   if (ancestors.includes(value)) throw new TypeError('a cyclic value has no JSON form')
   ancestors.push(value)
   let bytes = 2

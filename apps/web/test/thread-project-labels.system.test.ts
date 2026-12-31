@@ -32,6 +32,7 @@ const labelsOf = (projects: ReadonlyArray<string | null>): ReadonlyArray<string>
   ThreadRow.projectGroups(
     projects.map((project, index) => thread(`t${String(index)}`, project, index)),
     [],
+    'title',
   ).map(group => group.label)
 
 describe('two project folders with the same name', () => {
@@ -58,7 +59,7 @@ describe('two project folders with the same name', () => {
   })
 
   it('adds one more parent only while the labels still collide', () => {
-    // Groups come back in key order, so the labels do too.
+    // By title the groups come back in key order, so the labels do too.
     assert.deepStrictEqual(labelsOf(['/work/alpha/web', '/repo/alpha/web']), ['repo/alpha/web', 'work/alpha/web'])
     assert.deepStrictEqual(
       labelsOf(['/home/ana/work/alpha/web', '/srv/work/alpha/web', '/work/alpha/web']),

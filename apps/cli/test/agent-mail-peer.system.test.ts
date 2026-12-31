@@ -124,6 +124,8 @@ interface InstallationConfig {
   readonly participant: { readonly id: string; readonly kind: string }
   /** The model the installation's default agent runs: a turn nobody named a model for is refused without one. */
   readonly agentModel?: string
+  /** What its agents may do unasked; left out, they ask a person. */
+  readonly approvals?: 'full-access'
 }
 
 const configOf = (options: InstallationConfig) => ({
@@ -134,6 +136,7 @@ const configOf = (options: InstallationConfig) => ({
       ...(options.agentModel === undefined ? {} : { 'agent-loop': { config: { agents: [{ id: 'default', model: options.agentModel }] } } }),
     },
   },
+  ...(options.approvals === undefined ? {} : { approvals: { mode: options.approvals } }),
   participant: options.participant,
 })
 
@@ -188,11 +191,13 @@ describe('notre agents send --via peer between two served installations', () => 
 
         // A is the person sending; B hosts the shared agent and answers as it (`participant:agent:default` is the key
         // `federation.agents.share` names, so B's CLI speaks as that agent — a scripted model cannot echo a mail id into `replyTo`).
+        // Its owner gave B's agents full access: sharing an agent and mailing another installation ask a person otherwise.
         const a = yield* installationOf('a', { port: yield* freePort, participant: { id: 'local', kind: 'human' } })
         const b = yield* installationOf('b', {
           port: yield* freePort,
           participant: { id: 'agent:default', kind: 'agent' },
           agentModel: 'scripted/default',
+          approvals: 'full-access',
         })
         const script = path.join(root, 'turns.json')
         yield* fs.writeFileString(script, JSON.stringify([{ text: ['noted on B'] }]))
@@ -243,6 +248,7 @@ describe('notre agents send --via peer between two served installations', () => 
         const sent = yield* run('A', ['agents', 'send', agentResource, '--body', 'What is 2+2?', '--via', 'peer'])
         assert.strictEqual(sent.exitCode, 0, sent.stderr)
         const mailId = new RegExp(`^message (\\S+) to ${agentResource}: delivered$`, 'mu').exec(sent.stdout)?.[1] ?? assert.fail(sent.stdout)
+        const mailboxOnA = /^thread ([0-9a-f-]{36})$/mu.exec(sent.stdout)?.[1] ?? assert.fail(sent.stdout)
 
         // The peer's own mailbox, in its own installation: its agent read the mail on its turn before answering.
         yield* waitForTurn(b)
@@ -251,8 +257,10 @@ describe('notre agents send --via peer between two served installations', () => 
         const peerMailId = /^([0-9a-f-]{36})\t\S+\t[^\t]*→ agent:default\tWhat is 2\+2\?$/mu.exec(received.stdout)?.[1] ?? assert.fail(received.stdout)
         assert.include(received.stdout, 'What is 2+2?', 'the peer installation received the question')
 
-        // The answer travels back over the reply address the peer route attached to the mail.
-        const answered = yield* run('B', ['agents', 'send', '--reply-to', peerMailId, '--body', '4, from B'])
+        // The answer travels back over the reply address the peer route attached to the mail. An agent names that address
+        // itself, so whoever is asked reads where the message goes.
+        const replyAddress = `notre://${installationOfA.slice('did:key:'.length)}/thread/${mailboxOnA}`
+        const answered = yield* run('B', ['agents', 'send', replyAddress, '--reply-to', peerMailId, '--body', '4, from B'])
         assert.strictEqual(answered.exitCode, 0, answered.stderr)
         assert.match(answered.stdout, /^message \S+ to notre:\/\/\S+\/thread\/[0-9a-f-]{36}: delivered$/mu)
 

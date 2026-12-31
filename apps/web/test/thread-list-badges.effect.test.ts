@@ -10,7 +10,7 @@ import { mountIsland } from '../src/web/effect-ui/island.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { pageRegistry } from '../src/web/shell/page-registry.ts'
 import { ThreadList } from '@notrecode/threads/ui/thread-list'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * The thread list knows no plugin's badge (audit finding 9): each row draws the `thread.row.badges` slot, and an item

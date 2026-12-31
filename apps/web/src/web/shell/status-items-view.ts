@@ -1,4 +1,4 @@
-import { Mount, UiSchema } from '@effect/ui'
+import { Command, Mount, UiSchema } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
 import { Popover } from '@effect/ui-kit'
 import { DragRows, RowDrag, RowDrags, rowGrip } from '@notrecode/web-plugin/row-drag'
@@ -11,7 +11,7 @@ import { iconMasks } from '@notrecode/web-plugin/icons'
 import { PaletteCommand, pageCommandId } from '@notrecode/web-plugin/palette-command'
 import { viewToneOf } from '@notrecode/web-plugin/view-tint'
 import { css } from '@notrecode/design/css'
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { RegionPrefs } from './region-prefs.ts'
 import { StatusItems } from './status-items.ts'
 
@@ -149,6 +149,22 @@ const styles = {
 const dragRows = DragRows({ row: 'data-status-items-row', grip: 'data-status-items-grip' })
 const eyeRef = (id: string) => Html.ref(`StatusItemsEye-${id}`, 'button')
 
+/**
+ * Runs after a keyboard move, a few milliseconds after the key. The focus stays on the moved row's eye through the move,
+ * so nothing is done then. Only when the move took the focus to the body is the eye focused again. Focus that already
+ * sits on another control (Tab pressed before this runs) is left where the person put it: a late focus call would pull
+ * it back.
+ */
+const FocusMovedEye = Command.make('StatusItemsFocusMovedEye', { args: { id: Schema.String } }, ({ id }) =>
+  Effect.sync(() => {
+    const active = document.activeElement
+    if (active !== null && active !== document.body) return StatusItemsMessage.Focused()
+    const eye = [...document.querySelectorAll('[data-status-items-eye]')].find(node => node.getAttribute('data-status-items-eye') === id)
+    if (eye instanceof HTMLElement) eye.focus()
+    return StatusItemsMessage.Focused()
+  }),
+)
+
 const StatusItemsDef = Html.component({
   name: 'StatusItems',
   props: StatusItemsProps,
@@ -178,7 +194,7 @@ export const StatusItemsView = StatusItemsDef.make({
     Stepped: ($, { id }) => $.run(HtmlCommand.focus(eyeRef(id), () => StatusItemsMessage.Focused())),
     Moved: ($, { item, before, voice }) =>
       $.evolve({ drag: null, voice })
-        .run(HtmlCommand.focus(eyeRef(item), () => StatusItemsMessage.Focused()))
+        .run(FocusMovedEye.make({ id: item }))
         .emit(StatusItemsEvents.Ran({ command: { id: pageCommandId('status.move'), input: { item, before } } })),
     Focused: $ => $,
   },

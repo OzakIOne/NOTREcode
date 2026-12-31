@@ -6,7 +6,7 @@ import { Effect, Layer } from 'effect'
 import { mountIsland } from '../src/web/effect-ui/island.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { quickActionsControl } from '../src/web/views/quick-actions-control.ts'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 
 /**
  * The Phone › Quick actions setting control (`quick-actions-control.ts`): the shell's default `SettingControl` for an

@@ -25,7 +25,7 @@ const decodeBase58 = (text: string): Uint8Array | undefined => {
 /**
  * The 32-byte Ed25519 key inside a `did:key`: what iroh calls its endpoint id, so dialing an installation by the did it
  * already publishes adds no second key system (plan §7.2). `did:key` is base58btc over the multicodec-tagged key; this
- * package decodes it because `@notrecode/federation/identity` produces the encoding but exports no decoder, and the carrier
+ * package decodes it because `@notrecode/runtime-contracts/key-identity` produces the encoding but exports no decoder, and the carrier
  * needs no other part of that package to dial.
  */
 export const endpointBytesOfDid = (did: string): Uint8Array | undefined => {

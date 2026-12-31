@@ -281,7 +281,8 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* inBothSchemes(page, viewport, 'changed', changed)
           }
 
-          // Somebody who may only read sees the ticks and is told that theirs are not saved.
+          // Somebody who may only read sees the ticks and is told that theirs are not saved: once, by the thread's View only
+          // line, never by each card (owner, 30 Dec); full screen hides that line, so there the card says it.
           for (const viewport of bothViewports) {
             const reader = yield* signIn('mate', viewport, trip)
             listen(reader, `reader ${viewport.name}`)
@@ -292,9 +293,27 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
               Effect.gen(function* () {
                 yield* showsTicks(reader, cardFrame, 'the reader', ['towels', 'torch', 'jackets'])
                 yield* tick(reader, cardFrame, 'Sunscreen')
-                yield* waitStep({ page: reader, step: 'the reader is told', locator: reader.locator('[data-artifact-notice]', { hasText: onlyRead }).last() })
+                yield* waitStep({
+                  page: reader,
+                  step: 'the reader is told by the thread',
+                  locator: reader.locator('[data-part="view-only"][data-edit-ask="idle"]'),
+                })
+                assert.strictEqual(
+                  yield* Effect.promise(() => reader.locator('[data-artifact-notice]', { hasText: onlyRead }).count()),
+                  0,
+                  'no card repeats it',
+                )
               }),
             )
+            yield* fullScreen(reader, true)
+            // Their own tick stays on their screen, the full screen is the same page; it is not saved (checked below).
+            yield* showsTicks(reader, fullFrame, 'the reader in full screen', ['towels', 'torch', 'jackets', 'sunscreen'])
+            yield* waitStep({
+              page: reader,
+              step: 'the reader is told in full screen',
+              locator: reader.locator('[data-artifact-fullscreen] [data-artifact-notice]', { hasText: onlyRead }),
+            })
+            yield* fullScreen(reader, false)
           }
           for (const { page } of people) yield* showsTicks(page, cardFrame, 'after the reader', ['towels', 'torch', 'jackets'])
           assert.deepStrictEqual(errors, [], 'no console had an error')

@@ -17,6 +17,8 @@ const kernelFor = (id: string) => {
 describe('the Share scenes', () => {
   it('declares the entry states plus a phone viewport, each named for the plugin that owns it', () => {
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/invites/ui/scenes.ts', scenes }]), [
+      'invites-editor',
+      'invites-editor-phone',
       'invites-empty',
       'invites-error',
       'invites-link-guests',

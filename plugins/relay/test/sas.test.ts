@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Effect } from 'effect'
 import { acceptClient, Bytes, relayCryptoLayer, sasOf, type SecureSession, startClient } from '../src/channel.ts'
 

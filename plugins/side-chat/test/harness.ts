@@ -3,6 +3,7 @@ import { agentLoopPlugin, agentRun } from '@notrecode/agent-loop'
 import { instructionsPlugin } from '@notrecode/instructions'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
+import type { Plugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedTurn } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
@@ -26,6 +27,8 @@ export interface SessionInput {
   readonly shared?: boolean
   /** `side-chat.onlyReads`: every new side chat only reads. */
   readonly onlyReads?: boolean
+  /** More plugins in the session, as one built-in: what another plugin of the installation contributes. */
+  readonly plugins?: ReadonlyArray<Plugin<never>>
 }
 
 /**
@@ -78,6 +81,17 @@ export const session = <A, E>(input: SessionInput, use: Effect.Effect<A, E, Kern
       config: NoConfig,
       plugins: () => [instructionsPlugin({ nativeRules: false, globalRules: false })],
     }),
+    ...(input.plugins === undefined
+      ? []
+      : [
+          builtin({
+            id: 'session-extra',
+            description: 'More plugins of this session.',
+            enabledByDefault: true,
+            config: NoConfig,
+            plugins: () => input.plugins ?? [],
+          }),
+        ]),
   ]
   const runtime = local({
     project: null,

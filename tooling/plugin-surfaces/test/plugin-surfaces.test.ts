@@ -214,19 +214,14 @@ describe('the plugin surface tables', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
-  it.effect('collect a declared mount for the server with a lazy loader, and refuse a prefix two plugins claim', () =>
+  it.effect('refuse a mount whose module the package does not export, and a prefix two plugins claim', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const scratch = yield* fs.makeTempDirectoryScoped()
-      const single = yield* fs.makeTempDirectoryScoped({ directory: scratch })
-      yield* writePlugin(single, 'hello', { id: 'hello', mounts: [{ prefix: '/hello/', module: './cli/hello' }] })
-      const generated = yield* renderPluginSurfaces({ root: single, distribution: ships('@fixture/hello') })
-      const mounts = generated[surfaceFiles.indexOf('packages/runtime/src/http-mounts.gen.ts')] ?? ''
-      assert.include(
-        mounts,
-        `{ plugin: "hello", prefix: "/hello/", load: () => import('@fixture/hello/cli/hello') },`,
-        'the server loads the module only when it binds',
-      )
+      const lost = yield* fs.makeTempDirectoryScoped({ directory: scratch })
+      yield* writePlugin(lost, 'hello', { id: 'hello', mounts: [{ prefix: '/hello/', module: './cli/elsewhere' }] })
+      const unexported = yield* Effect.exit(renderPluginSurfaces({ root: lost, distribution: ships('@fixture/hello') }))
+      assert.include(Exit.isFailure(unexported) ? Cause.pretty(unexported.cause) : '', 'to register the /hello/ mount')
       const duplicate = yield* fs.makeTempDirectoryScoped({ directory: scratch })
       yield* writePlugin(duplicate, 'one', { id: 'one', mounts: [{ prefix: '/hello/', module: './cli/hello' }] })
       yield* writePlugin(duplicate, 'two', { id: 'two', mounts: [{ prefix: '/hello/', module: './cli/hello' }] })

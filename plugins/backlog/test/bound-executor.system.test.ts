@@ -2,6 +2,7 @@ import * as NodeCrypto from '@effect/platform-node/NodeCrypto'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import * as NodeSocket from '@effect/platform-node/NodeSocket'
 import { assert, describe, it } from '@effect/vitest'
+import { fakeProgram } from '@notrecode/agent-runtimes-test/fake-programs'
 import { agentLoopPlugin } from '@notrecode/agent-loop'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
@@ -177,7 +178,7 @@ const boot = <A, E>(
     const fs = yield* FileSystem.FileSystem
     // A workspace always has files: the worker's snapshot carries the thread's content from here.
     yield* fs.writeFileString(path.join(dirs.workspace, 'README.md'), '# fixture\n')
-    const fakeVibe = yield* path.fromFileUrl(new URL('../../agent-runtimes/test/fixtures/fake-vibe.mjs', import.meta.url))
+    const fakeVibe = fakeProgram('fake-vibe.mjs')
     const settings: BacklogPluginOptions = { slots: options.slots ?? {} }
     const runtime = local({
       project: null,

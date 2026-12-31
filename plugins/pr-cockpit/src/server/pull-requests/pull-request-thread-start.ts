@@ -13,8 +13,9 @@ import {
 } from '../../domain/pull-request-branch-checkout.ts'
 import type { PullRequestDetail } from '../../domain/pull-request-detail.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
-import { forkParentOfLookup } from '../forge/forge-strategy.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
+import { forkParentOfLookup } from '../../forge/forge.ts'
+import type { ForgeStrategy } from '../../forge/forge.ts'
 import { ProjectDirectory } from '../projects/project-directory.ts'
 import { Repositories } from '../repositories/repositories.ts'
 import { ThreadPullRequests } from '../thread-links/thread-pull-requests.ts'
@@ -63,14 +64,14 @@ const makePullRequestThreadStart: Effect.Effect<PullRequestThreadStartShape, nev
     const repositories = yield* Repositories
     const threadPullRequests = yield* ThreadPullRequests
 
-    const originHoldsHead = Effect.fnUntraced(function* (detail: PullRequestDetail, origin: RepositoryRef) {
+    const originHoldsHead = Effect.fnUntraced(function* (detail: PullRequestDetail, origin: RepositoryRef, strategies: ReadonlyArray<ForgeStrategy>) {
       switch (originHeadMatchOf(detail, origin)) {
         case 'holds-head':
           return true
         case 'misses-head':
           return false
         case 'holds-head-if-fork': {
-          const strategy = registry.strategyFor(origin.host)
+          const strategy = ForgeStrategies.forHost(strategies, origin.host)
           if (Option.isNone(strategy)) {
             return false
           }
@@ -80,11 +81,15 @@ const makePullRequestThreadStart: Effect.Effect<PullRequestThreadStartShape, nev
       }
     })
 
-    const projectHoldingHead = Effect.fnUntraced(function* (detail: PullRequestDetail, projects: ReadonlyArray<ProjectRef>) {
+    const projectHoldingHead = Effect.fnUntraced(function* (
+      detail: PullRequestDetail,
+      projects: ReadonlyArray<ProjectRef>,
+      strategies: ReadonlyArray<ForgeStrategy>,
+    ) {
       const origins = yield* Effect.forEach(projects, project => Effect.option(repositories.originOf(project.path)), { concurrency: ORIGIN_CONCURRENCY })
       for (const [index, project] of projects.entries()) {
         const origin = origins[index]
-        if (origin !== undefined && Option.isSome(origin) && (yield* originHoldsHead(detail, origin.value))) {
+        if (origin !== undefined && Option.isSome(origin) && (yield* originHoldsHead(detail, origin.value, strategies))) {
           return Option.some(project)
         }
       }
@@ -107,7 +112,8 @@ const makePullRequestThreadStart: Effect.Effect<PullRequestThreadStartShape, nev
         if (projects._tag === 'Failure') {
           return startFailed(`${projects.failure.message}. ${projects.failure.hint}`)
         }
-        const project = yield* projectHoldingHead(detail, projects.success.projects)
+        const strategies = projects.success.projects.length === 0 ? [] : yield* registry.strategies
+        const project = yield* projectHoldingHead(detail, projects.success.projects, strategies)
         if (Option.isNone(project)) {
           return noCheckout(missingCloneMessage(detail))
         }

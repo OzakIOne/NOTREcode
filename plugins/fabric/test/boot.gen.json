@@ -1,3 +1,3 @@
 {
-  "test/fabric-cli.test.ts": ["config.set","health.list","integrations.watch","plugins.enable","runs.recover","runs.watch","web.request","workspace.root"]
+  "test/fabric-cli.test.ts": ["config.set","fabric.copy","fabric.files","fabric.look","health.list","integrations.watch","plugins.enable","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions","web.request","workspace.root"]
 }

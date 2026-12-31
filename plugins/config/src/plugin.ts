@@ -84,6 +84,22 @@ const grantsFrom = (handle: KernelHandleShape) =>
 /** `sharing.status`'s answer, as far as the way back to solo reads it: the mode the home is in. */
 const decodeSharingMode = Schema.decodeUnknownOption(Schema.Struct({ mode: Schema.String }))
 
+/** `sharing.status`'s answer as `config.get` reads it: whether the installation shares. */
+const decodeSharingOn = Schema.decodeUnknownOption(Schema.Struct({ on: Schema.Boolean }))
+
+/**
+ * Whether the installation shares, as the plugin manager's `sharing.status` resolves it. `undefined` without that
+ * operation or when it fails: `config.get` then keeps the shipped defaults rather than claim a value it could not read.
+ */
+const sharingOf = (handle: KernelHandleShape) =>
+  Effect.gen(function* () {
+    const kernel = yield* handle.current
+    if (!(yield* isLoaded(kernel, 'sharing.status'))) return undefined
+    const status = decodeSharingOn(yield* kernel.invokeEncoded('sharing.status', {}))
+
+    return Option.getOrUndefined(status)?.on
+  }).pipe(Effect.orElseSucceed((): boolean | undefined => undefined))
+
 /** A refusal's encoded body, one field at a time: a body whose hint is missing still says why, and the other way round. */
 const decodeRefusalMessage = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String }))
 const decodeRefusalHint = Schema.decodeUnknownOption(Schema.Struct({ hint: Schema.String }))
@@ -228,6 +244,8 @@ export const configPlugin = (options: ConfigPluginOptions) =>
               ),
             installedPlugins: installedFrom(handle),
             installedGrants: grantsFrom(handle),
+            sharing: sharingOf(handle),
+            builtins: options.builtins,
             sections: PortableSections.fromKernel(handle.current),
             home: runtime.home,
             history: Option.isNone(files)

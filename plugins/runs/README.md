@@ -265,7 +265,7 @@ Closes VT10/VT11 (X2/X14) in [plans/14](../../plans/14-gap-audit.md). Decision r
    JJ change and commit id of the thread workspace, `null` without one; a workspace that spans repositories adds a `repos`
    entry per member, so the record never hides one repository's work). `workspaces.revision` snapshots the working
    copy first, so a step after a file tool records the commit holding its edit
-   (`plugins/agent-loop/test/workspace-revision.system.test.ts`, real `jj`: it recorded the pre-edit commit while the
+   (`plugins/workspace/test/agent-revision.system.test.ts`, real `jj`: it recorded the pre-edit commit while the
    read used `--ignore-working-copy`; closes RP2).
 3. **Replay** (`src/replay.ts`) invokes `runs.body` on the **current** plugins (not the pin: the point is to see what
    today's code does with yesterday's journal) with a `RunScope` in `mode: 'replay'`. Every `activity`, approval, wait

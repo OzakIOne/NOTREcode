@@ -1,4 +1,4 @@
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { startInstallation, type InstallationOptions } from '@notrecode/federation/node'
 import { Effect, FileSystem, Path } from 'effect'
 import { relayCryptoLayer } from '../src/channel.ts'

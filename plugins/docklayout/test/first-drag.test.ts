@@ -5,7 +5,8 @@ import { Deferred, Effect } from 'effect'
 import { documentVersion, emptyLayout, Layouts } from '@notrecode/runtime-contracts/layout'
 import { createRegistry } from '../src/ui/body.ts'
 import type { LayoutMessage } from '../src/ui/model.ts'
-import { appeared, mounted, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { mounted, registerDemoKinds } from './ui-host.ts'
 
 /**
  * A page's first drag, let go before the code that reads the drop target has loaded. The moves wait for that code, so

@@ -25,6 +25,11 @@
           "test": "every integration operation is exposed as a tool, so agents, MCP clients, the CLI and the palette all see it"
         },
         {
+          "kind": "system",
+          "file": "plugins/integration-queue/test/landing.system.test.ts",
+          "test": "Auto queues a ready workspace for landing only when its project has Auto on and the passed checks covered its current commit"
+        },
+        {
           "kind": "cli",
           "recording": "plugins/integration-queue/artifacts/integration-queue-one-at-a-time.txt"
         }

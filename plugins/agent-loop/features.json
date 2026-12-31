@@ -240,11 +240,6 @@
           "kind": "unit",
           "file": "plugins/agent-loop/test/agent-modes.test.ts",
           "test": "the model edit format picks fs.applyPatch or fs.edit; an agent setting wins over the model pattern"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/agent-loop/test/agent-modes.test.ts",
-          "test": "goal tools stay deferred, except goals.complete and goals.block on a thread whose goal is active"
         }
       ]
     },

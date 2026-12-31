@@ -1,5 +1,6 @@
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
+import { boardsPanel } from './ui-metadata.ts'
 
 /**
  * Excalidraw whiteboards, ported from `@dshfiles/whiteboard` 0.1.0 (MIT, github.com/astahmer/dshfiles): `src/model.ts`
@@ -267,8 +268,11 @@ export const whiteboardRestore = defineOperation({
   error: ReadError,
 })
 
-/** The kind of the shared panel a board is drawn together in; its id is the board's. */
-export const boardPanelKind = 'whiteboard'
+/**
+ * The kind of the shared panel a board is drawn together in; its id is the board's. It is the panel kind's own id: a
+ * follow finds the panel to bring forward on a phone by this kind (`ShellRead.followShow`), so the two never differ.
+ */
+export const boardPanelKind = boardsPanel.id
 
 export const whiteboardOpen = defineOperation({
   id: 'whiteboard.open',

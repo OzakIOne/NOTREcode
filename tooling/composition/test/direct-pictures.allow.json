@@ -14,7 +14,6 @@
     "apps/web/test/media-panel.system.test.ts": 1,
     "apps/web/test/members-viewer.system.test.ts": 1,
     "apps/web/test/multiplayer-composer.system.test.ts": 1,
-    "apps/web/test/portal-two-installations.system.test.ts": 1,
     "apps/web/test/scene-captures.ts": 3,
     "apps/web/test/served-frames.system.test.ts": 1,
     "apps/web/test/served-ui-owner.system.test.ts": 1,
@@ -44,6 +43,7 @@
     "plugins/web-auth/test/served-ui.access.system.test.ts": 1,
     "plugins/web-auth/test/sign-in-off.system.test.ts": 1,
     "plugins/workstream/test/work-panel.system.test.ts": 1,
-    "packages/web-testing/test/start-cut-restart.system.test.ts": 1
+    "packages/web-testing/test/start-cut-restart.system.test.ts": 1,
+    "plugins/portals/test/portal-two-installations.system.test.ts": 1
   }
 }

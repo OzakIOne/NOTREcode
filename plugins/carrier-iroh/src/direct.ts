@@ -1,4 +1,4 @@
-import { CarrierDialFailed, CarrierUnavailable, type DirectCarrier, type DirectReach } from '@notrecode/relay/carrier'
+import { CarrierDialFailed, CarrierUnavailable, type DirectCarrier, type DirectReach } from '@notrecode/runtime-contracts/relay-carrier'
 import { Effect } from 'effect'
 import type { IrohCarriers, IrohReach } from './carrier.ts'
 import type { IrohCarrierFailed, IrohUnavailable } from './errors.ts'

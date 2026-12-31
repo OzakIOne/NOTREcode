@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./builtin": "./src/builtin.ts",
+    "./external": "./src/external.ts",
+    "./process": "./src/process.ts",
     "./notification": "./src/notification.ts",
     "./warm-unposted": "./src/warm-unposted.ts",
     "./keeper/client": "./src/keeper/client.ts",
@@ -42,6 +44,9 @@
   },
   "notrecode": {
     "id": "agent-runtimes",
+    "extends": [
+      "./external"
+    ],
     "mounts": [
       {
         "prefix": "/agent-runtimes/shell-hook",

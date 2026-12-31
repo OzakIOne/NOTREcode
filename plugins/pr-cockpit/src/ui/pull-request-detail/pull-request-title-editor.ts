@@ -8,7 +8,7 @@ import { PullRequestTitleAreaRef } from '../pull-request-actions/delete-branch-f
 import { css } from '@notrecode/design/css'
 import { gotTitleEditMessage } from './pull-request-detail-panel-message.ts'
 import type { PullRequestDetailPanelMessage } from './pull-request-detail-panel-message.ts'
-import { shownTitleOf, TITLE_CHANGED_WARNING, TITLE_SAVE_FAILED, TitleEditMessage, titleSaveReasonTextOf } from './pull-request-title-edit.ts'
+import { shownTitleOf, TITLE_SAVE_FAILED, TitleEditMessage, titleChangedWarning, titleSaveReasonTextOf } from './pull-request-title-edit.ts'
 import type { TitleEditState } from './pull-request-title-edit.ts'
 
 export const TitleEditButtonRef = Html.ref('PullRequestTitleEditButton', 'button')
@@ -101,6 +101,7 @@ export const PullRequestTitleHeader = <C extends View.Children<PullRequestDetail
     readonly panelKey: string
     readonly number: number
     readonly detailTitle: string
+    readonly forgeName: string
     readonly viewerMayEdit: boolean
     readonly titleEdit: TitleEditState
     readonly titleAreaFinalFocus?: string | null
@@ -165,8 +166,11 @@ export const PullRequestTitleHeader = <C extends View.Children<PullRequestDetail
                   .attr('role', 'status')
                   .attr('data-pr-title-edit-changed', '')
                   .children(
-                    h.p.class(styles.noticeTitle).children(TITLE_CHANGED_WARNING),
-                    h.p.class(styles.noticeText).attr('data-pr-title-edit-current', '').children(`GitHub’s present title: ${editor.problem.current}`),
+                    h.p.class(styles.noticeTitle).children(titleChangedWarning(options.forgeName)),
+                    h.p
+                      .class(styles.noticeText)
+                      .attr('data-pr-title-edit-current', '')
+                      .children(`${options.forgeName}’s present title: ${editor.problem.current}`),
                     editor.problem.attempted !== editor.draft &&
                       h.p
                         .class(styles.noticeText)

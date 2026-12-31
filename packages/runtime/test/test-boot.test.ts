@@ -1,13 +1,18 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { Effect, FileSystem, Layer, Path } from 'effect'
+import { Effect, FileSystem, Layer, Path, type Schema } from 'effect'
 import { bootScope } from '../src/boot-scope.ts'
+import { type BuiltinSwitches, isBuiltinAsked } from '../src/builtin-enabled.ts'
 import { local, runtimeInfo } from '../src/index.ts'
 import { TestBoot } from '../src/test-boot.ts'
 import { environment, platform, scratch } from './harness.ts'
 
 /** A repository whose `goals` package recorded `rows`, with the nested manifest most of ours keep beside their tests. */
-const recorded = (rows: Readonly<Record<string, ReadonlyArray<string>>> | undefined, wholeSet: Readonly<Record<string, string>> = {}) =>
+const recorded = (
+  rows: Readonly<Record<string, ReadonlyArray<string>>> | undefined,
+  wholeSet: Readonly<Record<string, string>> = {},
+  later: Parameters<typeof TestBoot.make>[0]['later'] = {},
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -18,7 +23,7 @@ const recorded = (rows: Readonly<Record<string, ReadonlyArray<string>>> | undefi
     yield* fs.writeFileString(path.join(root, 'plugins/goals/package.json'), '{}')
     yield* fs.writeFileString(path.join(tests, 'package.json'), '{}')
     if (rows !== undefined) yield* fs.writeFileString(path.join(root, 'plugins/goals', TestBoot.recordFile), JSON.stringify(rows))
-    const boots = TestBoot.make({ root, wholeSet, testFile: () => path.join(tests, 'goals.test.ts') })
+    const boots = TestBoot.make({ root, wholeSet, later, testFile: () => path.join(tests, 'goals.test.ts') })
     // The setup file of this very run holds the seam: it gets it back when the case ends.
     yield* Effect.acquireRelease(
       Effect.sync(() => {
@@ -67,6 +72,41 @@ describe('the boot of a recorded test file', () => {
     }).pipe(Effect.scoped, Effect.provide(platform)),
   )
 
+  it.live('composes who takes part in what a recorded operation calls only once it lasts long enough', () =>
+    Effect.gen(function* () {
+      const later = { 'goals.get': { reaches: ['plans.list'], why: 'the timing decides' } }
+      const { boot, boots } = yield* recorded({ 'test/goals.test.ts': ['goals.get'] }, {}, later)
+      yield* boot(call('plans.list'))
+      assert.deepStrictEqual(
+        boots.takeMisses().filter(miss => miss.operation === 'plans.list'),
+        [],
+      )
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.live('composes who takes part in what a recorded operation calls by its contract, though the row was recorded before', () =>
+    Effect.gen(function* () {
+      const { boot, boots } = yield* recorded({ 'test/goals.test.ts': ['threads.list'] })
+      yield* boot(call('threads.unlistedKinds'))
+      assert.deepStrictEqual(
+        boots.takeMisses().filter(miss => miss.operation === 'threads.unlistedKinds'),
+        [],
+      )
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.live('composes who takes part in what a plugin of the boot starts on its own', () =>
+    Effect.gen(function* () {
+      const later = { runs: { reaches: ['plans.list'], why: 'every boot with it does' } }
+      const { boot, boots } = yield* recorded({ 'test/goals.test.ts': ['runs.list'] }, {}, later)
+      yield* boot(call('plans.list'))
+      assert.deepStrictEqual(
+        boots.takeMisses().filter(miss => miss.operation === 'plans.list'),
+        [],
+      )
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
   it.live('starts a file nobody recorded from what the other files of its package reach', () =>
     Effect.gen(function* () {
       const { boot } = yield* recorded({ 'test/other.test.ts': ['plans.list'] })
@@ -101,15 +141,21 @@ describe('who a boot keeps', () => {
     owners: { 'owner.call': 'owner', 'stranger.call': 'stranger' },
     contributors: { 'owner.call': ['guard', 'off'] },
     needs: { guard: ['needed'] },
+    calls: {},
   }
   const entry = (id: string, distributed = true) => ({ id, distributed, requires: id === 'needed' ? ['stranger'] : [] })
-  const keep = (operations: ReadonlyArray<string>, enabled: ReadonlyArray<string>) =>
+  const keep = (operations: ReadonlyArray<string>, enabled: ReadonlyArray<string>, asked: ReadonlyArray<string> = [], also: ReadonlyArray<string> = []) =>
     [
       ...TestBoot.scopeOf({
         index,
-        request: { entries: [...index.entries.map(id => entry(id)), entry('unindexed'), entry('own', false)], enabled: new Set(enabled) },
+        request: {
+          entries: [...index.entries.map(id => entry(id)), entry('unindexed'), entry('own', false)],
+          enabled: new Set(enabled),
+          asked: new Set(asked),
+        },
         subject: 'subject',
         operations,
+        also,
       }),
     ].toSorted()
 
@@ -117,6 +163,23 @@ describe('who a boot keeps', () => {
     const on = ['subject', 'owner', 'guard', 'needed', 'stranger', 'unindexed', 'own']
     assert.deepStrictEqual(keep([], on), ['own', 'subject', 'unindexed'])
     assert.deepStrictEqual(keep(['owner.call'], on), ['guard', 'needed', 'own', 'owner', 'stranger', 'subject', 'unindexed'])
-    assert.notInclude(keep(['owner.call'], on), 'off', 'an entry the configuration turns off stays off')
+    assert.deepStrictEqual(keep([], [...on, 'off'], ['off']), ['off', 'own', 'subject', 'unindexed'], 'the configuration of the test switches it on')
+    assert.deepStrictEqual(
+      keep([], on, [], ['needed']),
+      ['needed', 'own', 'stranger', 'subject', 'unindexed'],
+      'the written list names it, and it brings what it requires',
+    )
+    assert.notInclude(keep(['owner.call'], on, [], ['off']), 'off', 'an entry the configuration turns off stays off')
+  })
+
+  it('counts a plugin as asked for when its switch or its own settings turn it on, never when only its default does', () => {
+    const hooks = { id: 'hooks', enabledWhen: (config: Schema.Json) => typeof config === 'object' && config !== null && 'sources' in config }
+    const asked = (settings?: BuiltinSwitches['builtin'][string]) =>
+      isBuiltinAsked(hooks, { plugins: { builtin: settings === undefined ? {} : { hooks: settings } } })
+    assert.isFalse(asked())
+    assert.isTrue(asked({ enabled: true }))
+    assert.isTrue(asked({ config: { sources: ['claude'] } }), 'settings it loads for')
+    assert.isFalse(asked({ config: { other: 1 } }), 'settings it does not load for')
+    assert.isFalse(asked({ enabled: false, config: { sources: ['claude'] } }), 'the written switch wins')
   })
 })

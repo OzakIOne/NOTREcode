@@ -5,7 +5,8 @@ import { Effect } from 'effect'
 import { documentVersion, emptyLayout, Layouts } from '@notrecode/runtime-contracts/layout'
 import { commandFor } from '../src/keys.ts'
 import { createRegistry } from '../src/ui/body.ts'
-import { appeared, mounted, registerDemoKinds } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { mounted, registerDemoKinds } from './ui-host.ts'
 
 /**
  * plans/17 EUI1: Ctrl+Alt+\ right after a tab opens from the group menu splits the group, every time. The key listener

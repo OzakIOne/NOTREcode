@@ -7,7 +7,7 @@ import { Effect, Schema } from 'effect'
 import { EmptyActions } from '../src/web/empty-actions.ts'
 import type { ShellBodyRequirements } from '../src/web/shell/shell-layout.ts'
 import { remoteView, viewer } from '@notrecode/web-plugin/viewer'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry } from './fixtures/shell-root.ts'
 // @vitest-environment happy-dom
 

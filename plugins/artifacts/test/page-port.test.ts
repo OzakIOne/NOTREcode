@@ -9,8 +9,8 @@ import { threadsCreate } from '@notrecode/threads/contracts'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import type { PageStatePort, PageStateValues } from '@notrecode/web-plugin/sandboxed-page'
 import { Effect, Exit, Option, Queue, type Schema, Scope, Stream } from 'effect'
-import { type Device, makeDevice } from '../../shared-panels/test/device.ts'
-import { readersPlugin } from '../../shared-panels/test/readers-plugin.ts'
+import { type Device, makeDevice } from '@notrecode/shared-panels-test/device'
+import { readersPlugin } from '@notrecode/shared-panels-test/readers-plugin'
 import { artifactsPut, type PageErrors } from '../src/contracts.ts'
 import { composable, openPagePort } from '../src/ui/page-port.ts'
 import { alice, artifactsKernel, scratch } from './harness.ts'
@@ -35,7 +35,7 @@ const trip = Effect.gen(function* () {
 /** The port of one card on a device. */
 const open = Effect.fnUntraced(function* (device: Device, at: { readonly thread: string; readonly artifact: string }) {
   const scope = yield* Effect.acquireRelease(Scope.make(), made => Scope.close(made, Exit.void))
-  const { port, notice, errors, prepared, takePrepared } = yield* openPagePort(at).pipe(
+  const { port, notice, lookOnly, errors, prepared, takePrepared } = yield* openPagePort(at).pipe(
     Effect.provideService(KernelClient, device.client),
     Scope.provide(scope),
   )
@@ -49,6 +49,8 @@ const open = Effect.fnUntraced(function* (device: Device, at: { readonly thread:
     notice: (test: (text: string | null) => boolean) => Effect.map(Stream.runHead(Stream.filter(notice, test)), Option.getOrThrow),
     /** Waits until the prepared message passes, and returns it. */
     prepared: (test: (text: string | null) => boolean) => Effect.map(Stream.runHead(Stream.filter(prepared, test)), Option.getOrThrow),
+    /** Waits until whether the person may only look passes, and returns it. */
+    lookOnly: (test: (only: boolean) => boolean) => Effect.map(Stream.runHead(Stream.filter(lookOnly, test)), Option.getOrThrow),
     takePrepared,
     close: Scope.close(scope, Exit.void),
   }
@@ -275,10 +277,13 @@ describe('the port of a page', () => {
       Effect.gen(function* () {
         const { kernel, ...at } = yield* trip
         const frame = yield* openFrame((yield* open(yield* makeDevice(kernel), at)).port)
+        const other = yield* openFrame((yield* open(yield* makeDevice(kernel, { as: human('bob') }), at)).port)
         frame.set('a', 1, false, 1)
         frame.set('a', 2, false, 1)
         const { values } = yield* frame.gets(({ seen }) => seen === 2)
         assert.deepStrictEqual(values, { a: 2 })
+        // The frame sees a set before it is saved: another person's page shows it once it is.
+        yield* other.gets(({ values: shown }) => shown['a'] === 2)
         assert.deepStrictEqual(yield* saved(kernel, at.thread), { trip: { a: 2 } })
       }),
     ),
@@ -323,6 +328,7 @@ describe('the notice of a page', () => {
         const card = yield* open(device, at)
         const frame = yield* openFrame(card.port)
         assert.isNull(yield* card.notice(any))
+        assert.isFalse(yield* card.lookOnly(() => true), 'the thread’s creator may edit, so nothing offers Ask to edit')
         yield* store(kernel, at.thread, page({ continues: true, body: 'second' }))
         assert.include(yield* card.notice(text => text !== null), 'A newer version of this page is below')
         frame.set('done/passport', true)
@@ -342,6 +348,7 @@ describe('the notice of a page', () => {
         const frame = yield* openFrame(card.port)
         frame.set('total', 3, false)
         assert.include(yield* card.notice(text => text !== null), 'you can read this thread, but not write in it')
+        assert.isTrue(yield* card.lookOnly(only => only), 'a reader is told they may only look, so the card offers Ask to edit')
         const { values } = yield* frame.gets(({ seen }) => seen === 1)
         assert.deepStrictEqual(values, { total: 3 })
         assert.deepStrictEqual(device.sent, [])

@@ -8,6 +8,7 @@ import { HttpClient, HttpClientRequest, HttpServer } from 'effect/http'
 import { embeddedWebAssets, loadAssetsFrom, type WebAssets } from '../src/assets-source.ts'
 import { pageFrameDocument } from '@notrecode/runtime-contracts/page-frame-document'
 import { PageFrame } from '@notrecode/runtime-contracts/page-frame'
+import { frameStatePath, pageStateScript } from '@notrecode/runtime-contracts/page-state-script'
 import { webAppRoute } from '../src/route.ts'
 
 const indexHtml =
@@ -265,6 +266,16 @@ describe('web app route', () => {
       const traversal = yield* answer(client, HttpClientRequest.get(`${url}/ui/frame/agent-mail/..%2f..%2fetc/passwd`))
       assert.strictEqual(traversal.status, 404)
       assert.notInclude(traversal.body, 'root:')
+    }),
+  )
+
+  scenario('serves the notre.state helper to a plugin frame under the frame policy, without the UI reader', {}, ({ client, url }) =>
+    Effect.gen(function* () {
+      const script = yield* answer(client, HttpClientRequest.get(`${url}${frameStatePath}`))
+      assert.strictEqual(script.status, 200)
+      assert.include(script.headers['content-type'] ?? '', 'text/javascript')
+      assert.include(script.headers['content-security-policy'] ?? '', "default-src 'none'")
+      assert.strictEqual(script.body, pageStateScript, 'the same text a stored page gets inline')
     }),
   )
 

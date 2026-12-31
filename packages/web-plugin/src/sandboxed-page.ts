@@ -1,6 +1,7 @@
 import { Component, Mount } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { PageFrame } from '@notrecode/runtime-contracts/page-frame'
+import { pageStateScript } from '@notrecode/runtime-contracts/page-state-script'
 import { Deferred, Effect, Option, Queue, Schema, Stream } from 'effect'
 import { PageBridge } from './page-bridge.ts'
 
@@ -143,169 +144,11 @@ const errorScript = `(() => {
   addEventListener('securitypolicyviolation', event => report('blocked', 'blocked by the frame: ' + event.effectiveDirective + ' ' + (event.blockedURI || 'inline')))
 })()`
 
-const stateScript = `(() => {
-  const listeners = []
-  const localSets = new Map()
-  let values = null
-  let asked = false
-  let n = 0
-  let post = 0
-  let scheduled = false
-  let pressToken = 0
-  let recentPress = false
-
-  const put = (target, key, value) => {
-    Object.defineProperty(target, key, { value: value, writable: true, enumerable: true, configurable: true })
-  }
-  const isArray = value => Object.prototype.toString.call(value) === '[object Array]'
-  const sameJson = (left, right) => {
-    if (left === right) return true
-    if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false
-    const leftArray = isArray(left)
-    const rightArray = isArray(right)
-    if (leftArray !== rightArray) return false
-    if (leftArray) {
-      if (left.length !== right.length) return false
-      for (let index = 0; index < left.length; index++) if (!sameJson(left[index], right[index])) return false
-      return true
-    }
-    const leftKeys = Object.keys(left)
-    const rightKeys = Object.keys(right)
-    if (leftKeys.length !== rightKeys.length) return false
-    for (let index = 0; index < leftKeys.length; index++) {
-      const key = leftKeys[index]
-      if (!Object.prototype.hasOwnProperty.call(right, key)) return false
-      if (!sameJson(left[key], right[key])) return false
-    }
-    return true
-  }
-  const deliver = listener => {
-    try {
-      listener(JSON.parse(JSON.stringify(values)))
-    } catch (error) {
-      setTimeout(() => { throw error }, 0)
-    }
-  }
-  const notify = () => {
-    if (values === null) return
-    const current = listeners.slice()
-    for (let index = 0; index < current.length; index++) deliver(current[index])
-  }
-  const notifySoon = () => {
-    if (scheduled) return
-    scheduled = true
-    setTimeout(() => {
-      scheduled = false
-      notify()
-    }, 0)
-  }
-  const updatePress = () => {
-    recentPress = true
-    pressToken += 1
-    const token = pressToken
-    setTimeout(() => {
-      if (token === pressToken) recentPress = false
-    }, 5000)
-  }
-  addEventListener('pointerdown', updatePress)
-  addEventListener('keydown', updatePress)
-
-  const on = listener => {
-    if (typeof listener !== 'function') return
-    listeners.push(listener)
-    if (!asked) {
-      asked = true
-      parent.postMessage({ type: 'notre.state-on' }, '*')
-    }
-    if (values !== null) setTimeout(() => deliver(listener), 0)
-  }
-
-  const set = (key, value) => {
-    try {
-      if (values === null) {
-        console.warn('notre.state.set: values have not arrived yet')
-        return
-      }
-      if (typeof key !== 'string' || key.length < 1 || key.length > 200) {
-        console.error('notre.state.set: key must be a string of 1 to 200 characters')
-        return
-      }
-      let text
-      try {
-        text = JSON.stringify(value)
-      } catch (error) {
-        console.error('notre.state.set: value cannot be written as JSON')
-        return
-      }
-      if (typeof text !== 'string') {
-        console.error('notre.state.set: value cannot be written as JSON')
-        return
-      }
-      const parsed = JSON.parse(text)
-      if (Object.prototype.hasOwnProperty.call(values, key) && sameJson(values[key], parsed)) return
-      put(values, key, parsed)
-      n += 1
-      localSets.set(n, { key: key, value: parsed })
-      const activation = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : undefined
-      const pressed = activation && typeof activation.isActive === 'boolean' ? activation.isActive === true : recentPress
-      parent.postMessage({ type: 'notre.state-set', n: n, key: key, value: parsed, pressed: pressed, at: post }, '*')
-      notifySoon()
-    } catch (error) {
-      console.error('notre.state.set failed', error)
-    }
-  }
-
-  addEventListener('message', event => {
-    if (!event || event.source !== parent) return
-    const data = event.data
-    if (!data || data.type !== 'notre.state-values') return
-    if (typeof data.post !== 'number' || data.post < 1 || typeof data.seen !== 'number' || !data.values || typeof data.values !== 'object') return
-    post = data.post
-    const next = JSON.parse(JSON.stringify(data.values))
-    const seen = data.seen
-    localSets.forEach((entry, setN) => {
-      if (setN <= seen) localSets.delete(setN)
-    })
-    localSets.forEach(entry => {
-      put(next, entry.key, entry.value)
-    })
-    const first = values === null
-    const changed = first || !sameJson(values, next)
-    values = next
-    if (changed) notify()
-  })
-
-  const compose = text => {
-    try {
-      if (typeof text !== 'string' || text.trim() === '' || text.length > 4000) {
-        console.error('notre.compose: text must be a string of 1 to 4000 characters')
-        return
-      }
-      const activation = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : undefined
-      const pressed = activation && typeof activation.isActive === 'boolean' ? activation.isActive === true : recentPress
-      if (!pressed) {
-        console.warn('notre.compose: call it right after a press in the page')
-        return
-      }
-      parent.postMessage({ type: 'notre.compose', text: text }, '*')
-    } catch (error) {
-      console.error('notre.compose failed', error)
-    }
-  }
-
-  const frozen = Object.freeze({
-    on: Object.freeze(on),
-    set: Object.freeze(set),
-  })
-  const notre = Object.freeze({ state: frozen, compose: Object.freeze(compose) })
-  Object.defineProperty(globalThis, 'notre', { value: notre, writable: false, configurable: false, enumerable: true })
-})()`
-
 const policyHead = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PageFrame.contentPolicy}">`
 
 /** A stored page as the frame's document: the no-network policy, the page's theme, its height reporter, the error reporter and the state bridge when a port is given, then the page. */
 const documentOf = (source: string, state: PageStatePort | undefined = undefined): string =>
-  `${policyHead}${themeStyle()}${heightReporter}${state === undefined ? '' : `<script>${errorScript}</script><script>${stateScript}</script>`}${source}`
+  `${policyHead}${themeStyle()}${heightReporter}${state === undefined ? '' : `<script>${errorScript}</script><script>${pageStateScript}</script>`}${source}`
 
 const decodeFrameReady = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.Literal(PageFrame.readyType) }))
 const decodeFrameHeight = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.Literal('notre.frame-height'), height: Schema.Finite }))
@@ -512,7 +355,7 @@ const DrawLivePage = Mount.makeStream(
 /** The frame of an agent-made page, and what its tests compare with. */
 export class SandboxedPage {
   /** The state script the frame adds when a port is given, without its `<script>` tag. */
-  static readonly stateScript = stateScript
+  static readonly stateScript = pageStateScript
 
   /** The mount that draws `html` with the page's theme, as tall as its content when `fit` gives it bounds. */
   static readonly drawn = (options: { readonly label: string; readonly html: string; readonly fit?: Fit; readonly state?: PageStatePort }) =>

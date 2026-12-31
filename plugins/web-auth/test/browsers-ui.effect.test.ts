@@ -121,6 +121,48 @@ describe('Settings › Signed-in browsers', () => {
     }),
   )
 
+  it.effect('only signing this device out forgets what the page kept, and its question counts the unsaved changes on shared panels', () =>
+    Effect.gen(function* () {
+      const answered = connection({ sessions: { sessions: [session(), other] }, revoked: session({ revokedAt: start }) })
+      let forgotten = 0
+      const client: TransportClient = {
+        ...answered.client,
+        forget: Effect.sync(() => {
+          forgotten += 1
+        }),
+      }
+      const component = SessionsNoDeps.pipe(
+        Component.provide([
+          LoadSessions.layer,
+          RevokeSession.layer,
+          SignInElsewhere.layer,
+          SavePasskey.layer,
+          RemovePasskey.layer,
+          AskSignOut.toLayer(Effect.succeed(({ id }) => Effect.succeed(SessionsMessage.SignOut({ id })))),
+          AskRemovePasskey.toLayer(Effect.succeed(() => Effect.succeed(SessionsMessage.Cancelled()))),
+        ]),
+        Component.provide(Layer.succeed(CurrentSession, { id: Option.some(current) })),
+      )
+      const play = yield* HtmlPlay.make(component, {}).pipe(Effect.provide(TestHost.layer()), Effect.provideService(KernelClient, client))
+      yield* play.expect(Locator.attr('data-session', other.id)).toExist()
+      yield* play.click(action('sign-out-other'))
+      yield* play.expect(Locator.attr('data-session', other.id)).toBeAbsent()
+      assert.strictEqual(forgotten, 0, 'another device signed out leaves this page as it is')
+      yield* play.click(action('sign-out'))
+      yield* play.expect(Locator.text('This device is signed out')).toExist()
+      assert.strictEqual(forgotten, 1)
+      assert.strictEqual(AskSignOut.body(0), 'It will need a new link to sign in again: run notre web login on the server.')
+      assert.strictEqual(
+        AskSignOut.body(2),
+        'It will need a new link to sign in again: run notre web login on the server. 2 changes on shared panels in this tab are not saved yet. Signing out deletes them.',
+      )
+      assert.strictEqual(
+        AskSignOut.body(1),
+        'It will need a new link to sign in again: run notre web login on the server. 1 change on shared panels in this tab is not saved yet. Signing out deletes it.',
+      )
+    }),
+  )
+
   it.effect('the view names this device, ends it behind a confirmation, then says it is signed out', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SessionsNoDeps, {})

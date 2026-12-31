@@ -4,7 +4,8 @@ import type { IslandParams } from '@notrecode/web-plugin'
 import { Deferred, Effect } from 'effect'
 import { documentVersion, emptyLayout, Layouts } from '@notrecode/runtime-contracts/layout'
 import { type Body, createRegistry } from '../src/ui/body.ts'
-import { appeared, labelBody, mounted } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { labelBody, mounted } from './ui-host.ts'
 
 /**
  * Make-before-break (AGENTS.md architecture rule 6, plans/30-effect-ui.md "Make-before-break reload"): a

@@ -36,7 +36,17 @@ export const tuiBoot = {
   step,
   view,
   darkTheme,
-  ScreenRegistry: { of: ScreenRegistry.of, remember: ScreenRegistry.remember, loader: ScreenRegistry.loader, entries: ScreenRegistry.entries },
+  ScreenRegistry: {
+    of: ScreenRegistry.of,
+    remember: ScreenRegistry.remember,
+    loader: ScreenRegistry.loader,
+    entries: ScreenRegistry.entries,
+    /**
+     * A screen as it is before anyone opened it. Test files share one worker and so one registry: a test about the first
+     * opening says so itself, whatever ran before it. The app never unloads a screen, so this reaches in from the test side.
+     */
+    forget: (id: string): void => void ScreenRegistry['loaded'].delete(id),
+  },
   runCommand,
   Layout,
   Canvas,

@@ -7,7 +7,7 @@ import { heldIn, makeLandingLedger } from '../src/landing-ledger.ts'
 import { makeLandingPush } from '../src/landing-push.ts'
 import { makeLandingVerdicts } from '../src/landing-verdicts.ts'
 import { type ProgramGate, programGates } from './program-gates.ts'
-import { readyFolder, withoutMaintenance } from './ready-folder.ts'
+import { readyFolder, withoutMaintenance } from '@notrecode/kernel-test/ready-folder'
 import { gitRunner, makeRepositories } from './ready-repositories.ts'
 import type { LaneCandidates } from '../src/lane-candidates.ts'
 

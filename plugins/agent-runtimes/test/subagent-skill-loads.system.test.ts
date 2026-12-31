@@ -8,8 +8,8 @@ import { runsGet } from '@notrecode/runs'
 import { skillsLoaded } from '@notrecode/skills/contracts'
 import { messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { Effect, FileSystem, Option, Path, Queue, Schedule, Schema, type Scope } from 'effect'
-import { KeeperClient } from '../src/keeper/client.ts'
 import { messagesOf, scratch, session, type Scratch } from './harness.ts'
+import { reapedAtEnd } from './warm-sessions.ts'
 
 /**
  * A skill a Claude Code subagent loads counts like one its parent loads: the subagent's `Skill` call reaches the
@@ -21,20 +21,6 @@ const timeout = 40_000
 
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>) =>
   it.live(name, () => Effect.scoped(Effect.provide(test(), NodeServices.layer)), timeout)
-
-const reapedAtEnd = (home: string) =>
-  Effect.addFinalizer(() =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
-      const names = yield* fs.readDirectory(path.join(home, 'agent-runtimes', 'keepers')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-      yield* Effect.forEach(
-        names.filter(name => name.startsWith('session-') && name.endsWith('.json') && !name.endsWith('.wake.json')).map(name => name.slice(0, -'.json'.length)),
-        runId => Effect.flatMap(KeeperClient.find({ home, runId }), record => (Option.isSome(record) ? KeeperClient.reap(record.value) : Effect.void)),
-        { discard: true },
-      )
-    }).pipe(Effect.ignore),
-  )
 
 const subagentStep = '"content":[{"type":"text","text":"subagent finished its task"}]'
 

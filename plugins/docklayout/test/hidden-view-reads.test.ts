@@ -15,7 +15,8 @@ import { createRegistry } from '../src/ui/body.ts'
 import { LayoutMessage, LayoutModel } from '../src/ui/model.ts'
 import { layoutCommands, makeLayoutPart } from '../src/ui/update.ts'
 import { makeLayoutView } from '../src/ui/view.ts'
-import { appeared, memoryStore } from './ui-host.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
+import { memoryStore } from './ui-host.ts'
 
 const ReadsMessage = UiSchema.TaggedEnum({ Changed: {} })
 

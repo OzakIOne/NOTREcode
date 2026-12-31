@@ -481,7 +481,7 @@ export const artifactsPageErrorsReport = defineOperation({
   exposure: ['default'],
   kind: 'mutation',
   description:
-    "Count one error a page drawn in a card reported (a script error, a promise nobody caught, a load its frame blocked) under that page and today's date. The same report again, as each new open of the page sends it, adds to how often that one came, not to the count of different errors. Called by the frame the server serves, never by the page; changes nothing else.",
+    "Count one error a page drawn in a card reported (a script error, a promise nobody caught, a load its frame blocked) under that page and today's date. The same report again, as each new open of the page sends it, adds to how often that one came, not to the count of different errors. Runs only when the frame the server serves reports it, never when the page asks; changes nothing else.",
   input: Schema.Struct({
     ...PageAt,
     kind: PageErrorKind,
@@ -515,7 +515,7 @@ export const artifactsPageErrorsTell = defineOperation({
   kind: 'mutation',
   personOnly: "press Tell the agent under the page's card yourself",
   description:
-    "Post what one page reported today to its thread as the person's message, the reports quoted as the page's own text, so the agent that wrote the page reads them. Only a person runs it, from the page's card.",
+    "Post what one page reported today to its thread as the person's message, the reports quoted as the page's own text, so the agent that wrote the page reads them. Runs only when a person presses Tell the agent under the page's card.",
   input: Schema.Struct(PageAt),
   output: Schema.Struct({ told: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
   error: Schema.Union([PageErrorsNotTold, ArtifactStorageFailure]),

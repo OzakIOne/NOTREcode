@@ -7,7 +7,7 @@ import { CallerGrant, CurrentInvocation, type Invocation, withInvocation } from 
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { temporaryDatabaseFile } from '@notrecode/kernel-test/database'
+import { temporaryDatabaseFile } from '@notrecode/storage-test/database'
 import { human } from '@notrecode/kernel-test/invocation'
 import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'

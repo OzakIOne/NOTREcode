@@ -43,12 +43,12 @@ const ThreadAnswer = Schema.Struct({
   archivedAt: Schema.NullOr(Schema.Int),
 })
 const ThreadsPageAnswer = Schema.Struct({ threads: Schema.Array(ThreadAnswer), next: Schema.NullOr(Schema.String) })
-const WorkspaceChangesAnswer = Schema.Struct({ branch: Schema.NullOr(Schema.String) })
+const WorkspaceBranchAnswer = Schema.Struct({ branch: Schema.NullOr(Schema.String) })
 const OperationErrorTag = Schema.Struct({ _tag: Schema.String })
 
 const decodeThread = Schema.decodeUnknownEffect(ThreadAnswer)
 const decodeThreadsPage = Schema.decodeUnknownEffect(ThreadsPageAnswer)
-const decodeWorkspaceChanges = Schema.decodeUnknownEffect(WorkspaceChangesAnswer)
+const decodeWorkspaceBranch = Schema.decodeUnknownEffect(WorkspaceBranchAnswer)
 const decodeOperationErrorTag = Schema.decodeUnknownOption(OperationErrorTag)
 
 /** `threads.list`'s own maximum page size. */
@@ -107,9 +107,9 @@ export const makeKernelThreadDirectory = (kernel: Pick<KernelShape, 'invokeEncod
   }).pipe(Effect.mapError(unavailable('threads')), Effect.withSpan('thread directory list unarchived threads'))
 
   const workspaceBranch = (threadId: ThreadId) =>
-    kernel.invokeEncoded('workspaces.changes', { thread: threadId }).pipe(
-      Effect.flatMap(decodeWorkspaceChanges),
-      Effect.map(changes => Option.fromNullishOr(changes.branch)),
+    kernel.invokeEncoded('workspaces.branch', { thread: threadId }).pipe(
+      Effect.flatMap(decodeWorkspaceBranch),
+      Effect.map(answer => Option.fromNullishOr(answer.branch)),
       Effect.catchIf(
         error => error._tag !== 'SchemaError' && failedWith(error, 'WorkspaceNotFound'),
         () => Effect.succeed(Option.none<string>()),

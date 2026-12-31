@@ -1,6 +1,7 @@
 import { type ProfileOptions, runtimeLayer } from './profiles.ts'
 
 export { isBuiltinEnabled } from './builtin-enabled.ts'
+export { requestedBuiltinIds } from './builtin-closure.ts'
 export { peopleTables, resolveSharing, sharingFromConfig, sharingHolds, type SharingHold, type SharingReason, type SharingState } from './sharing.ts'
 export { homeSharing } from './home-sharing.ts'
 export { builtin, distributionBuiltins, enabledBuiltinIds, type BuiltinManifest, type BuiltinPlugin, type RuntimeServices } from './builtins.ts'

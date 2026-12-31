@@ -11,7 +11,8 @@ import { runsCancel, runsGet, runsList } from '@notrecode/runs'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { approvalsPlugin } from '@notrecode/tools-core'
 import { Effect, FileSystem, Path, Schedule, Scope } from 'effect'
-import { reapedAtEnd, scratch, session, type SessionOptions } from './harness.ts'
+import { scratch, session, type SessionOptions } from './harness.ts'
+import { reapedAtEnd } from './warm-sessions.ts'
 
 /**
  * What ends, and what lives on, when a Claude Code turn ends, is steered, stopped or stopped by force. The stand-in CLI

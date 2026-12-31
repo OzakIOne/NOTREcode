@@ -28,14 +28,18 @@ const installedChannels = (config: NotrecodeConfig): ReadonlyArray<string> => {
 }
 
 /**
- * The writers whose `@name` mentions reach the inbox: the comments plugin's `comments.add`, when this build ships it and
- * the configuration loads it. Off (a solo home), its module is never imported, so a solo boot evaluates no comments code
- * (M55); the inbox reads this again at every generation's setup, against the configuration that generation is built for.
+ * The writers whose `@name` mentions reach the inbox: those the enabled entries declare (`mentionWriter`), when this
+ * build ships them. Off (comments in a solo home), an entry's module is never imported, so a solo boot evaluates no
+ * comments code (M55); the inbox reads this again at every generation's setup, against the configuration that generation
+ * is built for.
  */
-const mentionWriters = async (enabled: ReadonlySet<string>) => {
-  if (!enabled.has('comments')) return []
-  const comments = await importIfInstalled(() => import('@notrecode/comments/mentions'))
-  return comments === undefined ? [] : [comments.commentMentions]
+const mentionWriters = async (options: { readonly entries: ReadonlyArray<BuiltinPlugin>; readonly enabled: ReadonlySet<string> }) => {
+  const writers = await Promise.all(
+    options.entries.map(async ({ id, mentionWriter }) =>
+      mentionWriter !== undefined && options.enabled.has(id) ? await importIfInstalled(mentionWriter) : undefined,
+    ),
+  )
+  return writers.filter(writer => writer !== undefined)
 }
 
 /**
@@ -58,16 +62,22 @@ export const installedNotificationKinds = async (catalog: ReadonlyArray<BuiltinP
 
 /**
  * The entries whose kinds this runtime registers: the host's catalog, then each distribution entry the host dropped, and
- * a host entry that replaces a distribution one without declaring kinds keeps the distribution's declaration. A host that
- * drops or replaces an entry to compose that plugin its own way (a test harness, an embedder) still runs the producer,
- * and the runtime's old list kept registering its kinds; that must not make the center refuse them.
+ * a host entry that replaces a distribution one without declaring kinds or a mention writer keeps the distribution's. A
+ * host that drops or replaces an entry to compose that plugin its own way (a test harness, an embedder) still runs the
+ * producer, and the runtime's old list kept registering its kinds; that must not make the center refuse them.
  */
 const declaringEntries = (options: { readonly catalog: ReadonlyArray<BuiltinPlugin>; readonly distribution?: ReadonlyArray<BuiltinPlugin> }) => {
   const own = new Map((options.distribution ?? []).map(entry => [entry.id, entry]))
   const listed = new Set(options.catalog.map(entry => entry.id))
   const hosted = options.catalog.map(entry => {
-    const declared = entry.notificationKinds ?? own.get(entry.id)?.notificationKinds
-    return declared === undefined ? entry : { ...entry, notificationKinds: declared }
+    const shipped = own.get(entry.id)
+    const notificationKinds = entry.notificationKinds ?? shipped?.notificationKinds
+    const mentionWriter = entry.mentionWriter ?? shipped?.mentionWriter
+    return {
+      ...entry,
+      ...(notificationKinds === undefined ? {} : { notificationKinds }),
+      ...(mentionWriter === undefined ? {} : { mentionWriter }),
+    }
   })
   return [...hosted, ...(options.distribution ?? []).filter(entry => !listed.has(entry.id))]
 }
@@ -285,6 +295,6 @@ export const notificationInstallationLayer = (options: {
   return Layer.succeed(NotificationInstallation, {
     kinds: Effect.zipWith(builtin, pluginFiles, (own, files) => [...own, ...files]),
     channels: Effect.map(options.currentConfig, installedChannels),
-    mentionObservers: Effect.flatMap(enabled, on => Effect.promise(() => mentionWriters(on))),
+    mentionObservers: Effect.flatMap(enabled, on => Effect.promise(() => mentionWriters({ entries, enabled: on }))),
   })
 }

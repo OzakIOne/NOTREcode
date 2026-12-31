@@ -10,7 +10,7 @@ import { Effect, Schema } from 'effect'
 import type { ShellBodyRequirements } from '../src/web/shell/shell-layout.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { ThreadRegions, threadCoreItems, threadRegionExtra } from '@notrecode/threads/web/thread-regions'
-import { appeared } from './fixtures/appeared.ts'
+import { appeared } from '@notrecode/web-testing/appeared'
 import { bootShell, shellRegistry, until } from './fixtures/shell-root.ts'
 
 /**
@@ -31,7 +31,7 @@ const regions = {
   'thread.composer.attachments': ['core:files'],
   'thread.composer.dock': ['core:live', 'core:queue', 'core:context'],
   'thread.composer.working': [],
-  'thread.composer.meter': [],
+  'thread.composer.meter': ['core:folder', 'core:quota'],
   'thread.composer.binder': [],
   'thread.composer.lead': [],
   'thread.start': ['core:project', 'core:where'],
@@ -45,9 +45,14 @@ const draftBody = ['core:landing', 'core:onboarding']
 
 /** One region's core items in the panel of `threadId`: `''` is a new thread's page. */
 const expectedOf = (threadId: string, name: Region): ReadonlyArray<string> => {
-  if (threadId !== '') return regions[name]
+  // An open thread on a wide page keeps its folder and auto-retry on the meter line, out of the card's row.
+  if (threadId !== '') return name === 'thread.composer.start' ? regions[name].filter(id => !onMeter.has(id)) : regions[name]
+  if (name === 'thread.composer.meter') return []
   return name === 'thread.body' ? draftBody : regions[name].filter(id => id !== 'core:status' && id !== 'core:request' && id !== 'core:messages')
 }
+
+/** The row's items an open thread draws on the meter line on a wide page (`threadControls`). */
+const onMeter: ReadonlySet<string> = new Set(['core:folder', 'core:quota'])
 
 /** One of the panel's regions, as this file names them. */
 type Region = keyof typeof regions
@@ -86,8 +91,8 @@ const conform = (root: Element, threadId: string) => {
   for (const name of drawnAlways) {
     const drawn = panel.querySelectorAll(`[data-ui-region="${name}"]`)
     assert.strictEqual(drawn.length, 1, `${name} is drawn once in the panel of ${threadId}`)
-    // A region with no core item is the plugins' alone (the meter line): only their items, maybe none.
-    if (regions[name].length === 0) {
+    // A region with no core item here is the plugins' alone (a new thread's meter line): only their items, maybe none.
+    if (expectedOf(threadId, name).length === 0) {
       for (const region of drawn) for (const item of region.children) assert.isTrue(item.hasAttribute('data-ui-item'), `every child of ${name} is an item`)
       continue
     }
@@ -253,6 +258,8 @@ describe('the thread panel’s region items as data', () => {
       // The auto-retry chip sits between plan mode and the folder chip, closer to plan; Your messages is the row's last item.
       ['thread.composer.start', [100, 200, 250, 300, 350, 400]],
       ['thread.composer.dock', [100, 400, 500]],
+      // The meter line leaves 200 to the approval mode's chip, between the folder and auto-retry.
+      ['thread.composer.meter', [100, 300]],
       // The request the run is parked on comes before everything else on the composer.
       ['thread.composer', [50, 100, 200, 300]],
       // Replay sits between the run state and the trail.

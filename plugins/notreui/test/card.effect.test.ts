@@ -24,9 +24,10 @@ import { notreuiCardOpen, notreuiSavedList, replyPartKind } from '../src/contrac
 import { evaluateProgram } from '../src/lang/evaluate.ts'
 import { parseProgram } from '../src/lang/parse.ts'
 import { notreuiPlugin } from '../src/plugin.ts'
-import card from '../src/ui/card.ts'
+import { AskToEdit } from '@notrecode/web-plugin/shared-panel'
+import card, { lookOnlyAskedReason, lookOnlyReason } from '../src/ui/card.ts'
 import { CardState } from '../src/ui/card-chrome.ts'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 
 /** A fresh SQLite file per test; scoped to the test that created it. */
 const database = temporaryDatabase('notreui.db')
@@ -282,6 +283,35 @@ describe('the notreui card island', () => {
       yield* settled(closed, () => island()?.getAttribute('data-notreui-closed') === 'true')
       assert.isTrue(buttonNamed(closed, 'Pizza').disabled, 'a closed card takes no answer')
       assert.isNull(closed.querySelector('[data-notreui-error]'), 'no error line')
+    }).pipe(Effect.ensuring(Effect.sync(() => (refuseOpen = false))), Effect.scoped, Effect.provide(database), Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('a card somebody may only look at draws no notice of its own and takes no answer: the thread says it once, and a press says why', () =>
+    Effect.gen(function* () {
+      const { kernel, thread } = yield* start
+      yield* kernel.invoke(messagesSend, { thread, parts: [{ _tag: 'Text', text: `One.\n\n<!--notreui\n${choice}\n-->` }] }).pipe(withInvocation(agent('bot')))
+      refuseOpen = true
+
+      const element = yield* mount(kernel, { threadId: thread, text: choice })
+      yield* settled(element, () => buttonNamed(element, 'Canary').disabled)
+      assert.isNull(element.querySelector('[data-notice]'), 'no notice on the card: the thread’s one Ask to edit line says it')
+      assert.isNull(element.querySelector('[data-notreui-error]'), 'looking is not an error')
+      assert.isTrue(buttonNamed(element, 'Rolling').disabled)
+      // Why it is greyed: the page's tip on the card for a pointer, the same words for a screen reader, and on a press
+      // (a finger has no hover) one quiet line under the card.
+      const body = element.querySelector('[data-tip]')
+      assert.strictEqual(body?.getAttribute('data-tip'), lookOnlyReason)
+      assert.strictEqual(body?.getAttribute('aria-description'), lookOnlyReason)
+      assert.isNull(element.querySelector('[data-notreui-look-only]'), 'no line before a press')
+      buttonNamed(element, 'Canary').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+      yield* settled(element, () => element.querySelector('[data-notreui-look-only]')?.textContent === lookOnlyReason)
+      // Once this page asked to edit the thread, the line points at nothing: it goes, a press does not bring it back,
+      // and the tip says it was asked.
+      yield* AskToEdit.sent(thread)
+      yield* settled(element, () => element.querySelector('[data-notreui-look-only]') === null)
+      buttonNamed(element, 'Canary').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+      yield* settled(element, () => element.querySelector('[data-tip]')?.getAttribute('data-tip') === lookOnlyAskedReason)
+      assert.isNull(element.querySelector('[data-notreui-look-only]'))
     }).pipe(Effect.ensuring(Effect.sync(() => (refuseOpen = false))), Effect.scoped, Effect.provide(database), Effect.provide(NodeServices.layer)),
   )
 

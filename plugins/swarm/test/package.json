@@ -17,6 +17,7 @@
     "@notrecode/reviews": "workspace:*",
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime": "workspace:*",
+    "@notrecode/storage-test": "workspace:*",
     "@notrecode/swarm": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "@notrecode/tools-core": "workspace:*",

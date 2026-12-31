@@ -1,6 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { Effect, Option, Tracer } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { makeStore, type NewMail } from '../src/store.ts'

@@ -3,11 +3,13 @@ import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { type IslandModule, IslandParams } from '@notrecode/web-plugin'
+import type { FrameState, FrameStateAt } from '@notrecode/web-plugin/frame-state'
+import type { PageStatePort } from '@notrecode/web-plugin/sandboxed-page'
 import type { PluginModuleEffectUi } from '@notrecode/web-plugin/module'
 import { PluginUrl } from '@notrecode/web-plugin/url'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import type { DialogBusy, DialogDecision, DialogHost, DialogRequest } from '@notrecode/ui-control/dialog'
-import { Effect, Layer, Match, Option, Queue, Schema, Stream, Struct } from 'effect'
+import { Effect, Layer, Match, Option, Queue, Schema, type Scope, Stream, Struct } from 'effect'
 import { settingControls } from '@notrecode/runtime-contracts/setting-controls'
 import { type UiContribution, uiModule, UiModuleUnavailable, type UiSource } from '@notrecode/runtime-contracts/ui'
 import type { Invoke } from '../store.ts'
@@ -321,8 +323,38 @@ const frameClass = css.class({
   '[data-wb-body] &': { position: 'absolute', inset: 0, height: '100%', minHeight: 0 },
 })
 
+/** A frame that shares its values: the frame above, the one line about them below, filling the pane together. */
+const sharedClass = css.class({
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: '420px',
+  '[data-wb-body] &': { position: 'absolute', inset: 0, minHeight: 0 },
+})
+const sharedFrameClass = css.class({
+  display: 'block',
+  flex: '1 1 auto',
+  width: '100%',
+  minHeight: 0,
+  border: '0',
+  colorScheme: 'normal',
+  visibility: 'hidden',
+  '&[data-wb-frame-ready]': { visibility: 'visible' },
+})
+const noticeClass = css.class({ margin: 0, paddingBlock: 0.5, paddingInline: 1, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' })
+
+/** A frame's `notre.state` messages: answered by the shared panel's port, never by the frame's other requests. */
+const decodeTyped = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.String }))
+const stateMessageType = (event: MessageEvent) =>
+  Option.filter(
+    Option.map(decodeTyped(event.data), message => message.type),
+    type => type.startsWith('notre.state-'),
+  )
+
+/** The operations a frame never calls itself: it changes shared values only through the panel its source declares. */
+const sharedPanelsOperation = (operation: string) => operation.startsWith('sharedPanels.')
+
 const OpenRequest = { kind: Schema.String, params: Schema.Record(Schema.String, Schema.String), beside: Schema.optionalKey(Schema.Boolean) }
-const FrameMessage = UiSchema.TaggedEnum({ AskedOpen: OpenRequest })
+const FrameMessage = UiSchema.TaggedEnum({ AskedOpen: OpenRequest, Noticed: { notice: Schema.NullOr(Schema.String) } })
 /** The island event the layout already opens a panel for (`IslandEvents.OpenPanel`). */
 const FrameEvents = UiSchema.TaggedEnum({ OpenPanel: OpenRequest })
 
@@ -355,6 +387,8 @@ const frameUrl = (plugin: string, declared: FrameUrlDeclaration) => {
  */
 const sandboxOrigin = 'null'
 
+const stateUnavailable = 'Changes here are not saved: this page cannot keep a plugin panel’s values. Update the web app.'
+
 /**
  * A sandboxed iframe as a body. The frame gets `{ type: 'notre.init', input, theme }` once loaded (its input is the
  * panel's params or the slot's input) and answers its own `notre.invoke` requests with `notre.result`; a call outside its
@@ -371,6 +405,10 @@ const frameBody = (options: {
   readonly plugin: string
   readonly dialogs?: DialogHost | undefined
   readonly url?: FrameUrlDeclaration | undefined
+  /** The source's `shared`: the frame keeps its values in this kind's panel of its thread, through `notre.state`. */
+  readonly shared?: { readonly kind: string; readonly id?: string | undefined } | undefined
+  /** Opens that panel (the shell's `openFrameState`); absent, a shared frame keeps nothing and its line says so. */
+  readonly frameState?: ((at: FrameStateAt) => Effect.Effect<FrameState, never, Scope.Scope>) | undefined
 }): Body<IslandParams> => {
   const call = invokeById(options.invoke, options.invokeById)
   const dialog = dialogApi(options.plugin, options.dialogs)
@@ -383,6 +421,31 @@ const frameBody = (options: {
         // clock) rather than on the default runtime a bare `runFork` would use.
         const services = yield* Effect.context<never>()
         const reply = (data: FrameReply) => frame.contentWindow?.postMessage(encodeFrameReply(data), '*')
+        const thread = input['threadId'] === undefined || input['threadId'] === '' ? undefined : input['threadId']
+        const shared = options.shared
+        // Named by the declaration and the panel's params alone: what the frame sends never chooses a thread or a panel.
+        const state: FrameState | undefined =
+          shared === undefined
+            ? undefined
+            : options.frameState === undefined
+              ? {
+                  port: { attach: () => ({ receive: () => undefined, detach: () => undefined }), withoutScripts: () => undefined },
+                  notice: Stream.succeed(stateUnavailable),
+                }
+              : yield* options.frameState({
+                  thread,
+                  kind: shared.kind,
+                  id: shared.id === undefined ? shared.kind : (input[shared.id] ?? ''),
+                  plugin: options.plugin,
+                })
+        if (state !== undefined)
+          yield* state.notice.pipe(
+            Stream.runForEach(notice => Effect.sync(() => Queue.offerUnsafe(queue, FrameMessage.Noticed({ notice })))),
+            Effect.forkScoped,
+          )
+        // The frame's one attachment; a frame that loads again says `state-on` again and starts over.
+        let attached: ReturnType<PageStatePort['attach']> | undefined
+        yield* Effect.addFinalizer(() => Effect.sync(() => attached?.detach()))
         // What a reload or a link left for this panel, read (and claimed from a panel-less link) as it opens.
         let values: Readonly<Record<string, string>> | undefined = kept === undefined ? undefined : yield* kept.url.open
         const init = (): FrameReply =>
@@ -407,6 +470,16 @@ const frameBody = (options: {
         }
         const onMessage = (event: MessageEvent) => {
           if (event.source !== frame.contentWindow) return
+          const stateType = stateMessageType(event)
+          if (Option.isSome(stateType)) {
+            if (state === undefined || event.origin !== sandboxOrigin) return
+            if (stateType.value === 'notre.state-on') {
+              attached?.detach()
+              attached = state.port.attach(values => frame.contentWindow?.postMessage(values, '*'))
+            }
+            attached?.receive(event.data)
+            return
+          }
           const message = decodeFrameRequest(event.data)
           if (Option.isNone(message)) return
           // A frame that loaded before this listener asks for its input instead of waiting for a load event.
@@ -444,10 +517,31 @@ const frameBody = (options: {
           }
           if (message.value.type === 'notre.open') {
             const { type: _type, ...request } = message.value
+            // A shared frame opens panels of its own thread only: one naming another is dropped, one naming none gets it.
+            if (shared !== undefined) {
+              const named = request.params['threadId']
+              if (named !== undefined && named !== thread) return
+              if (thread !== undefined) {
+                Queue.offerUnsafe(queue, FrameMessage.AskedOpen({ ...request, params: { ...request.params, threadId: thread } }))
+                return
+              }
+            }
             Queue.offerUnsafe(queue, FrameMessage.AskedOpen(request))
             return
           }
           const { id, operation } = message.value
+          if (sharedPanelsOperation(operation)) {
+            reply({
+              type: 'notre.result',
+              id,
+              ok: false,
+              error: {
+                message: `${operation} is not called from a plugin's frame`,
+                hint: 'Declare `shared` on the frame source and keep the values with notre.state; the page saves them in that panel.',
+              },
+            })
+            return
+          }
           if (!granted(options.allowed, operation)) {
             reply({
               type: 'notre.result',
@@ -502,17 +596,27 @@ const frameBody = (options: {
       }),
     ),
   )
-  const component = Html.component({ name: 'LayoutFrame', model: Schema.Null, message: FrameMessage, events: FrameEvents }).make({
+  const component = Html.component({ name: 'LayoutFrame', model: Schema.NullOr(Schema.String), message: FrameMessage, events: FrameEvents }).make({
     init: () => null,
-    update: { AskedOpen: ($, request) => $.emit(FrameEvents.OpenPanel(request)) },
-    view: h =>
-      h.iframe
+    update: {
+      AskedOpen: ($, request) => $.emit(FrameEvents.OpenPanel(request)),
+      Noticed: ($, { notice }) => $.set(notice),
+    },
+    view: (h, notice) => {
+      const iframe = h.iframe
         .attr('sandbox', 'allow-scripts')
         .attr('src', options.src)
         .attr('aria-label', options.title)
         .attr('data-wb-frame', options.title)
-        .class(frameClass)
-        .onMount(Bridge({})),
+        .class(options.shared === undefined ? frameClass : sharedFrameClass)
+        .onMount(Bridge({}))
+      if (options.shared === undefined) return iframe
+      // The host draws the line, as text: a frame cannot write into it, nor hide it.
+      return h.div
+        .class(sharedClass)
+        .attr('data-wb-frame-shared', options.shared.kind)
+        .children(iframe, notice !== null && h.p.class(noticeClass).attr('role', 'status').attr('data-wb-frame-notice', '').children(notice))
+    },
   })
   return { component, events: FrameEvents }
 }
@@ -559,6 +663,8 @@ const registerContributions = <R>(options: {
   readonly search?: () => string
   /** The page dialog plugin modules and frames ask through (`api.dialog`, `notre.ask`); absent refuses `DialogUnavailable`. */
   readonly dialogs?: DialogHost
+  /** Opens the shared panel a frame source declares (`shared`); absent, such a frame keeps nothing and says so. */
+  readonly frameState?: ((at: FrameStateAt) => Effect.Effect<FrameState, never, Scope.Scope>) | undefined
 }): (() => void) => {
   const search = options.search ?? pageSearch
   const read = (plugin: string, path: string) =>
@@ -610,6 +716,8 @@ const registerContributions = <R>(options: {
             plugin: entry.plugin,
             dialogs: options.dialogs,
             url: source.url,
+            shared: source.shared,
+            frameState: options.frameState,
           }),
         )
       },

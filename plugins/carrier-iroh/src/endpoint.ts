@@ -1,4 +1,4 @@
-import type { KeyIdentity } from '@notrecode/federation/identity'
+import type { KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
 import type { Endpoint } from '@number0/iroh'
 import { Effect, type Scope } from 'effect'
 import { type IrohOptions, type IrohRelaySetting, bindAddressOf, relaySettingOf } from './config.ts'

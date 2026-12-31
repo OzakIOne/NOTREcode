@@ -124,7 +124,9 @@ export const Editor = Html.customElement({
 })
 
 const styles = {
-  field: css.class({ position: 'relative', display: 'flex', minWidth: 0 }),
+  // A page's floor on a phone (`--notre-phone-floor`, read by presence's `follow-frame.ts`): follow mode's tag stands above
+  // the composer, not on its buttons.
+  field: css.class({ position: 'relative', display: 'flex', minWidth: 0, $raw: { anchorName: '--notre-phone-floor' } }),
   input: css.class({
     position: 'relative',
     display: 'block',

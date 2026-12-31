@@ -11,7 +11,7 @@ import { ChildProcessSpawner } from 'effect/process'
 import { landingClosePullRequest, operations } from '../src/contracts.ts'
 import { landingContributions } from '../src/landing.ts'
 import { type Answer, type Answering, answeredPrograms } from './answered-programs.ts'
-import { readyFolder } from './ready-folder.ts'
+import { readyFolder } from '@notrecode/kernel-test/ready-folder'
 
 const ada = 'ada@example.com'
 

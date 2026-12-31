@@ -632,12 +632,20 @@ export const threadsApprovalsSet = defineOperation({
   error: MembersFailure,
 })
 
-/** What a pending request asks for. `steer` asks for `queue` and `steer` on one thread, for a number of minutes. */
-export const ShareRequestKind = Schema.Literals(['steer'])
+/**
+ * What a pending request asks for, on one thread, for a number of minutes. `steer` asks for `read`, `queue` and `steer`.
+ * `write` is an ask to edit: `read` and `edit`, so the person may change the thread's shared panels and whiteboards but
+ * neither send to nor steer its agents. Allowing either lends those rights beside the person's own share, each ask until
+ * its own time: changing or removing the share, or keeping the thread private, ends the asks still running.
+ */
+export const ShareRequestKind = Schema.Literals(['steer', 'write'])
 export type ShareRequestKind = typeof ShareRequestKind.Type
 
-/** The minutes a request lasts when it does not say, and the longest anyone may ask for: a week, as a share may last. */
-export const requestMinutes = { default: 60, max: 7 * 24 * 60 } as const
+/**
+ * The minutes a request lasts when it does not say, and the longest anyone may ask for: a week, as a share may last. An
+ * ask to edit lasts the week unless it says otherwise; a steer ask lasts an hour.
+ */
+export const requestMinutes = { default: 60, write: 7 * 24 * 60, max: 7 * 24 * 60 } as const
 
 export const ShareRequest = Schema.Struct({
   id: Schema.String,
@@ -661,12 +669,18 @@ export const threadsRequest = defineOperation({
   kind: 'mutation',
   exposure: ['default'],
   description:
-    'Asks the managers of one thread for time-boxed rights on it: `steer` asks for read, queue and steer for `minutes` (default 60, at most a week). The ask waits until the thread’s creator or a holder of `manage` decides it with threads.decide. A caller that already holds the rights is refused. Runs only when the user asked.',
+    'Asks the managers of one thread for time-boxed rights on it. `steer` asks for read, queue and steer for `minutes` (default 60). `write` is an ask to edit: a person who may only look at the thread’s shared panels asks those who may share it to let them edit, for read and edit (the shared panels alone: never queue or steer) for `minutes` (default a week). The ask waits until the thread’s creator or a holder of `manage` decides it with threads.decide, and the managers get a notification to allow or refuse it; asking again while your own ask to edit is pending returns that one, and an ask to edit nobody answers closes after a week. After a refusal the same person may ask to edit that thread again a day later, two refusals in a row stop their asks there, one person asks to edit at most five times a day, and at most ten asks to edit wait on one thread; each refusal says when to ask again. A caller that already holds the rights is refused. Runs only when the user asked.',
   input: Schema.Struct({
     thread,
-    kind: Schema.optionalKey(ShareRequestKind.annotate({ description: 'What to ask for; `steer` is the only kind today.' })),
+    kind: Schema.optionalKey(
+      ShareRequestKind.annotate({
+        description: 'What to ask for: `steer` to steer and queue the thread’s agents, or `write` (ask to edit) to change its shared panels. Default `steer`.',
+      }),
+    ),
     minutes: Schema.optionalKey(
-      Schema.Int.check(Schema.isGreaterThan(0)).annotate({ description: 'How long the asked-for rights last; default 60, at most a week.' }),
+      Schema.Int.check(Schema.isGreaterThan(0)).annotate({
+        description: 'How long the asked-for rights last; default 60 for steer, a week for write, at most a week.',
+      }),
     ),
     note: Schema.optionalKey(Schema.String).annotate({ description: 'Why the caller asks, shown to the decider.' }),
   }),
@@ -691,7 +705,7 @@ export const threadsDecide = defineOperation({
   asksAs: 'answers a request for access',
   exposure: ['default'],
   description:
-    'Answers one request: `allow` issues the time-boxed share the request asked for (threads.share with an `until`), `allow: false` denies it. The thread’s creator, holders of `manage`, owners and admins decide; a request is decided once. Runs only when the user asked.',
+    'Answers one request: `allow` issues the time-boxed share the request asked for (threads.share with an `until`): steer gives read, queue and steer, an ask to edit gives read and edit, which changes the shared panels and sends no message. `allow: false` denies it. The thread’s creator, holders of `manage`, owners and admins decide; a request is decided once, and the first answer closes its notification for everyone. Runs only when the user asked.',
   input: Schema.Struct({
     request: Schema.NonEmptyString.annotate({ description: 'The share request id, as `notre threads requests` prints it.' }),
     allow: Schema.Boolean.annotate({ description: '`true` issues the time-boxed share; `false` denies the request.' }),

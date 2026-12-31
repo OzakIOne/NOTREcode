@@ -239,7 +239,7 @@ export const processesPrepare = defineOperation({
   kind: 'mutation',
   exposure: ['admin'],
   description:
-    'Makes the background process that holds terminals ready, so the next one opens at once. Starts no command, never touches what runs, and is safe to call again.',
+    'Makes the background process that holds terminals ready, so the next one opens at once. Starts no command, never touches what runs, and is safe to call again. Runs only when somebody is about to open a terminal.',
   input: Schema.Struct({}),
   output: Schema.Struct({}),
   error: ProcessesError,

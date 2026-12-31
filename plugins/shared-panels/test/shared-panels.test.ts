@@ -5,7 +5,7 @@ import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/k
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
-import { SqlitePlatform, temporaryDatabase, withDatabaseFile } from '@notrecode/kernel-test/database'
+import { SqlitePlatform, temporaryDatabase, withDatabaseFile } from '@notrecode/storage-test/database'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import {
   type PanelPlace,
@@ -102,7 +102,7 @@ const get = (kernel: KernelShape, input: typeof sharedPanelsGet.input.Type = { t
 
 const valuesOf = (kernel: KernelShape) => Effect.map(get(kernel), answer => answer.panels[0]?.values)
 
-const watch = (kernel: KernelShape, at: Partial<typeof panel> = {}, as: Invocation = alice) =>
+const watch = (kernel: KernelShape, at: Partial<typeof panel> & Pick<typeof sharedPanelsWatch.input.Type, 'since'> = {}, as: Invocation = alice) =>
   Effect.gen(function* () {
     const elements = yield* Queue.unbounded<typeof sharedPanelsWatch.output.Type, unknown>()
     yield* kernel.stream(sharedPanelsWatch, { ...panel, ...at }).pipe(
@@ -115,7 +115,7 @@ const watch = (kernel: KernelShape, at: Partial<typeof panel> = {}, as: Invocati
     return { first: yield* Queue.take(elements), next: Queue.take(elements) }
   })
 
-const empty = { _tag: 'Values', panel: 'one', closed: null, all: true, entries: [], you: null } as const
+const empty = { _tag: 'Values', panel: 'one', closed: null, all: true, entries: [], you: null, upTo: 0 } as const
 
 describe('what is kept', () => {
   it.effect('a value set through one connection reaches a second and is there after a new kernel opens the file', () =>
@@ -130,7 +130,7 @@ describe('what is kept', () => {
         const answer = yield* set(one, { client: 'laptop', count: 1, changes: [{ key: 'done/passport', value: true }] })
         const entry = { key: 'done/passport', value: true, revision: 1 }
         assert.deepStrictEqual(answer, { panel: 'one', changes: [{ saved: true, entry }] })
-        assert.deepStrictEqual(yield* watcher.next, { ...empty, all: false, entries: [entry] })
+        assert.deepStrictEqual(yield* watcher.next, { ...empty, all: false, entries: [entry], upTo: 1 })
 
         const listed = yield* get(yield* startAt(filename))
         assert.deepStrictEqual(
@@ -400,6 +400,79 @@ describe('what a call may hold', () => {
   )
 })
 
+describe('a watch that resumes from the revision the client holds', () => {
+  /** Three changes of the panel `one`, on the revisions 1, 2 and 3. */
+  const three = (kernel: KernelShape) =>
+    Effect.gen(function* () {
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'a', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 2, changes: [{ key: 'b', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 3, changes: [{ key: 'c', value: 1 }] })
+    })
+
+  it.effect('carries only the entries after the revision the client holds, and upTo is the newest', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* three(kernel)
+      const watcher = yield* watch(kernel, { since: { panel: 'one', revision: 1 } })
+      assert.deepStrictEqual(watcher.first, {
+        _tag: 'Values',
+        panel: 'one',
+        closed: null,
+        all: false,
+        entries: [
+          { key: 'b', value: 1, revision: 2 },
+          { key: 'c', value: 1, revision: 3 },
+        ],
+        you: null,
+        upTo: 3,
+      })
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a revision held of another panel starts the feed from every entry', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* three(kernel)
+      const watcher = yield* watch(kernel, { since: { panel: 'two', revision: 1 } })
+      assert.strictEqual(watcher.first.all, true)
+      assert.strictEqual(watcher.first.entries.length, 3)
+      assert.strictEqual(watcher.first.upTo, 3)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a revision held further back than the removed keys the kind remembers starts from every entry', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([owner({ limits: { keys: 1 } })])
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'a', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 2, changes: [{ key: 'a' }] })
+      yield* set(kernel, { client: 'laptop', count: 3, changes: [{ key: 'b', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 4, changes: [{ key: 'b' }] })
+      const watcher = yield* watch(kernel, { since: { panel: 'one', revision: 1 } })
+      assert.deepStrictEqual(watcher.first, { ...empty, all: true, entries: [{ key: 'b', revision: 4 }], upTo: 4 })
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a revision held ahead of the panel, as after its file was replaced, starts from every entry', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* three(kernel)
+      const watcher = yield* watch(kernel, { since: { panel: 'one', revision: 9 } })
+      assert.strictEqual(watcher.first.all, true)
+      assert.strictEqual(watcher.first.entries.length, 3)
+      assert.strictEqual(watcher.first.upTo, 3)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('with nothing changed since the revision held, the first element is empty and upTo is that revision', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* three(kernel)
+      const watcher = yield* watch(kernel, { since: { panel: 'one', revision: 3 } })
+      assert.deepStrictEqual(watcher.first, { ...empty, all: false, upTo: 3 })
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+})
+
 describe('removing a key', () => {
   it.effect('takes it out of get, tells watchers, and it can be set again', () =>
     Effect.gen(function* () {
@@ -457,7 +530,7 @@ describe('removing a key', () => {
       yield* set(kernel, { client: 'laptop', count: 4, changes: [{ key: 'b' }] })
       yield* Deferred.succeed(answer, undefined)
       // The row that said `a` was removed is gone, so only a full list tells the watcher.
-      assert.deepStrictEqual(yield* watcher.next, { ...empty, entries: [{ key: 'b', revision: 4 }] })
+      assert.deepStrictEqual(yield* watcher.next, { ...empty, entries: [{ key: 'b', revision: 4 }], upTo: 4 })
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 })
@@ -659,11 +732,11 @@ describe('who owns a kind', () => {
       assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'first' })
       yield* set(kernel, write(1))
       const entry = { key: 'done', value: 1, revision: 1 }
-      assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'first', all: false, entries: [entry] })
+      assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'first', all: false, entries: [entry], upTo: 1 })
 
       answer = { panel: 'first', closed: 'This board is finished' }
       yield* refresh
-      assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'first', closed: 'This board is finished', all: false })
+      assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'first', closed: 'This board is finished', all: false, upTo: 1 })
       const refused = yield* refusal(kernel, write(2))
       assert.strictEqual(refused.reason, 'closed')
       assert.include(refused.message, 'This board is finished')
@@ -673,7 +746,7 @@ describe('who owns a kind', () => {
       assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'second' })
       answer = { panel: 'first' }
       yield* refresh
-      assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'first', entries: [entry] })
+      assert.deepStrictEqual(yield* watcher.next, { ...empty, panel: 'first', entries: [entry], upTo: 1 })
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 })

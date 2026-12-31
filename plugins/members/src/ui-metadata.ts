@@ -31,6 +31,22 @@ export const composerAudience = {
   source: { _tag: 'Island', module: '@notrecode/members/ui/composer-audience' },
 } satisfies UiContribution
 
+/**
+ * The one Ask to edit of a thread the person may only look at (owner, 30 Dec): inside the "View only" line in the
+ * composer's place, for every card and page of the thread, which draw no notice of their own.
+ */
+export const editAskBanner = {
+  _tag: 'SlotItem',
+  plugin: 'members',
+  slot: 'thread.composer',
+  id: 'members.edit-ask',
+  title: 'View only, with Ask to edit',
+  replace: 'core:reader',
+  when: [{ param: 'reader', equals: 'view' }],
+  requires: ['threads.access', 'threads.request'],
+  source: { _tag: 'Island', module: '@notrecode/members/ui/edit-ask-banner' },
+} satisfies UiContribution
+
 /** The header's audience chip, "Backend · via project rule" (D74), only when a rule shared the thread: after the backlog item (62). */
 export const headerAudience = {
   _tag: 'SlotItem',

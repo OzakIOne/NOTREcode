@@ -280,7 +280,8 @@ export const renderPluginSurfaces = Effect.fn('plugin surfaces generate')(functi
   ).pipe(Effect.map(rows => rows.flat()))
 
   const seenPrefixes = new Map<string, string>()
-  const mounts = yield* Effect.forEach(declared, plugin =>
+  // Checked here, read by the server from the plugin index: a route needs its own prefix and a module that exists.
+  yield* Effect.forEach(declared, plugin =>
     Effect.forEach(plugin.manifest.mounts ?? [], mount =>
       Effect.gen(function* () {
         const claimed = seenPrefixes.get(mount.prefix)
@@ -288,11 +289,9 @@ export const renderPluginSurfaces = Effect.fn('plugin surfaces generate')(functi
           return yield* new InvalidSurface({ message: `${claimed} and ${plugin.pkg.name} both mount ${mount.prefix}; give each route its own prefix.` })
         seenPrefixes.set(mount.prefix, plugin.pkg.name)
         yield* moduleOf(plugin, mount.module, `the ${mount.prefix} mount`)
-
-        return { plugin: plugin.manifest.id, prefix: mount.prefix, specifier: `${plugin.pkg.name}${mount.module.slice(1)}` }
       }),
     ),
-  ).pipe(Effect.map(groups => groups.flat()))
+  )
 
   const rows = commands.map(({ command, plugin }) => ({ ...command, plugin }))
   const syntax = commands.map(({ route, syntax }) => [route, syntax])
@@ -308,11 +307,6 @@ export const renderPluginSurfaces = Effect.fn('plugin surfaces generate')(functi
     for (const operation of command.replaces ?? []) if (!rows.some(([replaced]) => replaced === operation)) rows.push([operation, route])
     return rows
   }, [])
-  // One row per `notrecode.mounts` route: the server loads the module of every shipped plugin and lets it decide from its
-  // own settings whether it serves, so a build without the plugin has no row and no route.
-  const mountLoaders = mounts.map(
-    ({ plugin, prefix, specifier }) => `  { plugin: ${JSON.stringify(plugin)}, prefix: ${JSON.stringify(prefix)}, load: () => import('${specifier}') },`,
-  )
   const screenLoaders = screens.map(
     ({ screen, specifier }) =>
       `  { screen: ${JSON.stringify(screen.screen)}, title: ${JSON.stringify(screen.title)}, slash: ${JSON.stringify(screen.slash)}, operations: ${JSON.stringify(screen.operations)},${screen.needsThread ? ' needsThread: true,' : ''} load: () => import('${specifier}').then(module => module.default) },`,
@@ -329,6 +323,5 @@ export const renderPluginSurfaces = Effect.fn('plugin surfaces generate')(functi
     `${header}import type { ContributedFeature, ContributedScreen } from '@notrecode/cli-plugin/tui'\n\n// oxfmt-ignore\nexport const contributedScreens: ReadonlyArray<ContributedScreen> = [\n${screenLoaders.join('\n')}\n]\n\n// oxfmt-ignore\nexport const contributedFeatures: ReadonlyArray<ContributedFeature> = [\n${featureLoaders.join('\n')}\n]\n`,
     `${header}// The operation each generated command stands in for, and the command's path: what an invalid input's hint names.\n// oxfmt-ignore\nexport const contributedReplaces: ReadonlyArray<readonly [string, string]> = ${JSON.stringify(replaces)}\n`,
     `${header}\n// The command groups and guide chapters shipped plugins declare (\`notrecode.cliGroups\`, \`notrecode.cliGuide\`).\n// oxfmt-ignore\nexport const contributedGroups: ReadonlyArray<{ readonly path: ReadonlyArray<string>; readonly summary: string; readonly alias?: string; readonly everyday?: boolean; readonly plugin: string }> = ${JSON.stringify(groups)}\n\n// oxfmt-ignore\nexport const contributedGuide: ReadonlyArray<{ readonly chapter: string; readonly text: string; readonly plugin: string }> = ${JSON.stringify(guide)}\n`,
-    `${header}import type { HttpMountModule } from '@notrecode/transport/http-mount'\n\n// One row per \`notrecode.mounts\` route a shipped plugin declares: the server profile mounts what each module answers.\n// oxfmt-ignore\nexport const httpMounts: ReadonlyArray<{ readonly plugin: string; readonly prefix: \`/\${string}\`; readonly load: () => Promise<HttpMountModule> }> = [\n${mountLoaders.join('\n')}\n]\n`,
   ] as const
 })

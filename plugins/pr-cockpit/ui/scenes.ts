@@ -415,6 +415,17 @@ const viewedFiles: Json = {
   truncated: false,
 }
 
+const forgeLinks: Json = {
+  pullRequestAddress: { pattern: '^\\/([^/\\s]+)\\/([^/\\s]+)\\/pull\\/([1-9]\\d*)\\/?$', flags: 'u' },
+  pullRequestFilesAddress: { pattern: '^\\/([^/\\s]+)\\/([^/\\s]+)\\/pull\\/([1-9]\\d*)\\/(files|changes)\\/?$', flags: 'u' },
+  remarkAnchors: [
+    { pattern: '^issuecomment-([1-9]\\d*)$', flags: 'iu', prefix: 'issuecomment-', use: 'anchor', remark: 'comment' },
+    { pattern: '^pullrequestreview-([1-9]\\d*)$', flags: 'iu', prefix: 'pullrequestreview-', use: 'anchor', remark: 'review' },
+    { pattern: '^discussion_r([1-9]\\d*)$', flags: 'iu', prefix: 'discussion_r', use: 'anchor', remark: 'line' },
+    { pattern: '^r([1-9]\\d*)$', flags: 'iu', prefix: 'discussion_r', use: 'line', remark: 'line' },
+  ],
+}
+
 const detailFixtures = (extra: ReadonlyArray<SceneFixtureEntry>): ReadonlyArray<SceneFixtureEntry> => [
   {
     operation: 'prCockpit.pullRequests.detail',
@@ -423,6 +434,8 @@ const detailFixtures = (extra: ReadonlyArray<SceneFixtureEntry>): ReadonlyArray<
       detail,
       forgeName: 'GitHub',
       capabilities: { actions: ['merge', 'ready', 'close', 'reopen', 'revert'], mergeMethods: ['merge', 'squash', 'rebase'] },
+      fileListLimit: 3000,
+      links: forgeLinks,
       fetchedAt: iso(at),
     }),
   },

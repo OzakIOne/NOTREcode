@@ -74,7 +74,6 @@
     "apps/web/test/polish-r13.system.test.ts": 4,
     "apps/web/test/pools-panel.system.test.ts": 1,
     "apps/web/test/popover-overflow.system.test.ts": 2,
-    "apps/web/test/portal-two-installations.system.test.ts": 1,
     "apps/web/test/portals.system.test.ts": 1,
     "apps/web/test/prefetch-ahead.system.test.ts": 1,
     "apps/web/test/problems-panel.system.test.ts": 1,

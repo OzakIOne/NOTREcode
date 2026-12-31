@@ -2,6 +2,7 @@ import type { Html } from '@effect/ui/html'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { phoneTargets } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import type { ForgeLinks } from '../../domain/forge-links.ts'
 import type { PullRequestDetail } from '../../domain/pull-request-detail.ts'
 import { PULL_REQUEST_DESCRIPTION_MAX_LENGTH } from '../../domain/pull-request-text-edit.ts'
 import { pullRequestTargetKey } from '../../domain/pull-request-target.ts'
@@ -144,6 +145,7 @@ const ChangedWarning = (
   options: {
     readonly current: string
     readonly forgeName: string
+    readonly links: ForgeLinks
     readonly pullRequest: PullRequestTarget
     readonly detail: PullRequestDetail
   },
@@ -171,7 +173,7 @@ const ChangedWarning = (
                   baseUrl: options.detail.url,
                   pullRequest: options.pullRequest,
                   imageText: { _tag: 'Description' },
-                  onRemarkLink: address => remarkLinkMessageFor(address, options.pullRequest),
+                  onRemarkLink: address => remarkLinkMessageFor(address, options.pullRequest, options.links),
                 }),
               ),
         ),
@@ -183,6 +185,7 @@ const DescriptionEditorView = (
     readonly detail: PullRequestDetail
     readonly pullRequest: PullRequestTarget
     readonly forgeName: string
+    readonly links: ForgeLinks
     readonly editor: DescriptionEditor
     readonly saving: boolean
     readonly waiting: boolean
@@ -191,7 +194,7 @@ const DescriptionEditorView = (
     readonly people: ReadonlyArray<MentionSuggestion>
   },
 ) => {
-  const { detail, pullRequest, forgeName, editor, saving, waiting, mode, writing, people } = options
+  const { detail, pullRequest, forgeName, links, editor, saving, waiting, mode, writing, people } = options
   const key = pullRequestTargetKey(pullRequest)
   return h.div
     .class(`${reviewFieldCardClass} ${styles.editor}`)
@@ -214,7 +217,7 @@ const DescriptionEditorView = (
       { preventDefault: true },
     )
     .children(
-      editor.changedCurrent !== null && ChangedWarning(h, { current: editor.changedCurrent, forgeName, pullRequest, detail }),
+      editor.changedCurrent !== null && ChangedWarning(h, { current: editor.changedCurrent, forgeName, links, pullRequest, detail }),
       editor.failure !== null &&
         h.p
           .class(styles.failure)
@@ -231,6 +234,7 @@ const DescriptionEditorView = (
         choosingLines: false,
         pullRequestUrl: detail.url,
         pullRequest,
+        links,
         mode,
         writing,
         people,
@@ -264,6 +268,7 @@ export const DescriptionContent = (
     readonly detail: PullRequestDetail
     readonly pullRequest: PullRequestTarget
     readonly forgeName: string
+    readonly links: ForgeLinks
     readonly state: DescriptionEditState
     readonly people: ReadonlyArray<MentionSuggestion>
   },
@@ -279,6 +284,7 @@ export const DescriptionContent = (
           detail: options.detail,
           pullRequest: options.pullRequest,
           forgeName: options.forgeName,
+          links: options.links,
           editor,
           saving: descriptionSavingOf(options.state, key),
           waiting: descriptionWaitingOf(options.state, key),
@@ -305,7 +311,7 @@ export const DescriptionContent = (
                 baseUrl: options.detail.url,
                 pullRequest: options.pullRequest,
                 imageText: { _tag: 'Description' },
-                onRemarkLink: address => remarkLinkMessageFor(address, options.pullRequest),
+                onRemarkLink: address => remarkLinkMessageFor(address, options.pullRequest, options.links),
                 ...(editable
                   ? {
                       onTaskListChange: (change: { readonly markerOffset: number; readonly checked: boolean }) =>

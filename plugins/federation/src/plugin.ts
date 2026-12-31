@@ -69,7 +69,7 @@ import {
 } from './contracts.ts'
 import { ThreadCarry } from './carry.ts'
 import { catalogEntries as catalogRows, federationExposures } from './exposures.ts'
-import { KeyIdentities } from './identity.ts'
+import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { PeerClient, peerTimeoutDefaultMs } from './peer-client.ts'
 import {
   peersAsk,
