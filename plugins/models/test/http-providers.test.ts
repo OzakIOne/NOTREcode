@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer'
-import { ConfigProvider, Effect, Layer } from 'effect'
+import { ConfigProvider, Effect, Layer, Schema } from 'effect'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
 import { deepseekProvider } from '../src/deepseek.ts'
@@ -46,7 +46,59 @@ const chatServer = Effect.gen(function* () {
   return { baseUrl, received }
 })
 
+const flashImage = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+const flashPdf = 'JVBERi0xLjQKJSVFT0YK'
+const flashBody = Schema.Struct({
+  model: Schema.Literal('deepseek-flash'),
+  messages: Schema.Array(
+    Schema.Struct({
+      role: Schema.Literal('user'),
+      content: Schema.Array(Schema.Struct({ type: Schema.String, image_url: Schema.optionalKey(Schema.Struct({ url: Schema.String })) })),
+    }),
+  ),
+})
+
+/** Send both together so dropping all attachments cannot satisfy the image assertion. */
+const flashAttachments = Effect.gen(function* () {
+  const server = yield* chatServer
+  const kernel = yield* modelsKernel([deepseekProvider()], {
+    accounts: [{ id: 'work', provider: 'deepseek', apiKey: 'secret:DEEPSEEK_TEST_KEY', baseUrl: server.baseUrl }],
+  })
+  yield* collect(kernel, {
+    model: 'deepseek/deepseek-flash',
+    messages: [
+      {
+        role: 'user',
+        content: 'Review these files',
+        attachments: [
+          { _tag: 'File', name: 'screen.png', mediaType: 'image/png', data: flashImage },
+          { _tag: 'File', name: 'report.pdf', mediaType: 'application/pdf', data: flashPdf },
+        ],
+      },
+    ],
+  })
+  const body = server.received[0]?.body
+  const request = Schema.decodeUnknownSync(flashBody)(body)
+  return { parts: request.messages.flatMap(message => message.content), wire: JSON.stringify(body) }
+}).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ DEEPSEEK_TEST_KEY: 'sk-deepseek-test' }))))
+
 describe('OpenAI-compatible provider over HTTP', () => {
+  it.live('Flash still receives the image when the same turn includes a PDF', () =>
+    Effect.gen(function* () {
+      const { parts } = yield* flashAttachments
+      assert.deepStrictEqual(parts.filter(part => part.type === 'image_url').map(part => part.image_url?.url), [`data:image/png;base64,${flashImage}`])
+    }),
+  )
+
+  // snfeeznr: remove .fails once the provider gates PDFs independently of vision.
+  it.live.fails('Flash image support does not authorize sending PDF bytes', () =>
+    Effect.gen(function* () {
+      const { parts, wire } = yield* flashAttachments
+      assert.notInclude(wire, flashPdf)
+      assert.isFalse(parts.some(part => part.type === 'file'))
+    }),
+  )
+
   it.live('sends the bearer key, the tools as JSON Schema and the token limit, and streams the answer back', () =>
     Effect.gen(function* () {
       const server = yield* chatServer
