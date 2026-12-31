@@ -515,6 +515,37 @@ describe('the phone Search screen', () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect('dropping the first pinned result below the second saves their order without opening either', () =>
+    Effect.gen(function* () {
+      const saved = yield* Queue.unbounded<Schema.Json>()
+      const settings = pageSettings.of()
+      yield* Effect.acquireRelease(
+        Effect.sync(() => pageSettings.provide({ ...settings, setInstallation: ({ value }) => Queue.offer(saved, value).pipe(Effect.asVoid) })),
+        () => Effect.sync(() => pageSettings.provide(settings)),
+      )
+      const page = yield* boot()
+      const first = { key: 'action:thread.new', label: 'New thread', command: { id: 'page.thread.new', input: {} } }
+      const second = { key: 'action:settings.open', label: 'Open settings', command: { id: 'page.settings.open', input: {} } }
+      page.root.send(ShellMessage.ReceivedSearchPins({ pins: [first, second] }))
+      openFromPlace(page)
+      const list = yield* appeared(page.element, '#palette-pinned')
+      const rows = list.querySelectorAll('[data-pin-row][draggable="true"]')
+      assert.lengthOf(rows, 2)
+      const transfer = new DataTransfer()
+      const drag = (target: Element, type: string) => {
+        const event = new DragEvent(type, { bubbles: true, cancelable: true, clientY: 40 })
+        // happy-dom drops the transfer passed to the constructor.
+        Object.defineProperty(event, 'dataTransfer', { value: transfer })
+        target.dispatchEvent(event)
+      }
+      drag(rows.item(0), 'dragstart')
+      drag(rows.item(1), 'dragover')
+      drag(rows.item(1), 'drop')
+      assert.deepStrictEqual(SearchPins.of(yield* Queue.take(saved)), [second, first])
+      assert.isNotNull(page.element.querySelector('#search-screen'))
+    }).pipe(Effect.scoped),
+  )
+
   it.effect('a pin the server refuses is taken back, and the page says so', () =>
     Effect.gen(function* () {
       // The scene answers no `config.set`.

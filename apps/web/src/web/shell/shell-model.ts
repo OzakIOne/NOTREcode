@@ -9,6 +9,7 @@ import { HintActions } from '@notrecode/web-plugin/hint-actions'
 import { LayoutMessage, LayoutModel } from '@notrecode/docklayout/ui/model'
 export { LayoutMessage, LayoutModel }
 import { SearchPin } from '@notrecode/runtime-contracts/search-pin'
+import { SearchPinMove } from '../views/search-pins.ts'
 import { PanelBadgeTone } from '@notrecode/runtime-contracts/ui'
 import { HotUpdate } from '@notrecode/runtime-contracts/serve-restart'
 import { Schema } from 'effect'
@@ -538,6 +539,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   ReceivedSearchPins: { pins: Schema.Array(SearchPin) },
   /** A search result's Pin or Unpin (`page.palette.pin`): shown at once, then saved. */
   PinnedSearchResult: { pin: SearchPin, pinned: Schema.Boolean },
+  MovedSearchPin: { move: SearchPinMove },
   /** `web.phoneBar` and `web.search`, followed live: the phone bar's places (`None` while unset) and where Search opens on a phone. */
   ReceivedPhoneBar: { phoneBar: Schema.Option(PhoneBar), search: Schema.Literals(['palette', 'screen']) },
   /** `web.floatingPhoneLook`, followed live: sent once the look's own code is there, or gone. */

@@ -1430,6 +1430,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                             Previewed: event => ShellMessage.PalettePreviewed({ command: event.command, ends: false }),
                             Unpreviewed: event => ShellMessage.PalettePreviewed({ command: event.command, ends: true }),
                             RowPinned: event => ShellMessage.PinnedSearchResult({ pin: event.pin, pinned: event.pinned }),
+                            RowMoved: event => ShellMessage.MovedSearchPin({ move: event.move }),
                             Layout: event =>
                               event.message._tag === 'OpenedPanel' || event.message._tag === 'ActivatedTab'
                                 ? ShellMessage.PickedSheetRow({ message: event.message })
@@ -1450,6 +1451,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                       onRan: command => ShellMessage.PaletteCommandRan({ command }),
                       onPreview: event => ShellMessage.PalettePreviewed({ command: event.command, ends: event._tag === 'Unpreviewed' }),
                       onRowPinned: event => ShellMessage.PinnedSearchResult({ pin: event.pin, pinned: event.pinned }),
+                      onRowMoved: event => ShellMessage.MovedSearchPin({ move: event.move }),
                       onPinned: event => ShellMessage.GotPanelsMessage({ message: LayoutMessage.PinnedView({ kind: event.kind, pinned: event.pinned }) }),
                       pluginActions: filled(shellSlots.palette) ? slot(h, model, { name: shellSlots.palette, input: context, key: 'palette' }) : null,
                     }),

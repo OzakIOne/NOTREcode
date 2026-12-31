@@ -1404,6 +1404,11 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         return step({ ...model, quickActions })
       },
       ReceivedSearchPins: (message): ShellStep => step({ ...model, searchPins: message.pins }),
+      MovedSearchPin: ({ move }): ShellStep => {
+        const before = model.searchPins
+        const pins = SearchPins.move(before, move)
+        return pins === before ? step(model) : step({ ...model, searchPins: pins }, [SaveSearchPins.make({ pins, before })])
+      },
       PinnedSearchResult: (message): ShellStep => {
         const before = model.searchPins
         const pins = SearchPins.with(before, message.pin, message.pinned)

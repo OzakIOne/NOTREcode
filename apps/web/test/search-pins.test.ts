@@ -108,6 +108,37 @@ describe('the results pinned to the top of Search', () => {
     assert.deepStrictEqual(SearchPins.of(undefined), [])
   })
 
+  it('moves a pin across hidden results and ignores stale, self and unchanged drops', () => {
+    const hidden = pinOf('action:gone.plugin', 'Gone', 'page.gone.plugin')
+    const pins = [oldThread, hidden, newThread]
+    const move = { key: oldThread.key, target: newThread.key, after: true }
+    const moved = SearchPins.move(pins, move)
+    assert.deepStrictEqual(moved, [hidden, newThread, oldThread])
+    assert.deepStrictEqual(pinnedOf(resting(moved)).map(row => row.pin), [newThread.key, oldThread.key])
+    assert.deepStrictEqual(SearchPins.move(moved, { ...move, after: false }), [hidden, oldThread, newThread])
+    assert.strictEqual(SearchPins.move(moved, move), moved)
+    assert.strictEqual(SearchPins.move(pins, { ...move, target: oldThread.key }), pins)
+    assert.strictEqual(SearchPins.move(pins, { ...move, key: 'missing' }), pins)
+    assert.strictEqual(SearchPins.move(pins, { ...move, target: 'missing' }), pins)
+  })
+
+  it('page.palette.reorder saves the changed order once and leaves the original command intact', () => {
+    const shell = makeShellUpdate({
+      registry: createRegistry<ShellBodyRequirements>(),
+      shellActions: makeShellActions(Effect.succeed(pageActions)),
+      dialogs: makeDialogHost(),
+    })
+    const model = { ...bootModel(), searchPins: [newThread, oldThread] }
+    const move = { key: oldThread.key, target: newThread.key, after: false }
+    const message = ShellMessage.MovedSearchPin({ move })
+    const reorder = shellActions.find(action => action.name === 'palette.reorder')
+    assert.deepStrictEqual(reorder?.run({ m: ShellMessage, model, correlationId: '', input: move }), [message])
+    const moved = shell.update(model, message)
+    assert.deepStrictEqual(moved.model.searchPins, [oldThread, newThread])
+    assert.strictEqual(moved.commands[0]?.name, 'shell/SaveSearchPins')
+    assert.isEmpty(shell.update(moved.model, message).commands)
+  })
+
   it('page.palette.pin pins at once and saves, and `pinned: false` takes it out', () => {
     const shell = makeShellUpdate({
       registry: createRegistry<ShellBodyRequirements>(),

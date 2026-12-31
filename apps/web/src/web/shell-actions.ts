@@ -22,6 +22,7 @@ import { type OpenSideChat, SideChatKey, sideChatPlugin, sideChatWidth } from '.
 import { ThreadMark } from './shell/thread-tab-act.ts'
 import { ThemeMessage } from './shell/theme-part.ts'
 import { SearchPin } from '@notrecode/runtime-contracts/search-pin'
+import { SearchPinMove } from './views/search-pins.ts'
 import { QuickAction, canonicalQuickAction, isCommandQuickAction, isQuickActionId, quickActionAddPlan } from './shell/quick-actions.ts'
 import { QuickActionBinding } from './views/quick-action-binding.ts'
 import { RunControlMessage } from '@notrecode/runs/web/run-control-part'
@@ -3696,6 +3697,16 @@ export const shellActions: ReadonlyArray<ShellAction> = [
       const { pinned, ...pin } = call.input
       return [call.m.PinnedSearchResult({ pin, pinned: pinned ?? true })]
     },
+  }),
+  action({
+    name: 'palette.reorder',
+    affects: ['kernel', WebPaths.overlays],
+    paletteless: 'drag a pinned result onto another pinned result in Search',
+    webmcpLocal: true,
+    title: 'Move a pinned search result',
+    description: 'Move a pinned result by key before or after the target pin. Run only when the user asked.',
+    input: SearchPinMove,
+    run: call => [call.m.MovedSearchPin({ move: call.input })],
   }),
   action({
     name: 'palette.forobject',

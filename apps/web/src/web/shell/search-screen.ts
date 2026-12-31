@@ -1,4 +1,5 @@
 import { SearchPin } from '@notrecode/runtime-contracts/search-pin'
+import { SearchPinMove } from '../views/search-pins.ts'
 import { Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Dialog } from '@effect/ui-kit'
@@ -66,6 +67,7 @@ const SearchScreenMessage = UiSchema.TaggedEnum({
   PalettePreviewed: { command: PaletteCommand },
   PaletteUnpreviewed: { command: PaletteCommand },
   PaletteRowPinned: { pin: SearchPin, pinned: Schema.Boolean },
+  PaletteRowMoved: { move: SearchPinMove },
   PalettePinned: { kind: Schema.String, pinned: Schema.Boolean },
   LayoutMessage: { message: LayoutMessage },
   CloseSheet: {},
@@ -78,6 +80,7 @@ const SearchScreenEvents = UiSchema.TaggedEnum({
   Previewed: { command: PaletteCommand },
   Unpreviewed: { command: PaletteCommand },
   RowPinned: { pin: SearchPin, pinned: Schema.Boolean },
+  RowMoved: { move: SearchPinMove },
   Layout: { message: LayoutMessage },
 })
 
@@ -231,6 +234,7 @@ export const makeSearchScreen = (inputs: { readonly layoutView: ReturnType<typeo
       PalettePreviewed: ($, { command }) => $.emit(SearchScreenEvents.Previewed({ command })),
       PaletteUnpreviewed: ($, { command }) => $.emit(SearchScreenEvents.Unpreviewed({ command })),
       PaletteRowPinned: ($, { pin, pinned }) => $.emit(SearchScreenEvents.RowPinned({ pin, pinned })),
+      PaletteRowMoved: ($, { move }) => $.emit(SearchScreenEvents.RowMoved({ move })),
       PalettePinned: ($, { kind, pinned }) => $.emit(SearchScreenEvents.Layout({ message: LayoutMessage.PinnedView({ kind, pinned }) })),
       LayoutMessage: ($, { message }) =>
         message._tag === 'OpenedPanel' || message._tag === 'ActivatedTab'
@@ -346,6 +350,7 @@ export const makeSearchScreen = (inputs: { readonly layoutView: ReturnType<typeo
                               Previewed: event => SearchScreenMessage.PalettePreviewed({ command: event.command }),
                               Unpreviewed: event => SearchScreenMessage.PaletteUnpreviewed({ command: event.command }),
                               RowPinned: event => SearchScreenMessage.PaletteRowPinned({ pin: event.pin, pinned: event.pinned }),
+                              RowMoved: event => SearchScreenMessage.PaletteRowMoved({ move: event.move }),
                               Pinned: event => SearchScreenMessage.PalettePinned({ kind: event.kind, pinned: event.pinned }),
                             }),
                           fallback: result =>
