@@ -1,3 +1,4 @@
+import { PluginKvFailure, PluginKvOwner } from '@notrecode/storage/plugin-kv'
 import { TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import { ConformanceReport } from '@notrecode/conformance/report'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -237,6 +238,22 @@ export const PluginDetail = Schema.Struct({
   useCases: Schema.Array(Schema.String),
 })
 export type PluginDetail = typeof PluginDetail.Type
+
+export const pluginsStorage = defineOperation({
+  id: 'plugins.storage',
+  kind: 'query',
+  exposure: ['default'],
+  description: 'Read one page of stored values for any plugin and an owner you can read. Use an empty prefix for all keys.',
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString,
+    owner: PluginKvOwner,
+    prefix: Schema.String,
+    after: Schema.optionalKey(Schema.String),
+    limit: Schema.optionalKey(Schema.Int),
+  }),
+  output: Schema.Struct({ entries: Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Json })), next: Schema.optionalKey(Schema.String) }),
+  error: PluginKvFailure,
+})
 
 export const pluginsInfo = defineOperation({
   id: 'plugins.info',
@@ -2044,6 +2061,7 @@ export const pluginsPublish = defineOperation({
 })
 
 export const operations = [
+  pluginsStorage,
   pluginsList,
   pluginsAnatomy,
   pluginsImpact,

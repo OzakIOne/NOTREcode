@@ -1,4 +1,5 @@
 import { isSqlError } from 'effect/sql/SqlError'
+import { callerIsPerson, callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { type Migration, migrate, PluginKvQuotaBytes } from './index.ts'
@@ -32,7 +33,7 @@ interface PluginKvPage {
   readonly next?: string
 }
 
-class PluginKvFailure extends Schema.TaggedError<PluginKvFailure>()('PluginKvFailure', {
+export class PluginKvFailure extends Schema.TaggedError<PluginKvFailure>()('PluginKvFailure', {
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -91,12 +92,51 @@ export interface PluginKvScanInput {
   readonly limit?: number | undefined
 }
 
-interface PluginKv {
+export interface PluginKv {
   readonly get: (input: PluginKvKeyInput) => Effect.Effect<Option.Option<Schema.Json>, PluginKvFailure>
   readonly set: (input: PluginKvSetInput) => Effect.Effect<void, PluginKvFailure | PluginKvQuotaExceeded>
   readonly delete: (input: PluginKvKeyInput) => Effect.Effect<void, PluginKvFailure>
   readonly scan: (input: PluginKvScanInput) => Effect.Effect<PluginKvPage, PluginKvFailure>
 }
+
+const checkOwner = Effect.fn('plugin-kv guard')(function* (owner: PluginKvOwner) {
+  const { scope, participant } = yield* CurrentInvocation
+  const allowed =
+    owner.scope === 'installation'
+      ? (yield* callerIsPerson) && (yield* callerRootedAtOwner)
+      : owner.scope === 'person'
+        ? owner.id === (scope.user ?? (participant.kind === 'human' ? participant.id : undefined))
+        : owner.id === scope[owner.scope]
+  if (!allowed)
+    return yield* new PluginKvFailure({
+      message: 'This owner is outside the current call.',
+      hint: 'Choose your own person, current project or current thread.',
+    })
+})
+
+/** Capture the database at setup, never the setup invocation. Open the table only on first use. */
+export const pluginKvBinder = Effect.gen(function* () {
+  const connection = yield* Effect.serviceOption(SqlClient.SqlClient)
+  const quota = yield* PluginKvQuotaBytes
+
+  return (plugin: string) =>
+    Effect.gen(function* () {
+      const open = yield* Effect.cached(
+        Option.isNone(connection)
+          ? Effect.fail(new PluginKvFailure({ message: 'Plugin storage is unavailable.', hint: 'Retry on the server with storage enabled.' }))
+          : makePluginKv(plugin).pipe(Effect.provideService(SqlClient.SqlClient, connection.value), Effect.provideService(PluginKvQuotaBytes, quota)),
+      )
+      const access = (owner: PluginKvOwner) => Effect.andThen(checkOwner(owner), open)
+      const store: PluginKv = {
+        get: input => Effect.flatMap(access(input.owner), kv => kv.get(input)),
+        scan: input => Effect.flatMap(access(input.owner), kv => kv.scan(input)),
+        set: input => Effect.flatMap(access(input.owner), kv => kv.set(input)),
+        delete: input => Effect.flatMap(access(input.owner), kv => kv.delete(input)),
+      }
+
+      return store
+    })
+})
 
 const defaultPageSize = 100
 const maxPageSize = 1000

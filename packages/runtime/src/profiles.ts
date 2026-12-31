@@ -30,7 +30,8 @@ import { makeRelayCarriers, RelayCarriers } from '@notrecode/runtime-contracts/r
 import { makeRelayPortals, RelayPeerApp, RelayPortals } from '@notrecode/runtime-contracts/relay-portals'
 import type { RecoveryPass } from '@notrecode/runtime-contracts/run-recovery'
 import { HttpIdle, ServerConnections } from '@notrecode/runtime-contracts/server-connections'
-import { openStorage, type StorageDriver } from '@notrecode/storage'
+import { pluginKvBinder } from '@notrecode/storage/plugin-kv'
+import { PluginStorage, openStorage, type StorageDriver } from '@notrecode/storage'
 import { freshDatabase } from '@notrecode/storage/fresh-database'
 import { sqliteDriver } from '@notrecode/storage/platform-sqlite'
 import { sqlIdempotencyStore } from '@notrecode/storage/idempotency-store'
@@ -308,6 +309,7 @@ const withRuntimeServices = <R>(options: {
     const config = yield* options.config
     const profile = yield* options.profile
     return yield* options.plugin.setup.pipe(
+      Effect.provideService(PluginStorage, yield* (yield* pluginKvBinder)(options.plugin.id)),
       Effect.provideService(RuntimeConfig, config),
       Effect.provideService(RuntimeProfile, profile),
       Effect.provideService(RuntimeLocations, { home: config.home, dataDir: config.dataDir, project: config.project }),
@@ -795,6 +797,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
           const hostOptions: PluginHostOptions = {
             kernel: shape,
             base,
+            servicesOf,
             sources: candidates,
             sourceTrust,
             historyDirectory: config.plugins.historyDirectory,

@@ -192,6 +192,7 @@
     "plugins.list",
     "plugins.outcomes",
     "plugins.recommended",
+    "plugins.storage",
     "presence.changed",
     "presence.here",
     "presence.leave",

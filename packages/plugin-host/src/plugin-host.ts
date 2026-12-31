@@ -57,6 +57,8 @@ export interface PluginHostOptions {
   readonly historyLimit?: number | undefined
   /** Plugins that never reload (contracts, defaults). */
   readonly base: ReadonlyArray<Plugin<unknown>>
+  /** Apply the same setup services as the composition root gives its built-ins. */
+  readonly servicesOf?: (plugin: Plugin<unknown>) => Plugin<unknown>
   /** A changed plugin version that throws `maxDefects` defects within `window` is reverted to its previous version. Off when omitted. */
   readonly probation?: { readonly window: Duration.Input; readonly maxDefects: number }
   /**
@@ -715,7 +717,11 @@ export const makePluginHost = Effect.fn('plugin host make')(function* (options: 
     return undefined
   }
 
-  const everything = (plugins: ReadonlyArray<LoadedPlugin>) => [...base, systemPlugin, ...plugins.map(loaded => loaded.plugin)]
+  const everything = (plugins: ReadonlyArray<LoadedPlugin>) => [
+    ...base,
+    systemPlugin,
+    ...plugins.map(loaded => options.servicesOf?.(loaded.plugin) ?? loaded.plugin),
+  ]
 
   const declare = (plugins: ReadonlyArray<LoadedPlugin>) =>
     options.declarations === undefined

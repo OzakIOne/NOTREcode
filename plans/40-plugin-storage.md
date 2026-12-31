@@ -5,7 +5,7 @@ Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12
 
 K2 implementation (PS3 remains a candidate) uses 5,000,000 bytes for small preferences and snippets, shared across owners of one plugin. Raise `storage.pluginKvQuotaBytes` to allow more. Keys and serialized JSON count at their stored byte lengths.
 
-Resume here: K1–K3 written. K2 and K3 tests unrun by owner order 416mw5f0. K4 next.
+Resume here: K1–K4 written. K4 is the last slice. K2–K4 tests unrun by owner order 416mw5f0. The installed plugin reads PluginStorage during setup. plugins.storage scans a prefix for any named plugin within the caller’s accessible owners. Installation data requires the installation owner. Handles stay bound to the plugin id and check owner access on reads and writes. Operations guard user-requested changes.
 
 ## 1. The question
 

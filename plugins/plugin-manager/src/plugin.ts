@@ -1,14 +1,15 @@
-import { pluginKvTransfer } from '@notrecode/storage/plugin-kv'
+import { SecretReferences } from '@notrecode/runtime-contracts/secret-reference'
+import { pluginKvBinder, pluginKvTransfer } from '@notrecode/storage/plugin-kv'
 import { ConfigStore, PluginControl } from '@notrecode/runtime-contracts/services'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { contribute, type Contribution } from '@notrecode/kernel/contribution'
+import { contribute, type Contribution, Verdict } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import type { RenderSpec } from '@notrecode/runtime-contracts/exposure-presentation'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Context, Duration, Effect, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, Stream, SubscriptionRef } from 'effect'
-import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { processState } from '@notrecode/kernel/process-state'
@@ -62,6 +63,7 @@ import {
   pluginsDisable,
   pluginsEnable,
   pluginsInfo,
+  pluginsStorage,
   pluginsAnatomy,
   pluginsAsset,
   pluginsImpact,
@@ -185,12 +187,21 @@ export const sharingStatusRender: RenderSpec = {
 const exposures = exposeTools({
   name: managerId,
   entries: [
-    ...[pluginsList, pluginsInfo, pluginsAsset, pluginsPermissions, packsPreview, packsExport, presetsPreview, presetsInstallPreview, onboardingStatus].map(
-      operation => ({
-        _tag: 'Tool' as const,
-        operation: operation.id,
-      }),
-    ),
+    ...[
+      pluginsList,
+      pluginsStorage,
+      pluginsInfo,
+      pluginsAsset,
+      pluginsPermissions,
+      packsPreview,
+      packsExport,
+      presetsPreview,
+      presetsInstallPreview,
+      onboardingStatus,
+    ].map(operation => ({
+      _tag: 'Tool' as const,
+      operation: operation.id,
+    })),
     {
       _tag: 'Tool' as const,
       operation: pluginsAnatomy.id,
@@ -668,6 +679,8 @@ export const makePluginManagerPlugin = (options: {
     operations,
     setup: Effect.gen(function* () {
       const transfer = yield* pluginKvTransfer
+      const bindStorage = yield* pluginKvBinder
+
       const control = yield* PluginControl
       const path = yield* Path.Path
       const services = PersonalConfig.unviewed(
@@ -943,6 +956,22 @@ export const makePluginManagerPlugin = (options: {
         })
       const recommended = Recommended.make({ catalog: catalogOf(false), manager })
       const contributions: ReadonlyArray<Contribution> = [
+        contribute(pluginsStorage).impl({
+          name: 'manager',
+          run: input =>
+            Effect.gen(function* () {
+              const store = yield* bindStorage(input.plugin)
+              const page = yield* store.scan(input)
+
+              return {
+                ...page,
+                entries: page.entries.map(({ key, value }) => ({
+                  key,
+                  value: SecretReferences.redact(value, `pluginData:${input.plugin}.${key}`, [], key),
+                })),
+              }
+            }),
+        }),
         contribute(pluginsList).impl({ name: 'manager', run: input => run(manager.list(input)) }),
         contribute(pluginsInfo).impl({ name: 'manager', run: input => PersonalConfig.viewed(run(manager.info(input)), PersonalConfig.info) }),
         contribute(pluginsAnatomy).impl({ name: 'manager', run: input => run(manager.anatomy(input)) }),
@@ -969,6 +998,13 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsUpdate).impl({ name: 'manager', run: input => run(manager.update(input)) }),
         contribute(pluginsSync).impl({ name: 'manager', run: () => run(manager.sync) }),
         contribute(pluginsFollowRevert).impl({ name: 'manager', run: input => run(manager.followRevert(input)) }),
+        contribute(pluginsRemove).admit({
+          name: 'delete-storage',
+          guard: input =>
+            Effect.map(callerIsPerson, person =>
+              !person && input.confirm === true && input.deleteData === true ? Verdict.ask('Ask the user before deleting stored plugin data.') : Verdict.allow,
+            ),
+        }),
         contribute(pluginsRemove).impl({
           name: 'manager',
           run: input =>

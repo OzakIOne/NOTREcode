@@ -1,6 +1,7 @@
 import { principalOf } from '@notrecode/kernel/delegation'
 import { following } from '@notrecode/kernel/following'
-import { callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { Verdict } from '@notrecode/kernel/contribution'
+import { callerIsPerson, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { type BuiltinPlugin, ConfigLayers, InstallationConfigFile, ProjectConfigFile, requestedBuiltinIds } from '@notrecode/runtime'
 import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
@@ -1199,7 +1200,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     const sectionsRead =
       asked.length === 0 ? null : yield* PortableSections.export({ kernel: options.sections, sections: asked, device: input.device, redacted })
     const data =
-      input.includePlugins !== false && input.keys === undefined && input.scopes === undefined && (yield* callerRootedAtOwner)
+      input.includePlugins !== false && input.keys === undefined && input.scopes === undefined && (yield* callerIsPerson) && (yield* callerRootedAtOwner)
         ? yield* transfer.export(input.plugins).pipe(Effect.mapError(storageFailure))
         : []
     const pluginData = data.map(row => ({ ...row, value: SecretReferences.redact(row.value, `pluginData:${row.plugin}.${row.key}`, redacted) }))
@@ -1529,7 +1530,16 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
   type ImportInput = Parameters<typeof planImport>[0]
 
   /** What applying an import would refuse this caller or ask a person for; `install` is the plugin manager's question. */
-  const mayImport = (input: ImportInput) => SettingsRehearsal.verdict(Option.some(store), planImport({ ...input, install: false }))
+  const mayImport = (input: ImportInput) =>
+    Effect.gen(function* () {
+      const verdict = yield* SettingsRehearsal.verdict(Option.some(store), planImport({ ...input, install: false }))
+      if (verdict._tag !== 'Allow' || input.apply !== true || (yield* callerIsPerson)) return verdict
+      const decoded = yield* Effect.option(input.share !== undefined ? ConfigShare.decode(input.share) : ConfigShare.decodeDocument(input.document))
+
+      return Option.isSome(decoded) && decoded.value.pluginData?.some(row => input.plugins === undefined || input.plugins.includes(row.plugin))
+        ? Verdict.ask('Ask the user before restoring stored plugin data.')
+        : verdict
+    })
 
   /**
    * `install` first installs, through the plugin manager, the missing plugins the document names a source for, then

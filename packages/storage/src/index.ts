@@ -1,3 +1,4 @@
+import type { PluginKv } from './plugin-kv.ts'
 import { Clock, Context, Duration, Effect, Layer, type Redacted, Schema } from 'effect'
 import { SqlClient, Statement } from 'effect/sql'
 
@@ -353,6 +354,9 @@ export const migrate = (options: { readonly plugin: string; readonly migrations:
 
     return applied
   }).pipe(Effect.withSpan('storage migrate', { attributes: { plugin: options.plugin } }))
+
+/** Capture during setup. Each call checks the current invocation. */
+export class PluginStorage extends Context.Service<PluginStorage, PluginKv>()('notrecode/storage/PluginStorage') {}
 
 export const PluginKvQuotaBytes = Context.Reference<number>('notrecode/storage/PluginKvQuotaBytes', { defaultValue: () => 5_000_000 })
 

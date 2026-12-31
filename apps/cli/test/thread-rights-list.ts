@@ -50,6 +50,7 @@ export const exceptions = {
     'multiplayer.revoke',
     'multiplayer.revokeAll',
     'multiplayer.summary',
+    'plugins.storage',
     'presence.changed',
     'presence.leave',
     'presence.list',
