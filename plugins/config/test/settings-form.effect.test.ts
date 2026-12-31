@@ -226,10 +226,7 @@ describe('settings form', () => {
         settings: [inactive],
         themes: [],
       })
-      scene
-        .subscription('config:0', loaded)
-        .expect(Locator.attr('data-setting-source', info.key))
-        .toHaveText('Inherited · Default · applies after a restart')
+      scene.subscription('config:0', loaded).expect(Locator.attr('data-setting-source', info.key)).toHaveText('Inherited · Default · applies after a restart')
     }),
   )
 

@@ -235,6 +235,7 @@ export const builtinContributors: Contributors = {
   "code.rename": ["mcp","self-improve"],
   "codemode.run": ["members","self-improve","tools"],
   "comments.add": ["inbox","mcp","members","self-improve"],
+  "comments.anchorAt": null,
   "comments.edit": ["mcp","members","self-improve"],
   "comments.list": ["members"],
   "comments.resolve": ["mcp","members","self-improve"],

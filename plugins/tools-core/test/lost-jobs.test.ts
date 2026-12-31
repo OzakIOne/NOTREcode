@@ -261,11 +261,14 @@ describe('a background command the server took along when it stopped', () => {
 
   it('a message names the command its agent wrote, not the variables every command gets in front', () => {
     const written = "export NODE_ENV='test'; pnpm test"
-    const prefix = WrittenCommand.withContext([
-      ['NOTRE_THREAD_ID', 't1'],
-      ['NOTRE_RUN_ID', undefined],
-      ['NOTRE_PROJECT', `/srv/it's here/${'deep/'.repeat(60)}`],
-    ], "")
+    const prefix = WrittenCommand.withContext(
+      [
+        ['NOTRE_THREAD_ID', 't1'],
+        ['NOTRE_RUN_ID', undefined],
+        ['NOTRE_PROJECT', `/srv/it's here/${'deep/'.repeat(60)}`],
+      ],
+      '',
+    )
     assert.strictEqual(shortCommand(`${prefix}${written}`), written)
   })
 })

@@ -42,7 +42,17 @@ const scratchRepository = Effect.gen(function* () {
 
   yield* fs.writeFileString(
     path.join(root, 'plans', 'work', 'delivery.md'),
-    ['---', 'work: plan', 'id: p1234567', 'workstream: ws102030', '---', '# Delivery', '', '- [ ] Prepare release ^p1234568', '- [x] Draft notes ^p1234569'].join('\n'),
+    [
+      '---',
+      'work: plan',
+      'id: p1234567',
+      'workstream: ws102030',
+      '---',
+      '# Delivery',
+      '',
+      '- [ ] Prepare release ^p1234568',
+      '- [x] Draft notes ^p1234569',
+    ].join('\n'),
   )
 
   return { root, database: path.join(yield* fs.makeTempDirectoryScoped(), 'workstream.db') }

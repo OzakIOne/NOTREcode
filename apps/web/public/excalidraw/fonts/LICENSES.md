@@ -4,17 +4,17 @@ The whiteboard draws its text with the nine font families below. They are copied
 `@excalidraw/excalidraw@0.18.0-6917251` package. The `LICENSE` beside this folder's README is the library's own MIT
 licence; it does not cover these fonts. Each family's licence was read on 31 Dec 2026 from the source in its row.
 
-| Family | Folder | Licence | Copyright and Reserved Font Name (as the source states them) | Source read |
-| --- | --- | --- | --- | --- |
-| Xiaolai | `Xiaolai/` | SIL OFL 1.1 | Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font). Copyright 2014 Nozomi Seto (https://ja.osdn.net/projects/setofont/). | https://github.com/lxgw/kose-font/blob/master/OFL.txt |
-| Nunito | `Nunito/` | SIL OFL 1.1 | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito). No Reserved Font Name. | https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/OFL.txt |
-| Assistant | `Assistant/` | SIL OFL 1.1 | Copyright 2020 The Assistant Project Authors (https://github.com/hafontia/Assistant). Copyright 2010 The Source Sans Pro Authors (https://github.com/adobe-fonts/source-sans-pro), with Reserved Font Name 'Source'. | https://raw.githubusercontent.com/google/fonts/main/ofl/assistant/OFL.txt |
-| Lilita One | `Lilita/` | SIL OFL 1.1 | Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Name Lilita | https://raw.githubusercontent.com/google/fonts/main/ofl/lilitaone/OFL.txt |
-| Cascadia Code | `Cascadia/` | SIL OFL 1.1 | Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code. | https://raw.githubusercontent.com/google/fonts/main/ofl/cascadiacode/OFL.txt |
-| Comic Shanns | `ComicShanns/` | MIT | Copyright (c) 2018 Shannon Miwa, (c) 2023 Jesus Gonzalez, (c) 2023 Rodrigo Batista de Moraes, (c) 2024 Fini Jastrow, (c) 2024 Kyle Beechly | The font file's own licence text, and https://github.com/shannpersand/comic-shanns/blob/master/LICENSE |
-| Liberation | `Liberation/` | SIL OFL 1.1 | Digitized data copyright (c) 2010 Google Corporation, with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc., with Reserved Font Name Liberation. | https://raw.githubusercontent.com/liberationfonts/liberation-fonts/main/LICENSE |
-| Virgil | `Virgil/` | SIL OFL 1.1 | Copyright (c) 2021 - Present, Ellinor Rapp, with Reserved Font Name Virgil. | https://raw.githubusercontent.com/excalidraw/virgil/master/LICENSE.md |
-| Excalifont | `Excalifont/` | SIL OFL 1.1 | Copyright (c) 2024 by Excalidraw (the font file's own notice). | https://plus.excalidraw.com/excalifont (its text says OFL 1.1 twice; the page's summary line says MIT) |
+| Family        | Folder         | Licence     | Copyright and Reserved Font Name (as the source states them)                                                                                                                                                         | Source read                                                                                            |
+| ------------- | -------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Xiaolai       | `Xiaolai/`     | SIL OFL 1.1 | Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font). Copyright 2014 Nozomi Seto (https://ja.osdn.net/projects/setofont/).                                                                                   | https://github.com/lxgw/kose-font/blob/master/OFL.txt                                                  |
+| Nunito        | `Nunito/`      | SIL OFL 1.1 | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito). No Reserved Font Name.                                                                                                            | https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/OFL.txt                                 |
+| Assistant     | `Assistant/`   | SIL OFL 1.1 | Copyright 2020 The Assistant Project Authors (https://github.com/hafontia/Assistant). Copyright 2010 The Source Sans Pro Authors (https://github.com/adobe-fonts/source-sans-pro), with Reserved Font Name 'Source'. | https://raw.githubusercontent.com/google/fonts/main/ofl/assistant/OFL.txt                              |
+| Lilita One    | `Lilita/`      | SIL OFL 1.1 | Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Name Lilita                                                                                                                              | https://raw.githubusercontent.com/google/fonts/main/ofl/lilitaone/OFL.txt                              |
+| Cascadia Code | `Cascadia/`    | SIL OFL 1.1 | Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code.                                                                                                                          | https://raw.githubusercontent.com/google/fonts/main/ofl/cascadiacode/OFL.txt                           |
+| Comic Shanns  | `ComicShanns/` | MIT         | Copyright (c) 2018 Shannon Miwa, (c) 2023 Jesus Gonzalez, (c) 2023 Rodrigo Batista de Moraes, (c) 2024 Fini Jastrow, (c) 2024 Kyle Beechly                                                                           | The font file's own licence text, and https://github.com/shannpersand/comic-shanns/blob/master/LICENSE |
+| Liberation    | `Liberation/`  | SIL OFL 1.1 | Digitized data copyright (c) 2010 Google Corporation, with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc., with Reserved Font Name Liberation.                                             | https://raw.githubusercontent.com/liberationfonts/liberation-fonts/main/LICENSE                        |
+| Virgil        | `Virgil/`      | SIL OFL 1.1 | Copyright (c) 2021 - Present, Ellinor Rapp, with Reserved Font Name Virgil.                                                                                                                                          | https://raw.githubusercontent.com/excalidraw/virgil/master/LICENSE.md                                  |
+| Excalifont    | `Excalifont/`  | SIL OFL 1.1 | Copyright (c) 2024 by Excalidraw (the font file's own notice).                                                                                                                                                       | https://plus.excalidraw.com/excalifont (its text says OFL 1.1 twice; the page's summary line says MIT) |
 
 ## SIL Open Font License 1.1
 
@@ -34,7 +34,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The
@@ -66,32 +66,32 @@ a copy of the Font Software, to use, study, copy, merge, embed, modify,
 redistribute, and sell modified and unmodified copies of the Font
 Software, subject to the following conditions:
 
-1) Neither the Font Software nor any of its individual components,
-in Original or Modified Versions, may be sold by itself.
+1. Neither the Font Software nor any of its individual components,
+   in Original or Modified Versions, may be sold by itself.
 
-2) Original or Modified Versions of the Font Software may be bundled,
-redistributed and/or sold with any software, provided that each copy
-contains the above copyright notice and this license. These can be
-included either as stand-alone text files, human-readable headers or
-in the appropriate machine-readable metadata fields within text or
-binary files as long as those fields can be easily viewed by the user.
+2. Original or Modified Versions of the Font Software may be bundled,
+   redistributed and/or sold with any software, provided that each copy
+   contains the above copyright notice and this license. These can be
+   included either as stand-alone text files, human-readable headers or
+   in the appropriate machine-readable metadata fields within text or
+   binary files as long as those fields can be easily viewed by the user.
 
-3) No Modified Version of the Font Software may use the Reserved Font
-Name(s) unless explicit written permission is granted by the corresponding
-Copyright Holder. This restriction only applies to the primary font name as
-presented to the users.
+3. No Modified Version of the Font Software may use the Reserved Font
+   Name(s) unless explicit written permission is granted by the corresponding
+   Copyright Holder. This restriction only applies to the primary font name as
+   presented to the users.
 
-4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
-Software shall not be used to promote, endorse or advertise any
-Modified Version, except to acknowledge the contribution(s) of the
-Copyright Holder(s) and the Author(s) or with their explicit written
-permission.
+4. The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+   Software shall not be used to promote, endorse or advertise any
+   Modified Version, except to acknowledge the contribution(s) of the
+   Copyright Holder(s) and the Author(s) or with their explicit written
+   permission.
 
-5) The Font Software, modified or unmodified, in part or in whole,
-must be distributed entirely under this license, and must not be
-distributed under any other license. The requirement for fonts to
-remain under this license does not apply to any document created
-using the Font Software.
+5. The Font Software, modified or unmodified, in part or in whole,
+   must be distributed entirely under this license, and must not be
+   distributed under any other license. The requirement for fonts to
+   remain under this license does not apply to any document created
+   using the Font Software.
 
 TERMINATION
 This license becomes null and void if any of the above conditions are

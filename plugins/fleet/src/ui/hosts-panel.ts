@@ -145,9 +145,7 @@ const HostsModel = Schema.Struct({
   renewing: Schema.Boolean,
   /** Each connected host's last machine reading, by host id; a host that never answered has none. */
   readings: Schema.Record(Schema.String, KeptReading),
-  history: Schema.Array(
-    Schema.Struct({ at: Schema.Number, hosts: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.NullOr(Schema.Number))) }),
-  ),
+  history: Schema.Array(Schema.Struct({ at: Schema.Number, hosts: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.NullOr(Schema.Number))) })),
   /** The coordinator's machine, which runs no fleet work but carries the server: null until read or when nothing reads it. */
   local: Schema.NullOr(HostReading),
   /** Each host's tools as last read, by host id. */
@@ -1419,9 +1417,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
     Read: ($, read) =>
       $.evolve({
         history: history => {
-          const hosts = Object.fromEntries(
-            ($.model.hosts ?? []).map(host => [host.id, sampleOf(read.readings[host.id] ?? null, slotsOf(host))] as const),
-          )
+          const hosts = Object.fromEntries(($.model.hosts ?? []).map(host => [host.id, sampleOf(read.readings[host.id] ?? null, slotsOf(host))] as const))
           const point = { at: read.at, hosts: { ...hosts, [localId]: sampleOf(read.local, localSlots) } }
           return [...history.filter(old => read.at - old.at < historyPoints * pollMillis), point].slice(-historyPoints)
         },

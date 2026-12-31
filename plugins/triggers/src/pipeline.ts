@@ -201,13 +201,7 @@ export const makePipeline = (options: {
   const store = options.store
 
   /** One action of a fire that is not `Steps`: the effect that runs for it. */
-  const actStep = (
-    trigger: Trigger,
-    action: StepAction,
-    context: Json,
-    produced: (subject: string) => Effect.Effect<void>,
-    pause?: () => void,
-  ) =>
+  const actStep = (trigger: Trigger, action: StepAction, context: Json, produced: (subject: string) => Effect.Effect<void>, pause?: () => void) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
       return yield* Match.valueTags(action, {
@@ -277,7 +271,10 @@ export const makePipeline = (options: {
                     once: `trigger-not-started:${trigger.id}:${fire}`,
                     parts: [
                       ...parts(fire),
-                      { _tag: 'Text', text: `Not started: ${message ?? reason ?? 'This wake needs attention'}. ${hint} Wake paused. Fix the issue, then choose Retry.` },
+                      {
+                        _tag: 'Text',
+                        text: `Not started: ${message ?? reason ?? 'This wake needs attention'}. ${hint} Wake paused. Fix the issue, then choose Retry.`,
+                      },
                     ],
                   })
 

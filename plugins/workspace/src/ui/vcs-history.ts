@@ -1613,9 +1613,7 @@ const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: Vcs
       standsInForReads(model.log) ? [] : quickBar(h, model, revision, tabbable),
       model.draft?.changeId === revision.changeId && draftForm(h, model, model.draft),
       pendingCard(h, model, revision.changeId),
-      selected
-        ? h.div.class(styles.detailRow).children(RevisionRow.graph(h, revision, { continuation: true }), detailView(h, model, revision))
-        : [],
+      selected ? h.div.class(styles.detailRow).children(RevisionRow.graph(h, revision, { continuation: true }), detailView(h, model, revision)) : [],
     )
 })
 

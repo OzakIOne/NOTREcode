@@ -896,7 +896,13 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
       if (previewTab?.kind === message.kind) return commit(model, retargeted(model.layout, previewTab.id))
       if (message.replace === true && target?.kind === message.kind && target.pinned !== true) return commit(model, retargeted(model.layout, target.id, true))
       const previewId = Layouts.nextPanelId(model.layout)
-      const previewLayout = Layouts.openPanel(base, { kind: message.kind, params: message.params, to: destination ?? fallbackTarget(into), preview: true, ...titled })
+      const previewLayout = Layouts.openPanel(base, {
+        kind: message.kind,
+        params: message.params,
+        to: destination ?? fallbackTarget(into),
+        preview: true,
+        ...titled,
+      })
       return commit(model, evict(model, previewLayout, previewId, message.besideSameKind), [focusOpened(previewId, model.phone)])
     }
     // A pinned tab is never retargeted (a browser's pinned tab, VS Code's pinned editor): another thread opens in a

@@ -1283,7 +1283,11 @@ const stageOf = Def.fragment((h, model: Model, item: MediaItem) => {
   const partner = partnerOf(model, item)
   const full = (each: MediaItem, paired: boolean) => {
     const src = srcOf(model, each)
-    if (src === '') return h.div.class(styles.fileCard).attr('aria-busy', 'true').children(model.unreadable[thumbKey(each)] ?? 'Reading the image…')
+    if (src === '')
+      return h.div
+        .class(styles.fileCard)
+        .attr('aria-busy', 'true')
+        .children(model.unreadable[thumbKey(each)] ?? 'Reading the image…')
     const zoom = model.pictures[each.id] ?? ImageZoom.fitted(each.id)
     return h.div
       .key(each.id)

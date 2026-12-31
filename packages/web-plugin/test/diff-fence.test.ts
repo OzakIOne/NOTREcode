@@ -15,10 +15,16 @@ it('keeps syntax state separate by side and file, with markers outside the sourc
     '-pass',
   ].join('\n')
   const sources = Array.from(DiffFence.sources(DiffFence.rows(patch)))
-  assert.deepStrictEqual(sources.map(({ language, lines }) => [language, lines.map(line => line.code)]), [
-    ['a/file.js', ['const n = 1', '/* old']],
-    ['b/file.ts', ['const n = 1', 'const x: number = n']],
-    ['a/file.py', ['pass']],
-  ])
-  assert.deepStrictEqual(sources.flatMap(({ lines }) => lines.filter(line => line.paint).map(line => line.index)), [4, 3, 5, 9])
+  assert.deepStrictEqual(
+    sources.map(({ language, lines }) => [language, lines.map(line => line.code)]),
+    [
+      ['a/file.js', ['const n = 1', '/* old']],
+      ['b/file.ts', ['const n = 1', 'const x: number = n']],
+      ['a/file.py', ['pass']],
+    ],
+  )
+  assert.deepStrictEqual(
+    sources.flatMap(({ lines }) => lines.filter(line => line.paint).map(line => line.index)),
+    [4, 3, 5, 9],
+  )
 })

@@ -268,23 +268,22 @@ const graphCell = <M>(h: Html.H<M>, revision: VcsRevision, options: GraphOptions
     .attr('data-graph-lane', String(graph.lane))
     .class(cellClass)
     .children(
-      lines
-        .children(
-          ...graph.passing.map((pass, index) => link(`pass-${index}`, pass, lanePath(pass.from, pass.to, 0, lowTurn, rowHeight))),
-          ...graph.incoming.map((incoming, index) => link(`in-${index}`, incoming, lanePath(incoming.from, graph.lane, 0, middle / 2, middle))),
-          ...graph.outgoing.flatMap((out, index) =>
-            out.terminal && options.stubs === false
-              ? []
-              : [
-                  link(
-                    `out-${index}`,
-                    out,
-                    out.terminal ? `M ${laneX(graph.lane)} ${middle} V ${middle + middle * 0.75}` : lanePath(graph.lane, out.to, middle, lowTurn, rowHeight),
-                    revision.immutable,
-                  ),
-                ],
-          ),
+      lines.children(
+        ...graph.passing.map((pass, index) => link(`pass-${index}`, pass, lanePath(pass.from, pass.to, 0, lowTurn, rowHeight))),
+        ...graph.incoming.map((incoming, index) => link(`in-${index}`, incoming, lanePath(incoming.from, graph.lane, 0, middle / 2, middle))),
+        ...graph.outgoing.flatMap((out, index) =>
+          out.terminal && options.stubs === false
+            ? []
+            : [
+                link(
+                  `out-${index}`,
+                  out,
+                  out.terminal ? `M ${laneX(graph.lane)} ${middle} V ${middle + middle * 0.75}` : lanePath(graph.lane, out.to, middle, lowTurn, rowHeight),
+                  revision.immutable,
+                ),
+              ],
         ),
+      ),
       svg
         .attr('aria-hidden', 'true')
         .class(styles.layer)
@@ -368,41 +367,44 @@ interface BadgeOptions {
  */
 const badges = <M>(h: Html.H<M>, revision: VcsRevision, options: BadgeOptions = {}) =>
   // A bookmark or tag starts its own drag. Keep that event off the enclosing revision button.
-  h.span.class(styles.badges).on('dragstart', () => undefined).children(
-    ...revision.workspaces.map(workspace =>
-      h.span
-        .key(`ws-${workspace.name}`)
-        .attr('data-workspace', workspace.name)
-        .attr('data-current', revision.workingCopy ? '' : undefined)
-        .attr('data-tip', revision.workingCopy ? `Working copy of workspace ${workspace.name}` : `Workspace ${workspace.name}`)
-        .attr('data-tip-side', 'bottom')
-        .class(styles.workspace, chipFillOf(revision.graph.color))
-        .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(workspace.label)),
-    ),
-    ...groupBookmarks(revision.bookmarks).map(group => bookmarkBadge(h, group, options.draggable === true, options.noun ?? 'bookmark')),
-    ...(options.pullRequest === undefined
-      ? []
-      : [
-          h.span
-            .key(`pr-${options.pullRequest}`)
-            .attr('data-pull-request', String(options.pullRequest))
-            .attr('data-tip', `Pull request #${options.pullRequest}`)
-            .attr('data-tip-side', 'bottom')
-            .class(styles.pullRequest)
-            .children(`#${options.pullRequest}`),
-        ]),
-    ...revision.tags.map(tag =>
-      options.draggable === true
-        ? h.span
-            .key(`t-${tag}`)
-            .attr('data-tag', tag)
-            .attr('data-tip', `Drag ${tag} onto a revision to move it there`)
-            .class(styles.badge, styles.grab)
-            .draggable({ [dragTypes.tag]: tag }, { effectAllowed: 'move' })
-            .children(tag)
-        : h.span.key(`t-${tag}`).attr('data-tag', tag).class(styles.badge).children(tag),
-    ),
-  )
+  h.span
+    .class(styles.badges)
+    .on('dragstart', () => undefined)
+    .children(
+      ...revision.workspaces.map(workspace =>
+        h.span
+          .key(`ws-${workspace.name}`)
+          .attr('data-workspace', workspace.name)
+          .attr('data-current', revision.workingCopy ? '' : undefined)
+          .attr('data-tip', revision.workingCopy ? `Working copy of workspace ${workspace.name}` : `Workspace ${workspace.name}`)
+          .attr('data-tip-side', 'bottom')
+          .class(styles.workspace, chipFillOf(revision.graph.color))
+          .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(workspace.label)),
+      ),
+      ...groupBookmarks(revision.bookmarks).map(group => bookmarkBadge(h, group, options.draggable === true, options.noun ?? 'bookmark')),
+      ...(options.pullRequest === undefined
+        ? []
+        : [
+            h.span
+              .key(`pr-${options.pullRequest}`)
+              .attr('data-pull-request', String(options.pullRequest))
+              .attr('data-tip', `Pull request #${options.pullRequest}`)
+              .attr('data-tip-side', 'bottom')
+              .class(styles.pullRequest)
+              .children(`#${options.pullRequest}`),
+          ]),
+      ...revision.tags.map(tag =>
+        options.draggable === true
+          ? h.span
+              .key(`t-${tag}`)
+              .attr('data-tag', tag)
+              .attr('data-tip', `Drag ${tag} onto a revision to move it there`)
+              .class(styles.badge, styles.grab)
+              .draggable({ [dragTypes.tag]: tag }, { effectAllowed: 'move' })
+              .children(tag)
+          : h.span.key(`t-${tag}`).attr('data-tag', tag).class(styles.badge).children(tag),
+      ),
+    )
 
 /** What the row says, in jj log's words: an italic "(empty)" first for an empty revision, then the first line or an italic "(no description)". */
 const summary = <M>(h: Html.H<M>, revision: VcsRevision) =>

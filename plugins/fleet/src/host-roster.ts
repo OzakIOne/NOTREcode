@@ -195,7 +195,13 @@ const make = Effect.fn('fleet host roster load')(function* (options: { readonly 
       locked(
         Effect.suspend(() => {
           const current = records.get(sighting.id) ?? unseen(sighting.id, now)
-          records.set(sighting.id, { ...current, ...sighting, firstSeenAt: current.lastSeenAt === 0 ? now : current.firstSeenAt, lastSeenAt: now, refused: null })
+          records.set(sighting.id, {
+            ...current,
+            ...sighting,
+            firstSeenAt: current.lastSeenAt === 0 ? now : current.firstSeenAt,
+            lastSeenAt: now,
+            refused: null,
+          })
           return keep
         }),
       ),

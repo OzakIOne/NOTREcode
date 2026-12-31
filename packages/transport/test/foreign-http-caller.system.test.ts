@@ -81,97 +81,99 @@ const installation = () =>
 
 const repo = (path: Path.Path) => path.join(import.meta.dirname, '..', '..', '..')
 
-const callerSuite = ({ language, binary, file }: (typeof callers)[number], command: string | undefined) => () => {
-  it.live(
-    'reads the describe document, calls threads.list and refuses a drifted write before sending it',
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-        const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-foreign-' }))
-        yield* fs.writeFileString(path.join(home, 'config.json'), installation())
+const callerSuite =
+  ({ language, binary, file }: (typeof callers)[number], command: string | undefined) =>
+  () => {
+    it.live(
+      'reads the describe document, calls threads.list and refuses a drifted write before sending it',
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+          const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-foreign-' }))
+          yield* fs.writeFileString(path.join(home, 'config.json'), installation())
 
-        const server = yield* spawner.spawn(
-          ChildProcess.make('node', [path.join(repo(path), 'apps', 'cli', 'src', 'main.ts'), 'serve', '--no-hot', '--port', '0'], {
-            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_FOREIGN: token },
-            extendEnv: true,
-            killSignal: 'SIGKILL',
-          }),
-        )
-        // The first line is the address; `--port 0` means the port is known only once it is bound.
-        const address = yield* Deferred.make<string>()
-        const trace = yield* Ref.make('')
-        yield* Effect.forkScoped(
-          server.stderr.pipe(
-            Stream.decodeText,
-            Stream.splitLines,
-            Stream.runForEach(line => Ref.update(trace, seen => `${seen}${line}\n`)),
-          ),
-        )
-        yield* Effect.forkScoped(
-          server.stdout.pipe(
-            Stream.decodeText,
-            Stream.splitLines,
-            Stream.runForEach(line => (line.startsWith('http://') ? Deferred.succeed(address, line).pipe(Effect.asVoid) : Effect.void)),
-          ),
-        )
-        const baseUrl = yield* Deferred.await(address).pipe(Effect.timeout('45 seconds'))
+          const server = yield* spawner.spawn(
+            ChildProcess.make('node', [path.join(repo(path), 'apps', 'cli', 'src', 'main.ts'), 'serve', '--no-hot', '--port', '0'], {
+              env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_FOREIGN: token },
+              extendEnv: true,
+              killSignal: 'SIGKILL',
+            }),
+          )
+          // The first line is the address; `--port 0` means the port is known only once it is bound.
+          const address = yield* Deferred.make<string>()
+          const trace = yield* Ref.make('')
+          yield* Effect.forkScoped(
+            server.stderr.pipe(
+              Stream.decodeText,
+              Stream.splitLines,
+              Stream.runForEach(line => Ref.update(trace, seen => `${seen}${line}\n`)),
+            ),
+          )
+          yield* Effect.forkScoped(
+            server.stdout.pipe(
+              Stream.decodeText,
+              Stream.splitLines,
+              Stream.runForEach(line => (line.startsWith('http://') ? Deferred.succeed(address, line).pipe(Effect.asVoid) : Effect.void)),
+            ),
+          )
+          const baseUrl = yield* Deferred.await(address).pipe(Effect.timeout('45 seconds'))
 
-        const fixture = path.join(import.meta.dirname, 'fixtures', 'foreign', file)
-        const args = language === 'Python' ? ['-I', fixture, '--base-url', baseUrl, '--expect', `threads.create=${stale}`] : [fixture, baseUrl, stale]
-        const client = yield* spawner.spawn(
-          ChildProcess.make(command ?? binary, args, {
-            env: { NOTRECODE_FOREIGN_TOKEN: token },
-            extendEnv: true,
-            killSignal: 'SIGKILL',
-          }),
-        )
-        const [stdout, stderr, exitCode] = yield* Effect.all(
-          [Stream.mkString(Stream.decodeText(client.stdout)), Stream.mkString(Stream.decodeText(client.stderr)), client.exitCode],
-          { concurrency: 'unbounded' },
-        )
-        if (exitCode !== 0) return yield* Effect.die(new Error(`the ${language} caller failed: ${stderr}${yield* Ref.get(trace)}`))
+          const fixture = path.join(import.meta.dirname, 'fixtures', 'foreign', file)
+          const args = language === 'Python' ? ['-I', fixture, '--base-url', baseUrl, '--expect', `threads.create=${stale}`] : [fixture, baseUrl, stale]
+          const client = yield* spawner.spawn(
+            ChildProcess.make(command ?? binary, args, {
+              env: { NOTRECODE_FOREIGN_TOKEN: token },
+              extendEnv: true,
+              killSignal: 'SIGKILL',
+            }),
+          )
+          const [stdout, stderr, exitCode] = yield* Effect.all(
+            [Stream.mkString(Stream.decodeText(client.stdout)), Stream.mkString(Stream.decodeText(client.stderr)), client.exitCode],
+            { concurrency: 'unbounded' },
+          )
+          if (exitCode !== 0) return yield* Effect.die(new Error(`the ${language} caller failed: ${stderr}${yield* Ref.get(trace)}`))
 
-        const report = decodeReport(JSON.parse(stdout.trim().split('\n').at(-1) ?? 'null'))
+          const report = decodeReport(JSON.parse(stdout.trim().split('\n').at(-1) ?? 'null'))
 
-        // Its own copy of the compatibility key, rebuilt from the served schemas, is the one the server published.
-        for (const contract of [report.contracts['threads.list'], report.contracts['threads.create']]) {
-          assert.isTrue(contract.agrees, `a fingerprint rebuilt in ${language} is the served one (${contract.served})`)
-          assert.match(contract.derived, /^[0-9a-f]{16}$/u)
-        }
-        assert.strictEqual(report.contracts['threads.list'].kind, 'query')
+          // Its own copy of the compatibility key, rebuilt from the served schemas, is the one the server published.
+          for (const contract of [report.contracts['threads.list'], report.contracts['threads.create']]) {
+            assert.isTrue(contract.agrees, `a fingerprint rebuilt in ${language} is the served one (${contract.served})`)
+            assert.match(contract.derived, /^[0-9a-f]{16}$/u)
+          }
+          assert.strictEqual(report.contracts['threads.list'].kind, 'query')
 
-        // The describe document `notre ops describe` prints, over HTTP: the fields the caller needs to build an input.
-        assert.strictEqual(report.described.id, 'threads.list')
-        for (const property of ['cursor', 'includeArchived', 'limit', 'project']) {
-          assert.include(report.described.properties, property)
-        }
+          // The describe document `notre ops describe` prints, over HTTP: the fields the caller needs to build an input.
+          assert.strictEqual(report.described.id, 'threads.list')
+          for (const property of ['cursor', 'includeArchived', 'limit', 'project']) {
+            assert.include(report.described.properties, property)
+          }
 
-        // A read-only operation, with the token the installation was configured with.
-        assert.strictEqual(report.read.threads, 0)
-        assert.isNull(report.read.next)
+          // A read-only operation, with the token the installation was configured with.
+          assert.strictEqual(report.read.threads, 0)
+          assert.isNull(report.read.next)
 
-        // A write with no token: the server refuses it, and says how to fix the call.
-        assert.isTrue(report.refused.refused)
-        assert.strictEqual(report.refused.status, 401)
-        assert.strictEqual(report.refused.error?._tag, 'Unauthenticated')
-        assert.match(report.refused.error?.reason ?? '', /Authorization: Bearer/u)
+          // A write with no token: the server refuses it, and says how to fix the call.
+          assert.isTrue(report.refused.refused)
+          assert.strictEqual(report.refused.status, 401)
+          assert.strictEqual(report.refused.error?._tag, 'Unauthenticated')
+          assert.match(report.refused.error?.reason ?? '', /Authorization: Bearer/u)
 
-        // The same write from a caller whose remembered contract drifted: refused, naming both fingerprints.
-        assert.isTrue(report.drift.refused, 'a drifted contract is refused instead of sent')
-        assert.strictEqual(report.drift.expected, stale)
-        assert.strictEqual(report.drift.served, report.contracts['threads.create'].served)
-        assert.match(report.drift.message ?? '', new RegExp(`${stale}.*${report.contracts['threads.create'].served}`, 'u'))
-        assert.match(report.drift.message ?? '', /the call was not sent/u)
+          // The same write from a caller whose remembered contract drifted: refused, naming both fingerprints.
+          assert.isTrue(report.drift.refused, 'a drifted contract is refused instead of sent')
+          assert.strictEqual(report.drift.expected, stale)
+          assert.strictEqual(report.drift.served, report.contracts['threads.create'].served)
+          assert.match(report.drift.message ?? '', new RegExp(`${stale}.*${report.contracts['threads.create'].served}`, 'u'))
+          assert.match(report.drift.message ?? '', /the call was not sent/u)
 
-        // Nothing reached the server in either case, so the list is where it started.
-        assert.strictEqual(report.after.threads, 0)
-      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-    // One CLI process from source (its plugins load first) and one foreign runtime start.
-    60_000,
-  )
-}
+          // Nothing reached the server in either case, so the list is where it started.
+          assert.strictEqual(report.after.threads, 0)
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      // One CLI process from source (its plugins load first) and one foreign runtime start.
+      60_000,
+    )
+  }
 
 for (const caller of callers) {
   const command = await Effect.runPromise(executable(caller.binary).pipe(Effect.provide(NodeServices.layer)))
