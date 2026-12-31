@@ -24,12 +24,12 @@ export const backlogBuiltin = {
     capabilities: { operations: ['backlog.*'], permissions: ['process', 'net'] as const },
   },
   load: async (config: BacklogSettings) => {
-    const [{ backlogPlugin }, { operations }] = await Promise.all([import('./plugin.ts'), import('./contracts.ts')])
+    const { backlogOperations, backlogPlugin } = await import('./plugin.ts')
     return [
       definePlugin({
         id: 'backlog',
         version: '0.1.0',
-        operations,
+        operations: backlogOperations,
         setup: Effect.gen(function* () {
           const secrets = yield* Secrets
           return yield* backlogPlugin({ ...config, resolveSecret: ref => secrets.resolve(ref) }).setup
