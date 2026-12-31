@@ -15,8 +15,9 @@ import { AddMachineDraft, emptyMachineDraft } from '@notrecode/web-plugin/add-ma
 /**
  * Add a machine…, hung from the Runs on chip: the machines already paired (`web.servers`, a live dot from
  * `servers.check`), then the ones a plugin suggests (`servers.suggest`), then an address or pairing link tested before
- * anything is spent. Pairing (`servers.add`) is the page's: Connect hands it over (`Connecting`) and the token never
- * reaches the page. Closing hands back what was typed (`Closed.draft`) so the next open restores it.
+ * anything is spent. A `notre serve` pairs with a one-time code; a deployed Worker, which has no `notre web login`, with
+ * the token it was made with, typed into a masked field. Pairing (`servers.add`) is the page's: Connect hands it over
+ * (`Connecting`); a redeemed token never reaches the page, and a typed one is never kept in the draft. Closing hands back what was typed (`Closed.draft`) so the next open restores it.
  */
 
 const Checked = Schema.Struct({ url: Schema.String, code: Schema.Boolean, name: Schema.String })
@@ -52,12 +53,16 @@ const AddMachineProps = Schema.Struct({
 export const AddMachineEvents = UiSchema.TaggedEnum({
   Closed: { name: Schema.String, draft: AddMachineDraft },
   WentBack: { draft: AddMachineDraft },
-  Connecting: { name: Schema.String, url: Schema.String, code: Schema.String, draft: AddMachineDraft },
+  /** `token`: a deployed Worker's token instead of a code (`''` with a code). It is never kept in the draft. */
+  Connecting: { name: Schema.String, url: Schema.String, code: Schema.String, token: Schema.String, draft: AddMachineDraft },
 })
 
 export const AddMachineMessage = UiSchema.TaggedEnum({
   TypedAddress: { value: Schema.String },
   TypedCode: { value: Schema.String },
+  TypedToken: { value: Schema.String },
+  /** Code or token: a `notre serve` pairs with a one-time code, a deployed Worker with the token it was made with. */
+  PressedCredential: { kind: Schema.Literals(['code', 'token']) },
   TypedName: { value: Schema.String },
   PressedTest: {},
   Tested: { result: Schema.NullOr(Checked), error: Schema.String },
@@ -79,6 +84,9 @@ export const AddMachineMessage = UiSchema.TaggedEnum({
 const AddMachineModel = Schema.Struct({
   address: Schema.String,
   code: Schema.String,
+  /** A deployed Worker's token, typed into a masked field; never in the draft, so a close forgets it. */
+  token: Schema.String,
+  credential: Schema.Literals(['code', 'token']),
   name: Schema.String,
   /** What `servers.check` answered for the address as it is now; typing the address again tests it again. */
   checked: Schema.NullOr(Checked),
@@ -228,6 +236,8 @@ const styles = {
     phone: { minHeight: 'tap', fontSize: 'lg' },
   }),
   test: css.class({ flex: 'none' }),
+  /** Code or token: a quiet text button under the field it switches (GitHub's "Use a recovery code" under 2FA). */
+  switch: css.class({ alignSelf: 'flex-start' }),
   /** The test's checks, one per line (JetBrains Gateway's connection steps): a mark, then what it found. */
   checks: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, margin: 0, padding: 0, listStyle: 'none', fontSize: 'sm', color: 'fg-muted' }),
   check: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, overflowWrap: 'anywhere' }),
@@ -272,6 +282,8 @@ export const AddMachineDialogNoDeps = AddMachineDef.make({
     const opened = $.set({
       address,
       code: $.props.draft.code,
+      token: '',
+      credential: 'code',
       name: $.props.draft.name,
       checked: null,
       busy: address === '' || $.props.error !== '' ? '' : 'testing',
@@ -290,6 +302,8 @@ export const AddMachineDialogNoDeps = AddMachineDef.make({
     // A new address is a new machine until it is tested again.
     TypedAddress: ($, { value }) => $.evolve({ address: value, checked: null, error: '' }),
     TypedCode: ($, { value }) => $.evolve({ code: value, error: '' }),
+    TypedToken: ($, { value }) => $.evolve({ token: value, error: '' }),
+    PressedCredential: ($, { kind }) => $.evolve({ credential: kind, error: '' }),
     TypedName: ($, { value }) => $.evolve({ name: value, error: '' }),
     PressedTest: $ => {
       const address = $.model.address.trim()
@@ -303,9 +317,20 @@ export const AddMachineDialogNoDeps = AddMachineDef.make({
     PressedPair: $ => {
       const checked = $.model.checked
       if (checked === null || $.model.busy !== '') return $
-      if (!checked.code && $.model.code.trim() === '') return $.evolve({ error: 'Paste the one-time code `notre web login` printed on that machine.' })
+      const byToken = !checked.code && $.model.credential === 'token'
+      if (byToken && $.model.token.trim() === '') return $.evolve({ error: 'Paste the token the server was deployed with.' })
+      if (!checked.code && !byToken && $.model.code.trim() === '')
+        return $.evolve({ error: 'Paste the one-time code `notre web login` printed on that machine.' })
       if ($.model.name.trim() === '') return $.evolve({ error: 'Name the machine.' })
-      return $.emit(AddMachineEvents.Connecting({ name: $.model.name.trim(), url: $.model.address.trim(), code: $.model.code.trim(), draft: draftOf($.model) }))
+      return $.emit(
+        AddMachineEvents.Connecting({
+          name: $.model.name.trim(),
+          url: $.model.address.trim(),
+          code: byToken ? '' : $.model.code.trim(),
+          token: byToken ? $.model.token.trim() : '',
+          draft: draftOf($.model),
+        }),
+      )
     },
     PressedClose: $ => $.emit(AddMachineEvents.Closed({ name: '', draft: draftOf($.model) })),
     PressedBack: $ => $.emit(AddMachineEvents.WentBack({ draft: draftOf($.model) })),
@@ -406,7 +431,7 @@ export const AddMachineDialogNoDeps = AddMachineDef.make({
               .attr('data-machine-code-check', checked.code ? 'in-link' : 'needed')
               .children(
                 h.span.class(classes(checked.code ? iconMasks.check : iconMasks.key, checked.code ? styles.ok : styles.pending)).attr('aria-hidden', 'true'),
-                checked.code ? 'The link carries its one-time code' : 'It needs a one-time code',
+                checked.code ? 'The link carries its one-time code' : 'It needs a one-time code, or the token it was deployed with',
               ),
           ]
     const error = model.error === '' ? null : h.p.attr('role', 'alert').attr('data-machine-error', '').class(inlineError).children(model.error)
@@ -493,13 +518,30 @@ export const AddMachineDialogNoDeps = AddMachineDef.make({
                         .class(styles.checks)
                         .children(...checks),
                     !(checked === null || checked.code) &&
-                      h.label.class(styles.field).children(
-                        'One-time code',
-                        input('code', model.code)
-                          .attr('placeholder', 'notre web login prints it')
-                          .on('input', ({ value }) => AddMachineMessage.TypedCode({ value }))
-                          .on('keydown', onEnter(AddMachineMessage.PressedPair())),
-                      ),
+                      (model.credential === 'code'
+                        ? h.label.class(styles.field).children(
+                            'One-time code',
+                            input('code', model.code)
+                              .attr('placeholder', 'notre web login prints it')
+                              .on('input', ({ value }) => AddMachineMessage.TypedCode({ value }))
+                              .on('keydown', onEnter(AddMachineMessage.PressedPair())),
+                          )
+                        : h.label.class(styles.field).children(
+                            'Token',
+                            // Masked and never kept: the page hands it to `servers.add`, which stores it as a `secret:` reference.
+                            input('token', model.token)
+                              .attr('type', 'password')
+                              .attr('placeholder', 'The token the server was deployed with')
+                              .on('input', ({ value }) => AddMachineMessage.TypedToken({ value }))
+                              .on('keydown', onEnter(AddMachineMessage.PressedPair())),
+                          )),
+                    !(checked === null || checked.code) &&
+                      h.button
+                        .attr('type', 'button')
+                        .attr('data-machine-credential', model.credential === 'code' ? 'token' : 'code')
+                        .class(classes(buttonClasses.ghostSm, styles.switch))
+                        .on('click', AddMachineMessage.PressedCredential({ kind: model.credential === 'code' ? 'token' : 'code' }))
+                        .children(model.credential === 'code' ? 'Use a token instead' : 'Use a one-time code instead'),
                     checked !== null &&
                       h.label.class(styles.field).children(
                         'Name',

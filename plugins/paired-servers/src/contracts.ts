@@ -156,12 +156,18 @@ export const serversAdd = defineOperation({
   asksAs: 'pairs with another server',
   exposure: ['admin'],
   description:
-    'Pair a remote `notre serve`: redeem the one-time code its `notre web login` printed for a token, store the token through the secret store and record the server in `paired-servers.servers`, which `web.servers`, `--server <name>` and the Runs on menu read. The token is never returned. `notre servers remove` reverses it. Runs only when the user asked.',
+    'Pair a remote `notre serve` or a deployed Worker: redeem the one-time code its `notre web login` printed for a token, or take the token it was deployed with (`token`, checked with one read before anything is saved), store the token through the secret store and record the server in `paired-servers.servers`, which `web.servers`, `--server <name>` and the Runs on menu read. The token is never returned. `notre servers remove` reverses it. Runs only when the user asked.',
   input: Schema.Struct({
     name: Bounded(80).annotate({ description: 'The name `--server <name>` and the Runs on menu use (letters, digits, dots, dashes, underscores).' }),
     url: ServerAddress,
     /** `Redacted`: it signs in as the owner for as long as it lives, so no log, span or observer of this call may print it. */
     code: Schema.optionalKey(RedactedString('The one-time code from `notre web login`; omit it when `url` is the link itself.')),
+    /** `Redacted` like the code: a value is a credential, and a reference is resolved on this machine only. */
+    token: Schema.optionalKey(
+      RedactedString(
+        'Instead of a code: the token the server was deployed with (a Cloudflare Worker, for one), or the `secret:ALIAS` it is already stored under on this machine. Checked against the server before anything is saved.',
+      ),
+    ),
     replace: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Pair a name that is already configured again, replacing its token.' }),
   }),
   output: Schema.Struct({ name: Schema.String, url: Schema.String, reference: Schema.String }),

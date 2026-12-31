@@ -417,7 +417,26 @@ export const pairedServersPlugin = (options: PairedServersPluginOptions = {}) =>
         contribute(serversAdd).impl({
           name: 'web',
           strength: 'default',
-          run: input => addServer(input).pipe(Effect.provide(options.http ?? FetchHttpClient.layer)),
+          run: input =>
+            addServer(input, reference =>
+              options.resolveSecret === undefined
+                ? Effect.fail(
+                    failure(
+                      `${reference} cannot be read in this process`,
+                      'Run the command where this installation keeps its secret store, or pass the token itself.',
+                    ),
+                  )
+                : options
+                    .resolveSecret(reference)
+                    .pipe(
+                      Effect.mapError(() =>
+                        failure(
+                          `${reference} could not be read`,
+                          `Store it with \`notre secrets set ${reference.replace(/^secret:/u, '')}\`, then connect again.`,
+                        ),
+                      ),
+                    ),
+            ).pipe(Effect.provide(options.http ?? FetchHttpClient.layer)),
         }),
         contribute(serversRemove).impl({ name: 'web', strength: 'default', run: removeServer }),
         // The seam a plugin that knows machines wraps: on its own, nothing to suggest.

@@ -3161,7 +3161,8 @@ const addFlow = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThre
           Match.typeTags<typeof event, M>()({
             Closed: event => toThreadView(ThreadViewMessage.ClosedAdd({ result: event.name, machineDraft: event.draft })),
             WentBack: event => toThreadView(ThreadViewMessage.ClosedAdd({ result: '', machineDraft: event.draft, back: true })),
-            Connecting: event => toThreadView(ThreadViewMessage.ConnectMachine({ name: event.name, url: event.url, code: event.code, draft: event.draft })),
+            Connecting: event =>
+              toThreadView(ThreadViewMessage.ConnectMachine({ name: event.name, url: event.url, code: event.code, token: event.token, draft: event.draft })),
           })(event),
       })
 }

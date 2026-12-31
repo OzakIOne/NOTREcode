@@ -69,6 +69,8 @@ interface MachineConnecting {
   readonly name: string
   readonly url: string
   readonly code: string
+  /** A deployed Worker's token instead of a code; `''` with a code. */
+  readonly token: string
   readonly draft: AddMachineDraft
 }
 

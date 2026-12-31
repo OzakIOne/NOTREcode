@@ -47,12 +47,20 @@ const add = Effect.fn('paired-servers add')(function* (options: {
   /** The address `notre serve` printed, or its whole `#login=` link. */
   readonly url: string
   readonly code: string | undefined
+  readonly token: string | undefined
   readonly replace: boolean
 }) {
   const caller = yield* Caller
   const out = yield* Output
+  // A token typed on the command line stays in the shell's history: the command takes only where it is stored.
+  if (options.token !== undefined && !/^secret:[A-Za-z_][A-Za-z0-9_]*$/u.test(options.token))
+    return yield* failure(
+      '--token takes the secret:ALIAS a token is stored under, not the token itself',
+      'Store it first with `notre secrets set <ALIAS>` (it reads the value from a masked prompt), then pass --token secret:<ALIAS>.',
+    )
   const request: Types.Mutable<typeof serversAdd.input.Type> = { name: options.name, url: options.url }
   if (options.code !== undefined) request.code = Redacted.make(options.code)
+  if (options.token !== undefined) request.token = Redacted.make(options.token)
   if (options.replace) request.replace = true
   const paired = yield* caller.invokeTyped(serversAdd, request).pipe(Effect.catchTag('WebServerFailure', error => failure(error.message, error.hint)))
   yield* render(
@@ -141,7 +149,7 @@ const remove = Effect.fn('paired-servers remove')(function* (options: { readonly
   yield* render({ name: options.name, removed: true }, out.line(`removed ${options.name}${token[removed.token]}`))
 })
 
-/** `notre servers add <name> <url> --code <code>`: redeem the server's one-time code, store the token, record the server. */
+/** `notre servers add <name> <url> --code <code>` (or `--token secret:ALIAS` for a deployed Worker): pair the server and record it. */
 export const addCommand = defineCliCommand({
   args: Schema.Struct({
     name: Schema.String.annotate({ description: 'The name `--server <name>` uses (1-80 letters, digits, dots, dashes, underscores).' }),
@@ -149,9 +157,14 @@ export const addCommand = defineCliCommand({
   }),
   flags: Schema.Struct({
     code: Schema.optionalKey(Schema.String.annotate({ description: 'The one-time code from `notre web login`; omit it when <url> is the link itself.' })),
+    token: Schema.optionalKey(
+      Schema.String.annotate({
+        description: 'Instead of a code: secret:ALIAS, where the token a deployed Worker was made with is stored (`notre secrets set <ALIAS>`).',
+      }),
+    ),
     replace: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Pair a name that is already configured again, replacing its token.' })),
   }),
-  run: ({ args, flags }) => add({ name: args.name, url: args.url, code: flags.code, replace: flags.replace ?? false }),
+  run: ({ args, flags }) => add({ name: args.name, url: args.url, code: flags.code, token: flags.token, replace: flags.replace ?? false }),
 })
 
 /** `notre servers list`: the servers this installation knows, their addresses, never their tokens. */
