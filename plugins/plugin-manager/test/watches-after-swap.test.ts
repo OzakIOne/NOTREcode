@@ -32,7 +32,9 @@ const WithId = Schema.decodeUnknownEffect(Schema.Struct({ id: Schema.String }))
 const checkoutIn = Effect.fn('checkout in')(function* () {
   const fs = yield* FileSystem.FileSystem
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-watched-' })
+  // One level down: a thread's folder goes beside the project, and must be removed with it.
+  const directory = `${yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-watched-' })}/checkout`
+  yield* fs.makeDirectory(directory)
   yield* fs.writeFileString(`${directory}/kept.txt`, 'kept\n')
   const git = (...args: ReadonlyArray<string>) =>
     spawner.string(
