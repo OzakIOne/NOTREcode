@@ -48,9 +48,9 @@ Small, with a narrow seam, and each repairs something a person loses today witho
 
   Tests A, B, C. Reading pull requests needs a plugin that is off by default because it writes Issues, and that requires `workstream`; the hint a person gets is to enable that plugin (`plugins/workspace/src/vcs-source.ts:766`). `pull-request-refs.ts` (326 lines) uses nothing of workstream. Would break: the hint and the default change, and an installation that enabled `workstream-github` for pull requests must keep reading them after the update without a step by hand. The new plugin stays off by default, like the old one: a member may ask for a pull request's commits, and the read uses the sign-in of the machine's owner. Do `pgpart04` first or together.
 
-- [ ] **One GitHub command runner**, with a neutral owner. Size: small. ^pgpart04
+- [x] **One GitHub command runner** landed in `@notrecode/host/github-cli` at `88e5c74d48d7` (land 4784). ^pgpart04
 
-  `makeGithubGh` lives in `plugins/backlog/src/trackers/github.ts:88` and `workstream-github` imports it from there; `plugins/pr-steward/src/gh.ts:61` has a second runner. Test D, and golden rule 15. Would break: how a missing sign-in is reported may differ between the two today; keep the clearer text.
+  Verified on `ada466b556a0`. Backlog, Workstream GitHub, Pull Requests GitHub and PR Steward use `makeGithubGh`. Backlog and Workstream keep the `gh auth login` and `gh auth status` hints. PR Steward keeps its command labels and redacts credentials from errors. `packages/host/test/github-cli.test.ts` passed 6 tests and `plugins/pr-steward/test/gh-redaction.test.ts` passed 1.
 
 ## Next: larger, and the most useful
 
