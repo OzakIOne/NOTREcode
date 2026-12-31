@@ -1693,7 +1693,6 @@ const styles = {
     paneNarrow: { scrollPaddingBottom: '52px', $raw: { marginBottom: '-52px' } },
     phoneLayout: { scrollPaddingBottom: '52px', $raw: { marginBottom: '-52px' } },
     '[data-thread-empty="true"] &': { $raw: { marginBottom: '0' } },
-    '&:has(~ * [data-jumps-idle])': { marginBottom: 0 },
   }),
   /** The row's height after the last message, so the buttons cover no word of the newest one. */
   clearOfJumps: css.class({
@@ -1701,8 +1700,6 @@ const styles = {
     paneNarrow: { '&::after': { height: '52px' } },
     phoneLayout: { '&::after': { height: '52px' } },
     '[data-thread-empty="true"] &': { '&::after': { height: 0 } },
-    // An idle row (`data-jumps-idle`) holds no button: the messages end a 12 px gap above the box, not 52 px above it.
-    '[data-part="thread-scroll"]:has(~ * [data-jumps-idle]) &': { paddingBottom: 1.5, '&::after': { height: 0 } },
   }),
   composerColumn: css.class(columnBase, {
     position: 'relative',
@@ -1925,7 +1922,6 @@ const styles = {
     paneNarrow: { ...jumpPlaces, height: '52px' },
     phoneLayout: { ...jumpPlaces, height: '52px' },
     '[data-thread-empty="true"] &': { height: 0 },
-    '&[data-jumps-idle]': { height: 0 },
     // Whichever place the marks stand in, the messages run on behind this row (`underJumps`): its buttons float over them
     // and the row itself asks nothing of the column, so nothing moves as they come and go.
     '&:has(~ * [data-over-jumps])': { visibility: 'hidden' },
@@ -3298,14 +3294,10 @@ const jumpsView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadP
   // One message is in sight or one press of the way back away: the list starts to help at two.
   const button = marks.button && turns.length > 1
   const above = marks.place === 'above-the-box'
-  // No button and no way back to show (the thread is short, and the reader is at its newest): the row has nothing to
-  // hold, so it takes no place and the messages run down to the box, not 52 px short of it (`idle`, `jumpsStyle`).
-  const idle = !button && isFollowing(model.reading)
   return h.div
     .class(styles.jumps)
     .attr('id', `jumps-${inputs.panel}`)
     .attr('data-part', 'jumps')
-    .attr('data-jumps-idle', idle ? '' : undefined)
     .style({ '--jump-places': above && button ? '5' : '4' })
     .children(
       model.threadView.threadId !== '' &&
