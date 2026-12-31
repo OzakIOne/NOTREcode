@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { EventBuses, memoryTransport } from '@notrecode/events-bus'
-import { Effect, PubSub, Queue } from 'effect'
+import { Effect, PubSub } from 'effect'
 import { TestClock } from 'effect/testing'
 import { makeRoomHub } from '../src/rooms.ts'
 
@@ -33,13 +33,13 @@ describe('presence rooms across two hubs', () => {
       yield* a.put({ ...alice, value: { x: 1, y: 2 }, intervalMillis: 100 })
       yield* settle
       assert.deepStrictEqual(yield* b.people(alice.room), [{ participant: 'alice', session: 's1', value: { x: 1, y: 2 } }])
-      assert.strictEqual(yield* Queue.size(heardOnB), 1, 'the watchers of the other hub hear the change once')
-      assert.strictEqual(yield* Queue.size(heardOnA), 1, 'the hub that sent the change hears it once, not again from the bus')
+      assert.strictEqual(yield* PubSub.remaining(heardOnB), 1, 'the watchers of the other hub hear the change once')
+      assert.strictEqual(yield* PubSub.remaining(heardOnA), 1, 'the hub that sent the change hears it once, not again from the bus')
 
       assert.isTrue(yield* a.drop(alice))
       yield* settle
       assert.deepStrictEqual(yield* b.people(alice.room), [], 'the drop on one hub removes the person on the other')
-      assert.strictEqual(yield* Queue.size(heardOnB), 2, 'the watchers of the other hub hear the drop')
+      assert.strictEqual(yield* PubSub.remaining(heardOnB), 2, 'the watchers of the other hub hear the drop')
     }).pipe(Effect.scoped),
   )
 
@@ -58,7 +58,7 @@ describe('presence rooms across two hubs', () => {
         yield* TestClock.adjust(20)
       }
       yield* settle
-      const sent = yield* Queue.size(heardOnB)
+      const sent = yield* PubSub.remaining(heardOnB)
       assert.isAtMost(sent, 10, 'at most ten changes reached the other hub')
       assert.isAtLeast(sent, 1)
       assert.deepStrictEqual(yield* b.people(alice.room), [{ participant: 'alice', session: 's1', value: { x: 49, y: 0 } }], 'the last value went out')
