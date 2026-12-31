@@ -704,7 +704,7 @@ const program = Effect.gen(function* () {
                   ...(spec.session === null
                     ? {}
                     : {
-                        background: background.summary(),
+                        background: { ...background.summary(), callIds: background.callIds() },
                         answering,
                         toolGroups: tools.groups(),
                         ...(spec.session.threadId === undefined ? {} : { threadId: spec.session.threadId }),

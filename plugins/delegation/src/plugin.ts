@@ -4110,9 +4110,6 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const kernel = yield* Kernel
-              const rowsAt = yield* backgroundJobs.read(input.threadId)
-              const now = yield* Clock.currentTimeMillis
-
               // A warm session's `*.background` run waits in `waiting` while it follows tasks, so any run still active
               // on the thread can report a job's end. A failed read counts as not followed: a job whose end nobody can
               // report reads `No end reported` rather than showing a timer forever.
@@ -4121,12 +4118,14 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 .pipe(Effect.orElseSucceed(() => []))
               // Without the shell tools NOTREcode's own agent starts no command.
               const shell = yield* kernel
-                .invoke(shellThreadJobs, { threadId: input.threadId })
+                .invoke(shellThreadJobs, { threadId: input.threadId, includeSessionCalls: true })
                 .pipe(
                   Effect.catchTag('ResolutionError', error =>
-                    error.kind === 'UnknownOperation' ? Effect.succeed({ own: [], ended: [] }) : Effect.fail(error),
+                    error.kind === 'UnknownOperation' ? Effect.succeed({ own: [], ended: [], sessionCalls: [] }) : Effect.fail(error),
                   ),
                 )
+              const rowsAt = yield* backgroundJobs.read(input.threadId, shell.sessionCalls)
+              const now = yield* Clock.currentTimeMillis
               const rows = BackgroundJobs.sorted([...rowsAt(now, active.length > 0), ...BackgroundJobs.ofShell(shell, now)])
 
               return { rows, ...BackgroundJobs.counted(rows) }

@@ -1,11 +1,12 @@
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { CommandText } from '@notrecode/runtime-contracts/command-text'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { type Message, messagesList } from '@notrecode/threads/contracts'
+import { MessagePages } from '@notrecode/threads/message-pages'
 import type { shellThreadJobs } from '@notrecode/tools-core/contracts'
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Schema, Stream } from 'effect'
 import { oneLine } from './turn-children.ts'
+import { SharedSubagents } from './shared-subagents.ts'
 
 /**
  * A thread's background commands for its context column (owner 2026-12-14: "you said a background job started but I see
@@ -282,10 +283,10 @@ const keptOf = (facts: ReadonlyArray<Facts>, rows: ReadonlyArray<BackgroundJob>)
  * when that one is no longer there, the thread is read anew. Kept per caller, because an agent may see a redacted text.
  */
 const make = () => {
-  const known = new Map<string, ReadonlyArray<Facts>>()
-  const remember = (key: string, facts: ReadonlyArray<Facts>) => {
+  const known = new Map<string, { readonly facts: ReadonlyArray<Facts>; readonly recovered: ReadonlyMap<string, Facts> }>()
+  const remember = (key: string, facts: ReadonlyArray<Facts>, recovered: ReadonlyMap<string, Facts>) => {
     known.delete(key)
-    known.set(key, facts)
+    known.set(key, { facts, recovered })
     if (known.size <= remembered) return
     const oldest = known.keys().next()
     if (!oldest.done) known.delete(oldest.value)
@@ -314,16 +315,48 @@ const make = () => {
       return [...before.filter(message => message.seq < first), ...newest]
     })
 
-  const read = Effect.fn('background jobs read')(function* (threadId: string) {
-    const { participant } = yield* CurrentInvocation
-    const key = `${threadId}\u0000${JSON.stringify(participant)}`
-    const facts = yield* factsAfter(threadId, known.get(key) ?? [])
+  const read = Effect.fn('background jobs read')(function* (threadId: string, sessionCalls: ReadonlyArray<string> = []) {
+    const key = `${threadId}\u0000${yield* SharedSubagents.viewerKey}`
+    const before = known.get(key)
+    const facts = yield* factsAfter(threadId, before?.facts ?? [])
+    // A cold card can reach behind its window only for calls a live keeper still names. Read their
+    // display text through the viewer's message guards. Never revive another launch in the same message.
+    const missing = new Set(sessionCalls)
+    for (const fact of facts) {
+      for (const launch of fact.launches) missing.delete(launch.callId)
+      for (const end of fact.ends) missing.delete(end.callId)
+    }
+    const recovered = new Map<string, Facts>()
+    const last = before?.facts.at(-1)
+    if (last !== undefined && facts.some(fact => fact.id === last.id)) {
+      for (const [id, fact] of before?.recovered ?? []) if (missing.delete(id)) recovered.set(id, fact)
+    }
+    if (missing.size > 0) {
+      const kernel = yield* Kernel
+      yield* MessagePages.each(page => kernel.invoke(messagesList, page), {
+        query: { thread: threadId, order: 'desc' },
+        after: facts.slice(-reach)[0]?.seq,
+        why: 'find earlier calls still running in a Claude session',
+      }).pipe(
+        Stream.runForEachWhile(page =>
+          Effect.sync(() => {
+            for (const message of page.messages) {
+              const fact = factsOf(message)
+              for (const launch of fact.launches)
+                if (missing.delete(launch.callId)) recovered.set(launch.callId, { ...fact, launches: [launch], moved: [launch.callId], ends: [] })
+            }
+
+            return missing.size > 0
+          }),
+        ),
+      )
+    }
 
     return (now: number, followed: boolean) => {
       const rows = rowsOf(facts, now, followed)
-      remember(key, keptOf(facts, rows))
+      remember(key, keptOf(facts, rows), recovered)
 
-      return rows
+      return recovered.size === 0 ? rows : sorted([...rows, ...rowsOf([...recovered.values()], now, true)])
     }
   })
 

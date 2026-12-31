@@ -104,7 +104,7 @@ export const KeeperRecord = Schema.Struct({
   owner: Owner,
   account: Schema.NullOr(Schema.String),
   /** A warm session's background tasks running now, and how many of them only poll (`BackgroundTasks`). */
-  background: Schema.optionalKey(Schema.Struct({ tasks: Schema.Int, polls: Schema.Int })),
+  background: Schema.optionalKey(Schema.Struct({ tasks: Schema.Int, polls: Schema.Int, callIds: Schema.optionalKey(Schema.Array(Schema.String)) })),
   /** A warm session's thread, whatever id its launch hashed into: a server whose launch differs still finds it. */
   threadId: Schema.optionalKey(Schema.String),
   /** A warm session's CLI was started so that it can only read (`ReadingHold`): a thread that only reads joins no other. */

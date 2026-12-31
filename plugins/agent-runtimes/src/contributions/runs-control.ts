@@ -9,6 +9,7 @@ import { Host } from '@notrecode/host'
 import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { callingAgent } from '@notrecode/runtime-contracts/calling-agent'
+import { shellThreadJobs } from '@notrecode/tools-core/contracts'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import {
   type RunDetail,
@@ -450,6 +451,24 @@ const runsControl = (sources: RuntimeSources): ReadonlyArray<Contribution | Each
         return { runId: input.runId, state: cancelled.run.state }
       }),
   }),
+  whenLoaded(
+    contribute(shellThreadJobs).around({
+      name: sources.definition.id,
+      band: 'policy',
+      wrap: next => input =>
+        Effect.gen(function* () {
+          const jobs = yield* next(input)
+          const home = sources.keeperHome
+          if (!input.includeSessionCalls || !sources.isClaudeCode || home === null) return jobs
+          const records = yield* Effect.forEach(yield* ClaudeSessions.sessionIds(home), runId => KeeperClient.find({ home, runId }), { concurrency: 4 })
+          const calls = records.flatMap(record =>
+            Option.isSome(record) && record.value.threadId === input.threadId ? (record.value.background?.callIds ?? []) : [],
+          )
+
+          return { ...jobs, sessionCalls: [...(jobs.sessionCalls ?? []), ...calls] }
+        }).pipe(Effect.provideService(FileSystem.FileSystem, sources.fileSystem), Effect.provideService(Path.Path, sources.path)),
+    }),
+  ),
   contribute(agentBackgroundCommands).around({
     name: sources.definition.id,
     band: 'policy',

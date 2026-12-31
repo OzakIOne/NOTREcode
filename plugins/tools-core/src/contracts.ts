@@ -668,8 +668,13 @@ export const shellThreadJobs = defineOperation({
   kind: 'query',
   description:
     'The background jobs of `shell.run` that still run: `own`, those the agent of this thread started, and `unattributed`, those started outside any thread. `ended` has those of this thread that ended since the server started. Jobs of other threads are left out. Read-only.',
-  input: Schema.Struct({ threadId: Schema.String }),
-  output: Schema.Struct({ own: Schema.Array(NamedJob), unattributed: Schema.Array(NamedJob), ended: Schema.Array(EndedJob) }),
+  input: Schema.Struct({ threadId: Schema.String, includeSessionCalls: Schema.optionalKey(Schema.Boolean) }),
+  output: Schema.Struct({
+    own: Schema.Array(NamedJob),
+    unattributed: Schema.Array(NamedJob),
+    ended: Schema.Array(EndedJob),
+    sessionCalls: Schema.optionalKey(Schema.Array(Schema.String)),
+  }),
 })
 
 export const shellEndThreadJobs = defineOperation({

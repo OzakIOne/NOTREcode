@@ -156,6 +156,18 @@ describe('background jobs read as a thread grows', () => {
         for (let index = 0; index < batch; index += 1) add(later, [{ _tag: 'Text', text: 'a busy thread' }])
         assert.deepStrictEqual(yield* listed(later), [['dev', 'running']])
       }
+      // First look after restart. The keeper names only dev, even though its launch shared a
+      // message with build and neither launch nor build's end is inside the newest 300 messages.
+      const cold = BackgroundJobs.make()
+      const afterRestart = (calls: ReadonlyArray<string>) =>
+        cold.read('t', calls).pipe(
+          Effect.provideService(Kernel, kernel),
+          Effect.provideService(CurrentInvocation, human('alice')),
+          Effect.map(rowsAt => rowsAt(later, false).map(row => [row.callId, row.mark, row.since])),
+        )
+      assert.deepStrictEqual(yield* afterRestart(['dev']), [['dev', 'running', 1_000]])
+      assert.deepStrictEqual(yield* afterRestart(['dev']), [['dev', 'running', 1_000]])
+      assert.deepStrictEqual(yield* afterRestart([]), [])
       add(later, [ended('dev')])
       assert.deepStrictEqual(yield* listed(later), [['dev', 'passed']])
       assert.deepStrictEqual(yield* listed(later + finishedLingerMs + 1), [])
