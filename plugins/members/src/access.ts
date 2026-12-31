@@ -110,6 +110,8 @@ const installationPanels = new Set([
   'sharedPanels.restore',
   'sharedPanels.changeAs',
   'sharedPanels.seed',
+  'sharedPanels.undo',
+  'sharedPanels.revertRun',
 ])
 /** No role pattern names it, so only the installation's owners and the organization's admins pass. */
 const installationPanel = 'sharedPanels.ofInstallation'
@@ -339,6 +341,8 @@ const outlivesThread = new Set([
   'sharedPanels.restore',
   'sharedPanels.changeAs',
   'sharedPanels.seed',
+  'sharedPanels.undo',
+  'sharedPanels.revertRun',
   'artifacts.pageErrors.tell',
   'notreui.card.open',
   'notreui.saved.save',
