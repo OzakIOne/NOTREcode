@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
+import { ownedByTestAuthor } from '@notrecode/kernel-test/ready-folder'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { fill, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
@@ -22,6 +23,7 @@ const makeProject = Effect.gen(function* () {
   // A thread workspace defaults to the sibling `<project>-threads`, outside this scoped directory.
   yield* Effect.addFinalizer(() => fs.remove(`${project}-threads`, { recursive: true, force: true }).pipe(Effect.ignore))
   yield* jj({ args: ['git', 'init'], cwd: project })
+  yield* ownedByTestAuthor(path.join(project, '.git', 'config'))
   yield* fs.writeFileString(path.join(project, 'README.md'), 'base\n')
   yield* jj({ args: ['describe', '-m', 'base'], cwd: project })
   yield* jj({ args: ['bookmark', 'create', 'main', '-r', '@'], cwd: project })

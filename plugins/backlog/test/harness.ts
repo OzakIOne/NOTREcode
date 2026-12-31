@@ -13,7 +13,7 @@ import { workspacePlugin, type WorkspaceOptions } from '@notrecode/workspace'
 import { integrationQueuePlugin } from '@notrecode/integration-queue'
 import type { IntegrationQueueOptions } from '@notrecode/integration-queue/contracts'
 import { Clock, ConfigProvider, Effect, FileSystem, Layer, Path, Schema, Stream } from 'effect'
-import { readyFolder, withoutMaintenance } from '@notrecode/kernel-test/ready-folder'
+import { ownedByTestAuthor, readyFolder, withoutMaintenance } from '@notrecode/kernel-test/ready-folder'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import type { SqlClient } from 'effect/sql'
 import { backlogGet, backlogWatch, type Item, type ItemDetail } from '../src/contracts.ts'
@@ -170,8 +170,7 @@ const copyRepository = readyFolder(
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       yield* jj(['git', 'init'], root)
-      yield* jj(['config', 'set', '--repo', 'user.name', jjEnvironment.JJ_USER], root)
-      yield* jj(['config', 'set', '--repo', 'user.email', jjEnvironment.JJ_EMAIL], root)
+      yield* ownedByTestAuthor(path.join(root, '.git', 'config'))
       yield* withoutMaintenance(path.join(root, '.git', 'config'))
       yield* fs.writeFileString(path.join(root, 'README.md'), 'base\n')
       yield* fs.writeFileString(path.join(root, 'AGENTS.md'), 'Project rules.\n')

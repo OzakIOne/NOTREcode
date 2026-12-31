@@ -16,6 +16,16 @@ export const withoutMaintenance = Effect.fn('repository without maintenance')(fu
 })
 
 /**
+ * Names the tests' author (`child.ts`) in a repository's own git config: the landing queue reads its address there, without
+ * the test's environment, and takes a commit by anyone else for a pull request's. Never `jj config set --repo` in a ready
+ * folder: jj keeps those settings outside the repository under an id that every copy shares, so one case's reach the next.
+ */
+export const ownedByTestAuthor = Effect.fn('repository of the test author')(function* (config: string) {
+  const fs = yield* FileSystem.FileSystem
+  yield* fs.writeFileString(config, '[user]\n\tname = Notrecode Test\n\temail = test@notrecode.local\n', { flag: 'a' })
+})
+
+/**
  * A folder of real repositories made once per test file, by git and jj, and written out for each case: making one costs a
  * process per step, a copy none. A test file calls this once, at its top: the folder is made before its first case, within
  * a limit of its own, so no case pays for it. A helper that many files import passes `onFirstUse`, and the first case that
