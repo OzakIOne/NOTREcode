@@ -4,7 +4,7 @@ import { BuiltinOperationsMissing, missingBuiltinOperations, requireBuiltinOpera
 import { requireComparedSets } from '../compared.ts'
 
 /** A built-in entry as the catalogue declares it: on, with the operation prefixes its manifest names. */
-const placement = (id: string, operations: ReadonlyArray<string>, enabled = true) => ({ id, enabled, conditional: false, people: false, operations })
+const placement = (id: string, operations: ReadonlyArray<string>, enabled = true) => ({ id, enabled, conditional: false, people: false, operations, requires: [] })
 
 /** An exposed operation as the boot planned it: the plugin serving it, or none when the boot could not plan it. */
 const exposed = (operation: string, plugin?: string) => ({

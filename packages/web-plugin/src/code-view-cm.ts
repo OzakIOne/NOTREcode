@@ -758,7 +758,7 @@ const revealHunk = (view: EditorView, lane: HTMLElement, attempt: number): void 
     },
     write: move => {
       if (move === undefined) {
-        if (attempt < 2) view.win.requestAnimationFrame(() => revealHunk(view, lane, attempt + 1))
+        if (attempt < 2) requestAnimationFrame(() => revealHunk(view, lane, attempt + 1))
         return
       }
       if (move !== 0) lane.scrollTop += move

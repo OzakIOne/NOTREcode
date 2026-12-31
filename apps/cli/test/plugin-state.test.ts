@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { isBuiltinEnabled, requiredPlugins } from '@notrecode/runtime'
 import { ConfigProvider, Effect, FileSystem, Path, type Schema } from 'effect'
 import { builtinPlacements } from '../src/exposed/builtin-operations.gen.ts'
-import { offOwnerOf, pluginState } from '../src/exposed/plugin-state.ts'
+import { type OffReason, offOwnerOf, pluginState } from '../src/exposed/plugin-state.ts'
 import { capabilities, cliCatalog } from '../src/profile.ts'
 
 /** The CLI profile's own entries: what the pre-boot guard answers for. */
@@ -18,7 +18,7 @@ const cliEntries = await Effect.runPromise(
  */
 
 /** Why a solo home leaves a people built-in off, and the command that turns sharing on. */
-const solo = { kind: 'solo', why: 'only you use this installation', command: 'notre sharing start' }
+const solo: OffReason = { kind: 'solo', why: 'only you use this installation', command: 'notre sharing start' }
 
 const inScratch = <A, E>(config: Schema.Json | undefined, test: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>, recognised?: Schema.Json) =>
   Effect.gen(function* () {
@@ -97,7 +97,7 @@ describe('the pre-boot plugin state', () => {
       // `threads` off by hand: the boot turns on no requirement a person switched off and leaves `inbox` out with it
       // (`enabledBuiltinIds`), so `notre inbox list` must name threads, not answer `unknown command "inbox"`.
       const threadsOff = { plugins: { builtin: { threads: { enabled: false } } } }
-      const becauseThreads = { kind: 'requires', plugin: 'threads', why: 'the threads plugin it requires is disabled', command: 'notre plugins enable threads' }
+      const becauseThreads: OffReason = { kind: 'requires', plugin: 'threads', why: 'the threads plugin it requires is disabled', command: 'notre plugins enable threads' }
       assert.deepStrictEqual(yield* inScratch(threadsOff, pluginState('inbox')), { state: 'builtin-off', reason: becauseThreads })
       assert.deepStrictEqual(yield* inScratch(threadsOff, offOwnerOf(['inbox', 'list'])), { plugin: 'inbox', state: 'builtin-off', reason: becauseThreads })
       // Through another requirement: delegation needs triggers, which needs threads.

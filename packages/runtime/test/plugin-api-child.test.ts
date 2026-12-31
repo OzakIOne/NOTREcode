@@ -16,6 +16,6 @@ describe('the plugin API a bundled child answers', () => {
     const wallClock = pluginApiModules.find(module => module.specifier === '@notrecode/runtime-contracts/wall-clock')
     if (wallClock === undefined) return assert.fail('a plugin file that imports WallClock must find it among the modules the host lends')
     const lent = await wallClock.load()
-    assert.strictEqual(lent['WallClock'], WallClock, 'the host lends its own WallClock, not a copy')
+    assert.strictEqual('WallClock' in lent ? lent.WallClock : undefined, WallClock, 'the host lends its own WallClock, not a copy')
   })
 })
