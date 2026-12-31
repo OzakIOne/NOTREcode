@@ -1,9 +1,9 @@
 # 36 — One channel for live cursors and who is here
 
-Status: `CANDIDATE` (2026-12-30) until the owner validates. Building block 1 of 5. Audit rows D1, D2, D7 in
+Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 1 of 5. Audit rows D1, D2, D7 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: nothing built. P1 first.
+Resume here: P1 is split in two for executors. P1a (rooms, kinds, coalescing and rights in one process) is being built by an executor (thread a2e067bf); P1b carries the values across processes through `@notrecode/events-bus` and adds the two-process fleet test.
 
 ## 1. The question
 

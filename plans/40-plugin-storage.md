@@ -3,7 +3,7 @@
 Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 5 of 5. Audit row D17 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: K1 (`packages/storage/src/plugin-kv.ts`) is being built by an executor (thread 1cbb8e7e). Next K2, the quota.
+Resume here: K1 (`packages/storage/src/plugin-kv.ts`, `makePluginKv(plugin)`) is handed over (change uqzrosws). Next K2, the quota.
 
 ## 1. The question
 
