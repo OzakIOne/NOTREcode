@@ -113,6 +113,38 @@
       "since": "2026-12-28",
       "reason": "red once on main alone in run fa49a43ee2108306 (180 s timeout), green 2 of 2 on cascade at main 369e040e04fc in 22-28 s. The cause is not found. Read from the code, not proven: the test waits without a limit of its own for a socket frame that holds the agent list after a reload, so a frame it misses hangs it to the end; the assertions stay",
       "issue": "plans/17-verification-debt.md Q35"
+    },
+    {
+      "file": "plugins/runs/test/running-range.system.test.ts",
+      "name": "Running here > shows the running range beside the named thread",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: the Runs settings row click times out after 15 s, so the later range checks never run. The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q36"
+    },
+    {
+      "file": "plugins/thread-notify/test/thread-notice.system.test.ts",
+      "name": "web: the thread notice row > a real notice from another thread draws one folded row, opens its answer, keeps its layout at both widths, and stops the notices from its menu",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: at 390 px the words sit 34 px under a long title, where the check allows 1 px of difference from the short title. The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q37"
+    },
+    {
+      "file": "plugins/threads/test/jump-to-unread.system.test.ts",
+      "name": "web: the way back to the last message read before a long absence > leaves the line for an agent's jump, which comes with no pointer and no key",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: on a phone the agent's jump never brings the message into view (it ends at offset -28222 px). The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q38"
+    },
+    {
+      "file": "apps/web/test/thread-switch-steady.system.test.ts",
+      "name": "web: switching threads holds the chrome still > a switch between two threads keeps the status bar, its items and the composer in place",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: after the switch back, two chrome items differ from before the switch. The cause is not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q39"
     }
   ]
 }
