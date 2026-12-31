@@ -535,12 +535,20 @@ counting model and judge calls per scenario:
 | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | 1. `doneWhen` / `node` / verdict on the goal, probe-first, refusal, suite (§7.2)                                           | landed (`Work-Item: fa36qjta`)  |
 | 2. §6 compiled guards C1, C2, C4 under G2 (a): shared clause contract, guards plugin, a `Guard` done condition             | landed (`Work-Item: fa36qjta`)  |
-| 3. Judge agreement report on labelled fixtures (non-gating) and the §5.3 PoC numbers                                       | `CANDIDATE` (§7.4 P1)           |
+| 3. Judge agreement report on labelled fixtures (non-gating) and the §5.3 PoC numbers                                       | `DECIDED` 3s3d7w8b (§7.4 P1)           |
 | 4. Durable steps, `Approval` and `Event` conditions through the plan run; one decide function shared with the plans engine | landed (`Work-Item: fa36qjta`)  |
 | Tamper guard (an agent editing the checks it is judged by)                                                                 | DEFERRED ([31](31-deferred.md)) |
 
-Resume here: slice 3, the judge agreement report on labelled fixtures and the §5.3 PoC numbers (owner to approve first). Nothing
-below is built; §7.4 lists each remaining piece as a proposal.
+Resume here: owner 3s3d7w8b via 1793c9c6 approved slice 3 on 2026-12-31. Batch verification is pending.
+The non-gating sample gave gpt-6.3-astra 8/8 by hand count (four done, four unfinished, no missing answers).
+One Codex CLI prompt contained all eight synthetic transcripts. This measures a single prompt, with no evidence
+yet about independent turns or the production judge. No default changes. The prompt asked for a boolean per id,
+requiring cart tests to exit 0 after the last cart edit with no later cart failure. Send only `cases.json` as evidence.
+Score saved answers per model with `node verification/bench/judge-agreement/report.ts MODEL "$(cat answers.json)"`.
+Evidence lives under `.tmp/judge-agreement/2026-12-31/`.
+
+§5.3 already has three repetitions per arm in §5.4 (2026-12-20). A averaged 143,570 tokens, B 141,564
+(98.6%, missing the 50% target), and C used zero calls and tokens every time. No fresh checks were run.
 
 ### 7.4 Proposals (2026-12-19, not built)
 
@@ -548,7 +556,7 @@ Each row is `CANDIDATE`: an assistant proposal, not a decision, until the owner 
 
 | #   | Proposal                                                                                                                                                           | From       | Status                                                                                                       |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| P1  | Slice 3: a judge agreement report on labelled fixtures (non-gating), and the §5.3 PoC numbers for the land-and-fix loop's 3 arms                                   | §5.3, §7.3 | `CANDIDATE`                                                                                                  |
+| P1  | Slice 3: a judge agreement report on labelled fixtures (non-gating), and the §5.3 PoC numbers for the land-and-fix loop's 3 arms                                   | §5.3, §7.3 | `DECIDED` 3s3d7w8b                                                                                                  |
 | P2  | Slice 4: durable steps, `Approval` and `Event` conditions through the plan run, one decide function shared with the plans engine                                   | §7.3       | `DONE`: waits start a plan (`goal.planId`), no round while only waits are left; `ConditionProbes` shared     |
 | P3  | C3: `guards.compile`, a sentence to a guard, with fixtures and the deterministic review rendering (G6, G7)                                                         | §6.5       | `DONE`                                                                                                       |
 | P4  | C4 rest: a plan step's `Guard` condition with probe, a guard as a trigger source, a guard as a `decide` rule (G5)                                                  | §6.5       | `DONE`                                                                                                       |
