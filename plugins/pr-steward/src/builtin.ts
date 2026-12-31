@@ -14,7 +14,7 @@ export const prStewardBuiltin = {
     tags: ['vcs', 'integrations', 'agents'] as const,
     area: 'models' as const,
     name: 'PR steward',
-    requires: { plugins: ['threads', 'triggers'] },
+    requires: { plugins: ['threads'] },
     capabilities: { operations: ['prSteward.*'], permissions: ['process'] as const },
   },
   load: async (config: PrStewardSettings) => {

@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentLoopPlugin } from '@notrecode/agent-loop'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
-import { Kernel } from '@notrecode/kernel/kernel-service'
+import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local } from '@notrecode/runtime'
@@ -11,7 +11,7 @@ import { type Message, messagesWatch, threadsCreate } from '@notrecode/threads/c
 import { triggersFire, triggersGet } from '@notrecode/triggers/contracts'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Schema, type Scope, Stream } from 'effect'
-import { decide, prStewardCheck, prStewardList, prStewardMerge, prStewardPlugin, prStewardStatus, prStewardStop, prStewardWatch } from '../src/index.ts'
+import { decide, prStewardCheck, prStewardList, prStewardMerge, prStewardStatus, prStewardStop, prStewardWatch } from '../src/index.ts'
 import { summarize } from '../src/decide.ts'
 import { PrView } from '../src/gh.ts'
 
@@ -26,7 +26,7 @@ const echo = (request: ModelRequest) => {
 const alice = human('alice', { correlationId: 'test' })
 const agentCaller = agent('coder', { correlationId: 'test' })
 
-const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Scope>) => {
+const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Scope>, triggers = true) => {
   const extra = [
     builtin({
       id: 'models',
@@ -43,12 +43,11 @@ const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Sco
       plugins: () => [agentLoopPlugin({ defaultModel: 'scripted/default', agents: [{ id: 'default', model: 'scripted/default', tools: [] }] })],
     }),
   ]
-  const booted = onlyBuiltins(['threads', 'runs', 'triggers'])
+  const booted = onlyBuiltins(['threads', 'runs', 'pr-steward', ...(triggers ? ['triggers'] : [])])
   const runtime = local({
     project: null,
     pluginLoad: 'off',
     builtins: distribution => [...booted.entries(distribution), ...extra],
-    plugins: [prStewardPlugin()],
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
   return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named, Effect.provideService(CurrentInvocation, alice))
@@ -136,6 +135,36 @@ describe('pr-steward decisions', () => {
 })
 
 describe('pr-steward', () => {
+  it.effect('without Triggers a manual check sees the latest PR and explains how to check again', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-pr-steward-manual-' })
+      const bin = path.join(home, 'fake-gh')
+      yield* fs.makeDirectory(bin)
+      const gh = path.join(bin, 'gh')
+      yield* fs.writeFileString(gh, fakeGh)
+      yield* fs.chmod(gh, 0o755)
+      yield* fs.writeFileString(path.join(bin, 'pr.json'), JSON.stringify(basePr))
+
+      yield* session(
+        home,
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          assert.isFalse(yield* isLoaded(kernel, 'triggers.create'))
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'manual check' })
+          const watched = yield* kernel.invoke(prStewardWatch, { ...config, threadId: thread.id, gh, wakeOnChecks: false })
+          assert.deepStrictEqual(watched.triggerIds, [])
+          assert.isTrue(watched.actions.some(action => action.detail.includes('call prSteward.check yourself')))
+          yield* fs.writeFileString(path.join(bin, 'pr.json'), JSON.stringify({ ...basePr, state: 'MERGED' }))
+          const checked = yield* kernel.invoke(prStewardCheck, { id: watched.id })
+          assert.strictEqual(checked.phase, 'merged')
+        }),
+        false,
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.effect(
     'one watch call starts a steward for every repository of a multi-repo project',
     () =>
