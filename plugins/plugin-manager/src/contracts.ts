@@ -243,7 +243,8 @@ export const pluginsStorage = defineOperation({
   id: 'plugins.storage',
   kind: 'query',
   exposure: ['default'],
-  description: 'Read one page of stored values for any plugin and an owner you can read. Use an empty prefix for all keys.',
+  description:
+    'Read one page of stored values for any plugin and an owner you can read. Use an empty prefix for all keys. Values that look like secrets are hidden, but a short secret stored under a harmless name still shows.',
   input: Schema.Struct({
     plugin: Schema.NonEmptyString,
     owner: PluginKvOwner,
