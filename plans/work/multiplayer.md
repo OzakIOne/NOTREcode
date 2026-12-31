@@ -683,5 +683,5 @@ Review 3 (2026-12-22), M81:
 
 - [ ] **NOT STARTED** Tailscale Funnel enable steps for the owner — queue C (funnel stays opt-in per r19 decision 2) ^1c8d5r3t
 - [x] M11 coloured avatars and presence on thread rows landed in `7e698f402d05` (`plugins/presence/src/ui/row-avatars.ts`). M11 records coverage in `overview.test.ts`, `row-avatars.effect.test.ts` and `rows.system.test.ts` (1280 and 390 px). Source inspection only, no fresh run. ^7e2345vb
-- [ ] **NOT STARTED** M12 Present (spotlight), M13 comment anchors on diff lines and tool calls — multiplayer §9 ^craeqpx3
+- [x] M12 Present (spotlight), M13 comment anchors on diff lines and tool calls — §9. `plugins/presence/test/present.test.ts:133` checks that followers move with the presenter across threads. `plugins/comments/test/comments.test.ts:134,176` checks that edited lines keep their excerpts and show Outdated, and that tool comments quote the call. ^craeqpx3
 - [ ] **NOT STARTED** Device Cockpit: finish the thread rights before use on a shared installation ^46jdzsj4
