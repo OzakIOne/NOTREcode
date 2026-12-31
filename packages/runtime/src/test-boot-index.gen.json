@@ -3207,7 +3207,6 @@
     "swarm": ["runs"],
     "thread-titles": ["threads"],
     "toolchain": ["mcp"],
-    "watchtower": ["runs"],
     "workstream-github": ["workstream"]
   },
   "calls": {

@@ -19,7 +19,7 @@ export const watchtowerBuiltin = {
   description: 'Watches related harnesses and keeps the feature map and COMPARISON.md current (watchtower.* and the watchtower.weekly run kind).',
   enabledByDefault: true,
   config: WatchtowerConfig,
-  manifest: { area: 'advanced' as const, tags: ['integrations'] as const, requires: { plugins: ['runs'] } },
+  manifest: { area: 'advanced' as const, tags: ['integrations'] as const },
   load: async (config: WatchtowerConfig) => {
     const { watchtowerEntryPlugins } = await import('./builtin-plugins.ts')
     return watchtowerEntryPlugins(config)

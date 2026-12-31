@@ -1,6 +1,7 @@
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { activity, runKind } from '@notrecode/runs/authoring'
 import { migrate } from '@notrecode/storage'
 import { Cause, Clock, Effect, Exit, Predicate, Schema } from 'effect'
@@ -145,7 +146,13 @@ export const watchtowerWeeklyPlugin = (options: WeeklyOptions = {}, schedule: We
       const handle = yield* KernelHandle
       yield* Effect.forkScoped(
         handle.ready.pipe(
-          Effect.flatMap(kernel => registerSchedule(kernel, { enabled: wanted.enabled === true, cadence: wanted.cadence ?? '1 day' })),
+          Effect.flatMap(kernel =>
+            Effect.gen(function* () {
+              const operations = yield* kernel.operations
+              if (!operations.some(operation => operation.id === 'runs.body')) return
+              yield* registerSchedule(kernel, { enabled: wanted.enabled === true, cadence: wanted.cadence ?? '1 day' })
+            }),
+          ),
           Effect.catchCause(cause =>
             Effect.logWarning(
               'watchtower: the schedule could not be registered (is the triggers plugin loaded?); the weekly run still starts from cron or `notre runs start`',
@@ -229,6 +236,6 @@ export const watchtowerWeeklyPlugin = (options: WeeklyOptions = {}, schedule: We
             yield* store.finishRun({ id: receipt.id, finishedAt, ...noFacts, error: describeCause(exit.cause) })
             return yield* Effect.failCause(exit.cause)
           }),
-      })
+      }).map(whenLoaded)
     }),
   })

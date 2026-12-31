@@ -6,9 +6,11 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
 import { runsGet, runsPlugin, runsStart } from '@notrecode/runs'
+import { RuntimeLocations } from '@notrecode/runtime-contracts/profile'
 import { Effect, FileSystem, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
+import { watchtowerBuiltin } from '../src/builtin.ts'
 import { watchtowerDiff, watchtowerFeaturemap, watchtowerReport, watchtowerScan, watchtowerSources } from '../src/contracts.ts'
 import { watchtowerPlugin, watchtowerWeeklyPlugin, WeeklyResult } from '../src/index.ts'
 import type { WatchtowerOptions } from '../src/options.ts'
@@ -55,6 +57,19 @@ const fixtureWorld = Effect.gen(function* () {
 })
 
 describe('watchtower', () => {
+  it.effect('the built-in scans and reports with Runs off', () =>
+    Effect.gen(function* () {
+      const { home, options } = yield* fixtureWorld
+      const plugins = yield* Effect.promise(() => watchtowerBuiltin.load(options))
+      const kernel = yield* makeKernel(plugins).pipe(Effect.provideService(RuntimeLocations, { home, dataDir: home, project: null }))
+      const scan = yield* kernel.invoke(watchtowerScan, { offline: true })
+      assert.lengthOf(scan.sources, 2)
+      const report = yield* kernel.invoke(watchtowerReport, {})
+      assert.include(report.markdown, '| Feature | notrecode | Alpha | OpenCode |')
+      assert.notProperty(watchtowerBuiltin.manifest, 'requires')
+    }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
+  )
+
   it.effect('names a missing local checkout as configured, never with the home it expanded to', () =>
     Effect.gen(function* () {
       const home = yield* temporaryDirectory
