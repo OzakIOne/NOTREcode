@@ -340,6 +340,29 @@ describe('the Notifications evidence well', () => {
           const homed = yield* wellOf(page, 'inbox-web-access')
           assert.strictEqual(homed?.scrollTop, 0, 'Home returns to the first line of the evidence')
 
+          // Record both positions at keyup. A final zero alone would also pass if neither key moved the well.
+          const positions = yield* Effect.promise(async () => {
+            const well = page.locator('[data-inbox-item="inbox-web-access"] [data-part="evidence"]')
+            const jumps = await well.evaluateHandle(node => {
+              const readings: number[] = []
+              const read = () => {
+                readings.push(node.scrollTop)
+                if (readings.length === 2) node.removeEventListener('keyup', read)
+              }
+              node.addEventListener('keyup', read)
+              return readings
+            })
+            try {
+              await page.keyboard.press('End')
+              await page.keyboard.press('Home')
+              return await jumps.jsonValue()
+            } finally {
+              await jumps.dispose()
+            }
+          })
+          assert.deepStrictEqual(positions, [ended.scrollHeight - ended.clientHeight, 0], 'both jumps finish without waiting for scrollend')
+          assert.strictEqual(yield* Effect.promise(() => page.evaluate(activeStop)), 'inbox-web-access:evidence')
+
           // No key decided anything: no notice, no refusal, both decisions still there and still pressable.
           yield* Effect.promise(() =>
             page.locator('#notification-inbox [role="status"], #notification-inbox [role="alert"]').first().waitFor({ state: 'detached', timeout: 1_000 }),

@@ -6,7 +6,16 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { type InboxItem, RepeatedAsks } from '../src/contracts.ts'
 import { IslandEvents } from '@notrecode/web-plugin'
-import Island, { DecideCall, InboxMessage, NotificationInboxEvents, NotificationInboxNoDeps, panelDrawn, RunAnswer, Write } from '../src/ui/notifications.ts'
+import Island, {
+  DecideCall,
+  EvidenceKeys,
+  InboxMessage,
+  NotificationInboxEvents,
+  NotificationInboxNoDeps,
+  panelDrawn,
+  RunAnswer,
+  Write,
+} from '../src/ui/notifications.ts'
 import { RepeatedRows } from '../src/ui/inbox-rows.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { notificationsPanel } from '../src/ui-metadata.ts'
@@ -581,6 +590,7 @@ describe('the Notifications panel', () => {
       s.expect(Locator.inside(row, Locator.attr('data-part', 'evidence'))).toHaveAttribute('data-clamped', 'true')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'thread'))).toHaveText('Fix login')
       s.click(Locator.inside(row, Locator.attr('data-part', 'expand')))
+      s.expectMount(EvidenceKeys({}))
       s.expect(Locator.inside(row, Locator.attr('data-part', 'evidence'))).toHaveAttribute('data-clamped', 'false')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'expand'))).toHaveText('Show less')
       s.expect(Locator.inside(Locator.attr('data-inbox-item', 'f-10'), Locator.attr('data-part', 'expand'))).toBeAbsent()
