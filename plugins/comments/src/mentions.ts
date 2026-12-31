@@ -30,11 +30,11 @@ const anchorOf = ({ anchor }: Comment): RowAnchor | undefined => {
 }
 
 /** The `comments.list` narrowing to the comments on what a comment hangs on. */
-const onSameAnchor = (comment: Comment) => {
-  if (comment.anchor.kind === 'message') return { thread: comment.thread, message: comment.anchor.id }
-  if (comment.anchor.kind === 'toolCall') return { thread: comment.thread, toolCall: comment.anchor.id }
+const onSameAnchor = (comment: Comment, thread: string) => {
+  if (comment.anchor.kind === 'message') return { thread, message: comment.anchor.id }
+  if (comment.anchor.kind === 'toolCall') return { thread, toolCall: comment.anchor.id }
   const line = Anchors.lineOf(comment.anchor.id)
-  return line === undefined ? { thread: comment.thread } : { thread: comment.thread, path: line.path, line: line.line }
+  return line === undefined ? { thread } : { thread, path: line.path, line: line.line }
 }
 
 /**
@@ -44,9 +44,9 @@ const onSameAnchor = (comment: Comment) => {
  */
 const discussionOf = (reply: Comment) =>
   Effect.gen(function* () {
-    if (reply.parent === null) return []
+    if (reply.parent === null || reply.thread === undefined) return []
     const kernel = yield* Kernel
-    const listed = yield* kernel.invoke(commentsList, onSameAnchor(reply))
+    const listed = yield* kernel.invoke(commentsList, onSameAnchor(reply, reply.thread))
 
     // The observer runs after the write: a reply added since is listed too, and its author is not yet in this discussion.
     const at = listed.comments.findIndex(comment => comment.id === reply.id)
@@ -78,20 +78,21 @@ export const commentMentions = (record: (mention: CommentMention) => Effect.Effe
   whenLoaded(
     contribute(commentsAdd).observe({
       name: 'comment-mentions',
-      tap: event =>
-        event._tag === 'Succeeded'
-          ? Effect.flatMap(discussionOf(event.output), discussion =>
-              record({
-                id: event.output.id,
-                thread: event.output.thread,
-                author: refOf(event.output.author),
-                onBehalfOf: null,
-                text: event.output.text,
-                title: `${nameOf(event.output.author)} mentioned you in a comment`,
-                anchor: anchorOf(event.output),
-                discussion,
-              }),
-            )
-          : Effect.void,
+      tap: event => {
+        if (event._tag !== 'Succeeded' || event.output.thread === undefined) return Effect.void
+        const thread = event.output.thread
+        return Effect.flatMap(discussionOf(event.output), discussion =>
+          record({
+            id: event.output.id,
+            thread,
+            author: refOf(event.output.author),
+            onBehalfOf: null,
+            text: event.output.text,
+            title: `${nameOf(event.output.author)} mentioned you in a comment`,
+            anchor: anchorOf(event.output),
+            discussion,
+          }),
+        )
+      },
     }),
   )

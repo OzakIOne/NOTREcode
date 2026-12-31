@@ -3,7 +3,7 @@
 Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 2 of 5. Audit rows D3, D4 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: C1 (anchor kinds declared as data) is being built by an executor (thread 5fd0c4e7). Next C2, owner scope.
+Resume here: verify C2 owner rights, then C3.
 
 ## 1. The question
 

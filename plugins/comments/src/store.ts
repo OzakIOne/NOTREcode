@@ -2,7 +2,7 @@ import type { Migration } from '@notrecode/storage'
 import { participantKinds } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { type Comment, type CommentAnchor, type CommentAuthor, CommentStorageFailure } from './contracts.ts'
+import { type Comment, type CommentOwner, ownerKey, type CommentAnchor, type CommentAuthor, CommentStorageFailure } from './contracts.ts'
 
 /**
  * The comments in this plugin's own SQLite table, apart from the thread's messages: the agent loop reads messages, so it
@@ -56,6 +56,16 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '004-comment-owners',
+    run: Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`ALTER TABLE comments RENAME COLUMN thread TO owner`
+      yield* sql`ALTER TABLE comment_edits RENAME COLUMN thread TO owner`
+      yield* sql`UPDATE comments SET owner = 'thread:' || owner`
+      yield* sql`UPDATE comment_edits SET owner = 'thread:' || owner`
+    }),
+  },
 ]
 
 const Author = Schema.Struct({
@@ -68,7 +78,7 @@ const AuthorJson = Schema.fromJsonString(Author)
 
 const CommentRow = Schema.Struct({
   id: Schema.String,
-  thread: Schema.String,
+
   // A kind a plugin declares, or one nobody declares (stored and listed all the same): any non-empty name.
   anchor_kind: Schema.NonEmptyString,
   anchor_id: Schema.String,
@@ -95,9 +105,9 @@ const storageFailure = (cause: { readonly message: string }) =>
 /** A stored comment, without its anchor's state: that is worked out on each read, against the content as it is now. */
 export type StoredComment = Omit<Comment, 'anchorState'>
 
-const toComment = (row: typeof CommentRow.Type): StoredComment => ({
+const toComment = (row: typeof CommentRow.Type, owner: CommentOwner): StoredComment => ({
   id: row.id,
-  thread: row.thread,
+  ...owner,
   anchor: { kind: row.anchor_kind, id: row.anchor_id, excerpt: row.excerpt, rev: row.rev } satisfies CommentAnchor,
   parent: row.parent,
   author: row.author,
@@ -109,45 +119,45 @@ const toComment = (row: typeof CommentRow.Type): StoredComment => ({
 })
 
 export const makeStore = (sql: SqlClient.SqlClient) => ({
-  /** One thread's comments, oldest first. */
-  list: (thread: string): Effect.Effect<ReadonlyArray<StoredComment>, CommentStorageFailure> =>
-    sql`SELECT id, thread, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at, edited_at, resolved_at, resolved_by
-        FROM comments WHERE thread = ${thread} ORDER BY created_at ASC, id ASC`.pipe(
+  /** One owner's comments, oldest first. */
+  list: (owner: CommentOwner): Effect.Effect<ReadonlyArray<StoredComment>, CommentStorageFailure> =>
+    sql`SELECT id, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at, edited_at, resolved_at, resolved_by
+        FROM comments WHERE owner = ${ownerKey(owner)} ORDER BY created_at ASC, id ASC`.pipe(
       Effect.flatMap(decodeRows),
-      Effect.map(rows => rows.map(toComment)),
+      Effect.map(rows => rows.map(row => toComment(row, owner))),
       Effect.mapError(storageFailure),
     ),
 
   insert: (comment: StoredComment): Effect.Effect<void, CommentStorageFailure> =>
     Effect.gen(function* () {
       const author = yield* encodeAuthor(comment.author)
-      yield* sql`INSERT INTO comments (id, thread, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at)
-        VALUES (${comment.id}, ${comment.thread}, ${comment.anchor.kind}, ${comment.anchor.id}, ${comment.anchor.excerpt}, ${comment.anchor.rev}, ${comment.parent},
+      yield* sql`INSERT INTO comments (id, owner, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at)
+        VALUES (${comment.id}, ${ownerKey(comment)}, ${comment.anchor.kind}, ${comment.anchor.id}, ${comment.anchor.excerpt}, ${comment.anchor.rev}, ${comment.parent},
                 ${author}, ${comment.text}, ${comment.createdAt})`
     }).pipe(Effect.mapError(storageFailure)),
 
   /** Gives a comment new words, keeping the words it had in `comment_edits`, both in one transaction. */
-  edit: (input: { readonly thread: string; readonly id: string; readonly text: string; readonly at: number }): Effect.Effect<void, CommentStorageFailure> =>
+  edit: (input: { readonly owner: string; readonly id: string; readonly text: string; readonly at: number }): Effect.Effect<void, CommentStorageFailure> =>
     sql
       .withTransaction(
         Effect.all([
-          sql`INSERT INTO comment_edits (comment, thread, text, replaced_at)
-            SELECT id, thread, text, ${input.at} FROM comments WHERE id = ${input.id} AND thread = ${input.thread}`,
-          sql`UPDATE comments SET text = ${input.text}, edited_at = ${input.at} WHERE id = ${input.id} AND thread = ${input.thread}`,
+          sql`INSERT INTO comment_edits (comment, owner, text, replaced_at)
+            SELECT id, owner, text, ${input.at} FROM comments WHERE id = ${input.id} AND owner = ${input.owner}`,
+          sql`UPDATE comments SET text = ${input.text}, edited_at = ${input.at} WHERE id = ${input.id} AND owner = ${input.owner}`,
         ]),
       )
       .pipe(Effect.asVoid, Effect.mapError(storageFailure)),
 
   /** Sets or clears a discussion's resolution on its first comment. */
   resolve: (input: {
-    readonly thread: string
+    readonly owner: string
     readonly id: string
     readonly resolved: { readonly at: number; readonly by: CommentAuthor } | null
   }): Effect.Effect<void, CommentStorageFailure> =>
     Effect.gen(function* () {
       const by = input.resolved === null ? null : yield* encodeAuthor(input.resolved.by)
       yield* sql`UPDATE comments SET resolved_at = ${input.resolved?.at ?? null}, resolved_by = ${by}
-        WHERE id = ${input.id} AND thread = ${input.thread} AND parent IS NULL`
+        WHERE id = ${input.id} AND owner = ${input.owner} AND parent IS NULL`
     }).pipe(Effect.mapError(storageFailure)),
 })
 

@@ -18,6 +18,25 @@ export const maxExcerptLength = 280
 export const maxCommentsPerThread = 1_000
 
 const ThreadId = Schema.NonEmptyString.annotate({ description: 'The thread the comments are on.' })
+const ownerFields = {
+  thread: Schema.optionalKey(ThreadId),
+  project: Schema.optionalKey(Schema.NonEmptyString),
+  installation: Schema.optionalKey(Schema.Literal(true)),
+}
+const ownerSchema = Schema.Struct(ownerFields)
+export type CommentOwner = typeof ownerSchema.Type
+const oneOwner = Schema.makeFilter(
+  (owner: CommentOwner) =>
+    [owner.thread, owner.project, owner.installation].filter(value => value !== undefined).length === 1 || 'Name exactly one thread, project or installation.',
+)
+export const ownerOf = (owner: CommentOwner): CommentOwner => {
+  if (owner.thread !== undefined) return { thread: owner.thread }
+  if (owner.project !== undefined) return { project: owner.project }
+  return { installation: true }
+}
+export const ownerKey = (owner: CommentOwner) =>
+  owner.thread !== undefined ? `thread:${owner.thread}` : owner.project !== undefined ? `project:${owner.project}` : 'installation'
+
 const CommentId = Schema.NonEmptyString.annotate({ description: 'The comment, as `comments.list` names it.' })
 const LineNumber = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
 const Text = Schema.String.check(Schema.isPattern(/\S/u)).annotate({
@@ -126,7 +145,7 @@ export type CommentAuthor = typeof CommentAuthor.Type
 
 export const Comment = Schema.Struct({
   id: Schema.String,
-  thread: Schema.String,
+  ...ownerFields,
   anchor: CommentAnchor,
   anchorState: Schema.Literals(anchorStates),
   /** The discussion's first comment this one replies to; null on that first comment. */
@@ -149,7 +168,7 @@ export type Comment = typeof Comment.Type
  * where Quote puts a comment (`queue`; a commenter or a viewer has no composer).
  */
 export const ThreadComments = Schema.Struct({
-  thread: Schema.String,
+  ...ownerFields,
   comments: Schema.Array(Comment),
   canComment: Schema.Boolean,
   editable: Schema.Array(Schema.String),
@@ -189,14 +208,14 @@ export const commentsList = defineOperation({
   kind: 'query',
   exposure: ['default', 'guest'],
   description:
-    'The people’s comments on a thread, oldest first: each with what it is on (a message, a tool call or a file line) and whether that is still as commented (`anchorState`: current, outdated once the line was edited, unknown), its author, the discussion it replies to and whether that discussion is resolved. `message`, `toolCall` or `path` (with `line`) narrows to the comments on one of them. Comments are never part of the agent’s context. Read-only.',
+    'The people’s comments on a thread, project or installation, oldest first: each with what it is on (a message, a tool call or a file line) and whether that is still as commented (`anchorState`: current, outdated once the line was edited, unknown), its author, the discussion it replies to and whether that discussion is resolved. `message`, `toolCall` or `path` (with `line`) narrows to the comments on one of them. Comments are never part of the agent’s context. Read-only.',
   input: Schema.Struct({
-    thread: ThreadId,
+    ...ownerFields,
     message: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'Only the comments on this message.' })),
     toolCall: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'Only the comments on this tool call (its call id).' })),
     path: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'Only the comments on lines of this workspace file.' })),
     line: Schema.optionalKey(LineNumber.annotate({ description: 'With `path`: only the comments on this line.' })),
-  }),
+  }).check(oneOwner),
   output: ThreadComments,
   error: CommentStorageFailure,
 })
@@ -206,8 +225,8 @@ export const commentsWatch = defineOperation({
   kind: 'subscription',
   onGenerationChange: 'restart',
   exposure: ['default', 'guest'],
-  description: 'The people’s comments on a thread, then all of them again after every change. Read-only.',
-  input: Schema.Struct({ thread: ThreadId }),
+  description: 'The people’s comments on a thread, project or installation, then all of them again after every change. Read-only.',
+  input: Schema.Struct(ownerFields).check(oneOwner),
   output: ThreadComments,
   error: CommentStorageFailure,
 })
@@ -217,9 +236,9 @@ export const commentsAdd = defineOperation({
   kind: 'mutation',
   exposure: ['default', 'guest'],
   description:
-    'Comment on a thread, for the people sharing it (the agent never reads comments): a new discussion on exactly one of a `message`, a `toolCall` (its call id), a line of a workspace file (`path` and `line`), or any other thing a plugin declares (`anchor`, named by its kind as `comments.anchorKinds` lists it), or a reply when `replyTo` names a comment of that discussion. A line comment quotes the line and reads Outdated once it is edited. `@name` mentions reach that person’s inbox. Runs only when the user asked. Returns the comment.',
+    'Comment on a thread, project or installation, for the people sharing it (the agent never reads comments): a new discussion on exactly one of a `message`, a `toolCall` (its call id), a line of a workspace file (`path` and `line`), or any other thing a plugin declares (`anchor`, named by its kind as `comments.anchorKinds` lists it), or a reply when `replyTo` names a comment of that discussion. A line comment quotes the line and reads Outdated once it is edited. `@name` mentions reach that person’s inbox. Runs only when the user asked. Returns the comment.',
   input: Schema.Struct({
-    thread: ThreadId,
+    ...ownerFields,
     message: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'The message the comment is on, as `messages.list` names it.' })),
     toolCall: Schema.optionalKey(
       Schema.NonEmptyString.annotate({ description: 'The tool call the comment is on: the `callId` of a ToolCall part of the thread.' }),
@@ -231,7 +250,9 @@ export const commentsAdd = defineOperation({
     ),
     text: Text,
     replyTo: Schema.optionalKey(CommentId.annotate({ description: 'A comment of the discussion to reply in; omit to start a discussion.' })),
-  }).check(Schema.makeFilter(input => anchorOf(input) !== undefined || 'name exactly one anchor: `message`, `toolCall`, `path` with `line`, or `anchor`')),
+  })
+    .check(oneOwner)
+    .check(Schema.makeFilter(input => anchorOf(input) !== undefined || 'name exactly one anchor: `message`, `toolCall`, `path` with `line`, or `anchor`')),
   output: Comment,
   error: Schema.Union([CommentNotFound, CommentAnchorUnknown, CommentLimit, CommentStorageFailure]),
 })
@@ -243,12 +264,12 @@ export const commentsResolve = defineOperation({
   description:
     'Resolve a discussion (`resolved: true`) or reopen it (`resolved: false`), named by any of its comments. Nothing is deleted: a resolved discussion stays readable and can be reopened. Runs only when the user asked. Returns the discussion’s first comment.',
   input: Schema.Struct({
-    thread: ThreadId,
+    ...ownerFields,
     comment: CommentId,
     resolved: Schema.Boolean.annotate({
       description: 'true resolves the discussion, so its comment shows as resolved; false reopens it.',
     }),
-  }),
+  }).check(oneOwner),
   output: Comment,
   error: Schema.Union([CommentNotFound, CommentStorageFailure]),
 })
@@ -260,10 +281,10 @@ export const commentsEdit = defineOperation({
   description:
     'Change the words of a comment you wrote: only its author may, and it then reads edited (`editedAt`). The words it had before are kept, never overwritten. An edit mentions nobody anew and never reaches the agent. Runs only when the user asked. Returns the comment.',
   input: Schema.Struct({
-    thread: ThreadId,
+    ...ownerFields,
     comment: CommentId,
     text: Text,
-  }),
+  }).check(oneOwner),
   output: Comment,
   error: Schema.Union([CommentNotFound, CommentNotYours, CommentStorageFailure]),
 })
@@ -290,7 +311,7 @@ export const commentsAnchorAt = defineOperation({
   id: 'comments.anchorAt',
   kind: 'query',
   description: 'What a thing of a declared comment kind reads as now (its id, excerpt and digest), or null when it is not there. Read-only.',
-  input: Schema.Struct({ kind: AnchorKind, thread: ThreadId, id: Schema.NonEmptyString }),
+  input: Schema.Struct({ kind: AnchorKind, ...ownerFields, id: Schema.NonEmptyString }).check(oneOwner),
   output: Schema.NullOr(AnchorAnswer),
   // Each declaring plugin answers for its own kind, so two plugins declaring one kind is a conflict the kernel refuses to load.
   matchKey: input => input.kind,

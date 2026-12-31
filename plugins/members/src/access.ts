@@ -401,6 +401,15 @@ const remember = <V>(map: Map<string, V>, key: string, value: V) => {
 const threadResource = /^notre:\/\/z[1-9A-HJ-NP-Za-km-z]+\/thread\/([^/]+)$/
 const localThreadOf = (thread: string) => threadResource.exec(thread)?.[1] ?? thread
 
+// Only the owner fields the comments store uses may influence its guard.
+const CommentControls = Schema.Struct({ canComment: Schema.Boolean, editable: Schema.Array(Schema.String) })
+const hasCommentControls = Schema.is(CommentControls)
+const decodeCommentOwner = Schema.decodeUnknownOption(
+  Schema.Struct({
+    thread: Schema.optionalKey(Schema.NonEmptyString),
+    project: Schema.optionalKey(Schema.NonEmptyString),
+  }),
+)
 const Target = Schema.Struct({
   thread: Schema.optionalKey(Schema.String),
   /** `capabilities.grant`: the federation resource a capability covers. */
@@ -963,6 +972,9 @@ export const makeAccess = (options: AccessOptions) => {
       // A server job that acts for nobody reads any thread, as in `readsAll`: where a side chat works, what a person refused.
       const jobMay = right === 'read' || outlivesThread.has(operation) || endsWithThread.has(operation)
       if (exempt(snapshot, invocation) || (jobMay && (yield* actsForNobody(invocation)))) return Verdict.allow
+      // Installation discussions belong to installation owners. Never inherit a project from the active thread.
+      if (operation.startsWith('comments.') && decoded?.thread === undefined && decoded?.project === undefined)
+        return Verdict.deny('Ask an installation owner for access to installation comments.')
       const target = yield* targetOf(decoded, invocation)
       const subject = subjectOf(invocation)
       const guest = Policy.isGuest(subject)
@@ -1600,6 +1612,14 @@ export const makeAccess = (options: AccessOptions) => {
   const filteredFeed = <A, E, R>(options_: { readonly next: Stream.Stream<A, E, R>; readonly invocation: Invocation; readonly operation: string }) =>
     options_.next.pipe(Stream.filterEffect(element => visible({ element, invocation: options_.invocation, operation: options_.operation })))
 
+  // Thread snapshots already use threads.access. For other owners, narrow the controls with the same guard as a write.
+  const commentControls = (output: typeof CommentControls.Type, owner: Target | undefined) => {
+    if (owner?.thread !== undefined) return Effect.succeed(output)
+    return Effect.map(admit('comments.add', rightOf('comments.add'))(owner, undefined), verdict =>
+      verdict._tag === 'Allow' ? output : { ...output, canComment: false, editable: [] },
+    )
+  }
+
   const watchStream =
     (operation: string, right: Right): EachContribution['build'] =>
     () => ({
@@ -1614,6 +1634,14 @@ export const makeAccess = (options: AccessOptions) => {
             const inner = Stream.isStream(opened) ? opened : Stream.fromEffect(opened)
             const invocation = yield* CurrentInvocation
             if (invocation.participant === lookup) return inner
+            if (operation === 'comments.watch') {
+              const owner = Option.getOrUndefined(decodeCommentOwner(input))
+              if (owner?.thread === undefined)
+                return inner.pipe(
+                  Stream.filterEffect(() => Effect.map(admit(operation, right)(owner, undefined), verdict => verdict._tag === 'Allow')),
+                  Stream.mapEffect(output => (hasCommentControls(output) ? commentControls(output, owner) : Effect.succeed(output))),
+                )
+            }
             const target = yield* targetOf(Option.getOrUndefined(decodeTarget(input)), invocation).pipe(
               Effect.mapError(error => denied(operation, error.message)),
             )
@@ -1797,12 +1825,22 @@ export const makeAccess = (options: AccessOptions) => {
       }),
     }),
     contributeEach({
+      select: operation => operation.id === 'comments.list' && isGuarded(operation.id),
+      build: () => ({
+        phase: 'finalize',
+        name: 'comment-controls',
+        band: 'policy',
+        map: (output, input) =>
+          hasCommentControls(output) ? commentControls(output, Option.getOrUndefined(decodeCommentOwner(input))) : Effect.succeed(output),
+      }),
+    }),
+    contributeEach({
       select: operation => isGuarded(operation.id),
       build: operation => ({
         phase: 'admit',
         name: `admit-${operation.id}`,
         guard: input => {
-          const decoded = Option.getOrUndefined(decodeTarget(input))
+          const decoded = operation.id.startsWith('comments.') ? Option.getOrUndefined(decodeCommentOwner(input)) : Option.getOrUndefined(decodeTarget(input))
           const drafts = movesDraftsTo.has(operation.id) ? Option.getOrUndefined(decodeDraftsDestination(input)) : undefined
           return admit(operation.id, rightOf(operation.id))(decoded, destinationOf(decoded, drafts))
         },

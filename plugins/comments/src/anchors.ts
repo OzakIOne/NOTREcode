@@ -2,7 +2,7 @@ import { contribute, type EachContribution } from '@notrecode/kernel/contributio
 import type { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { Effect } from 'effect'
-import { type AnchorAnswer, commentsAnchorAt, commentsAnchorKinds } from './contracts.ts'
+import { type AnchorAnswer, type CommentOwner, ownerOf, commentsAnchorAt, commentsAnchorKinds } from './contracts.ts'
 
 /**
  * Declares a kind of thing people can comment on, as data. A plugin that owns such things puts what this returns in its
@@ -11,7 +11,7 @@ import { type AnchorAnswer, commentsAnchorAt, commentsAnchorKinds } from './cont
  * works as soon as it is on.
  *
  * - `kind`: what the things are called, such as `card`. One plugin owns a kind; the kernel refuses to load a second owner.
- * - `resolve`: answers where thing `id` is in `thread` as it reads now, or undefined when it is not there. It runs as the
+ * - `resolve`: answers where thing `id` is under the requested owner as it reads now, or undefined when it is not there. It runs as the
  *   caller, so a caller who cannot read the thing is refused the same way.
  */
 export interface CommentAnchorOptions {
@@ -22,7 +22,7 @@ export interface CommentAnchorOptions {
   readonly label: string
   /** Whether a new comment of this kind is also pushed into a running agent. Stored only for now; default false. */
   readonly toAgent?: boolean
-  readonly resolve: (thread: string, id: string) => Effect.Effect<AnchorAnswer | undefined, unknown, Kernel>
+  readonly resolve: (owner: CommentOwner, id: string) => Effect.Effect<AnchorAnswer | undefined, unknown, Kernel>
 }
 
 /** The contributions that declare a comment anchor kind: put them in the plugin's list. */
@@ -41,7 +41,7 @@ export const commentAnchor = (options: CommentAnchorOptions): ReadonlyArray<Each
         match: { keys: [options.kind] },
         // A refused or failed read is the same as a thing that is not there: the comment is refused as unknown.
         run: input =>
-          options.resolve(input.thread, input.id).pipe(
+          options.resolve(ownerOf(input), input.id).pipe(
             Effect.orElseSucceed(() => undefined),
             Effect.map(answer => answer ?? null),
           ),
