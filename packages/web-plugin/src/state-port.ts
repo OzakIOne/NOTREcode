@@ -1,5 +1,5 @@
 import { type Cause, Effect, Equal, Fiber, Match, Option, Queue, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
-import { PageStateOn, type PageStatePort, PageStateSet, type PageStateValues } from './sandboxed-page.ts'
+import { PageStateLabels, PageStateOn, type PageStatePort, PageStateSet, type PageStateValues } from './sandboxed-page.ts'
 import type { SharedPanel } from './shared-panel.ts'
 
 /**
@@ -31,11 +31,13 @@ interface Frame {
 type Job =
   | { readonly _tag: 'Asked'; readonly frame: Frame }
   | { readonly _tag: 'Set'; readonly frame: Frame; readonly set: PageStateSet }
+  | { readonly _tag: 'Labels'; readonly labels: Readonly<Record<string, string>> }
   | { readonly _tag: 'Changed' }
   | { readonly _tag: 'Scripts'; readonly run: boolean }
 
 const decodeOn = Schema.decodeUnknownOption(PageStateOn)
 const decodeSet = Schema.decodeUnknownOption(PageStateSet)
+const decodeLabels = Schema.decodeUnknownOption(PageStateLabels)
 
 const differences = (known: Map<string, Schema.Json | undefined>, values: Readonly<Record<string, Schema.Json>>) => {
   const keys = new Set([...known.keys(), ...Object.keys(values)])
@@ -102,6 +104,7 @@ export const openStatePort = Effect.fnUntraced(function* (
           yield* post([frame])
         })
       },
+      Labels: ({ labels }) => panel.setLabels(labels),
       Changed: () => post(asked),
       Scripts: ({ run }) => SubscriptionRef.set(scriptsRun, run),
     })
@@ -126,6 +129,11 @@ export const openStatePort = Effect.fnUntraced(function* (
             if (options.receive?.(data) === true) return
             if (Option.isSome(decodeOn(data))) {
               Queue.offerUnsafe(jobs, { _tag: 'Asked', frame })
+              return
+            }
+            const labels = decodeLabels(data)
+            if (Option.isSome(labels)) {
+              Queue.offerUnsafe(jobs, { _tag: 'Labels', labels: labels.value.labels })
               return
             }
             const set = decodeSet(data)

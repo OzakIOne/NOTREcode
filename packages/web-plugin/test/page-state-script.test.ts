@@ -5,6 +5,7 @@ import { SandboxedPage } from '../src/sandboxed-page.ts'
 interface ScriptStateApi {
   readonly on: (listener: (values: Record<string, unknown>) => void) => void
   readonly set: (key: unknown, value: unknown) => void
+  readonly labels: (labels: unknown) => void
 }
 
 interface ScriptGlobal {
@@ -117,6 +118,16 @@ describe('the page state script', () => {
     assert.strictEqual(pressed.errors.length, 4)
     pressed.notre().compose('fine')
     assert.deepStrictEqual(pressed.posted, [{ type: 'notre.compose', text: 'fine' }])
+  })
+
+  it('posts notre.state-labels with the words a person reads for each key, and nothing for a value that is not a map of strings', () => {
+    const page = makePage()
+    assert.isTrue(Object.isFrozen(page.notre().state.labels))
+    page.notre().state.labels({ towels: 'Towels', torch: 'Torch' })
+    assert.deepStrictEqual(page.posted, [{ type: 'notre.state-labels', labels: { towels: 'Towels', torch: 'Torch' } }])
+    for (const wrong of [null, 'Towels', ['Towels'], { towels: 3 }]) page.notre().state.labels(wrong)
+    assert.strictEqual(page.posted.length, 1)
+    assert.strictEqual(page.errors.length, 4)
   })
 
   it('posts notre.state-on once on the first on and calls a listener late when values are known', () => {

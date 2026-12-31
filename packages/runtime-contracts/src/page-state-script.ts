@@ -6,7 +6,8 @@
  * The protocol, for a frame that writes its own: it posts `{ type: 'notre.state-on' }` once, gets
  * `{ type: 'notre.state-values', post, seen, values }` each time the values change, and sets one key with
  * `{ type: 'notre.state-set', n, key, value, pressed, at }`: `n` counts its own sets, `at` is the last `post` it read and
- * `pressed` says a person pressed something just before.
+ * `pressed` says a person pressed something just before. It may also post `{ type: 'notre.state-labels', labels }` once,
+ * naming in the words a person reads each key it keeps (`notre.state.labels`): a notice says "Towels off", not "towels off".
  */
 
 /** Where the host serves the script to a plugin frame: `<script src="/ui/frame/notre/state.js"></script>`. */
@@ -162,9 +163,30 @@ export const pageStateScript = `(() => {
     }
   }
 
+  const labels = map => {
+    try {
+      if (map === null || typeof map !== 'object' || isArray(map)) {
+        console.error('notre.state.labels: pass an object of key: label')
+        return
+      }
+      const copy = {}
+      for (const key of Object.keys(map)) {
+        if (typeof map[key] !== 'string') {
+          console.error('notre.state.labels: every label is a string')
+          return
+        }
+        put(copy, key, map[key])
+      }
+      parent.postMessage({ type: 'notre.state-labels', labels: copy }, '*')
+    } catch (error) {
+      console.error('notre.state.labels failed', error)
+    }
+  }
+
   const frozen = Object.freeze({
     on: Object.freeze(on),
     set: Object.freeze(set),
+    labels: Object.freeze(labels),
   })
   const notre = Object.freeze({ state: frozen, compose: Object.freeze(compose) })
   Object.defineProperty(globalThis, 'notre', { value: notre, writable: false, configurable: false, enumerable: true })

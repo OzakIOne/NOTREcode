@@ -29,6 +29,8 @@ import {
   isUnsaved,
   keptOf,
   type Merge,
+  type Labels,
+  labelled,
   noticeOf,
   type PanelError,
   type PanelNotice,
@@ -60,6 +62,8 @@ interface PanelOptions extends PanelPlace {
   readonly merge?: Merge
   /** This view shows who else looks and where (`people`, `show`). Off by default: a view that draws nobody pays nothing. */
   readonly look?: boolean
+  /** The words a person reads for a key in a notice, such as the label of its field: `{ towels: 'Towels' }`. A key with no label reads as itself. A page can also name them (`notre.state.labels`). */
+  readonly labels?: Labels
 }
 
 /** Somebody who looks at the panel; `mine` is a view of the person of this one, on another tab or device. */
@@ -75,6 +79,8 @@ export interface SharedPanel {
   readonly remove: (key: string, options?: { readonly pressed?: boolean }) => Effect.Effect<void>
   /** Shows the values at once and saves them all together, or none of them (a box and its label). */
   readonly setTogether: (values: ReadonlyArray<readonly [string, Schema.Json]>, options?: { readonly pressed?: boolean }) => Effect.Effect<void>
+  /** Names the keys in the words a person reads in a notice (`labels`), from now on; a key with none reads as itself. */
+  readonly setLabels: (labels: Labels) => Effect.Effect<void>
   /** Saves again, as one group, the values of the notice that gave way: over the newer ones, from their revisions now. */
   readonly useMine: Effect.Effect<void>
   /** Drops the values that gave way: nothing is saved. */
@@ -518,6 +524,10 @@ export const openSharedPanel = Effect.fnUntraced(function* (at: PanelOptions): E
   // The page's one connection: two islands that show the same panel share its session.
   const client = Connection.of(yield* KernelClient)
   const state = yield* Effect.acquireRelease(join(client, at), joined => SubscriptionRef.update(joined, now => ({ ...now, views: now.views - 1 })))
+  if (at.labels !== undefined) {
+    const named = at.labels
+    yield* SubscriptionRef.update(state, now => labelled(now, named))
+  }
 
   const change = Effect.fnUntraced(function* (key: string, value: Schema.Json | undefined, pressed: boolean) {
     const connected = yield* isConnected(client)
@@ -568,6 +578,7 @@ export const openSharedPanel = Effect.fnUntraced(function* (at: PanelOptions): E
       const connected = yield* isConnected(client)
       yield* SubscriptionRef.update(state, now => useMineState(now, connected))
     }),
+    setLabels: labels => SubscriptionRef.update(state, now => labelled(now, labels)),
     dismissGaveWay: SubscriptionRef.update(state, dismissGaveWay),
     notice: SubscriptionRef.changes(state).pipe(
       Stream.map(noticeOf),

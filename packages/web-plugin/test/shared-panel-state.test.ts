@@ -10,6 +10,7 @@ import {
   emptyPanel,
   inherited,
   keptOf,
+  labelled,
   type Merge,
   noticeOf,
   type PanelState,
@@ -220,6 +221,26 @@ describe('keys changed from their revision', () => {
     assert.strictEqual(
       noticeOf({ ...emptyPanel, gaveWay: given })?.text,
       'Not saved: towels, torch, name, count, shape were changed elsewhere meanwhile, and the newer value is shown. Your values: towels off, torch on, name "lake", count 3, shape changed.',
+    )
+  })
+
+  it('names a key by its label in a notice when the panel gives one, and as itself when it does not', () => {
+    const given = new Map<string, Schema.Json | undefined>([
+      ['towels', false],
+      ['torch', false],
+    ])
+    const labels = { towels: 'Towels', torch: 'Torch' }
+    assert.strictEqual(
+      noticeOf(labelled({ ...emptyPanel, gaveWay: given }, labels))?.text,
+      'Not saved: Towels, Torch were changed elsewhere meanwhile, and the newer value is shown. Your values: Towels off, Torch off.',
+    )
+    assert.strictEqual(
+      noticeOf(labelled({ ...emptyPanel, gaveWay: new Map([['towels', false]]) }, { torch: 'Torch' }))?.text,
+      'Not saved: towels was changed elsewhere meanwhile, and the newer value is shown. Your value: towels off.',
+    )
+    assert.strictEqual(
+      noticeOf({ ...emptyPanel, gaveWay: given })?.text,
+      'Not saved: towels, torch were changed elsewhere meanwhile, and the newer value is shown. Your values: towels off, torch off.',
     )
   })
 

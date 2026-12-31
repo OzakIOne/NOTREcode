@@ -78,6 +78,8 @@ export interface PanelState {
   readonly failed: { readonly message: string } | undefined
   /** The values this person set that gave way to a newer one, by key (`undefined` removes it). Kept until Use mine or dismissal. */
   readonly gaveWay: GaveWay
+  /** The words a person reads for a key in a notice, by key; a key with none reads as itself. */
+  readonly labels: Labels
   /** This tab holds a copy of what waits: a reload sends it (`KeptPanel`). False until a copy was written. */
   readonly kept: boolean
   readonly views: number
@@ -122,6 +124,7 @@ export const emptyPanel: PanelState = {
   startsFrom: null,
   groups: 0,
   gaveWay: new Map(),
+  labels: {},
   kept: false,
   views: 0,
   ended: false,
@@ -497,10 +500,16 @@ export const noticeOf = (state: PanelState): PanelNotice | null => {
       ? { kind: 'offline', text: 'Not connected. Your changes are kept in this tab and saved when the connection is back.' }
       : { kind: 'offline', text: 'Not connected. Keep this open: your changes are saved when the connection is back.' }
   }
-  return state.gaveWay.size > 0 ? { kind: 'gave-way', text: givenWayText(state.gaveWay) } : null
+  return state.gaveWay.size > 0 ? { kind: 'gave-way', text: givenWayText(state.gaveWay, state.labels) } : null
 }
 
 const clip = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text)
+
+/** The words a person reads for a key in a notice, by key (`PanelOptions.labels`). */
+export type Labels = Readonly<Record<string, string>>
+
+/** The panel's labels from now on: a page or an option names them, and the notice reads them at once. */
+export const labelled = (state: PanelState, labels: Labels): PanelState => ({ ...state, labels })
 
 /** How a person's value reads in a notice: a switch as on or off, a text in quotes, a number as it is, anything else as changed. */
 const valueWords = (value: Schema.Json | undefined): string => {
@@ -511,10 +520,11 @@ const valueWords = (value: Schema.Json | undefined): string => {
 }
 
 /** Names the keys that gave way and shows the person's own values beside the newer ones, which the panel shows. */
-const givenWayText = (given: GaveWay): string => {
+const givenWayText = (given: GaveWay, labels: Labels): string => {
   const keys = [...given.keys()]
-  const values = [...given].map(([key, value]) => `${key} ${valueWords(value)}`)
-  const names = keys.length === 1 ? `${keys[0]} was` : `${keys.join(', ')} were`
+  const label = (key: string) => (Object.hasOwn(labels, key) ? labels[key] : undefined) ?? key
+  const values = [...given].map(([key, value]) => `${label(key)} ${valueWords(value)}`)
+  const names = keys.length === 1 ? `${label(keys[0] ?? '')} was` : `${keys.map(label).join(', ')} were`
   return `Not saved: ${names} changed elsewhere meanwhile, and the newer value is shown. Your ${keys.length === 1 ? 'value' : 'values'}: ${values.join(', ')}.`
 }
 

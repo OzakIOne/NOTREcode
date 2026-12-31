@@ -19,6 +19,7 @@ const packingList =
     .map(key => `<label><input type="checkbox" data-key="${key}" disabled>${key[0]?.toUpperCase()}${key.slice(1)}</label>`)
     .join('') +
   '</main><script>const boxes=[...document.querySelectorAll("input")]\n' +
+  'notre.state.labels({towels:"Towels",torch:"Torch",jackets:"Jackets"})\n' +
   'for(const box of boxes)box.addEventListener("change",()=>notre.state.set(box.dataset.key,box.checked))\n' +
   'notre.state.on(values=>{for(const box of boxes){box.disabled=false;box.checked=values[box.dataset.key]===true}})</script></body></html>'
 
@@ -329,7 +330,7 @@ describe('web: a tick made without a connection', () => {
               timeout: 60_000,
             })
             yield* shootTo(owner.page, `gave-way-${viewport.name}-notice.png`)
-            yield* says(owner.page, 'the notice names the values that gave way', 'Your values: towels off, torch off.')
+            yield* says(owner.page, 'the notice names the values that gave way', 'Your values: Towels off, Torch off.')
 
             // Use mine: one press saves both values over the newer ones.
             yield* waitStep({
