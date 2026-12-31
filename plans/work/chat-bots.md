@@ -219,3 +219,4 @@ its public shell without authentication and was not used as evidence.
 ## Open work from the December 7 list
 
 - [ ] **NOT STARTED** Chat bridge guest turns (CB1–CB4 policy and budgets), links mode slice 2, Slack — chat-bots resume line ^vp8fzy9d
+- [ ] The routed relay says when it drops rows: past its per-server cap its table drops the oldest rows without a word (plan 41 R11 report). Not built: record only, from reading the code; starts when the orchestrator gives it out (mail `c0701e0a`) ^rtdrp7ck

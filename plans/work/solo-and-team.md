@@ -110,4 +110,5 @@ Q5 (solo and multiplayer): Sol 6.5 (solo 7.5, multiplayer 7, switching 5), Opus 
 ## Open work from the December 7 list
 
 - [ ] **NOT STARTED** Solo and team M1–M15 (`minimal` the solo default, `team` profile, `plugins.on/off`, lazy-on at first share) — solo-and-team (owner decisions M1, M8 2026-12-06) ^s2f34779
+- [ ] Security and trust item, from the plan 41 R10 read; the orchestrator has the detail (mail `c0701e0a`) ^tmrv4kxe
 - [x] Approval card says whose turn wants what in plain words, names the agent, never "Agent", and where it runs; the following tag can be dragged or tucked. On main: `5315d4fc06`, `11ef738381`, `68a5fb637c`. Checked by `plugins/runs/test/run-control.effect.test.ts` (agent name, folder, remote machine) and `plugins/presence/test/follow.test.ts` (dragging, keyboard, remembered place, restoring the tucked tag); read in the source, not run again ^hf7ncxee
