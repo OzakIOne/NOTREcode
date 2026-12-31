@@ -92,6 +92,9 @@ const switchStyles = {
 /** The 32 × 18 track alone, for a row that is itself the switch, as a menu's account row. */
 export const switchTrack = switchStyles.track
 
+/** The 26 × 14 track alone, for a chip that is itself the switch, as the composer's auto-retry. */
+export const switchSmallTrack = switchStyles.smallTrack
+
 /**
  * DSH's settings switch (a 32 × 18 track), with its words before it when `showLabel`: the AI accounts' "Show this
  * account" and the MCP servers' on/off share it (golden rule 15). A 44 px target on a phone and a touch screen.

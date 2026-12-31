@@ -42,7 +42,7 @@ export const ThreadRegions = {
   composerWorking: 'thread.composer.working',
   /**
    * DSH's meter line under the composer card: what the thread has run and cost so far (the usage plugin's Thread statistics
-   * and Token usage). It has no core item: every reading on it is a plugin's.
+   * and Token usage), after the open thread's settings on a wide page (`threadControls`): its folder and auto-retry.
    */
   composerMeter: 'thread.composer.meter',
   /**
@@ -113,6 +113,17 @@ export const threadScope = { param: 'scope', draft: 'draft' } as const
 const threadOnly: ThreadSlotItem['when'] = [{ param: threadScope.param, not: threadScope.draft }]
 
 /**
+ * Where an open thread's settings stand (`when` only, owner 2026-12-31): on a wide page the folder, the approval mode and
+ * auto-retry sit on the meter line under the card, beside the turns, steps and cache hit, so the card's row keeps the
+ * draft's own controls. A phone, whose meter line folds behind ⋯, and a new thread, which has no meter line yet, keep
+ * them in the row.
+ */
+export const threadControls = { param: 'controls', meter: 'meter' } as const
+
+const inRow: ThreadSlotItem['when'] = [{ param: threadControls.param, not: threadControls.meter }]
+const onMeter: ThreadSlotItem['when'] = [{ param: threadControls.param, equals: threadControls.meter }]
+
+/**
  * The panel's own content, as the items it stands in for. `rank` is the order the panel draws them in: the lead control,
  * the plugins' lead chips, the title, the budget and goal chips, the plugins' actions and the run state in the header; the first-run card and the
  * landing list above the timeline, the run's card; the composer card, whose control row
@@ -147,9 +158,9 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   coreItem(ThreadRegions.composerStart, 'core:attach', 100),
   coreItem(ThreadRegions.composerStart, 'core:plan', 200),
   // The thread's own auto-retry after a quota reset: a tick the row keeps, beside plan mode.
-  coreItem(ThreadRegions.composerStart, 'core:quota', 250),
+  coreItem(ThreadRegions.composerStart, 'core:quota', 250, inRow),
   // t3code's folder chip, quiet: where an open thread runs (a new thread picks it in the start bar).
-  coreItem(ThreadRegions.composerStart, 'core:folder', 300),
+  coreItem(ThreadRegions.composerStart, 'core:folder', 300, inRow),
   // Status: the rows folded into the thread's one line, reachable when there is no line too.
   coreItem(ThreadRegions.composerStart, 'core:status', 350, threadOnly),
   // Your messages, where `web.threadMarksPlace` puts it in the box's row: the list icon and how many messages it holds,
@@ -162,6 +173,10 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   coreItem(ThreadRegions.composerEnd, 'core:context', 400),
   coreItem(ThreadRegions.composerEnd, 'core:send', 500),
   // The dock's own rows fold into the thread's one line, as the plugins' do (`SlotItem.folds`).
+  // The settings the row gives up on a wide page (`threadControls`): the folder first, then auto-retry; the approval
+  // mode's chip goes between them and the usage readings close the line.
+  coreItem(ThreadRegions.composerMeter, 'core:folder', 100, onMeter),
+  coreItem(ThreadRegions.composerMeter, 'core:quota', 300, onMeter),
   coreItem(ThreadRegions.composerDock, 'core:live', 100, undefined, true),
   coreItem(ThreadRegions.composerDock, 'core:queue', 400, undefined, true),
   // A narrow pane's one line of the context column, right above the card (DeepSeek Flash's round 2 status strip).
