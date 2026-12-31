@@ -1,3 +1,4 @@
+import { devPageSecurityHeaders, pageSecurityHeaders } from '@notrecode/web-app/route'
 import { Host } from '@notrecode/host/host'
 import { makeNodeHttpServer } from '@notrecode/transport'
 import { BuiltFile } from '@notrecode/transport/built-file'
@@ -21,7 +22,7 @@ const withMeta = (html: string, metas: ReadonlyArray<PageMeta>) =>
  * keeps the build while the server, and any browser on it, still runs.
  *
  * The build's files are answered by the served route's own code: compressed, and cached by the browser as there. Its
- * security headers stay out, because this page talks to a transport on another port, which they refuse.
+ * assets carry the served policy unchanged. Only the document connects to the separate runtime.
  */
 export const serveBuiltPage = Effect.fn('built page serve')(function* (options: {
   readonly directory: string
@@ -34,6 +35,7 @@ export const serveBuiltPage = Effect.fn('built page serve')(function* (options: 
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   yield* PageStore.hold({ directory: options.directory, pid: (yield* Host).pid })
+  const headers = { ...devPageSecurityHeaders(options.transport), 'cache-control': 'no-store' }
   const index = yield* fs.readFileString(path.join(options.directory, 'index.html'))
   const listed = yield* fs.readDirectory(options.directory, { recursive: true })
   // Compressed on its first request and kept: a session loads a part of the build, and pays for that part only.
@@ -58,11 +60,11 @@ export const serveBuiltPage = Effect.fn('built page serve')(function* (options: 
         return HttpServerResponse.fromClientResponse(yield* client.execute(HttpClientRequest.get(`${options.transport}${request.url}`)))
       }
       const file = files.get(url.pathname)
-      if (file !== undefined) return yield* BuiltFile.answer(request, url.pathname, yield* file, {})
+      if (file !== undefined) return yield* BuiltFile.answer(request, url.pathname, yield* file, pageSecurityHeaders)
 
       return HttpServerResponse.text(withMeta(index, options.metas(url.searchParams.get('as') ?? '')), {
         contentType: 'text/html; charset=utf-8',
-        headers: { 'cache-control': 'no-store' },
+        headers,
       })
     }).pipe(Effect.provide(FetchHttpClient.layer)),
   )
