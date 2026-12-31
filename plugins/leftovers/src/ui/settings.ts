@@ -90,7 +90,7 @@ export const LeftoversSettingsNoDeps = LeftoversSettingsDef.make({
           h.p.class(styles.text).children('The list, the grouping and the actions live in the Leftovers panel.'),
           Button(h, { props: { type: 'button' }, onPress: LeftoversSettingsMessage.Opened() })
             .attr('data-leftovers-action', 'open-panel')
-            .attr('aria-label', 'Open the Leftovers panel')
+            .attr('aria-label', 'Open Leftovers')
             .class(classes(buttonClasses.secondarySm))
             .children('Open Leftovers ↗'),
         ),

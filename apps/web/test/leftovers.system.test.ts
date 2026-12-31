@@ -125,10 +125,9 @@ describe('web: the Leftovers panel', () => {
             const shoot = (name: string) => paths.shoot(page, `leftovers-${viewport.name}-${name}.png`)
             yield* openSettings(page, viewport)
             yield* settingsTab(page, 'Leftovers')
-            yield* Effect.promise(() => page.locator('[data-leftovers-action="open-panel"]').click())
-            // The panel opens behind the Settings dialog, which stays (plans/17 SO1): a person closes it to reach the panel.
-            yield* seeAttached(page, '[data-leftovers-opened]')
-            yield* Effect.promise(() => page.getByRole('button', { name: 'Close settings', exact: true }).click())
+            yield* seeVisible(page, '[role="dialog"] [data-settings-expanded]')
+            yield* Effect.promise(() => page.locator('[data-leftovers-settings]').getByRole('button', { name: 'Open Leftovers', exact: true }).click())
+            yield* seeGone(page, '[role="dialog"] [data-settings-expanded]')
             yield* seeGone(page, '[data-leftovers-settings]')
             const row = '[data-leftovers-panel] [data-leftover]'
             yield* seeVisible(page, row, 20_000)
