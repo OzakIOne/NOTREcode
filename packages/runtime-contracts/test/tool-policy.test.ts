@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { ToolPolicy, type PresetToolPolicy } from '../src/tool-policy.ts'
 
 const policy = (overrides: Partial<PresetToolPolicy> = {}): PresetToolPolicy => ({
@@ -27,38 +27,61 @@ describe('preset tool policy', () => {
     assert.isTrue(ToolPolicy.hasList(policy({ deny: ['shell.run'] })))
   })
 
-  it('refuses the first matching rule, a broken pattern failing closed and the empty pattern refusing every call', () => {
-    const refusal = ToolPolicy.ruleRefusal(
-      preset({
-        ...policy(),
-        rules: [
-          { tool: 'shell.run', match: '', reason: 'no shell', grant: 'ask the user' },
-          { tool: 'shell.*', match: 'git push', reason: 'never push', grant: 'ask the lead' },
-        ],
-      }),
-      'shell.run',
-      { command: 'git push' },
-    )
-    assert.include(refusal ?? '', 'preset coordinator refuses this shell.run call: no shell')
-    assert.include(refusal ?? '', 'To allow it, the user can: ask the user')
-    const matched = ToolPolicy.ruleRefusal(
-      preset({ ...policy(), rules: [{ tool: 'vcs.*', match: 'push', reason: 'never push', grant: 'ask the lead' }] }),
-      'vcs.push',
-      { note: 'push' },
-    )
-    assert.include(matched ?? '', 'never push')
-    const broken = ToolPolicy.ruleRefusal(
-      preset({ ...policy(), rules: [{ tool: 'vcs.push', match: '(', reason: 'bad pattern', grant: 'fix it' }] }),
-      'vcs.push',
-      {},
-    )
-    assert.include(broken ?? '', 'bad pattern')
-    assert.isUndefined(
-      ToolPolicy.ruleRefusal(preset({ ...policy(), rules: [{ tool: 'vcs.push', match: 'nope', reason: 'unused', grant: 'none' }] }), 'vcs.push', {
-        note: 'ok',
-      }),
-    )
-  })
+  it.effect('refuses the first matching rule, a broken pattern failing closed and the empty pattern refusing every call', () =>
+    Effect.gen(function* () {
+      const refusal = yield* ToolPolicy.ruleRefusal(
+        preset({
+          ...policy(),
+          rules: [
+            { tool: 'shell.run', match: '', reason: 'no shell', grant: 'ask the user' },
+            { tool: 'shell.*', match: 'git push', reason: 'never push', grant: 'ask the lead' },
+          ],
+        }),
+        'shell.run',
+        { command: 'git push' },
+      )
+      assert.include(refusal ?? '', 'preset coordinator refuses this shell.run call: no shell')
+      assert.include(refusal ?? '', 'To allow it, the user can: ask the user')
+      const matched = yield* ToolPolicy.ruleRefusal(
+        preset({ ...policy(), rules: [{ tool: 'vcs.*', match: 'push', reason: 'never push', grant: 'ask the lead' }] }),
+        'vcs.push',
+        { note: 'push' },
+      )
+      assert.include(matched ?? '', 'never push')
+      const unsupported = yield* ToolPolicy.ruleRefusal(
+        preset(policy({ rules: [{ tool: 'vcs.*', match: 'push(?= )', reason: 'protected', grant: 'ask the lead' }] })),
+        'vcs.push',
+        { note: 'other' },
+      )
+      assert.include(unsupported ?? '', 'Write it without that part')
+      const broken = yield* ToolPolicy.ruleRefusal(
+        preset({ ...policy(), rules: [{ tool: 'vcs.push', match: '(', reason: 'bad pattern', grant: 'fix it' }] }),
+        'vcs.push',
+        {},
+      )
+      assert.include(broken ?? '', 'bad pattern')
+      assert.isUndefined(
+        yield* ToolPolicy.ruleRefusal(preset({ ...policy(), rules: [{ tool: 'vcs.push', match: 'nope', reason: 'unused', grant: 'none' }] }), 'vcs.push', {
+          note: 'ok',
+        }),
+      )
+    }),
+  )
+
+  it.effect('only the target path can exempt a write and an invalid exception fails closed', () =>
+    Effect.gen(function* () {
+      const check = (input: Schema.Json, unlessPath = '^plans/') =>
+        ToolPolicy.ruleRefusal(
+          preset(policy({ rules: [{ tool: 'fs.write', match: '', unlessPath, reason: 'notes only', grant: 'write a note' }] })),
+          'fs.write',
+          input,
+        )
+      assert.isUndefined(yield* check({ path: 'plans/note.md' }))
+      assert.isDefined(yield* check({ path: 'src/code.ts', nested: { path: 'plans/note.md' } }))
+      assert.isDefined(yield* check({ path: 'plans/../src/code.ts' }))
+      assert.isDefined(yield* check({ path: 'plans/note.md' }, '(?=plans/)'))
+    }),
+  )
 
   it('knows whether any call rule names an operation', () => {
     assert.isFalse(ToolPolicy.hasRule(policy(), 'shell.run'))

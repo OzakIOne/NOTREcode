@@ -1,5 +1,6 @@
 import { defineOperation } from '@notrecode/kernel/operation'
-import { Option, Schema } from 'effect'
+import { compilePattern } from '@notrecode/kernel/pattern'
+import { Effect, Option, Schema } from 'effect'
 
 /**
  * A call a preset refuses while the tool stays offered: `tool` is an operation id or `prefix.*`, `match` a regular
@@ -9,6 +10,8 @@ import { Option, Schema } from 'effect'
 const PresetCallRule = Schema.Struct({
   tool: Schema.String,
   match: Schema.String,
+  /** Exempt a matching top-level file path from this refusal. */
+  unlessPath: Schema.optionalKey(Schema.NonEmptyString),
   reason: Schema.String,
   grant: Schema.String,
 })
@@ -94,24 +97,30 @@ const permits = (policy: PresetToolPolicy, operationId: string): boolean =>
 /** The list part only: null allow and empty deny means there is no list. */
 const hasList = (policy: PresetToolPolicy): boolean => policy.allow !== null || policy.deny.length > 0
 
-/** A pattern that does not compile refuses every call of its tool: a rule that cannot be read must not let calls through. */
-const inputMatches = (match: string, input: string): boolean => {
-  if (match === '') return true
-  try {
-    return new RegExp(match, 'u').test(input)
-  } catch {
-    return true
+/** Refuse the first matching call. An unreadable rule must never let its tool through. */
+const ruleRefusal = Effect.fnUntraced(function* (preset: { id: string; tools: PresetToolPolicy }, operationId: string, input: Schema.Json) {
+  let text: string | undefined
+  for (const rule of preset.tools.rules ?? []) {
+    if (!matches(rule.tool, operationId)) continue
+    const refusal = `preset ${preset.id} refuses this ${operationId} call: ${rule.reason}. It was not run; do not retry it. To allow it, the user can: ${rule.grant}`
+    const denied = yield* Effect.gen(function* () {
+      if (rule.match !== '') {
+        text ??= JSON.stringify(input) ?? ''
+        const pattern = yield* compilePattern(rule.match)
+        if (!pattern.test(text)) return undefined
+      }
+      if (rule.unlessPath !== undefined && typeof input === 'object' && input !== null && 'path' in input && typeof input.path === 'string') {
+        const exception = yield* compilePattern(rule.unlessPath)
+        if (!input.path.split('/').includes('..') && exception.test(input.path)) return undefined
+      }
+      return refusal
+    }).pipe(
+      Effect.catch(error => Effect.succeed(`${refusal}. ${error.message} ${error.hint}`)),
+      Effect.catchDefect(() => Effect.succeed(`${refusal}. The preset pattern could not run. Simplify the pattern and check the preset.`)),
+    )
+    if (denied !== undefined) return denied
   }
-}
-
-/** The refusal text of the first matching call rule, or undefined. */
-const ruleRefusal = (preset: { id: string; tools: PresetToolPolicy }, operationId: string, input: Schema.Json): string | undefined => {
-  const text = JSON.stringify(input) ?? ''
-  const rule = (preset.tools.rules ?? []).find(candidate => matches(candidate.tool, operationId) && inputMatches(candidate.match, text))
-  return rule === undefined
-    ? undefined
-    : `preset ${preset.id} refuses this ${operationId} call: ${rule.reason}. It was not run; do not retry it. To allow it, the user can: ${rule.grant}`
-}
+})
 
 /** Whether any call rule names this operation. */
 const hasRule = (policy: PresetToolPolicy, operationId: string): boolean => (policy.rules ?? []).some(candidate => matches(candidate.tool, operationId))

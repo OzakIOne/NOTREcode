@@ -128,6 +128,17 @@ const setup = (options: {
   })
 
 describe('MCP calls under a preset tool list', () => {
+  it.live('a preset pattern that cannot run blocks the MCP call with a repair hint', () =>
+    Effect.gen(function* () {
+      const rules = [{ tool: release.id, match: 'release(?= )', reason: 'restricted', grant: 'ask the lead' }]
+      const { client, ran } = yield* setup({ thread: 'limited', byThread: new Map([['limited', { allow: null, deny: [], rules }]]) })
+      const result = yield* client.callTool({ name: release.id, arguments: {} })
+      assert.isTrue(result.isError)
+      assert.include(textOf(result), 'Write it without that part')
+      assert.lengthOf(ran, 0)
+    }).pipe(Effect.scoped, Effect.provide(services())),
+  )
+
   it.live('refuses an unlisted tool directly and as a tools.call target before it runs, and runs a listed one', () =>
     Effect.gen(function* () {
       const { client, ran } = yield* setup({ thread: 'denied', byThread: new Map([['denied', { allow: ['deploy.status'], deny: [] }]]) })

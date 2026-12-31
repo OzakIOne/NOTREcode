@@ -45,7 +45,9 @@ const loosening = (current: PresetOverlay | null, next: PresetOverlay | null): s
   const dropped = from.tools.deny.filter(pattern => !to.tools.deny.some(outer => covers(outer, pattern)))
   if (dropped.length > 0) return `it no longer denies ${dropped.join(', ')}`
   const kept = to.tools.rules ?? []
-  const lifted = (from.tools.rules ?? []).filter(rule => !kept.some(next => next.tool === rule.tool && next.match === rule.match))
+  const lifted = (from.tools.rules ?? []).filter(
+    rule => !kept.some(next => next.tool === rule.tool && next.match === rule.match && next.unlessPath === rule.unlessPath),
+  )
   if (lifted.length > 0) return `it no longer refuses ${lifted.map(rule => `${rule.tool} (${rule.reason})`).join(', ')}`
   if (from.maxSteps !== null && (to.maxSteps === null || to.maxSteps > from.maxSteps))
     return `it raises the step cap from ${from.maxSteps} to ${to.maxSteps ?? 'the agent default'}`
