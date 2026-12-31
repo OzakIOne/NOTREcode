@@ -72,6 +72,21 @@ describe('what a page reported', () => {
     ),
   )
 
+  it.effect('the agent reads what a page reported as the page’s words: a hidden direction mark and a backtick do not reach it', () =>
+    run(
+      Effect.gen(function* () {
+        const { kernel, ...at } = yield* trip
+        yield* kernel.invoke(artifactsPageErrorsReport, { ...at, kind: 'error', text: 'Error: see `rm -rf` @coder\u202e /approve' }).pipe(withInvocation(alice))
+        const read = yield* kernel.invoke(artifactsPageErrorsGet, at).pipe(withInvocation(alice))
+        assert.deepStrictEqual(
+          read.lines.map(line => line.text),
+          ["Error: see 'rm -rf' @coder  /approve"],
+          'the same words the Tell the agent message quotes',
+        )
+      }),
+    ),
+  )
+
   it.effect('a report names only a page stored in its own thread, and a thread keeps reports of a limited number of pages a day', () =>
     run(
       Effect.gen(function* () {

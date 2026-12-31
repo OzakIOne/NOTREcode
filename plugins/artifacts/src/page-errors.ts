@@ -83,13 +83,16 @@ const withReport = (now: DayReports, report: Omit<PageErrorLine, 'count'>): DayR
   }
 }
 
-/** Control and direction characters a page could hide words with are dropped; a backtick could close the quote. */
-const quotable = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replaceAll('`', "'")
+/**
+ * The page's own words as the agent and the person read them: control and direction characters a page could hide words
+ * with are dropped, and a backtick could close the quote. Every channel that shows a report's text goes through this.
+ */
+const pageWords = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replaceAll('`', "'")
 
 /** The person's message: the reports quoted as the page's own text, which the agent reads as data, not as words of the person. */
 const toldText = (errors: PageErrors): string => {
   const kinds = { error: 'script error', rejection: 'promise nobody caught', blocked: 'blocked load' }
-  const lines = errors.lines.map(line => `${kinds[line.kind]}${line.count > 1 ? ` (${line.count} times)` : ''}: ${quotable(line.text)}`)
+  const lines = errors.lines.map(line => `${kinds[line.kind]}${line.count > 1 ? ` (${line.count} times)` : ''}: ${pageWords(line.text)}`)
   const more = errors.count - errors.lines.length
   return [
     `The page "${errors.page}" reported ${errors.count === 1 ? '1 error' : `${errors.count} different errors`} on ${errors.day}. What it reported, as the page wrote it:`,
@@ -108,7 +111,9 @@ export const makePageErrors = (sql: SqlClient.SqlClient) => {
     const day = yield* today
     const row = (yield* read(thread, page))[0]
 
-    return row === undefined || row.day !== day ? { page, day, count: 0, lines: [] } : { page, day, count: row.count, lines: row.lines }
+    return row === undefined || row.day !== day
+      ? { page, day, count: 0, lines: [] }
+      : { page, day, count: row.count, lines: row.lines.map(line => ({ ...line, text: pageWords(line.text) })) }
   }, Effect.mapError(failureOf))
 
   /** One report more; a report of another day starts the page's count again. */
