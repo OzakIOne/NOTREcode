@@ -1,6 +1,6 @@
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { leftoversScan, leftoversReap } from '@notrecode/leftovers/contracts'
+import { leftoversScan, leftoversReap } from '@notrecode/runtime-contracts/leftovers'
 import { serveLogLeftovers } from '../src/serve-log.ts'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'

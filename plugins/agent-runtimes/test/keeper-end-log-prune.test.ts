@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { leftoversReap, leftoversScan } from '@notrecode/runtime-contracts/leftovers'
 import { keeperLeftovers } from '../src/keeper-leftovers.ts'
 import { KeeperClient } from '../src/keeper/client.ts'
 

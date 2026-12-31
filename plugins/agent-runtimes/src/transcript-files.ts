@@ -1,9 +1,14 @@
 import { freeDiskBytes } from '@notrecode/storage/free-disk'
 import { Sha256 } from '@notrecode/transport/sha256'
-import { Effect, FileSystem, Option, Path, Stream } from 'effect'
+import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 
 const floor = 15 * 1024 ** 3
-const unsafe = () => Effect.fail(new Error('Transcript unavailable or changed. Check the managed profile, its locks and free space before retrying.'))
+class TranscriptUnavailable extends Schema.TaggedError<TranscriptUnavailable>()('TranscriptUnavailable', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+const unsafe = () =>
+  Effect.fail(new TranscriptUnavailable({ message: 'Transcript unavailable or changed.', hint: 'Check the managed profile, its locks and free space before retrying.' }))
 const sessionName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu
 const archiveName = /^(.+)\.jsonl\.notre-([0-9]+)-([a-f0-9]{64})\.gz$/u
 
@@ -12,6 +17,7 @@ export const managedProfile = Effect.fnUntraced(function* (home: string, profile
   const fs = yield* FileSystem.FileSystem
   if (!path.isAbsolute(home) || path.dirname(profile) !== path.join(home, 'ai-accounts', 'profiles', 'claude')) return false
   const relative = path.relative(home, profile)
+
   return (yield* fs.realPath(profile)) === path.join(yield* fs.realPath(home), relative)
 })
 
@@ -71,6 +77,7 @@ export const transcriptFiles = Effect.fn('transcript files list')(function* (pro
       }),
     { discard: true },
   )
+
   return rows
 })
 type Entry = Effect.Success<ReturnType<typeof transcriptFiles>>[number]
@@ -81,10 +88,10 @@ const transform = Effect.fn('transcript stream')(function* (file: string, unpack
   let bytes = 0
   const source = yield* Stream.toReadableStreamEffect(fs.stream(file))
   const codec = unpack ? new DecompressionStream('gzip') : new CompressionStream('gzip')
-  // Web codecs accept BufferSource, including the byte chunks the file stream emits.
+  // SAFETY: Web codecs accept BufferSource, including the byte chunks the file stream emits.
   const converted = source.pipeThrough(codec as ReadableWritablePair<Uint8Array, Uint8Array>)
   yield* Stream.runForEach(
-    Stream.fromReadableStream({ evaluate: () => converted, onError: () => new Error('Cannot decode transcript. Keep the original and retry.') }),
+    Stream.fromReadableStream({ evaluate: () => converted, onError: () => new TranscriptUnavailable({ message: 'Cannot decode transcript.', hint: 'Keep the original and retry.' }) }),
     chunk =>
       Effect.gen(function* () {
         bytes += chunk.length
@@ -93,6 +100,7 @@ const transform = Effect.fn('transcript stream')(function* (file: string, unpack
         if (destination) yield* destination.writeAll(chunk)
       }),
   )
+
   return { bytes, hash: hash.digestHex() }
 })
 
@@ -100,6 +108,7 @@ const fingerprint = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem
   const hash = Sha256.hasher()
   yield* Stream.runForEach(fs.stream(file), chunk => Effect.sync(() => hash.update(chunk)))
+
   return hash.digestHex()
 })
 
@@ -137,6 +146,7 @@ export const convertTranscript = Effect.fn('transcript convert')(function* (entr
       const handle = yield* fs.open(temp, { flag: 'w' })
       const result = yield* transform(entry.file, entry.archive, entry.originalSize, handle)
       yield* handle.sync
+
       return result
     }),
   )

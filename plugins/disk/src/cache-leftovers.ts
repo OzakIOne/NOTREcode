@@ -72,6 +72,7 @@ export const cacheLeftovers = (home: string, fs: FileSystem.FileSystem, path: Pa
       )
     }
     const id = [input.kind + ':' + name, stat.ino.value, time, bytes].join(':')
+
     return { id, name, file, time, bytes, idle }
   })
   const scan = Effect.fn('disk cache scan')(function* (input: Criteria) {
@@ -102,6 +103,7 @@ export const cacheLeftovers = (home: string, fs: FileSystem.FileSystem, path: Pa
       })
       total -= item.bytes
     }
+
     return rows
   })
   const match = { keys: ['node-compile', 'cli-commands'] }
@@ -125,11 +127,13 @@ export const cacheLeftovers = (home: string, fs: FileSystem.FileSystem, path: Pa
                           const current = yield* inspect(input, path.basename(file))
                           if (!current?.idle || current.id !== id) return false
                           yield* fs.remove(file, { recursive: input.kind === 'node-compile' })
+
                           return true
                         }),
                       () => fs.remove(file + '.lock').pipe(Effect.ignore),
                     ).pipe(Effect.orElseSucceed(() => false))
                   : false
+
                 return { id, removed, message: removed ? 'Removed.' : 'Cache active, changed or unavailable. Refresh Leftovers.' }
               }),
             )

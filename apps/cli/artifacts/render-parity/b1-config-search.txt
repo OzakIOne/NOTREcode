@@ -186,12 +186,14 @@ goals.blockedAfterRounds                  (plugin default)       default
   Consecutive rounds an agent must report the same block before the goal blocks.
   Default 3.
 leftovers.autoReap                        (plugin default)       default
-  Every autoScanIntervalMinutes, remove the workspaces of archived threads a
-  removal would take, without force: one holding unlanded work, ignored files, a
-  live session or a process that works in its folder stays. A workspace made by
-  hand, with no thread, is only listed. Also removes the scratch homes and the
-  artifacts of threads archived autoReapAfterDays ago, never a picture, a page,
-  a report, a patch or a data file. Default off.
+  Apply configured cache budgets, keeper cleanup, log rotation and explicitly
+  enabled transcript retention. Every autoScanIntervalMinutes, remove the
+  workspaces of archived threads a removal would take, without force: one
+  holding unlanded work, ignored files, a live session or a process that works
+  in its folder stays. A workspace made by hand, with no thread, is only listed.
+  Also removes the scratch homes and the artifacts of threads archived
+  autoReapAfterDays ago, never a picture, a page, a report, a patch or a data
+  file. Default off.
 leftovers.autoReapAfterDays               (plugin default)       default
   With autoReap on, remove a scratch home or an artifact once its thread was
   archived or purged this many days ago. A picture, a recording, a page, a

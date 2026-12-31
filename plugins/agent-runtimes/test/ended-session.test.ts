@@ -1,5 +1,5 @@
 import { leftoversPlugin } from '@notrecode/leftovers'
-import { leftoversScan, leftoversReap } from '@notrecode/leftovers/contracts'
+import { leftoversScan, leftoversReap } from '@notrecode/runtime-contracts/leftovers'
 import { keeperLeftovers } from '../src/keeper-leftovers.ts'
 import { assert, it } from '@effect/vitest'
 import * as NodeServices from '@effect/platform-node/NodeServices'

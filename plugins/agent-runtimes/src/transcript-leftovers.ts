@@ -1,7 +1,7 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversScan, leftoversReap, type Leftover } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversScan, leftoversReap, type Leftover } from '@notrecode/runtime-contracts/leftovers'
 import { Clock, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { expireTranscript, convertTranscript, lockProfile, managedProfile, transcriptFiles } from './transcript-files.ts'
 
@@ -40,6 +40,7 @@ export const transcriptLeftovers = (home: string, settings: TranscriptSettings, 
         run: input =>
           Effect.gen(function* () {
             const done = new Set((yield* visit(input, new Set(input.ids))).map(row => row.id))
+
             return input.ids.map(id => ({
               id,
               removed: done.has(id),
@@ -81,6 +82,7 @@ export const visitTranscripts = Effect.fn('transcript profiles inspect')(functio
         if (record.value.account === accountId) return true
       }
     }
+
     return false
   })
   yield* Effect.forEach(
@@ -138,5 +140,6 @@ export const visitTranscripts = Effect.fn('transcript profiles inspect')(functio
       }).pipe(Effect.scoped, Effect.ignore),
     { discard: true },
   )
+
   return rows
 })

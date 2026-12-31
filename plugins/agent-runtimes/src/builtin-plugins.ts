@@ -158,6 +158,7 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
         const home = yield* runtimeHome
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
+
         return [
           ...(yield* registry.setup),
           ...keeperLeftovers({ home, fs, path, gone: (yield* Host).isGone, kind: externalTurnKindOf(claudeCodeAgentId) }),

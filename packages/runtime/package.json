@@ -39,7 +39,6 @@
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/language-host": "workspace:*",
-    "@notrecode/leftovers": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/models": "workspace:*",
     "@notrecode/plugin-host": "workspace:*",

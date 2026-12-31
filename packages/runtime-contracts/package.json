@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./leftovers": "./src/leftovers.ts",
     "./account-choice": "./src/account-choice.ts",
     "./accounts-sign-in": "./src/accounts-sign-in.ts",
     "./approval-buttons": "./src/approval-buttons.ts",

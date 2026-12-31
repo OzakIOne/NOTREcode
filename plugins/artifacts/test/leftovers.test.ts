@@ -42,6 +42,7 @@ describe('leftovers kind artifact', () => {
               Effect.gen(function* () {
                 const kernel = yield* Kernel
                 yield* kernel.invoke(artifactsPut, { text, holder: 'run:after-scan' }).pipe(Effect.orDie)
+
                 return Verdict.allow
               }),
           }),

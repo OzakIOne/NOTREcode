@@ -1,7 +1,7 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversReap, leftoversScan, type Leftover } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversReap, leftoversScan, type Leftover } from '@notrecode/runtime-contracts/leftovers'
 import { runsGet } from '@notrecode/runs/contracts'
 import { Clock, Effect, FileSystem, Path, Random } from 'effect'
 import { ClaudeSessions } from './claude-session.ts'
@@ -98,6 +98,7 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
         }).pipe(Effect.scoped, Effect.provideService(FileSystem.FileSystem, fs), Effect.ignoreCause),
       { discard: true },
     )
+
     return rows
   })
   const match = { keys: ['keeper-spool', 'keeper-log'] }
@@ -111,6 +112,7 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
           Effect.gen(function* () {
             const selected = new Set(input.ids)
             const removed = new Set((yield* visit(input, selected)).map(row => row.id))
+
             return input.ids.map(id => ({
               id,
               removed: removed.has(id),

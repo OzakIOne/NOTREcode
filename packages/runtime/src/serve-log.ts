@@ -1,6 +1,6 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversScan, leftoversReap, type Leftover } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversScan, leftoversReap, type Leftover } from '@notrecode/runtime-contracts/leftovers'
 import { Clock, Effect, FileSystem, Option, Path } from 'effect'
 
 const identity = (stat: FileSystem.File.Info) =>
@@ -27,7 +27,7 @@ export const rotateRequestedLog = Effect.fn('serve log rotate')(function* (log: 
       }),
     () => fs.remove(request + '.lock').pipe(Effect.ignore),
   )
-}, Effect.ignore)
+}, rotate => Effect.ignore(rotate))
 
 export const serveLogLeftovers = (home: string, fs: FileSystem.FileSystem, path: Path.Path) => {
   const directory = path.join(home, 'logs')
@@ -52,6 +52,7 @@ export const serveLogLeftovers = (home: string, fs: FileSystem.FileSystem, path:
       blocker: null,
       sizeBytes: 0,
     })
+
     return rows
   })
   const match = { keys: ['serve-log'] }
@@ -67,6 +68,7 @@ export const serveLogLeftovers = (home: string, fs: FileSystem.FileSystem, path:
               const fresh = yield* scan(input)
               if (!fresh.some(row => row.id === id)) return { id, removed: false, message: 'Log changed or rotation already requested. Refresh Leftovers.' }
               yield* fs.writeFileString(request, id.slice('serve-log:'.length), { flag: 'wx', mode: 0o600 })
+
               return { id, removed: true, message: 'Rotation requested for the next server start.' }
             }),
           ).pipe(Effect.mapError(leftoverFailure)),
