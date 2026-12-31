@@ -7,14 +7,18 @@ import {
   Asked,
   Created,
   Started,
+  agentTools,
   card,
+  claudeShim,
   desktop,
   form,
   invoke,
   meta,
   openQuestionCard,
   phone,
+  script,
   waitText,
+  works,
 } from './fixtures/question-card-session.ts'
 
 /**
