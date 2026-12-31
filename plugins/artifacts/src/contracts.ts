@@ -488,7 +488,7 @@ export const artifactsPageErrorsReport = defineOperation({
     text: Schema.String.check(Schema.isMaxLength(pageErrorChars)).annotate({ description: 'The report as the page wrote it, cut short by the frame.' }),
   }),
   output: PageErrors,
-  error: ArtifactStorageFailure,
+  error: Schema.Union([ArtifactNotFound, ArtifactStorageFailure]),
   // Only the count changes: a write that names nothing would make every card read again, its frame reload and report again.
   invalidates: ['artifacts.pageErrors.get'],
 })

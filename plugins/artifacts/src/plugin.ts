@@ -400,7 +400,7 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
       yield* migrate({ plugin: 'artifacts', migrations: catalogMigrations })
       const entries = makeCatalog(sql)
       const mediaReads = yield* makeMediaReads(sql)
-      const pages = yield* artifactPages
+      const pages = yield* artifactPages(entries)
       const root = options.root
       const kind = config.store ?? (root === undefined ? 'sqlite' : 'filesystem')
       if (kind === 'sqlite') yield* migrate({ plugin: 'artifacts-blobs', migrations: blobMigrations })

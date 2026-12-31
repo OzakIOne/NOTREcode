@@ -5,9 +5,10 @@ import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { human } from '@notrecode/kernel-test/invocation'
 import { sharedPanelsPlugin } from '@notrecode/shared-panels'
 import { messagesList, threadsCreate } from '@notrecode/threads/contracts'
-import { Effect, type Scope } from 'effect'
+import { Array, Effect, type Scope } from 'effect'
 import { TestClock } from 'effect/testing'
 import { artifactsPageErrorsGet, artifactsPageErrorsReport, artifactsPageErrorsTell, artifactsPut } from '../src/contracts.ts'
+import { pageErrorPagesKept } from '../src/page-errors.ts'
 import { alice, artifactsKernel, scratch } from './harness.ts'
 
 /**
@@ -67,6 +68,46 @@ describe('what a page reported', () => {
         yield* TestClock.adjust('1 day')
         assert.strictEqual((yield* kernel.invoke(artifactsPageErrorsGet, at).pipe(withInvocation(alice))).count, 0)
         assert.strictEqual((yield* report('Error: once')).count, 1)
+      }),
+    ),
+  )
+
+  it.effect('a report names only a page stored in its own thread, and a thread keeps reports of a limited number of pages a day', () =>
+    run(
+      Effect.gen(function* () {
+        const { kernel, ...at } = yield* trip
+        const other = yield* kernel.invoke(threadsCreate, { title: 'Other' }).pipe(withInvocation(alice))
+        // Artifacts are named by their bytes: the other thread's page must differ from the trip's, or it is the same artifact.
+        const elsewhere = yield* store(kernel, other.id, `${page()}<p>other</p>`)
+        const report = (artifact: string, text: string) =>
+          kernel.invoke(artifactsPageErrorsReport, { ...at, artifact, kind: 'error', text }).pipe(withInvocation(alice))
+
+        // A page of another thread and an id nobody stored are refused alike, and count nothing.
+        const foreign = yield* report(elsewhere, 'Error: foreign').pipe(Effect.flip)
+        assert.strictEqual(foreign._tag, 'ArtifactNotFound')
+        const unknown = yield* report('sha256:0000000000000000000000000000000000000000000000000000000000000000', 'Error: none').pipe(Effect.flip)
+        assert.strictEqual(unknown._tag, 'ArtifactNotFound')
+        assert.strictEqual((yield* kernel.invoke(artifactsPageErrorsGet, at).pipe(withInvocation(alice))).count, 0)
+
+        // Plain files are pages of their own. The trip page is listed first: with the files, the thread holds exactly the limit.
+        yield* report(at.artifact, 'Error: trip')
+        const files = yield* Effect.forEach(Array.range(1, pageErrorPagesKept), n =>
+          kernel.invoke(artifactsPut, { text: `file ${n}`, mediaType: 'text/plain', thread: at.thread }).pipe(
+            withInvocation(alice),
+            Effect.map(stored => stored.id),
+          ),
+        )
+        const over = files.at(-1) ?? ''
+        for (const artifact of files.slice(0, -1)) yield* report(artifact, 'Error: listed')
+
+        // The limit is full: a page not listed yet is refused, and a page already listed is not.
+        const refused = yield* report(over, 'Error: over the limit').pipe(Effect.flip)
+        assert.strictEqual(refused._tag, 'ArtifactStorageFailure')
+        assert.strictEqual((yield* report(at.artifact, 'Error: again')).count, 2, 'a page already listed still counts')
+
+        // A new day frees the listed pages: the page refused yesterday is listed today.
+        yield* TestClock.adjust('1 day')
+        assert.strictEqual((yield* report(over, 'Error: over the limit')).count, 1)
       }),
     ),
   )

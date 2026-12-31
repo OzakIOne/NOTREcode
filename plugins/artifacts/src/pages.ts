@@ -179,7 +179,9 @@ const pageTagOfStored = Effect.fn('artifacts read page tag')(function* (id: stri
 })
 
 /** What the artifacts plugin adds for its pages: their names on every put, the panel they share, and their removal. */
-export const artifactPages = Effect.gen(function* () {
+export const artifactPages = Effect.fn('artifacts pages setup')(function* (catalog: {
+  readonly get: (id: string) => Effect.Effect<{ readonly thread: string | null } | undefined, ArtifactStorageFailure>
+}) {
   const sql = yield* SqlClient.SqlClient
   const store = makeArtifactPages(sql)
   const purge = followThreadPurge({ plugin: 'artifacts', kept: 'names of pages', operations: { purge: 'threads.purge', read: 'threads.get' }, notes: store })
@@ -235,7 +237,7 @@ export const artifactPages = Effect.gen(function* () {
               return found.newest ? { panel: found.page } : { panel: found.page, closed: 'A newer version of this page is below' }
             }),
     }),
-    ...pageErrorContributions(makePageErrors(sql), store.pageOf),
+    ...pageErrorContributions(makePageErrors(sql), store.pageOf, catalog.get),
     purge.contribution,
   ]
 })
