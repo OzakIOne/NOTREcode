@@ -606,7 +606,12 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
               skipped: [],
             } satisfies Gated
           const criteria = criteriaOf(input)
-          const { items, kinds } = yield* list(wire(criteria))
+          const { items, kinds } = yield* list({
+            ...wire(criteria),
+            ...(action === 'remove' && criteria.thread === null
+              ? { kinds: [...Actions.groupIdsByKind(input.ids).keys()].filter(kind => configured.includes(kind)), refresh: true }
+              : {}),
+          })
           const receipt = Actions.receiptOf({ action, ids: input.ids, items, kinds, userHome })
 
           const bound = input.thread !== undefined || input.ids.some(isReleasedThroughOwner)
@@ -618,7 +623,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
               ),
               skipped: [],
             } satisfies Gated
-          if (input.expectedToken !== undefined && input.expectedToken !== receipt.token)
+          if (input.expectedToken !== undefined && !Actions.accepts(input.expectedToken, receipt))
             return {
               ready: new Map<string, string>(),
               refused: new Map(input.ids.map(id => [id, Actions.staleOf({ expected: input.expectedToken ?? '', action, ids: input.ids, items })])),

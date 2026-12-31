@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Leftover } from '../src/contracts.ts'
 import { Actions } from '../src/actions.ts'
 import { Reasons } from '../src/reason.ts'
+import { Receipts } from '../src/receipt.ts'
 
 /** One leftover with every fact a row draws, so a test states only what it is about. */
 const leftover = (over: Partial<Leftover> & Pick<Leftover, 'id'>): Leftover => ({
@@ -93,6 +94,16 @@ describe('the receipt', () => {
     // A selection that grew cannot reuse a receipt minted for one copy.
     const wider = Actions.receiptOf({ action: 'remove', ids: [safeCopy.id, both.id], items: [safeCopy, both] })
     assert.notStrictEqual(before.token, wider.token)
+  })
+
+  it('takes the facts the panel froze from its own rows, and refuses them once a fact moved', () => {
+    const asked = { action: 'remove', ids: [safeCopy.id] } as const
+    const frozen = Receipts.of({ ...asked, items: [safeCopy] }).token
+    const now = Actions.receiptOf({ ...asked, items: [safeCopy] })
+    assert.strictEqual(Actions.accepts(frozen, now), true)
+    assert.strictEqual(Actions.accepts(now.token, now), true)
+    assert.strictEqual(Actions.accepts(frozen, Actions.receiptOf({ ...asked, items: [{ ...safeCopy, ignoredFiles: 1 }] })), false)
+    assert.strictEqual(Actions.accepts('', now), false)
   })
 
   it('a refused receipt names the row that changed, and the files that would have been lost', () => {

@@ -8,11 +8,9 @@ import {
   type LeftoverDetail,
   type LeftoverPreview,
   LeftoverFailure,
-  type PreviewItem,
 } from './contracts.ts'
-import { CleanupPlan } from './plan.ts'
+import { Receipts } from './receipt.ts'
 import { SavedFiles } from './saved.ts'
-import { Reasons } from './reason.ts'
 
 /**
  * The receipt and the judgement behind every write, kept out of the plugin's wiring so both can be tested as data.
@@ -21,131 +19,15 @@ import { Reasons } from './reason.ts'
  * world that moved under it.
  */
 
-/** The facts a token covers: nothing a scan may change without the receipt changing too. */
-const stableFacts = (item: Leftover) =>
-  [
-    item.id,
-    item.path ?? '',
-    item.removable ? 'r' : 'k',
-    Reasons.of(item).join('+'),
-    String(item.commits ?? 0),
-    String(item.ignoredFiles ?? 0),
-    String(item.sizeBytes ?? -1),
-    item.detail ?? '',
-    item.blocker ?? '',
-  ].join(':')
+/** One receipt over a selection. Its token is a hash: the receipt shows its items' words itself, and a token is only compared. */
+const receiptOf = (input: Parameters<typeof Receipts.of>[0]): LeftoverPreview => {
+  const receipt = Receipts.of(input)
 
-/** One row's part of the token. */
-const segmentOf = (item: Leftover, outcome: PreviewItem['outcome']) => `${item.id}:${stableFacts(item)}:${outcome}`
-
-/** One receipt over a selection, by action, from the list as it is now. */
-const receiptOf = (input: {
-  readonly action: LeftoverAction
-  readonly ids: ReadonlyArray<string>
-  readonly items: ReadonlyArray<Leftover>
-  /** What each kind reported, so a copy under an owner that is off says which plugin to enable. */
-  readonly kinds?: ReadonlyArray<{ readonly kind: string; readonly state: string }> | undefined
-  /** The person's home, written `~` in the notes. */
-  readonly userHome?: string | undefined
-}): LeftoverPreview => {
-  const byId = new Map(input.items.map(item => [item.id, item]))
-  const planned: Array<{ item: Leftover; outcome: PreviewItem['outcome']; note: string | null }> = []
-  for (const id of input.ids) {
-    const item = byId.get(id)
-    if (item === undefined) {
-      planned.push({
-        item: gone(id),
-        outcome: 'skipped',
-        note:
-          input.kinds?.find(report => report.kind === id.slice(0, id.indexOf(':')))?.state === 'unavailable'
-            ? `Enable the plugin that owns ${id.slice(0, id.indexOf(':'))} leftovers, or drop it from leftovers.kinds.`
-            : 'Not a current leftover: run leftovers.list again.',
-      })
-      continue
-    }
-    planned.push({ item, ...judgeOf(input.action, item, input.userHome) })
-  }
-  const will = planned.filter(entry => entry.outcome === 'will')
-  const blocked = planned.filter(entry => entry.outcome === 'blocked')
-  const skipped = planned.filter(entry => entry.outcome === 'skipped')
-  const bytes =
-    input.action === 'remove' || input.action === 'rescue'
-      ? will.reduce<number | null>(
-          (sum, entry) => (entry.item.sizeBytes === null || entry.item.sizeBytes === undefined ? sum : (sum ?? 0) + entry.item.sizeBytes),
-          null,
-        )
-      : null
-  return {
-    action: input.action,
-    steps: [input.action],
-    items: planned.map(entry => ({
-      id: entry.item.id,
-      title: entry.item.title,
-      path: entry.item.path ?? null,
-      outcome: entry.outcome,
-      commits: entry.item.commits ?? 0,
-      files: entry.item.ignoredFiles ?? 0,
-      bytes: entry.item.sizeBytes ?? null,
-      note: entry.note,
-    })),
-    bytes,
-    counts: { will: will.length, blocked: blocked.length, skipped: skipped.length },
-    // A hash: the receipt shows its items' words itself, and a token is only compared.
-    token: ContentHash.long(planned.map(entry => segmentOf(entry.item, entry.outcome)).join('|')),
-    blocked: will.length === 0 ? (blocked[0]?.note ?? null) : null,
-  }
+  return { ...receipt, token: ContentHash.long(receipt.token) }
 }
 
-/** One row's answer to an action: whether it will act, and why not. */
-interface Judgement {
-  readonly outcome: PreviewItem['outcome']
-  readonly note: string | null
-}
-
-/** An id the list no longer holds: a row the receipt names and never asks the owner about again. */
-const gone = (id: string): Leftover => ({
-  id,
-  kind: id.slice(0, id.indexOf(':')),
-  title: id,
-  detail: 'No longer listed.',
-  since: null,
-  removable: false,
-  blocker: null,
-  owner: null,
-  ownerGone: false,
-})
-
-/** Whether one action can act on one leftover now, and why not: the one place every write re-checks it. */
-const judgeOf = (action: LeftoverAction, item: Leftover, userHome?: string): Judgement => {
-  const reasons = Reasons.of(item)
-  const commits = item.commits ?? 0
-  const files = item.ignoredFiles ?? 0
-  const inUse = item.inUse ?? null
-  const held = inUse === null ? null : `a session is using it (${inUse.by}${inUse.pid === null ? '' : ` ${inUse.pid}`})`
-  switch (action) {
-    case 'land':
-      if (reasons.includes('unreadable')) return { outcome: 'blocked', note: item.blocker ?? 'Its owner could not read it: read it again first.' }
-      if (commits === 0) return { outcome: 'blocked', note: 'It holds no commit to land.' }
-      if (held !== null) return { outcome: 'blocked', note: `${held}: land when the turn stops.` }
-      return { outcome: 'will', note: null }
-    case 'abandon':
-      if (reasons.includes('unreadable')) return { outcome: 'blocked', note: item.blocker ?? 'Its owner could not read it: read it again first.' }
-      if (commits === 0) return { outcome: 'blocked', note: 'It holds no commit to abandon.' }
-      if (held !== null) return { outcome: 'blocked', note: `${held}: abandon when the turn stops.` }
-      return { outcome: 'will', note: null }
-    case 'rescue':
-      if (files === 0) return { outcome: 'blocked', note: 'It holds no ignored file to save.' }
-      if (item.path === null || item.path === undefined) return { outcome: 'blocked', note: 'Its folder is already gone.' }
-      return { outcome: 'will', note: item.brief ?? null }
-    case 'remove':
-      if (held !== null) return { outcome: 'blocked', note: `${held}: remove it when the turn stops.` }
-      if (reasons.includes('unlanded')) return { outcome: 'blocked', note: `It holds ${commits} commit(s) nothing durable keeps: land or abandon them first.` }
-      if (reasons.includes('ignored-files')) return { outcome: 'blocked', note: `It holds ${files} ignored file(s): save them first.` }
-      if (reasons.includes('pictures')) return { outcome: 'blocked', note: item.blocker ?? 'It holds files to look at: look at them, then delete it yourself.' }
-      if (reasons.includes('unreadable')) return { outcome: 'blocked', note: item.blocker ?? 'Its owner could not read it: remove it after reading it again.' }
-      return { outcome: 'will', note: CleanupPlan.savedOf(item, userHome) }
-  }
-}
+/** Whether a caller's token is this receipt's: the hash a preview answered, or the facts the panel froze from its own rows. */
+const accepts = (expected: string, receipt: LeftoverPreview): boolean => expected === receipt.token || ContentHash.long(expected) === receipt.token
 
 /** What a write answers when the receipt it was handed no longer matches the world. */
 const staleMessage = 'Nothing was done: something changed after you were asked. Check the list and try again.'
@@ -160,8 +42,8 @@ const staleOf = (input: {
   const asked = new Set(input.ids)
   const stopped = input.items
     .filter(item => asked.has(item.id))
-    .map(item => ({ item, ...judgeOf(input.action, item) }))
-    .find(({ item, outcome }) => outcome === 'blocked' && !input.expected.includes(segmentOf(item, outcome)))
+    .map(item => ({ item, ...Receipts.judgeOf(input.action, item) }))
+    .find(({ item, outcome }) => outcome === 'blocked' && !input.expected.includes(Receipts.segmentOf(item, outcome)))
   if (stopped === undefined) return staleMessage
   const { item, note } = stopped
   const files = item.ignoredFiles ?? 0
@@ -255,7 +137,9 @@ const groupIdsByKind = (ids: ReadonlyArray<string>): ReadonlyMap<string, Readonl
   const groups = new Map<string, Array<string>>()
   for (const id of ids) {
     const kind = id.slice(0, id.indexOf(':'))
-    groups.set(kind, [...(groups.get(kind) ?? []), id])
+    const group = groups.get(kind)
+    if (group === undefined) groups.set(kind, [id])
+    else group.push(id)
   }
   return groups
 }
@@ -263,7 +147,8 @@ const groupIdsByKind = (ids: ReadonlyArray<string>): ReadonlyMap<string, Readonl
 /** The receipt, the judgement and the bulk helpers the plugin's writes share: one namespace, so a write and its preview agree by construction. */
 export class Actions {
   static readonly receiptOf = receiptOf
-  static readonly judgeOf = judgeOf
+  static readonly judgeOf = Receipts.judgeOf
+  static readonly accepts = accepts
   static readonly staleOf = staleOf
   static readonly detailsOf = detailsOf
   static readonly rescueFiles = rescueFiles
