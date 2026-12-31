@@ -1773,7 +1773,7 @@ const styles = {
     paddingTop: 0.5,
     paddingInline: 1,
     minWidth: 0,
-    // A phone folds it behind the ⓘ beside the composer's controls (`meterToggle`), and shows it over the card once checked.
+    // On phones, More reveals this row in the composer so even a wrapped row reserves its full height.
     phoneLayout: { display: 'none' },
     '[data-wb-focus] &': { display: 'none' },
     // Spelled whole: nested under `phoneLayout`, the panel's selector would land before `[data-phone]`, not inside it.
@@ -1783,20 +1783,7 @@ const styles = {
     },
     '[data-phone] [data-thread-panel]:has([data-meter-toggle] > input:checked) &': {
       display: 'flex',
-      flexWrap: 'wrap',
-      position: 'absolute',
-      left: '12px',
-      right: '12px',
-      // Over the gutter above the card.
-      bottom: 'calc(100% - 26px)',
-      zIndex: 4,
-      paddingBlock: 0.75,
-      paddingInline: 1.25,
-      borderWidth: '1px',
-      borderStyle: 'solid',
-      borderColor: 'border',
-      borderRadius: 'lg',
-      backgroundColor: 'bg-raised',
+      minHeight: 'tap',
     },
   }),
   // The ⓘ under a phone's prompt: a checkbox (it needs no message) over a small round glyph, a 28 × 44 target.

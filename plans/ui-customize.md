@@ -52,3 +52,4 @@ DECIDED UC5. Show is the inverse of Hide. A hidden control keeps its explicitly 
 
 - [ ] after batches 5 and 6 land: rebase, rerun phone-header and delegation time-limit on the fleet, take the new pictures under new names, owner review, then handover (ask 7g85ky5w) ^7v3k9m2x
 - [x] Real built-in items declare Move to destinations and View as modes, so right click offers them. Ask 7g85ky5w. Fleet unit 8b51b93a3cda804c and browser 981c8426f8e8830f cover placement, compact statistics and reset. ^9r4k6m2w
+- [x] Keep the final timeline line readable when phone thread statistics are open in either view. From ask 7g85ky5w. Fleet thread-regions 76bd597582f4a053 passed. Capture 4be4e54f59e76501 shows both views below the composer at 390 × 844. ^8x2r6n4p
