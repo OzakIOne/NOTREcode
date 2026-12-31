@@ -1,3 +1,4 @@
+import { schemaFields, type JsonObject } from '@notrecode/runtime-contracts/schema-fields'
 import { secretReferenceFormat } from '@notrecode/runtime-contracts/secret-reference'
 import {
   SettingKind,
@@ -112,13 +113,7 @@ interface Issue {
   readonly message: string
 }
 
-const JsonObject = Schema.Record(Schema.String, Schema.Json)
-type JsonObject = typeof JsonObject.Type
-
-const asObject = (value: unknown): JsonObject | undefined => Option.getOrUndefined(Schema.decodeUnknownOption(JsonObject)(value))
-const decodeJsonArray = Schema.decodeUnknownOption(Schema.Array(Schema.Json))
-const asArray = (value: unknown): ReadonlyArray<Schema.Json> => Option.getOrElse(decodeJsonArray(value), () => [])
-const asNumber = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
+const { asObject, asList: asArray, propertiesOf, branchesOf, literalsOf, numericBounds } = schemaFields
 
 /** Effect encodes `Schema.Number` as a number or one of these strings; the form only offers finite numbers. */
 const nonFinite = (branch: JsonObject) => {
@@ -130,11 +125,10 @@ const nonFinite = (branch: JsonObject) => {
 const picked = (bound: number | undefined) => (bound === undefined || Math.abs(bound) >= Number.MAX_SAFE_INTEGER ? undefined : bound)
 
 const numberShape = (schema: JsonObject, integer: boolean): Shape => {
-  const exclusiveMinimum = asNumber(schema['exclusiveMinimum'])
-  const exclusiveMaximum = asNumber(schema['exclusiveMaximum'])
+  const { minimum: lower, maximum: upper, exclusiveMinimum, exclusiveMaximum } = numericBounds(schema)
   const step = integer ? 1 : 0
-  const minimum = picked(asNumber(schema['minimum']) ?? (exclusiveMinimum === undefined ? undefined : exclusiveMinimum + step))
-  const maximum = picked(asNumber(schema['maximum']) ?? (exclusiveMaximum === undefined ? undefined : exclusiveMaximum - step))
+  const minimum = picked(lower ?? (exclusiveMinimum === undefined ? undefined : exclusiveMinimum + step))
+  const maximum = picked(upper ?? (exclusiveMaximum === undefined ? undefined : exclusiveMaximum - step))
   const unit = schema['x-unit']
   const shape = { kind: 'number', integer, ...(minimum === undefined ? {} : { minimum }), ...(maximum === undefined ? {} : { maximum }) } satisfies Shape
   return typeof unit === 'string' && unit !== '' ? { ...shape, unit } : shape
@@ -214,11 +208,11 @@ const innerUnionShape = (withoutNull: ReadonlyArray<JsonObject>, shapes: Readonl
     const titles = Object.fromEntries(
       withoutNull.flatMap(branch => {
         const title = branch['title']
-        const only = 'const' in branch ? [branch['const'] ?? null] : asArray(branch['enum'])
+        const only = literalsOf(branch)
         return typeof title === 'string' && only.length === 1 ? only.map(option => [display(option), title] as const) : []
       }),
     )
-    const options = withoutNull.flatMap(branch => ('const' in branch ? [branch['const'] ?? null] : asArray(branch['enum'])))
+    const options = withoutNull.flatMap(literalsOf)
     if (Object.keys(titles).length === 0) return { kind: 'enum', options }
     return { kind: 'enum', options, titles }
   }
@@ -327,17 +321,9 @@ const shapeBody = (schema: Schema.Json, options: { readonly secret: boolean } = 
   const read = asObject(schema)
   if (read === undefined) return { kind: 'json' }
   const object = withAllOf(read)
-  const union = object['anyOf'] ?? object['oneOf']
-  if (Array.isArray(union))
-    return unionShape(
-      union.flatMap(branch => {
-        const decoded = asObject(branch)
-        return decoded === undefined ? [] : [decoded]
-      }),
-      options.secret,
-    )
-  if ('const' in object) return { kind: 'enum', options: [object['const'] ?? null] }
-  if (Array.isArray(object['enum'])) return { kind: 'enum', options: object['enum'] }
+  const branches = branchesOf(object)
+  if (branches !== undefined) return unionShape(branches, options.secret)
+  if ('const' in object || Array.isArray(object['enum'])) return { kind: 'enum', options: literalsOf(object) }
   const type = object['type']
   if (Array.isArray(type) && type.length === 2 && type.includes('null')) {
     const other = type.find(entry => entry !== 'null')
@@ -366,12 +352,11 @@ const shapeBody = (schema: Schema.Json, options: { readonly secret: boolean } = 
     if (item.kind === 'json') return { kind: 'json' }
     return source === undefined || item.kind !== 'string' ? { kind: 'list', item } : { kind: 'list', item, source }
   }
-  const properties = asObject(object['properties'])
-  if (properties !== undefined && Object.keys(properties).length > 0) {
-    const required = new Set(asArray(object['required']).filter(name => typeof name === 'string'))
+  const properties = propertiesOf(object, 'form')
+  if (properties.length > 0) {
     const shape = {
       kind: 'object',
-      fields: Object.entries(properties).map(([name, field]) => {
+      fields: properties.map(({ name, schema: field, required }) => {
         const read = asObject(field)
         const annotations = read === undefined ? undefined : withAllOf(read)
         const text = (annotation: string) => {
@@ -382,7 +367,7 @@ const shapeBody = (schema: Schema.Json, options: { readonly secret: boolean } = 
         const entry = {
           name,
           shape: shapeOf(field),
-          required: required.has(name),
+          required,
           description: text('description'),
           title: text('title'),
         } satisfies ObjectField

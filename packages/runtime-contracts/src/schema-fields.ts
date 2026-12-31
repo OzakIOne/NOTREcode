@@ -38,7 +38,7 @@ export interface FieldSpec {
 }
 
 const JsonObject = Schema.Record(Schema.String, Schema.Json)
-type JsonObject = typeof JsonObject.Type
+export type JsonObject = typeof JsonObject.Type
 /** A record a caller decoded itself (`jsonSchemaOf`): its values are read one by one through `asObject`/`asList`. */
 const AnyJsonObject = Schema.Record(Schema.String, Schema.Unknown)
 type AnyJsonObject = typeof AnyJsonObject.Type
@@ -51,6 +51,37 @@ const asStrings = (value: unknown): ReadonlyArray<string> => Option.getOrElse(Sc
 const asList = (value: unknown): ReadonlyArray<Schema.Json> => Option.getOrElse(Schema.decodeUnknownOption(JsonList)(value), () => [])
 const text = (value: JsonMember): string | undefined => (typeof value === 'string' ? value : undefined)
 
+// Walk one level at a time. The CLI limits dotted flags and follows local references;
+// the form keeps nested controls, including opaque fields and nullable branches.
+const propertiesOf = (node: JsonObject, projection: 'cli' | 'form') => {
+  const properties = asObject(node['properties'])
+  if (properties === undefined) return []
+  const names = node['required']
+  const required = new Set(projection === 'cli' ? asStrings(names) : asList(names).filter(name => typeof name === 'string'))
+  return Object.entries(properties).map(([name, schema]) => ({ name, schema, required: required.has(name) }))
+}
+
+const branchesOf = (node: JsonObject): ReadonlyArray<JsonObject> | undefined => {
+  const union = node['anyOf'] ?? node['oneOf']
+  if (!Array.isArray(union)) return undefined
+  return asList(union).flatMap(branch => {
+    const object = asObject(branch)
+    return object === undefined ? [] : [object]
+  })
+}
+
+const literalsOf = (node: JsonObject): ReadonlyArray<Schema.Json> => ('const' in node ? [node['const'] ?? null] : asList(node['enum']))
+
+const finite = (value: JsonMember) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
+const numericBounds = (node: JsonObject) => ({
+  minimum: finite(node['minimum']),
+  maximum: finite(node['maximum']),
+  exclusiveMinimum: finite(node['exclusiveMinimum']),
+  exclusiveMaximum: finite(node['exclusiveMaximum']),
+})
+
+export const schemaFields = { asObject, asList, propertiesOf, branchesOf, literalsOf, numericBounds }
+
 /** `#/$defs/Name` against the document root; other references stay opaque (their flag takes JSON). */
 const resolve = (root: JsonObject, node: JsonObject): JsonObject => {
   const ref = text(node['$ref'])
@@ -61,11 +92,8 @@ const resolve = (root: JsonObject, node: JsonObject): JsonObject => {
 
 /** `anyOf: [X, {type: null}]` is an optional X on the command line: the flag is simply left out. */
 const withoutNull = (root: JsonObject, node: JsonObject): JsonObject => {
-  const branches = asList(node['anyOf'] ?? node['oneOf'])
-    .flatMap(branch => {
-      const object = asObject(branch)
-      return object === undefined ? [] : [resolve(root, object)]
-    })
+  const branches = (branchesOf(node) ?? [])
+    .map(branch => resolve(root, branch))
     .filter(branch => branch['type'] !== 'null')
   if (branches.length === 1 && branches[0] !== undefined) {
     const description = node['description'] ?? branches[0]['description']
@@ -74,6 +102,9 @@ const withoutNull = (root: JsonObject, node: JsonObject): JsonObject => {
   return node
 }
 
+const stringLiterals = (node: JsonObject) =>
+  asStrings('const' in node && typeof node['const'] !== 'string' ? node['enum'] : literalsOf(node))
+
 type Scalar = Pick<FieldSpec, 'type' | 'choices' | 'forms'>
 
 /** The string constants an array's items accept beside other shapes (`"@me"` beside a creator's object). */
@@ -81,12 +112,7 @@ const wordsOf = (root: JsonObject, node: JsonObject): ReadonlyArray<string> => {
   const items = node['type'] === 'array' ? asObject(node['items']) : undefined
   if (items === undefined) return []
   const resolved = resolve(root, items)
-  return asList(resolved['anyOf'] ?? resolved['oneOf']).flatMap(branch => {
-    const object = asObject(branch)
-    if (object === undefined) return []
-    const target = resolve(root, object)
-    return typeof target['const'] === 'string' ? [target['const']] : asStrings(target['enum'])
-  })
+  return (branchesOf(resolved) ?? []).flatMap(branch => stringLiterals(resolve(root, branch)))
 }
 
 /**
@@ -95,13 +121,9 @@ const wordsOf = (root: JsonObject, node: JsonObject): ReadonlyArray<string> => {
  */
 const scalarOf = (root: JsonObject, raw: JsonObject): Scalar | undefined => {
   const node = withoutNull(root, resolve(root, raw))
-  const branches = asList(node['anyOf'] ?? node['oneOf']).flatMap(branch => {
-    const object = asObject(branch)
-    const target = object === undefined ? undefined : resolve(root, object)
-    return target === undefined || target['type'] === 'null' ? [] : [target]
-  })
+  const branches = (branchesOf(node) ?? []).map(branch => resolve(root, branch)).filter(branch => branch['type'] !== 'null')
   if (branches.length > 0) {
-    const constants = branches.flatMap(branch => (typeof branch['const'] === 'string' ? [branch['const']] : asStrings(branch['enum'])))
+    const constants = branches.flatMap(stringLiterals)
     const fixed = (branch: JsonObject) => typeof branch['const'] === 'string' || (branch['type'] === 'string' && Array.isArray(branch['enum']))
     if (branches.every(fixed)) return constants.length > 0 ? { type: 'choice', choices: constants } : undefined
     if (!branches.every(branch => fixed(branch) || branch['type'] === 'string')) return undefined
@@ -119,8 +141,7 @@ const scalarOf = (root: JsonObject, raw: JsonObject): Scalar | undefined => {
 
 /** `1–500`, `≥ 1`, `at least 1 character`: the bounds a flag's help shows next to the description. */
 const bounds = (node: JsonObject): string => {
-  const minimum = node['minimum']
-  const maximum = node['maximum']
+  const { minimum, maximum } = numericBounds(node)
   const small = (value: JsonMember) => typeof value === 'number' && Math.abs(value) < 1e9
   if (small(minimum) && small(maximum)) return ` (${String(minimum)}–${String(maximum)})`
   if (small(minimum)) return ` (≥ ${String(minimum)})`
@@ -181,18 +202,16 @@ const fieldsAt = (options: {
     if (item !== undefined && item.type !== 'boolean' && node['prefixItems'] === undefined)
       return [{ ...base, ...item, repeated: true, description: repeatedDescription(options.kind, node, item.forms) }]
   }
-  const properties = asObject(node['properties'])
-  if (node['type'] === 'object' && properties !== undefined && options.depth > 0 && Object.keys(properties).length > 0) {
-    const required = new Set(asStrings(node['required']))
-    const nested = Object.entries(properties).flatMap(([child, schema]) => {
+  if (node['type'] === 'object' && options.depth > 0) {
+    const nested = propertiesOf(node, 'cli').flatMap(({ name, schema, required }) => {
       const object = asObject(schema)
       return object === undefined
         ? []
         : fieldsAt({
             root: options.root,
             node: object,
-            key: [...options.key, child],
-            required: options.required && required.has(child),
+            key: [...options.key, name],
+            required: options.required && required,
             depth: options.depth - 1,
             kind: options.kind,
           })
@@ -221,14 +240,11 @@ export const optInsOf = (inputSchema: Schema.Json | AnyJsonObject): ReadonlyArra
   const root = asObject(inputSchema)
   if (root === undefined) return []
   const node = resolve(root, root)
-  const properties = asObject(node['properties'])
-  if (properties === undefined) return []
-  const required = new Set(asStrings(node['required']))
-  return Object.entries(properties).flatMap(([name, schema]) => {
+  return propertiesOf(node, 'cli').flatMap(({ name, schema, required }) => {
     const object = asObject(schema)
     if (object === undefined) return []
     const field = withoutNull(root, resolve(root, object))
-    return isTrueOnly(root, field) ? [{ key: name, role: roleOf(root, object, name), required: required.has(name) }] : []
+    return isTrueOnly(root, field) ? [{ key: name, role: roleOf(root, object, name), required }] : []
   })
 }
 
@@ -241,11 +257,8 @@ export const fieldsOf = (inputSchema: Schema.Json | AnyJsonObject, kind: 'flag' 
   const root = asObject(inputSchema)
   if (root === undefined) return []
   const node = resolve(root, root)
-  const properties = asObject(node['properties'])
-  if (properties === undefined) return []
-  const required = new Set(asStrings(node['required']))
-  return Object.entries(properties).flatMap(([name, schema]) => {
+  return propertiesOf(node, 'cli').flatMap(({ name, schema, required }) => {
     const object = asObject(schema)
-    return object === undefined ? [] : fieldsAt({ root, node: object, key: [name], required: required.has(name), kind, depth: 1 })
+    return object === undefined ? [] : fieldsAt({ root, node: object, key: [name], required, kind, depth: 1 })
   })
 }
