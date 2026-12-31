@@ -1500,6 +1500,52 @@ describe('Settings › Config on Effect UI', () => {
     })
   })
 
+  it.effect('scene: only the first portable edit on a built-in profile opens New profile, without delaying the save', () =>
+    Effect.gen(function* () {
+      const portable = { ...poll, saves: 'profile' as const }
+      const machine = { ...poll, key: 'server.port' }
+      const read = (profile: { name: string; own: boolean } | null) =>
+        ConfigMessage.Loaded({
+          plugins: [{ id: 'x', description: '', settings: [machine, portable] }],
+          settings: [setting({ key: machine.key, value: 8080 }), pollValue],
+          themes: [],
+          profile,
+        })
+      const builtin = read({ name: 'minimal', own: false })
+      const form = yield* Story.make(ConfigNoDeps, every)
+      form
+        .subscription('config:0', builtin)
+        .send(ConfigMessage.SetAt({ key: machine.key, path: [], value: 8081 }))
+        .expectExact(SetConfigValue.make({ key: machine.key, value: 8081, scope: null }))
+        .resolve(SetConfigValue, ConfigMessage.Saved({ key: machine.key, notice: 'Saved' }))
+        .subscription('config:1', builtin)
+      assert.isNull(form.model.profileDraft)
+      form
+        .send(ConfigMessage.SetAt({ key: poll.key, path: [], value: 250 }))
+        .expectExact(SetConfigValue.make({ key: poll.key, value: 250, scope: null }))
+        .resolve(SetConfigValue, ConfigMessage.Saved({ key: poll.key, notice: 'Saved' }))
+        .subscription('config:2', builtin)
+      assert.strictEqual(form.model.profileDraft, '')
+      form
+        .send(ConfigMessage.ProfileDrafted({ name: null }))
+        .send(ConfigMessage.SetAt({ key: poll.key, path: [], value: 300 }))
+        .expectExact(SetConfigValue.make({ key: poll.key, value: 300, scope: null }))
+        .resolve(SetConfigValue, ConfigMessage.Saved({ key: poll.key, notice: 'Saved' }))
+        .subscription('config:3', builtin)
+      assert.isNull(form.model.profileDraft)
+      for (const profile of [null, { name: 'mine', own: true }]) {
+        const other = yield* Story.make(ConfigNoDeps, every)
+        other
+          .subscription('config:0', read(profile))
+          .send(ConfigMessage.SetAt({ key: poll.key, path: [], value: 250 }))
+          .expectExact(SetConfigValue.make({ key: poll.key, value: 250, scope: null }))
+          .resolve(SetConfigValue, ConfigMessage.Saved({ key: poll.key, notice: 'Saved' }))
+          .subscription('config:1', read(profile))
+        assert.isNull(other.model.profileDraft)
+      }
+    }),
+  )
+
   it.effect('scene: Saving to names where a change goes before it is made, the pick reaches config.set, and a masked row names the winning layer', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ConfigNoDeps, every)

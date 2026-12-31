@@ -398,6 +398,8 @@ const ConfigModel = Schema.Struct({
   saveTo: SaveTarget,
   /** The profile that applies here, `null` when none does. */
   profile: Schema.NullOr(ProfileTarget),
+  /** Once per open form, including when the person opened New profile themselves and cancelled. */
+  profileOffered: Schema.Boolean,
   /** New profile's name while it is open. */
   profileDraft: Schema.NullOr(Schema.String),
   profileError: Schema.String,
@@ -546,9 +548,13 @@ const applyRoot = (model: ConfigModel, key: string, root: Schema.Json): ConfigSt
   if (problem !== undefined) {
     return { model: { ...model, notice: '', drafts, pending: { ...model.pending, [key]: root }, errors: { ...model.errors, [key]: problem } } }
   }
+  // The offer opens the existing inline form. Editing still saves immediately and never creates a profile by itself.
+  const offer = !model.profileOffered && model.profile?.own === false && info.saves === 'profile'
   return {
     model: {
       ...model,
+      profileOffered: model.profileOffered || offer,
+      profileDraft: offer ? '' : model.profileDraft,
       drafts,
       pending: { ...model.pending, [key]: root },
       saving: savingWith(model, key),
@@ -1489,12 +1495,13 @@ export const ConfigNoDeps = ConfigDef.make({
       registry: 0,
       saveTo: 'auto',
       profile: null,
+      profileOffered: false,
       profileDraft: null,
       profileError: '',
     }),
   update: {
     ChoseTarget: ($, { target }) => $.evolve({ saveTo: target }),
-    ProfileDrafted: ($, { name }) => $.evolve({ profileDraft: name, profileError: '' }),
+    ProfileDrafted: ($, { name }) => $.evolve({ profileOffered: true, profileDraft: name, profileError: '' }),
     CreateProfileAsked: $ =>
       $.model.profileDraft === null || $.model.profileDraft.trim() === ''
         ? $
