@@ -82,11 +82,11 @@ describe('links in the installed app', () => {
           const app = yield* installedApp(tab.url())
           yield* withLink(app)
           /** Presses the link once it names `url`; the stub writes the file once the server ran it: the file is the signal. */
-          const openedBy = (url: string) =>
+          const openedBy = (url: string, button: 'left' | 'middle' = 'left') =>
             Effect.gen(function* () {
               yield* Effect.promise(async () => {
                 await app.locator('#probe').evaluate((link, href) => link.setAttribute('href', href), url)
-                await app.locator('#probe').click()
+                await app.locator('#probe').click({ button })
               })
               return yield* fs.readFileString(argv).pipe(
                 Effect.filterOrFail(text => text.endsWith(`${url}\n`)),
@@ -101,6 +101,35 @@ describe('links in the installed app', () => {
           yield* fullScreen(app)
           const inFullScreen = `${address}&full=1`
           assert.strictEqual(yield* openedBy(inFullScreen), `${address}\n${own}\n${inFullScreen}\n`)
+          // Observe cancellation before suppressing the browser's own tab for these modifier probes.
+          const native = yield* Effect.promise(() =>
+            app.locator('#probe').evaluate(link => {
+              const untouched = (button: number, modifiers: MouseEventInit = {}) => {
+                const type = button === 0 ? 'click' : 'auxclick'
+                let nativeAction = false
+                document.addEventListener(type, event => {
+                  nativeAction = !event.defaultPrevented
+                  event.preventDefault()
+                }, { once: true })
+                link.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button, ...modifiers }))
+                return nativeAction
+              }
+              const outside = untouched(1)
+              const panel = document.createElement('div')
+              panel.setAttribute('data-thread-panel', 'thread')
+              const log = document.createElement('div')
+              log.setAttribute('role', 'log')
+              document.body.append(panel)
+              panel.append(log)
+              log.append(link)
+              return outside && untouched(2) && [0, 1].every(button =>
+                [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }].every(keys => untouched(button, keys)),
+              )
+            }),
+          )
+          assert.isTrue(native)
+          const middle = `${address}&middle=1`
+          assert.strictEqual(yield* openedBy(middle, 'middle'), `${address}\n${own}\n${inFullScreen}\n${middle}\n`)
           assert.strictEqual(app.context().pages().length, 1, 'no tab opened beside it')
         }).pipe(Effect.scoped),
       // Boots the dev app and a browser.
