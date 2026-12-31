@@ -13,8 +13,8 @@ export const hostPanel = {
   category: 'system',
   description: 'This machine’s CPU, memory, disk and network, and what notrecode runs on it.',
   icon: 'activity',
-  multiple: false,
-  keywords: 'performance cpu memory ram load disk network processes activity monitor top htop btop kill',
+  multiple: true,
+  keywords: 'performance cpu memory ram load disk network processes activity monitor top htop btop kill running elsewhere servers peers workers',
   source: { _tag: 'Island', module: '@notrecode/host-monitor/ui/host' },
 } satisfies UiContribution
 

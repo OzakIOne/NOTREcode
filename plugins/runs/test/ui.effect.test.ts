@@ -92,7 +92,7 @@ describe('Runs on Effect UI', () => {
         icon: 'clock',
         multiple: true,
         params: ['runId'],
-        actions: [{ id: 'elsewhere', title: 'Show runs elsewhere', icon: 'monitor', command: 'page.panel.open', input: { kind: 'elsewhere' }, primary: true }],
+        actions: [{ id: 'elsewhere', title: 'Show runs elsewhere', icon: 'monitor', command: 'page.panel.open', input: { kind: 'host' }, primary: true }],
         source: { _tag: 'Island', module: '@notrecode/runs/ui/runs' },
       }),
     ),
