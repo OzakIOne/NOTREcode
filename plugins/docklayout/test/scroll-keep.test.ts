@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
+import type { IslandParams } from '@notrecode/web-plugin'
+import { createRegistry } from '../src/ui/body.ts'
+import { captureScrolls } from '../src/ui/scroll-capture.ts'
 import { makeScrollKeeper } from '../src/ui/scroll-keep.ts'
+import { labelBody } from './ui-host.ts'
 
 const metrics = (element: HTMLElement, size: { readonly height: number; readonly client: number }) => {
   Object.defineProperty(element, 'scrollHeight', { value: size.height, configurable: true })
@@ -37,7 +41,7 @@ describe('the scroll a swapped view keeps', () => {
       outside.scrollTop = 90
       document.body.append(outside)
 
-      keeper.capture('picker')
+      keeper.keep(captureScrolls('picker'))
       const next = document.createElement('div')
       metrics(next, { height: 1000, client: 100 })
       container.replaceChildren(next)
@@ -55,7 +59,7 @@ describe('the scroll a swapped view keeps', () => {
     Effect.gen(function* () {
       const keeper = makeScrollKeeper()
       const { container } = scene()
-      keeper.capture('picker')
+      keeper.keep(captureScrolls('picker'))
       const next = document.createElement('div')
       metrics(next, { height: 100, client: 100 })
       container.replaceChildren(next)
@@ -75,7 +79,7 @@ describe('the scroll a swapped view keeps', () => {
     Effect.gen(function* () {
       const keeper = makeScrollKeeper()
       const { container } = scene()
-      keeper.capture('picker')
+      keeper.keep(captureScrolls('picker'))
       const next = document.createElement('div')
       metrics(next, { height: 1000, client: 100 })
       container.replaceChildren(next)
@@ -98,7 +102,7 @@ describe('the scroll a swapped view keeps', () => {
     Effect.gen(function* () {
       const keeper = makeScrollKeeper()
       const { container } = scene()
-      keeper.capture('picker')
+      keeper.keep(captureScrolls('picker'))
       // The new body is too short to hold 120 yet, so the offset waits.
       const short = document.createElement('div')
       metrics(short, { height: 100, client: 100 })
@@ -107,7 +111,7 @@ describe('the scroll a swapped view keeps', () => {
       yield* frames(1)
 
       // A second swap before the content loaded: the container survives it and its scroller starts at zero again.
-      keeper.capture('picker')
+      keeper.keep(captureScrolls('picker'))
       const tall = document.createElement('div')
       metrics(tall, { height: 1000, client: 100 })
       container.replaceChildren(tall)
@@ -122,7 +126,7 @@ describe('the scroll a swapped view keeps', () => {
     Effect.gen(function* () {
       const keeper = makeScrollKeeper()
       const { container } = scene()
-      keeper.capture('picker')
+      keeper.keep(captureScrolls('picker'))
       const short = document.createElement('div')
       metrics(short, { height: 100, client: 100 })
       container.replaceChildren(short)
@@ -130,7 +134,7 @@ describe('the scroll a swapped view keeps', () => {
       yield* frames(1)
 
       short.scrollTop = 40
-      keeper.capture('picker')
+      keeper.keep(captureScrolls('picker'))
       const tall = document.createElement('div')
       metrics(tall, { height: 1000, client: 100 })
       container.replaceChildren(tall)
@@ -138,6 +142,26 @@ describe('the scroll a swapped view keeps', () => {
       yield* frames(4)
 
       assert.strictEqual(tall.scrollTop, 40, 'the newer offset on the same path wins')
+    }),
+  )
+
+  it.effect('restores through the registry when the new body mounts before the keeper has loaded', () =>
+    Effect.gen(function* () {
+      const registry = createRegistry<IslandParams>()
+      registry.registerKind({ id: 'picker', title: 'Picker', body: () => Promise.resolve(labelBody('picker')) })
+      yield* Effect.promise(() => registry.load('picker'))
+      const { container, scroller } = scene()
+
+      // The capture runs at once; the keeper's restore half is still loading when the new body mounts and asks.
+      registry.reload('picker')
+      const next = document.createElement('div')
+      metrics(next, { height: 1000, client: 100 })
+      container.replaceChildren(next)
+      registry.restoreScrolls()
+      for (let frame = 0; frame < 60 && next.scrollTop !== 120; frame += 1) yield* frames(1)
+
+      assert.strictEqual(next.scrollTop, 120, 'the offset captured before the swap is restored once the keeper loaded')
+      assert.strictEqual(scroller.scrollTop, 120, 'the old node is never written')
     }),
   )
 })

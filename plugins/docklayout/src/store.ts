@@ -5,6 +5,7 @@ import { Context, Effect } from 'effect'
 import type { LayoutDocumentMissing, LayoutPresetMissing, LayoutStorageFailure } from '@notrecode/runtime-contracts/layout-operations'
 import type { PresetShape, LayoutDocument, LayoutDocumentInvalid } from '@notrecode/runtime-contracts/layout'
 import type { SaveState } from './save-revision.ts'
+import type { PresetCalls } from './preset-calls.ts'
 
 /**
  * What a layout store call can fail with: the `docklayout.*` operation's own typed failure, or the transport's
@@ -44,11 +45,6 @@ export interface ServerLayoutStands {
   readonly document: LayoutDocument | null
 }
 
-/** What a save answered: `stood` is the layout another tab saved, which the caller draws; anything else was taken. */
-export class SaveOutcome {
-  static readonly stood = (outcome: void | ServerLayoutStands): outcome is ServerLayoutStands => outcome !== undefined
-}
-
 /** What the store held at the last load or save: the revision the next save is made on, and the id of the save that wrote it. */
 export interface StoredRevision {
   readonly revision: number
@@ -64,9 +60,6 @@ export interface KernelLayoutStore extends LayoutStoreShape {
   /** A save this page sent another way (a keepalive request as the tab closed): finding it stored is no conflict. */
   readonly sentElsewhere: (saveId: string) => void
 }
-
-/** How many of its own save ids a page remembers: enough for the saves in flight, and the one a closing tab sent. */
-const ownIdsKept = 16
 
 export class LayoutStore extends Context.Service<LayoutStore, LayoutStoreShape>()('notrecode/layout/LayoutStore') {}
 
@@ -87,29 +80,27 @@ const saves = pageCode(() => import('./save-revision.ts'))
 
 export const kernelStore = (options: { readonly device: string; readonly invoke: Invoke }): KernelLayoutStore => {
   const state: SaveState = { known: undefined, own: [] }
-  const remember = (saveId: string) => {
-    if (!state.own.includes(saveId)) state.own.push(saveId)
-    if (state.own.length > ownIdsKept) state.own.shift()
-  }
   // The whole save path (the revision check, the save ids, `Intent`) is loaded on the first save, not with the entry.
-  const saveAs = (document: LayoutDocument, saveId: string): Effect.Effect<void | ServerLayoutStands, LayoutStoreFailure> =>
-    saves.pipe(Effect.flatMap(revision => revision.saveRevision(options, contracts, state, remember, document, saveId)))
+  const saveAs = (document: LayoutDocument, saveId?: string): Effect.Effect<void | ServerLayoutStands, LayoutStoreFailure> =>
+    saves.pipe(Effect.flatMap(revision => revision.saveRevision(options, contracts, state, document, saveId)))
+  const preset = <A>(call: (calls: typeof PresetCalls) => Effect.Effect<A, LayoutStoreFailure>) =>
+    presetCalls.pipe(Effect.flatMap(module => call(module.PresetCalls)))
 
   return {
     load: contracts.pipe(
       Effect.flatMap(module => options.invoke(module.layoutGet, { device: options.device })),
-      Effect.tap(stored => Effect.sync(() => (state.known = { revision: stored.revision, saveId: stored.saveId }))),
-      Effect.map(stored => stored.document),
+      Effect.map(stored => ((state.known = stored), stored.document)),
     ),
-    save: document => saves.pipe(Effect.flatMap(revision => saveAs(document, revision.freshSaveId()))),
+    save: saveAs,
     saveAs,
     stored: () => state.known,
-    sentElsewhere: remember,
+    // Kept in order; the save path drops repeats and keeps the newest few (`save-revision.ts`).
+    sentElsewhere: saveId => void state.own.push(saveId),
     presets: {
-      list: presetCalls.pipe(Effect.flatMap(calls => calls.PresetCalls.list(options.invoke))),
-      get: name => presetCalls.pipe(Effect.flatMap(calls => calls.PresetCalls.get(options.invoke, name))),
-      save: (name, document) => presetCalls.pipe(Effect.flatMap(calls => calls.PresetCalls.save(options.invoke, name, document))),
-      remove: name => presetCalls.pipe(Effect.flatMap(calls => calls.PresetCalls.remove(options.invoke, name))),
+      list: preset(calls => calls.list(options.invoke)),
+      get: name => preset(calls => calls.get(options.invoke, name)),
+      save: (name, document) => preset(calls => calls.save(options.invoke, name, document)),
+      remove: name => preset(calls => calls.remove(options.invoke, name)),
     },
   }
 }

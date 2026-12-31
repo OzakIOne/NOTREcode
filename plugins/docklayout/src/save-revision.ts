@@ -9,13 +9,18 @@ import type { Invoke, LayoutStoreFailure, ServerLayoutStands, StoredRevision } f
  * never runs a save, so the revision check and the save ids stay out of the entry chunk.
  */
 
-/** A fresh id for a save the caller did not name. */
-export const freshSaveId = (): string => Intent.fresh()
-
 /** The store's own state, kept by `kernelStore`: the stored revision it last saw, and the save ids this page sent. */
 export interface SaveState {
   known: StoredRevision | undefined
-  readonly own: Array<string>
+  own: Array<string>
+}
+
+/** How many of its own save ids a page remembers: enough for the saves in flight, and the one a closing tab sent. */
+const ownIdsKept = 16
+
+/** Notes a save id as this page's own: repeats drop, the newest `ownIdsKept` stay. */
+const remember = (state: SaveState, saveId: string) => {
+  state.own = [...new Set([...state.own, saveId])].slice(-ownIdsKept)
 }
 
 /**
@@ -27,13 +32,13 @@ export const saveRevision = (
   options: { readonly device: string; readonly invoke: Invoke },
   contracts: Effect.Effect<typeof Contracts>,
   state: SaveState,
-  remember: (saveId: string) => void,
   document: LayoutDocument,
-  saveId: string,
+  // A save the caller did not name gets a fresh id.
+  saveId: string = Intent.fresh(),
 ): Effect.Effect<void | ServerLayoutStands, LayoutStoreFailure> => {
   const attempt = (contracts: typeof Contracts, retried: boolean): Effect.Effect<void | ServerLayoutStands, LayoutStoreFailure> =>
     Effect.gen(function* () {
-      remember(saveId)
+      remember(state, saveId)
       const base = state.known?.revision
       const answer = yield* options.invoke(contracts.layoutSet, {
         device: options.device,

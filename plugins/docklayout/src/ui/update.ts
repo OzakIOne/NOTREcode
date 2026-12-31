@@ -17,7 +17,7 @@ import {
   type SplitNode,
 } from '@notrecode/runtime-contracts/layout'
 import { pageCode } from '@notrecode/web-plugin/page-part'
-import { describe, LayoutStore, type LayoutStoreFailure, SaveOutcome } from '../store.ts'
+import { describe, LayoutStore, type LayoutStoreFailure } from '../store.ts'
 import type { KeyState } from '../keys.ts'
 import { Bodies, type Registry } from './body.ts'
 import { gestureListening } from './gesture-listening.ts'
@@ -103,9 +103,8 @@ export class SaveLayout extends Command.Service<SaveLayout>()('notrecode/docklay
 
       return ({ revision, document }: { readonly revision: number; readonly document: LayoutDocument }) =>
         store.save(document).pipe(
-          Effect.map(outcome =>
-            SaveOutcome.stood(outcome) ? LayoutMessage.SaveLost({ revision, document: outcome.document }) : LayoutMessage.Saved({ revision }),
-          ),
+          // Nothing when the save was taken; otherwise the layout another tab saved stands.
+          Effect.map(outcome => (outcome ? LayoutMessage.SaveLost({ revision, document: outcome.document }) : LayoutMessage.Saved({ revision }))),
           Effect.catch(error => Effect.succeed(LayoutMessage.SaveFailed({ message: storeNotices.save(error) }))),
         )
     }),
@@ -888,63 +887,30 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
     const group = into === undefined ? undefined : model.layout.groups[into]
     const focused = group === undefined ? undefined : model.layout.panels[group.active]
     const target = message.panel === undefined ? (message.replace === true ? focused : undefined) : named
+    const titled = message.title === undefined ? {} : { title: message.title }
+    /** `panel` given the opener's params (and title), then shown. */
+    const retargeted = (layout: Layout, panel: string, preview?: true) =>
+      Layouts.activatePanel(Layouts.retargetPanel(layout, { panel, params: message.params, ...titled, ...(preview && { preview }) }), { panel })
     if (message.preview === true && !model.phone) {
       const previewTab = group?.panels.map(id => model.layout.panels[id]).find(panel => panel?.preview === true && panel.pinned !== true)
-      if (previewTab?.kind === message.kind)
-        return commit(
-          model,
-          Layouts.activatePanel(
-            Layouts.retargetPanel(
-              model.layout,
-              message.title === undefined
-                ? { panel: previewTab.id, params: message.params }
-                : { panel: previewTab.id, params: message.params, title: message.title },
-            ),
-            { panel: previewTab.id },
-          ),
-        )
-      if (message.replace === true && target?.kind === message.kind && target.pinned !== true)
-        return commit(
-          model,
-          Layouts.activatePanel(
-            Layouts.retargetPanel(
-              model.layout,
-              message.title === undefined
-                ? { panel: target.id, params: message.params, preview: true }
-                : { panel: target.id, params: message.params, title: message.title, preview: true },
-            ),
-            { panel: target.id },
-          ),
-        )
+      if (previewTab?.kind === message.kind) return commit(model, retargeted(model.layout, previewTab.id))
+      if (message.replace === true && target?.kind === message.kind && target.pinned !== true) return commit(model, retargeted(model.layout, target.id, true))
       const previewId = Layouts.nextPanelId(model.layout)
-      const previewPlaced = { kind: message.kind, params: message.params, to: destination ?? fallbackTarget(into), preview: true }
-      const previewLayout = Layouts.openPanel(base, message.title === undefined ? previewPlaced : { ...previewPlaced, title: message.title })
+      const previewLayout = Layouts.openPanel(base, { kind: message.kind, params: message.params, to: destination ?? fallbackTarget(into), preview: true, ...titled })
       return commit(model, evict(model, previewLayout, previewId, message.besideSameKind), [focusOpened(previewId, model.phone)])
     }
     // A pinned tab is never retargeted (a browser's pinned tab, VS Code's pinned editor): another thread opens in a
     // tab of its own instead, leaving the pinned one on what it showed.
-    if (target?.kind === message.kind && target.pinned !== true)
-      return commit(
-        model,
-        // The retargeted panel is shown, also when another area had the focus (a phone showing Usage).
-        Layouts.activatePanel(
-          Layouts.retargetPanel(
-            moved,
-            message.title === undefined ? { panel: target.id, params: message.params } : { panel: target.id, params: message.params, title: message.title },
-          ),
-          { panel: target.id },
-        ),
-      )
+    // The retargeted panel is shown, also when another area had the focus (a phone showing Usage).
+    if (target?.kind === message.kind && target.pinned !== true) return commit(model, retargeted(moved, target.id))
     const id = Layouts.nextPanelId(model.layout)
-    const placed = { kind: message.kind, params: message.params, to: destination ?? fallbackTarget(into) }
-    const openedLayout = Layouts.openPanel(
-      base,
-      message.background === true
-        ? { ...placed, ...(message.title === undefined ? {} : { title: message.title }), background: true }
-        : message.title === undefined
-          ? placed
-          : { ...placed, title: message.title },
-    )
+    const openedLayout = Layouts.openPanel(base, {
+      kind: message.kind,
+      params: message.params,
+      to: destination ?? fallbackTarget(into),
+      ...titled,
+      ...(message.background === true && { background: true }),
+    })
     const layout =
       message.background === true && message.besideSameKind !== undefined && !model.phone && model.layout.active !== null
         ? Layouts.focusGroup(openedLayout, { group: model.layout.active })
