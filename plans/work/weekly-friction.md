@@ -12,7 +12,7 @@ Owner's ask tp9ekv5r. The five most costly patterns are built as lines of their 
 threads" counts threads that met it. Counts come from the friction list, which held 23 to 26 December, unless a line names
 seven days. The time lost was not measured.
 
-- [ ] The shell answers "no matches found" when a pattern matches no file: 449 times in 58 threads. The fix of 24 December works in one shell tried; where the others come from is unknown. Starts with one such call and the shell it ran in (ask tp9ekv5r) ^wfr5zf62
+- [ ] The shell answered "no matches found" 449 times in 58 threads. The count spans both sides of the 24 December fix. `shell-failures.test.ts` confirms that zsh and eval diagnostics produce identical records. Resume with a redacted post-fix example identifying the shell and whether it loaded the glob setting (ask tp9ekv5r) ^wfr5zf62
 - [ ] The shell answers "no such file": 392 times in 77 threads. Cause not looked into. Starts with sorting the paths by kind (deleted workspace, wrong folder, guessed name) (ask tp9ekv5r) ^wfr1vmht
 - [ ] Slow answers over 30 s: `agents.send` 155 in 47 threads, `workspaces.create` 120 in 18, `agent.delegate` 94 in 18. Starts with one trace of each (ask tp9ekv5r) ^wfr5hq99
 - [ ] Marking a request as built fails: 23 times in 7 threads, because it is a duplicate or its id is not found. The answer could name the request that holds it (ask tp9ekv5r) ^wfrvaj1e

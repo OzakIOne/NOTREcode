@@ -43,10 +43,13 @@ describe('the kind of failure a shell call ends in', () => {
     assert.isUndefined(keyOf('3 tests failed'))
   })
 
-  it('never returns a part of the output', () => {
+  it('records the same glob failure for an eval diagnostic and a named zsh diagnostic', () => {
     const failures = new ShellFailures()
     failures.noteCall('call-1', 'Bash')
+    failures.noteCall('call-2', 'shell')
     const found = failures.failureOf('call-1', 'zsh: no matches found: private-name-*', true)
+    assert.strictEqual(found?.key, 'failure:shell:no-matches-found')
+    assert.deepStrictEqual(failures.failureOf('call-2', '(eval):2: no matches found: *.ts', false), found)
     assert.notInclude(JSON.stringify(found), 'private-name')
   })
 })
