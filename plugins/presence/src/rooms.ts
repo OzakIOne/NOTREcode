@@ -1,3 +1,4 @@
+import { type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute, type EachContribution } from '@notrecode/kernel/contribution'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
@@ -18,12 +19,16 @@ import {
 } from './contracts/rooms.ts'
 
 /**
- * Presence rooms, in memory (plan 36 slice P1a). The room state sits behind one small `RoomHub`: this slice keeps it in
- * this process, and slice P1b swaps its transport for the events bus without touching the operations below.
+ * Presence rooms (plan 36). The room state sits behind one small `RoomHub` per process. A hub applies its own changes at
+ * once and publishes each one on the events bus (`presence.rooms`); every other hub on the same home applies the notices
+ * it reads, so a watcher in one process sees a value set in another. Values are not stored: the bus carries them and
+ * a hub keeps them in memory only while the connection is in the room.
  *
  * Coalescing (PC4): a connection's value is replaced whole on each send, but a change reaches the watchers at most
  * once per `intervalMillis`. A send that comes too soon leaves one pending flush that carries the newest value, so the
- * last value always goes out.
+ * last value always goes out. The coalescing runs on the sending hub, so the bus carries at most one notice per send.
+ *
+ * Membership expiry on connection close is not here: slice P4 keeps membership in the lease table.
  */
 
 type Json = typeof Schema.Json.Type
@@ -33,6 +38,20 @@ const defaultMaxPerSecond = 10
 
 /** A room's key: the four fields of `Room`, as one string the hub and its watchers compare. */
 const roomKeyOf = (room: Room) => JSON.stringify([room.scope, room.owner, room.kind, room.id])
+
+/**
+ * One change of a connection's place in a room, as the bus carries it. `origin` names the hub that made the change, so
+ * that hub does not apply its own notice a second time. A `drop` carries no value.
+ */
+const RoomNotice = Schema.Struct({
+  origin: Schema.String,
+  kind: Schema.Literals(['put', 'drop']),
+  room: Schema.String,
+  participant: Schema.String,
+  session: Schema.String,
+  value: Schema.NullOr(Schema.Json),
+})
+const roomsTopic = EventTopic.make({ name: 'presence.rooms', schema: RoomNotice })
 
 interface Member {
   readonly participant: string
@@ -61,16 +80,40 @@ export interface RoomHub {
   readonly changes: PubSub.PubSub<string>
 }
 
-/** The rooms of this process, with their pending flushes forked into `scope` so no send outlives the plugin. */
-export const makeRoomHub = Effect.fn('presence rooms')(function* () {
+/**
+ * The rooms of the home, as this process sees them, with their pending flushes forked into `scope` so no send outlives
+ * the plugin. The hub publishes each change it makes on `bus` and applies the notices of every other hub on the bus.
+ */
+export const makeRoomHub = Effect.fn('presence rooms')(function* (bus: EventBusShape) {
   const scope = yield* Effect.scope
   const changes = yield* PubSub.unbounded<string>()
   const rooms = new Map<string, Map<string, Member>>()
   const keyOf = (participant: string, session: string) => JSON.stringify([participant, session])
+  /** Names this hub on the bus: its own notices come back to it and are skipped. */
+  const origin = globalThis.crypto.randomUUID()
+
+  /** The member of a connection in a room, joined on first sight. */
+  const memberOf = (room: string, participant: string, session: string) => {
+    let members = rooms.get(room)
+    if (members === undefined) {
+      members = new Map()
+      rooms.set(room, members)
+    }
+    const key = keyOf(participant, session)
+    let member = members.get(key)
+    if (member === undefined) {
+      member = { participant, session, value: null, lastSentAt: Number.NEGATIVE_INFINITY, flush: undefined }
+      members.set(key, member)
+    }
+    return member
+  }
 
   const send = (room: string, member: Member, now: number) => {
     member.lastSentAt = now
-    return Effect.asVoid(PubSub.publish(changes, room))
+    return Effect.andThen(
+      bus.publish(roomsTopic, { origin, kind: 'put', room, participant: member.participant, session: member.session, value: member.value }),
+      Effect.asVoid(PubSub.publish(changes, room)),
+    )
   }
 
   const flushLater = (room: string, member: Member, delayMillis: number) =>
@@ -80,22 +123,34 @@ export const makeRoomHub = Effect.fn('presence rooms')(function* () {
       yield* send(room, member, yield* Clock.currentTimeMillis)
     }).pipe(Effect.forkIn(scope))
 
+  /** Applies a notice another hub published: it changes this hub's rooms and its watchers hear it, with no coalescing. */
+  const apply = (notice: typeof RoomNotice.Type) =>
+    Effect.gen(function* () {
+      if (notice.origin === origin) return
+      if (notice.kind === 'drop') {
+        const members = rooms.get(notice.room)
+        const key = keyOf(notice.participant, notice.session)
+        if (members === undefined || !members.delete(key)) return
+        if (members.size === 0) rooms.delete(notice.room)
+      } else {
+        memberOf(notice.room, notice.participant, notice.session).value = notice.value
+      }
+      yield* PubSub.publish(changes, notice.room)
+    })
+
+  // Subscribed before the hub answers anything, so no notice of another hub that follows a change here is missed.
+  const notices = yield* bus.subscribe(roomsTopic)
+  yield* notices.pipe(
+    Stream.runForEach(delivery => (delivery._tag === 'Event' ? apply(delivery.value) : Effect.void)),
+    Effect.forkIn(scope),
+  )
+
   const hub: RoomHub = {
     has: (room, participant, session) => Effect.sync(() => rooms.get(room)?.has(keyOf(participant, session)) === true),
     put: input =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
-        let members = rooms.get(input.room)
-        if (members === undefined) {
-          members = new Map()
-          rooms.set(input.room, members)
-        }
-        const key = keyOf(input.participant, input.session)
-        let member = members.get(key)
-        if (member === undefined) {
-          member = { participant: input.participant, session: input.session, value: null, lastSentAt: Number.NEGATIVE_INFINITY, flush: undefined }
-          members.set(key, member)
-        }
+        const member = memberOf(input.room, input.participant, input.session)
         member.value = input.value
         // A flush already waiting carries this value too: one pending send per connection.
         if (member.flush !== undefined) return
@@ -114,6 +169,14 @@ export const makeRoomHub = Effect.fn('presence rooms')(function* () {
         members.delete(key)
         if (members.size === 0) rooms.delete(input.room)
         if (member.flush !== undefined) yield* Fiber.interrupt(member.flush)
+        yield* bus.publish(roomsTopic, {
+          origin,
+          kind: 'drop',
+          room: input.room,
+          participant: input.participant,
+          session: input.session,
+          value: null,
+        })
         yield* PubSub.publish(changes, input.room)
 
         return true

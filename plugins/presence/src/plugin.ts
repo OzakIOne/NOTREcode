@@ -1727,8 +1727,8 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
       const store = yield* makeLeaseStore(sql)
       const bus = yield* EventBus
       const boards = yield* makeBoards({ store, bus, staleAfterMillis: settings.staleAfterMillis, ttlMillis: settings.ttlMillis, limit: overviewLeases })
-      // Rooms keep their state in memory (plan 36, P1a): the hub is the one piece P1b replaces with the events bus.
-      const rooms = yield* makeRoomHub()
+      // Rooms keep their values in memory per process; the hub publishes each change on the events bus so the other processes see it (plan 36, P1b).
+      const rooms = yield* makeRoomHub(bus)
       const presence = makePresence({ settings, store, bus, boards, rooms, lastSweep: yield* Ref.make(Number.NEGATIVE_INFINITY) })
 
       const ui = settings.panel
