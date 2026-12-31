@@ -29,6 +29,11 @@
         {
           "kind": "cli",
           "recording": "plugins/agent-mail/artifacts/agents-send-tasks-session.txt"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/agent-mail/artifacts/agent-messages-desktop.webp",
+          "phone": "plugins/agent-mail/artifacts/agent-messages-phone.webp"
         }
       ]
     },
