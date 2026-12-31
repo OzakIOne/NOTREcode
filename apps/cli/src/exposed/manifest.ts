@@ -256,6 +256,7 @@ const record = (kernel: KernelShape, compared: Effect.Effect<ReadonlySet<string>
     }
     const booted: Manifest = {
       format: 12,
+      project: where.project,
       key,
       generation: generation.identity,
       operations: catalog.tools.map(tool => {
@@ -283,7 +284,18 @@ const record = (kernel: KernelShape, compared: Effect.Effect<ReadonlySet<string>
     // Write then rename: a concurrent `notre --help` reads the old manifest or the new one, never half of one.
     const temporary = `${where.file}.${generation.id}-${WallClock.randomFloat().toString(36).slice(2)}.tmp`
     yield* fs.writeFileString(temporary, yield* Schema.encodeEffect(ManifestJson)(manifest))
-    yield* fs.rename(temporary, where.file)
+    const lock = where.file + '.lock'
+    yield* Effect.acquireUseRelease(
+      fs.makeDirectory(lock),
+      () => fs.rename(temporary, where.file),
+      () => fs.remove(lock).pipe(Effect.ignore),
+    ).pipe(
+      Effect.onError(() => fs.remove(temporary).pipe(Effect.ignore)),
+      Effect.catchIf(
+        error => error.reason._tag === 'AlreadyExists',
+        () => Effect.void,
+      ),
+    )
 
     return manifest
   }).pipe(Effect.withSpan('cli manifest write'))

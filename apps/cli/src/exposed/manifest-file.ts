@@ -55,6 +55,7 @@ const Manifest = Schema.Struct({
    * positionals. 11: the queue mutations declare their server route (`cli.server`). 12: who contributes to each operation.
    */
   format: Schema.Literal(12),
+  project: Schema.optionalKey(Schema.String),
   key: Schema.String,
   /** The kernel generation identity the list was read from. */
   generation: Schema.String,

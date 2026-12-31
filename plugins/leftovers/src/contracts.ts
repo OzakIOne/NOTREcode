@@ -211,6 +211,8 @@ export const leftoverKinds = [
   'artifact',
   'keeper-spool',
   'keeper-log',
+  'node-compile',
+  'cli-commands',
   'owned',
   'worker-run',
   'pull-request-ref',

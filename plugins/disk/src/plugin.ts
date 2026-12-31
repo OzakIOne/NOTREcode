@@ -46,6 +46,7 @@ import {
 import { diskExposureEntries } from './exposures.ts'
 import { FolderCheck } from './folder-check.ts'
 import { safeCopiesOf } from './safe-copies.ts'
+import { cacheLeftovers } from './cache-leftovers.ts'
 import { diskUi } from './ui-metadata.ts'
 import { previewPrune } from './preview.ts'
 import { makeDiskStore, migrations, type DiskSnapshot } from './store.ts'
@@ -127,6 +128,7 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
 
       const configuredHome = env('NOTRECODE_HOME')
       const home = configuredHome !== undefined && configuredHome !== '' ? configuredHome : (env('HOME') ?? '/')
+      const cacheHome = configuredHome || (home !== '/' ? path.join(home, '.notrecode') : undefined)
       const settings = {
         floorBytes: options.floorBytes ?? defaultFloorBytes,
         percentFloor: options.percentFloor ?? defaultPercentFloor,
@@ -790,6 +792,7 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
         })
 
       return [
+        ...(cacheHome && path.isAbsolute(cacheHome) && settings.includeCaches ? cacheLeftovers(cacheHome, fs, path, options) : []),
         contribute(diskRoots).impl({ name: 'plugins', strength: 'default', run: () => Effect.map(resolveRoots(), roots => ({ roots })) }),
         contribute(diskUsage).impl({ name: 'snapshot', strength: 'default', run: () => usage().pipe(Effect.withSpan('disk usage read')) }),
         contribute(diskScan).impl({ name: 'background', strength: 'default', run: () => startScan() }),

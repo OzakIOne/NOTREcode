@@ -151,7 +151,8 @@ const phasesOf = (groups: ReadonlyArray<readonly [string, ReadonlyArray<string>]
  * `jj-workspace` is not one: no thread record says who made it or that they are done (a land queue's checkout looks the
  * same as a forgotten one), so it is listed and only a person's removal takes it.
  */
-const autoReapKinds: ReadonlyArray<string> = ['workspace']
+const managedKinds = ['node-compile', 'cli-commands', 'keeper-spool', 'keeper-log']
+const autoReapKinds: ReadonlyArray<string> = ['workspace', ...managedKinds]
 
 /**
  * The kinds an unattended sweep removes only once their thread was archived `autoReapAfterDays` ago: an artifact (its
@@ -492,7 +493,11 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
       const dueWorkspaces = Effect.gen(function* () {
         const scan = yield* list({ kinds: autoReapKinds.filter(kind => configured.includes(kind)), refresh: true })
 
-        return { listed: scan.items.length, kinds: scan.kinds, items: ready({ ...scan, items: scan.items.filter(item => item.ownerGone) }) }
+        return {
+          listed: scan.items.length,
+          kinds: scan.kinds,
+          items: ready({ ...scan, items: scan.items.filter(item => item.ownerGone || managedKinds.includes(item.kind)) }),
+        }
       })
 
       const archivedBefore = (cutoff: number) => (item: Leftover) =>

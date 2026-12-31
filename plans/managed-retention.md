@@ -7,11 +7,11 @@ DECIDED (rxzsc7r4) Leftovers owns the only cleanup cycle. The owning plugins con
 | Milestone | Progress | Scratch proof required |
 | --- | --- | --- |
 | Managed Claude profiles | Open | Pin and lease exclusions, configurable compression age, opt-in later expiry, atomic verified round trip with original mode, restore under the same lease before resume, interrupted writes |
-| Node compile and CLI command caches | Open | Byte and age limits, active versions preserved, project absence confirmed separately from inaccessible paths |
+| Node compile and CLI command caches | Disk contributes both kinds. The CLI declares readers and project paths. Age follows the Leftovers grace period, with optional byte budgets and later expiry. Older unmarked caches stay | Byte and age limits, active versions preserved, project absence confirmed separately from inaccessible paths |
 | Keeper | Leftovers scan and reap replace boot deletion for settled spools and diagnostic logs. ended-session.test.ts 6 passed, keeper-end-log-prune.test.ts 1 passed. Registration currently requires the built-in Claude runtime | Both durable acknowledgement and closure required, reconnect preserves pending output |
 | Artifacts | Preview and conditional removal, artifacts.test.ts 27 passed | Preview names references and excludes incomplete scans |
 | Logs | Open | Writer rotates at a record boundary under concurrent writes |
-| Scheduling | Open | Revalidate previews before apply, scratch-only integration and fleet preflight |
+| Scheduling | Existing Leftovers automatic preview and reap include keeper and cache kinds when enabled. Integration pending | Revalidate previews before apply, scratch-only integration and fleet preflight |
 
 Resume here with the managed profile launch and resume paths. Establish exclusive ownership before changing files.
 
