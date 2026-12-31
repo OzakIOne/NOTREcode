@@ -36,10 +36,10 @@ export type SleepWatchSettings = typeof SleepWatchSettings.Type
 
 /** What `plugins.builtin.keep-awake.config` holds. */
 export const KeepAwakeSettings = Schema.Struct({
-  /** `auto` (default): hold only while a run, a fleet command or a test run is in flight; `on`: the whole process; `off`: never. */
+  /** `auto` (default): hold only while a run, a fleet command or a test run is in flight; `on`: the whole process, on a Mac on AC power only; `off`: never. */
   mode: Schema.optionalKey(Schema.Literals(['auto', 'on', 'off'])).annotate({
     description:
-      '`auto` (default) holds only while a run, a fleet command or a test run is in flight here, so a one-shot query holds nothing; `on` keeps the machine awake for the whole process; `off` never holds.',
+      '`auto` (default) holds only while a run, a fleet command or a test run is in flight here, so a one-shot query holds nothing; `on` keeps the machine awake for the whole process, and a Mac on battery only while such work runs; `off` never holds.',
   }),
   /** Also keep the display awake. Default false. */
   keepDisplayAwake: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Also keep the display awake. Default false: only idle sleep is prevented.' }),

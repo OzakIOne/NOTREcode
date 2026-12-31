@@ -11,6 +11,11 @@ export interface InhibitorRequest {
   readonly keepDisplayAwake: boolean
   /** macOS only: also prevent system sleep, which `caffeinate -s` applies on AC power. */
   readonly systemSleepOnAc: boolean
+  /**
+   * Hold on AC power only and leave a machine on battery as it is. macOS does it through `caffeinate -s` alone; the
+   * Linux and Windows tools have no such hold, so they hold on battery too.
+   */
+  readonly onlyOnAc: boolean
 }
 
 /** One held assertion. `release` is idempotent and also happens when the plugin's scope closes. */
@@ -96,11 +101,17 @@ const powershellScript = (options: { readonly pid: number; readonly keepDisplayA
   ].join('\n')
 }
 
+const caffeinateFlags = (request: InhibitorRequest): ReadonlyArray<string> => {
+  if (request.onlyOnAc) return ['-s']
+  return ['-i', ...(request.keepDisplayAwake ? ['-d'] : []), ...(request.systemSleepOnAc ? ['-s'] : [])]
+}
+
 /**
  * The argv that holds one assertion on `platform`, or `null` on a platform with no known tool. Arguments only, no shell
  * interpretation of the reason; every child also ends when `pid` exits, so an assertion never outlives notrecode:
  *
- * 1. macOS: `caffeinate -i -w <pid>`, plus `-d` for the display and `-s` for system sleep on AC power.
+ * 1. macOS: `caffeinate -i -w <pid>`, plus `-d` for the display and `-s` for system sleep on AC power. A hold for AC
+ *    power only is `caffeinate -s -w <pid>`: `-i` and `-d` act on battery too.
  * 2. Linux: `systemd-inhibit --what=idle:sleep --who=notrecode --mode=block`, holding a `sh` child that exits with `pid`.
  * 3. Windows: PowerShell, whose child calls `SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED)`.
  */
@@ -115,7 +126,7 @@ export const invocationOf = (options: {
     case 'darwin':
       return {
         command: options.commands?.caffeinate ?? 'caffeinate',
-        args: ['-i', ...(options.request.keepDisplayAwake ? ['-d'] : []), ...(options.request.systemSleepOnAc ? ['-s'] : []), '-w', String(options.pid)],
+        args: [...caffeinateFlags(options.request), '-w', String(options.pid)],
       }
     case 'linux':
       // `idle` already covers the display: the desktop session sees the inhibitor and stops dimming and blanking.
