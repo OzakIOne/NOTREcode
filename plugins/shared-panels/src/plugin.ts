@@ -1,3 +1,4 @@
+import { notExposed } from '@notrecode/kernel/errors'
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute } from '@notrecode/kernel/contribution'
 import { callerIsPerson, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
@@ -694,10 +695,12 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const { kind } = input
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
         if (declared === undefined) return yield* unknownKind(kind)
-        const signer = (yield* CurrentInvocation).participant
+        const { participant: signer, answeringGrant } = yield* CurrentInvocation
         if (signer.kind !== 'service' || signer.id !== declared.plugin) return yield* notDeclared(kind, declared.plugin, signer)
 
         const answering = answeringOf(signer)
+        const direct = Participants.actsAsPerson(answering) ? sharedPanelsSet.id : sharedPanelsChange.id
+        if (answeringGrant !== undefined && !answeringGrant.has(direct)) return yield* notExposed(direct)
         if (declared.writers === 'people' && !Participants.actsAsPerson(answering)) {
           return yield* new SharedPanelRefused({
             reason: 'people-only',

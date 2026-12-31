@@ -1,4 +1,4 @@
-import { OperationDenied, type WireError } from '@notrecode/kernel/errors'
+import { notExposed, type WireError } from '@notrecode/kernel/errors'
 import { type Participant } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation } from '@notrecode/kernel/operation'
@@ -10,18 +10,6 @@ import { Effect } from 'effect'
  * reachable.
  */
 export type Exposure = ReadonlyArray<string> | ((operation: AnyOperation, participant: Participant) => boolean)
-
-/**
- * The refusal for an operation this server does not serve. A credential's own ceiling answers with the same value for
- * an operation it may not call, so a caller cannot tell "not exposed" from "exposed, but not to this credential".
- */
-const notExposed = (operationId: string) =>
-  new OperationDenied({
-    operationId,
-    by: 'transport',
-    reason: `${operationId} is not exposed by this server`,
-    hint: `Add ${operationId} to server.expose with \`notre config set server.expose '["@default","${operationId}"]'\`, or call it in-process.`,
-  })
 
 /** Whether a credential's ceiling allows this operation. A credential without one is restricted only by the exposure. */
 const withinCeiling = (options: { readonly ceiling: ReadonlySet<string> | undefined; readonly operationId: string }): boolean =>

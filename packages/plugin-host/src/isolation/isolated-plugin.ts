@@ -1,6 +1,6 @@
 import { type Contribution, type EachContribution, type ObserveEvent } from '@notrecode/kernel/contribution'
 import { OperationDenied } from '@notrecode/kernel/errors'
-import { CallerGrant, CallerOwner, CallerSession, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { asPluginService } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation, defineOperation } from '@notrecode/kernel/operation'
 import { type Plugin } from '@notrecode/kernel/plugin'
@@ -73,28 +73,6 @@ export type BridgedCall =
 
 /** Decides `BridgedCall` for one call the plugin makes, after its grant allowed the operation. */
 export type CallAs = (request: { readonly operationId: string; readonly input: Json }) => BridgedCall
-
-/**
- * Runs one call as `plugin`'s own service, on behalf of whoever called it (`BridgedCall`'s `AsPlugin`). The caller's
- * grant, session and owner standing do not carry over, as for a trusted producer publishing from its own process; the
- * caller stays named in `onBehalfOf`, so an audience that follows it (`Caller`) still reaches that person.
- */
-export const asPluginService =
-  (plugin: string) =>
-  <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    Effect.gen(function* () {
-      const caller = yield* CurrentInvocation
-      return yield* call.pipe(
-        Effect.provideService(CurrentInvocation, {
-          participant: { id: plugin, kind: 'service', onBehalfOf: caller.participant },
-          scope: caller.scope,
-          correlationId: caller.correlationId,
-        }),
-        Effect.provideService(CallerGrant, undefined),
-        Effect.provideService(CallerSession, undefined),
-        Effect.provideService(CallerOwner, false),
-      )
-    })
 
 interface RunContext {
   /** `around`'s `next` or `impl`'s `previous`, encoded in and out. */

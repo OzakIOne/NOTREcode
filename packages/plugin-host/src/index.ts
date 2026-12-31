@@ -34,5 +34,6 @@ export {
   type PluginHostOptions,
 } from './plugin-host.ts'
 export { Codec } from './isolation/codec.ts'
-export { asPluginService, type BridgedCall, type CallAs, IsolatedPluginFault } from './isolation/isolated-plugin.ts'
+export { asPluginService } from '@notrecode/kernel/invocation'
+export { type BridgedCall, type CallAs, IsolatedPluginFault } from './isolation/isolated-plugin.ts'
 export { IsolatedSpec, IsolationGrant, matchesOperation } from './isolation/protocol.ts'

@@ -46,6 +46,8 @@ export interface Participant {
 }
 
 export interface Invocation {
+  /** Device limits on work done for the caller. Never grants authority to the service itself. */
+  readonly answeringGrant?: ReadonlySet<string> | undefined
   readonly participant: Participant
   readonly scope: ScopeChain
   readonly correlationId: string
@@ -190,3 +192,26 @@ export const scopeRanking = (model: ScopeModel): ScopeRanking => {
     rank: level => (level === undefined ? 0 : (index.get(level) ?? -1)),
   }
 }
+
+/**
+ * Runs one call as `plugin`'s own service, on behalf of whoever called it (`BridgedCall`'s `AsPlugin`). The caller's
+ * active grant, session and owner standing do not carry over, as for a trusted producer publishing from its own process; the
+ * caller stays named in `onBehalfOf`, so an audience that follows it (`Caller`) still reaches that person.
+ */
+export const asPluginService =
+  (plugin: string) =>
+  <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.gen(function* () {
+      const caller = yield* CurrentInvocation
+      return yield* call.pipe(
+        Effect.provideService(CurrentInvocation, {
+          participant: { id: plugin, kind: 'service', onBehalfOf: caller.participant },
+          answeringGrant: caller.answeringGrant ?? (yield* CallerGrant),
+          scope: caller.scope,
+          correlationId: caller.correlationId,
+        }),
+        Effect.provideService(CallerGrant, undefined),
+        Effect.provideService(CallerSession, undefined),
+        Effect.provideService(CallerOwner, false),
+      )
+    })

@@ -188,7 +188,7 @@ const ReconciledKinds = Schema.Struct({
  * cannot publish as itself the way a trusted producer does (`withInvocation` as `service:<plugin>`): its calls cross the
  * bridge as its caller, whom the center refuses as the producer. The host runs one as the plugin's service only when it
  * publishes, resolves or reconciles kinds its file declared, under its own id and at a declared version; any other
- * `notify.*` call is refused with why. Every other operation stays its caller's. The grant must still list the operation.
+ * `notify.*` call is refused with why. Panel writes also need the plugin's signature. The grant must still list the operation.
  */
 const bridgedNotify = (request: {
   readonly plugin: string
@@ -196,6 +196,8 @@ const bridgedNotify = (request: {
   readonly operationId: string
   readonly input: Schema.Json
 }): BridgedCall => {
+  // The panel operation checks the signed plugin against the kind it declares.
+  if (request.operationId === 'sharedPanels.changeAs') return { _tag: 'AsPlugin' }
   if (!request.operationId.startsWith('notify.')) return { _tag: 'AsCaller' }
   // SAFETY: `declared` is what `accept` below returned for this plugin (`acceptPluginFileKinds`, an array of produced kinds);
   // the host only carries it back here, so an array is that array.

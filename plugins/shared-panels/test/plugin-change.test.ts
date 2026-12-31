@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { EventBus, EventBuses } from '@notrecode/events-bus'
-import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
+import { notExposed, OperationDenied } from '@notrecode/kernel/errors'
+import { asPluginService, CallerGrant, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
@@ -66,6 +67,28 @@ const refusalOf = <A, R>(call: Effect.Effect<A, unknown, R>) =>
   })
 
 describe('a plugin sets the values of its own panel kinds', () => {
+  it.effect('a plugin writing for a person keeps the device limits on setting values', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const write = (operations: string[]) =>
+        kernel
+          .invoke(sharedPanelsChangeAs, {
+            thread: 't1',
+            kind: 'board',
+            id: 'one',
+            changes: [{ key: 'title', value: 'Plan', revision: 0 }],
+          })
+          .pipe(asPluginService('boards'), withInvocation(alice), Effect.provideService(CallerGrant, new Set(['boards.rename', ...operations])))
+
+      const denied = yield* Effect.flip(write(['sharedPanels.get']))
+      assert.instanceOf(denied, OperationDenied)
+      assert.deepStrictEqual(denied, notExposed('sharedPanels.set'))
+      const read = yield* kernel.invoke(sharedPanelsGet, { thread: 't1' }).pipe(withInvocation(alice))
+      assert.deepStrictEqual(read.panels, [])
+      assert.isTrue((yield* write(['sharedPanels.set'])).saved)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('a kind it declares is written for the person who asked, and the store names the plugin as the writer', () =>
     Effect.gen(function* () {
       const kernel = yield* start()
