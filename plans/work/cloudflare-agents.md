@@ -71,6 +71,11 @@ What each can do, costs and leaves out is in [the research page](../../research/
 - [ ] One real task in a Sandbox: clone, change, test and push one repository; measure the start, the cost and what a sudden stop loses. Starts after step 1's limits and pairing, and only with the owner's yes to the cost and the key (asks sge6gstm, b0v7h22f) ^cfagsbx2
 - [ ] Stop the object in the middle of a model call and of a tool call, and show what is repeated and what is reported. Starts after step 1 (asks sge6gstm, b0v7h22f) ^cfagrcv3
 - [x] Say which of our tools can run on an adapter in a Durable Object and which cannot: [the section below](#which-of-our-tools-could-run-there-on-an-adapter), read from source and official documentation, nothing built (ask 8srn7n5q) ^cfagadpt
+- [x] The deployed crew server answers on its own custom domain, through the task server's domain guard shared by both stacks, with a plan that only adds the domain; the stack takes `NOTRECODE_DOMAIN`, and a name another stack holds is refused before anything is written (owner via orchestrator, mail d50d697a; name picked in mail f8ba079d; proof: plan 1 update and no delete, then /health 200 and 401 on the new name) ^cfagdmn2
+- [ ] A person connects their client to a deployed Worker without editing files: Settings › Servers and `notre servers add` take an address and a token kept as a `secret:` reference, checked before it is saved (owner via orchestrator, mail d50d697a) ^cfagcnct
+- [ ] A connected client sees the Worker's threads change live: the Worker serves what the paired link reads for its thread list (owner via orchestrator, mail d50d697a) ^cfagwtch
+- [ ] One review of the connect flow, desktop and phone, before and after, sent to the orchestrator (owner via orchestrator, mail d50d697a) waits:cfagcnct ^cfagrvw2
+- [ ] The agent loop on the crew deploy, with a key by reference and daily limits; starts only on the owner's yes, which the orchestrator asks for (mail 1e062af9) ^cfagagnt
 
 ### What a deploy makes, and how to undo it
 
