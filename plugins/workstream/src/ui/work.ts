@@ -26,6 +26,7 @@ import { SelectField } from '@notrecode/web-plugin/select-field'
 import { switchControl } from '@notrecode/web-plugin/switch'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { registryVersions, slotItems } from '@notrecode/web-plugin/slot-items'
+import { pageSlots, type SlotEntry } from '@notrecode/web-plugin/page-sources'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import {
@@ -95,13 +96,29 @@ const workUrlFields = {
   /** The joined list's own two filters: a state every source's word maps to, and a source's id. */
   state: Schema.Literals(['all', ...WorkState.literals]),
   source: Schema.String,
+  /** The `workstream.pages` item open in the list's place (Shared, for one); empty: the list. */
+  page: Schema.String,
 }
 const WorkUrlValues = Schema.Struct(workUrlFields)
 
 export const workUrl = PanelUrl.make({
   plugin: 'workstream',
   fields: workUrlFields,
-  defaults: { view: 'list', q: '', stage: 'all', project: '', kind: 'all', needs: '', thread: '', item: '', window: '7d', revs: '', state: 'all', source: '' },
+  defaults: {
+    view: 'list',
+    q: '',
+    stage: 'all',
+    project: '',
+    kind: 'all',
+    needs: '',
+    thread: '',
+    item: '',
+    window: '7d',
+    revs: '',
+    state: 'all',
+    source: '',
+    page: '',
+  },
 })
 
 type WorkUrl = typeof workUrl.defaults
@@ -2074,6 +2091,20 @@ const styles = {
   hideOnPhone: css.class({ phone: { display: 'none' } }),
   /** A phone's header keeps its title line: the ledger's subtitle steps aside (council round 13). */
   // Round 15: a phone's title and count shrink to one quiet line, so the list starts higher.
+  /** A sub-page's bar (`workstream.pages`): back arrow and title, the height of the projects page's bar. */
+  pageBar: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 0.5,
+    minHeight: '52px',
+    paddingInline: 0.5,
+    flex: 'none',
+    borderBottomWidth: '1px',
+    borderBottomStyle: 'solid',
+    borderBottomColor: 'border',
+  }),
+  pageTitle: css.class({ margin: 0, fontSize: 'lg', fontWeight: 'semibold', lineHeight: 'snug', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }),
+  pageBody: css.class({ flex: '1 1 auto', minHeight: 0, minWidth: 0, overflowY: 'auto' }),
   headerFrame: css.class({
     phone: {
       '& [data-panel-header] p': { display: 'none' },
@@ -4598,6 +4629,46 @@ const openedElsewhere = (model: WorkModel, key: string) => {
   return open === null ? [] : [IslandEvents.OpenPanel({ kind: open.kind, params: open.params })]
 }
 
+/**
+ * A `workstream.pages` item's way in, in the header beside Refresh: its title and an arrow, on desktop and phone alike.
+ * Borrowed: Linear's My Issues and Triage, separate views one step inside Issues (placement council, 2026-12-31).
+ */
+const pageEntry = (h: Html.H<typeof WorkMessage.Type>, page: SlotEntry) =>
+  Button(h, { props: { type: 'button' }, onPress: WorkMessage.Picked({ patch: { page: page.id, item: '' } }) })
+    .attr('data-work-page-entry', page.id)
+    .class(`${buttonClasses.secondarySm} ${phoneTargets}`)
+    .children(page.title ?? page.id, h.span.attr('aria-hidden', 'true').class(iconMasks.arrowRight))
+
+/**
+ * A `workstream.pages` item in the list's place: a back arrow to Workstreams, its title, then what the plugin draws.
+ * Its plugin switched off takes the item away, and the list comes back on its own.
+ */
+const subPageView = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, page: SlotEntry) =>
+  h.section
+    .attr('id', domId(model, 'work-panel'))
+    .attr('data-panel-page', '')
+    .attr('data-work-page', page.id)
+    .class(`${panelClasses.page} ${styles.fill}`)
+    .children(
+      h.div.class(styles.pageBar).children(
+        Button(h, { props: { type: 'button' }, onPress: WorkMessage.Picked({ patch: { page: '' } }) })
+          .attr('data-work-page-back', '')
+          .attr('aria-label', 'Back to Workstreams')
+          .class(`${buttonClasses.iconSm} ${phoneTargets}`)
+          .children(h.span.attr('aria-hidden', 'true').class(iconMasks.arrowLeft)),
+        h.h2.class(styles.pageTitle).children(page.title ?? page.id),
+      ),
+      h.div.class(styles.pageBody).children(
+        slotItems(h, {
+          slot: 'workstream.pages',
+          params: { project: model.project },
+          key: `work-page:${page.id}:${model.instance}`,
+          only: page.id,
+          onEmit: event => WorkMessage.ItemAsked({ event }),
+        }),
+      ),
+    )
+
 export const WorkNoDeps = WorkDef.make({
   init: $ =>
     $.set({
@@ -4902,6 +4973,9 @@ export const WorkNoDeps = WorkDef.make({
       $.evolve({ board: $.model.unmoved ?? $.model.board, unmoved: null, notice: message }).run(LoadBoard.make({ window: $.model.window })),
   },
   view: (h, model) => {
+    const pages = pageSlots.ordered('workstream.pages', { project: model.project })
+    const page = pages.find(each => each.id === model.page)
+    if (page !== undefined) return subPageView(h, model, page)
     const shown = joins(model) ? Joined.read(model, kept(model)).rows.length : kept(model).length
     const counted = joins(model) ? model.board !== null || model.parts.length > 0 : model.board !== null && model.sourcesRead
     // The subtitle names the plan most of the panel's rows share, so a filter never rewrites it (council round 13).
@@ -4957,6 +5031,7 @@ export const WorkNoDeps = WorkDef.make({
                       .children('Copy as Markdown'),
                   ]
                 : []),
+              ...pages.map(each => pageEntry(h, each)),
               h.span.class(styles.hideOnPhone).children(refreshButton(h, model)),
               // A phone's header keeps its one line: Refresh is a verb, not a filter, so it waits in the header's `…`.
               h.span.class(styles.phoneOnly).children(
@@ -5027,6 +5102,7 @@ const workUrlValues = (model: WorkModel): WorkUrl => ({
   revs: model.revs,
   state: model.state,
   source: model.source,
+  page: model.page,
 })
 
 /** The panel's pure reads of a board, for its tests: the rows the filters keep, their order, the changelog by day and the sheet's parts. */

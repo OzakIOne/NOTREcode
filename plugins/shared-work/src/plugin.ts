@@ -7,6 +7,7 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 import { RuntimeLocations } from '@notrecode/runtime-contracts/profile'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { workstreamBoard } from '@notrecode/workstream/contracts'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { FetchHttpClient } from 'effect/http'
@@ -25,6 +26,7 @@ import {
   SharedWorkFailure,
 } from './contracts.ts'
 import { previewItems } from './preview.ts'
+import { sharedPage } from './ui-metadata.ts'
 
 const exposures = exposeTools({
   name: 'shared-work',
@@ -202,6 +204,7 @@ export const sharedWorkPlugin = () =>
         contribute(sharedList).impl({ name: 'service', strength: 'default', run: () => installed(client.list) }),
         contribute(sharedDisconnect).impl({ name: 'service', strength: 'default', run: () => installed(client.disconnect) }),
         whenLoaded(exposures),
+        contributeUi({ plugin: 'shared-work', entries: [sharedPage] }),
       ]
     }),
   })

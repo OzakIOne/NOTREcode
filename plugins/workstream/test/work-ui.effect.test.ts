@@ -1783,4 +1783,35 @@ describe('Workstreams panel', () => {
       assert.deepStrictEqual(workUrl.decode({ instance: 'p2', search }), { ...workUrl.defaults, view: 'board' })
     }),
   )
+
+  // A plugin's page one step inside (`workstream.pages`): its entry in the header and its body come together, Back
+  // returns to the list, and with the plugin off neither is left. Planted fault: drop the `page` URL field; Back then
+  // stays on the page.
+  it.effect('scene: a plugin page opens from its header entry, Back returns to the list, and nothing is left of it once it is off', () =>
+    Effect.gen(function* () {
+      const before = slotSource()
+      let on = true
+      pageSlots.provide({
+        ordered: slot => (slot === 'workstream.pages' && on ? [{ id: 'demo.shared', title: 'Shared' }] : []),
+        load: () => new Promise(() => {}),
+        version: () => 1,
+        subscribe: () => () => undefined,
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(() => pageSlots.provide(before)))
+      const entry = Locator.attr('data-work-page-entry', 'demo.shared')
+      const s = yield* opened()
+      s.expect(entry).toHaveText(/Shared/u)
+      s.click(entry).resolve(workUrl.writing, undefined)
+      s.expect(Locator.attr('data-work-page', 'demo.shared')).toExist()
+      s.expect(Locator.inside(Locator.attr('data-work-page', 'demo.shared'), Locator.attr('data-slot-item', 'demo.shared'))).toExist()
+      s.expect(Locator.attr('data-work-row', 'tm000002')).toBeAbsent()
+      s.click(Locator.attr('data-work-page-back')).resolve(workUrl.writing, undefined)
+      s.expect(Locator.attr('data-work-page')).toBeAbsent()
+      s.expect(Locator.attr('data-work-row', 'tm000002')).toExist()
+
+      on = false
+      s.subscription('registry', WorkMessage.RegistryChanged({ version: 2 }))
+      s.expect(entry).toBeAbsent()
+    }).pipe(Effect.scoped),
+  )
 })

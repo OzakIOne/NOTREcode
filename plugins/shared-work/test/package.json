@@ -6,6 +6,7 @@
   "type": "module",
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@effect/ui": "catalog:",
     "@effect/vitest": "catalog:",
     "@notrecode/cli-testing": "workspace:*",
     "@notrecode/kernel": "workspace:*",

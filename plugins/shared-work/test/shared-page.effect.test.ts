@@ -1,0 +1,179 @@
+import { HtmlScene } from '@effect/ui/html/testing'
+import { Locator, Story } from '@effect/ui/testing'
+import { assert, describe, it } from '@effect/vitest'
+import { Effect } from 'effect'
+import SharedIsland, {
+  ConnectShared,
+  HandInShared,
+  ReadShared,
+  SharedMessage,
+  SharedWork,
+  SharedWorkNoDeps,
+  TakeShared,
+  rowState,
+  timeLeft,
+} from '../src/ui/shared.ts'
+import { sharedPage } from '../src/ui-metadata.ts'
+
+/**
+ * Shared, the page one step inside Workstreams: connect, the list with who holds what and until when, Take on a free
+ * task and Hand in its pull request. The scenes answer the five reads and writes; the service side is
+ * `shared-claim.test.ts` and the CLI path `shared-work-cli.system.test.ts`.
+ */
+
+const hour = 3_600_000
+const now = 1_000 * hour
+
+const list = {
+  _tag: 'List' as const,
+  tag: 'shared-list',
+  version: 1,
+  epoch: 'e1',
+  now,
+  workspace: 'my-project',
+  items: [
+    { id: 'a', title: 'Fix the parser', text: 'It drops a comment.', done: false, claim: null, pullRequest: null, canTake: true, avatarInitial: null },
+    {
+      id: 'b',
+      title: 'Write the guide',
+      text: '',
+      done: false,
+      claim: { number: 1, holder: 'sam', state: 'taken', endsAt: now + 50 * hour },
+      pullRequest: null,
+      canTake: false,
+      avatarInitial: 'S',
+    },
+    {
+      id: 'c',
+      title: 'Speed up boot',
+      text: '',
+      done: false,
+      claim: { number: 2, holder: 'kim', state: 'handed-in', endsAt: now + hour },
+      pullRequest: 42,
+      canTake: false,
+      avatarInitial: 'K',
+    },
+    { id: 'd', title: 'Old task', text: '', done: true, claim: null, pullRequest: 7, canTake: false, avatarInitial: null },
+  ],
+} as const
+
+describe('Shared page', () => {
+  it.effect('the module the Work page loads is the component, in the Workstreams pages slot', () =>
+    Effect.sync(() => {
+      assert.strictEqual(SharedIsland.component, SharedWork)
+      assert.strictEqual(sharedPage.slot, 'workstream.pages')
+      assert.deepStrictEqual(sharedPage.source, { _tag: 'Island', module: '@notrecode/shared-work/ui/shared' })
+    }),
+  )
+
+  it.effect('a claim says the time left in its coarsest unit, and each row one state', () =>
+    Effect.sync(() => {
+      assert.strictEqual(timeLeft(now + 50 * hour, now), '2 d left')
+      assert.strictEqual(timeLeft(now + 5 * hour, now), '5 h left')
+      assert.strictEqual(timeLeft(now + 60_000, now), 'ends soon')
+      assert.strictEqual(timeLeft(now - 1, now), 'ended')
+      assert.deepStrictEqual(list.items.map(rowState), ['free', 'taken', 'handed-in', 'done'])
+    }),
+  )
+
+  it.effect('scene: not connected, the form asks for the address, the workspace and a token reference, then connects', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.ListFailed({ message: 'Not connected.' }))
+        .expect(Locator.attr('data-shared', 'away'))
+        .toExist()
+        .expect(Locator.attr('data-shared-error'))
+        .toBeAbsent()
+        .click(Locator.attr('data-shared-connect'))
+        .expect(Locator.attr('data-shared-error'))
+        .toHaveText(/Fill in the address/u)
+        .type(Locator.attr('data-shared-address'), 'https://work.example.com/')
+        .type(Locator.attr('data-shared-workspace'), 'my-project')
+        .type(Locator.attr('data-shared-alias'), 'secret:SHARED_WORK')
+        .click(Locator.attr('data-shared-connect'))
+        .expectExact(ConnectShared.make({ address: 'https://work.example.com', workspace: 'my-project', alias: 'secret:SHARED_WORK' }))
+        .resolve(ConnectShared, SharedMessage.ConnectFailed({ message: 'The service refused the token.' }))
+        .expect(Locator.attr('data-shared-error'))
+        .toHaveText('The service refused the token.')
+        .click(Locator.attr('data-shared-connect'))
+        .resolve(ConnectShared, SharedMessage.Connected())
+        .resolve(ReadShared, SharedMessage.GotList({ list }))
+        .expect(Locator.attr('data-shared', 'listed'))
+        .toExist()
+    }),
+  )
+
+  it.effect('scene: the list says the workspace and counts, who holds a task until when, handed in and done', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list }))
+        .expect(Locator.attr('data-shared-summary'))
+        .toHaveText('my-project · 4 tasks · 1 free')
+        .expect(Locator.attr('data-shared-take'))
+        .toHaveCount(1)
+        .expect(Locator.inside(Locator.attr('data-shared-row', 'b'), Locator.attr('data-shared-holder')))
+        .toHaveText(/sam · 2 d left/u)
+        .expect(Locator.inside(Locator.attr('data-shared-row', 'c'), Locator.attr('data-shared-holder')))
+        .toHaveText(/kim · handed in #42/u)
+        .expect(Locator.inside(Locator.attr('data-shared-row', 'd'), Locator.attr('data-shared-state')))
+        .toHaveText('Done')
+        .expect(Locator.attr('data-shared-hand-in'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: an empty list says how tasks get there', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: { ...list, items: [] } }))
+        .expect(Locator.attr('data-shared-summary'))
+        .toHaveText('my-project · 0 tasks · 0 free')
+        .expect(Locator.attr('data-shared-empty'))
+        .toHaveText(/A maintainer shares tasks/u)
+    }),
+  )
+
+  // Planted fault: drop the `taken` entry on a granted Take. The row then offers no Hand in.
+  it.effect('story: Take holds one key per press, a granted claim offers Hand in, and Hand in sends its pull request', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list }))
+      const intent = s.model.intent
+      s.send(SharedMessage.PressedTake({ item: 'a' })).expectExact(TakeShared.make({ item: 'a', operation: intent }))
+      s.resolve(TakeShared, SharedMessage.TookAnswer({ item: 'a', taken: { item: 'a', epoch: 'e1', number: 3 }, notice: '' }))
+      assert.notStrictEqual(s.model.intent, intent, 'the next press gets its own key')
+      const held = {
+        ...list,
+        items: list.items.map(row =>
+          row.id === 'a'
+            ? { ...row, claim: { number: 3, holder: 'me', state: 'taken' as const, endsAt: now + 5 * hour }, canTake: false, avatarInitial: 'M' }
+            : row,
+        ),
+      }
+      s.resolve(ReadShared, SharedMessage.GotList({ list: held }))
+      s.send(SharedMessage.PressedHandIn({ item: 'a' }))
+      assert.strictEqual(s.model.notice, 'Type the pull request number, then Hand in.')
+      s.send(SharedMessage.TypedPullRequest({ item: 'a', value: '51' }))
+        .send(SharedMessage.PressedHandIn({ item: 'a' }))
+        .expectExact(HandInShared.make({ item: 'a', epoch: 'e1', number: 3, pullRequest: 51 }))
+      s.resolve(HandInShared, SharedMessage.HandedIn({ item: 'a', notice: '' })).resolve(ReadShared, SharedMessage.GotList({ list }))
+      assert.deepStrictEqual(s.model.taken, [])
+    }),
+  )
+
+  it.effect('story: a task someone took first keeps the press key and says who took it', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list }))
+      const intent = s.model.intent
+      s.send(SharedMessage.PressedTake({ item: 'a' }))
+      s.resolve(TakeShared, SharedMessage.TookAnswer({ item: 'a', taken: null, notice: 'sam took it first. Choose another task.' })).resolve(
+        ReadShared,
+        SharedMessage.GotList({ list }),
+      )
+      assert.strictEqual(s.model.intent, intent)
+      assert.strictEqual(s.model.notice, 'sam took it first. Choose another task.')
+      assert.deepStrictEqual(s.model.taken, [])
+    }),
+  )
+})

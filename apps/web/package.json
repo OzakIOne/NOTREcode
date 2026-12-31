@@ -103,6 +103,7 @@
     "@notrecode/self-improve": "workspace:*",
     "@notrecode/server-clients": "workspace:*",
     "@notrecode/sessions": "workspace:*",
+    "@notrecode/shared-work": "workspace:*",
     "@notrecode/side-chat": "workspace:*",
     "@notrecode/skill-bench": "workspace:*",
     "@notrecode/skills": "workspace:*",
