@@ -59,9 +59,7 @@ export const migrations: ReadonlyArray<Migration> = [
   },
   {
     id: '004-sessions-thread-position',
-    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
-      Effect.asVoid(sql`ALTER TABLE sessions_index ADD COLUMN last_seq INTEGER`),
-    ),
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE sessions_index ADD COLUMN last_seq INTEGER`)),
   },
 ]
 

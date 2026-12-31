@@ -210,8 +210,10 @@ const write = Effect.fn('jj write')(function* (input: WriteStep) {
   const lock = path.join(repositoryOf(input.context), '.git', 'index.lock')
   const command = commandLine(input.args)
   yield* fs.exists(lock).pipe(
-    Effect.mapError(error => new JjCommandFailed({ message: error.message, hint: 'Check the repository permissions.', command, code: 1, stderr: error.message })),
-    Effect.flatMap(busy => busy ? Effect.fail(new GitIndexLocked({ command, stderr: lock })) : Effect.void),
+    Effect.mapError(
+      error => new JjCommandFailed({ message: error.message, hint: 'Check the repository permissions.', command, code: 1, stderr: error.message }),
+    ),
+    Effect.flatMap(busy => (busy ? Effect.fail(new GitIndexLocked({ command, stderr: lock })) : Effect.void)),
     Effect.retry({
       schedule: Schedule.recurs(retries).pipe(Schedule.addDelay(() => Effect.succeed(retryDelay))),
       while: error => error._tag === 'GitIndexLocked',

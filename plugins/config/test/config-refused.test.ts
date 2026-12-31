@@ -125,7 +125,17 @@ describe('a setting the running plugins refuse', () => {
             selection: { plugins: null, keys: null },
             settings: ['tracing.enabled', 'federation.enabled'].map(key => ({ key, scope: 'installation', value: true })),
             plugins: null,
-            sections: { layouts: { version: 1, presets: [{ name: 'Review', document: { version: 2, layout: { root: null, groups: {}, panels: {}, floating: [], active: null, maximized: null, seq: 0 }, states: {} } }] } },
+            sections: {
+              layouts: {
+                version: 1,
+                presets: [
+                  {
+                    name: 'Review',
+                    document: { version: 2, layout: { root: null, groups: {}, panels: {}, floating: [], active: null, maximized: null, seq: 0 }, states: {} },
+                  },
+                ],
+              },
+            },
             secrets: [],
           }
           const preview = yield* kernel.invoke(configImport, { document })

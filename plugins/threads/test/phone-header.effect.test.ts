@@ -58,13 +58,11 @@ const hostWith = (name: string, options: PhoneHeaderCase) =>
         onboarding: () => null,
         landing: () => null,
         region: (name, core) =>
-          h.div
-            .attr('data-ui-region', name)
-            .children(
-              Object.entries(core)
-                .filter(([id]) => !drawn.has(id) && drawn.add(id))
-                .map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw())),
-            ),
+          h.div.attr('data-ui-region', name).children(
+            Object.entries(core)
+              .filter(([id]) => !drawn.has(id) && drawn.add(id))
+              .map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw())),
+          ),
         panel,
         phone: options.phone,
         title: model.threadView.title,

@@ -459,8 +459,14 @@ describe('a question whose turn was stopped', () => {
         WHERE status = 'open' ORDER BY created_at ASC, rowid ASC`
       const older = yield* sql<{ readonly detail: string }>`EXPLAIN QUERY PLAN SELECT question FROM inbox_questions
         WHERE status = 'open' AND created_at < ${1000} ORDER BY created_at ASC, rowid ASC`
-      assert.deepStrictEqual(all.map(row => row.detail), ['SCAN inbox_questions USING INDEX inbox_questions_open'])
-      assert.deepStrictEqual(older.map(row => row.detail), ['SEARCH inbox_questions USING INDEX inbox_questions_open (created_at<?)'])
+      assert.deepStrictEqual(
+        all.map(row => row.detail),
+        ['SCAN inbox_questions USING INDEX inbox_questions_open'],
+      )
+      assert.deepStrictEqual(
+        older.map(row => row.detail),
+        ['SEARCH inbox_questions USING INDEX inbox_questions_open (created_at<?)'],
+      )
     }).pipe(Effect.scoped),
   )
 

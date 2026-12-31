@@ -504,10 +504,13 @@ describe('artifacts retention', () => {
       yield* TestClock.adjust('61 seconds')
       const preview = yield* kernel.invoke(artifactsPrune, {})
       assert.strictEqual(preview.removed, 0)
-      assert.sameDeepMembers([...(preview.preview ?? [])], [
-        { id: output.id, bytes: 11, references: [] },
-        { id: held.id, bytes: held.size, references: ['run:active'] },
-      ])
+      assert.sameDeepMembers(
+        [...(preview.preview ?? [])],
+        [
+          { id: output.id, bytes: 11, references: [] },
+          { id: held.id, bytes: held.size, references: ['run:active'] },
+        ],
+      )
       assert.deepStrictEqual(yield* kernel.invoke(artifactsPrune, { confirm: true }), { removed: 1, freedBytes: 11 })
       const hex = output.id.slice('sha256:'.length)
       assert.isFalse(yield* fs.exists(dir.join('artifacts', 'sha256', hex.slice(0, 2), hex)))

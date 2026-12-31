@@ -2464,7 +2464,11 @@ export const PanelNoDeps = PanelDef.make({
                 h.p
                   .class(styles.note)
                   .attr('data-tip', skipped.map(kind => kind.kind).join(', '))
-                  .children(skipped.length === 1 ? '1 kind skipped. Enable its plugin in Settings.' : `${skipped.length} kinds skipped. Enable their plugins in Settings.`),
+                  .children(
+                    skipped.length === 1
+                      ? '1 kind skipped. Enable its plugin in Settings.'
+                      : `${skipped.length} kinds skipped. Enable their plugins in Settings.`,
+                  ),
               ...failures.map(kind =>
                 h.p
                   .key(kind.kind)

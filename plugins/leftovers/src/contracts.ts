@@ -3,7 +3,16 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { Effect, Schema, Struct } from 'effect'
 import { Leftover, LeftoverFailure, LeftoverId, LeftoverOwner, Outcome } from '@notrecode/runtime-contracts/leftovers'
 
-export { Leftover, LeftoverFailure, LeftoverOwner, Outcome, leftoverFailure, leftoversReap, leftoversScan, type LeftoverPlan } from '@notrecode/runtime-contracts/leftovers'
+export {
+  Leftover,
+  LeftoverFailure,
+  LeftoverOwner,
+  Outcome,
+  leftoverFailure,
+  leftoversReap,
+  leftoversScan,
+  type LeftoverPlan,
+} from '@notrecode/runtime-contracts/leftovers'
 
 /** The whole cleanup of one thread in a few counts, beside the rows it is made of. */
 const ThreadPlan = Schema.Struct({

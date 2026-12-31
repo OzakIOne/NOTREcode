@@ -10,24 +10,27 @@ const identity = (stat: FileSystem.File.Info) =>
 
 // A request only follows this inode. The writer consumes it before measuring the next restart offset.
 // Old writers keep their open descriptor, so even output during a handover reaches the archived file.
-export const rotateRequestedLog = Effect.fn('serve log rotate')(function* (log: string, fs: FileSystem.FileSystem) {
-  const request = log + '.rotate'
-  if (!(yield* fs.exists(request))) return
-  yield* Effect.acquireUseRelease(
-    fs.makeDirectory(request + '.lock'),
-    () =>
-      Effect.gen(function* () {
-        if ((yield* fs.lstat(request)).type !== 'File') return
-        const key = yield* fs.readFileString(request)
-        const current = identity(yield* fs.lstat(log))
-        if (current && current.key === key) {
-          yield* fs.rename(log, log + '.' + globalThis.crypto.randomUUID())
-        }
-        yield* fs.remove(request)
-      }),
-    () => fs.remove(request + '.lock').pipe(Effect.ignore),
-  )
-}, rotate => Effect.ignore(rotate))
+export const rotateRequestedLog = Effect.fn('serve log rotate')(
+  function* (log: string, fs: FileSystem.FileSystem) {
+    const request = log + '.rotate'
+    if (!(yield* fs.exists(request))) return
+    yield* Effect.acquireUseRelease(
+      fs.makeDirectory(request + '.lock'),
+      () =>
+        Effect.gen(function* () {
+          if ((yield* fs.lstat(request)).type !== 'File') return
+          const key = yield* fs.readFileString(request)
+          const current = identity(yield* fs.lstat(log))
+          if (current && current.key === key) {
+            yield* fs.rename(log, log + '.' + globalThis.crypto.randomUUID())
+          }
+          yield* fs.remove(request)
+        }),
+      () => fs.remove(request + '.lock').pipe(Effect.ignore),
+    )
+  },
+  rotate => Effect.ignore(rotate),
+)
 
 export const serveLogLeftovers = (home: string, fs: FileSystem.FileSystem, path: Path.Path) => {
   const directory = path.join(home, 'logs')

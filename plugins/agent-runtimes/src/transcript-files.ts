@@ -8,7 +8,9 @@ class TranscriptUnavailable extends Schema.TaggedError<TranscriptUnavailable>()(
   hint: Schema.String,
 }) {}
 const unsafe = () =>
-  Effect.fail(new TranscriptUnavailable({ message: 'Transcript unavailable or changed.', hint: 'Check the managed profile, its locks and free space before retrying.' }))
+  Effect.fail(
+    new TranscriptUnavailable({ message: 'Transcript unavailable or changed.', hint: 'Check the managed profile, its locks and free space before retrying.' }),
+  )
 const sessionName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu
 const archiveName = /^(.+)\.jsonl\.notre-([0-9]+)-([a-f0-9]{64})\.gz$/u
 
@@ -91,7 +93,10 @@ const transform = Effect.fn('transcript stream')(function* (file: string, unpack
   // SAFETY: Web codecs accept BufferSource, including the byte chunks the file stream emits.
   const converted = source.pipeThrough(codec as ReadableWritablePair<Uint8Array, Uint8Array>)
   yield* Stream.runForEach(
-    Stream.fromReadableStream({ evaluate: () => converted, onError: () => new TranscriptUnavailable({ message: 'Cannot decode transcript.', hint: 'Keep the original and retry.' }) }),
+    Stream.fromReadableStream({
+      evaluate: () => converted,
+      onError: () => new TranscriptUnavailable({ message: 'Cannot decode transcript.', hint: 'Keep the original and retry.' }),
+    }),
     chunk =>
       Effect.gen(function* () {
         bytes += chunk.length

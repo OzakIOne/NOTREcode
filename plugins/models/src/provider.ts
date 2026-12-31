@@ -197,9 +197,7 @@ const toPrompt = (
             ...(message.attachments ?? []).flatMap((attachment): ReadonlyArray<Prompt.UserMessagePartEncoded> => {
               const part = attachmentPart(attachment, target)
               if (part.type === 'text') return textParts(part.text)
-              return attachment.imageRef !== undefined
-                ? [{ type: 'text', text: `${attachment.imageRef}: the following image` }, part]
-                : [part]
+              return attachment.imageRef !== undefined ? [{ type: 'text', text: `${attachment.imageRef}: the following image` }, part] : [part]
             }),
           ],
         }

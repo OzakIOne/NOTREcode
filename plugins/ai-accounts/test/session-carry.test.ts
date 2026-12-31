@@ -77,8 +77,7 @@ describe('carrying a Claude Code session to another profile', () => {
       assert.deepStrictEqual(yield* fs.readFile(staged), original)
       assert.deepStrictEqual(yield* fs.readFile(older), original)
       assert.isTrue((yield* fs.readFileString(newest)) === latest)
-      if ((yield* run('uname', ['-s'])).trim() === 'Darwin')
-        assert.isBelow(yield* privateBytes(staged), yield* privateBytes(older))
+      if ((yield* run('uname', ['-s'])).trim() === 'Darwin') assert.isBelow(yield* privateBytes(staged), yield* privateBytes(older))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

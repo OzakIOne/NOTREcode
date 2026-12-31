@@ -219,13 +219,15 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
           const today = utcDayStart(yield* Clock.currentTimeMillis)
           const start = Math.max(firstDay(today), utcDayStart(query.since ?? 0))
           const kind = query.kind === undefined ? sql`` : sql`AND kind = ${query.kind}`
-          return yield* decodeDaily(yield* sql`
+          return yield* decodeDaily(
+            yield* sql`
             SELECT day, operation_id AS "operationId", kind AS outcome, SUM(hits) AS count FROM (
               SELECT day, operation_id, kind, hits FROM self_improve_daily WHERE day BETWEEN ${start} AND ${today} ${kind}
               UNION ALL
               SELECT at - at % 86400000 AS day, operation_id, kind, 1 AS hits FROM self_improve_events
               WHERE at >= ${start} AND at < ${today + dayMillis} ${kind}
-            ) GROUP BY day, operation_id, kind ORDER BY day, operation_id, kind`)
+            ) GROUP BY day, operation_id, kind ORDER BY day, operation_id, kind`,
+          )
         }),
       ),
 
@@ -262,9 +264,7 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
               }),
             ),
           )
-          const [window] = yield* decodeWindow(
-            yield* sql`SELECT COUNT(*) AS total, MIN(at) AS oldest FROM self_improve_events WHERE ${filters(query)}`,
-          )
+          const [window] = yield* decodeWindow(yield* sql`SELECT COUNT(*) AS total, MIN(at) AS oldest FROM self_improve_events WHERE ${filters(query)}`)
 
           return { signals, events: window?.total ?? 0, oldestEventAt: window?.oldest ?? null }
         }),
