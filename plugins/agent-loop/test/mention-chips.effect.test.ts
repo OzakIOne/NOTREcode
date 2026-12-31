@@ -362,7 +362,13 @@ describe('a bare backlog ref reads as the backlog chip (owner: "b:kj24 renders a
   )
 })
 
-const mailText = (input: { readonly id: string; readonly replyTo?: string; readonly body: string }) =>
+interface SentMail {
+  readonly id: string
+  readonly replyTo?: string
+  readonly body: string
+}
+
+const mailText = (input: SentMail) =>
   [
     `Message ${input.id} from local${input.replyTo === undefined ? '' : ` (reply to ${input.replyTo})`}:`,
     '',
@@ -371,15 +377,16 @@ const mailText = (input: { readonly id: string; readonly replyTo?: string; reado
     `Answer it with agents_send { "replyTo": "${input.id}", "body": "…" }.`,
   ].join('\n')
 
-const mails = (texts: ReadonlyArray<string>): TimelineFacts => ({
+const mails = (sent: ReadonlyArray<SentMail>): TimelineFacts => ({
   ...facts(''),
-  items: texts.map((text, index) => ({
+  items: sent.map((mail, index) => ({
     _tag: 'User' as const,
     key: `m${String(index)}:0`,
     messageId: `m${String(index)}`,
     author: undefined,
     authorName: undefined,
-    text,
+    text: mailText(mail),
+    mail: { id: mail.id, from: 'local', replyTo: mail.replyTo ?? null, body: mail.body },
     steer: undefined,
     files: [],
     quotes: [],
@@ -392,7 +399,7 @@ describe("another agent's mail reads as a mail card (owner plan item 35)", () =>
   it.effect('the sender and the mail it answers head the body, and the line telling the model how to answer is left out', () =>
     Effect.gen(function* () {
       const body = 'Landed.\n\n**FEEDBACK NEEDED**\n\n1. First\n   1. Nested'
-      timelineChannels.of('t-mail').publish(mails([mailText({ id: 'mail-2', replyTo: 'mail-1', body })]))
+      timelineChannels.of('t-mail').publish(mails([{ id: 'mail-2', replyTo: 'mail-1', body }]))
       const s = yield* HtmlScene.make(Timeline, { panel: 't-mail' })
       s.expectMount(MentionCards({}))
       s.expectMount(LaterReserve({ scroller: 'thread-scroll' }))
@@ -426,10 +433,10 @@ describe("another agent's mail reads as a mail card (owner plan item 35)", () =>
     Effect.gen(function* () {
       const body = 'Ack, on it.'
       const sent = [
-        mailText({ id: 'mail-1', body }),
-        mailText({ id: 'mail-2', body }),
-        mailText({ id: 'mail-3', body }),
-        mailText({ id: 'mail-4', body: 'Done.' }),
+        { id: 'mail-1', body },
+        { id: 'mail-2', body },
+        { id: 'mail-3', body },
+        { id: 'mail-4', body: 'Done.' },
       ]
       timelineChannels.of('t-mails').publish(mails(sent))
       const s = yield* HtmlScene.make(Timeline, { panel: 't-mails' })

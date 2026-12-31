@@ -68,7 +68,21 @@ describe('the leftovers built-in', () => {
             // ledger has no record of this run), the others `unavailable`.
             assert.deepStrictEqual(
               report.kinds.map(kind => kind.kind),
-              ['process', 'workspace', 'unlanded-thread', 'jj-workspace', 'git-lock', 'run', 'artifact', 'owned', 'pull-request-ref', 'trigger'],
+              [
+                'process',
+                'workspace',
+                'unlanded-thread',
+                'jj-workspace',
+                'git-lock',
+                'run',
+                'artifact',
+                'serve-log',
+                'node-compile',
+                'cli-commands',
+                'owned',
+                'pull-request-ref',
+                'trigger',
+              ],
             )
           }),
         })

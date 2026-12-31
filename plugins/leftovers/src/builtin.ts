@@ -42,11 +42,16 @@ export const leftoversBuiltin = {
         operations: leftoversPlugin(config).operations ?? [],
         setup: Effect.gen(function* () {
           const active = yield* (yield* PluginControl).active
-          // Only the fleet coordinator lists `worker-run`, and the triggers plugin `trigger`: without
-          // their plugin those default kinds would answer `unavailable` on every installation, a row nobody can act on.
+          // These default kinds are listed by one plugin each: without it they would answer `unavailable` on every
+          // installation, a row nobody can act on.
           const ownerOf = new Map<string, string>([
             ['worker-run', 'fleet'],
             ['trigger', 'triggers'],
+            ['keeper-spool', 'agent-runtimes'],
+            ['keeper-log', 'agent-runtimes'],
+            ['claude-transcript', 'agent-runtimes'],
+            ['node-compile', 'disk'],
+            ['cli-commands', 'disk'],
           ])
           const kinds =
             config.kinds ??

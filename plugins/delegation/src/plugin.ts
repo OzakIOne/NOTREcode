@@ -394,8 +394,10 @@ const migrations: ReadonlyArray<Migration> = [
     // Keep only the stalled sweep's candidates, in sweep order, without opening their task text.
     // migration-guard-allow: building it over 20,000 made-up delegations takes 7 ms in memory (2026-12-31), once
     id: '021-delegations-open',
-    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
-      sql`CREATE INDEX delegations_open ON delegations (created_at, child_thread, parent_thread, run_id, agent, title, depth,
+    run: Effect.flatMap(
+      Effect.service(SqlClient.SqlClient),
+      sql =>
+        sql`CREATE INDEX delegations_open ON delegations (created_at, child_thread, parent_thread, run_id, agent, title, depth,
         trigger_id, reported_at, woken_at, resumed_at, parent_run, waiting_at, stalled_at, late_run,
         time_limit_minutes, time_limit_ends_at, time_limit_hit_at, time_limit_by)
         WHERE reported_at IS NULL AND stalled_at IS NULL`,
@@ -2086,11 +2088,14 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
       const backgroundJobs = BackgroundJobs.make()
       // Only stamped steps can contribute a CLI child. Keep empty positions for the transcript limit,
       // and check the last message through messages.list on every refresh, including permission checks.
-      const recentSteps = new Map<string, {
-        readonly id: string
-        readonly seq: number
-        readonly steps: ReadonlyArray<Message | undefined>
-      }>()
+      const recentSteps = new Map<
+        string,
+        {
+          readonly id: string
+          readonly seq: number
+          readonly steps: ReadonlyArray<Message | undefined>
+        }
+      >()
       /**
        * The turn's messages, newest first in pages, until the pages reach back before the turn started. A turn's start
        * is usually a few dozen messages back on a long thread, so the pages start small and grow: the facts poll reads
@@ -2101,7 +2106,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           const kernel = yield* Kernel
           const key = pages === activityPages ? JSON.stringify([yield* SharedSubagents.viewerKey, threadId, startedAt]) : undefined
           const known = key === undefined ? undefined : recentSteps.get(key)
-          const step = (message: Message) => Option.isSome(stepStampOf(message)) ? message : undefined
+          const step = (message: Message) => (Option.isSome(stepStampOf(message)) ? message : undefined)
           const remember = (head: Message, steps: ReadonlyArray<Message | undefined>) => {
             if (key !== undefined) {
               recentSteps.delete(key)
@@ -2113,7 +2118,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             return steps.filter(message => message !== undefined)
           }
           if (known !== undefined) {
-            const page = yield* kernel.invoke(messagesList, { thread: threadId, order: 'asc', cursor: Math.max(0, known.seq - 1), limit: 500 })
+            const page = yield* kernel.invoke(messagesList, { thread: threadId, order: 'asc', cursor: Math.max(0, known.seq - 1), limit: 100 })
             const head = page.messages.at(-1)
             if (head !== undefined && page.messages[0]?.id === known.id && page.next === null) {
               const added = page.messages.slice(1).reverse().map(step)
