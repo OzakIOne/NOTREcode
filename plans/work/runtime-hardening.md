@@ -416,6 +416,7 @@ every line is applied again as before, each message still posted once.
   - It takes the path of a late answer (mails 49b1be90, 661d2778). The question names the turn that asked; an answer nobody has told the agent yet is kept as owed on its row, and any server's sweep tells it.
 - [ ] A turn that starts right after a stopping server handed over its last turn is not cut: today that server stops without handing it over, and the turn goes on by itself once, on the next server ^g4vr9dkt
 - [ ] It is known why a second test server needed over 30 s to start twice on cascade (2026-12-25 03:36, fleet run `6be70788595d54d7`): starts around them took 22 s and 16 s, others about 4 s. A crowded host is likely, not proven; the test now allows 60 s. Look again when a start takes that long once more: compare the host's load and what else ran in that minute ^x7hq3nwd
+next (diagnosis 31 Dec 2026): Leave the 60 s limit. Next time a second server start on a test host takes over 30 s, read that run's log and the host load in the same minute.
 - [ ] It is known why a turn once hung after a server restart: a claude-live test that takes about 1 s waited 51 s on m1, 30 s of it on `runs.resume`, while the tests around it took about 1 s (2026-12-25, fleet run `a9f29681bc1c8350`, mail f7f5ba2a) ^k9wd3tqm
   - The test is "a model call counted before the server stopped is not counted again by the next server". 40 repeats on cascade
     passed in 0.9 to 3.3 s each (run `c229f50d92e28b78`), so the cause is not known and a real fault is not ruled out.
@@ -470,6 +471,7 @@ is given them, or for what their line names.
 - [x] Two external agents trying to start a turn in one thread share the journal claim (twotrn27). The two run ids in 6d6b0929854760f6 became one in 010216fe3c103df7 ^tw2trn27
 - [x] Mail follows the named route across a queued steer, settlement and recovery. Another recovery pass leaves the answered mail alone. Fleet tests 010216fe3c103df7 cover those paths and a change of agent ^rtkeep27
 - [ ] Explain why claude-lm won ten fallback starts (pnlmft27, mail de0034ac). The delegation sweep admits each child independently and priority can reuse one account without a cap. Only 35519510 has confirmed input without an account. Resume with per-start eligibility or a selection trace showing why claude-work-1 was skipped. ^pn6ft27a
+next (diagnosis 31 Dec 2026): Add a selection trace to accounts.select (candidates, usable reason, chosen id), then re-run the ten-start case on a scratch host.
 - [x] Verify receipt of mail 6c174125 (rtkeep27, mail de0034ac). Codex recorded through 1515, before mail 1530. No steer or manual read was recorded. Follow-up c553929d marked it read. Fleet 580ec0da1a777a17 passed answered-frontier and limit-resume, including read and steered messages. ^rm6c174a
 - [x] A live CLI session on another account yields to a usable thread pin (pnlmft27). Fleet run 8272343febc0e41d kept the old keeper, 155e27e1c4841012 switched to the selected account and dde1df6492949dc5 verified the account ranking ^pn6ft27b
 
