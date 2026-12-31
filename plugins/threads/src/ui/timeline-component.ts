@@ -1962,8 +1962,9 @@ const styles = {
   lane: css.class({
     height: '32px',
     phone: { height: 'tap' },
-    // Under the project header the line is often empty, since the review card says its own state: an empty one takes no room.
-    '[data-phone-header="project"] &': { '&:has(> [hidden]:only-child)': { height: 0 } },
+    // An empty line takes no room, nor the timeline's gap above it: at rest the newest answer's actions sit on the
+    // composer's row instead of a blank line above it (owner 2026-12-29).
+    '&:has(> [hidden]:only-child)': { height: 0, marginTop: -1.5 },
   }),
   /** A turn that has not started, in the reading colour: it is the one thing the thread has to say now. */
   inLine: css.class({ minWidth: 0, margin: 0, color: 'fg', fontSize: 'sm', fontWeight: 'medium' }),
