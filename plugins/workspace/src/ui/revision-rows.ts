@@ -367,7 +367,8 @@ interface BadgeOptions {
  * themselves onto another row (the panel asks, then moves them there).
  */
 const badges = <M>(h: Html.H<M>, revision: VcsRevision, options: BadgeOptions = {}) =>
-  h.span.class(styles.badges).children(
+  // A bookmark or tag starts its own drag. Keep that event off the enclosing revision button.
+  h.span.class(styles.badges).on('dragstart', () => undefined).children(
     ...revision.workspaces.map(workspace =>
       h.span
         .key(`ws-${workspace.name}`)

@@ -250,6 +250,7 @@ export const VcsHistoryMessage = UiSchema.TaggedEnum({
   RewriteFailed: { problem: Problem },
   Copied: { id: Schema.String, copied: Schema.Boolean },
   /** A bookmark, a tag or a revision dragged over a row, and dropped on it. */
+  DraggedRevision: { changeId: Schema.NullOr(Schema.String) },
   DragEntered: { changeId: Schema.String },
   DragLeft: { changeId: Schema.String },
   Dropped: { changeId: Schema.String, data: Schema.Record(Schema.String, Schema.String) },
@@ -911,6 +912,7 @@ const styles = {
     phone: { minHeight: 'tap' },
     touch: { minHeight: 'tap' },
   }),
+  rebaseLabel: css.class({ flex: 'none', whiteSpace: 'nowrap', fontWeight: 'medium', fontSize: 'xs', pointerEvents: 'none' }),
   avatar: css.class({ alignSelf: 'center' }),
   body: css.class({
     display: 'flex',
@@ -1132,6 +1134,7 @@ const VcsHistoryModel = Schema.Struct({
   pending: Schema.NullOr(Rewrite),
   /** The row a drag is over, drawn as the drop's destination. */
   dropOver: Schema.NullOr(Schema.String),
+  draggedRevision: Schema.NullOr(Schema.String),
   /** The landmark picker's menu is open, and the landmark last picked from it (`''` for none). */
   targetOpen: Schema.Boolean,
   actionsOpen: Schema.Boolean,
@@ -1528,6 +1531,7 @@ const marksBar = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
 
 const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: VcsRevision, tabbable: boolean) => {
   const movable = model.log?.vcs === 'jj' && !revision.immutable
+  const rebaseHere = model.dropOver === revision.changeId && model.draggedRevision !== null && model.draggedRevision !== revision.changeId
   const selected = model.selected === revision.changeId
   const pullRequest = pullRequestNumberOf(revision, model.pulls)
   const marked = model.marked.includes(revision.changeId)
@@ -1583,11 +1587,14 @@ const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: Vcs
         // A mutable revision drags onto another row: its whole branch moves there (`vcs.rebase` branch).
         .draggable({ [dragTypes.revision]: revision.changeId }, { effectAllowed: movable ? 'move' : 'none' })
         .attr('draggable', movable ? 'true' : 'false')
+        .on('dragstart', () => (movable ? VcsHistoryMessage.DraggedRevision({ changeId: revision.changeId }) : undefined))
+        .on('dragend', () => VcsHistoryMessage.DraggedRevision({ changeId: null }))
         .children(
           // With the landed revisions left out, a lane into one would trail off into nothing: the lanes end at the last row.
           RevisionRow.graph(h, revision, { stubs: model.showLanded || model.revset.trim() !== '' }),
           model.showAvatars && authorAvatar(h, revision.author),
           h.span.class(styles.body).children(
+            rebaseHere ? h.span.attr('data-vcs-rebase-here', '').class(styles.rebaseLabel).children('Rebase here') : [],
             // Local bookmarks (git: branches) and tags drag onto another row on either tool.
             RevisionRow.badges(h, revision, {
               draggable: model.log !== null,
@@ -2332,6 +2339,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       rewriting: false,
       pending: null,
       dropOver: null,
+      draggedRevision: null,
       targetOpen: false,
       actionsOpen: false,
       target: '',
@@ -2581,11 +2589,12 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       return ask(step, root, draft.kind === 'tag' ? { _tag: 'Tag', name, revision: draft.changeId } : { _tag: 'Bookmark', name, revision: draft.changeId })
     },
     CancelledPick: $ => $.evolve({ picking: null }),
+    DraggedRevision: ($, { changeId }) => $.evolve({ draggedRevision: changeId }),
     DragEntered: ($, { changeId }) => $.evolve({ dropOver: changeId }),
     DragLeft: ($, { changeId }) => ($.model.dropOver === changeId ? $.evolve({ dropOver: null }) : $.evolve({})),
     Dropped: ($, { changeId, data }) => {
       const log = $.model.log
-      const step = $.evolve({ dropOver: null })
+      const step = $.evolve({ dropOver: null, draggedRevision: null })
       if (log === null || standsInForReads(log)) return step
       const change = droppedChange(log, changeId, data)
       return change === null ? step : ask(step, log.root, change)

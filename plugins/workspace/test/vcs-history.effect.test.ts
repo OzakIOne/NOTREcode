@@ -699,6 +699,32 @@ describe('VCS graph on Effect UI', () => {
     }),
   )
 
+  it.effect('Rebase here follows a dragged revision to another row only and clears on leave, cancel or drop', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const source = Locator.inside(row('aaaaaaaa'), Locator.attr('role', 'option'))
+      const target = row('bbbbbbbb')
+      const label = Locator.attr('data-vcs-rebase-here')
+      s.fire(source, 'dragstart')
+      s.fire(row('aaaaaaaa'), 'dragenter')
+      s.expect(label).toBeAbsent()
+      s.fire(target, 'dragenter')
+      s.expect(Locator.inside(target, label)).toHaveText('Rebase here')
+      s.fire(target, 'dragleave')
+      s.expect(label).toBeAbsent()
+      s.fire(target, 'dragenter')
+      s.fire(source, 'dragend', { dropped: false })
+      s.expect(label).toBeAbsent()
+      s.fire(Locator.attr('data-bookmark', 'feat-a'), 'dragstart')
+      s.fire(target, 'dragenter')
+      s.expect(label).toBeAbsent()
+      s.fire(source, 'dragstart')
+      s.fire(target, 'dragenter')
+      s.drop(target, { data: { [dragTypes.revision]: 'aaaaaaaa' } })
+      s.expect(label).toBeAbsent()
+    }),
+  )
+
   it.effect('story: a dropped bookmark or revision asks under the row, then moves; a drop that changes nothing does nothing', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(VcsHistoryNoDeps, {})
