@@ -31,6 +31,7 @@ describe('self-improve: a built-in, on by default, recording only', () => {
         assert.match(signals.stdout, /^HITS\s+THREADS\s+RECURRING\s+KEY$/mu)
         assert.match(signals.stdout, /^1\s+1\s+-\s+failure:runs\.reject:\w+$/mu)
         assert.notInclude(signals.stdout, 'runs.get')
+        assert.match(signals.output, /Oldest matching event kept: .+\. Gaps are possible\./u)
         yield* recordOutput({ name: 'improve-signals', command: 'notre improve signals', text: signals.output, replace: [] })
 
         // No model review by default: nothing recurs yet, and the review says why instead of an empty list.

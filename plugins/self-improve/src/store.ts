@@ -89,6 +89,7 @@ const decodePatternRows = Schema.decodeUnknownEffect(
 const decodePatternKind = Schema.decodeUnknownEffect(PatternKind)
 const decodeExcerpts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String, excerpt: Schema.String })))
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ total: Schema.Number })))
+const decodeWindow = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ total: Schema.Number, oldest: Schema.NullOr(Schema.Number) })))
 /** Stored proposals decode through the contract, so a hand-edited row cannot enter the domain. */
 const ProposalJson = Schema.fromJsonString(Proposal)
 const decodeProposalBodies = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ body: ProposalJson })))
@@ -222,9 +223,11 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
               }),
             ),
           )
-          const total = yield* decodeCount(yield* sql`SELECT COUNT(*) AS total FROM self_improve_events WHERE ${filters(query)}`)
+          const [window] = yield* decodeWindow(
+            yield* sql`SELECT COUNT(*) AS total, MIN(at) AS oldest FROM self_improve_events WHERE ${filters(query)}`,
+          )
 
-          return { signals, events: total[0]?.total ?? 0 }
+          return { signals, events: window?.total ?? 0, oldestEventAt: window?.oldest ?? null }
         }),
       ),
 

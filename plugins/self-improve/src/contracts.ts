@@ -236,7 +236,13 @@ export const improveSignals = defineOperation({
     recurring: Schema.optionalKey(Schema.Boolean),
     limit: Limit,
   }),
-  output: Schema.Struct({ signals: Schema.Array(Signal), events: Count }),
+  output: Schema.Struct({
+    signals: Schema.Array(Signal),
+    events: Count,
+    oldestEventAt: Schema.NullOr(Millis).annotate({
+      description: 'Oldest retained event matching kind and since, before grouping and limiting. Individual signals may have gaps.',
+    }),
+  }),
   error: ImproveStorageFailure,
 })
 

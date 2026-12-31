@@ -147,7 +147,10 @@ const exposures = exposeTools({
           { label: 'KEY', value: '{key}' },
         ],
         empty: 'no friction recorded yet: failed and slow calls, rejected approvals, retries and corrections show up here.',
-        after: [{ status: '[[{@count|unless:0} signal(s) from {events} event(s); `notre improve review` turns the recurring ones into proposals]]' }],
+        after: [
+          { status: '[[Oldest matching event kept: {oldestEventAt|time}. Gaps are possible.]]' },
+          { status: '[[{@count|unless:0} signal(s) from {events} event(s); `notre improve review` turns the recurring ones into proposals]]' },
+        ],
       },
     },
     {

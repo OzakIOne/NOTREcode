@@ -202,6 +202,7 @@ describe('collectors', () => {
       )
       const result = yield* kernel.invoke(improveSignals, { limit: 200 })
       assert.strictEqual(result.events, 10)
+      assert.strictEqual(result.oldestEventAt, Math.min(...result.signals.map(signal => signal.firstAt)))
       assert.isFalse(result.signals.some(signal => signal.key === 'reported:0'))
       assert.isTrue(result.signals.some(signal => signal.key === 'reported:14'))
     }).pipe(Effect.provide(database)),
@@ -213,12 +214,19 @@ describe('collectors', () => {
       const kernel = yield* makeKernelWithBus([makeSelfImprovePlugin({ maxEvents: 10 })])
       const report = (key: string) => Effect.andThen(TestClock.adjust(1), kernel.invoke(improveRecord, { kind: 'reported', key, excerpt: key }))
       yield* report('reported:rare')
+      const rareAt = yield* Clock.currentTimeMillis
       yield* Effect.forEach(
         Array.from({ length: 30 }, () => 'reported:flood'),
         report,
         { discard: true },
       )
       const result = yield* kernel.invoke(improveSignals, { limit: 200 })
+      const limited = yield* kernel.invoke(improveSignals, { limit: 1, recurring: true })
+      assert.strictEqual(limited.oldestEventAt, rareAt)
+      assert.strictEqual(limited.events, 10)
+      const recent = yield* kernel.invoke(improveSignals, { since: rareAt + 1 })
+      assert.strictEqual(recent.oldestEventAt, rareAt + 22)
+      assert.isNull((yield* kernel.invoke(improveSignals, { kind: 'slow' })).oldestEventAt)
       assert.deepStrictEqual(
         result.signals.map(signal => [signal.key, signal.hits]),
         [
