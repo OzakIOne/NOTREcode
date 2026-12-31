@@ -113,6 +113,7 @@ const ruleRefusal = Effect.fnUntraced(function* (preset: { id: string; tools: Pr
         const exception = yield* compilePattern(rule.unlessPath)
         if (!input.path.split('/').includes('..') && exception.test(input.path)) return undefined
       }
+
       return refusal
     }).pipe(
       Effect.catch(error => Effect.succeed(`${refusal}. ${error.message} ${error.hint}`)),

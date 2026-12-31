@@ -264,7 +264,7 @@ describe('collectors', () => {
       ])
       const filtered = yield* kernel.invoke(improveSignals, { kind: 'slow', since: start + day + 1 })
       assert.isNull(filtered.oldestEventAt)
-      assert.deepStrictEqual(filtered.daily, [result.daily[2]])
+      assert.deepStrictEqual(filtered.daily, result.daily.slice(2, 3))
       const review = yield* kernel.invoke(improveReview, {})
       assert.strictEqual(review.oldestEventAt, result.oldestEventAt)
       assert.strictEqual(review.oldestDailyAt, start)

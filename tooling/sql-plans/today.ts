@@ -2,13 +2,6 @@ import type { Today } from './verdict.ts'
 
 /** By plan row, then by file: how each statement starts, as the source reader writes it. */
 const byRow = {
-  dbqst4n7: {
-    'plugins/agent-loop/src/questions.ts': [
-      'SELECT COUNT(*) AS total FROM inbox_questions_earlier_pass',
-      "SELECT question FROM inbox_questions WHERE status = 'open' AND created_at",
-      "SELECT question FROM inbox_questions WHERE status = 'open' ORDER",
-    ],
-  },
   dbkey6r3: {
     'plugins/ai-accounts/src/maintenance-store.ts': ['DELETE FROM ai_harness_receipts'],
     'plugins/ai-accounts/src/store.ts': [
@@ -140,7 +133,7 @@ const byRow = {
       'DELETE FROM self_improve_events',
       'SELECT key, kind, COUNT(*)',
       'SELECT key, kind, MAX(operation_id)',
-      'SELECT COUNT(*) AS total FROM self_improve_events WHERE (kind',
+      'SELECT COUNT(*) AS total, MIN(at) AS oldest',
     ],
     'plugins/threads/src/projects.ts': ['SELECT project AS path, max(updated_at)'],
     'plugins/threads/src/store.ts': ['SELECT (SELECT count(*) FROM'],

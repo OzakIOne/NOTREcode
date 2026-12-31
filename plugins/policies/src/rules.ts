@@ -48,30 +48,31 @@ const serialize = (input: Schema.Json): string => {
 }
 
 /** The first enabled rule that denies this call. A rule whose pattern does not compile denies every call of its tool: a policy fails closed. */
-const denying = (rules: ReadonlyArray<PolicyRule>, call: { readonly tool: string; readonly input: Schema.Json }) =>
-  Effect.gen(function* () {
-    const toolName = toolNameOf(call.tool)
-    let serialized: string | undefined
-    for (const rule of rules) {
-      if (!rule.enabled) continue
-      const denied = yield* Effect.gen(function* () {
-        const operation = yield* compiled(toolPattern(rule.tool))
-        if (!operation.test(call.tool)) {
-          const tool = yield* compiled(toolPattern(toolGlobOf(rule.tool)))
-          if (!tool.test(toolName)) return undefined
-        }
-        if (rule.match === '') return rule
-        serialized ??= serialize(call.input)
-        const pattern = yield* compiled(rule.match)
-        return pattern.test(serialized) ? rule : undefined
-      }).pipe(
-        Effect.catch(error => Effect.succeed({ ...rule, reason: `${error.message} ${error.hint}` })),
-        Effect.catchDefect(() => Effect.succeed({ ...rule, reason: 'The pattern could not run. Check the policy and simplify its pattern.' })),
-      )
-      if (denied !== undefined) return denied
-    }
-    return undefined
-  })
+const denying = Effect.fnUntraced(function* (rules: ReadonlyArray<PolicyRule>, call: { readonly tool: string; readonly input: Schema.Json }) {
+  const toolName = toolNameOf(call.tool)
+  let serialized: string | undefined
+  for (const rule of rules) {
+    if (!rule.enabled) continue
+    const denied = yield* Effect.gen(function* () {
+      const operation = yield* compiled(toolPattern(rule.tool))
+      if (!operation.test(call.tool)) {
+        const tool = yield* compiled(toolPattern(toolGlobOf(rule.tool)))
+        if (!tool.test(toolName)) return undefined
+      }
+      if (rule.match === '') return rule
+      serialized ??= serialize(call.input)
+      const pattern = yield* compiled(rule.match)
+
+      return pattern.test(serialized) ? rule : undefined
+    }).pipe(
+      Effect.catch(error => Effect.succeed({ ...rule, reason: `${error.message} ${error.hint}` })),
+      Effect.catchDefect(() => Effect.succeed({ ...rule, reason: 'The pattern could not run. Check the policy and simplify its pattern.' })),
+    )
+    if (denied !== undefined) return denied
+  }
+
+  return undefined
+})
 
 const refusal = (rule: PolicyRule): string =>
   `Denied by policy “${rule.name}”${rule.reason === '' ? '' : `: ${rule.reason}`}. Policies are fixed by the user (\`notre policies list\`); no approval or retry can allow this call, so choose another approach or ask the user to change the policy.`

@@ -164,6 +164,7 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
               const rules = yield* allRules
               // A call without arguments serializes as `null`, the same text a rule matches an empty input against.
               const rule = yield* PolicyMatch.denying(rules, { tool: input.tool, input: input.arguments ?? null })
+
               return rule === undefined ? { denied: false, rule: null, reason: null } : { denied: true, rule: rule.name, reason: PolicyMatch.refusal(rule) }
             }),
         }),

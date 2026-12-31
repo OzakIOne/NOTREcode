@@ -261,7 +261,8 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
         Effect.gen(function* () {
           const raw = yield* store.signals(query)
           const daily = yield* store.daily(query)
-          return { ...raw, daily, oldestDailyAt: daily[0]?.day ?? null }
+
+          return { signals: raw.signals, events: raw.events, oldestEventAt: raw.oldestEventAt, daily, oldestDailyAt: daily[0]?.day ?? null }
         })
       const kernelHandle = yield* KernelHandle
       const retroWake =

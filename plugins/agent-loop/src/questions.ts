@@ -1950,6 +1950,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
    * The outcome of each is stored with the pass, so it can be read back.
    */
   const earlierPass = Effect.gen(function* () {
+    // whole-table-read: it holds one row once the one-time pass has run, none before.
     const ran = yield* sql<{ readonly total: number }>`SELECT COUNT(*) AS total FROM inbox_questions_earlier_pass`.pipe(
       Effect.flatMap(found => Schema.decodeUnknownEffect(AnchorTotalRows)(found)),
       Effect.mapError(storageFailure),
@@ -2021,6 +2022,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
     const now = yield* Clock.currentTimeMillis
     yield* tellAgain(now)
     const open = (yield* rows(
+      // whole-table-read: the index of open questions holds only those, and the sweep needs each one.
       sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'open' ORDER BY created_at ASC, rowid ASC`,
     )).filter(question => question.detached === true || !pending.has(question.id))
     const presence = new Map(

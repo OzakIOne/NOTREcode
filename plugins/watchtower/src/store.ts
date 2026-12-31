@@ -66,6 +66,7 @@ export const migrations: ReadonlyArray<Migration> = [
     ),
   },
   {
+    // migration-guard-allow: building the two over 20,000 made-up scans and reports takes 9 ms in memory (2026-12-31), once
     id: '004-watchtower-latest',
     // Reading the ascending index backwards orders both at and the implicit rowid descending.
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
