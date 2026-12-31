@@ -1574,11 +1574,11 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 0.5,
-    height: '24px',
+    minHeight: 'control-sm',
     maxWidth: '100%',
     marginTop: 0.25,
-    phone: { maxWidth: 'calc(100vw - 76px)' },
-    '&[data-whole]': { height: 'auto', minHeight: '24px' },
+    phone: { minHeight: 'tap', maxWidth: 'calc(100vw - 76px)' },
+    touch: { minHeight: 'tap' },
   }),
   /** What a queued message waits for, or why it did not go: cut with an ellipsis, whole in its tip. */
   steerDetail: css.class({
@@ -1595,10 +1595,6 @@ const styles = {
   steerSlot: css.class({ flex: 'none', display: 'flex', justifyContent: 'flex-end', minWidth: '60px', '&[data-none]': { minWidth: 0 } }),
   /** The word in the press's place, on the press's own inset and size. */
   steerWord: css.class({ paddingInline: 0.5, color: 'fg-subtle', fontSize: '2xs', '&[data-state="applied"]': { color: 'success-ink' } }),
-  /** A finger's 44 px target, reaching up over the bubble's edge and not down over the message's own actions. */
-  steerSendNow: css.class({
-    phone: { position: 'relative', '&::after': { content: '""', position: 'absolute', top: '-16px', bottom: '-4px', left: '-8px', right: 0 } },
-  }),
   /**
    * The read-ahead mark above the oldest row (owner round 52: no "Show earlier messages" button): one pixel nobody sees,
    * which `ReachEdge` watches two screens ahead, so older pages arrive while the reader still scrolls through the last.
@@ -3282,7 +3278,7 @@ export const Timeline = TimelineDef.make({
     const sendNow = (item: Extract<Item, { _tag: 'User' }>) =>
       h.button
         .attr('type', 'button')
-        .class(classes(buttonClasses.ghostXs, styles.steerSendNow))
+        .class(buttonClasses.ghostSm)
         .attr('data-part', 'steer-send-now')
         .attr('data-tip', `The agent reads ${item.together === undefined ? 'this message' : 'these messages'} now. ${leavesCommand}`)
         .attr('aria-label', `Send now: the agent reads ${item.together === undefined ? 'this message' : 'these messages'}. ${leavesCommand}`)
