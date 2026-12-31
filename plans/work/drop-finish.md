@@ -51,6 +51,7 @@ every surface:
 - [ ] README with honest status, `features.json` proofs, catalog page and VISION line updated (ask 26cmyj13) ^drrdme9s
 - [ ] A secret to another machine: generate `secret:DROP_KEY` on first use, register the installation key, seal to it across the link; waits on dr0wn3ms (ask 26cmyj13) ^drsk3y7v
 - [ ] The `drop.outbox.drain` reason in `plugins/drop/src/builtin.ts` says the outbox retries on its own schedule, and nothing in `src` schedules it: make the text true (a schedule, or say it drains when called); found while drdef4ny was built (ask 26cmyj13) ^drqt5hxv
+- [ ] Phone share target: sharing a text, a photo or a file from another app on the phone straight into Drop (a web app share target, D6), so the phone needs no open panel first; waits on drweb5tx (owner: "text, images, files right? easily from the ui?", ask 26cmyj13) ^drsh4r3t
 
 ## Progress
 
