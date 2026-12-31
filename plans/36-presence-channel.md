@@ -3,7 +3,13 @@
 Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 1 of 5. Audit rows D1, D2, D7 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: P1 is split in two for executors. P1a (rooms, kinds, coalescing and rights in one process) is handed over (change kwsmlwmq, keep/p1a-presence-rooms, fleet unit 5d12f049b270d750, 32 tests). Next P1b: it carries the values across processes through `@notrecode/events-bus` and adds the two-process fleet test. A room member leaves only by `presence.room.leave` until P4 keeps membership in the lease table, which ends it when the connection does.
+Resume here: P1a (rooms, kinds, coalescing and rights in one process) and its exposure entries are with the landing
+lead; P1b (change pwumtlwn: each process's room hub publishes its changes on the events bus `presence.rooms` topic and
+applies the others') is handed over unverified (owner's order 416mw5f0). Open before P1 is done: across processes the
+bus runs on its SQLite backend, which writes every event to `bus_events` and keeps it up to an hour, so caret values
+reach the disk, against PC3. Next P1c: a bus topic that is never written down (or one pruned at once), decided with
+the bus's owner; P1b's hub moves onto it unchanged. Also open: a hub that starts late learns the other processes' members
+only from their next send, until P4 keeps membership in the lease table, which also ends it when the connection does.
 
 ## 1. The question
 
