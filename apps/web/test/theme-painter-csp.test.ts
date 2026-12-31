@@ -1,8 +1,6 @@
-import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, FileSystem, Path } from 'effect'
-// The production page policy is a constant in the route, not an export: read its source so this test sees the string the
-// server sends (`pageSecurityHeaders`), never a copy that can drift.
+import { Effect } from 'effect'
+import { themePagePolicy } from './theme-page-policy.ts'
 
 /**
  * What a third-party theme decoration may reach (themes-v2 T21, T21a). The page loads a plugin's decoration with a
@@ -11,21 +9,16 @@ import { Effect, FileSystem, Path } from 'effect'
  * It also pins what the policy does NOT contain, so a widening (blob: workers, a wider connect-src) is noticed.
  */
 
-const policy = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const routeSource = yield* fs.readFileString(path.join(import.meta.dirname, '..', '..', '..', 'plugins', 'web-app', 'src', 'route.ts'))
-  const block = /const pageSecurityHeaders = \{[\s\S]*?\} as const/u.exec(routeSource)?.[0] ?? ''
-  const page = /'content-security-policy':\s*"([^"]+)"/u.exec(block)?.[1]
-  if (page === undefined) return yield* Effect.die('web-app route lost `pageSecurityHeaders`: update this test with its new home')
-
-  return new Map(
-    page.split(';').map(part => {
-      const [name = '', ...sources] = part.trim().split(/\s+/u)
-      return [name, sources] as const
-    }),
-  )
-}).pipe(Effect.provide(NodeServices.layer))
+const policy = Effect.map(
+  themePagePolicy,
+  page =>
+    new Map(
+      page.split(';').map(part => {
+        const [name = '', ...sources] = part.trim().split(/\s+/u)
+        return [name, sources] as const
+      }),
+    ),
+)
 
 /** The sources that govern a worker: `worker-src`, else `child-src`, else `script-src`, else `default-src`. */
 const workerSources = (directives: Map<string, ReadonlyArray<string>>) =>
