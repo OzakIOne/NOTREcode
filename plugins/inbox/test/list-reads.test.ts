@@ -96,6 +96,11 @@ describe('an inbox list that shows few rows', () => {
 
       // Live on 2026-12-25: 315 ms in the read of one list. A tab, a thread, the snoozed and the archived rows opened every row for their few.
       const forYou = { status: 'all', view: 'for-you' } as const
+      // An empty For you tab must skip the other tabs' waiting rows.
+      assert.deepStrictEqual(yield* list(forYou), [])
+      assert.strictEqual(yield* indexOf(forYou), 'inbox_items_by_tab')
+      assert.strictEqual(yield* opened(forYou), 0)
+
       const thread = { thread: 't1' }
       yield* row('mention', { kind: 'mentioned', noticeKind: null })
       yield* sql`UPDATE inbox_items SET thread = 't1' WHERE id = 'mention'`
