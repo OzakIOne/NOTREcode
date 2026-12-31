@@ -142,3 +142,16 @@ export class SyncRemoteDuplicate extends Schema.TaggedError<SyncRemoteDuplicate>
 }) {}
 
 export class SyncStoreFailure extends Schema.TaggedError<SyncStoreFailure>()('SyncStoreFailure', { message: Schema.String, hint: Schema.String }) {}
+
+/** The source scopes a remote id. Neither part alone identifies an import. */
+export const ImportKey = Schema.Struct({ source: Schema.String, externalId: Schema.NonEmptyString })
+export type ImportKey = typeof ImportKey.Type
+
+export const ImportDetails = Schema.Struct({
+  key: ImportKey.fields.externalId,
+  labels: Schema.Array(Schema.String),
+  comments: Schema.Array(
+    Schema.Struct({ id: Schema.String, author: Schema.String, body: Schema.String, at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
+  ),
+})
+export type ImportDetails = typeof ImportDetails.Type

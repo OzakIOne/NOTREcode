@@ -28,6 +28,7 @@
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/models": "workspace:*",
+    "@notrecode/outside-sync": "workspace:*",
     "@notrecode/plans": "workspace:*",
     "@notrecode/reviews": "workspace:*",
     "@notrecode/runs": "workspace:*",

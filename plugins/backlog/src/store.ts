@@ -161,6 +161,11 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
     }))
 
   return {
+    transaction: <A>(write: Effect.Effect<A, BacklogFailure>) =>
+      write.pipe(
+        sql.withTransaction,
+        Effect.mapError(error => (error instanceof BacklogFailure ? error : failure(error))),
+      ),
     all: () => sql`SELECT data FROM backlog_items`.pipe(Effect.flatMap(rows(DataRow)), Effect.flatMap(items), Effect.mapError(failure)),
 
     find: (id: string) =>

@@ -324,11 +324,11 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
   }
 
   /** Writes the next state of an item: +1 revision, fresh `updatedAt`, activity with what changed, live change. */
-  const commit: (next: Item, activity: CommitActivity | null, options?: { readonly synced?: boolean }) => Effect.Effect<Item, BacklogFailure> = (
-    next,
-    activity,
-    options = {},
-  ) =>
+  const commit: (
+    next: Item,
+    activity: CommitActivity | null,
+    options?: { readonly synced?: boolean; readonly comments?: ReadonlyArray<Comment> },
+  ) => Effect.Effect<Item, BacklogFailure> = (next, activity, options = {}) =>
     Effect.gen(function* () {
       const at = yield* Clock.currentTimeMillis
       // A sync stamps `syncedAt` with the write's own time, so `updatedAt > syncedAt` later means a local change: an edit in
@@ -339,9 +339,14 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       // A child closing may finish its parent: the roll-up runs after the write, through `move`, so a grandparent
       // rolls up in turn.
       const before = yield* store.find(next.id)
-      yield* store.put(written)
-      // The item's earlier versions are these rows: what this write changed, old and new, in the fields a person reads.
-      if (activity !== null) yield* record(written.id, { ...activity, changes: ItemVersions.between(Option.getOrUndefined(before), written) })
+      const write = Effect.gen(function* () {
+        yield* store.put(written)
+        // The item's earlier versions are these rows: what this write changed, old and new, in the fields a person reads.
+        if (activity !== null) yield* record(written.id, { ...activity, changes: ItemVersions.between(Option.getOrUndefined(before), written) })
+        if (options.comments !== undefined) yield* Effect.forEach(options.comments, store.addComment, { discard: true })
+      })
+      // Publish only after the item, activity, links and imported comments are durable together.
+      yield* options.comments === undefined ? write : store.transaction(write)
       yield* PubSub.publish(changes, { _tag: 'Changed', id: written.id, revision: written.revision, removed: false })
       if (written.parent !== null && board.isClosed(written) && !(Option.isSome(before) && board.isClosed(before.value))) yield* rollup(written)
 

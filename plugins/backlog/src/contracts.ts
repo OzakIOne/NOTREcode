@@ -1,3 +1,4 @@
+import { ImportDetails } from '@notrecode/outside-sync/contracts'
 import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { RoutePickedBy } from '@notrecode/runtime-contracts/route-pick'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -866,20 +867,18 @@ export const TrackerSource = Schema.Struct({
 })
 export type TrackerSource = typeof TrackerSource.Type
 
-const TrackerComment = Schema.Struct({ id: Schema.String, author: Schema.String, body: Schema.String, at: Count })
-
 export const TrackerIssue = Schema.Struct({
-  key: Schema.NonEmptyString,
+  key: ImportDetails.fields.key,
   url: Schema.String,
   title: Schema.String,
   body: Schema.String,
   state: Schema.Literals(['open', 'closed']),
   /** Why a closed issue closed, when the tracker says: `done`, or `canceled` (won't do), which is never done; null when open or unsaid. */
   resolution: Schema.NullOr(Schema.Literals(['done', 'canceled'])),
-  labels: Schema.Array(Schema.String),
+  labels: ImportDetails.fields.labels,
   /** Opaque change marker (GitHub `updatedAt`); a different value means the issue changed since the last sync. */
   version: Schema.String,
-  comments: Schema.Array(TrackerComment),
+  comments: ImportDetails.fields.comments,
   /** Tracker keys of the issues that block this one (Linear's `blocks` relation); empty when the tracker says none. */
   blockedBy: Schema.Array(Schema.String),
 })
