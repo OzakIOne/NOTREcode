@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { AnyOperation } from '@notrecode/kernel/operation'
-import { Clock, Deferred, Effect, Exit, Layer, Path, Predicate, Ref, Schema, SchemaAST, Sink, Stream } from 'effect'
+import { Clock, Deferred, Effect, Exit, Fiber, Layer, Path, Predicate, Ref, Schema, SchemaAST, Sink, Stream } from 'effect'
 import { HttpClient, HttpClientError } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { TestClock } from 'effect/testing'
@@ -252,3 +252,53 @@ describe('reads while no program answers', () => {
     60_000,
   )
 })
+
+it.live(
+  'sharedWork.preview offers nothing while waiting for history and refuses a task closed during the wait',
+  () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const path = yield* Path.Path
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      yield* spawner.string(ChildProcess.make('jj', ['git', 'init', '.'], { cwd: dirs.project }))
+      const silent = { now: false }
+      const enabled = { enabled: true }
+      yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { workstream: enabled, 'shared-work': enabled } } })
+      const folder = path.join(dirs.project, 'plans', 'work')
+      yield* dirs.writeText(path.join(folder, 'work.md'), '---\nwork: workstream\nid: ws000001\n---\n\n# Notes\n')
+      const task = (mark: string) =>
+        dirs.writeText(
+          path.join(folder, 'plan.md'),
+          `---\nwork: plan\nid: pn000001\nworkstream: ws000001\n---\n\n# Editing\n\n- [${mark}] Move focus ^aaaa0001\n      Public title: Keyboard navigation\n      Public text: Return focus to the list.\n`,
+        )
+      yield* task(' ')
+      yield* Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const clock = yield* TestClock.make({ warningDelay: '1 minute' })
+        silent.now = true
+        const preview = yield* kernel
+          .invokeEncoded('sharedWork.preview', { ids: ['aaaa0001'] })
+          .pipe(
+            withInvocation({ participant: { id: 'local', kind: 'human' }, scope: { project: dirs.project }, correlationId: 'selected-preview' }),
+            Effect.provideService(Clock.Clock, clock),
+            Effect.flip,
+            Effect.forkScoped,
+          )
+        // Wait for the board's first-read deadline to be armed, without advancing it.
+        yield* Effect.yieldNow.pipe(Effect.repeat({ while: () => clock.stateUnsafe().sleeps.length === 0 && preview.pollUnsafe() === undefined }))
+        assert.isUndefined(preview.pollUnsafe())
+        yield* task('x')
+        yield* clock.adjust('1 second')
+        const failure = yield* Fiber.join(preview)
+        assert.include(JSON.stringify(failure), 'This selection cannot be shared.')
+      }).pipe(
+        Effect.provide(
+          local({ project: dirs.project, pluginLoad: 'off' }).pipe(
+            Layer.provide(Layer.merge(environment({ NOTRECODE_HOME: dirs.home, HOME: dirs.home }), programs(silent))),
+          ),
+        ),
+      )
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  // The runtime boots all built-ins before the read.
+  60_000,
+)
