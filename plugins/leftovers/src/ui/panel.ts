@@ -1037,7 +1037,7 @@ const sorted = (model: typeof PanelModel.Type, items: ReadonlyArray<Leftover>): 
 const bytes = (value: number | null | undefined): string => (value === null || value === undefined ? '?' : TextKit.bytes(value))
 
 const ageOf = (model: typeof PanelModel.Type, since: number | null | undefined, style: 'row' | 'detail' = 'detail'): string =>
-  since === null || since === undefined ? '—' : TextKit.age({ now: model.now, at: since, style })
+  since === 0 ? 'unknown' : since === null || since === undefined ? '—' : TextKit.age({ now: model.now, at: since, style })
 
 const totalOf = (items: ReadonlyArray<Leftover>): number | null => {
   const known = items.filter(item => (item.sizeBytes ?? null) !== null)
@@ -1524,7 +1524,7 @@ const rowView = (
           h.div.class(styles.facts).children(
             h.span
               .class(styles.updated)
-              .attr('data-tip', item.since === null || item.since === undefined ? '' : TextKit.timestamp({ at: item.since }))
+              .attr('data-tip', !item.since ? '' : TextKit.timestamp({ at: item.since }))
               .children(ageOf(model, item.since, 'detail')),
             h.span
               .attr('data-leftover-work', '')
@@ -2207,7 +2207,8 @@ export const PanelNoDeps = PanelDef.make({
     const chosen = chosenOf(model)
     const groups = groupsOf(model, rows)
     const safe = model.items.filter(item => Reasons.of(item).length === 0)
-    const unread = model.kinds.filter(kind => kind.state !== 'ok')
+    const skipped = model.kinds.filter(kind => kind.state === 'unavailable')
+    const failures = model.kinds.filter(kind => kind.state === 'failed')
     const empty = model.q === '' && model.reason === ''
     const narrowed = model.thread !== ''
     const ready = narrowed ? model.items.filter(item => item.removable && item.plan !== undefined && item.plan.verb !== 'keep') : []
@@ -2456,10 +2457,15 @@ export const PanelNoDeps = PanelDef.make({
                 ),
             ]
           : listed(),
-        unread.length === 0
+        skipped.length === 0 && failures.length === 0
           ? []
           : h.div.children(
-              ...unread.map(kind =>
+              skipped.length > 0 &&
+                h.p
+                  .class(styles.note)
+                  .attr('data-tip', skipped.map(kind => kind.kind).join(', '))
+                  .children(skipped.length === 1 ? '1 kind skipped. Enable its plugin in Settings.' : `${skipped.length} kinds skipped. Enable their plugins in Settings.`),
+              ...failures.map(kind =>
                 h.p
                   .key(kind.kind)
                   .attr('data-kind', kind.kind)
