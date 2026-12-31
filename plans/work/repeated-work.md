@@ -138,7 +138,8 @@ step alone. Board calls, bytes sent and live waiting time were not measured agai
 ## Open work from the December 7 list
 
 - [ ] Measure `vcs.log` alone for ngt4fn2d when a top-level trace or span timing is available. All 12 filtered traces on 2026-12-27 were enclosing `ui.contextCards` calls (1,520–4,543 ms, median 2,612 ms). The live revision and time spent in the nested operation are unknown ^vcs7tm2d
-- [ ] **PARTIAL** Reads whose cost still grows with history. Left: `runs.statusLines` (goes with the sidebar counts of thread b544419f) and the session index, which rereads a changed thread whole (off by default, else on a search that finds nothing) — owner 2026-12-23 18:06 "search for them all properly and fix them all" ^a405ardp
+- [ ] **PARTIAL** Reads whose cost still grows with history. Left: `runs.statusLines` (goes with the sidebar counts of thread b544419f) — owner 2026-12-23 18:06 "search for them all properly and fix them all" ^a405ardp
+  - [x] The session index resumes after the last stored message. Verified by `plugins/sessions/test/sessions.test.ts` (cursor and both search hits) and `store-growth.test.ts`.
   - `threads.search` is fixed by others on main (4555da09a0f6): it ranks on row numbers and reads only the text of the threads it shows
   - Done: the background jobs of a thread (b7d62d578935). Fixed by others, judged from the code on main 3a8d767d, not measured: `runs.storage`, the run queries at boot, the message count of `threads.tree`, the subagent rows
   - No fix needed, judged the same way: `turns.summary` reads only the turns it was asked for (a4a04a935de3); artifacts and members read only what is new; export, rewind, reviews and handoff run when a person starts them

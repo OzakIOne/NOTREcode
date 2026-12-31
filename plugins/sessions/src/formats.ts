@@ -7,6 +7,7 @@ import type { SessionRole } from './contracts.ts'
  * and never fails on an unknown line (tools add line types often); a file with no conversation parses to `undefined`.
  */
 export interface ParsedSession {
+  readonly threadRange?: { readonly after: number | null; readonly last: number | null } | undefined
   readonly nativeId: string
   readonly title: string | undefined
   readonly cwd: string | undefined

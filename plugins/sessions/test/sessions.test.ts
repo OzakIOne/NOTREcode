@@ -1,6 +1,8 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { contribute } from '@notrecode/kernel/contribution'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { human } from '@notrecode/kernel-test/invocation'
@@ -28,6 +30,7 @@ const alice = human('alice')
 const archive = <A, E>(
   use: (input: {
     readonly kernel: KernelShape
+    readonly cursors: Array<number | undefined>
     readonly home: string
     readonly files: Effect.Success<ReturnType<typeof writeFixtureHome>>
   }) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
@@ -39,8 +42,22 @@ const archive = <A, E>(
     const home = path.join(root, 'home')
     const files = yield* writeFixtureHome(home)
     return yield* Effect.gen(function* () {
-      const kernel = yield* makeKernelWithBus([threadsPlugin, sessionsPlugin({ home, batchSize: 2 })])
-      return yield* use({ kernel, home, files }).pipe(withInvocation(alice))
+      const cursors: Array<number | undefined> = []
+      const observer = definePlugin({
+        id: 'sessions-test-reads',
+        version: '0.0.0',
+        setup: Effect.sync(() => [
+          contribute(messagesList).observe({
+            name: 'record-message-cursors',
+            tap: event =>
+              Effect.sync(() => {
+                if (event._tag === 'Started') cursors.push(event.input.cursor)
+              }),
+          }),
+        ]),
+      })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, sessionsPlugin({ home, batchSize: 2 }), observer])
+      return yield* use({ kernel, home, files, cursors }).pipe(withInvocation(alice))
     }).pipe(Effect.provide(SqlitePlatform.node({ filename: path.join(root, 'notre.db') })))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
@@ -162,6 +179,23 @@ describe('session file formats', () => {
 })
 
 describe('session archive', () => {
+  it.live('resumes changed threads after the last indexed message', () =>
+    archive(({ kernel, cursors }) =>
+      Effect.gen(function* () {
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'Incremental' })
+        const first = yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'apricot' }] })
+        yield* kernel.invoke(sessionsIndex, {})
+        yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'peach' }] })
+        yield* kernel.invoke(sessionsIndex, {})
+        assert.deepStrictEqual(cursors, [undefined, first.seq])
+        const original = yield* kernel.invoke(sessionsSearch, { query: 'apricot' })
+        const appended = yield* kernel.invoke(sessionsSearch, { query: 'peach' })
+        assert.strictEqual(original.hits[0]?.session.messages, 2)
+        assert.strictEqual(appended.hits[0]?.session.messages, 2)
+      }),
+    ),
+  )
+
   it.live('indexes nothing from other tools until a source is enabled; notrecode threads are on by default', () =>
     archive(({ kernel }) =>
       Effect.gen(function* () {

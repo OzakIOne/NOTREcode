@@ -57,6 +57,12 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '004-sessions-thread-position',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`ALTER TABLE sessions_index ADD COLUMN last_seq INTEGER`),
+    ),
+  },
 ]
 
 /** Longest text kept per message in the index: enough to find a session; `sessions.show` reads the whole raw file. */
@@ -90,6 +96,7 @@ const MatchRow = Schema.Struct({ key: Schema.String, seq: Schema.Number, text: S
 
 const StoredChunkRow = Schema.Struct({ role: Schema.String, text: Schema.String })
 
+const decodePosition = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ last_seq: Schema.NullOr(Schema.Number), messages: Schema.Number })))
 const decodeStoredChunks = Schema.decodeUnknownEffect(Schema.Array(StoredChunkRow))
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(SummaryRow))
 const decodeFiles = Schema.decodeUnknownEffect(Schema.Array(FileRow))
@@ -117,6 +124,7 @@ export const queryWords = (query: string): ReadonlyArray<string> => [...new Set(
 
 /** What one session indexes: its summary row and its messages. */
 export interface IndexedSession {
+  readonly threadRange?: { readonly after: number | null; readonly last: number | null } | undefined
   readonly key: string
   readonly source: SessionSource
   readonly path: string
@@ -142,6 +150,9 @@ const noMatches: ReadonlyArray<Match> = []
 
 /** SQL for the archive. Every failure is the contract's `SessionsStorageFailure`. */
 export const makeStore = (sql: SqlClient.SqlClient) => {
+  // One message can produce zero, one or two chunks. Only its source sequence resumes messages.list.
+  const threadPosition = (key: string) =>
+    Effect.map(Effect.flatMap(sql`SELECT last_seq, messages FROM sessions_index WHERE key = ${key}`, decodePosition), rows => rows[0])
   const run = <A, E extends { readonly message: string }>(effect: Effect.Effect<A, E>) => Effect.mapError(effect, storageFailure)
   const atomically = <A, E extends { readonly message: string }>(effect: Effect.Effect<A, E>) =>
     transaction(effect).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.mapError(storageFailure))
@@ -214,6 +225,8 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
     /** Every indexed file of a source, to compare with what is on disk. */
     files: (source: SessionSource) => run(Effect.flatMap(sql`SELECT key, path, fingerprint FROM sessions_index WHERE source = ${source}`, decodeFiles)),
 
+    threadPosition: (key: string) => run(threadPosition(key)),
+
     write: (session: IndexedSession, fts: boolean, at: number) =>
       atomically(
         Effect.gen(function* () {
@@ -228,21 +241,26 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
           }))
           // A session mostly grows: its earlier messages stay as they are and only the new ones are written.
           const sameSession = previous.every(row => row.key === session.key)
-          const kept = sameSession ? yield* indexedStart(session.key, messages) : undefined
+          const range = session.threadRange
+          const position = range ? yield* threadPosition(session.key) : undefined
+          // A concurrent pass or rebuild invalidates a suffix read against an older cursor.
+          if (range && (position?.last_seq ?? null) !== range.after) return
+          const append = range?.after != null
+          const kept = append ? position?.messages : sameSession ? yield* indexedStart(session.key, messages) : undefined
           if (kept === undefined)
             yield* removeKeys(
               previous.map(row => row.key),
               fts,
             )
-          yield* sql`INSERT INTO sessions_index (key, source, path, fingerprint, title, cwd, started_at, updated_at, messages, indexed_at)
+          const from = kept ?? 0
+          yield* sql`INSERT INTO sessions_index (key, source, path, fingerprint, title, cwd, started_at, updated_at, messages, indexed_at, last_seq)
             VALUES (${session.key}, ${session.source}, ${session.path}, ${session.fingerprint}, ${session.title}, ${session.cwd}, ${session.startedAt},
-              ${session.updatedAt}, ${session.messages.length}, ${at})
+              ${session.updatedAt}, ${messages.length + (append ? from : 0)}, ${at}, ${range?.last ?? null})
             ON CONFLICT (key) DO UPDATE SET source = excluded.source, path = excluded.path, fingerprint = excluded.fingerprint, title = excluded.title,
               cwd = excluded.cwd, started_at = excluded.started_at, updated_at = excluded.updated_at, messages = excluded.messages,
-              indexed_at = excluded.indexed_at`
-          const from = kept ?? 0
+              indexed_at = excluded.indexed_at, last_seq = excluded.last_seq`
           yield* Effect.forEach(
-            messages.slice(from),
+            append ? messages : messages.slice(from),
             (message, index) =>
               Effect.gen(function* () {
                 yield* sql`INSERT INTO sessions_chunks (key, seq, role, text) VALUES (${session.key}, ${from + index}, ${message.role}, ${message.text})`
