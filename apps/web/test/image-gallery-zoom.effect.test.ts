@@ -5,7 +5,8 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { ComposerEditor, defineComposerEditor } from '@notrecode/threads/web/composer-editor'
 import { ImageGallery } from '@notrecode/threads/web/image-gallery-component'
-import { attachGalleryKeys, GalleryKeys, ImageZoom, ZoomImage, type ZoomGesture } from '@notrecode/threads/web/image-zoom'
+import { attachGalleryKeys, GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
+import { ImageZoom, ZoomImage, type ZoomGesture } from '@notrecode/threads/web/image-zoom'
 
 /**
  * Any image in a thread opens the gallery, and the gallery zooms for real: ⌘/Ctrl + wheel (a trackpad's pinch) and a

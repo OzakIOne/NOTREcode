@@ -1,3 +1,5 @@
+import { Mount } from '@effect/ui'
+import { GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
 import type { Html } from '@effect/ui/html'
 import { type AlertDialogParts, Dialog } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
@@ -96,14 +98,14 @@ export const shotGallery = <Msg>(
       Settled: () => undefined,
     },
     view: (dialog: AlertDialogParts) =>
-      h.div.attr('data-part', 'image-gallery').children(
-        dialog.portal(h.dialog)?.children(
-          dialog.backdrop(h.div.class(styles.backdrop)),
-          dialog.viewport(h.div.class(styles.viewport)).children(
-            dialog
-              .popup(h.div.class(styles.popup))
-              .on('keydown', ({ key }) => (key === 'ArrowLeft' ? options.step(-1) : key === 'ArrowRight' ? options.step(1) : undefined))
-              .children(
+      h.div
+        .attr('data-part', 'image-gallery')
+        .onMount(GalleryKeys({}).pipe(Mount.map(({ delta }) => options.step(delta))))
+        .children(
+          dialog.portal(h.dialog)?.children(
+            dialog.backdrop(h.div.class(styles.backdrop)),
+            dialog.viewport(h.div.class(styles.viewport)).children(
+              dialog.popup(h.div.class(styles.popup)).children(
                 dialog.title(h.h2.class(srOnly)).children(current?.name ?? 'Screenshot'),
                 current === undefined
                   ? []
@@ -144,8 +146,8 @@ export const shotGallery = <Msg>(
                       .children(closeGlyph(h)),
                   ),
               ),
+            ),
           ),
         ),
-      ),
   })
 }

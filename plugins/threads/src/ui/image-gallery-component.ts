@@ -7,7 +7,8 @@ import { css } from '@notrecode/design/css'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { closeGlyph } from '@notrecode/web-plugin/dialog-chrome'
 import { ImageAction, inlineImageMenu } from './image-menu-component.ts'
-import { GalleryKeys, ImageZoom, PannedFields, ToggledFields, Zoom, ZoomedFields, type ZoomGesture, ZoomImage } from './image-zoom.ts'
+import { GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
+import { ImageZoom, PannedFields, ToggledFields, Zoom, ZoomedFields, type ZoomGesture, ZoomImage } from './image-zoom.ts'
 
 /**
  * DSH's image gallery: a thread's images at full size, one at a time, opened from a thumbnail in a sent message or an

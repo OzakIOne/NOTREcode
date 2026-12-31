@@ -16,6 +16,7 @@
     "./page-batch": "./src/page-batch.ts",
     "./waiting-line": "./src/waiting-line.ts",
     "./runtime-info": "./src/runtime-info.ts",
+    "./gallery-keys": "./src/gallery-keys.ts",
     "./design": "./src/design.ts",
     "./identity": "./src/identity.ts",
     "./browser-device": "./src/browser-device.ts",

@@ -2,6 +2,7 @@
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { afterEach, assert, describe, it } from '@effect/vitest'
+import { GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
 import type { MarketEntry, PluginAnatomy } from '../src/contracts.ts'
@@ -437,9 +438,23 @@ describe('Discover marketplace', () => {
         .toBeAbsent()
         // A screenshot opens the gallery full screen: ← walks back to the desktop shot, and Close shuts it.
         .click(Locator.attr('data-shot-open', backlogPhone))
+        .expectMount(GalleryKeys({}))
         .expect(Locator.attr('data-gallery-image', backlogPhone))
         .toExist()
         .click(Locator.attr('aria-label', 'Previous screenshot'))
+        .expect(Locator.attr('data-gallery-image', backlogShot))
+        .toExist()
+        // Previous is now disabled. The window mount still receives End, Home and both arrows.
+        .mounted(GalleryKeys, { delta: Number.MAX_SAFE_INTEGER })
+        .expect(Locator.attr('data-gallery-image', backlogPhone))
+        .toExist()
+        .mounted(GalleryKeys, { delta: Number.MIN_SAFE_INTEGER })
+        .expect(Locator.attr('data-gallery-image', backlogShot))
+        .toExist()
+        .mounted(GalleryKeys, { delta: 1 })
+        .expect(Locator.attr('data-gallery-image', backlogPhone))
+        .toExist()
+        .mounted(GalleryKeys, { delta: -1 })
         .expect(Locator.attr('data-gallery-image', backlogShot))
         .toExist()
         .click(Locator.attr('id', 'image-gallery-close'))
