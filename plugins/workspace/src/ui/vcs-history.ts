@@ -73,7 +73,7 @@ import { pullRequestNumberOf } from './revision-pull-requests.ts'
  * it; else the panel's own thread (`threadId`); else the page's focused thread (`FocusedThread`), followed as it
  * changes; else the project the server was started with (`runtime.info`'s `project`, set only by an explicit
  * `--project`), labelled "Server project"; with none, nothing, never a guess. The pick, the search, Show landed and
- * the avatars are the panel's URL state (`p.vcs-history.<panel>.root`, `.q`, `.landed`, `.avatars`), so a reload, a phone
+ * the avatars and open revision are the panel's URL state (`p.vcs-history.<panel>.root`, `.q`, `.landed`, `.avatars`, `.revision`), so a reload, a phone
  * redraw and Back keep them and two panels keep their own.
  */
 
@@ -87,9 +87,12 @@ const urlParams = PluginUrl.declare({ threadId: Schema.String, revision: Schema.
  */
 export const vcsUrl = PanelUrl.make({
   plugin: 'vcs-history',
-  fields: { root: Schema.String, q: Schema.String, landed: Schema.String, avatars: Schema.String },
-  defaults: { root: '', q: '', landed: '', avatars: '' },
+  fields: { root: Schema.String, q: Schema.String, landed: Schema.String, avatars: Schema.String, revision: Schema.String },
+  defaults: { root: '', q: '', landed: '', avatars: '', revision: '' },
 })
+
+// Only an id may reach the around-revision query from panel state.
+const revisionFromUrl = (value: string) => (/^[a-z0-9]{1,64}$/u.test(value) ? value : '')
 
 /** The picker's value that clears a pick: roots are absolute paths, so it names none. */
 const followValue = 'follow'
@@ -157,7 +160,7 @@ export const VcsHistoryMessage = UiSchema.TaggedEnum({
   /** A pick in the repository picker: a root, or `follow` to follow the thread again. */
   PickedRoot: { root: Schema.String },
   /** Back or Forward changed the address bar: this panel's pick there (`''` for none), its search and whether it shows the landed revisions and the avatars. */
-  PickedByUrl: { root: Schema.String, q: Schema.String, landed: Schema.String, avatars: Schema.String },
+  PickedByUrl: { root: Schema.String, q: Schema.String, landed: Schema.String, avatars: Schema.String, revision: Schema.String },
   /** The page's focused thread now (`''` for none). */
   FollowedThread: { threadId: Schema.String },
   /**
@@ -385,7 +388,7 @@ export class ReadOpening extends Command.Service<ReadOpening>()('vcs-history/Rea
       return () =>
         Effect.map(opened, url =>
           VcsHistoryMessage.Opened({
-            revision: params['revision'] ?? '',
+            revision: revisionFromUrl(url.revision) || params['revision'] || '',
             thread: params['threadId'] ?? '',
             pick: project === '' ? url.root : project,
             query: url.q,
@@ -2197,6 +2200,9 @@ const reading = (step: Step): Step => {
 /** Another repository: the selection, the notice and the page size were the previous one's. */
 const moved = { selected: null, marked: [], markAnchor: null, abandoning: false, detail: null, detailProblem: null, patches: [], notice: '', limit: pageSize }
 
+const clearRevision = (step: Step) =>
+  step.model.selected === null && step.model.focus === '' ? step : step.evolve({ focus: '' }).run(vcsUrl.save({ revision: '' }))
+
 /**
  * What a drop on a row means (DSH's drag and drop): a local bookmark or a tag moves there, a revision moves there with
  * its whole branch (`jj rebase -b`, as Rebase branch onto… does). A drop that changes nothing (onto itself, a bookmark already there) does nothing.
@@ -2238,7 +2244,7 @@ const rowAction = (step: Step, root: string, revision: VcsRevision, action: stri
     case 'full-diff':
       return step
         .evolve({ selected: changeId, detail: null, detailProblem: null, patches: [{ changeId, path: '', patch: null, truncated: false, problem: null }] })
-        .run(ShowRevision.make({ root, changeId }), ReadPatch.make({ root, changeId, path: '' }))
+        .run(vcsUrl.save({ revision: changeId }), ShowRevision.make({ root, changeId }), ReadPatch.make({ root, changeId, path: '' }))
     case 'focus': {
       // jj's ancestors revset; git lists a commit's ancestors when named alone.
       const revset = step.model.log?.vcs === 'git' ? changeId : `::${changeId}`
@@ -2280,12 +2286,14 @@ const focusOn = (step: Step, focus: string): Step => {
   const log = model.log
   if (log === null) return step
   const found = log.revisions.find(revision => focusedOn(revision, focus))
-  if (found !== undefined)
-    return step.evolve({ focus: '', selected: found.changeId, detail: null, detailProblem: null, query: '' }).run(
-      ...(model.query === '' ? [] : [vcsUrl.save({ q: '' })]),
+  if (found !== undefined) {
+    const reveal = model.query !== '' && !matches(found, model.query)
+    return step.evolve({ focus: '', selected: found.changeId, detail: null, detailProblem: null, query: reveal ? '' : model.query }).run(
+      ...(reveal ? [vcsUrl.save({ q: '' })] : []),
       ShowRevision.make({ root: log.root, changeId: found.changeId }),
       HtmlCommand.scrollIntoView(rowRef(found.commitId), () => VcsHistoryMessage.Scrolled(), { block: 'center' }),
     )
+  }
   const around = aroundRevset(log.vcs, focus)
   if (model.revset === around) return step.evolve({ focus: '', notice: `Revision ${focus} is not in this repository` })
   return reading(step.evolve({ revset: around, filtering: true }))
@@ -2358,7 +2366,8 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
         detail: selected === null ? null : $.model.detail,
       })
       const next = $.model.log === null ? evolved.emit(IslandEvents.TitleChanged({ title: '' })) : evolved
-      const after = $.model.focus === '' ? next : focusOn(next, $.model.focus)
+      const after = $.model.focus !== '' ? focusOn(next, $.model.focus)
+        : selected === null && $.model.selected !== null ? next.run(vcsUrl.save({ revision: '' })) : next
       return after.run(LoadLastFetch.make({ root: log.root }), LoadLogPullRequests.make({ root: log.root }))
     },
     LastFetchLoaded: ($, { root, at }) => (root === $.model.log?.root ? $.evolve({ fetchedAt: at, fetchedKnown: true }) : $.evolve({})),
@@ -2387,14 +2396,14 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       const next = $.evolve({ followed: threadId })
       // A scoped project, a pick or the panel's own thread holds it: only a panel that follows reads the newly focused thread.
       if (!$.model.opened || !followsFocus($.model)) return next
-      return reading(next.evolve(moved))
+      return reading(clearRevision(next).evolve(moved))
     },
     ScopedProject: ($, { project }) => {
       if ($.model.pinned) return $.evolve({})
       const scoped = project ?? null
       if (scoped === $.model.scoped) return $.evolve({})
       const next = $.evolve({ scoped })
-      return $.model.opened ? reading(next.evolve(moved)) : next
+      return $.model.opened ? reading(clearRevision(next).evolve(moved)) : next
     },
     LayoutProjects: ($, { projects }) => $.evolve({ layoutProjects: projects ?? null }),
     LoadFailed: ($, { problem }) => $.evolve({ loading: false, problem }),
@@ -2408,17 +2417,20 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       const picked = root === followValue ? null : root
       if (picked === $.model.root) return $.evolve({})
       // A history entry, so Back returns to the last pick.
-      return reading($.evolve({ ...moved, root: picked }).run(vcsUrl.save({ root: picked ?? '' }, 'push')))
+      return reading($.evolve({ ...moved, root: picked, focus: '' }).run(vcsUrl.save({ root: picked ?? '', revision: '' }, 'push')))
     },
-    PickedByUrl: ($, { root, q, landed, avatars }) => {
+    PickedByUrl: ($, { root, q, landed, avatars, revision }) => {
       const picked = root === '' ? null : root
       const showLanded = landed === 'show'
       const landedChanged = showLanded !== $.model.showLanded
       const searched = $.evolve({ query: q, searching: q !== '' || $.model.searching, showLanded, showAvatars: avatars !== 'hide' })
       if (!$.model.opened) return searched
-      if ($.model.pinned) return landedChanged ? reading(searched) : searched
-      if (picked !== $.model.root) return reading(searched.evolve({ ...moved, root: picked }))
-      return landedChanged ? reading(searched) : searched
+      const focus = revisionFromUrl(revision)
+      if (!$.model.pinned && picked !== $.model.root) return reading(searched.evolve({ ...moved, root: picked, focus }))
+      if (focus === ($.model.selected ?? $.model.focus)) return landedChanged ? reading(searched) : searched
+      const next = searched.evolve({ focus, selected: null, detail: null, detailProblem: null, patches: [] })
+      if (landedChanged) return reading(next)
+      return focus === '' || $.model.loading ? next : focusOn(next, focus)
     },
     ClickedRow: ($, { changeId }) => {
       const root = $.model.log?.root
@@ -2429,8 +2441,11 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
           : ask($.evolve({ picking: null }), root, { _tag: 'Rebase', revision: picking, onto: changeId, what: 'branch' })
       // A plain click is one revision: it opens that one and lets go of a selection.
       if ($.model.selected === changeId || root === undefined)
-        return $.evolve({ selected: null, marked: [], markAnchor: null, abandoning: false, detail: null, detailProblem: null, patches: [] })
+        return $.evolve({ selected: null, marked: [], markAnchor: null, abandoning: false, detail: null, detailProblem: null, patches: [] }).run(
+          vcsUrl.save({ revision: '' }),
+        )
       return $.evolve({ selected: changeId, marked: [], markAnchor: null, abandoning: false, detail: null, detailProblem: null, patches: [] }).run(
+        vcsUrl.save({ revision: changeId }),
         ShowRevision.make({ root, changeId }),
       )
     },
@@ -2508,7 +2523,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       const revision = $.model.log?.revisions.find(row => row.changeId === changeId)
       if (root === undefined || changeId === null || revision === undefined) return $.evolve({ targetOpen: false })
       return $.evolve({ targetOpen: false, target: id, selected: changeId, cursor: revision.commitId, detail: null, detailProblem: null, query: '' }).run(
-        ...($.model.query === '' ? [] : [vcsUrl.save({ q: '' })]),
+        vcsUrl.save({ revision: changeId, q: '' }),
         ShowRevision.make({ root, changeId }),
         HtmlCommand.scrollIntoView(rowRef(revision.commitId), () => VcsHistoryMessage.Scrolled(), { block: 'nearest' }),
       )
@@ -2631,7 +2646,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       if (log === null || !log.truncated || $.model.loading || $.model.limit >= mostRevisions) return $.evolve({})
       return reading($.evolve({ limit: Math.min(mostRevisions, $.model.limit + pageSize) }))
     },
-    AppliedRevset: $ => reading($.evolve({ selected: null, marked: [], markAnchor: null, abandoning: false, detail: null })),
+    AppliedRevset: $ => reading(clearRevision($.evolve({})).evolve({ selected: null, marked: [], markAnchor: null, abandoning: false, detail: null })),
   },
   view: (h, model) => {
     const log = model.log

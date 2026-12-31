@@ -278,6 +278,8 @@ describe('VCS graph on Effect UI', () => {
       s.send(VcsHistoryMessage.PickedLandmark({ id: 'trunk-remote' }))
       assert.isNull(s.model.selected, 'main@origin is not in this view')
       s.send(VcsHistoryMessage.PickedLandmark({ id: 'trunk' }))
+      s.expectHas(vcsUrl.save({ revision: 'kkkkkkkk', q: '' }))
+      s.resolve(vcsUrl.writing, undefined)
       s.expectHas(ShowRevision.make({ root, changeId: 'kkkkkkkk' }))
       assert.strictEqual(s.model.selected, 'kkkkkkkk')
       assert.strictEqual(s.model.target, 'trunk')
@@ -310,6 +312,8 @@ describe('VCS graph on Effect UI', () => {
     Effect.gen(function* () {
       const s = yield* opened()
       s.click(Locator.inside(row('kkkkkkkk'), Locator.attr('role', 'option')))
+      s.expectHas(vcsUrl.save({ revision: 'kkkkkkkk' }))
+      s.resolve(vcsUrl.writing, undefined)
       s.expectHas(ShowRevision.make({ root, changeId: 'kkkkkkkk' }))
       s.expect(Locator.attr('data-vcs-target', 'trunk')).toHaveAccessibleName('Go to a landmark: main')
       s.expect(Locator.attr('aria-selected', 'true')).toHaveCount(1)
@@ -356,6 +360,7 @@ describe('VCS graph on Effect UI', () => {
       s.expect(Locator.inside(Locator.attr('data-vcs-patch-fold'), Locator.attr('role', 'alert'))).toHaveText('jj exited 1')
       // A second click on the selected row closes its details.
       s.click(Locator.inside(row('kkkkkkkk'), Locator.attr('role', 'option')))
+      s.expectExact(vcsUrl.save({ revision: '' })).resolve(vcsUrl.writing, undefined)
       s.expect(Locator.attr('data-vcs-detail')).toBeAbsent()
     }),
   )
@@ -976,7 +981,7 @@ describe('VCS graph on Effect UI', () => {
       const one = yield* opened()
       const two = yield* opened()
       one.click(Locator.inside(row('wwwwwwww'), Locator.attr('role', 'option')))
-      one.resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
+      one.resolve(vcsUrl.writing, undefined).resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
       one.click(Locator.attr('data-vcs-action', 'search'))
       one.resolve(vcsUrl.writing, undefined).resolve(HtmlCommand.Focus, { found: true })
       one.type(Locator.attr('id', 'vcs-history-search'), 'fix')
@@ -1075,7 +1080,7 @@ describe('VCS graph on Effect UI', () => {
         s.fire(option(changeId), 'click', { button: 0, x: 0, y: 0, shift: false, ctrl: false, alt: false, meta: true, pointerType: 'mouse' })
       // A plain click still opens one revision and shows no bar.
       s.click(option('wwwwwwww'))
-      s.resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
+      s.resolve(vcsUrl.writing, undefined).resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
       s.expect(Locator.attr('data-vcs-marks')).toBeAbsent()
       // Shift from `wwwwwwww` to `bbbbbbbb` marks the five rows between them.
       shiftClick('bbbbbbbb')
@@ -1096,7 +1101,7 @@ describe('VCS graph on Effect UI', () => {
       // is opened, `aaaaaaaa` is marked with Cmd, and Shift from `bbbbbbbb` draws the range from `aaaaaaaa`: the merge
       // above both rows stays out.
       s.click(option('oooooooo'))
-      s.resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'oooooooo', problem: { message: 'gone', hint: '' } }))
+      s.resolve(vcsUrl.writing, undefined).resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'oooooooo', problem: { message: 'gone', hint: '' } }))
       cmdClick('aaaaaaaa')
       s.expect(Locator.attr('data-vcs-marks')).toHaveAttribute('data-vcs-marks', '1')
       shiftClick('bbbbbbbb')
@@ -1105,7 +1110,7 @@ describe('VCS graph on Effect UI', () => {
       // With the trunk open instead, marking `bbbbbbbb` and then Shift onto `aaaaaaaa` draws the range between those two
       // rows, so the trunk stays out. Were the open revision the anchor, the whole tail down to it would join.
       s.click(option('kkkkkkkk'))
-      s.resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'kkkkkkkk', problem: { message: 'gone', hint: '' } }))
+      s.resolve(vcsUrl.writing, undefined).resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'kkkkkkkk', problem: { message: 'gone', hint: '' } }))
       cmdClick('bbbbbbbb')
       shiftClick('aaaaaaaa')
       s.expect(Locator.attr('data-vcs-marks')).toHaveAttribute('data-vcs-marks', '3')
@@ -1189,7 +1194,7 @@ describe('VCS graph on Effect UI', () => {
       s.expect(Locator.attr('data-vcs-rows')).toHaveAttribute('aria-multiselectable', 'true')
       // The open revision is current; another row marked with Cmd is selected in the same list, and stays so.
       s.click(option('wwwwwwww'))
-      s.resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
+      s.resolve(vcsUrl.writing, undefined).resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
       s.expect(option('wwwwwwww')).toHaveAttribute('aria-current', 'true')
       s.fire(option('bbbbbbbb'), 'click', { button: 0, x: 0, y: 0, shift: false, ctrl: false, alt: false, meta: true, pointerType: 'mouse' })
       s.expect(option('bbbbbbbb')).toHaveAttribute('aria-selected', 'true')
@@ -1286,6 +1291,21 @@ describe('VCS graph on Effect UI', () => {
       s.resolve(HtmlCommand.Focus, { found: true })
       s.expect(second).toHaveAttribute('aria-selected', 'false')
       s.expectNone()
+    }),
+  )
+
+  it.effect('Back restores the revision from this panel’s URL and Forward closes it without writing another entry', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const search = PanelUrl.apply({ search: '', patch: vcsUrl.patch({ instance: 'p0', values: { revision: 'aaaaaaaa' } }) })
+      const navigate = (value: string) => VcsHistoryMessage.PickedByUrl(vcsUrl.decode({ instance: 'p0', search: value }))
+      s.send(navigate(search))
+      assert.strictEqual(s.model.selected, 'aaaaaaaa')
+      s.resolve(HtmlCommand.ScrollIntoView, { found: true })
+      s.resolve(ShowRevision, VcsHistoryMessage.Shown({ detail: { changeId: 'aaaaaaaa', description: 'feat: a', files: [] } }))
+      s.send(navigate('')).expectNone()
+      assert.isNull(s.model.selected)
+      assert.isNull(s.model.detail)
     }),
   )
 
@@ -1436,7 +1456,7 @@ describe('which repository the VCS graph reads', () => {
     Effect.gen(function* () {
       const s = yield* story({}, LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.send(VcsHistoryMessage.PickedRoot({ root: other }))
-      s.expectExact(vcsUrl.save({ root: other }, 'push'), LoadLog.make({ root: other, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
+      s.expectExact(vcsUrl.save({ root: other, revision: '' }, 'push'), LoadLog.make({ root: other, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.resolve(vcsUrl.writing, undefined)
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: { ...logOf('jj'), root: other }, now }))
         .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
@@ -1446,7 +1466,7 @@ describe('which repository the VCS graph reads', () => {
       assert.strictEqual(s.model.root, other)
       s.send(VcsHistoryMessage.PickedRoot({ root: 'follow' }))
       s.expectExact(
-        vcsUrl.save({ root: '' }, 'push'),
+        vcsUrl.save({ root: '', revision: '' }, 'push'),
         LoadLog.make({ root: '', thread: 'thread-2', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       assert.isNull(s.model.root)
@@ -1461,9 +1481,9 @@ describe('which repository the VCS graph reads', () => {
     Effect.gen(function* () {
       const s = yield* story({ pick: other }, LoadLog.make({ root: other, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       assert.strictEqual(s.model.root, other)
-      s.send(VcsHistoryMessage.PickedByUrl({ root: other, q: '', landed: '', avatars: '' }))
+      s.send(VcsHistoryMessage.PickedByUrl({ root: other, q: '', landed: '', avatars: '', revision: '' }))
       s.expectNone()
-      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' })).expectExact(
+      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '', revision: '' })).expectExact(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       assert.isNull(s.model.root)
@@ -1477,7 +1497,7 @@ describe('which repository the VCS graph reads', () => {
     Effect.gen(function* () {
       const s = yield* story({ landed: 'show' }, LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: false, limit: 200 }))
       assert.isTrue(s.model.showLanded)
-      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' })).expectExact(
+      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '', revision: '' })).expectExact(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
@@ -1510,7 +1530,7 @@ describe('which repository the VCS graph reads', () => {
       const beside = yield* story({ avatars: vcsUrl.decode({ instance: 'p4', search }).avatars }, read)
       assert.isTrue(beside.model.showAvatars)
       // Back over the choice shows them again without a read; the default leaves the address bar.
-      again.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' })).expectNone()
+      again.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '', revision: '' })).expectNone()
       assert.isTrue(again.model.showAvatars)
       assert.notInclude(PanelUrl.apply({ search, patch: vcsUrl.patch({ instance: 'p0', values: { avatars: '' } }) }), 'avatars')
     }),
@@ -1520,13 +1540,13 @@ describe('which repository the VCS graph reads', () => {
     const one = PanelUrl.apply({ search: '', patch: vcsUrl.patch({ instance: 'p0', values: { root: other } }) })
     const both = PanelUrl.apply({
       search: one,
-      patch: vcsUrl.patch({ instance: 'p4', values: { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide' } }),
+      patch: vcsUrl.patch({ instance: 'p4', values: { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide', revision: 'aaaaaaaa' } }),
     })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: both }), { root: other, q: '', landed: '', avatars: '' })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: both }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: both }), { root: other, q: '', landed: '', avatars: '', revision: '' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: both }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide', revision: 'aaaaaaaa' })
     const cleared = PanelUrl.apply({ search: both, patch: vcsUrl.patch({ instance: 'p0', values: { root: '' } }) })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: cleared }), { root: '', q: '', landed: '', avatars: '' })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: cleared }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: cleared }), { root: '', q: '', landed: '', avatars: '', revision: '' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: cleared }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide', revision: 'aaaaaaaa' })
   })
 
   it.effect('scene: a copied revision id reports through the page toast, not a line in the graph', () =>
