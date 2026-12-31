@@ -1953,13 +1953,21 @@ const styles = {
     color: 'fg-muted',
     fontSize: 'xs',
   }),
-  /** The thread's one line, last in the Working row: right above the composer, under what the turn's live view lists. */
-  workingLine: css.class({ flex: '1 1 100%', order: 1, minWidth: 0 }),
   // The line's place under the last message, held whether it has something to say or not: opencode's lane, so a line
-  // that comes or goes never moves the text.
+  // that comes or goes never moves the text. It sticks to the scroller's foot, the top of the stack over the message box,
+  // and stands over the messages that scroll behind it (owner 2026-12-31: "collé" above the queue, over the text).
   lane: css.class({
+    position: 'sticky',
+    bottom: 0,
+    zIndex: 3,
+    boxSizing: 'content-box',
     height: '32px',
+    paddingBottom: 0.75,
+    // Its foot under the line is filled too: no word of the messages shows between it and the stack.
+    '&:has(> [data-part="thread-line"])': { backgroundColor: 'bg' },
     phone: { height: 'tap' },
+    // The open over-page phone bar lifts the message box 24 px (`timelineColumn`): the line rides above it too.
+    'body:has(#phone-nav[data-phone-bar-over]) [data-phone] &': { bottom: '24px' },
     // Under the project header the line is often empty, since the review card says its own state: an empty one takes no room.
     '[data-phone-header="project"] &': { '&:has(> [hidden]:only-child)': { height: 0 } },
   }),
@@ -4331,12 +4339,9 @@ export const Timeline = TimelineDef.make({
             key: liveKey,
             onEmit: openedPanel,
           })
-          const clock = item.since === 0 ? '' : TextKit.elapsed({ since: item.since, now: model.now })
-          // A command that has run a minute is the turn's work: the line names it instead of only timing the turn
-          // (owner 2026-12-22: "not even sure what" it waits on).
-          const running = item.tool !== undefined && item.tool !== null && item.tool.state === 'running' ? item.tool : null
-          const tool = running !== null && running.since > 0 && model.now - running.since >= 60_000 ? CommandNames.title(running) : ''
-          // The thread's one line says the turn too, beside what needs the person (owner 2026-12-24).
+          const { clock, tool } = workingNow(item)
+          // The thread's one line says the turn too, beside what needs the person (owner 2026-12-24). It stands in the lane
+          // at the timeline's end, over the messages, glued to the stack above the message box.
           const line = threadLine({ clock, tool, thought: item.thought })
           return [
             h.div
@@ -4358,11 +4363,7 @@ export const Timeline = TimelineDef.make({
                           ]),
                       ...(item.thought === '' ? [] : [h.span.class(classes(styles.workingThought, truncate)).children(item.thought)]),
                     ]
-                  : [
-                      h.span.key('said').class(srOnly).children('Working'),
-                      // Not announced: the row says "Working" once, a count that moves is read when the person asks for it.
-                      ...line.map(each => h.div.key('line').class(styles.workingLine).attr('aria-live', 'off').children(each)),
-                    ]),
+                  : [h.span.key('said').class(srOnly).children('Working')]),
                 ...(live.length === 0
                   ? []
                   : [
@@ -4472,6 +4473,15 @@ export const Timeline = TimelineDef.make({
       })
     }
 
+    const workingNow = (item: Extract<Item, { readonly _tag: 'Working' }>) => {
+      // A command that has run a minute is the turn's work: the line names it instead of only timing the turn
+      // (owner 2026-12-22: "not even sure what" it waits on).
+      const running = item.tool !== undefined && item.tool !== null && item.tool.state === 'running' ? item.tool : null
+      return {
+        clock: item.since === 0 ? '' : TextKit.elapsed({ since: item.since, now: model.now }),
+        tool: running !== null && running.since > 0 && model.now - running.since >= 60_000 ? CommandNames.title(running) : '',
+      }
+    }
     const lineProps = h.props.line
     const threadLine = (working?: { readonly clock: string; readonly tool: string; readonly thought: string }) =>
       lineProps === undefined || facts.threadId === ''
@@ -4483,8 +4493,8 @@ export const Timeline = TimelineDef.make({
               onEmit: event => TimelineMessage.ToldLine({ told: event._tag }),
             }),
           ]
-    // A working turn has the line in its own row; at rest, and while the turn waits for its place, it is the last row.
-    const resting = facts.items.some(item => item._tag === 'Working' && item.inLine === undefined) ? [] : threadLine()
+    const atWork = facts.items.find((item): item is Extract<Item, { readonly _tag: 'Working' }> => item._tag === 'Working' && item.inLine === undefined)
+    const lane = atWork === undefined ? threadLine() : threadLine({ ...workingNow(atWork), thought: atWork.thought })
 
     // One preview card for every image the rows name: each is one of its triggers.
     return PreviewCard(h, {
@@ -4623,7 +4633,7 @@ export const Timeline = TimelineDef.make({
               .attr('data-jumped-to', facts.jumpedTo === '' ? undefined : facts.jumpedTo)
               .onMount(LaterReserve({ scroller: id('thread-scroll') }))
               .children(...(facts.later === null ? [] : [...pageLate('later'), placeholder('timeline-later-placeholder')])),
-            ...resting.map(line => h.div.key('thread-lane').class(styles.lane).attr('data-part', 'thread-lane').children(line)),
+            ...lane.map(line => h.div.key('thread-lane').class(styles.lane).attr('data-part', 'thread-lane').children(line)),
             card.portal(h.div)?.children(
               card.positioner(h.div.class(styles.previewPositioner)).children(
                 card

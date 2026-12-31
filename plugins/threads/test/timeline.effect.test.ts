@@ -378,7 +378,7 @@ describe('the message chrome DSH draws around the rows', () => {
     }),
   )
 
-  it.effect("a turn in line for a slot says its place, and the thread's one line stays under it", () =>
+  it.effect("a turn in line for a slot says its place, and the thread's one line stays under it once the turn works", () =>
     Effect.gen(function* () {
       const waiting: Item = { _tag: 'Working', key: 'working', since: 0, thought: '', runId: 'r1', inLine: 'Held back until 14:00' }
       timelineChannels.of('t-in-line').publish(facts({ items: [waiting] }))
@@ -389,7 +389,7 @@ describe('the message chrome DSH draws around the rows', () => {
       s.expect(Locator.attr('data-part', 'thread-lane')).toExist()
       s.subscription('facts', TimelineMessage.Received({ facts: facts({ items: [{ _tag: 'Working', key: 'working', since: 1, thought: '', runId: 'r1' }] }) }))
       s.expect(Locator.attr('data-part', 'in-line')).toBeAbsent()
-      s.expect(Locator.attr('data-part', 'thread-lane')).toBeAbsent()
+      s.expect(Locator.attr('data-part', 'thread-lane')).toExist()
     }),
   )
 })
