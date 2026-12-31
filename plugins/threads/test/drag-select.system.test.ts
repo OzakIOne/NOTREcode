@@ -185,7 +185,7 @@ describe('the rows a mouse drag passes', () => {
             await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
             await client.detach()
           })
-          yield* seeText(touch, '#selection-count', 'Select threads to archive')
+          yield* seeText(touch, '#selection-count', 'Select threads')
 
           yield* Effect.promise(() => touch.close())
           yield* Effect.promise(() => page.close())
