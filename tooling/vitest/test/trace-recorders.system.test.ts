@@ -196,6 +196,13 @@ describe('trace recorders', () => {
             'waits-mac.test.ts': loadingFile('a.txt', startingOutside(outside, 'caffeinate', ['-i', '-d', '-s', '-w', '1'])),
             'wraps-linux.test.ts': loadingFile('a.txt', startingOutside(outside, 'systemd-inhibit', ['--what=sleep', 'sh', 'copy.sh'])),
             'wraps-mac.test.ts': loadingFile('a.txt', startingOutside(outside, 'caffeinate', ['-i', 'sh', 'copy.sh'])),
+            // One sets a variable to a checkout path on its own process; the next starts a child outside the checkout that reads
+            // through it. The recorder compares with the worker's start, so the child counts as handed the checkout.
+            'x-plants.test.ts': loadingFile('a.txt', 'process.env.TRACE_SOURCE = `${process.cwd()}/a.txt`'),
+            'x-takes.test.ts': loadingFile(
+              'a.txt',
+              `process.getBuiltinModule('child_process').execFileSync('sh', ['-c', 'cat "$TRACE_SOURCE"'], { cwd: ${JSON.stringify(outside)} })`,
+            ),
             // The last two of the worker: one leaves its PATH behind, the next finds the checkout's `uname` with it.
             'y-leaves.test.ts': loadingFile('a.txt', 'process.env.PATH = `${process.cwd()}/bin:${process.env.PATH}`'),
             'z-finds.test.ts': loadingFile('a.txt', starting('uname')),
@@ -233,8 +240,8 @@ describe('trace recorders', () => {
           assert.deepStrictEqual(yield* ranBy('b'), ['b.test.ts', 'helper.ts', 'shared.ts', 'through.ts'])
           // Nobody sees what a child loads, unless it only asks about the host.
           assert.isUndefined(yield* ranBy('a'))
-          for (const name of ['line', 'own', 'path', 'wraps-linux', 'wraps-mac', 'z-finds']) assert.isUndefined(yield* ranBy(name), name)
-          for (const name of ['c', 'waits-linux', 'waits-mac', 'y-leaves'])
+          for (const name of ['line', 'own', 'path', 'wraps-linux', 'wraps-mac', 'x-takes', 'z-finds']) assert.isUndefined(yield* ranBy(name), name)
+          for (const name of ['c', 'waits-linux', 'waits-mac', 'x-plants', 'y-leaves'])
             assert.deepStrictEqual(yield* ranBy(name), ['helper.ts', `${name}.test.ts`].toSorted())
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
