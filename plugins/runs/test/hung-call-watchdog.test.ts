@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { Deferred, Effect, Fiber, Schema } from 'effect'
+import { Clock, Deferred, Duration, Effect, Fiber, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
 import { RunScope, runKind } from '../src/authoring.ts'
 import { runsGet, runsStart } from '../src/index.ts'
@@ -96,7 +96,52 @@ const statesAfter = (input: { readonly bound: typeof Bound.Type; readonly steps:
     }),
   )
 
+/** The test's clock on a machine that sleeps: `sleep` moves the time on and no timer fires meanwhile. */
+const sleepingMachine = Effect.map(Clock.Clock, clock => {
+  let sleptMillis = 0
+  const nanos = () => BigInt(sleptMillis) * 1_000_000n
+  const machine: Clock.Clock = {
+    currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe() + sleptMillis,
+    currentTimeMillis: Effect.sync(() => clock.currentTimeMillisUnsafe() + sleptMillis),
+    currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe() + nanos(),
+    currentTimeNanos: Effect.sync(() => clock.currentTimeNanosUnsafe() + nanos()),
+    // As Node's on a Mac: it goes on while the machine sleeps.
+    monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe() + nanos(),
+    monotonicTimeNanos: Effect.sync(() => clock.monotonicTimeNanosUnsafe() + nanos()),
+    sleep: duration => clock.sleep(duration),
+  }
+
+  return {
+    on: Effect.provideService(Clock.Clock, machine),
+    sleep: (duration: Duration.Input) => Effect.sync(() => void (sleptMillis += Duration.toMillis(Duration.fromInputUnsafe(duration)))),
+  }
+})
+
 describe('runs hung-call watchdog', () => {
+  it.effect('time the machine slept is not quiet time: only 30 min awake fail the run', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const reached = yield* Deferred.make<void>()
+        const machine = yield* sleepingMachine
+        const kernel = yield* machine.on(bootKernel({ db: dirs.db, runs: { timerPollInterval: '5 seconds' }, plugins: [kinds(reached)] }))
+        const state = Effect.map(kernel.invoke(runsGet, { runId: 'turn-1' }), run => run.state)
+        const turn = yield* Effect.forkChild(machine.on(kernel.invoke(runsStart, { kind: hungKind, input: {}, runId: 'turn-1' })))
+        yield* Deferred.await(reached)
+        // A laptop at night: some seconds awake every quarter of an hour.
+        const night = yield* Effect.forEach([1, 2, 3, 4, 5, 6], () =>
+          machine.sleep('15 minutes').pipe(Effect.andThen(TestClock.adjust('20 seconds')), Effect.andThen(state)),
+        )
+        assert.deepStrictEqual(night, ['running', 'running', 'running', 'running', 'running', 'running'])
+        yield* TestClock.adjust('25 minutes')
+        assert.strictEqual(yield* state, 'running', 'the night left it most of its 30 min')
+        yield* TestClock.adjust('5 minutes')
+        assert.strictEqual(yield* state, 'failed', 'a call that hangs while the machine is awake is still stopped')
+        yield* Fiber.interrupt(turn)
+      }),
+    ).pipe(Effect.provide(platform)),
+  )
+
   it.effect('a call with no result for 30 min fails its run with a reason naming the call', () =>
     Effect.scoped(
       Effect.gen(function* () {

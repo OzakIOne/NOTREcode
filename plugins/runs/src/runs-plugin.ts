@@ -13,6 +13,7 @@ import { migrate } from '@notrecode/storage'
 import { Cause, Clock, Deferred, Duration, Effect, Fiber, Match, Option, PubSub, Schedule, Schema, type Scope, Semaphore, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { ApprovalDecision, type ApprovalRemember } from './approval.ts'
+import { AwakeTime } from './awake-time.ts'
 import {
   type BatchDecision,
   ApprovalChanged,
@@ -3610,6 +3611,9 @@ const makeEngine = (options: {
     // The first tick does not sweep lapsed runs: everything a previous process left is boot recovery's (`runs.recover`),
     // and sweeping it here raced that pass for its lock, leaving the boot report saying nothing was stranded.
     let waited = false
+    // The watchdogs count only the time the machine was awake; with both off nothing is sampled.
+    const longestQuiet = Math.max(stallAfterMillis ?? 0, hungCallAfterMillis ?? 0)
+    const awake = longestQuiet === 0 ? null : yield* AwakeTime.make({ longest: longestQuiet })
     const tick = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       const waitsOn = () => [...[...stuckWaits].flatMap(([runId, until]) => (until > now ? [runId] : [])), ...waking.values()]
@@ -3634,8 +3638,8 @@ const makeEngine = (options: {
       const expired = overdue ? yield* journal.dueDeadlines({ now, limit: 100, among }) : []
       yield* Effect.forEach(expired, run => timeOutParked(run), { concurrency: 8, discard: true })
       if (waited && among === undefined) yield* settleLapsed(now)
-      if (stallAfterMillis !== null) {
-        const stalled = yield* journal.stalledRuns({ before: now - stallAfterMillis, limit: 100, among })
+      if (awake !== null && stallAfterMillis !== null) {
+        const stalled = yield* journal.stalledRuns({ before: yield* awake.before(stallAfterMillis), limit: 100, among })
         yield* Effect.forEach(
           stalled,
           ({ run_id: runId }) =>
@@ -3648,8 +3652,8 @@ const makeEngine = (options: {
           { concurrency: 8, discard: true },
         )
       }
-      if (hungCallAfterMillis !== null) {
-        const hung = yield* journal.hungCalls({ before: now - hungCallAfterMillis, now, limit: 100, among })
+      if (awake !== null && hungCallAfterMillis !== null) {
+        const hung = yield* journal.hungCalls({ before: yield* awake.before(hungCallAfterMillis), now, limit: 100, among })
         yield* Effect.forEach(
           hung,
           call =>
