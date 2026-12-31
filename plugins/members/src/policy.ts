@@ -287,6 +287,8 @@ export const defaultOperationRights = {
   'sharedPanels.set': 'edit',
   // The agent's own values in a shared panel: the same right as `sharedPanels.set`.
   'sharedPanels.change': 'edit',
+  // An installed plugin's write of a kind it declares, for the person or agent whose call it answers: the same right.
+  'sharedPanels.changeAs': 'edit',
   // A page's error reports are kept from people who may post in the thread.
   'artifacts.pageErrors.report': 'queue',
   // Posts the page's reports as the person's message: the right to post.

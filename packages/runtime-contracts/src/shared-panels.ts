@@ -12,6 +12,7 @@ import {
   PanelKind,
   panelOwnerFields,
   PanelValue,
+  SharedPanelEntry,
   SharedPanelFailure,
   SharedPanelRefused,
 } from './shared-panel-feed.ts'
@@ -136,6 +137,41 @@ export const sharedPanelsSeed = defineOperation({
     panel: Schema.String,
     seeded: Schema.Boolean,
     revision: PanelCount.annotate({ description: 'The newest revision of the panel after the call; 0 when it holds nothing.' }),
+  }),
+  error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
+})
+
+/**
+ * What an installed plugin's server code calls to set values of a kind it declares. The host runs the call as the plugin
+ * (`asPluginService`): the plugin is named by the host, never by the input, and the rights are those of the call it
+ * answers, a person's own or an agent's. The changes are those of `sharedPanels.change`; the stored writer is the plugin.
+ */
+export const sharedPanelsChangeAs = defineOperation({
+  id: 'sharedPanels.changeAs',
+  kind: 'mutation',
+  description:
+    "Sets or removes keys of one panel of a kind the calling plugin declares, as that plugin, for the person or agent whose call it answers. Runs only when that call asked for the change. A kind only people write takes the change only when a person's call asked for it; a person's own keys (`me/`, `person/`) are never written. Each change names the `revision` of the key it was made on, as sharedPanels.get read it (0 for a new key): when somebody changed the key since, nothing is saved and `conflicts` gives those keys as they are now.",
+  input: Schema.Struct({
+    ...panelOwnerFields,
+    kind: PanelKind,
+    id: PanelId,
+    changes: Schema.Array(
+      Schema.Struct({
+        key: PanelKey,
+        value: Schema.optionalKey(PanelValue).annotate({ description: 'The value to set; leave it out to remove the key.' }),
+        revision: PanelCount.annotate({ description: 'The revision of this key the change was made on, 0 for a new key.' }),
+      }),
+    ).check(
+      Schema.isBetweenLength(1, 100),
+      Schema.makeFilter(changes => new Set(changes.map(change => change.key)).size === changes.length || 'name each key once in a call'),
+    ),
+  }).check(oneOwner),
+  output: Schema.Struct({
+    panel: Schema.String,
+    saved: Schema.Boolean,
+    conflicts: Schema.Array(SharedPanelEntry).annotate({
+      description: 'The keys somebody changed since the revision named, as they are now; empty when saved.',
+    }),
   }),
   error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
 })

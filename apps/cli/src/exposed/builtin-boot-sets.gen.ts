@@ -667,6 +667,7 @@ export const builtinContributors: Contributors = {
   "sessions.index": ["mcp","self-improve"],
   "sessions.settings.apply": ["mcp","members","self-improve","tools"],
   "sharedPanels.change": ["mcp","members","self-improve"],
+  "sharedPanels.changeAs": ["mcp","members","self-improve","tools"],
   "sharedPanels.check": ["artifacts","notreui"],
   "sharedPanels.get": ["members"],
   "sharedPanels.kinds": ["artifacts","members","notreui"],

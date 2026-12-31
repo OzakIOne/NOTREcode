@@ -1,6 +1,6 @@
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
 import { invoke, isLoaded, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -18,6 +18,7 @@ import {
 } from '@notrecode/runtime-contracts/shared-panel-feed'
 import {
   type PanelLimits,
+  sharedPanelsChangeAs,
   sharedPanelsCheck,
   sharedPanelsKinds,
   sharedPanelsRefresh,
@@ -111,6 +112,20 @@ const namedOf = (input: { readonly thread?: string | undefined; readonly project
 
 /** Where a person writes their own values, and where they are stored. */
 const mine = 'me/'
+
+/** The person or agent a call answers for: the root of the chain of who asked, past any plugin that runs as part of it. */
+const answeringOf = (participant: Participant): Participant => (participant.onBehalfOf === undefined ? participant : answeringOf(participant.onBehalfOf))
+
+/** A plugin that does not declare the kind, or a call that is no plugin's own: nothing is signed with another's name. */
+const notDeclared = (kind: string, owner: string, signer: Participant) =>
+  new SharedPanelRefused({
+    reason: 'not-declared',
+    message:
+      signer.kind === 'service'
+        ? `The plugin "${signer.id}" does not declare panels of the kind "${kind}", so it cannot write them.`
+        : `Only a plugin that declares the kind "${kind}" writes its panels as itself, and this call is not one.`,
+    hint: `Write it from the plugin "${owner}" that declares the kind, or write the agent's own keys with sharedPanels.change. \`notre plugins info ${owner}\` shows what it declares.`,
+  })
 
 /** Who an id under `person/` stands for: what the invocation says, never the input. */
 interface Person {
@@ -554,6 +569,24 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         return yield* commit({ ...input, changes, writer, person, declared })
       })
 
+      /**
+       * The write of `change` and `changeAs`: each key is changed from the revision it names, the changes go together, and
+       * the answer says which keys somebody else changed since.
+       */
+      const changedAs = Effect.fn('shared-panels changed as')(function* (
+        input: typeof sharedPanelsChange.input.Type,
+        declared: (typeof sharedPanelsKinds.output.Type)[number],
+        writer: string,
+        write: { readonly client: string; readonly count: number },
+      ) {
+        // A change gives way when somebody else changed its key after the revision it names.
+        const changes = input.changes.map(({ key, value, revision }) => ({ key, ...(value === undefined ? {} : { value }), held: revision, from: revision }))
+        const written = yield* commit({ ...input, changes, together: true, write, writer, person: undefined, declared })
+        const conflicts = written.changes.flatMap((each, index) => (!each.saved && each.entry.revision !== input.changes[index]?.revision ? [each.entry] : []))
+
+        return { panel: written.panel, saved: written.changes.every(each => each.saved), conflicts }
+      })
+
       // Goes up with each call, so a call is never taken for a resend of the one before (the store answers those unchanged).
       let agentCount = 0
       const change = Effect.fn('shared-panels change')(function* (input: typeof sharedPanelsChange.input.Type) {
@@ -578,12 +611,41 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         }
         const writer = Hearing.writerOf((yield* CurrentInvocation).participant)
         agentCount = Math.max(agentCount + 1, yield* Clock.currentTimeMillis)
-        // A change gives way when somebody else changed its key after the revision it names.
-        const changes = input.changes.map(({ key, value, revision }) => ({ key, ...(value === undefined ? {} : { value }), held: revision, from: revision }))
-        const written = yield* commit({ ...input, changes, together: true, write: { client: 'agent', count: agentCount }, writer, person: undefined, declared })
-        const conflicts = written.changes.flatMap((each, index) => (!each.saved && each.entry.revision !== input.changes[index]?.revision ? [each.entry] : []))
+        return yield* changedAs(input, declared, writer, { client: 'agent', count: agentCount })
+      })
 
-        return { panel: written.panel, saved: written.changes.every(each => each.saved), conflicts }
+      // The same rule as the agent's count, for the plugins' writes: a plugin's call is never taken for a resend of another.
+      let pluginCount = 0
+      /**
+       * An installed plugin's server code sets values of a kind it declares. The plugin signing is the participant the host
+       * runs the call as, and the rights are those of the call it answers: a person's own, for a kind only people write.
+       */
+      const changeAs = Effect.fn('shared-panels change as plugin')(function* (input: typeof sharedPanelsChangeAs.input.Type) {
+        const { kind } = input
+        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+        if (declared === undefined) return yield* unknownKind(kind)
+        const signer = (yield* CurrentInvocation).participant
+        if (signer.kind !== 'service' || signer.id !== declared.plugin) return yield* notDeclared(kind, declared.plugin, signer)
+
+        const answering = answeringOf(signer)
+        if (declared.writers === 'people' && !Participants.actsAsPerson(answering)) {
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: `Only a person changes a panel of the kind "${kind}", and this call answers the ${answering.kind} "${answering.id}", not a person.`,
+            hint: 'Ask the user to make the change in the thread; a plugin writes a panel only for a person who asked for it.',
+          })
+        }
+        const personal = input.changes.find(each => each.key.startsWith(mine) || each.key.startsWith('person/'))
+        if (personal !== undefined) {
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: `"${personal.key}" holds the own values of a person, which only that person writes, so nothing of this call was saved.`,
+            hint: 'Leave the keys under `me/` and `person/` out; a person changes them in the thread.',
+          })
+        }
+
+        pluginCount = Math.max(pluginCount + 1, yield* Clock.currentTimeMillis)
+        return yield* changedAs(input, declared, JSON.stringify([signer.id, null]), { client: 'plugin', count: pluginCount })
       })
 
       return [
@@ -601,6 +663,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         contribute(sharedPanelsSeenChanged).impl({ name: 'rooms', strength: 'default', run: seenChanged }),
         contribute(sharedPanelsSet).impl({ name: 'sqlite', strength: 'default', run: set }),
         contribute(sharedPanelsChange).impl({ name: 'sqlite', strength: 'default', run: change }),
+        contribute(sharedPanelsChangeAs).impl({ name: 'sqlite', strength: 'default', run: changeAs }),
         contribute(sharedPanelsSeed).impl({ name: 'sqlite', strength: 'default', run: seed }),
         contribute(sharedPanelsKinds).impl({ name: 'none', strength: 'default', run: () => Effect.succeed([]) }),
         // An owner's answer for its own kind is stronger, so this one is left with the kinds nobody declared.

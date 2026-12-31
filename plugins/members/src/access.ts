@@ -106,6 +106,7 @@ const installationPanels = new Set([
   'sharedPanels.show',
   'sharedPanels.set',
   'sharedPanels.change',
+  'sharedPanels.changeAs',
   'sharedPanels.seed',
 ])
 /** No role pattern names it, so only the installation's owners and the organization's admins pass. */
@@ -332,6 +333,7 @@ const outlivesThread = new Set([
   'drafts.append',
   'sharedPanels.set',
   'sharedPanels.change',
+  'sharedPanels.changeAs',
   'sharedPanels.seed',
   'artifacts.pageErrors.tell',
   'notreui.card.open',
