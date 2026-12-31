@@ -1,4 +1,4 @@
-import { Record, Schema } from 'effect'
+import { Schema } from 'effect'
 
 const TraceFields = {
   read: Schema.Array(Schema.String),
@@ -46,16 +46,19 @@ export class MergeReads {
    * both. It is complete only when both are: the selection trusts a complete trace over the modules, and a line that is
    * refused may have dropped the child process main's version still starts.
    */
-  static readonly merge = (input: { readonly into: ReadsFile; readonly from: ReadsFile['files']; readonly taken: ReadonlyArray<string> }): ReadsFile => ({
-    ...input.into,
-    files: {
-      ...input.into.files,
-      ...Record.map(
-        Record.filter(input.from, (_, file) => input.taken.includes(`unit:${file}`)),
-        (trace, file) => MergeReads.united(input.into.files[file], trace),
-      ),
-    },
-  })
+  static readonly merge = (input: { readonly into: ReadsFile; readonly from: ReadsFile['files']; readonly taken: ReadonlyArray<string> }): ReadsFile => {
+    const files = { ...input.into.files }
+    for (const id of input.taken) {
+      if (!id.startsWith('unit:')) continue
+      const file = id.slice('unit:'.length)
+      const trace = input.from[file]
+      // An older trace cannot cover new dependencies. Leave the row untraced until a run supplies its reads.
+      if (trace === undefined) delete files[file]
+      else files[file] = MergeReads.united(input.into.files[file], trace)
+    }
+
+    return { ...input.into, files }
+  }
 
   static readonly united = (known: ReadsFile['files'][string] | undefined, trace: ReadsFile['files'][string]): ReadsFile['files'][string] => {
     if (known === undefined) return trace

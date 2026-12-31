@@ -76,6 +76,15 @@ describe('merge-record, what a taken file read', () => {
     })
   })
 
+  it('requests a fresh trace when a newer unit row arrived without its reads', () => {
+    const old = { ...trace('old.txt'), complete: true }
+    const into = { version: 1 as const, files: { 'a.test.ts': old, 'b.test.ts': old } }
+    const merged = MergeReads.merge({ into, from: {}, taken: ['unit:a.test.ts', 'system:b.test.ts'] })
+    const ran = Object.keys(into.files)
+    expect(MergeReads.wanted({ into: merged, ran, rows: new Set(ran), taken: [] })).toStrictEqual(['unit:a.test.ts'])
+    expect(merged.files).toStrictEqual({ 'b.test.ts': old })
+  })
+
   it('is complete only for a file that passed and started nothing out of sight', () => {
     const own = (file: string, outOfSight: { readonly spawned?: boolean; readonly addons?: boolean }) => ({
       file,
