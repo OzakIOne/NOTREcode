@@ -1986,7 +1986,8 @@ const styles = {
     // A form's answers stay at the foot of this box: what takes the focus scrolls clear of them. A field scrolls to its
     // caret, not to its edge, so this is the answers' 62 px and the field's own room under the line.
     '&:has([data-dock-approval])': { scrollPaddingBottom: '80px' },
-    // A batch of questions: the dock takes the room its whole current question needs (`question-card.ts`, `batch`).
+    // A batch of questions: the dock takes up to half the window and scrolls the rows it holds (the batch card does not
+    // shrink, `question-card.ts`, `batch`). No floor: a floor of 200 px pushed the composer out of a 440 px window.
     '&:has([data-question-batch])': { maxHeight: 'min(50dvh, calc(100dvh - 360px))' },
     // A phone keeps the context strip below the banner rows instead of letting it cover the last row; a phone's batch of
     // questions takes 58dvh (`question-card.ts`, `batch`).

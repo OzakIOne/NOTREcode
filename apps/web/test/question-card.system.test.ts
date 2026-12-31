@@ -347,6 +347,46 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* rowTold(first, { size: 'desktop', state: 'waiting', words: 'Waiting for you' })
           yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(first, 'batch-desktop-01-open.png')
+          // A short window (1280 × 440): the head and the Submit row used to take the card's whole height, so the questions
+          // got 0 px and the form drew its count and Skip all with no question (the owner's screenshot, 2026-12-31, ask
+          // hzxabq1v). The first question must stay in sight; the picture is taken before the check so a red run keeps it.
+          yield* Effect.promise(() => first.setViewportSize({ width: 1280, height: 440 }))
+          yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
+          yield* shoot(first, 'batch-desktop-short-01-open.png')
+          const shortFirstShown = yield* Effect.promise(() =>
+            first.locator('[data-question-item]').nth(0).evaluate(element => {
+              let scroller = element.parentElement
+              while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
+              if (scroller === null) return true
+              const shown = scroller.getBoundingClientRect()
+              const own = element.getBoundingClientRect()
+              return scroller.clientHeight > 0 && own.top < shown.bottom && own.bottom > shown.top
+            }),
+          )
+          // The composer stays on screen under the form: a floor on the card or the dock must not push it out of the window
+          // (the owner's review, 2026-12-31: the send button and the Ask row were cut off).
+          // Its bottom must sit above the status bar (`shell.statusbar`), which covers the window's foot.
+          const shortComposer = yield* Effect.promise(() =>
+            first.evaluate(() => {
+              // The visible composer (a hidden panel's copy has no box), its box and the bar's top, for the message.
+              const composers = [...document.querySelectorAll<HTMLElement>('[data-part="composer"]')]
+              const composer = composers.find(element => element.getBoundingClientRect().height > 0)
+              // The bottom bar is the one that sits in the window's lower half (a region of the same name is also drawn at the top).
+              const bar = [...document.querySelectorAll<HTMLElement>('[data-ui-region="shell.statusbar"]')].find(
+                element => element.getBoundingClientRect().top > window.innerHeight / 2,
+              )
+              const floor = bar === undefined ? window.innerHeight : bar.getBoundingClientRect().top
+              if (composer === undefined) return { shown: false, box: 'no visible composer', floor }
+              const own = composer.getBoundingClientRect()
+              return {
+                shown: own.top >= 0 && own.bottom <= floor,
+                box: `${Math.round(own.top)}-${Math.round(own.bottom)}`,
+                floor: Math.round(floor),
+              }
+            }),
+          )
+          const shortComposerShown = shortComposer.shown
+          yield* Effect.promise(() => first.setViewportSize({ width: 1280, height: 800 }))
           const items = first.locator('[data-question-item]')
           yield* Effect.promise(() => items.nth(0).locator('[data-question-choice="SQLite"]').click())
           // The file picker and the 44 px target need a layout: a real browser's run proves them (`NOTRECODE_LIVE_IN_BROWSER=1`).
@@ -445,20 +485,43 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(narrow, 'batch-phone-01-open.png')
+          // A short phone (390 × 440), where the status fold's rows above the form take the room (ask hzxabq1v): the picture
+          // is kept whatever the check says, so a red run still shows the state.
+          yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 440 }))
+          yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
+          yield* shoot(narrow, 'batch-phone-short-01-open.png')
+          yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 844 }))
+          // The short-window checks (1280 × 440) come before the phone's gap, so one red check does not hide the other.
+          assert.isTrue(shortFirstShown, 'on a 1280 × 440 window the first question of the batch stays in sight, not 0 px under its head')
+          assert.isTrue(shortComposerShown, `on a 1280 × 440 window the composer, its send button and its Ask row stay on screen under the batch (composer ${shortComposer.box}, bar top ${String(shortComposer.floor)})`)
           // Positions need a layout, which the in-process page has not: a real browser's run measures them.
           if (inBrowser) {
             // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
             // larger gap is a regression in the run card's own spacing, not the card's.
+            // The boxes that fill the gap, named: a red run says which element holds the room (gb2k78vt).
             const gap = yield* Effect.promise(() =>
               narrow.evaluate(() => {
                 const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
                 const line = document.querySelector<HTMLElement>('#approval-waiting')
                 if (!card || !line) return null
-                return Math.round(card.getBoundingClientRect().top - line.getBoundingClientRect().bottom)
+                const top = line.getBoundingClientRect().bottom
+                const bottom = card.getBoundingClientRect().top
+                const between = [...document.querySelectorAll<HTMLElement>('body *')]
+                  .filter(element => {
+                    const box = element.getBoundingClientRect()
+                    return box.height > 0 && box.top >= top - 1 && box.bottom <= bottom + 1 && !element.contains(card) && !element.contains(line)
+                  })
+                  .slice(0, 12)
+                  .map(element => {
+                    const box = element.getBoundingClientRect()
+                    const name = element.getAttribute('data-part') ?? element.getAttribute('data-ui-item') ?? element.getAttribute('data-ui-region') ?? element.tagName.toLowerCase()
+                    return `${name} ${Math.round(box.top)}-${Math.round(box.bottom)}`
+                  })
+                return { gap: Math.round(bottom - top), between: between.join(' | ') }
               }),
             )
             assert.isNotNull(gap)
-            assert.isAtMost(gap ?? Infinity, 32)
+            assert.isAtMost(gap?.gap ?? Infinity, 32, `the gap above the batch card, filled by: ${gap?.between ?? ''}`)
             // The questions scroll inside the card; its head and its Submit row stay in view, and the whole card sits in the dock.
             const clipped = yield* Effect.promise(() =>
               narrow.evaluate(() => {

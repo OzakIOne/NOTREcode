@@ -420,18 +420,21 @@ const styles = {
     '&[data-question-batch]': {
       display: 'flex',
       flexDirection: 'column',
-      maxHeight: 'min(calc(50dvh - 24px), calc(100dvh - 384px))',
-      minHeight: 0,
-      phone: { maxHeight: '58dvh' },
+      // It does not shrink: the dock above the composer scrolls the rows it holds (owner, ask hzxabq1v, 2026-12-31: a
+      // card that shrank to fit its dock gave its questions 0 px, and a floor pushed the composer out of the window).
+      flex: 'none',
     },
   }),
-  /** The questions of a batch: the only part of the batch card that scrolls, so the head and the Submit row never move. */
+  /**
+   * The questions of a batch: the card's body, capped at 40 % of the window or 320 px, so the questions scroll inside it
+   * and never collapse to 0 px (ask hzxabq1v, 2026-12-31).
+   */
   batchBody: css.class({
     display: 'flex',
     flexDirection: 'column',
     gap: 1,
-    flex: '1 1 auto',
-    minHeight: 0,
+    flex: 'none',
+    maxHeight: 'min(40dvh, 320px)',
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     // A container for its own scroll state: the fade below shows only while the questions run past the bottom.
