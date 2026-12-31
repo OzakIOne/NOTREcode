@@ -84,3 +84,7 @@ Keep Node for terminals, split runs and callers that need the reports in memory.
 - [ ] A wake source for a fleet run: `wake_me` can wait for a test:remote run id, so a wait needs no open session at all; today each wait keeps a session and a small process; starts again when the lead orders it. ^k3w8f5nq
 
 Regression evidence — `ae6f06a64a352aa7` failed five cases on the old runner. Before the two repairs, `a5b5e0c5fafae26e` failed only the multiple-run and note cases.
+
+## Fleet tool updates
+
+- [ ] The fleet Mac that was offline: revisit its tool update when it comes online (needs Nix and Node first). Ask qhqsz9xq, follow-up s68r1rmf. ^7m3k9w2e
