@@ -805,6 +805,28 @@ describe('Discover marketplace', () => {
     }),
   )
 
+  it.effect('each signature filter keeps only releases with that verdict', () =>
+    Effect.gen(function* () {
+      const verdicts = ['verified', 'unsigned', 'mismatch'] as const
+      const releases = verdicts.map(signature => entry(signature, { kind: 'index', status: 'available', signature }))
+      for (const verdict of verdicts) {
+        const s = yield* scene()
+        s.resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [...catalog, ...releases] }))
+          .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
+          .resolve(LoadShot, thumb)
+          .click(Locator.attr('data-filter-option', verdict))
+          .resolve(discoverUrl.writing, undefined)
+          .expect(card(verdict))
+          .toExist()
+          .expect(card('goals'))
+          .toBeAbsent()
+        for (const other of verdicts) {
+          if (other !== verdict) s.expect(card(other)).toBeAbsent()
+        }
+      }
+    }),
+  )
+
   it.effect('a plugin from the public catalog shows its signature verdict and installs from its source, asking for what it needs', () =>
     Effect.gen(function* () {
       const linear = entry('linear-sync', {
