@@ -386,6 +386,30 @@ describe('web: the question card after leaving the thread and coming back', () =
             }),
           )
           const shortComposerShown = shortComposer.shown
+          // The first question's choices are drawn inside the card and inside the window: a card that shows its head, its count
+          // and Skip all but no choice fails here (the owner's review, 2026-12-31, on the 1280 × 440 picture).
+          const shortChoice = yield* Effect.promise(() =>
+            first.locator('[data-question-item]').nth(0).evaluate(item => {
+              // The part of an element that is drawn: its box cut by every ancestor that clips (any overflow but visible), and the window.
+              const visibleBox = (element: HTMLElement) => {
+                const own = element.getBoundingClientRect()
+                let top = Math.max(0, own.top)
+                let bottom = Math.min(window.innerHeight, own.bottom)
+                for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+                  const style = getComputedStyle(ancestor)
+                  if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
+                  const box = ancestor.getBoundingClientRect()
+                  top = Math.max(top, box.top)
+                  bottom = Math.min(bottom, box.bottom)
+                }
+                return { height: Math.max(0, bottom - top), box: `${Math.round(own.top)}-${Math.round(own.bottom)}` }
+              }
+              const choice = item.querySelector<HTMLElement>('[data-question-choice]')
+              if (choice === null) return { shown: false, box: 'no choice drawn' }
+              const seen = visibleBox(choice)
+              return { shown: seen.height >= 20, box: `${seen.box}, ${Math.round(seen.height)} px seen` }
+            }),
+          )
           yield* Effect.promise(() => first.setViewportSize({ width: 1280, height: 800 }))
           const items = first.locator('[data-question-item]')
           yield* Effect.promise(() => items.nth(0).locator('[data-question-choice="SQLite"]').click())
@@ -490,10 +514,77 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 440 }))
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(narrow, 'batch-phone-short-01-open.png')
+          // On the short phone the card stays below the thread header and clear of the run line, and its Submit and the
+          // composer's buttons are whole on the screen: the review (2026-12-31) saw the card over the header, Submit and the
+          // composer cut at the foot. The list of what breaks names each one.
+          const phoneShort = yield* Effect.promise(() =>
+            narrow.evaluate(() => {
+              const problems: string[] = []
+              // The part of an element that is drawn: its box cut by every ancestor that clips, and the window's edges.
+              const drawn = (element: HTMLElement) => {
+                const own = element.getBoundingClientRect()
+                let top = Math.max(0, own.top)
+                let bottom = Math.min(window.innerHeight, own.bottom)
+                for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+                  const style = getComputedStyle(ancestor)
+                  if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
+                  const box = ancestor.getBoundingClientRect()
+                  top = Math.max(top, box.top)
+                  bottom = Math.min(bottom, box.bottom)
+                }
+                return { whole: own.height > 0 && Math.abs(top - own.top) < 1 && Math.abs(bottom - own.bottom) < 1, box: `${Math.round(own.top)}-${Math.round(own.bottom)}` }
+              }
+              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+              if (card === null) return { problems: ['no batch card'] }
+              const cardBox = card.getBoundingClientRect()
+              const overlaps = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left
+              const header = document.querySelector<HTMLElement>('[data-breadcrumb-title]')
+              const lead = document.querySelector<HTMLElement>('[data-part="header-lead"]')
+              const line = document.querySelector<HTMLElement>('[id^="approval-waiting"]')
+              if (header && overlaps(cardBox, header.getBoundingClientRect())) problems.push(`the batch card runs over the thread title (card top ${Math.round(cardBox.top)}, title ${Math.round(header.getBoundingClientRect().top)}-${Math.round(header.getBoundingClientRect().bottom)})`)
+              if (lead && overlaps(cardBox, lead.getBoundingClientRect())) problems.push('the batch card runs over the thread header row')
+              if (line && overlaps(cardBox, line.getBoundingClientRect())) problems.push('the batch card runs over the run line')
+              // The header's own boxes, as drawn: the title over its subtitle (the owner's 390 px picture: "ask batch" on
+              // "Claude Code asked you"), and the title or the card over the header's buttons (model star, menu, Skip all).
+              if (header !== null) {
+                let scope: HTMLElement | null = header.parentElement
+                while (scope !== null && scope.querySelector('[data-part="header-lead"]') === null) scope = scope.parentElement
+                const buttons = scope === null ? [] : [...scope.querySelectorAll<HTMLElement>('button')].filter(button => !header.contains(button) && (lead === null || !lead.contains(button)) && button.getBoundingClientRect().height > 0)
+                const titleBox = header.getBoundingClientRect()
+                if (lead && overlaps(titleBox, lead.getBoundingClientRect())) problems.push(`the thread title runs over its subtitle (title ${Math.round(titleBox.top)}-${Math.round(titleBox.bottom)}, subtitle ${Math.round(lead.getBoundingClientRect().top)}-${Math.round(lead.getBoundingClientRect().bottom)})`)
+                for (const button of buttons) {
+                  const box = button.getBoundingClientRect()
+                  if (overlaps(titleBox, box)) problems.push(`the thread title runs over the header button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''}`)
+                  if (lead !== null && overlaps(lead.getBoundingClientRect(), box)) problems.push(`the header subtitle runs under the header button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''}`)
+                }
+                for (const element of card.querySelectorAll<HTMLElement>('[data-question-skip-form] button')) {
+                  for (const button of buttons) {
+                    if (overlaps(element.getBoundingClientRect(), button.getBoundingClientRect())) problems.push(`${element.textContent?.trim() || 'Skip all'} covers the header button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''}`)
+                  }
+                }
+              }
+              for (const element of card.querySelectorAll<HTMLElement>('[data-question-skip-form] button, [data-question-submit]')) {
+                const part = drawn(element)
+                if (!part.whole) problems.push(`${element.textContent?.trim() || 'button'} is not whole on the screen: ${part.box}`)
+              }
+              for (const button of document.querySelectorAll<HTMLElement>('[data-part="composer"] button')) {
+                if (button.getBoundingClientRect().height === 0) continue
+                const part = drawn(button)
+                if (!part.whole) problems.push(`composer button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''} is not whole: ${part.box}`)
+              }
+              return { problems }
+            }),
+          )
           yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 844 }))
           // The short-window checks (1280 × 440) come before the phone's gap, so one red check does not hide the other.
-          assert.isTrue(shortFirstShown, 'on a 1280 × 440 window the first question of the batch stays in sight, not 0 px under its head')
-          assert.isTrue(shortComposerShown, `on a 1280 × 440 window the composer, its send button and its Ask row stay on screen under the batch (composer ${shortComposer.box}, bar top ${String(shortComposer.floor)})`)
+          // Every short-window problem in one list, so one run names them all (the baseline shows each red at once).
+          const shortProblems = [
+            ...(shortFirstShown ? [] : ['1280 × 440: the first question of the batch is not in sight, 0 px under its head']),
+            ...(shortChoice.shown ? [] : [`1280 × 440: the first question's choices are not drawn in sight (${shortChoice.box})`]),
+            ...(shortComposerShown ? [] : [`1280 × 440: the composer, its send button and its Ask row are not on screen under the batch (composer ${shortComposer.box}, bar top ${String(shortComposer.floor)})`]),
+            ...phoneShort.problems.map(problem => `390 × 440: ${problem}`),
+          ]
+          assert.deepStrictEqual(shortProblems, [], 'the batch card on a short window: nothing cut, nothing under the header, the first question and its choices in sight')
           // Positions need a layout, which the in-process page has not: a real browser's run measures them.
           if (inBrowser) {
             // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
@@ -567,6 +658,116 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* Effect.promise(() => narrow.close())
         }).pipe(Effect.scoped),
       liveTimeout,
+    )
+
+    it.effect(
+      'the status fold lists every question that waits in any thread, and counts only the ones that still wait',
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-web-question-fold-' })
+          const shims = path.join(scratch, 'bin')
+          const loginHome = path.join(scratch, 'login')
+          const project = path.join(scratch, 'project')
+          yield* fs.makeDirectory(path.join(loginHome, '.claude'), { recursive: true })
+          yield* fs.makeDirectory(project, { recursive: true })
+          yield* claudeShim(shims)
+          // Six threads, each with one question still waiting (the owner's fold, 2026-12-31: six questions across threads).
+          // `ask single` makes the fake CLI ask one question, as the batch and single turns above do.
+          const topics = [1, 2, 3, 4, 5, 6] as const
+          const { open, pageErrors, home } = yield* openLiveSession(script, {
+            devArgs: ['--project', project],
+            env: {
+              HOME: loginHome,
+              PATH: `${shims}:${process.env.PATH ?? ''}`,
+              CLAUDE_CONFIG_DIR: path.join(loginHome, '.claude'),
+              NOTRECODE_WEB_ENABLE: 'agent-runtimes',
+              NOTRECODE_WEB_OWNER: '1',
+            },
+          })
+          yield* works({ home, args: ['config', 'set', 'agent-loop.agents', agentTools] })
+          const first = yield* open(desktop)
+          const server = yield* meta(first, 'notrecode-server')
+          const token = yield* meta(first, 'notrecode-token')
+          const call = (operation: string, input: Schema.Json) => invoke({ server, token, operation, input })
+          yield* call('config.set', { key: 'web.theme', value: { mode: 'light', name: 'default' }, scope: 'installation' })
+          yield* Effect.promise(() => first.reload({ timeout: 120_000 }))
+
+          const threads: Array<string> = []
+          for (const topic of topics) {
+            const created = yield* Schema.decodeUnknownEffect(Created)(yield* call('threads.create', { title: `fold ${topic}` }))
+            yield* call('messages.send', { thread: created.id, parts: [{ _tag: 'Text', text: `ask single fold ${topic}` }] })
+            yield* call('agent.run', { threadId: created.id, agent: 'claude-code' })
+            threads.push(created.id)
+          }
+          // The Automations row: one timer that wakes the first thread (the status fold lists it).
+          yield* call('triggers.create', {
+            name: 'Fold check',
+            source: { type: 'timer', config: { every: '1h' } },
+            action: { _tag: 'Wake', threadId: threads[0] ?? '', message: 'Fold check' },
+          })
+
+          const shoot = shootInto({ directory: path.resolve(import.meta.dirname, '../../../plugins/agent-loop/artifacts/question-fold') })
+          const fold = (page: Page) => page.locator('[data-part="thread-status"]').first()
+          /** Opens the thread, then the Status fold from its one line (the bottom status bar's fold, as the owner opened it). */
+          const openFold = (target: Page, threadId: string) =>
+            Effect.gen(function* () {
+              yield* Effect.promise(() => target.goto(`${target.url().split('?')[0] ?? ''}?thread=${encodeURIComponent(threadId)}`, { timeout: 120_000 }))
+              yield* Effect.promise(() => target.locator('[data-part="thread-line"]').first().click({ timeout: 45_000 }))
+              yield* seeVisible(target, '[data-part="thread-status"]', 30_000)
+            })
+
+          const firstThread = threads[0] ?? ''
+          yield* openFold(first, firstThread)
+          yield* Effect.promise(() => first.waitForLoadState("networkidle", { timeout: 30_000 }))
+          const desktopFold = yield* Effect.promise(() => fold(first).innerText())
+          yield* shoot(first, 'fold-desktop-01-open.png')
+          const desktopSubmit = yield* Effect.promise(() => first.locator('[data-part="thread-status"] [data-question-submit]').count())
+          const desktopItems = yield* Effect.promise(() => first.locator('[data-part="thread-status"] [data-question-item]').count())
+          const desktopChoices = yield* Effect.promise(() => first.locator('[data-part="thread-status"] [data-question-choice]').count())
+
+          // Two of the six answered from the CLI: the count drops to four, and the answered ones are not counted or listed.
+          const waiting = Schema.decodeUnknownSync(Asked)(JSON.parse(yield* works({ home, args: ['questions', 'list', '--status', 'open', '--json'] })))
+          assert.strictEqual(waiting.length, 6, `six questions wait before any answer: ${waiting.map(question => question.question).join(', ')}`)
+          for (const question of waiting.slice(0, 2))
+            yield* works({ home, args: ['questions', 'answer', question.id, '--selected', 'Yes'] })
+          yield* Effect.promise(() =>
+            first.waitForFunction(() => !/\b6 (questions|to answer)/u.test(document.body.innerText), undefined, { timeout: 30_000 }),
+          )
+          const afterAnswers = yield* Effect.promise(() => first.locator('[data-part="thread-status"]').first().innerText())
+          // Ground truth from the operation the band reads: the count of other threads with open questions, server side.
+          const counted = Schema.decodeUnknownSync(Schema.Struct({ elsewhere: Schema.Struct({ total: Schema.Number, threads: Schema.Number }) }))(
+            JSON.parse(yield* call('questions.waiting', { threadId: firstThread })),
+          )
+          const openOthers = Schema.decodeUnknownSync(Asked)(JSON.parse(yield* works({ home, args: ['questions', 'list', '--status', 'open', '--json'] }))).length
+          assert.deepStrictEqual(
+            { total: counted.elsewhere.total, threads: counted.elsewhere.threads },
+            { total: 3, threads: 3 },
+            `questions.waiting counts the other threads still open (open questions now: ${openOthers}, fold text: ${afterAnswers.replace(/\s+/gu, ' ')})`,
+          )
+          yield* shoot(first, 'fold-desktop-02-after-two-answered.png')
+          assert.isFalse(/\b6 (questions|to answer)/u.test(afterAnswers), `answered questions are no longer counted: ${afterAnswers}`)
+          assert.match(afterAnswers, /\b4 (questions|to answer)/u, `the four that still wait are counted: ${afterAnswers}`)
+
+          const narrow = yield* open(phone, { navigationTimeout: 120_000 })
+          yield* openFold(narrow, firstThread)
+          yield* Effect.promise(() => narrow.waitForLoadState("networkidle", { timeout: 30_000 }))
+          const phoneFold = yield* Effect.promise(() => fold(narrow).innerText())
+          yield* shoot(narrow, 'fold-phone-01-open.png')
+
+          // The owner's rule: a Submit never sits over nothing to answer, and the count names questions a person can open.
+          const report = { desktopSubmit, desktopItems, desktopChoices, desktopFold, phoneFold }
+          assert.isFalse(
+            desktopSubmit > 0 && desktopItems === 0,
+            `a Submit with no question under it (items ${desktopItems}, choices ${desktopChoices}): ${JSON.stringify(report)}`,
+          )
+          assert.isFalse(desktopFold.includes('0 of'), `the fold never says "0 of N answered" beside nothing to answer: ${desktopFold}`)
+          assert.match(desktopFold, /6 (questions|to answer)|5 (questions|to answer)/u, `the fold names the questions that wait: ${desktopFold}`)
+          assert.deepStrictEqual(pageErrors.filter(error => !error.includes('Iframe page loading is disabled')), [], 'no page errors')
+          yield* Effect.promise(() => narrow.close())
+        }).pipe(Effect.scoped),
+      liveTimeout * 2,
     )
   })
 })
