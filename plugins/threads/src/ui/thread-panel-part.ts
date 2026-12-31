@@ -1948,6 +1948,9 @@ const styles = {
     // Whichever place the marks stand in, the messages run on behind this row (`underJumps`): its buttons float over them
     // and the row itself asks nothing of the column, so nothing moves as they come and go.
     '&:has(~ * [data-over-jumps])': { visibility: 'hidden' },
+    // A batch of questions docked under the row (`question-card.ts`): the row takes no place there, or its 52 px on a phone
+    // sit between the run's line and the card (gb2k78vt); its buttons would also sit on the card's head.
+    '&:has(~ [data-part="composer-dock"] [data-question-batch])': { height: 0, visibility: 'hidden' },
     // A phone's Status sheet has the buttons on its own top edge (`ThreadEdge`); the row's others would look out beside them.
     '[data-phone] :has(> [data-part="thread-status"][data-open]):not(:has(> [data-part="thread-status"] [data-dock-approval])) &': {
       visibility: 'hidden',
