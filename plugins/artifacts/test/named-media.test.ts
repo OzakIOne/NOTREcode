@@ -8,7 +8,7 @@ import { workspaceReadRoots, WorkspaceRootMissing, workspaceRoot } from '@notrec
 import { Effect, Exit, FileSystem, Schema } from 'effect'
 import { artifactsCopyNamed, artifactsGet, artifactsMedia } from '../src/contracts.ts'
 import { unshownKind } from '../src/message-media.ts'
-import { alice, artifactsKernel, pngBase64, pngBytes, scratch } from './harness.ts'
+import { alice, artifactsKernel, pngBase64, pngBytes, scratch, widePng } from './harness.ts'
 
 const agent: Invocation = { participant: { id: 'agent:coder', kind: 'agent', onBehalfOf: alice.participant }, scope: {}, correlationId: 'corr-agent' }
 /** Claude Code posting through notrecode's MCP server, as thread ae2be877 seq 22903 was. */
@@ -71,6 +71,28 @@ const fixture = (artifacts: Parameters<typeof artifactsKernel>[0]['artifacts'] =
   })
 
 describe('pictures an agent names are copied as the message is posted', () => {
+  it.live('each message keeps the picture at send time when a later screenshot overwrites the same path', () =>
+    Effect.gen(function* () {
+      const { dir, fs, kernel, thread } = yield* fixture()
+      const post = (text: string) => kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] }).pipe(withInvocation(agent))
+      yield* post('Before ![](shots/b.png)')
+      yield* fs.writeFile(dir.join('ws', 'shots', 'b.png'), pngBytes(widePng))
+      yield* post('After ![](shots/b.png)')
+
+      const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id }).pipe(withInvocation(alice))
+      const refs = messages.map(copies)
+      assert.deepStrictEqual(
+        refs.map(parts => parts.map(ref => ref.named)),
+        [['shots/b.png'], ['shots/b.png']],
+      )
+      const stored = yield* Effect.forEach(refs.flat(), ref => kernel.invoke(artifactsGet, { id: ref.uri.slice('artifact:'.length), include: 'base64' }))
+      assert.deepStrictEqual(
+        stored.map(copy => copy.base64),
+        [pngBase64, widePng],
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('a temp-folder path and a workspace path become copies the page can draw, kept after the files go', () =>
     Effect.gen(function* () {
       const { dir, fs, kernel, thread } = yield* fixture()
