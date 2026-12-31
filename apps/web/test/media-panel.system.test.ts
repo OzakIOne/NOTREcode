@@ -158,6 +158,12 @@ describe('web: the Media panel', () => {
             assert.match(yield* Effect.promise(() => page.locator('[data-media-facts]').innerText()), /^2 of 2 · (?:#1 · )?You · /u)
             yield* shot(page, `media-${viewport.name}-02-viewer.png`)
 
+            yield* pressKey(page, '=')
+            yield* Effect.promise(() => page.locator('[data-media-compare] [data-media-scale="1.5"] img').nth(1).waitFor())
+            yield* shot(page, `media-${viewport.name}-02-zoom.png`)
+            yield* pressKey(page, '0')
+            yield* Effect.promise(() => page.locator('[data-media-compare] [data-media-scale="1"] img').nth(1).waitFor())
+
             yield* pressKey(page, 'ArrowLeft')
             yield* Effect.promise(() => page.locator('[data-media-viewer] [data-media-full]').first().waitFor({ timeout: 5_000 }))
             yield* Effect.promise(() => page.locator('[data-media-jump]').click())

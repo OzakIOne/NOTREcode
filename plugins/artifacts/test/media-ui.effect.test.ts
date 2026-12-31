@@ -155,6 +155,29 @@ describe('the Media panel', () => {
     }),
   )
 
+  it.effect('Media anchors zoom to the pointer, clamps a drag and forgets both sides when stepping away', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(MediaNoDeps, {})
+      const box = { width: 400, height: 300 }
+      const gesture = { _tag: 'Zoomed', factor: 2, cx: 80, cy: 120, box } as const
+      s.resolve(mediaUrl.reading, mediaUrl.defaults)
+        .resolve(LoadMedia, loaded('thread-a', [card, after, before]))
+        .send(MediaMessage.Opened({ id: before.id }))
+        .resolve(mediaUrl.writing, undefined)
+        .send(MediaMessage.PictureGesture({ id: after.id, gesture }))
+      assert.deepStrictEqual(s.model.pictures[after.id], { uri: after.id, scale: 2, x: -80, y: -120 })
+      assert.isUndefined(s.model.pictures[before.id])
+      s.send(MediaMessage.PictureGesture({ id: after.id, gesture: { _tag: 'Panned', dx: -900, dy: 500, box } }))
+      assert.deepStrictEqual(s.model.pictures[after.id], { uri: after.id, scale: 2, x: -400, y: 0 })
+      s.send(MediaMessage.PictureGesture({ id: before.id, gesture }))
+        .send(MediaMessage.Stepped({ delta: -1 }))
+        .resolve(mediaUrl.writing, undefined)
+        .send(MediaMessage.PictureGesture({ id: after.id, gesture }))
+      assert.strictEqual(s.model.open, card.id)
+      assert.deepStrictEqual(s.model.pictures, {})
+    }),
+  )
+
   it.effect('the viewer steps through the grid, shows a pair side by side, and Jump to message opens the thread there', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(MediaNoDeps, {})
