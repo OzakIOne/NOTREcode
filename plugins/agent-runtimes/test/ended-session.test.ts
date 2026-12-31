@@ -8,7 +8,7 @@ import { activity, awaitApproval, runKind, StepRecords } from '@notrecode/runs/a
 import { runsStart } from '@notrecode/runs/contracts'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, FileSystem, Layer, Path, Schema } from 'effect'
-import { endedSession, inspectEnded, overForGood, removeUnchanged, sweepAllowance } from '../src/ended-session.ts'
+import { endedSession, inspectEnded, inspectTurn, overForGood, removeUnchanged, sweepAllowance } from '../src/ended-session.ts'
 import { warmStep } from '../src/external-receipt.ts'
 
 const opened = { _tag: 'Opened', token: 'test' }
@@ -143,5 +143,19 @@ it.live('a session is over for good only when no run that used it can be retried
     yield* run('waiting', 'session-a', 'completes')
     yield* run('waiting', 'session-a', 'waits')
     assert.isFalse(yield* over('waiting'), 'a run still waits')
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.effect('a single turn needs an acknowledged exit and no trailing data', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const file = yield* fs.makeTempFileScoped()
+    const end = { ...exit, settled: undefined }
+    for (const entries of [[opened, line, end], [opened, line, ack], [opened, line, ack, end, line]]) {
+      yield* fs.writeFileString(file, entries.map(entry => JSON.stringify(entry) + '\n').join(''))
+      assert.isUndefined(yield* inspectTurn(file))
+    }
+    yield* fs.writeFileString(file, [opened, line, ack, end].map(entry => JSON.stringify(entry) + '\n').join(''))
+    assert.isDefined(yield* inspectTurn(file))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 )

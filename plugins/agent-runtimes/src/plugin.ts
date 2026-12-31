@@ -82,7 +82,7 @@ import { codexGuardHook } from './codex-hook-trust.ts'
 import type { StartedCli } from './process.ts'
 import { artifactScheme, decodeArtifactBytes, externalTurnBody, resolveTurnPreset, type TurnDeps } from './turn.ts'
 import { cannotHoldAgentToolList, heldToolList } from './tool-list.ts'
-import { sweepEnded } from './ended-session.ts'
+import { inspectTurn, removeUnchanged, sweepEnded } from './ended-session.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { cliInstalled } from './cli-installed.ts'
 import { CliLedger, makeCliLedger } from './cli-ledger.ts'
@@ -1269,9 +1269,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       const outputs =
         keeperHome === null || protocol.id !== claudeCodeProtocolId || definition.backgroundOutputNotice === false ? undefined : OutputGuard.of(keeperHome)
       /**
-       * The boot sweep, once `runs.recover` re-drove the runs this home left running (each settles from its keeper or its
-       * spool): a spool whose run of this runtime has settled, or no longer exists, is the leftover of a crash between the
-       * receipt and `finish`, and is removed with its record.
+       * Only a completed run and a fully acknowledged, closed stream permit removal. Keep unknown runs for recovery.
        */
       const sweepSpools = Effect.gen(function* () {
         if (keeperHome === null) return
@@ -1287,9 +1285,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             Effect.gen(function* () {
               if (Option.isSome(yield* KeeperClient.find({ home: keeperHome, runId }))) return
               const detail = yield* kernel.invoke(runsGet, { runId }).pipe(Effect.option)
-              if (Option.isSome(detail) && (detail.value.kind !== kind || !RunStates.isTerminal(detail.value.state))) return
-              yield* KeeperClient.finish({ home: keeperHome, runId })
-            }),
+              if (Option.isNone(detail) || detail.value.kind !== kind || detail.value.state !== 'completed') return
+              const file = path.join(directory, runId + '.spool.jsonl')
+              const seen = yield* inspectTurn(file)
+              if (!seen || (yield* fileSystem.exists(path.join(directory, runId + '.json')))) return
+              yield* removeUnchanged(file, seen)
+            }).pipe(Effect.ignoreCause),
           { discard: true },
         )
       }).pipe(

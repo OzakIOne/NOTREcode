@@ -40,7 +40,8 @@ const openWork = () => {
   }
 }
 
-export const endedSession = () => {
+export const endedSession = (turn = false) => {
+  let closed = false
   let opened = false
   let last = 0
   let ack = 0
@@ -48,7 +49,7 @@ export const endedSession = () => {
   const work = openWork()
   const accept = (row: string) => {
     const decoded = decodeSpoolEntry(row)
-    if (Option.isNone(decoded) || proof !== undefined) return false
+    if (Option.isNone(decoded) || closed) return false
     const entry = decoded.value
     if (!opened) {
       if (entry._tag !== 'Opened' || !entry.token) return false
@@ -67,23 +68,24 @@ export const endedSession = () => {
       if (entry.seq < ack || entry.seq > last) return false
       ack = entry.seq
     } else {
-      if (entry._tag !== 'Exit' || last === 0 || ack !== last || entry.exitCode !== 0 || entry.signal !== null || !entry.settled || !work.none()) return false
+      if (entry._tag !== 'Exit' || last === 0 || ack !== last || entry.exitCode !== 0 || entry.signal !== null || (!turn && !entry.settled) || !work.none()) return false
+      closed = true
       proof = entry.settled
     }
     return true
   }
-  return { accept, proof: () => proof }
+  return { accept, closed: () => closed, proof: () => proof }
 }
 
 export const sweepAllowance = (spent: number, size: number) => (spent === 0 || spent + size * 2 <= 4 * 1024 * 1024 ? size * 2 : 0)
 
 /** Chain SHA-256 over fixed-size pieces. A short read can only cause a conservative mismatch. */
-const scan = (file: string, validate: boolean) =>
+const scan = (file: string, validate: boolean, turn = false) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const hash = yield* Digest.Digest
     const handle = yield* fs.open(file)
-    const state = endedSession()
+    const state = endedSession(turn)
     const decoder = new TextDecoder('utf-8', { fatal: true })
     let carry = ''
     let peak = 0
@@ -113,8 +115,19 @@ const scan = (file: string, validate: boolean) =>
     }
     if (carry || decoder.decode()) return
 
-    return { proof: state.proof(), size, peak, digest: Array.from(digest).join('.') }
+    return { closed: state.closed(), proof: state.proof(), size, peak, digest: Array.from(digest).join('.') }
   }).pipe(Effect.scoped, Effect.provide(Digest.layerWebCrypto))
+
+// A single-turn keeper has no shared-session settlement receipt. Its completed run owns the whole stream.
+export const inspectTurn = Effect.fnUntraced(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem
+  const stat = yield* fs.stat(file)
+  if (stat.type !== 'File' || Option.isNone(stat.mtime)) return
+  const read = yield* scan(file, true, true)
+  if (!read?.closed || read.size !== Number(stat.size)) return
+
+  return { ...read, time: stat.mtime.value.getTime() }
+})
 
 export const inspectEnded = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem
