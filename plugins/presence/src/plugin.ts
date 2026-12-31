@@ -310,6 +310,52 @@ const exposures = exposeTools({
       },
     },
     {
+      _tag: 'Tool',
+      operation: presenceRoomKinds.id,
+      title: 'Which presence room kinds plugins declare',
+      cli: { capabilities: [] },
+      render: {
+        _tag: 'Text',
+        lines: [
+          {
+            each: '',
+            lines: ['{kind} · {plugin} · {expects} · at most {maxPerSecond}/s'],
+            empty: 'No plugin declares a room kind; an undeclared kind takes a point or null.',
+          },
+        ],
+      },
+    },
+    {
+      _tag: 'Tool',
+      operation: presenceRoomJoin.id,
+      title: 'Join a presence room',
+      cli: { capabilities: [] },
+      render: {
+        _tag: 'Text',
+        lines: [{ each: 'people', lines: ['{participant} · {session}[[ · {value}]]'], empty: 'Nobody is in the room.' }],
+      },
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomSet.id,
+      reason: 'caret and pointer moves: the open surface sends them up to its kind’s rate; an agent and a terminal have no caret',
+    },
+    {
+      _tag: 'Tool',
+      operation: presenceRoomLeave.id,
+      title: 'Leave a presence room',
+      cli: { capabilities: [] },
+      render: {
+        _tag: 'Text',
+        lines: [{ each: 'people', lines: ['{participant} · {session}[[ · {value}]]'], empty: 'Nobody is in the room.' }],
+      },
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomWatch.id,
+      reason: 'subscription: the open surface draws the room’s carets and faces from it; tools are unary calls',
+    },
+    {
       _tag: 'Internal',
       operation: presenceChanged.id,
       reason: 'subscription: the thread header chip and live clients follow it; presence.list is the exposed read and tools are unary calls',
@@ -1646,7 +1692,24 @@ const makePresence = (options: {
 
   const room = makeRoomOps({ hub: options.rooms, guard, accessChanges: bus.subscribe(accessChanges) })
 
-  return { list, watch, leave, changed, threadOf, visibility, seen, seenOf, setVisibility, setStatus, whereabouts, overview, here, typing, subscribersForPeer, room }
+  return {
+    list,
+    watch,
+    leave,
+    changed,
+    threadOf,
+    visibility,
+    seen,
+    seenOf,
+    setVisibility,
+    setStatus,
+    whereabouts,
+    overview,
+    here,
+    typing,
+    subscribersForPeer,
+    room,
+  }
 }
 
 /**

@@ -89,6 +89,12 @@ export const exceptions = {
     'vcs.source.trust',
   ],
   'called from inside, by an operation that has passed its own right': ['fleet.readHost'],
+  'a presence room’s `scope` names a kind of surface; the room checks the read right of its `owner` thread itself': [
+    'presence.room.join',
+    'presence.room.leave',
+    'presence.room.set',
+    'presence.room.watch',
+  ],
   'its address is a web address, never one of a thread or an agent': ['fabric.copy', 'fabric.files', 'fabric.look', 'sharedWork.connect', 'sharedWork.share'],
   'its field says yes or no and names no thread': ['fleet.hostSet'],
 } satisfies Readonly<Record<string, ReadonlyArray<string>>>
