@@ -445,40 +445,43 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(narrow, 'batch-phone-01-open.png')
-          // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
-          // larger gap is a regression in the run card's own spacing, not the card's.
-          const gap = yield* Effect.promise(() =>
-            narrow.evaluate(() => {
-              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
-              const line = document.querySelector<HTMLElement>('#approval-waiting')
-              if (!card || !line) return null
-              return Math.round(card.getBoundingClientRect().top - line.getBoundingClientRect().bottom)
-            }),
-          )
-          assert.isNotNull(gap)
-          assert.isAtMost(gap ?? Infinity, 32)
-          // The questions scroll inside the card; its head and its Submit row stay in view, and the whole card sits in the dock.
-          const clipped = yield* Effect.promise(() =>
-            narrow.evaluate(() => {
-              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
-              const body = card?.querySelector<HTMLElement>('[data-question-body]')
-              const submit = card?.querySelector<HTMLElement>('[data-question-submit]')
-              const dock = card?.closest<HTMLElement>('[data-part="composer-dock"]')
-              if (!card || !body || !submit || !dock) return null
-              body.scrollTop = body.scrollHeight
-              const cardRect = card.getBoundingClientRect()
-              return {
-                cardBottom: Math.round(cardRect.bottom),
-                dockBottom: Math.round(dock.getBoundingClientRect().bottom),
-                submitBottom: Math.round(submit.getBoundingClientRect().bottom),
-                viewport: window.innerHeight,
-              }
-            }),
-          )
-          assert.isNotNull(clipped)
-          assert.isAtMost(clipped?.cardBottom ?? Infinity, (clipped?.dockBottom ?? 0) + 1)
-          assert.isAtMost(clipped?.submitBottom ?? Infinity, clipped?.cardBottom ?? 0)
-          assert.isAtMost(clipped?.cardBottom ?? Infinity, clipped?.viewport ?? 0)
+          // Positions need a layout, which the in-process page has not: a real browser's run measures them.
+          if (inBrowser) {
+            // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
+            // larger gap is a regression in the run card's own spacing, not the card's.
+            const gap = yield* Effect.promise(() =>
+              narrow.evaluate(() => {
+                const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+                const line = document.querySelector<HTMLElement>('#approval-waiting')
+                if (!card || !line) return null
+                return Math.round(card.getBoundingClientRect().top - line.getBoundingClientRect().bottom)
+              }),
+            )
+            assert.isNotNull(gap)
+            assert.isAtMost(gap ?? Infinity, 32)
+            // The questions scroll inside the card; its head and its Submit row stay in view, and the whole card sits in the dock.
+            const clipped = yield* Effect.promise(() =>
+              narrow.evaluate(() => {
+                const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+                const body = card?.querySelector<HTMLElement>('[data-question-body]')
+                const submit = card?.querySelector<HTMLElement>('[data-question-submit]')
+                const dock = card?.closest<HTMLElement>('[data-part="composer-dock"]')
+                if (!card || !body || !submit || !dock) return null
+                body.scrollTop = body.scrollHeight
+                const cardRect = card.getBoundingClientRect()
+                return {
+                  cardBottom: Math.round(cardRect.bottom),
+                  dockBottom: Math.round(dock.getBoundingClientRect().bottom),
+                  submitBottom: Math.round(submit.getBoundingClientRect().bottom),
+                  viewport: window.innerHeight,
+                }
+              }),
+            )
+            assert.isNotNull(clipped)
+            assert.isAtMost(clipped?.cardBottom ?? Infinity, (clipped?.dockBottom ?? 0) + 1)
+            assert.isAtMost(clipped?.submitBottom ?? Infinity, clipped?.cardBottom ?? 0)
+            assert.isAtMost(clipped?.cardBottom ?? Infinity, clipped?.viewport ?? 0)
+          }
           yield* rowTold(narrow, { size: 'phone', state: 'waiting', words: 'Waiting for you' })
           const phoneItems = narrow.locator('[data-question-item]')
           yield* Effect.promise(() => phoneItems.nth(0).locator('[data-question-choice="SQLite"]').click())
