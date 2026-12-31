@@ -223,7 +223,7 @@ on 2026-11-26 15:55 and are in the plan's chunks.
 
 | Item                                                                          | Status | Why                                                                                                                                                    | Source                            | Date       |
 | ----------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ---------- |
-| A message send stops publishing its thread row when the thread did not change | `OPEN` | 136 B and one row a send for a record whose text it does not carry; `plugins/threads` owns whether a watcher may miss an `updatedAt` bump, not the bus | packages/events-bus/bench/cost.ts | 2026-11-29 |
+| Skip unchanged thread rows on message send | `OPEN` | Keep publishing the thread row on every send (136 B and one row per message). Even when two sends share an `updatedAt` value, each event carries its own author in `messageBy`. Before skipping rows, `plugins/threads` must decide how to deliver each message’s author and which `updatedAt` changes watchers must receive. | packages/events-bus/bench/cost.ts | 2026-11-29 |
 | A socket transport delivers `wait` as a server push instead of a probe        | `OPEN` | the probe is a local file lookup; a remote installation's bus has to be woken by the server it shares                                                  | packages/events-bus/README.md     | 2026-11-29 |
 
 ## Lazy boot and memory
