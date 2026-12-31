@@ -4,7 +4,7 @@ import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { defaultFilters, type UsageFilters } from '../src/ui/usage-model.ts'
-import { LoadRequests, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '../src/ui/usage.ts'
+import { LoadRequests, ReadInstance, SeedDays, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '../src/ui/usage.ts'
 
 /**
  * Two Usage panels, one in the sidebar and one in the main area (AGENTS.md, writing plugins rule 7). The kit's selects
@@ -14,31 +14,36 @@ import { LoadRequests, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageU
 
 const requestFilters = { outcome: '', search: '' } as const
 
+const loaded = (filters: UsageFilters) =>
+  UsageMessage.LoadedRequests({
+    key: UsageUrl.requestsKey(filters, requestFilters, 0),
+    requests: [],
+    total: 0,
+    outcomes: { succeeded: 0, failed: 0, aborted: 0 },
+    titles: {},
+    append: false,
+    now: 0,
+  })
+
 /** A panel opened on its Requests tab with the window its own URL names. */
 const opened = (scope: string, filters: UsageFilters = defaultFilters) =>
   Effect.map(HtmlScene.make(UsageNoDeps, {}), s =>
     s
       .resolve(ReadInstance, UsageMessage.Placed({ scope }))
       .resolve(usageUrl.reading, { ...usageUrl.defaults, ...filters, tab: 'requests' })
-      .resolve(
-        LoadRequests,
-        UsageMessage.LoadedRequests({
-          key: UsageUrl.requestsKey(filters, requestFilters, 0),
-          requests: [],
-          total: 0,
-          outcomes: { succeeded: 0, failed: 0, aborted: 0 },
-          titles: {},
-          append: false,
-          now: 0,
-        }),
-      ),
+      .resolve(LoadRequests, loaded(filters))
   )
 
 describe('two Usage panels', () => {
   it.effect('each owns its control ids and its own window: the main panel changing its range leaves the sidebar on its own', () =>
     Effect.gen(function* () {
       const sidebar = yield* opened('p1')
-      const main = yield* opened('p2', { ...defaultFilters, range: 'custom', from: '2026-12-01', to: '2026-12-05' })
+      const main = yield* opened('p2')
+      main.expect(Locator.attr('data-usage-range', '7d')).toHaveAttribute('aria-pressed', 'true')
+      main.click(Locator.attr('data-usage-range', 'custom'))
+      main.resolve(usageUrl.writing, undefined).resolve(LoadRequests, loaded({ ...defaultFilters, range: 'custom', last: '7d' }))
+      main.click(Locator.attr('data-usage-custom', 'dates')).resolve(SeedDays, UsageMessage.ChoseDays({ from: '2026-12-01', to: '2026-12-07' }))
+      main.resolve(usageUrl.writing, undefined).resolve(LoadRequests, loaded({ ...defaultFilters, range: 'custom', from: '2026-12-01', to: '2026-12-07' }))
       // The tabs and the body they control carry their own panel's id, never the other's.
       sidebar.expect(Locator.attr('id', 'usage-tab-requests--p1')).toHaveAttribute('aria-controls', 'usage-body--p1')
       sidebar.expect(Locator.attr('id', 'usage-body--p1')).toExist().expect(Locator.attr('id', 'usage-body')).toBeAbsent()
