@@ -386,7 +386,7 @@ const styles = {
     phone: { minHeight: 'tap' },
   }),
   reachTitle: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', justifySelf: 'start' }),
-  area: css.class({ alignSelf: 'flex-start', gap: 1 }),
+  area: css.class({ alignSelf: 'flex-start', maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', gap: 1 }),
   // A folded area's ▸, turned while it is open (the Settings overrides' and Finder's disclosure).
   chevron: css.class({
     color: 'fg-subtle',
@@ -430,7 +430,7 @@ const groupView = PluginPanelDef.fragment((h, model: PluginPanelModel, group: Re
           .attr('type', 'button')
           .attr('data-anatomy-expand', group.id)
           .attr('aria-expanded', String(!folded))
-          .class(buttonClasses.ghostXs)
+          .class(buttonClasses.ghostSm)
           .on('click', () => PluginPanelMessage.ToggledGroup({ group: group.id }))
           .children(`${group.items.length} ${group.noun}`),
       !folded && h.ul.class(styles.chips).children(...group.items.map(item => h.li.key(item).children(item))),
@@ -691,7 +691,7 @@ const pluginLink = (h: Html.H<PluginPanelMessage>, marker: 'data-uses' | 'data-u
       h.button
         .attr('type', 'button')
         .attr(marker, id)
-        .class(`${buttonClasses.ghostXs} ${styles.reachTitle}`)
+        .class(`${buttonClasses.ghostSm} ${styles.reachTitle}`)
         .on('click', () => PluginPanelMessage.OpenedPlugin({ id }))
         .children(id),
       h.span.class(styles.muted).children(why),
@@ -745,7 +745,7 @@ const contributionsView = PluginPanelDef.fragment((h, model: PluginPanelModel, a
                           .attr('type', 'button')
                           .attr('data-reach-show', key)
                           .attr('aria-label', `${label} ${reach.title} (${whereOf(reach)})`)
-                          .class(buttonClasses.ghostXs)
+                          .class(buttonClasses.ghostSm)
                           .on('click', () => PluginPanelMessage.PressedReach({ reach }))
                           .children(label),
                   )
@@ -772,7 +772,7 @@ const contributionsView = PluginPanelDef.fragment((h, model: PluginPanelModel, a
                     .attr('type', 'button')
                     .attr('data-operation-area', area)
                     .attr('aria-expanded', String(open))
-                    .class(`${buttonClasses.ghostXs} ${styles.area}`)
+                    .class(`${buttonClasses.ghostSm} ${styles.area}`)
                     .on('click', () => PluginPanelMessage.ToggledGroup({ group }))
                     .children(
                       h.span.class(styles.chevron).attr('aria-hidden', 'true'),
@@ -792,7 +792,7 @@ const contributionsView = PluginPanelDef.fragment((h, model: PluginPanelModel, a
                               .attr('type', 'button')
                               .attr('data-run-operation', id)
                               .attr('aria-label', `Run ${id}`)
-                              .class(buttonClasses.ghostXs)
+                              .class(buttonClasses.ghostSm)
                               .on('click', () => PluginPanelMessage.RanOperation({ operation: id }))
                               .children('Run'),
                           ),

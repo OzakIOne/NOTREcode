@@ -2,6 +2,7 @@ import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { Effect } from 'effect'
 import type { PluginAnatomy, PluginDetail } from '../src/contracts.ts'
 import { AnatomyCard } from '../src/ui/anatomy-card.ts'
@@ -312,6 +313,8 @@ describe('the plugin panel (VS Code extension editor, JetBrains plugin page)', (
         .expect(Locator.attr('data-run-operation', 'accounts.list'))
         .toBeAbsent()
         .click(Locator.attr('data-operation-area', 'accounts'))
+        .expect(Locator.attr('data-run-operation', 'accounts.list'))
+        .toHaveAttribute('class', buttonClasses.ghostSm)
         .click(Locator.attr('data-run-operation', 'accounts.list'))
         .emitted(IslandEvents.RunCommand({ command: 'palette.tool', input: { operation: 'accounts.list' } }))
         .expect(Locator.attr('data-plugin-section', 'cli'))
