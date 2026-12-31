@@ -951,6 +951,23 @@ describe('Discover marketplace', () => {
     Effect.gen(function* () {
       const s = yield* scene()
       const url = 'https://team.test/notrecode.catalog.json'
+      const unavailable = DiscoverMessage.SourceChecked({
+        url: 'https://mirror.test/notrecode.catalog.json',
+        check: {
+          source: {
+            name: 'mirror.test',
+            url: 'https://mirror.test/notrecode.catalog.json',
+            state: 'unreachable',
+            fetchedAt: null,
+            releases: 0,
+            new: 0,
+            shadowed: [],
+            detail: 'https://mirror.test/notrecode.catalog.json did not answer. Check the address, then try again.',
+          },
+          adds: [],
+          shadowed: [],
+        },
+      })
       s.resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog, sources: [] }))
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .resolve(LoadShot, thumb)
@@ -980,31 +997,21 @@ describe('Discover marketplace', () => {
         // A registry that answered nothing is still addable on purpose, and says why before it is.
         .type(Locator.attr('id', 'discover-catalog-url'), 'https://mirror.test/notrecode.catalog.json')
         .click(HtmlLocator.role('button', { name: 'Add' }))
-        .resolve(
-          CheckSource,
-          DiscoverMessage.SourceChecked({
-            url: 'https://mirror.test/notrecode.catalog.json',
-            check: {
-              source: {
-                name: 'mirror.test',
-                url: 'https://mirror.test/notrecode.catalog.json',
-                state: 'unreachable',
-                fetchedAt: null,
-                releases: 0,
-                new: 0,
-                shadowed: [],
-                detail: 'https://mirror.test/notrecode.catalog.json did not answer. Check the address, then try again.',
-              },
-              adds: [],
-              shadowed: [],
-            },
-          }),
-        )
+        .resolve(CheckSource, unavailable)
         .expect(Locator.attr('id', 'discover-source-check'))
         .toHaveText(/did not answer/u)
         .click(HtmlLocator.role('button', { name: 'Cancel' }))
         .expect(Locator.attr('id', 'discover-source-check'))
         .toBeAbsent()
+        .click(HtmlLocator.role('button', { name: 'Add' }))
+        .expectHas(CheckSource.make({ url: unavailable.url }))
+        .resolve(CheckSource, unavailable)
+        .click(HtmlLocator.role('button', { name: 'Add anyway' }))
+        .expectHas(WriteSource.make({ add: unavailable.url }))
+        .resolve(WriteSource, DiscoverMessage.SourcesWritten())
+        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog, sources: [unavailable.check.source] }))
+        .expect(Locator.attr('data-catalog-source', 'mirror.test'))
+        .toExist()
     }),
   )
 
