@@ -949,7 +949,10 @@ const styles = {
     fontSize: '3xs',
     fontVariantNumeric: 'tabular-nums',
   }),
+  detailRow: css.class({ display: 'flex', backgroundColor: 'bg-raised' }),
   detail: css.class({
+    flex: '1 1 auto',
+    minWidth: 0,
     display: 'flex',
     flexDirection: 'column',
     gap: 1,
@@ -1603,7 +1606,9 @@ const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: Vcs
       standsInForReads(model.log) ? [] : quickBar(h, model, revision, tabbable),
       model.draft?.changeId === revision.changeId && draftForm(h, model, model.draft),
       pendingCard(h, model, revision.changeId),
-      selected ? detailView(h, model, revision) : [],
+      selected
+        ? h.div.class(styles.detailRow).children(RevisionRow.graph(h, revision, { continuation: true }), detailView(h, model, revision))
+        : [],
     )
 })
 

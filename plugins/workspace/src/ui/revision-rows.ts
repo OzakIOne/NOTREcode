@@ -182,6 +182,8 @@ const lanePath = (from: number, to: number, top: number, turn: number, bottom: n
 interface GraphOptions {
   /** Draw the short tail into a parent the list does not hold; default true. Off, the lanes end at the row. */
   readonly stubs?: boolean
+  /** Continue the bottom edge through the expanded detail without drawing another node. */
+  readonly continuation?: boolean
 }
 
 const graphCell = <M>(h: Html.H<M>, revision: VcsRevision, options: GraphOptions = {}) => {
@@ -198,6 +200,28 @@ const graphCell = <M>(h: Html.H<M>, revision: VcsRevision, options: GraphOptions
       .attr('vector-effect', 'non-scaling-stroke')
       .attr('stroke-opacity', faded ? '0.5' : undefined)
       .class(link.terminal ? `${strokeOf(link.color)} ${styles.stub}` : strokeOf(link.color))
+  const cellClass = `${styles.graph} ${laneWidths[Math.min(lanes, laneWidths.length) - 1] ?? ''}`
+  const lines = svg
+    .attr('aria-hidden', 'true')
+    .attr('viewBox', `0 0 ${widthOf(lanes)} ${rowHeight}`)
+    .attr('preserveAspectRatio', 'none')
+    .attr('fill', 'none')
+    .attr('stroke-width', '1.5')
+    .attr('stroke-linecap', 'round')
+    .class(styles.layer)
+  if (options.continuation) {
+    // At the lower edge each curve has already reached its destination lane.
+    const vertical = (edge: VcsGraphLink) => `M ${laneX(edge.to)} 0 V ${rowHeight}`
+    return h.span
+      .attr('data-graph-continuation', revision.changeId)
+      .class(cellClass)
+      .children(
+        lines.children(
+          ...graph.passing.map((pass, index) => link(`pass-${index}`, pass, vertical(pass))),
+          ...graph.outgoing.flatMap((out, index) => (out.terminal ? [] : [link(`out-${index}`, out, vertical(out), revision.immutable)])),
+        ),
+      )
+  }
   const nodeColor = graph.color
   // DSH's node sizes at 16 px lanes (radius 0.36 × the lane gap): workspace heads filled, others hollow, a conflict a red ✗.
   const node = () => {
@@ -242,16 +266,9 @@ const graphCell = <M>(h: Html.H<M>, revision: VcsRevision, options: GraphOptions
   return h.span
     .attr('data-graph-lanes', String(graph.laneCount))
     .attr('data-graph-lane', String(graph.lane))
-    .class(`${styles.graph} ${laneWidths[Math.min(lanes, laneWidths.length) - 1] ?? ''}`)
+    .class(cellClass)
     .children(
-      svg
-        .attr('aria-hidden', 'true')
-        .attr('viewBox', `0 0 ${widthOf(lanes)} ${rowHeight}`)
-        .attr('preserveAspectRatio', 'none')
-        .attr('fill', 'none')
-        .attr('stroke-width', '1.5')
-        .attr('stroke-linecap', 'round')
-        .class(styles.layer)
+      lines
         .children(
           ...graph.passing.map((pass, index) => link(`pass-${index}`, pass, lanePath(pass.from, pass.to, 0, lowTurn, rowHeight))),
           ...graph.incoming.map((incoming, index) => link(`in-${index}`, incoming, lanePath(incoming.from, graph.lane, 0, middle / 2, middle))),

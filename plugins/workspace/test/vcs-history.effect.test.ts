@@ -287,6 +287,25 @@ describe('VCS graph on Effect UI', () => {
     }),
   )
 
+  it.effect('expanded details continue passing and parent lanes at their destination without repeating the node', () =>
+    Effect.gen(function* () {
+      const log = logOf('jj')
+      const s = yield* opened('jj', log)
+      const merge = log.revisions.find(entry => entry.changeId === 'mmmmmmmm')!
+      const continuation = Locator.attr('data-graph-continuation', merge.changeId)
+      const button = Locator.inside(row(merge.changeId), Locator.attr('role', 'option'))
+      s.click(button)
+      s.expect(continuation).toExist()
+      s.expect(Locator.attr('data-graph-lane')).toHaveCount(log.revisions.length)
+      s.resolve(ShowRevision, VcsHistoryMessage.Shown({ detail: { changeId: merge.changeId, description: 'merge', files: [] } }))
+      for (const edge of [...merge.graph.passing, ...merge.graph.outgoing]) {
+        s.expect(Locator.inside(continuation, Locator.attr('d', `M ${12 + 16 * edge.to} 0 V 28`))).toExist()
+      }
+      s.click(button)
+      s.expect(continuation).toBeAbsent()
+    }),
+  )
+
   it.effect('scene: a selected revision reads its description and files, and the target picker names its landmark', () =>
     Effect.gen(function* () {
       const s = yield* opened()
@@ -308,6 +327,8 @@ describe('VCS graph on Effect UI', () => {
         }),
       )
       s.expect(Locator.attr('data-vcs-detail', 'kkkkkkkk')).toExist()
+      // The trunk's only parent is outside the log. Its short stub ends in the row.
+      s.expect(Locator.inside(Locator.attr('data-graph-continuation', 'kkkkkkkk'), Locator.attr('d'))).toBeAbsent()
       s.expect(Locator.attr('data-vcs-description')).toHaveText(/The first revision/)
       s.expect(Locator.attr('data-vcs-files', '2')).toExist()
       s.expect(Locator.attr('data-vcs-file', 'src/a.ts')).toHaveText('Aa.tssrc+12 -0')
