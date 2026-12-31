@@ -40,6 +40,7 @@ import {
   restored,
   rights,
   shownValues,
+  sinceOf,
   take,
   useMine as useMineState,
   unfollowed,
@@ -232,7 +233,9 @@ const follow = Effect.fnUntraced(function* (client: TransportClient, at: PanelPl
     while (true) {
       // Before the watch starts, so plugins that change while it fails are not missed.
       const seen = SubscriptionRef.getUnsafe(generation)
-      const error: PanelError | undefined = yield* client.stream(sharedPanelsWatch, at).pipe(
+      // What this tab already applied: the feed then answers with what came after it, and a full list only when it cannot.
+      const since = sinceOf(SubscriptionRef.getUnsafe(state))
+      const error: PanelError | undefined = yield* client.stream(sharedPanelsWatch, since === undefined ? at : { ...at, since }).pipe(
         Stream.runForEach(element => SubscriptionRef.update(state, now => received(now, element))),
         Effect.match({ onFailure: failure => failure, onSuccess: () => undefined }),
       )

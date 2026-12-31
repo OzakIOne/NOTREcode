@@ -57,10 +57,12 @@ export interface PanelState {
   /** Of the last call that went out. */
   readonly count: number
   readonly connected: boolean
-  /** Every entry was read since the connection was last made. Before that a change is not known to be the newest. */
+  /** The entries are known as of this connection: read in full, or brought up to date from `since`. Before that a change is not known to be the newest. */
   readonly fresh: boolean
-  /** How many times every entry was read. */
+  /** How many times the entries were brought up to date: a full answer, or the first answer of a watch that resumed from `since`. */
   readonly fulls: number
+  /** The newest revision the client holds once its last element was applied: a watch that starts again asks from here (`sinceOf`). */
+  readonly upTo: number
   /** The server could not take a call now; the next one waits for the feed or for a while. */
   readonly paused: boolean
   /** The feed is known to bring nothing now. */
@@ -117,6 +119,7 @@ export const emptyPanel: PanelState = {
   connected: true,
   fresh: false,
   fulls: 0,
+  upTo: 0,
   paused: false,
   silent: false,
   waited: false,
@@ -249,6 +252,18 @@ export const dismissGaveWay = (state: PanelState): PanelState => (state.gaveWay.
 export const connection = (state: PanelState, connected: boolean): PanelState =>
   connected ? { ...state, connected } : { ...state, connected, fresh: false, silent: true, unread: undefined, ...waitingHeldBack(state) }
 
+/**
+ * What a watch that starts now asks from: the panel the client holds and the revision it applied last. Undefined while no
+ * panel stands behind the id, when the feed answers in full.
+ */
+export const sinceOf = (state: PanelState): { readonly panel: string; readonly revision: number } | undefined =>
+  typeof state.panel === 'string' ? { panel: state.panel, revision: state.upTo } : undefined
+
+/**
+ * Applies one element of the feed. A full answer replaces the entries; a partial one (after `since`, or a live change) only
+ * adds what changed after it, so both end with the same entries. The first answer of a watch makes the entries known as of
+ * this connection.
+ */
 export const received = (state: PanelState, element: SharedPanelsWatchElement): PanelState => {
   const server = store(element.all ? new Map() : state.server, element.entries)
   const next: PanelState = {
@@ -257,7 +272,10 @@ export const received = (state: PanelState, element: SharedPanelsWatchElement): 
     panel: element.panel,
     you: element.you,
     closed: element.closed,
-    ...(element.all ? { fresh: state.connected, fulls: state.fulls + 1, paused: false, silent: false, off: undefined, unread: undefined } : {}),
+    upTo: element.upTo,
+    // The first answer of a watch brings the entries up to date, in full or from `since`; a later element is one live change
+    // and leaves the rest as it was, so `fulls` still tells whether a lost call's moment was read again.
+    ...(element.all || !state.fresh ? { fresh: state.connected, fulls: state.fulls + 1, paused: false, silent: false, off: undefined, unread: undefined } : {}),
   }
   if (typeof state.panel !== 'string' || state.panel === element.panel) return settle(dropPassed(next))
 
