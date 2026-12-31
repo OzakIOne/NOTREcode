@@ -798,6 +798,8 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 15. ◐ A person or an agent asks which reads the server makes again for nothing: the same question with the same answer within 1, 10 or 60 seconds, by caller, with the time and bytes it cost; off until asked for. missing: landing, and the same count for commands, files and jobs on other machines.
 16. ◐ An open page never asks again for what the server can tell it: the status bar's count of machines is pushed when a machine moves, with no landing queue read behind it, and the server reads the process table only when a process changed. missing: landing, and the other reads made again for nothing in the plan on repeated work.
 
+17. ◐ Friction reports show how far back individual events reach and keep daily counts by operation and outcome for 14 days. missing: focused verification and CLI recordings.
+
 ## 15. Ecosystem
 
 1. ✓ Watchtower can scan and render a both-ways comparison with a checked-in snapshot, on its own owned recurring job with persistent scan and report receipts.

@@ -1,7 +1,8 @@
 import type { Migration } from '@notrecode/storage'
-import { Effect, Schema } from 'effect'
+import { Clock, Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import {
+  DailyCount,
   type FrictionEvent,
   ImproveStorageFailure,
   PatternKind,
@@ -15,6 +16,10 @@ import {
   SignalKind,
 } from './contracts.ts'
 import { Friction, type Thresholds } from './signals.ts'
+
+export const dayMillis = 86_400_000
+export const utcDayStart = (now: number) => Math.floor(now / dayMillis) * dayMillis
+const firstDay = (now: number) => utcDayStart(now) - 13 * dayMillis
 
 export const migrations: ReadonlyArray<Migration> = [
   {
@@ -70,6 +75,22 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '004-daily-friction',
+    run: Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      // Only evicted events need a separate count. The trigger moves them atomically with the existing prune.
+      yield* sql`CREATE TABLE self_improve_daily (
+        day INTEGER NOT NULL, operation_id TEXT, kind TEXT NOT NULL, hits INTEGER NOT NULL)`
+      yield* sql`CREATE UNIQUE INDEX self_improve_daily_key ON self_improve_daily
+        (day, COALESCE(operation_id, ''), operation_id IS NULL, kind)`
+      yield* sql`CREATE TRIGGER self_improve_count_evicted AFTER DELETE ON self_improve_events BEGIN
+        INSERT INTO self_improve_daily (day, operation_id, kind, hits)
+        VALUES (OLD.at - OLD.at % 86400000, OLD.operation_id, OLD.kind, 1)
+        ON CONFLICT DO UPDATE SET hits = hits + 1;
+      END`
+    }),
+  },
 ]
 
 const SignalRow = Schema.Struct({
@@ -83,6 +104,7 @@ const SignalRow = Schema.Struct({
 })
 
 const decodeSignalRows = Schema.decodeUnknownEffect(Schema.Array(SignalRow))
+const decodeDaily = Schema.decodeUnknownEffect(Schema.Array(DailyCount))
 const decodePatternRows = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ key: Schema.String, kind: Schema.String, hits: Schema.Number, threads: Schema.Number })),
 )
@@ -146,6 +168,7 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
             SELECT id FROM (
               SELECT id, at, ROW_NUMBER() OVER (PARTITION BY key ORDER BY at DESC, id DESC) AS place FROM self_improve_events)
             ORDER BY place ASC, at DESC, id DESC LIMIT -1 OFFSET ${options.maxEvents})`
+          yield* sql`DELETE FROM self_improve_daily WHERE day < ${firstDay(event.at)}`
         }),
       ),
 
@@ -187,6 +210,22 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
               } satisfies SessionPattern
             }),
           )
+        }),
+      ),
+
+    daily: (query: Pick<SignalQuery, 'kind' | 'since'>) =>
+      fail(
+        Effect.gen(function* () {
+          const today = utcDayStart(yield* Clock.currentTimeMillis)
+          const start = Math.max(firstDay(today), utcDayStart(query.since ?? 0))
+          const kind = query.kind === undefined ? sql`` : sql`AND kind = ${query.kind}`
+          return yield* decodeDaily(yield* sql`
+            SELECT day, operation_id AS "operationId", kind AS outcome, SUM(hits) AS count FROM (
+              SELECT day, operation_id, kind, hits FROM self_improve_daily WHERE day BETWEEN ${start} AND ${today} ${kind}
+              UNION ALL
+              SELECT at - at % 86400000 AS day, operation_id, kind, 1 AS hits FROM self_improve_events
+              WHERE at >= ${start} AND at < ${today + dayMillis} ${kind}
+            ) GROUP BY day, operation_id, kind ORDER BY day, operation_id, kind`)
         }),
       ),
 

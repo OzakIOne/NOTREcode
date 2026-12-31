@@ -225,6 +225,23 @@ export const improveRecord = defineOperation({
   error: ImproveStorageFailure,
 })
 
+export const DailyCount = Schema.Struct({
+  day: Millis,
+  operationId: Schema.NullOr(Schema.String),
+  outcome: SignalKind,
+  count: Count,
+})
+
+const coverage = {
+  oldestEventAt: Schema.NullOr(Millis).annotate({
+    description: 'Oldest retained event matching kind and since, before grouping and limiting. Individual signals may have gaps.',
+  }),
+  oldestDailyAt: Schema.NullOr(Millis).annotate({ description: 'UTC midnight of the earliest matching day with counts.' }),
+  daily: Schema.Array(DailyCount).annotate({
+    description: 'Counts by operation and outcome for today and the preceding 13 UTC days. Includes the whole UTC day containing since.',
+  }),
+}
+
 export const improveSignals = defineOperation({
   id: 'improve.signals',
   kind: 'query',
@@ -239,9 +256,7 @@ export const improveSignals = defineOperation({
   output: Schema.Struct({
     signals: Schema.Array(Signal),
     events: Count,
-    oldestEventAt: Schema.NullOr(Millis).annotate({
-      description: 'Oldest retained event matching kind and since, before grouping and limiting. Individual signals may have gaps.',
-    }),
+    ...coverage,
   }),
   error: ImproveStorageFailure,
 })
@@ -281,6 +296,7 @@ export const improveReview = defineOperation({
     'Turn recurring friction signals into reviewable proposals (an AGENTS.md rule, a skill update, a config change, a test, a plugin fix). Deterministic rules always run; the configured review model refines them only when `review.enabled` is set, which spends money. Writes proposals only, never files: `improve.apply` does that. A dismissed key is proposed again only after new evidence. Runs only when the user asked.',
   input: Schema.Struct({ since: Schema.optionalKey(Millis), limit: Limit }),
   output: Schema.Struct({
+    ...coverage,
     proposals: Schema.Array(Proposal),
     /** The model that refined them; null when the review ran on rules only. */
     model: Schema.NullOr(Schema.String),
