@@ -7,8 +7,10 @@ import { startOwnedServe } from '@notrecode/serve-testing/owned-serve'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { connect } from '@notrecode/transport/client'
 import { Deferred, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
+import { bufferedOutput } from '../src/output.ts'
 import { ServedAddress } from '../src/served.ts'
-import { cli, eventually, platform } from './shared-server.ts'
+import { sharedServer } from '../src/shared-server/attach.ts'
+import { cli, eventually, platform, readServer, stopDaemonOnClose } from './shared-server.ts'
 
 const decodeServed = Schema.decodeUnknownSync(Schema.fromJsonString(ServedAddress))
 
@@ -74,6 +76,29 @@ const filesHolding = (home: string, text: string) =>
  * process: its boot, its wire and the shells its agents start.
  */
 describe('terminals on a real `notre serve`', () => {
+  it.live(
+    'auto uses the matching serve process on first attach and reconnect without starting a daemon',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const server = yield* serveWith({ dirs, config: { cli: { terminalsJoinServer: true } } })
+        yield* stopDaemonOnClose(dirs)
+        const record = yield* server.record
+        const buffered = yield* bufferedOutput
+        const env = { ...server.session({}).env, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SHARED_SERVER: 'auto' }
+        const first = yield* sharedServer({ project: dirs.project, mode: 'auto', env }).pipe(Effect.provide(buffered.layer))
+        assert.isUndefined(yield* readServer(dirs.home), 'auto started a second server')
+        const attached = Option.getOrThrow(first)
+        assert.strictEqual(attached.server.pid, record.pid)
+        assert.strictEqual(attached.server.url, record.url)
+        const next = yield* attached.reconnect.pipe(Effect.provide(buffered.layer))
+        assert.strictEqual(Option.getOrThrow(next).server.pid, record.pid)
+        assert.isUndefined(yield* readServer(dirs.home), 'reconnect started a second server')
+      }).pipe(Effect.scoped, Effect.provide(platform)),
+    // The scratch server boots from source and a regression can also start a daemon.
+    120_000,
+  )
+
   it.live(
     'each terminal has its own variables, closing one stops its run, and no variable is written down',
     () =>
