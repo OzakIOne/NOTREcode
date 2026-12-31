@@ -14,7 +14,7 @@ const toggle = '[data-part="meter-line"] [data-quota-toggle][role="switch"]'
 describe('web: the auto-retry switch', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
-      'turns off from the meter line at 1280',
+      'keeps the meter without the quota setting and lets the user turn retry off once available',
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
@@ -22,11 +22,19 @@ describe('web: the auto-retry switch', () => {
           const shoot = shootInto({ directory: path.join(import.meta.dirname, '..', 'artifacts', 'auto-retry') })
           const project = yield* fs.makeTempDirectoryScoped({ prefix: 'auto-retry-switch-' })
           const session = yield* openSession(JSON.stringify([{ text: ['Answered.'] }]), { devArgs: ['--project', project], env: { NOTRECODE_WEB_OWNER: '1' } })
-          // The setting is agent-runtimes', off by default: the chip reads it only while that plugin runs.
-          for (const plugin of ['ai-accounts', 'agent-runtimes']) yield* session.invoke('plugins.enable', { id: plugin })
           const { id } = yield* Schema.decodeUnknownEffect(Created)(yield* session.invoke('threads.create', { title: 'Port the settings page' }))
           const page = yield* session.openAt({ name: 'desktop', width: 1280, height: 800 }, `/?view=thread&thread=${encodeURIComponent(id)}`)
 
+          // The meter shell exists before the report arrives: wait for an actual percentage. At 1280 the context column
+          // leaves the composer under its compact width, where the ring folds into ⋯ by design (`foldedEndSeat`), so the
+          // report is read from the ring as attached, not as visible.
+          yield* Effect.promise(() =>
+            page.locator('[data-context-meter][data-percent]:not([data-percent=""])').first().waitFor({ state: 'attached', timeout: 30_000 }),
+          )
+          // Without the setting the switch stays out instead of drawing as off.
+          assert.strictEqual(yield* Effect.promise(() => page.locator(toggle).count()), 0)
+          for (const plugin of ['ai-accounts', 'agent-runtimes']) yield* session.invoke('plugins.enable', { id: plugin })
+          yield* Effect.promise(() => page.reload())
           yield* seeVisible(page, `${toggle}[aria-checked="true"]`, 30_000)
           // The switch alone says on: the chip around it keeps no tint of its own.
           const chipFill = yield* Effect.promise(() => page.locator(toggle).evaluate(el => getComputedStyle(el).backgroundColor))

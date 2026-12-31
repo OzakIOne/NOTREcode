@@ -41,8 +41,8 @@ const Report = Schema.Struct({
   compactAt: Schema.Number,
   prefixTokens: Schema.Number,
   cache: Schema.NullOr(Schema.Struct({ calls: Schema.Number, hitPercent: Schema.Number })),
-  /** Whether this thread resumes a turn every account refused for quota once the reset it names is due. */
-  quotaResume: Schema.Boolean,
+  /** A missing or unreadable thread setting hides only the auto-retry switch. */
+  quotaResume: Schema.NullOr(Schema.Boolean),
   sections: Schema.Array(Section),
   compaction: Schema.Struct({
     wouldRun: Schema.Boolean,
@@ -104,12 +104,16 @@ const load = (client: KernelClient['Service'], threadId: string) =>
   Effect.all(
     {
       context: client.invoke(agentContext, { threadId, summary: true }),
-      quotaResume: pageSettings.of().thread({ key: quotaResumeKey, thread: threadId }).pipe(Effect.provideService(KernelClient, client)),
+      quotaResume: pageSettings.of().thread({ key: quotaResumeKey, thread: threadId }).pipe(
+        Effect.provideService(KernelClient, client),
+        Effect.map(value => (typeof value === 'boolean' ? value : null)),
+        Effect.catch(() => Effect.succeed(null)),
+      ),
     },
     { concurrency: 'unbounded' },
   ).pipe(
     Effect.map(({ context, quotaResume }): Report => ({
-      quotaResume: quotaResume === true,
+      quotaResume,
       through: context.through,
       mode: context.mode,
       used: context.window.used,
@@ -620,7 +624,7 @@ const ThreadContextNoDeps = ThreadContextDef.make({
         ? $
         : $.evolve({ busy: true, error: '' }).run(SetAgentMode.make({ threadId: $.model.facts.threadId, mode })),
     ToggledQuotaResume: $ =>
-      $.model.busy || $.model.facts.threadId === '' || $.model.report === null
+      $.model.busy || $.model.facts.threadId === '' || $.model.report === null || $.model.report.quotaResume === null
         ? $
         : $.evolve({ busy: true, error: '' }).run(SetQuotaResume.make({ threadId: $.model.facts.threadId, enabled: !$.model.report.quotaResume })),
 
@@ -644,7 +648,7 @@ const ThreadContextNoDeps = ThreadContextDef.make({
     // The auto-retry chip: this thread keeps a tick when a turn a spent plan ended goes on by itself, on another account or
     // at the reset (agent-runtimes' `quotaResume`); pressing it flips the thread's own choice.
     if (h.props.part === 'quota') {
-      if (report === null) return h.span
+      if (report === null || report.quotaResume === null) return h.span
       const on = report.quotaResume
       const words = on ? 'Auto-retry on quota reset' : 'Auto-retry off'
       return h.span.class(styles.part).children(
