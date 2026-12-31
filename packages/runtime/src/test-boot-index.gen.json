@@ -3192,7 +3192,6 @@
     "agent-runtimes": ["agent-loop","runs"],
     "backlog": ["runs"],
     "backup": ["mcp"],
-    "checkpoints": ["runs"],
     "codemode": ["models"],
     "doctor": ["mcp"],
     "federation": ["threads"],

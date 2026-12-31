@@ -1,6 +1,7 @@
 import { turnRunKind } from '@notrecode/agent-loop/contracts'
 import { contribute, contributeEach } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { checkpointsPanel } from './ui-metadata.ts'
 import { runsStart } from '@notrecode/runs/contracts'
 import { migrate } from '@notrecode/storage'
@@ -18,7 +19,7 @@ import { defaultMaxPerThread, makeStore, migrations } from './store.ts'
 export interface CheckpointsOptions {
   /**
    * Take a checkpoint at the start of every `agent.turn` run (its `runs.start`), through an `around` contribution.
-   * Default true, which needs @notrecode/runs loaded; false loads the plugin for manual checkpoints only.
+   * Defaults to true when Runs is loaded. Manual checkpoints work either way.
    */
   readonly eachTurn?: boolean
   /** Operation id a conversation rewind calls to fork the thread. Default `threads.fork`. */
@@ -169,7 +170,7 @@ export const checkpointsPlugin = (options: CheckpointsOptions = {}) =>
     operations: checkpointOperations,
     setup: Effect.map(buildServices(options), services => [
       ...operationsOf(services),
-      ...(options.eachTurn === false ? [] : [turnContribution(services.recorder)]),
+      ...(options.eachTurn === false ? [] : [whenLoaded(turnContribution(services.recorder))]),
       // The thread's Checkpoints panel, and DSH's "Rewind to an earlier turn…" in the composer's ⋯ menu that opens it.
       // Selected by id, so a kernel without the layout plugin keeps this plugin whole.
       contributeEach({

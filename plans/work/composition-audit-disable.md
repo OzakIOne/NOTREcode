@@ -147,7 +147,7 @@ Spaces revision `2258fe8c` lets people remove empty spaces, move pages and renam
 - [x] 2sm4rc77 · Verify bundle switches and generated tables. See bundle evidence above and 6ed50185, green de7732fde17b06ad. ^dsabnd77
 - [x] 2sm4rc77 · Trace and isolate first-visit navigation in the palette probe. Four cases passed in 7eb53862a53aeeaf. ^dsapkt77
 
-- [ ] 2sm4rc77 · Check manual checkpoints with Runs off before separating automatic checkpoints. Start after the first three repairs, pending a focused provider-off test. ^dsedge01
+- [x] 2sm4rc77 · Manual checkpoints with Runs off. The turn hook uses whenLoaded. plugins/checkpoints/test/checkpoints.test.ts covers create and rewind with eachTurn omitted and false, plus automatic snapshots with Runs on. ^dsedge01
 - [ ] 2sm4rc77 · Run a Watchtower scan without Runs before making weekly scheduling optional. Start after the first three repairs, pending a focused provider-off test. ^dsedge02
 - [ ] 2sm4rc77 · Run PR Steward manually without Triggers before relaxing its requirement. Start after the first three repairs, pending a focused provider-off test. ^dsedge03
 - [ ] 2sm4rc77 · Check guest names without Participants before changing Invites. Start after the first three repairs, pending a focused provider-off test. ^dsedge04
