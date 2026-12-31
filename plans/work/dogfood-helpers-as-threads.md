@@ -106,3 +106,5 @@ Back on the Mac: `scp` the patch, `jj new -B @ -m "<title>"`, `git apply`, then 
 | DF-d | G3–G6, the small ones | per row | open |
 
 Resume here: DF-a and DF-b done (cascade, OpenCode free model); next a code helper with remote tests (G12), then DF-c.
+
+**DECIDED** (2026-12-31, nga611y7, 3f1jwq77, w1f9fp8e) Use pnpm’s global virtual store in this repository’s workspace recipe. APFS already shares file data, but each isolated install creates over 104,000 dependency files. Keep workspace links local and treat shared packages as immutable.

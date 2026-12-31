@@ -966,3 +966,5 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 129. ✓ Copy comes first on a shell block. Its menu names the machine where the terminal app will open the workspace folder. Remote or unknown connections hide the entry. missing: none.
 130. ◐ Automatically clean up managed storage through Leftovers and compress old Claude transcripts, restoring them before resume. missing: full managed CLI lifecycle verification and landing.
 131. ◐ See who changed a shared panel and restore its earlier values without losing history. missing: verification under owner order 416mw5f0.
+
+◐ Workers share installed dependencies to reduce disk use. missing: measured savings on a warm store.

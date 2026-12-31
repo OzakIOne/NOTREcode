@@ -116,7 +116,7 @@ describe('recipe file', () => {
       const repository = path.resolve(import.meta.dirname, '..', '..', '..')
       const loaded = yield* load({ fs, path, project: repository })
       assert.strictEqual(loaded.source, path.join(repository, '.notrecode', 'workspace.json'))
-      assert.deepStrictEqual(loaded.definition.setup, ['pnpm install --frozen-lockfile --prefer-offline'])
+      assert.deepStrictEqual(loaded.definition.setup, ['pnpm install --frozen-lockfile --prefer-offline --config.enable-global-virtual-store=true'])
     }),
   )
 
