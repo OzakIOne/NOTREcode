@@ -4,8 +4,10 @@ import { Host } from '@notrecode/host'
 import { ContentHash } from '@notrecode/kernel/hash'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
-import { Effect, FileSystem, Path } from 'effect'
+import { leftoversPlugin } from '@notrecode/leftovers'
+import { TestClock } from 'effect/testing'
+import { leftoversList, leftoversLastCleanup, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { Effect, FileSystem, Logger, Queue, Path } from 'effect'
 import { cacheLeftovers } from '../src/cache-leftovers.ts'
 
 it.live('revalidates vanished projects and idle versions under the writer lock', () =>
@@ -59,5 +61,41 @@ it.live('revalidates vanished projects and idle versions under the writer lock',
     const vanished = (yield* scan('cli-commands')).map(item => item.id)
     assert.isTrue((yield* reap('cli-commands', vanished))[0]?.removed)
     assert.isEmpty(yield* scan('cli-commands'))
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.effect('automatic preview and saved receipt agree on a vanished project', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const home = yield* fs.makeTempDirectoryScoped()
+    const project = path.join(home, 'gone')
+    const cli = path.join(home, 'cache', 'cli-commands')
+    yield* fs.makeDirectory(cli, { recursive: true })
+    const file = path.join(cli, ContentHash.short(project) + '.json')
+    yield* fs.writeFileString(file, JSON.stringify({ format: 12, project }))
+    yield* fs.utimes(file, 1000, 1000)
+    yield* TestClock.setTime(20 * 86400000)
+    const finished = yield* Queue.unbounded<void>()
+    const logger = Logger.layer([
+      Logger.make(entry => {
+        if (Array.isArray(entry.message) && entry.message[0] === 'leftovers: auto-reap swept') Queue.offerUnsafe(finished, undefined)
+      }),
+    ])
+    const kernel = yield* makeKernel([
+      definePlugin({ id: 'caches', version: '1.0.0', setup: Effect.succeed(cacheLeftovers(home, fs, path, {})) }),
+      leftoversPlugin({ home, kinds: ['cli-commands'], autoReap: true }),
+    ]).pipe(Effect.provide(logger))
+    const preview = yield* kernel.invoke(leftoversList, { automatic: true })
+    assert.lengthOf(preview.items, 1)
+    assert.isTrue(yield* fs.exists(file))
+    yield* TestClock.adjust('5 minutes')
+    yield* Queue.take(finished)
+    assert.isFalse(yield* fs.exists(file))
+    const receipt = yield* kernel.invoke(leftoversLastCleanup, {})
+    assert.deepStrictEqual(
+      receipt.last?.removed.map(item => item.id),
+      preview.items.map(item => item.id),
+    )
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 )

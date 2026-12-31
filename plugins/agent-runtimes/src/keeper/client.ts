@@ -1,3 +1,4 @@
+import { holdTranscript } from '../transcript-files.ts'
 import { ExternalAgentFailure } from '@notrecode/agent-runtime-contracts/turn'
 import { reportHealth } from '@notrecode/health/contracts'
 import { Host, OwnEntry } from '@notrecode/host'
@@ -237,6 +238,16 @@ const start = Effect.fn('keeper start')(function* (
       message: `the folder this turn runs in is gone: ${spec.cwd}`,
       hint: "If it was this thread's workspace, drop its record with workspaces.remove (force: true) so the next turn runs in the thread's project, or pick another folder for the thread (notre threads set-project).",
     })
+  // The reader marker bridges both keeper implementations until their durable record is visible.
+  yield* holdTranscript(spec.home, spec.env.CLAUDE_CONFIG_DIR, spec.args).pipe(
+    Effect.mapError(
+      () =>
+        new ExternalAgentFailure({
+          message: 'The managed Claude transcript is busy or could not be restored.',
+          hint: 'Check the managed profile and available space, then retry the turn.',
+        }),
+    ),
+  )
   const { program, ...rest } = spec
   // The native keeper neither starts a CLI's own server beside it, nor watches for a command left running, nor records
   // that a session only reads or the preset tool list it is held to: without that record the thread's next turn would
@@ -283,7 +294,7 @@ const start = Effect.fn('keeper start')(function* (
   if (command === undefined) return yield* keeperFailure('this build cannot start a keeper process')
 
   return yield* startOne(spawner, { spec: rest, command, giveUp: 'SIGTERM' })
-})
+}, Effect.scoped)
 
 /**
  * Starts this keeper and waits at most `listenTimeoutMs` until it listens (a loaded host starts a node process slowly),

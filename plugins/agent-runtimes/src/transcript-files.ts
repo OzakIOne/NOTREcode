@@ -4,7 +4,7 @@ import { Effect, FileSystem, Option, Path, Stream } from 'effect'
 
 const floor = 15 * 1024 ** 3
 const unsafe = () => Effect.fail(new Error('Transcript unavailable or changed. Check the managed profile, its locks and free space before retrying.'))
-export const sessionName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu
+const sessionName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu
 const archiveName = /^(.+)\.jsonl\.notre-([0-9]+)-([a-f0-9]{64})\.gz$/u
 
 export const managedProfile = Effect.fnUntraced(function* (home: string, profile: string) {
@@ -103,6 +103,28 @@ const fingerprint = Effect.fnUntraced(function* (file: string) {
   return hash.digestHex()
 })
 
+const unchanged = Effect.fnUntraced(function* (entry: Entry) {
+  const fs = yield* FileSystem.FileSystem
+  const info = yield* fs.lstat(entry.file)
+  if (
+    info.type !== 'File' ||
+    !Option.exists(info.nlink, n => n === 1n) ||
+    Option.isNone(info.ino) ||
+    Option.isNone(info.mtime) ||
+    [info.ino.value, info.mtime.value.getTime(), info.size].join('-') !== entry.stamp
+  )
+    return yield* unsafe()
+})
+
+// A matching filename alone cannot establish that this is a managed archive.
+export const expireTranscript = Effect.fn('transcript expire')(function* (entry: Entry) {
+  if (!entry.archive || !entry.hash) return yield* unsafe()
+  const check = yield* transform(entry.file, true, entry.originalSize)
+  if (check.hash !== entry.hash || check.bytes !== entry.originalSize) return yield* unsafe()
+  yield* unchanged(entry)
+  yield* (yield* FileSystem.FileSystem).remove(entry.file)
+})
+
 export const convertTranscript = Effect.fn('transcript convert')(function* (entry: Entry) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -124,12 +146,15 @@ export const convertTranscript = Effect.fn('transcript convert')(function* (entr
   const target = entry.archive ? plain : plain + '.notre-' + entry.size + '-' + expected + '.gz'
   yield* fs.chmod(temp, entry.mode)
   yield* fs.utimes(temp, entry.time / 1000, entry.time / 1000)
-  const info = yield* fs.lstat(entry.file)
-  if (Option.isNone(info.ino) || Option.isNone(info.mtime) || [info.ino.value, info.mtime.value.getTime(), info.size].join('-') !== entry.stamp)
-    return yield* unsafe()
+  yield* unchanged(entry)
+  if (!entry.archive && (yield* fingerprint(entry.file)) !== expected) return yield* unsafe()
   // An exclusive hard link publishes only a complete file and cannot replace a concurrently created destination.
-  yield* fs.link(temp, target)
-  yield* fs.remove(entry.file)
+  yield* Effect.uninterruptible(
+    Effect.gen(function* () {
+      yield* fs.link(temp, target)
+      yield* fs.remove(entry.file)
+    }),
+  )
 }, Effect.scoped)
 
 export const lockProfile = Effect.fnUntraced(function* (profile: string) {

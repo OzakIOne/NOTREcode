@@ -46,7 +46,6 @@ import { makeLineLog } from './line-log.ts'
 import { makeOpenAsks } from './open-asks.ts'
 import { serveSessions } from './sessions.ts'
 import { makeToolGroups } from './tool-groups.ts'
-import { holdTranscript } from '../transcript-files.ts'
 import { LeftoverWork } from '../leftover-work.ts'
 import { mcpPassVariable } from '../mcp-gateway.ts'
 import type * as OpenCodeBridges from './opencode-bridge.ts'
@@ -199,7 +198,6 @@ const program = Effect.gen(function* () {
   let abandons = false
 
   const spawnCli = Effect.gen(function* () {
-    yield* holdTranscript(spec.owner.home, spec.env.CLAUDE_CONFIG_DIR, spec.args)
     const pass = globalThis.crypto.randomUUID()
     // Only for a CLI that is handed the address: one that reaches the tools another way needs none held open for it.
     const theirs = spec.mcp !== undefined && [...spec.args, ...Object.values(spec.env)].some(text => text.includes(spec.mcp ?? text)) ? spec.mcp : undefined
