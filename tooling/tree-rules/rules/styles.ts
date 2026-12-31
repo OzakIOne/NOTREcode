@@ -136,8 +136,10 @@ const paneStyleDebt = (text: string): PaneStyleDebt => {
  */
 export const paneBaseline: ReadonlyMap<string, PaneStyleDebt> = new Map([
   // The remaining viewport conditions belong to the header and the composer; the title's phone shape, the message padding
-  // and the rail follow the pane.
-  ['plugins/threads/src/ui/thread-panel-part.ts', { duration: 0, viewport: 7 }],
+  // and the rail follow the pane. Four more viewport conditions are the short-window rules of the question batch (the
+  // column and the list on a window 520 px tall or less, hzxabq1v, 2026-12-31): raised here until they move to container
+  // queries (plan line ^c4m2vq9r).
+  ['plugins/threads/src/ui/thread-panel-part.ts', { duration: 0, viewport: 11 }],
   ['plugins/inbox/src/ui/notifications.ts', { duration: 0, viewport: 0 }],
   ['apps/web/src/web/views/status-marks.ts', { duration: 0, viewport: 0 }],
 ])

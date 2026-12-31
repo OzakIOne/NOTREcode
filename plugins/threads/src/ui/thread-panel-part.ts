@@ -1353,7 +1353,9 @@ const styles = {
       '&:has([data-question-batch]) [data-part="context-strip"]': { display: 'none' },
       // The message list gives up its room to the batch: its basis is 0 and it does not grow, so the composer column (the
       // dock) takes everything between the header and the composer (owner, 2026-12-31: the list kept ~100 px above the card).
-      '&:has([data-question-batch]) [data-part="thread-scroll"]': { flex: '0 1 0px' },
+      // Its jump-clearance margin (`underJumps`, -32 px) goes too: the list is 0 px tall here, so the margin only lifted the
+      // composer column 32 px over the header (run 31 probe: column offsetTop -32, height 358).
+      '&:has([data-question-batch]) [data-part="thread-scroll"]': { flex: '0 1 0px', $raw: { marginBottom: '0' } },
     },
   }),
   /** What the marks take of the conversation while they show (`web.threadMarks`). */

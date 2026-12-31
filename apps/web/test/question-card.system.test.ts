@@ -551,6 +551,7 @@ describe('web: the question card layout and the status fold', () => {
                 for (let j = i + 1; j < texts.length; j++) {
                   const a = texts[i]
                   const b = texts[j]
+                  if (!a || !b) continue
                   if (a.element.contains(b.element) || b.element.contains(a.element)) continue
                   const dx = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left)
                   const dy = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top)
