@@ -5,9 +5,11 @@ sync engine with optimistic requests, and one external data sync that is not a s
 Audit rows D5, D6, D7 in [plan 34](34-duplicate-systems.md).
 
 Resume here: S1, S2a and S3 are on main; S2b (the change log) and S4a (the client sends `since` on a re-watch,
-`^pgsnce4r`) are with the landing lead. Next S4b (`thread-guesses.ts` onto the same path), then S4c: the transport
-`optimistic` overlay is keyed by read and settled by time, so it cannot carry counts, retries, merge or refusals; it
-first learns to settle on a revision, a design step before the views move onto it.
+`^pgsnce4r`) are with the landing lead. S4b waits on S4c: the read (`.tmp/plan35/2026-12-31/S4b.md`) found that the
+transport `optimistic` overlay keys a patch by one exact read, so it cannot change every list read of a project (read
+all), shape a `threads.watch` feed, share guesses with other views of the page, or send a twice-pressed mark once after
+reconnect. S4c is the design step that gives the overlay those, then S4b and the shared-panel views move onto it. Its
+design goes through the decision chain before code.
 
 | Slice        | State                     | Revision                       | Proof                                                              |
 | ------------ | ------------------------- | ------------------------------ | ------------------------------------------------------------------ |
@@ -16,7 +18,7 @@ first learns to settle on a revision, a design step before the views move onto i
 | S2b          | handed over               | szslmwvv (keep/s2b-change-log) | fleet unit f6102094d10f60da (104 tests), handover f07c1570601c4388 |
 | S3           | on main (thread 784b668b) | 67587373ea4                    | in that thread                                                     |
 | S4a          | handed over               | lvxttyyy (keep/s4a-since)      | fleet unit 139a6d54afaa8808 (70 tests)                             |
-| S4b, S4c     | next                      |                                |                                                                    |
+| S4c, S4b     | S4c design, S4b waits     |                                |                                                                    |
 | S5–S7, E1–E3 | not started               |                                |                                                                    |
 
 ## 1. The question
