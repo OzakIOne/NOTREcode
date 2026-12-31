@@ -10,7 +10,7 @@ import { addQuickAction, maxQuickActions, moveQuickAction, removeQuickAction } f
  */
 describe('the actions the Phone quick actions picker offers', () => {
   it('offers the built-ins then every palette command whose input has no required field', () => {
-    const choices = quickActionChoices([
+    const actions = [
       { name: 'backlog.compose', title: 'New backlog item', input: Schema.Struct({}) },
       { name: 'thread.rename', title: 'Rename thread', input: Schema.Struct({ threadId: Schema.String }) },
       {
@@ -24,7 +24,8 @@ describe('the actions the Phone quick actions picker offers', () => {
       { name: 'settings.open', title: 'Open settings', input: Schema.Struct({}) },
       // The fan's own commands never go in the fan.
       { name: 'quickactions.open', title: 'Open the quick actions fan', input: Schema.Struct({}) },
-    ])
+    ]
+    const choices = quickActionChoices(actions, true)
     assert.deepStrictEqual(
       choices.map(choice => [choice.id, choice.label]),
       [

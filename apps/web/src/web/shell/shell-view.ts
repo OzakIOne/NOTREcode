@@ -1537,8 +1537,9 @@ export const makeShellView = (options: ShellViewOptions) => {
                 const replace = model.quickActionReplace
                 if (replace === null) return null
                 const commands = options.shellActions.loaded()?.actions()
-                const items = quickActionItems(model.quickActions.bound, commands)
-                const asked = quickActionItems([replace.command], commands)[0]
+                const hasInbox = PhonePlaces.inbox(registry.kinds(), model.pluginsLoaded) !== undefined
+                const items = quickActionItems(model.quickActions.bound, commands, hasInbox)
+                const asked = quickActionItems([replace.command], commands, hasInbox)[0]
                 return QuickActionsReplaceChild(h, {
                   key: `quick-actions-replace:${replace.command}`,
                   props: {

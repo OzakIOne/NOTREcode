@@ -554,8 +554,8 @@ export const ShellMessage = UiSchema.TaggedEnum({
   /** The keyboard moved the fan's focus to `index` (the bubbles, then the Edit item). */
   MovedQuickFocus: { index: Schema.Number },
   ClosedQuickActions: {},
-  /** One of the phone corner button's quick actions ran: it becomes the action a tap repeats on this device. */
-  RanQuickAction: { action: QuickAction },
+  /** Only a tap on the corner button may substitute another action for an unavailable remembered one. */
+  RanQuickAction: { action: QuickAction, repeat: Schema.optionalKey(Schema.Boolean) },
   /** `page.quickactions.add`: a short notice for the person (`Already a quick action`), shown as the page's toast. */
   NoticedQuickAction: { message: Schema.String },
   /** `page.quickactions.add`: fewer than four were bound, so `command` joined them (`bound` is the new `web.quickActions`). */

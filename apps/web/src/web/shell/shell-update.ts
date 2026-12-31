@@ -1481,13 +1481,14 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const close = { ...model, quickActions: { ...model.quickActions, open: false, hovered: -1 } }
         // A pick of a disabled bubble runs nothing; a tap repeats the remembered action, skipping one that is disabled
         // or no longer bound for the first enabled bound one.
+        const repeat = message.repeat === true && message.action === last
         let action: QuickAction | undefined
         if (asked?.enabled === true) action = asked.id
-        else if (message.action === last) action = repeatActionOf(bound, last, commands, inbox !== undefined)
+        else if (repeat) action = repeatActionOf(bound, last, commands, inbox !== undefined)
         else if (asked === undefined) action = message.action
         // The button's own command is still on its way (its code, or its plugin's UI): the press is kept and runs once it
         // is here (`pageRun`), as a key pressed that early does.
-        if (action === undefined && message.action === last && isCommandQuickAction(last) && (commands === undefined || !model.pluginsLoaded))
+        if (action === undefined && repeat && isCommandQuickAction(last) && (commands === undefined || !model.pluginsLoaded))
           return step({ ...close, pageRun: { id: last, input: {} }, pageRunBehind: false, pageRunPlace: null })
         if (action === undefined) return step(close)
         const closed = { ...close, quickActions: { ...close.quickActions, last: action } }

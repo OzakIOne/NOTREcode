@@ -147,7 +147,7 @@ const monogramOf = (title: string): string => {
  * while none answers
  * (the actions chunk has not loaded, or the command's plugin is off).
  */
-export const quickActionItems = (bound: ReadonlyArray<QuickAction>, commands?: ReadonlyArray<QuickActionCommand>, hasInbox = true): ReadonlyArray<QuickActionItem> =>
+export const quickActionItems = (bound: ReadonlyArray<QuickAction>, commands?: ReadonlyArray<QuickActionCommand>, hasInbox = false): ReadonlyArray<QuickActionItem> =>
   bound.map(id => {
     const builtin = builtinQuickActionOf(id)
     if (builtin !== undefined) {
@@ -161,7 +161,7 @@ export const quickActionItems = (bound: ReadonlyArray<QuickAction>, commands?: R
   })
 
 /** The action a tap on the corner button repeats: the remembered one while it is bound and enabled, else the first enabled bound one. */
-export const repeatActionOf = (bound: ReadonlyArray<QuickAction>, last: QuickAction, commands?: ReadonlyArray<QuickActionCommand>, hasInbox = true): QuickAction | undefined => {
+export const repeatActionOf = (bound: ReadonlyArray<QuickAction>, last: QuickAction, commands?: ReadonlyArray<QuickActionCommand>, hasInbox = false): QuickAction | undefined => {
   const items = quickActionItems(bound, commands, hasInbox)
   const remembered = items.find(item => item.id === last)
   if (remembered?.enabled === true) return remembered.id

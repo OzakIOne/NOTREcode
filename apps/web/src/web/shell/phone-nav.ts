@@ -393,7 +393,8 @@ const quick = (
   const offsets = offsetsFor(count)
   const angles = anglesFor(count)
   const label = more ? `${shown.label}, hold for more` : shown.label
-  const toggle = () => (open ? ShellMessage.ClosedQuickActions() : pressed === undefined ? undefined : ShellMessage.RanQuickAction({ action: pressed }))
+  const toggle = () =>
+    open ? ShellMessage.ClosedQuickActions() : pressed === undefined ? undefined : ShellMessage.RanQuickAction({ action: pressed, repeat: true })
   const key = ({ key, shift }: Html.KeyPayload) =>
     more && (key === 'ArrowUp' || key === 'ContextMenu' || (key === 'F10' && shift)) ? ShellMessage.OpenedQuickActions({ from: 'key' }) : undefined
   const override = iconName !== undefined && isMask(iconName) ? iconMasks[iconName] : undefined
