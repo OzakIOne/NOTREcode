@@ -17,7 +17,7 @@ import { SelectField } from '@notrecode/web-plugin/select-field'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { viewer } from '@notrecode/web-plugin/viewer'
-import { Effect, Option, Schema, Stream } from 'effect'
+import { Effect, Match, Option, Schema, Stream } from 'effect'
 import { artifactIdOf, artifactsGet, artifactsMedia, type MediaItem, MediaItem as MediaItemSchema } from '../contracts.ts'
 import { everyThread, mediaThreadParam } from '../ui-metadata.ts'
 import { threadChanges } from './thread-changes.ts'
@@ -979,16 +979,12 @@ export const MediaNoDeps = Def.make({
       if (!current || (current.id !== id && partnerOf($.model, current)?.id !== id)) return $.evolve({})
       const zoom = $.model.pictures[id] ?? ImageZoom.fitted(id)
       const set = (next: Zoom) => $.evolve({ actualSize: false, pictures: { ...$.model.pictures, [id]: next } })
-      switch (gesture._tag) {
-        case 'Zoomed':
-          return set(ImageZoom.around(zoom, gesture))
-        case 'Panned':
-          return zoom.scale === 1 ? $.evolve({}) : set(ImageZoom.panned(zoom, gesture))
-        case 'Toggled':
-          return set($.model.actualSize ? ImageZoom.fitted(id) : ImageZoom.toggled(zoom, gesture))
-        case 'Fitted':
-          return set(ImageZoom.fitted(id))
-      }
+      return Match.valueTags(gesture, {
+        Zoomed: zoomed => set(ImageZoom.around(zoom, zoomed)),
+        Panned: panned => (zoom.scale === 1 ? $.evolve({}) : set(ImageZoom.panned(zoom, panned))),
+        Toggled: toggled => set($.model.actualSize ? ImageZoom.fitted(id) : ImageZoom.toggled(zoom, toggled)),
+        Fitted: () => set(ImageZoom.fitted(id)),
+      })
     },
     Jumped: $ => {
       const item = $.model.items.find(each => each.id === $.model.open)

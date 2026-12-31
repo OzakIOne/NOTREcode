@@ -73,6 +73,7 @@ const liveServer = Effect.gen(function* () {
         by(owner, { owner: true }),
         Effect.forkScoped,
       )
+
       return { sessionId: yield* Deferred.await(attached), close: Fiber.interrupt(held) }
     })
   const refusal = (options: { readonly owner: boolean; readonly input: ReturnType<typeof input> }) =>
@@ -82,6 +83,7 @@ const liveServer = Effect.gen(function* () {
       Effect.map(answer => answer.env),
       by(participant, { thread }),
     )
+
   return { kernel, terminals, draining, stopped, dirs, input, open, refusal, envOf }
 })
 

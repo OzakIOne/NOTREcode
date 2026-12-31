@@ -93,6 +93,7 @@ export class RetryWake extends Command.Service<RetryWake>()('trigger-card/Retry'
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
+
       return ({ id, fire }) =>
         Effect.gen(function* () {
           const trigger = yield* client.invoke(triggersGet, { id })
@@ -101,6 +102,7 @@ export class RetryWake extends Command.Service<RetryWake>()('trigger-card/Retry'
           if (last?.id !== fire || last.outcome !== 'failed' || (trigger.once && trigger.fires > 0) || trigger.offBy === 'archive')
             return 'This wake has changed. Open it in Triggers to review it.'
           yield* client.invoke(triggersEnable, { id })
+
           return 'Wake turned on.'
         }).pipe(
           Effect.match({

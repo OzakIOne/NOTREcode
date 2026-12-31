@@ -176,6 +176,7 @@
       "./web/answer-files",
       "./web/answer-pictures",
       "./web/image-gallery-component",
+      "./web/image-zoom",
       "./web/mention-chips",
       "./web/mention-labels",
       "./web/queue-change",

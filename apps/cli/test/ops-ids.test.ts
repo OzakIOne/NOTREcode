@@ -115,6 +115,8 @@ code.rename
 code.renamePreview
 code.symbols
 comments.add
+comments.anchorAt
+comments.anchorKinds
 comments.edit
 comments.list
 comments.resolve

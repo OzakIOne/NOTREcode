@@ -952,24 +952,6 @@ const layerOf = (setting: EffectiveSetting, path: ReadonlyArray<string>): string
   return layer === undefined ? undefined : layerWords[layer.source]
 }
 
-// An explicit value equal to its default still overrides it. An inactive layer can mark a row modified without winning.
-const sourceView = ConfigDef.fragment((h, setting: EffectiveSetting) => {
-  const inherited = setting.source === 'default'
-  const source = inherited
-    ? setting.hasDefault
-      ? 'Inherited · Default'
-      : 'Not set'
-    : `Override · Set in ${setting.source === 'env' ? 'environment' : setting.source}`
-  const fallback =
-    !inherited && setting.hasDefault && !setting.secret && setting.key !== 'web.theme'
-      ? ` · default ${setting.default === '' ? '""' : show(setting.default)}`
-      : ''
-  return h.span
-    .class(styles.source)
-    .attr('data-setting-source', setting.key)
-    .children(source, fallback, setting.apply === 'restart' ? ' · applies after a restart' : '')
-})
-
 /** The words a shape's nested fields carry (their keys, titles and descriptions), so a search finds a setting by what is inside it. */
 const nestedWords = (shape: Shape): ReadonlyArray<string> => {
   switch (shape.kind) {
@@ -1002,6 +984,24 @@ const matches = (props: SettingsFormProps, setting: EffectiveSetting, info: Sett
 }
 
 const ConfigDef = Html.component({ name: 'Config', props: SettingsFormProps, model: ConfigModel, message: ConfigMessage, events: ConfigEvents })
+
+// An explicit value equal to its default still overrides it. An inactive layer can mark a row modified without winning.
+const sourceView = ConfigDef.fragment((h, setting: EffectiveSetting) => {
+  const inherited = setting.source === 'default'
+  const source = inherited
+    ? setting.hasDefault
+      ? 'Inherited · Default'
+      : 'Not set'
+    : `Override · Set in ${setting.source === 'env' ? 'environment' : setting.source}`
+  const fallback =
+    !inherited && setting.hasDefault && !setting.secret && setting.key !== 'web.theme'
+      ? ` · default ${setting.default === '' ? '""' : show(setting.default)}`
+      : ''
+  return h.span
+    .class(styles.source)
+    .attr('data-setting-source', setting.key)
+    .children(source, fallback, setting.apply === 'restart' ? ' · applies after a restart' : '')
+})
 
 /** A General row's extras: the name a person reads, a number's unit, and a sample of text the value sizes. */
 interface RowOptions {

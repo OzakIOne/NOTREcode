@@ -1,7 +1,7 @@
 import type { WireError } from '@notrecode/kernel/errors'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { migrate } from '@notrecode/storage'
+import { migrate, type Migration } from '@notrecode/storage'
 import { Clock, Context, Duration, Effect, Fiber, Option, Ref, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import type { InstallationCheck } from './contracts.ts'
@@ -336,22 +336,23 @@ const stateOf = (check: { readonly last: LastCheck | undefined; readonly changes
   return check.uncompared > 0 ? 'incomplete' : 'unchanged'
 }
 
+const migrations: ReadonlyArray<Migration> = [
+  {
+    id: '001-installation-cursors',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`CREATE TABLE catch_up_installation (
+        position INTEGER PRIMARY KEY,
+        caller TEXT NOT NULL UNIQUE,
+        cursor TEXT NOT NULL
+      )`),
+    ),
+  },
+]
+
 /** Keep only the caller's comparison facts. Source reads and their deadlines belong to this process. */
 export const makeInstallationCheck = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
-  yield* migrate({
-    plugin: 'catch-up',
-    migrations: [
-      {
-        id: '001-installation-cursors',
-        run: Effect.asVoid(sql`CREATE TABLE catch_up_installation (
-          position INTEGER PRIMARY KEY,
-          caller TEXT NOT NULL UNIQUE,
-          cursor TEXT NOT NULL
-        )`),
-      },
-    ],
-  })
+  yield* migrate({ plugin: 'catch-up', migrations })
   const sourcesUntil = yield* makeSources
 
   return Effect.fn('catch-up installation')(function* (input: { readonly full?: boolean; readonly threadId?: string }) {
@@ -376,6 +377,7 @@ export const makeInstallationCheck = Effect.gen(function* () {
       yield* sql`DELETE FROM catch_up_installation WHERE position <= (
         SELECT position FROM catch_up_installation ORDER BY position DESC LIMIT 1 OFFSET ${callersKept}
       )`
+
       return previous
     }).pipe(sql.withTransaction, Effect.result)
     if (saved._tag === 'Failure')

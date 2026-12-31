@@ -154,7 +154,7 @@ describe('fleet: a dash in the Fleet panel', () => {
     }),
   )
 
-  it.effect('names the update when an older worker sends no reason, and hides slots on a paused machine', () =>
+  it.effect('names the update when an older worker sends no reason, and shows a dash for the slots of a paused machine', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
       s.resolve(LoadHosts, HostsMessage.Seen({ hosts: [{ ...machine, status: 'paused', paused: true }], now: at }))
@@ -162,9 +162,9 @@ describe('fleet: a dash in the Fleet panel', () => {
         .expect(meter('my-machine', 'load'))
         .toHaveAttribute('data-tip', 'That machine sent no number and did not say why. Update NOTREcode on it to see the reason.')
         .expect(meter('my-machine', 'slots'))
-        .toBeAbsent()
+        .toHaveText('—')
         .expect(lines)
-        .toHaveCount(1)
+        .toHaveCount(2)
         // A failed poll polls no more.
         .resolve(LoadHosts, HostsMessage.Failed({ message: 'done' }))
     }),

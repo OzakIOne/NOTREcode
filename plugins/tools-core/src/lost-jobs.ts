@@ -20,7 +20,7 @@ const migrations: ReadonlyArray<Migration> = [
   {
     id: '001-background-jobs',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
-      Effect.asVoid(
+      Effect.andThen(
         sql`CREATE TABLE IF NOT EXISTS background_jobs (
           key TEXT PRIMARY KEY,
           workspace TEXT NOT NULL,
@@ -36,6 +36,7 @@ const migrations: ReadonlyArray<Migration> = [
           started_at INTEGER NOT NULL,
           stopped INTEGER NOT NULL DEFAULT 0
         )`,
+        Effect.asVoid(sql`CREATE INDEX IF NOT EXISTS background_jobs_workspace ON background_jobs (workspace, started_at, key)`),
       ),
     ),
   },

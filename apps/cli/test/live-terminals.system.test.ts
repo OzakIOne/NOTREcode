@@ -29,6 +29,7 @@ const serveWith = (options: { readonly dirs: Scratch; readonly config: object; r
     const inherited = Object.entries(globalThis.process.env).flatMap(([name, value]) =>
       name.startsWith('NOTRECODE_') && value !== undefined ? [[name, value] as const] : [],
     )
+
     return {
       connect: connect(server.url.replace(/^http/u, 'ws'), { token, openTimeout: '30 seconds' }),
       record: Effect.map(fs.readFileString(path.join(dirs.home, 'servers', 'served.json')), decodeServed),
@@ -64,6 +65,7 @@ const filesHolding = (home: string, text: string) =>
         ),
       { concurrency: 8 },
     )
+
     return found.flat()
   })
 
@@ -112,6 +114,7 @@ describe('terminals on a real `notre serve`', () => {
               Effect.forkScoped,
             )
             const sessionId = yield* Deferred.await(attached)
+
             return {
               client,
               start: (text: string, wait: boolean) =>
@@ -121,6 +124,7 @@ describe('terminals on a real `notre serve`', () => {
                   yield* client.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] })
                   const run = yield* client.invoke(agentRun, { threadId: thread.id, wait })
                   if (!wait) yield* client.invoke(serverBind, { sessionId, thread: thread.id, runId: run.runId })
+
                   return { thread: thread.id, runId: run.runId }
                 }),
             }

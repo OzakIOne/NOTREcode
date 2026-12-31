@@ -102,6 +102,7 @@ const runOf = (entry: FillRun, index: number): RunSummary => ({
 
 /** One ask as `workstream.asks.get` answers it: the fields the pool reads, and the empties the file's line leaves. */
 const askView = (id: string, ask: FillAsk): Schema.Schema.Type<typeof workstreamAsksGet.output> => ({
+  kind: 'ask',
   id,
   text: `the person asked for ${id}`,
   title: `ask ${id}`,

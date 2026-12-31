@@ -1341,6 +1341,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             if (ask !== undefined) return { files, found: { ask, path: file.path } }
           }
           yield* readableCaptures(root)
+
           return { files, found: undefined }
         }).pipe(Effect.provideContext(services))
 

@@ -715,7 +715,7 @@ describe('VCS graph on Effect UI', () => {
       s.fire(target, 'dragenter')
       s.fire(source, 'dragend', { dropped: false })
       s.expect(label).toBeAbsent()
-      s.fire(Locator.attr('data-bookmark', 'feat-a'), 'dragstart')
+      s.fire(Locator.attr('data-bookmark', 'feat-a'), 'dragstart').expectIgnored()
       s.fire(target, 'dragenter')
       s.expect(label).toBeAbsent()
       s.fire(source, 'dragstart')

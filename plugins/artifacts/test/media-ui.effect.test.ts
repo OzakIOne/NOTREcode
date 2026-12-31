@@ -2,6 +2,7 @@ import { NearView } from '@notrecode/web-plugin/reach-edge'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { ZoomImage } from '@notrecode/threads/web/image-zoom'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { Effect } from 'effect'
@@ -188,6 +189,8 @@ describe('the Media panel', () => {
         .toHaveAttribute('data-tip', 'the path is outside the workspace')
         .click(Locator.attr('data-media-tile', 'm1:0'))
         .resolve(mediaUrl.writing, undefined)
+        .expectMount(ZoomImage({ uri: 'm1:0' }))
+        .expectMount(ZoomImage({ uri: 'm1:1' }))
         .expect(Locator.attr('data-media-viewer'))
         .toHaveAttribute('data-media-viewer', 'm1:0')
         .expect(Locator.attr('data-media-compare'))

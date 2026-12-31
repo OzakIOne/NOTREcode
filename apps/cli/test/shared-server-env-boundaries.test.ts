@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { envKey, terminalKey } from '../src/shared-server/environment.ts'
+import { envKey } from '../src/shared-server/environment.ts'
+import { terminalKey } from '../src/shared-server/terminal-key.ts'
 
 const key = new Uint8Array(32).fill(7)
 

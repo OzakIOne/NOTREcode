@@ -5,10 +5,10 @@ import { SharedServerRefused, serverBind, serverDetach, serverSession } from '@n
 import { supportedProtocol } from '@notrecode/transport'
 import { Duration, Effect, FileSystem, Option, Path, Ref, type Scope, Stream } from 'effect'
 import type { ServedTerminals } from '../served.ts'
-import { terminalKey } from './environment.ts'
 import { sessionGraceMs, terminalSessionContributions } from './session-contributions.ts'
 import { makeSessionRegistry } from './sessions.ts'
 import { homeKey } from './slot.ts'
+import { terminalKey } from './terminal-key.ts'
 
 /**
  * Terminals on the live `notre serve` (plans/work/terminal-joins-live-server.md, step 1): the server records which project,
@@ -68,6 +68,7 @@ export const makeLiveTerminals = Effect.fn('live terminals make')(function* (opt
           message: "this terminal's NOTRECODE_* variables differ from the ones this server started with",
           hint: 'Run `notre serve --restart` from this terminal to serve with its variables, or let the terminal use its own background server.',
         })
+
       return { owner: (yield* CurrentInvocation).participant.id }
     })
 

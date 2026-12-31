@@ -256,25 +256,24 @@ const tokenNode = (document: Document, token: Token): Node => {
   return span
 }
 
-const highlightDiff = (element: Element, code: string) =>
-  Effect.gen(function* () {
-    if (code.length > highlightLimits.bytes || element.textContent !== code) return
-    const rows = DiffFence.rows(code)
-    if (rows.length > highlightLimits.lines || element.children.length !== rows.length) return
-    const document = element.ownerDocument
-    for (const source of DiffFence.sources(rows)) {
-      const tokens = yield* Highlight.lines({ language: source.language, code: source.lines.map(line => line.code).join('\n') })
-      if (tokens === null) continue
-      for (const [offset, line] of source.lines.entries()) {
-        if (!line.paint) continue
-        const row = element.children.item(line.index)
-        const parts = tokens[offset]
-        if (row === null || parts === undefined || row.textContent !== line.prefix + line.code) continue
-        if (parts.map(part => part.text).join('') !== line.code) continue
-        row.replaceChildren(document.createTextNode(line.prefix), ...parts.map(token => tokenNode(document, token)))
-      }
+const highlightDiff = Effect.fn('diff highlight')(function* (element: Element, code: string) {
+  if (code.length > highlightLimits.bytes || element.textContent !== code) return
+  const rows = DiffFence.rows(code)
+  if (rows.length > highlightLimits.lines || element.children.length !== rows.length) return
+  const document = element.ownerDocument
+  for (const source of DiffFence.sources(rows)) {
+    const tokens = yield* Highlight.lines({ language: source.language, code: source.lines.map(line => line.code).join('\n') })
+    if (tokens === null) continue
+    for (const [offset, line] of source.lines.entries()) {
+      if (!line.paint) continue
+      const row = element.children.item(line.index)
+      const parts = tokens[offset]
+      if (row === null || parts === undefined || row.textContent !== line.prefix + line.code) continue
+      if (parts.map(part => part.text).join('') !== line.code) continue
+      row.replaceChildren(document.createTextNode(line.prefix), ...parts.map(token => tokenNode(document, token)))
     }
-  })
+  }
+})
 
 /**
  * A closed fence's code, coloured once the highlighter has its grammar (`highlight.ts`): the plain text the view drew
