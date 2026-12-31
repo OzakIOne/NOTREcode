@@ -1,5 +1,5 @@
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { RelayCarriers } from '@notrecode/relay/carrier'
+import { RelayCarriers } from '@notrecode/runtime-contracts/relay-carrier'
 import { Effect, Option, Schema } from 'effect'
 import { type IrohCarrierOptions, makeIrohCarrier } from './carrier.ts'
 import { IrohOptions } from './config.ts'

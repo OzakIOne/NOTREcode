@@ -36,13 +36,12 @@ const codeOf =
 const peopleCode = codeOf(peoplePackages)
 
 /**
- * The connection built-ins, and the files of theirs a boot reads while they are off. The runtime itself holds two: the
- * relay's carrier service, which a profile provides so a carrier plugin can register before the relay is on, and the
- * contract of the client list. The third is a declaration: the center registers the notification kinds of every entry,
+ * The connection built-ins, and the files of theirs a boot reads while they are off. The runtime itself holds
+ * one, the contract of the client list. The other is a declaration: the center registers the notification kinds of every entry,
  * on or off (`installedNotificationKinds`), so Notification rules lists them; only a people entry waits until it is on.
  */
 const connectionPackages = ['relay', 'server-clients', 'participants', 'presence']
-const connectionCode = codeOf(connectionPackages, ['relay/src/carrier.ts', 'server-clients/src/contracts.ts', 'server-clients/src/notification.ts'])
+const connectionCode = codeOf(connectionPackages, ['server-clients/src/contracts.ts', 'server-clients/src/notification.ts'])
 
 /** Boots the runtime on `home` in a process of its own, under the probe that lists every module it evaluates. */
 const bootClosure = (home: string) =>

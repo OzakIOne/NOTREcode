@@ -13,7 +13,6 @@
     "./host": "./src/host.ts",
     "./hub": "./src/hub.ts",
     "./node": "./src/node.ts",
-    "./carrier": "./src/carrier.ts",
     "./channel": "./src/channel.ts",
     "./config": "./src/config.ts",
     "./peer": "./src/peer.ts",

@@ -73,6 +73,8 @@
     "./profile": "./src/profile.ts",
     "./redacted-string": "./src/redacted-string.ts",
     "./redaction": "./src/redaction.ts",
+    "./relay-carrier": "./src/relay-carrier.ts",
+    "./relay-portals": "./src/relay-portals.ts",
     "./render": "./src/render.ts",
     "./render-formatter-output": "./src/render-formatter-output.ts",
     "./run-handover": "./src/run-handover.ts",

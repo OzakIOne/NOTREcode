@@ -3,7 +3,7 @@ import { Clock, Duration, Effect, Exit, Layer, Match, Schedule, Schema, Scope, S
 import { Base64Url } from 'effect/encoding'
 import { HttpClient, HttpClientError, type HttpClientRequest, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { Socket } from 'effect/socket'
-import type { PeerApp } from './config.ts'
+import type { PeerApp } from '@notrecode/runtime-contracts/relay-portals'
 import { Bytes, channelError, ClientAuth, ChannelMessages, HostAuth, relayCryptoLayer, type SecureSession } from './channel.ts'
 import { dialRelayCarrier, openChannel } from './client.ts'
 
@@ -13,8 +13,6 @@ import { dialRelayCarrier, openChannel } from './client.ts'
  * peer-facing HTTP app through the same end-to-end encrypted channel a phone uses. One channel carries one HTTP
  * exchange: `Request`, then `Head`, `Chunk`s and `End`. The relay forwards ciphertext only.
  */
-
-export type { PeerApp } from './config.ts'
 
 export interface PeerTarget {
   readonly socketUrl: string

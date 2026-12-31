@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect'
 import { Base64Url } from 'effect/encoding'
-import { DirectReach } from './carrier.ts'
+import { DirectReach } from '@notrecode/runtime-contracts/relay-carrier'
 
 /**
  * What a `code` offer hands the person who joins: a reusable **door** that names the installation and where to ask, and

@@ -1,6 +1,6 @@
 import { ConfirmOptIn, defineOperation } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
-import { CarrierPath, DirectReach } from './carrier.ts'
+import { CarrierPath, DirectReach } from '@notrecode/runtime-contracts/relay-carrier'
 
 /**
  * Phone access through an end-to-end encrypted relay. `devices.pair` mints a one-time pairing link (and its QR code);

@@ -7,11 +7,19 @@ import { Cause, Clock, Duration, Effect, Match, Option, type PubSub, Queue, Ref,
 import { Digest, Signature } from 'effect/crypto'
 import { Base64Url } from 'effect/encoding'
 import { Socket } from 'effect/socket'
-import { type Carrier, CarrierClosed, type CarrierPath, CarrierMalformed, CarrierWriteFailed, type DirectCarrier, type DirectReach } from './carrier.ts'
+import {
+  type Carrier,
+  CarrierClosed,
+  type CarrierPath,
+  CarrierMalformed,
+  CarrierWriteFailed,
+  type DirectCarrier,
+  type DirectReach,
+} from '@notrecode/runtime-contracts/relay-carrier'
 import { acceptClient, askCodeOf, Bytes, channelError, ClientAuth, ChannelMessages, HostAuth, type SecureSession, sasOf } from './channel.ts'
-import { PortalRecordTooLarge, portalRecordBytes, RelayPortals, type PortalChannel } from './config.ts'
+import { type PeerApp, PortalRecordTooLarge, portalRecordBytes, RelayPortals, type PortalChannel } from '@notrecode/runtime-contracts/relay-portals'
 import type { Device, RelayEvent } from './contracts.ts'
-import { type PeerApp, serveHttpTunnel } from './peer.ts'
+import { serveHttpTunnel } from './peer.ts'
 import { decodeRelayFrame, encodeHostFrame, type HostToRelay, Rendezvous, rendezvousOf } from './hub.ts'
 import { defaultLinkPacing, defaultPortalPacing, makeRelayPacer, type RelayPacer, type RelayPacing } from './pace.ts'
 import type { DeviceStore } from './store.ts'

@@ -13,7 +13,7 @@ import {
 import { presentation } from '@notrecode/cli-plugin/presentation'
 import { type PairingGrant, pairingOffer } from '@notrecode/pairing/contracts'
 import { Clock, Effect, Schema } from 'effect'
-import { describeCarrierPath } from '../carrier.ts'
+import { describeCarrierPath } from '@notrecode/runtime-contracts/relay-carrier'
 import { type Device, devicesConfirm, devicesList, devicesRevoke, devicesSelf, devicesTrust, relayStatus } from '../contracts.ts'
 import { PairOptions } from '../pair-options.ts'
 import { admitCommand, guestStanding } from '../standing.ts'

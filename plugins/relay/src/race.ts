@@ -1,5 +1,5 @@
 import { Cause, Deferred, Duration, Effect, Exit, Ref, Scope } from 'effect'
-import type { Carrier } from './carrier.ts'
+import type { Carrier } from '@notrecode/runtime-contracts/relay-carrier'
 
 /**
  * One way to reach the peer the race may take: its label for the span and log, how long it waits behind the race's

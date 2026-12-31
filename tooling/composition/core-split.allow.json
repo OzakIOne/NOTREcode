@@ -9,16 +9,8 @@
       "reason": "static import: apps/cli/src/commands/repl.ts \u2192 @notrecode/cli-repl/loop; apps/cli/src/shared-server/thin-repl.ts \u2192 @notrecode/cli-repl/loop"
     },
     {
-      "package": "@notrecode/federation",
-      "reason": "static import: plugins/relay/src/plugin.ts \u2192 @notrecode/federation; plugins/relay/src/plugin.ts \u2192 @notrecode/federation/installation-identity; plugins/relay/src/plugin.ts \u2192 @notrecode/federation/services"
-    },
-    {
       "package": "@notrecode/models",
       "reason": "static import: plugins/agent-loop/src/contributions/turns.ts \u2192 @notrecode/models/contracts/serving; plugins/agent-loop/src/contributions/thread-route.ts \u2192 @notrecode/models/picker-contracts"
-    },
-    {
-      "package": "@notrecode/relay",
-      "reason": "static import: packages/runtime/src/profiles.ts \u2192 @notrecode/relay/carrier"
     },
     {
       "package": "@notrecode/runs",
@@ -34,14 +26,6 @@
     }
   ],
   "binary": [
-    {
-      "package": "@notrecode/federation",
-      "reason": "static import: plugins/relay/src/plugin.ts \u2192 @notrecode/federation; plugins/relay/src/plugin.ts \u2192 @notrecode/federation/installation-identity; plugins/relay/src/plugin.ts \u2192 @notrecode/federation/services"
-    },
-    {
-      "package": "@notrecode/relay",
-      "reason": "static import: packages/runtime/src/profiles.ts \u2192 @notrecode/relay/carrier"
-    },
     {
       "package": "@notrecode/skills",
       "reason": "static import: plugins/plugin-manager/src/claude-code.ts \u2192 @notrecode/skills/frontmatter"

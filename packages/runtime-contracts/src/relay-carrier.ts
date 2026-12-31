@@ -1,4 +1,4 @@
-import type { KeyIdentity } from '@notrecode/runtime-contracts/key-identity'
+import type { KeyIdentity } from './key-identity.ts'
 import { Context, Effect, Ref, Schema, type Scope } from 'effect'
 
 /**

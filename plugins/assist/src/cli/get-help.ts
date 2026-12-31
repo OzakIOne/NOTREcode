@@ -12,7 +12,7 @@ import {
 } from '@notrecode/cli-plugin'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { pairingDecide, pairingOffer, pairingRequests } from '@notrecode/pairing/contracts'
-import { describeCarrierPath } from '@notrecode/relay/carrier'
+import { describeCarrierPath } from '@notrecode/runtime-contracts/relay-carrier'
 import { PairingLinks, pairDevice, RelaySocket, relayCryptoLayer } from '@notrecode/relay/client'
 import { RelayOptions } from '@notrecode/relay/config'
 import { type Device, devicesConfirm, devicesList, devicesPair, devicesRevoke, relayServe, relayStatus } from '@notrecode/relay/contracts'

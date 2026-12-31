@@ -7,7 +7,7 @@ import { Deferred, Effect, FileSystem, Layer, Option, Path, Stream } from 'effec
 import { Socket } from 'effect/socket'
 import { Bytes, ChannelMessages, ClientAuth, HostAuth, relayCryptoLayer } from '../src/channel.ts'
 import { dialRelayCarrier, openChannel, PairingLinks, pairDevice } from '../src/client.ts'
-import { makeRelayPortals, PortalChannelRefused, portalRecordBytes, RelayPortals, type RelayPortalServer } from '../src/config.ts'
+import { makeRelayPortals, PortalChannelRefused, portalRecordBytes, RelayPortals, type RelayPortalServer } from '@notrecode/runtime-contracts/relay-portals'
 import { devicesList, devicesPair, devicesRevoke, relayServe } from '../src/contracts.ts'
 import { serveRelay } from '../src/node.ts'
 import { relayPlugin } from '../src/plugin.ts'
