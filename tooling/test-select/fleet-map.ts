@@ -25,7 +25,7 @@ const remoteFolder = 'fleet/test-map'
 const askAgainMs = 60 * 60_000
 const retryMs = 5 * 60_000
 
-/** What this checkout knows about its copy: the commit of main it was recorded on, when, and when the fleet was last asked. */
+/** What this checkout knows about its copy: the commit of main it was recorded on, when a run last updated it, and when the fleet was last asked. */
 const Note = Schema.fromJsonString(
   Schema.Struct({
     sha: Schema.String,
@@ -203,14 +203,14 @@ const keepingRows = Effect.fn('test map keep rows')(function* <A, E, R>(root: st
 
 const age = (ms: number) => {
   const minutes = Math.round(ms / 60_000)
-  if (minutes < 60) return `${String(minutes)} min old`
-  return minutes < 48 * 60 ? `${String(Math.round(minutes / 60))} h old` : `${String(Math.round(minutes / 1440))} days old`
+  if (minutes < 60) return `${String(minutes)} min ago`
+  return minutes < 48 * 60 ? `${String(Math.round(minutes / 60))} h ago` : `${String(Math.round(minutes / 1440))} days ago`
 }
 
-/** The one line a run prints about its map. */
+/** The one line a run prints about its map. Main's runs keep updating it; the commit is only the one its whole recording was made on. */
 const describe = (map: TestMap) =>
   map._tag === 'Map'
-    ? `test map: main ${map.sha.slice(0, 9)}, ${age(map.ageMs)}${map.warning === undefined ? '' : ` (no newer one: ${map.warning})`}`
+    ? `test map: updated ${age(map.ageMs)}, first recorded on main ${map.sha.slice(0, 9)}${map.warning === undefined ? '' : ` (no newer one: ${map.warning})`}`
     : `test map: none (${map.why}); the import graph answers instead, and it cannot see a file a test reads without importing it`
 
 export class FleetMap {
