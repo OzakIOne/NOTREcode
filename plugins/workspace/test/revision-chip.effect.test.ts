@@ -6,6 +6,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
 import RevisionChipIsland, { LoadGraph, Message, ReadParams, Resolve, RevisionChipNoDeps } from '../src/ui/revision-chip.ts'
+import { decodeSlotConditions } from '@notrecode/runtime-contracts/ui-contribution'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { revisionChip, revisionCodeChip, revisionCommitChip } from '../src/ui-metadata.ts'
 import type { VcsRevision } from '../src/vcs-contracts.ts'
@@ -129,7 +130,7 @@ describe('the revision chip', () => {
   it('draws from bare code spans shaped like a jj change id or a commit id, never from words, numbers or operations', () => {
     assert.strictEqual(revisionCodeChip.slot, 'markdown.inline:code')
     assert.strictEqual(revisionCodeChip.source.module, revisionChip.source.module)
-    const draws = (value: string) => slotWhenHolds({ when: revisionCodeChip.when, params: { value } })
+    const draws = (value: string) => slotWhenHolds({ when: decodeSlotConditions(revisionCodeChip.when), params: { value } })
     for (const value of ['a8c03454', 'kxqpmzvw', '66db976e3f00aa11']) assert.isTrue(draws(value), value)
     for (const value of ['cancelled', 'runs.list', '12345678', 'deadbeef', 'kxqp', 'thread-1', 'jj:kxqpmzvw']) assert.isFalse(draws(value), value)
   })
@@ -157,7 +158,7 @@ describe('the revision chip', () => {
   it.effect('draws `commit:<hex>` and keeps that prefix when no revision answers it', () =>
     Effect.gen(function* () {
       assert.strictEqual(revisionCommitChip.slot, 'markdown.inline:commit')
-      const draws = (value: string) => slotWhenHolds({ when: revisionCommitChip.when, params: { value } })
+      const draws = (value: string) => slotWhenHolds({ when: decodeSlotConditions(revisionCommitChip.when), params: { value } })
       for (const value of ['8e4eb474', '66db976e3f00']) assert.isTrue(draws(value), value)
       for (const value of ['8e4eb4', 'kxqpmzvw', '8E4EB474']) assert.isFalse(draws(value), value)
       const s = yield* HtmlScene.make(RevisionChipNoDeps, {})

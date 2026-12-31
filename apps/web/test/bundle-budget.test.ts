@@ -30,6 +30,10 @@ describe('web bundle budget', () => {
         const files = yield* productionBuild
         const measured = yield* measureBuild(files)
         const initialModules = measured.chunks.filter(chunk => chunk.initial).flatMap(chunk => chunk.modules.map(module => module.id))
+        assert.isEmpty(
+          initialModules.filter(id => id.includes('/re2js/') || id.endsWith('/kernel/src/pattern-sync.ts')),
+          'slot matching must leave RE2 in the lazy contribution decoder',
+        )
         for (const component of lazyComponents) {
           assert.isTrue(
             measured.chunks.some(chunk => !chunk.initial && chunk.fileName.includes(`/${component}-`)),

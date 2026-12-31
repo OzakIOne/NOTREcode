@@ -3,6 +3,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { PreviewCard, PreviewCardEvents } from '@effect/ui-kit'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { decodeSlotConditions } from '@notrecode/runtime-contracts/ui-contribution'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
@@ -28,7 +29,7 @@ describe('a landing number in a message', () => {
     assert.strictEqual(landChip.slot, 'markdown.inline:land')
     assert.strictEqual(landChip.source.module, '@notrecode/integration-queue/ui/land-chip')
     assert.strictEqual(LandChipIsland.events, IslandEvents)
-    const draws = (value: string) => slotWhenHolds({ when: landChip.when, params: { value } })
+    const draws = (value: string) => slotWhenHolds({ when: decodeSlotConditions(landChip.when), params: { value } })
     for (const value of ['1', '1702', '9999999']) assert.isTrue(draws(value), value)
     for (const value of ['0', '01702', '17020000', '1702a', '']) assert.isFalse(draws(value), value)
   })

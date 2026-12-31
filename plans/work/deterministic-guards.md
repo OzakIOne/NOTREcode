@@ -373,7 +373,8 @@ The line for a run slot (orchestrator, 2026-12-23, `DECIDED`):
   - Done: trigger source `match` and eval file scorers (`plugins/evals/test/scorers.test.ts` covers Unicode, inline flags and refused lookahead).
   - Policies completed 2026-12-31. Tool globs and input expressions use the shared compiler. `plugins/policies/test/policies.test.ts` proves unsupported expressions deny both actual and simulated calls and cannot be saved.
   - Agent presets completed 2026-12-31. The agent loop and MCP share the RE2 check. QA and research path exceptions test the target path separately. Proof in runtime-contracts and MCP tool-policy.test.ts and agent-presets.test.ts.
-  - Left: external hook matchers, federation redaction, and a slot's `when` in the page.
+  - Page slots compile patterns while decoding contributions. The page uses the compiled matcher and hides items with invalid patterns. Regression sources in `packages/runtime-contracts/test/slot-when.test.ts` and `apps/web/test/bundle-budget.test.ts`. The repaired bundle awaits the batch gate.
+  - Left: external hook matchers and federation redaction.
   - Rule for each: a guard, a policy or a tool rule whose pattern is refused or cannot run never lets the call through; it refuses or asks a person, with the reason. One planted test per kind.
   - `fs.grep` keeps its separate process and its time limit.
   - What a writer notices: looking ahead or behind, repeating an earlier group and long property names (`\p{Letter}`) are refused with what to write instead. `.` also matches a carriage return and U+2028. `(?i)` works.

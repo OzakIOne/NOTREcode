@@ -1,8 +1,10 @@
 import { defineOperation } from '@notrecode/kernel/operation'
-import { Effect, Schema } from 'effect'
+import { compilePatternSync } from '@notrecode/kernel/pattern-sync'
+import { Effect, Result, Schema } from 'effect'
 import { approvalButtons, approvalFactNames, approvalFacts } from './approval-buttons.ts'
 import { ContextCard as ContextCardEntry } from './context-cards.ts'
 import { DraftSuggestion as DraftSuggestionEntry } from './draft-suggestions.ts'
+import { slotPatterns } from './slot-patterns.ts'
 import { SettingsCategory } from './settings-category.ts'
 import { StatusItem as StatusItemEntry } from './status-items.ts'
 import { ThreadBand as ThreadBandEntry } from './thread-bands.ts'
@@ -37,7 +39,7 @@ const Ordering = {
 
 const JsonObject = Schema.Record(Schema.String, Schema.Json)
 
-/** A pattern that compiles as a JavaScript regular expression (with the `u` flag, as `slotWhenHolds` runs it). */
+/** A pattern that compiles as a JavaScript regular expression (with the `u` flag). */
 const RegexSource = Schema.NonEmptyString.check(
   Schema.makeFilter(source => {
     try {
@@ -59,7 +61,17 @@ const SlotWhen = Schema.Struct({
   equals: Schema.optionalKey(Schema.String),
   not: Schema.optionalKey(Schema.String),
   prefix: Schema.optionalKey(Schema.NonEmptyString),
-  matches: Schema.optionalKey(RegexSource),
+  matches: Schema.optionalKey(
+    Schema.NonEmptyString.check(
+      Schema.makeFilter(source => {
+        if (slotPatterns.has(source)) return undefined
+        const pattern = compilePatternSync(source)
+        if (Result.isFailure(pattern)) return `${pattern.failure.message} ${pattern.failure.hint}`
+        slotPatterns.set(source, pattern.success)
+        return undefined
+      }),
+    ),
+  ),
 }).check(
   Schema.makeFilter(clause =>
     [clause.equals, clause.not, clause.prefix, clause.matches].filter(value => value !== undefined).length === 1
@@ -67,6 +79,10 @@ const SlotWhen = Schema.Struct({
       : `a when clause on ${clause.param} names exactly one of equals, not, prefix or matches`,
   ),
 )
+
+/** Decode standalone slot declarations through the same boundary as the page. */
+const SlotConditions = Schema.NonEmptyArray(SlotWhen)
+export const decodeSlotConditions = Schema.decodeUnknownSync(SlotConditions)
 
 /** The command id segment a plugin owns: its id with the characters a command id cannot hold dropped (`side-chat` → `sidechat`). */
 const pageCommandSegment = (plugin: string) => plugin.toLowerCase().replace(/[^a-z0-9]/gu, '')
@@ -848,7 +864,7 @@ export const UiContribution = Schema.Union([
      * (`slotWhenHolds`): every clause holds. Default: always. An item that has nothing to say for some params says so
      * here instead of loading to draw nothing.
      */
-    when: Schema.optionalKey(Schema.NonEmptyArray(SlotWhen)),
+    when: Schema.optionalKey(SlotConditions),
     /**
      * Stays drawn in its bar when the slot folds the rest into a menu (a phone's thread header): for a small item whose
      * being drawn is its work, such as the watching chip that renews this page's watch. Default false.

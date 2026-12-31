@@ -212,7 +212,11 @@ export const revisionCodeChip = {
   ...revisionChip,
   slot: 'markdown.inline:code',
   id: 'workspace.revision-code',
-  when: [{ param: 'value', matches: '^(?:[k-z]{8,64}|(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,64})$' }],
+  when: [
+    { param: 'value', matches: '^(?:[k-z]{8,64}|[0-9a-f]{7,64})$' },
+    { param: 'value', matches: '[a-fk-z]' },
+    { param: 'value', matches: '[0-9k-z]' },
+  ],
 } satisfies UiContribution
 
 /**

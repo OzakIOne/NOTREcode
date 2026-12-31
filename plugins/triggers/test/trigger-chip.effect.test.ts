@@ -3,6 +3,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { PreviewCard, PreviewCardEvents } from '@effect/ui-kit'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { decodeSlotConditions } from '@notrecode/runtime-contracts/ui-contribution'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
@@ -23,7 +24,7 @@ describe('a trigger id in a message', () => {
     assert.strictEqual(triggerIdChip.source.module, '@notrecode/triggers/ui/trigger-chip')
     assert.strictEqual(TriggerChipIsland.events, IslandEvents)
     assert.deepStrictEqual(triggersPanel.params, ['triggerId'])
-    const draws = (value: string) => slotWhenHolds({ when: triggerIdChip.when, params: { value } })
+    const draws = (value: string) => slotWhenHolds({ when: decodeSlotConditions(triggerIdChip.when), params: { value } })
     assert.isTrue(draws('trg_ae18f58e'))
     for (const value of ['trg_ae18f58', 'trg_ae18f58e0', 'run_ae18f58e', 'ae18f58e', 'trg_AE18F58E']) assert.isFalse(draws(value), value)
   })
