@@ -1354,6 +1354,8 @@ export class CallGroups {
 export class MessageLines {
   /** Past this many lines a message folds. */
   static readonly fold = MailTexts.fold
+  /** One source line can still wrap past the fold in a narrow pane. */
+  static readonly mayWrap = (text: string) => text.length > MessageLines.fold && !text.includes('\n')
   /** The `expanded` entry that keeps the message `messageId` open. */
   static readonly key = (messageId: string) => `lines:${messageId}`
 }

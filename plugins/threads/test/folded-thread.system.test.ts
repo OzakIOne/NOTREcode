@@ -60,7 +60,7 @@ const exported = (now: number) => {
       importedFrom: null,
     },
     messages: [
-      message(1, human, [{ _tag: 'Text', text: 'Read the notes and tell me what you find.' }]),
+      message(1, human, [{ _tag: 'Text', text: 'Read the notes and tell me what you find. '.repeat(60) + 'End of paragraph.' }]),
       message(2, agent, [{ _tag: 'ToolCall', callId: 'call-1', tool: 'fs.read', input: { path: 'notes.txt' } }]),
       message(3, agent, [{ _tag: 'ToolResult', callId: 'call-1', output: { content: output }, isError: false }]),
       message(4, agent, [{ _tag: 'Text', text: 'The notes list two hundred rows.' }]),
@@ -256,6 +256,15 @@ describe('web: a thread opens with its long rows folded, and reads the rest when
               }),
             )
             yield* paths.shoot(page, `folded-thread/${viewport.name}-03-found.png`)
+            yield* visit
+            const paragraph = page.locator('#messages [data-turn="user"]', { hasText: 'End of paragraph.' })
+            const toggle = paragraph.locator('[data-part="message-lines"]')
+            yield* Effect.promise(() => paragraph.locator('[data-part="message-folded"]').waitFor())
+            yield* Effect.promise(() => toggle.click())
+            yield* Effect.promise(() => paragraph.locator('[data-part="message-text"]').waitFor())
+            assert.strictEqual(yield* Effect.promise(() => toggle.innerText()), 'Show less')
+            yield* Effect.promise(() => toggle.click())
+            yield* Effect.promise(() => paragraph.locator('[data-part="message-folded"]').waitFor())
             yield* Effect.promise(() => page.close())
           }
           assert.deepStrictEqual(pageErrors, [])

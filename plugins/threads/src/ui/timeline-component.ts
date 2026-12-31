@@ -116,6 +116,7 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   RevealedTool: { callId: Schema.String },
   /** A long message's "Show all N lines" or "Show less". */
   ToggledLines: { messageId: Schema.String },
+  WrappedLines: { counts: Schema.Record(Schema.String, Schema.Number) },
   /** A point of a compaction's summary was pressed: the message it came from, wherever in the thread it is. */
   SoughtPlace: { seq: Schema.Number },
   /** The press beside a queued steering message: take it now, without waiting for the command the turn is in. */
@@ -1057,16 +1058,69 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
   ),
 )
 
-/** The references' hover cards and clicks (`mention-card.ts`), loaded with the first timeline and bound on its root. */
-export const MentionCards = Mount.makeStream('TimelineMentionCards', { args: {} }, (root: Element) =>
-  root instanceof HTMLElement
-    ? Stream.fromEffect(
-        Effect.scoped(pageCode(() => import('@notrecode/threads/web/mention-card')).pipe(Effect.flatMap(cards => cards.bindMentionCards({ root })))),
-      )
-    : Stream.empty,
-)
+/** Measure the unclipped paragraph, so folding its parent cannot change the measured number of lines. */
+const wrappedLines = (root: HTMLElement) =>
+  Stream.callback<typeof TimelineMessage.Type>(queue =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const counts = new Map<string, number>()
+        const publish = () => Queue.offerUnsafe(queue, TimelineMessage.WrappedLines({ counts: Object.fromEntries(counts) }))
+        const resize = new ResizeObserver(entries => {
+          let changed = false
+          for (const { target, contentRect } of entries) {
+            const id = target.getAttribute('data-wrap-message')
+            if (!id || !root.contains(target) || !contentRect.width) continue
+            const lines = Math.round(contentRect.height / Number.parseFloat(getComputedStyle(target).lineHeight))
+            if (lines > MessageLines.fold && counts.get(id) !== lines) {
+              counts.set(id, lines)
+              changed = true
+            } else if (lines <= MessageLines.fold && counts.delete(id)) changed = true
+          }
+          if (changed) publish()
+        })
+        const selector = '[data-wrap-message]'
+        const observe = (node: Element) => resize.observe(node)
+        root.querySelectorAll(selector).forEach(observe)
+        const rows = new MutationObserver(records => {
+          let changed = false
+          const removed = (node: Element) => {
+            if (root.contains(node)) return
+            resize.unobserve(node)
+            if (counts.delete(node.getAttribute('data-wrap-message') ?? '')) changed = true
+          }
+          for (const record of records) {
+            for (const node of record.removedNodes) {
+              if (!(node instanceof Element)) continue
+              if (node.matches(selector)) removed(node)
+              node.querySelectorAll(selector).forEach(removed)
+            }
+            for (const node of record.addedNodes) {
+              if (!(node instanceof Element) || !root.contains(node)) continue
+              if (node.matches(selector)) observe(node)
+              node.querySelectorAll(selector).forEach(observe)
+            }
+          }
+          if (changed) publish()
+        })
+        rows.observe(root, { childList: true, subtree: true })
+        return () => {
+          rows.disconnect()
+          resize.disconnect()
+        }
+      }),
+      stop => Effect.sync(stop),
+    ),
+  )
 
-const mentionCards = MentionCards({}).pipe(Mount.map(() => Component.noop))
+/** One lifetime for paragraph measurements and the references' hover cards on this timeline. */
+export const TimelineRoot = Mount.makeStream('TimelineRoot', { args: {} }, (root: HTMLElement) =>
+  Stream.merge(
+    wrappedLines(root),
+    Stream.fromEffect(
+      Effect.scoped(pageCode(() => import('@notrecode/threads/web/mention-card')).pipe(Effect.flatMap(cards => cards.bindMentionCards({ root })))),
+    ).pipe(Stream.drain),
+  ),
+)
 
 const statusWords = {
   running: 'Running',
@@ -2337,6 +2391,7 @@ const Preview = Schema.Struct({
 })
 
 const TimelineModel = Schema.Struct({
+  wrapped: Schema.Record(Schema.String, Schema.Number),
   facts: TimelineFacts,
   now: Schema.Number,
   copied: Schema.String,
@@ -2647,6 +2702,7 @@ export const Timeline = TimelineDef.make({
   init: $ =>
     $.set({
       facts: timelineChannels.of($.props.panel).current(),
+      wrapped: {},
       now: WallClock.currentTimeMillis(),
       copied: '',
       copying: '',
@@ -2724,6 +2780,7 @@ export const Timeline = TimelineDef.make({
       }
       return $.evolve({
         facts,
+        wrapped: {},
         copied: '',
         copying: '',
         menu: '',
@@ -2755,6 +2812,7 @@ export const Timeline = TimelineDef.make({
     ToggledCalls: ($, { callId }) => $.emit(TimelineEvents.ToggledCalls({ callId })),
     RevealedTool: ($, { callId }) => $.emit(TimelineEvents.RevealedTool({ callId, root: scoped($.model.facts, 'thread-scroll') })),
     ToggledLines: ($, { messageId }) => $.emit(TimelineEvents.ToggledTool({ callId: MessageLines.key(messageId) })),
+    WrappedLines: ($, { counts }) => $.evolve({ wrapped: counts }),
     SoughtPlace: ($, { seq }) => $.emit(TimelineEvents.SoughtPlace({ seq, root: scoped($.model.facts, 'thread-scroll') })),
     DeliverSteer: ($, { messageId, all }) => $.emit(TimelineEvents.DeliverSteer(all === true ? { messageId, all } : { messageId })),
     SendAgain: ($, { id }) => $.emit(TimelineEvents.SendAgain({ id })),
@@ -4016,7 +4074,13 @@ export const Timeline = TimelineDef.make({
           // line telling the model how to answer is left out.
           const mail = item.mail ?? null
           const text = mail?.body ?? item.text
-          const lineCount = item.lines ?? text.split('\n').length
+          // A picture embedded in the prose adds height that isn't a line of text.
+          const paragraph =
+            mail === null &&
+            item.messageId !== '' &&
+            MessageLines.mayWrap(text) &&
+            !item.files.some(file => file.imageRef && Attachments.isImage(file.mediaType) && text.includes(file.imageRef))
+          const lineCount = (paragraph ? model.wrapped[item.messageId] : undefined) ?? item.lines ?? text.split('\n').length
           const foldable = lineCount > MessageLines.fold
           const unfolded = facts.expanded.includes(MessageLines.key(item.messageId))
           // Folded until the rest is here: the row then grows in one step, and what the reader looks at below it stays in place.
@@ -4052,7 +4116,9 @@ export const Timeline = TimelineDef.make({
                               .children(
                                 // An agent's mail is an agent's answer: Markdown, as its own thread draws it.
                                 ...(mail === null
-                                  ? userTextNodes(text, item.files, refsOf(item.key, triggerOf))
+                                  ? paragraph
+                                    ? [h.div.attr('data-wrap-message', item.messageId).children(...userTextNodes(text, item.files, refsOf(item.key, triggerOf)))]
+                                    : userTextNodes(text, item.files, refsOf(item.key, triggerOf))
                                   : markdownNodes(h, text, { ...refsOf(item.key, triggerOf, { ...noNamedMedia, ...item.named }), breaks: true })),
                               ),
                           ]),
@@ -4538,7 +4604,7 @@ export const Timeline = TimelineDef.make({
         return h.div
           .attr('id', id('messages'))
           .class(styles.timeline)
-          .onMount(mentionCards)
+          .onMount(TimelineRoot({}))
           .attr('role', 'log')
           .attr('aria-label', 'Messages')
           .children(

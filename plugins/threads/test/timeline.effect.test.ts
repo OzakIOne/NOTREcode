@@ -18,7 +18,7 @@ import {
   CopyMessage,
   HistoryReserve,
   LaterReserve,
-  MentionCards,
+  TimelineRoot,
   RevealQuote,
   RunPageCommand,
   Timeline,
@@ -100,7 +100,7 @@ const opened = (panel: string, seed: Partial<TimelineFacts> = {}) =>
     timelineChannels.of(panel).publish(facts(seed))
     const s = yield* HtmlScene.make(Timeline, { panel })
 
-    s.expectMount(MentionCards({}))
+    s.expectMount(TimelineRoot({}))
     s.expectMount(LaterReserve({ scroller: seed.scope ? `thread-scroll--${seed.scope}` : 'thread-scroll' }))
     // The answer's closed `ts` fence is coloured by the one highlighter (`@notrecode/web-plugin/highlight`).
     if (seed.items === undefined) s.expectMount(CodeHighlight({ code: 'export const add = (a: number, b: number) => a + b', language: 'ts' }))
@@ -306,6 +306,34 @@ describe('the timeline draws the rows the thread view publishes', () => {
     }),
   )
 
+  it.effect('a single paragraph folds only while it wraps past twelve lines in this pane', () =>
+    Effect.gen(function* () {
+      const paragraph: Item = {
+        _tag: 'User',
+        key: 'wrap',
+        messageId: 'wrap',
+        author: undefined,
+        authorName: undefined,
+        text: 'Read this paragraph. '.repeat(100),
+        steer: undefined,
+        files: [],
+        quotes: [],
+        at: 0,
+      }
+      const s = yield* opened('t-wrap', { items: [paragraph] })
+      const button = Locator.attr('data-part', 'message-lines')
+      s.expect(button).toBeAbsent()
+      s.mounted(TimelineRoot, TimelineMessage.WrappedLines({ counts: { wrap: 13 } }))
+      s.expect(button).toHaveText('Show all 13 lines')
+      s.click(button).emitted(TimelineEvents.ToggledTool({ callId: 'lines:wrap' }))
+      s.subscription('facts', TimelineMessage.Received({ facts: facts({ items: [paragraph], expanded: ['lines:wrap'] }) }))
+      s.expect(button).toHaveText('Show less')
+      s.expect(Locator.attr('data-part', 'message-folded')).toBeAbsent()
+      s.mounted(TimelineRoot, TimelineMessage.WrappedLines({ counts: {} }))
+      s.expect(button).toBeAbsent()
+    }),
+  )
+
   it.effect('a long message folds to its first lines behind "Show all N lines", and opens to "Show less"', () =>
     Effect.gen(function* () {
       const long: Item = {
@@ -383,7 +411,7 @@ describe('the message chrome DSH draws around the rows', () => {
       const waiting: Item = { _tag: 'Working', key: 'working', since: 0, thought: '', runId: 'r1', inLine: 'Held back until 14:00' }
       timelineChannels.of('t-in-line').publish(facts({ items: [waiting] }))
       const s = yield* HtmlScene.make(Timeline, { panel: 't-in-line', line: { open: false, version: '0', id: 'line', controls: 'status' } })
-      s.expectMount(MentionCards({}))
+      s.expectMount(TimelineRoot({}))
       s.expectMount(LaterReserve({ scroller: 'thread-scroll' }))
       s.expect(Locator.attr('data-part', 'in-line')).toHaveText('Held back until 14:00')
       s.expect(Locator.attr('data-part', 'thread-lane')).toExist()
