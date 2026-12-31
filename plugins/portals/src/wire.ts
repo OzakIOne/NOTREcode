@@ -353,7 +353,7 @@ const joinBytes = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
   return out
 }
 
-/** A WebSocket frame above what one stream's window holds, refused before anything of it is sent. */
+/** A WebSocket frame above the frame limit, refused before anything of it is sent. */
 const frameTooLarge = (cost: number, limit: number) => invalid('too-large', `a WebSocket frame of ${cost} bytes exceeds the portal's ${limit}-byte frame limit`)
 
 /** A WebSocket frame larger than one record: cut into pieces on one side, put together on the other. */

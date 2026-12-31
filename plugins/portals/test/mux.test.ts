@@ -295,7 +295,69 @@ describe('portal mux', () => {
     ),
   )
 
-  it.live('refuses a WebSocket frame larger than one window with a reason instead of stalling', () =>
+  /** One socket whose two ends read every frame at once, the state in which only unreturned credit can hold a frame back. */
+  const readingPair = Effect.gen(function* () {
+    const atOwner = yield* Queue.unbounded<PortalWsFrame>()
+    const fromOwner = yield* Queue.unbounded<PortalWsFrame>()
+    const toHost = yield* Queue.unbounded<Uint8Array>()
+    const toViewer = yield* Queue.unbounded<Uint8Array>()
+    yield* serveMux({
+      duplex: { send: record => Effect.asVoid(Queue.offer(toViewer, record)), receive: Queue.take(toHost) },
+      open: () =>
+        Effect.succeed({
+          _tag: 'Ws' as const,
+          headers: {},
+          receive: Effect.map(Queue.take(fromOwner), frame => [frame] as const),
+          send: (frame: PortalWsFrame) => Effect.asVoid(Queue.offer(atOwner, frame)),
+        }),
+    }).pipe(Effect.forkScoped)
+    const client = yield* clientMux({ duplex: { send: record => Effect.asVoid(Queue.offer(toHost, record)), receive: Queue.take(toViewer) } })
+    const upgraded = yield* client.upgrade({ path: '/ws' })
+    if (upgraded._tag !== 'Upgraded') return yield* Effect.die('the upgrade was refused')
+    const atViewer = yield* Queue.unbounded<PortalWsFrame>()
+    yield* upgraded.frames.pipe(
+      Stream.runForEach(frame => Queue.offer(atViewer, frame)),
+      Effect.forkScoped,
+    )
+
+    return { atOwner, fromOwner, atViewer, send: upgraded.send }
+  })
+  const zeros = (kib: number): PortalWsFrame => ({ _tag: 'Binary', bytes: new Uint8Array(kib * 1024) })
+
+  it.live('a frame above the limit is refused at once while 255 KiB of credit are not returned yet, both ways', () =>
+    provided(
+      Effect.gen(function* () {
+        const { atOwner, fromOwner, atViewer, send } = yield* readingPair
+        yield* send(zeros(255))
+        assert.strictEqual((yield* Queue.take(atOwner))._tag, 'Binary')
+        const refused = yield* Effect.flip(send(zeros(780)))
+        assert.strictEqual(refused._tag === 'PortalWireInvalid' ? refused.reason : refused._tag, 'too-large')
+
+        yield* Queue.offer(fromOwner, zeros(255))
+        assert.strictEqual((yield* Queue.take(atViewer))._tag, 'Binary')
+        yield* Queue.offer(fromOwner, zeros(780))
+        const ended = yield* Queue.take(atViewer)
+        assert.strictEqual(ended._tag === 'Close' ? ended.code : ended._tag, 1009)
+      }),
+    ),
+  )
+
+  it.live('the largest frame still crosses while 255 KiB of credit are not returned yet, both ways', () =>
+    provided(
+      Effect.gen(function* () {
+        const { atOwner, fromOwner, atViewer, send } = yield* readingPair
+        const largest: PortalWsFrame = { _tag: 'Binary', bytes: new Uint8Array(768 * 1024 - 64) }
+        for (const frame of [zeros(255), largest]) {
+          yield* send(frame)
+          assert.strictEqual((yield* Queue.take(atOwner))._tag, 'Binary')
+          yield* Queue.offer(fromOwner, frame)
+          assert.strictEqual((yield* Queue.take(atViewer))._tag, 'Binary')
+        }
+      }),
+    ),
+  )
+
+  it.live('refuses a WebSocket frame larger than the limit with a reason instead of stalling', () =>
     provided(
       Effect.gen(function* () {
         const { client } = yield* harness()
@@ -407,7 +469,7 @@ describe('portal mux', () => {
     ),
   )
 
-  it.live('a dev server frame larger than one window closes both ends with 1009 and the reason', () =>
+  it.live('a dev server frame larger than the limit closes both ends with 1009 and the reason', () =>
     provided(
       Effect.gen(function* () {
         const { app, client } = yield* slowPair({ total: 1, size: 2 * 1024 * 1024 })

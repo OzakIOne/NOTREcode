@@ -129,8 +129,8 @@ portals.attach   { link, port? }                                             →
    that reads the local app pauses at 64 KiB, the mux grants frames the same 1 MiB window as a response body, and the
    writer waits for the browser's socket to drain (`src/node.ts`). The other way holds the same 1 MiB window: the viewer
    waits for the owner's credit before it sends more of an upload or more frames, and the owner returns that credit as the
-   local app reads. A WebSocket frame larger than one 16 KiB record travels in pieces; one above the window is refused
-   with code 1009 and the reason.
+   local app reads. A WebSocket frame larger than one 16 KiB record travels in pieces; one above 768 KiB is refused
+   at once with code 1009 and the reason, because the last 256 KiB of the window may still be waiting to be returned.
 
 ## Public links
 

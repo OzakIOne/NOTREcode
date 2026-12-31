@@ -31,13 +31,18 @@ const streamWindowBytes = 1024 * 1024
 /** Credit is returned in quarter-megabyte steps: one record each way per 256 KiB, not one per chunk. */
 const windowStepBytes = 256 * 1024
 
+/**
+ * The largest WebSocket frame, by `frameCost`: 768 KiB. A reader keeps back up to one step of credit it has not returned
+ * yet, so only this much of the window is sure to come back; a larger frame could wait for credit that never arrives.
+ */
+const maxFrameBytes = streamWindowBytes - windowStepBytes
+
 /** What a queued frame costs besides its content, so a flood of tiny or empty frames is bounded too. */
 const frameOverheadBytes = 64
 
 /**
- * The credit one WebSocket frame takes, at most one window (`streamWindowBytes`, the most a viewer grants before it
- * reads), counted the same on both sides: a larger frame could never be paid for, so it is refused instead of stalling
- * the socket. A close always goes through.
+ * The credit one WebSocket frame takes, at most `maxFrameBytes`, counted the same on both sides: a larger frame is
+ * refused at once instead of stalling the socket. A close always goes through.
  */
 const frameCost = (frame: PortalWsFrame) => (frame._tag === 'Close' ? 0 : frameOverheadBytes + (frame._tag === 'Text' ? frame.text.length : frame.bytes.length))
 
@@ -284,9 +289,9 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
           const frames = yield* answer.receive
           for (const frame of frames) {
             if (frame._tag === 'Close') return yield* write({ _tag: 'WsClose', stream: streamId, close: { code: frame.code, reason: frame.reason } })
-            if (frameCost(frame) > streamWindowBytes) {
+            if (frameCost(frame) > maxFrameBytes) {
               // 1009 is WebSocket's own "message too big": both ends read why the socket closed.
-              const close = { code: 1009, reason: short(PortalWsPieces.tooLarge(frameCost(frame), streamWindowBytes).message) }
+              const close = { code: 1009, reason: short(PortalWsPieces.tooLarge(frameCost(frame), maxFrameBytes).message) }
               yield* answer.send({ _tag: 'Close', ...close })
               return yield* write({ _tag: 'WsClose', stream: streamId, close })
             }
@@ -732,7 +737,7 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
         ),
         send: (frame: PortalWsFrame) => {
           if (frame._tag === 'Close') return write({ _tag: 'WsClose', stream: streamId, close: { code: frame.code, reason: frame.reason } })
-          if (frameCost(frame) > streamWindowBytes) return Effect.fail(PortalWsPieces.tooLarge(frameCost(frame), streamWindowBytes))
+          if (frameCost(frame) > maxFrameBytes) return Effect.fail(PortalWsPieces.tooLarge(frameCost(frame), maxFrameBytes))
           return stream.sending.withPermit(
             Effect.gen(function* () {
               if (!(yield* pay(stream, frameCost(frame)))) return yield* Effect.fail(refused('the WebSocket already closed'))
