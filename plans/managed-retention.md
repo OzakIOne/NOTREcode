@@ -2,7 +2,7 @@
 
 DECIDED (31 December, xjh739nn, rtn7dk3m) Build automatic clean-up and compress old transcripts. Only regenerable caches qualify for default deletion. Machine work starts off. Keep 15 GiB free. Unknown ownership, references, age or activity block removal.
 
-Adopt the preview and apply contract of artifacts.prune and the existing scheduler. Adapt the keeper client's end-log sweep only for diagnostics. Age cannot establish delivery of replay data.
+DECIDED (rxzsc7r4) Leftovers owns the only cleanup cycle. The owning plugins contribute transcript compression and expiry, cache budgets, keeper spools and writer-managed log rotation as kinds through its scan and reap operations, sharing previews, receipts and automatic cleanup. Keep the existing artifact contribution. Age alone cannot establish delivery of replay data.
 
 | Milestone | Progress | Scratch proof required |
 | --- | --- | --- |
