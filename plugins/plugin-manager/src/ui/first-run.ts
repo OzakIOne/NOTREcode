@@ -52,8 +52,10 @@ export class LoadFirstRun extends Command.Service<LoadFirstRun>()('onboarding-fi
       const compact = params['compact'] === 'true'
       const dismissed = params['dismissed'] === 'true'
 
+      const input = SetupFirstVisit.cardInput({ remote, dismissed })
+      if (input === undefined) return () => Effect.succeed(FirstRunMessage.Dismissed())
       return () =>
-        SetupFirstVisit.report(client).pipe(
+        SetupFirstVisit.report(client, input).pipe(
           Effect.map(report => FirstRunMessage.Loaded({ report, remote, compact, dismissed })),
           Effect.catch(error => Effect.succeed(FirstRunMessage.Failed({ message: describeError(error) }))),
         )
