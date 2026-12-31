@@ -1,11 +1,13 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Host } from '@notrecode/host'
+import { runsGet, runsList } from '@notrecode/runs/contracts'
+import { threadsList } from '@notrecode/threads/contracts'
 import { Clock, Effect, FileSystem, Option, Path } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { sharedServerSlots } from '../src/shared-server/attach.ts'
 import { scratch, withScript } from '@notrecode/cli-testing/scratch'
 import { spawnPty, type PtySession } from './pty.ts'
-import { daemonKnobs, eventually, platform, readServer, spawnDaemon } from './shared-server.ts'
+import { daemonKnobs, dial, eventually, platform, readServer, spawnDaemon, ws } from './shared-server.ts'
 
 /**
  * Leaving the REPL as a thin client: `/exit`, Ctrl-D, Ctrl-C twice and SIGTERM each end the terminal within 2 s, and the
@@ -21,12 +23,18 @@ const killPid = (pid: number) =>
   }).pipe(Effect.ignore)
 
 /** The process a terminal's `script` wrapper starts: the only processes this test kills are the ones it spawned. */
-const terminal = (options: { readonly home: string; readonly project: string; readonly pidFile: string; readonly args: ReadonlyArray<string> }) =>
+const terminal = (options: {
+  readonly home: string
+  readonly project: string
+  readonly pidFile: string
+  readonly args: ReadonlyArray<string>
+  readonly scripted?: Readonly<Record<string, string>>
+}) =>
   Effect.acquireRelease(
     spawnPty({
       args: options.args,
       cwd: options.project,
-      env: { HOME: options.home, NOTRECODE_HOME: options.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
+      env: { HOME: options.home, NOTRECODE_HOME: options.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin', ...options.scripted },
       pidFile: options.pidFile,
     }),
     session => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),
@@ -42,6 +50,67 @@ const endedWithin = (session: PtySession, startedAt: number, what: string) =>
   })
 
 describe('leaving the thin REPL', () => {
+  it.live(
+    'Ctrl-C cancels a blocked turn, restores the interactive prompt and leaves the next two interrupts for exit',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const project = yield* fs.realPath(dirs.project)
+        yield* fs.writeFileString(path.join(dirs.home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
+        // The FIFO signals that the tool started. No writer will open it, so the turn cannot finish on its own.
+        const scripted = yield* withScript(dirs, [
+          { match: 'interrupt-probe', toolCalls: [{ name: 'shell_run', params: { command: 'mkfifo turn.pipe && exec cat turn.pipe' } }] },
+          { match: 'interrupt-probe', text: ['unexpected completion'] },
+        ])
+        const daemon = yield* spawnDaemon({ home: dirs.home, env: { ...daemonKnobs, ...scripted }, stdin: 'ignore' })
+        yield* Effect.addFinalizer(() => daemon.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')))
+        const slot = yield* eventually(readServer(dirs.home), 'the shared server wrote no server.json', '60 seconds')
+        const token = (yield* fs.readFileString(path.join(slot.directory, 'token'))).trim()
+        const session = yield* terminal({ home: dirs.home, project, pidFile: dirs.file('interrupt.pid'), args: ['repl'], scripted })
+        yield* session.waitFor('Ctrl-D to leave', 'the REPL never printed its banner')
+        const client = yield* dial(ws(slot.file, project), token)
+        yield* session.type('interrupt-probe\n')
+        yield* session.waitFor('[tool ', 'the terminal never followed its tool call')
+        yield* eventually(
+          fs.exists(path.join(project, 'turn.pipe')).pipe(Effect.map(exists => (exists ? true : undefined))),
+          'the scripted shell never reached the blocking read',
+        )
+        const thread = yield* eventually(
+          client.invoke(threadsList, { project, limit: 5 }).pipe(Effect.map(page => page.threads.find(row => row.title === 'interrupt-probe'))),
+          'the scripted thread was not found',
+        )
+        const active = yield* eventually(
+          client.invoke(runsList, { threadId: thread.id }).pipe(Effect.map(runs => runs.find(run => run.state === 'running'))),
+          'the turn was not running before Ctrl-C',
+        )
+        const before = yield* session.text()
+        yield* session.type('\u0003')
+        yield* Effect.gen(function* () {
+          yield* eventually(
+            client.invoke(runsGet, { runId: active.runId }).pipe(Effect.map(run => (run.state === 'cancelled' ? run : undefined))),
+            'Ctrl-C did not cancel the original run',
+          )
+          const prompt = `notre ${thread.id.slice(0, 8)} › `
+          yield* eventually(
+            session.text().pipe(Effect.map(text => (text.slice(before.length).includes(prompt) ? true : undefined))),
+            'the thread prompt never returned after Ctrl-C',
+          )
+        }).pipe(Effect.timeout('10 seconds'))
+        assert.include((yield* session.text()).slice(before.length), 'interrupting the turn')
+        yield* session.type('/help\n')
+        yield* session.waitFor('Run a shell command in the project', 'the recovered prompt did not accept /help')
+        yield* session.type('\u0003')
+        // The in-turn notice also says "Ctrl-C again to leave". Only the idle editor prints this suffix.
+        yield* session.waitFor('Ctrl-C again to leave; threads and runs stay', 'the idle prompt did not arm exit')
+        yield* session.type('\u0003')
+        assert.isTrue(Option.isSome(yield* session.exitWithin('3 seconds')), 'the second idle Ctrl-C did not close the terminal')
+      }).pipe(Effect.scoped, Effect.provide(platform)),
+    // Cold daemon and PTY startup have separate budgets from the ten-second cancellation deadline.
+    180_000,
+  )
+
   it.live(
     'each exit path ends the terminal within 2 s and the shared daemon keeps serving',
     () =>
