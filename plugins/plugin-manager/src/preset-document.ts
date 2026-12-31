@@ -61,12 +61,11 @@ const zen: ReadonlyArray<PackPlugin> = [
       projectTiles: true,
       phoneLanding: false,
       phoneHeader: 'project',
-      edgeBands: ['delegation.subagents'],
       listDisplay: { dense: false, creators: false, projectIcon: true, largeIcon: 'phone', quietHead: true, filterRow: false, modelLogos: false },
     },
   },
-  // Running subagents stand as one static button in the thread's jump row; their rows stay in Status and the card.
-  { id: 'delegation', config: { inMessages: false } },
+  // Running subagents keep the same live row under the composer and the same counts on the thread's line as outside zen.
+  { id: 'delegation' },
   { id: 'projects' },
   // The New page has one focus, its composer: no starter tasks above it.
   { id: 'starters', config: { screens: 'none' } },
@@ -149,7 +148,7 @@ const builtinPresets: ReadonlyArray<Preset> = [
   }),
   preset({
     name: 'zen',
-    version: '1.0.0',
+    version: '1.1.0',
     description:
       'Zen mode: a phone-first page with Threads, New, Projects and Search in the bottom bar, and every run you start waits for your review. It changes every device that uses this server. Leaving puts back what zen set unless changed since; reviews already waiting keep waiting.',
     plugins: zen,

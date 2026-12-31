@@ -7,7 +7,7 @@ import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { builtin } from '@notrecode/runtime'
-import { Deferred, Effect, Fiber, FileSystem, Path, Schedule } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Path, Schedule, Schema } from 'effect'
 import {
   type PackDocument,
   packsInstall,
@@ -381,6 +381,13 @@ const userPreset = (options: { readonly id: string; readonly plugins: Readonly<R
 })
 
 describe('presets exposure, active and leave', () => {
+  it('zen sets neither threads.edgeBands nor delegation.inMessages: running subagents read the same with and without it', () => {
+    const configOf = (id: string) => Presets.byName('zen')?.pack.plugins.find(plugin => plugin.id === id)?.config ?? {}
+    assert.notProperty(configOf('threads'), 'edgeBands')
+    assert.notProperty(configOf('delegation'), 'inMessages')
+    assert.include(Presets.pluginsOf('zen'), 'delegation', 'zen still switches delegation on')
+  })
+
   it('serves every preset write and recipe read to @admin only, presets.active to @ui, so a @default caller is refused', () => {
     const expand = (expose: ReadonlyArray<string>) => exposureOf({ expose, operations })
     const admin = expand(['@admin'])
@@ -667,11 +674,11 @@ describe('presets exposure, active and leave', () => {
               projectTiles: true,
               phoneLanding: false,
               phoneHeader: 'project',
-              edgeBands: ['delegation.subagents'],
               listDisplay: { dense: false, creators: false, projectIcon: true, largeIcon: 'phone', quietHead: true, filterRow: false, modelLogos: false },
             })
-            // Running subagents stand in the jump row; their lists stay out of the messages.
-            assert.deepInclude((yield* kernel.invoke(pluginsInfo, { id: 'delegation' })).settings.installation.config, { inMessages: false })
+            // Running subagents keep the live row and the thread line's counts zen leaves at their defaults.
+            assert.notProperty(threads, 'edgeBands')
+            assert.notProperty((yield* kernel.invoke(pluginsInfo, { id: 'delegation' })).settings.installation.config ?? {}, 'inMessages')
             // The viewer gets definitions and references; what an agent writes is not touched.
             assert.deepStrictEqual((yield* kernel.invoke(pluginsInfo, { id: 'code-intel' })).settings.installation.config, { fileMutations: false })
             assert.strictEqual((yield* kernel.invoke(pluginsInfo, { id: 'bubblify' })).settings.installation.enabled, false)
@@ -684,6 +691,63 @@ describe('presets exposure, active and leave', () => {
         })
       }).pipe(Effect.provide(NodeServices.layer)),
     // One runtime boot, an apply over nine plugins and a leave.
+    30_000,
+  )
+
+  it.live(
+    'a newer zen reaches an installation of the earlier one at the next start, and keeps what the person changed since',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const configOf = (id: string) =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const info = yield* kernel.invoke(pluginsInfo, { id })
+
+            return Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(info.settings.installation.config ?? {})
+          })
+        // The first start applies zen, then leaves the home as zen 1.0.0 would have: the thread's line without the band and
+        // the turn footer off. The person changed the list's order and turned the footer back on since.
+        yield* session({
+          home: dirs.home,
+          env: { HOME: dirs.home },
+          profile,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* kernel.invoke(presetsApply, { name: 'zen', confirm: true })
+            const threads = yield* configOf('threads')
+            yield* kernel.invoke(pluginsConfigure, { id: 'threads', config: { ...threads, edgeBands: ['delegation.subagents'], listSort: 'recent' } })
+            yield* kernel.invoke(pluginsConfigure, { id: 'delegation', config: { inMessages: true } })
+          }),
+        })
+        const recordPath = path.join(dirs.home, 'packs', 'installed', 'zen.json')
+        const record = JSON.parse(yield* fs.readFileString(recordPath))
+        record.version = '1.0.0'
+        for (const item of record.items) {
+          if (item.id === 'threads') item.applied.config = { ...item.applied.config, edgeBands: ['delegation.subagents'] }
+          if (item.id === 'delegation') item.applied.config = { inMessages: false }
+        }
+        yield* fs.writeFileString(recordPath, JSON.stringify(record))
+
+        yield* session({
+          home: dirs.home,
+          env: { HOME: dirs.home },
+          profile,
+          use: Effect.gen(function* () {
+            const threads = yield* configOf('threads').pipe(
+              Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: config => !('edgeBands' in config) }),
+              Effect.timeout('8 seconds'),
+            )
+            assert.notProperty(threads, 'edgeBands', 'the band zen 1.0.0 set and nobody changed is gone')
+            assert.strictEqual(threads['listSort'], 'recent', 'the order the person chose stays')
+            assert.strictEqual((yield* configOf('delegation'))['inMessages'], true, 'the footer the person turned back on stays on')
+            assert.strictEqual(JSON.parse(yield* fs.readFileString(recordPath)).version, Presets.byName('zen')?.version)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    // Two runtime boots, an apply, two config edits and the refresh the second start runs.
     30_000,
   )
 

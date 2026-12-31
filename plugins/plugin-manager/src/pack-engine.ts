@@ -266,6 +266,11 @@ interface Resolved {
   readonly commit: string | null
   /** A preset: its config keys go over what the plugin has, where any other pack states the plugin's whole config. */
   readonly merge?: boolean
+  /**
+   * A newer version of a preset over its own installation: a key or switch whose value is no longer the one the earlier
+   * version applied was set by the person since, and keeps their value.
+   */
+  readonly keepEdited?: boolean
 }
 
 /** One planned item and the work that applies it. `apply` returns the record item, or null when there is nothing to undo. */
@@ -645,6 +650,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
       readonly plugin?: string | undefined
       readonly path?: string | undefined
       readonly merge?: boolean | undefined
+      readonly keepEdited?: boolean | undefined
     },
     stage: string,
   ) =>
@@ -660,6 +666,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
           folder: null,
           commit: null,
           merge: input.merge === true,
+          keepEdited: input.keepEdited === true,
         } satisfies Resolved
       if (input.source !== undefined) return yield* fromSource({ source: input.source, plugin: input.plugin, path: input.path, stage })
       const found = (yield* knownPacks).find(each => each.document.name === input.name)
@@ -779,17 +786,29 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
         return carried === undefined ? current : carried.previous
       }
       const merge = resolved.merge === true || earlier.some(isMerged)
+      const keepEdited = resolved.keepEdited === true
       /** The config `plugin` ends with in this scope: a preset's keys over the present ones, less those it no longer sets. */
       const nextConfigOf = (plugin: PackPlugin, now: Schema.Json | undefined): Schema.Json | undefined => {
-        const own: JsonObject | undefined = isJsonObject(plugin.config) ? plugin.config : undefined
+        const before = earlierItem('plugin', plugin.id)
+        const earlierSet = before === undefined ? {} : keysSetBy(before)
+        // A plugin the preset no longer configures still loses the keys its earlier installation set.
+        const own: JsonObject | undefined = isJsonObject(plugin.config) ? plugin.config : merge && Object.keys(earlierSet).length > 0 ? {} : undefined
         if (!merge || own === undefined) return plugin.config
         const present = isJsonObject(now) ? now : {}
-        const before = earlierItem('plugin', plugin.id)
-        const base = before === undefined ? present : patchedConfig(present, keysSetBy(before), configBefore(before))
+        const base = before === undefined ? present : patchedConfig(present, earlierSet, configBefore(before))
 
         const under: JsonObject = isJsonObject(base) ? base : {}
+        const next: JsonObject = { ...under, ...own }
+        if (!keepEdited || before === undefined) return next
+        const kept = new Map(Object.entries(next))
+        for (const key of new Set([...Object.keys(earlierSet), ...Object.keys(own)])) {
+          if (sameJson(canonical(present[key] ?? null), canonical(earlierSet[key] ?? null))) continue
+          const value = present[key]
+          if (value === undefined) kept.delete(key)
+          else kept.set(key, value)
+        }
 
-        return { ...under, ...own }
+        return Object.fromEntries(kept)
       }
       const items: Array<PlanItem> = []
       const steps: Array<Step> = []
@@ -830,9 +849,13 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
       // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- the plan lists items in pack order; the yields are cheap reads (one per item) and the deferred step effects, which run later in this order
       for (const plugin of contents.plugins) {
         const known = view.known.find(each => each.id === plugin.id)
-        const enabled = plugin.enabled ?? true
+        const wanted = plugin.enabled ?? true
         const settings = known === undefined ? {} : Store.pluginSettings(scopeObject, known.kind === 'builtin' ? 'builtin' : 'installed', known.id)
         const current = { installed: known !== undefined, enabled: settings['enabled'] ?? null, config: settings['config'] ?? null }
+        // A switch the person turned since the earlier version applied stays as they left it.
+        const earlierSwitch = earlierItem('plugin', plugin.id)?.applied
+        const switchedSince = keepEdited && isJsonObject(earlierSwitch) && typeof current.enabled === 'boolean' && current.enabled !== earlierSwitch['enabled']
+        const enabled = switchedSince ? current.enabled === true : wanted
         if (known === undefined && plugin.source === undefined && plugin.lock === undefined)
           return yield* failed(
             `${name} needs ${plugin.id}, which this runtime does not have and the pack gives no source for`,
@@ -850,7 +873,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
         const configChanges =
           nextConfig !== undefined &&
           !sameJson(canonical(merge && isJsonObject(effective) ? (nextConfigOf(plugin, effective) ?? null) : nextConfig), canonical(effective))
-        const applied = { enabled, config: plugin.config ?? null, ...(merge ? { merged: true } : {}) }
+        const applied = { enabled: wanted, config: plugin.config ?? null, ...(merge ? { merged: true } : {}) }
         const enableChanges = known === undefined || known.configured !== enabled
         const action = known === undefined ? 'add' : configChanges || enableChanges ? 'change' : 'unchanged'
         // A plan line shows the pack's config as its caller may read it (`PersonalConfig.planned`); the comparison stays whole.
@@ -1532,6 +1555,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
     readonly plugin?: string | undefined
     readonly path?: string | undefined
     readonly merge?: boolean | undefined
+    readonly keepEdited?: boolean | undefined
   }
 
   const preview = (input: Selection & { readonly scope?: ConfigScope | undefined }) =>
@@ -1909,6 +1933,12 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
     packsList: list,
     packsPreview: preview,
     packsInstall: install,
+    /** The version and scope an installation of `name` recorded, or none when nothing is installed under that name. */
+    packsRecorded: (name: string) =>
+      Effect.map(
+        readRecord(name),
+        Option.map(record => ({ version: record.version, scope: record.scope })),
+      ),
     packsRemove: remove,
     packsRemovePreview: previewRemove,
     packsUpdate: update,

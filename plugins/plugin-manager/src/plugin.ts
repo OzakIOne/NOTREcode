@@ -716,6 +716,14 @@ export const makePluginManagerPlugin = (options: {
       // setup's loops and its old `autoRestart`: only the generation that serves follows lands and restarts.
       const ownGeneration = yield* Effect.cached(Effect.flatMap(handle.ready, kernel => Effect.map(kernel.generation, info => info.id)))
       yield* Effect.forkScoped(ownGeneration)
+      // A built-in preset this build changed reaches the installations that applied it: once the kernel serves, a newer
+      // version updates the keys that still hold what the earlier one set. The write builds the next generation, whose own
+      // pass finds every record current and writes nothing; a failure leaves the earlier values and costs nothing else.
+      yield* Effect.forkScoped(
+        Effect.flatMap(handle.ready, kernel =>
+          Effect.ignore(run(manager.presetsRefresh).pipe(Effect.provideService(Kernel, kernel), Effect.withSpan('presets refresh'))),
+        ),
+      )
       const servingGeneration = Effect.flatMap(ownGeneration, own =>
         Effect.flatMap(handle.ready, kernel => Effect.map(kernel.generation, info => info.id === own)),
       )
