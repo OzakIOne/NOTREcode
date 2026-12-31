@@ -30,8 +30,8 @@ interface Edges {
 /** The box's distance over the column, or `null` when the line is out of sight; at most half the conversation, so the rows keep room. */
 const over = (options: { readonly line: Edges; readonly column: Edges; readonly conversation: Edges }): number | null => {
   const { line, column, conversation } = options
-  // In sight: at least its upper half shows between the header and the composer.
-  const seen = line.bottom > line.top && line.top >= conversation.top && (line.top + line.bottom) / 2 <= column.top
+  // In sight: it starts between the header and the composer's column, whose edge row it stands in at the newest message.
+  const seen = line.bottom > line.top && line.top >= conversation.top && line.top <= column.top
   return seen ? Math.round(Math.min(column.top - line.top + gap, (conversation.bottom - conversation.top) / 2)) : null
 }
 

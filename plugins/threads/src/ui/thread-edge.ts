@@ -180,7 +180,11 @@ const styles = {
       // Never higher than the sheet may be: its measured height is a frame late when the window gets lower (a phone's keyboard).
       bottom: 'min(var(--status-sheet, 70dvh), 70dvh)',
       zIndex: 39,
+      translate: 'none',
     },
+    // The thread's line stands in the row's place, glued to the stack over the message box: the buttons stand on it.
+    '[data-part="conversation"]:has([data-part="thread-line"]) &': { translate: '0 -38px' },
+    phone: { '[data-part="conversation"]:has([data-part="thread-line"]) &': { translate: '0 -50px' } },
     '&:not(:has(button))': { display: 'none' },
     // At the newest message the thread's line says it already, except in Focus panel, which has no line, and a
     // static band button, which stands there whatever the scroll.

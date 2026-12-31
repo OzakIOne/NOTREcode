@@ -1730,6 +1730,8 @@ const styles = {
     paneNarrow: { '&::after': { height: '52px' } },
     phoneLayout: { '&::after': { height: '52px' } },
     '[data-thread-empty="true"] &': { '&::after': { height: 0 } },
+    // The thread's line stands in that row, over the messages: the newest one ends above it, and the buttons stand on it.
+    '&:has([data-part="thread-lane"] > [data-part="thread-line"])::after': { height: 0 },
   }),
   composerColumn: css.class(columnBase, {
     position: 'relative',
