@@ -141,12 +141,7 @@ delete the hold), and the rate over a week. After both, this file goes: its livi
       leaves the running gate alone and keeps the line out of later gates. Verified on `ba78a017a607` by
       `fleet-status.test.ts` (9 passed) and `bisect-culprit.test.ts` (1 passed, including four lines reduced to
       three). ^b7t3nw9r
-- [ ] **NOT STARTED** A jj write of the land tool that meets a busy `.git/index.lock` can be repeated safely when it moves git's HEAD.
-      Measured 2026-12-26 in a scratch repository, jj 0.46.0 and 0.48.0: a describe of the parent of a colocated workspace's `@`
-      moves HEAD, then fails on the lock (exit 1), and the next jj command takes the half-done write for a second copy of the
-      change. The retry in `write` (`tooling/land/jj.ts`) then fails with "Change ID is divergent" although the lock is gone:
-      loud, but a person has to abandon a copy. Not checked: whether a landing meets it, since the land workspace may have no git
-      folder of its own; and whether jj knows the fault. ^jjhdlk48
+- [x] Check a colocated workspace's index.lock before a jj write. Retry only the probe because a failed write may already have moved HEAD. A lock encountered during the write calls for inspecting the operation log. The scratch lock case in `tooling/land/test/index-lock.test.ts` failed before and passed after. ^jjhdlk48
 
 ## Generated files on main, 27 December 2026
 
