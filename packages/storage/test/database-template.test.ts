@@ -200,7 +200,7 @@ describe('a home that starts from a migrated copy', () => {
   )
 
   live(
-    'a migration that reads what a boot wrote leaves every home to migrate itself',
+    'a migration that reads what a boot wrote fails the next homes, naming its plugin',
     Effect.gen(function* () {
       const plugin = 'template-boot-row'
       const settle: Migration = {
@@ -233,37 +233,58 @@ describe('a home that starts from a migrated copy', () => {
           }),
         },
       ]
-      assert.deepStrictEqual([yield* once, yield* once, yield* once], [['by the boot'], ['by the boot'], ['by the boot']])
+      assert.deepStrictEqual(yield* once, ['by the boot'])
+      for (const exit of [yield* Effect.exit(once), yield* Effect.exit(once)])
+        assert.include(String(exit), 'the migrations of template-boot-row, run again on an empty database, change other rows')
     }),
   )
 
   live(
-    'migrations that cannot be replayed leave every home to migrate itself',
+    'migrations that cannot be replayed fail the next homes, naming their plugin and the cure',
     Effect.gen(function* () {
-      const plugin = 'template-once'
-      const run = (allowed: { left: number }, filename: string) =>
-        boot({
-          plugin,
-          filename,
-          body: 'row',
-          migrations: [
-            {
-              id: '001-notes',
-              // Fails when it is replayed: the replay is the second run, and only it runs outside a home's own boot.
-              run: Effect.gen(function* () {
-                const sql = yield* SqlClient.SqlClient
-                allowed.left -= 1
-                yield* allowed.left < 0 ? sql`SELECT * FROM absent` : sql`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`
-              }),
-            },
-          ],
+      const plugin = 'template-held-client'
+      // The fault this found: a step written inside a boot, on that boot's client, which is closed when the copy is made.
+      const once = Effect.gen(function* () {
+        const request: FreshDatabaseRequest = { filename: yield* home, plugins: [plugin], distributed: [], open: filename => sqliteDriver.open({ filename }) }
+
+        return yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+
+          return yield* migrate({ plugin, migrations: [{ id: '001-held', run: sql`CREATE TABLE held (id INTEGER PRIMARY KEY)` }] })
+        }).pipe(Effect.provide(openFromTemplate(request)))
+      })
+      assert.deepStrictEqual(yield* once, ['001-held'])
+      for (const exit of [yield* Effect.exit(once), yield* Effect.exit(once)]) {
+        assert.include(String(exit), 'the migrations of template-held-client, run again on an empty database, fail')
+        assert.include(String(exit), 'Declare them once at module level')
+      }
+    }),
+  )
+
+  live(
+    'a boot stopped halfway through a list still leaves a copy of the lists it finished',
+    Effect.gen(function* () {
+      const { migrations } = notes()
+      const [plugin, half] = ['template-stopped', 'template-stopped-half']
+      const steps: ReadonlyArray<Migration> = [
+        { id: '001-half', run: Effect.flatMap(SqlClient.SqlClient, sql => sql`CREATE TABLE half AS SELECT 1 AS one`) },
+        { id: '002-stops', run: Effect.interrupt },
+      ]
+      const once = (list: ReadonlyArray<Migration>) =>
+        Effect.gen(function* () {
+          const request: FreshDatabaseRequest = {
+            filename: yield* home,
+            plugins: [plugin, half],
+            distributed: [],
+            open: filename => sqliteDriver.open({ filename }),
+          }
+
+          return yield* Effect.andThen(migrate({ plugin, migrations }), migrate({ plugin: half, migrations: list })).pipe(
+            Effect.provide(openFromTemplate(request)),
+          )
         })
-      const first = { left: 1 }
-      assert.deepStrictEqual(yield* run(first, yield* home), ['row'])
-      const second = { left: 1 }
-      assert.deepStrictEqual(yield* run(second, yield* home), ['row'])
-      assert.strictEqual(first.left, -1, 'the replay ran the first boot’s migration and failed')
-      assert.strictEqual(second.left, 0, 'the second home applied its own')
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(once(steps))))
+      for (const _ of [1, 2]) assert.deepStrictEqual(yield* once(steps.slice(0, 1)), ['001-half'])
     }),
   )
 })
@@ -353,6 +374,30 @@ describe('an open database that is filled from a migrated copy', () => {
       assert.isTrue(Exit.isFailure(yield* Effect.exit(failed)))
       for (const body of ['first', 'second', 'third']) assert.deepStrictEqual(yield* fill({ plugin, migrations, body }), ['welcome', body])
       assert.lengthOf(ran, 5, 'one step of the failed boot, two of the first good one, two of the copy')
+    }),
+  )
+
+  live(
+    'migrations that cannot be replayed fail the next ones too',
+    Effect.gen(function* () {
+      const plugin = 'fill-held-client'
+      const once = Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* bootFromTemplate({
+          sql,
+          plugins: [plugin],
+          boot: migrate({ plugin, migrations: [{ id: '001-held', run: sql`CREATE TABLE held (id INTEGER PRIMARY KEY)` }] }),
+        })
+      }).pipe(Effect.provide(sqliteDriver.open({ filename: yield* home })))
+      yield* once
+      const again = Effect.flatMap(home, filename =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+          yield* bootFromTemplate({ sql, plugins: [plugin], boot: Effect.void })
+        }).pipe(Effect.provide(sqliteDriver.open({ filename }))),
+      )
+      for (const exit of [yield* Effect.exit(again), yield* Effect.exit(again)])
+        assert.include(String(exit), 'the migrations of fill-held-client, run again on an empty database, fail')
     }),
   )
 

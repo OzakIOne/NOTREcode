@@ -112,6 +112,8 @@ From the second boot of a plugin set on, a unit test's new home starts from a co
 (`tooling/vitest/database-template.ts`). A test about migrations, backups, setup or the first start never does; it is
 recognised by its path (`migratesItself` in that file), so name such a file after its subject. A test that builds its
 kernel itself with `makeKernelWithBus` gets the copy too, when its database is an empty file (not `:memory:`).
+When a plugin's migrations cannot run a second time, no copy can be made, and the next home of that set fails and names the
+plugin: declare its steps once at module level and take the `SqlClient` inside each step.
 `NOTRECODE_TEST_DATABASE_COPY=0` turns copies off for a whole run: use it when a boot fails only in a test.
 No run sets it by itself today: the whole-project run after a push, which had copies off, is gone. A fault a copy hides shows only
 in a run that sets it, so set it once when you change how a home is created or migrated.
