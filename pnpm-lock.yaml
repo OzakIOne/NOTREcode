@@ -5599,6 +5599,9 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@notrecode/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@notrecode/plugin-manager':
         specifier: workspace:*
         version: link:../plugin-manager
@@ -9002,6 +9005,9 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@notrecode/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../mcp

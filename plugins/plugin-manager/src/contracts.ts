@@ -339,9 +339,14 @@ export const pluginsRemove = defineOperation({
   kind: 'mutation',
   asksAs: 'removes a plugin',
   exposure: ['admin'],
-  description: 'Remove an installed plugin: its files, lock entry and settings. Destructive: requires confirm: true. Runs only when the user asked.',
-  input: Schema.Struct({ id: Schema.String, confirm: Schema.Literal(true) }),
-  output: ChangeResult,
+  description:
+    'Preview removal of an installed plugin. Confirm to remove files, lock entry and settings. Stored keys are kept unless deleteData is true. Runs only when the user asked.',
+  input: Schema.Struct({ id: Schema.String, confirm: Schema.optionalKey(Schema.Boolean), deleteData: Schema.optionalKey(Schema.Boolean) }),
+  output: Schema.Struct({
+    ...ChangeResult.fields,
+    preview: Schema.Boolean,
+    storage: Schema.Struct({ count: Schema.NullOr(Schema.Int), deleted: Schema.Boolean }),
+  }),
   error: PluginManagerError,
 })
 

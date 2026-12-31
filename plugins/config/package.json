@@ -30,6 +30,7 @@
     "@notrecode/plugin-manager": "workspace:*",
     "@notrecode/runtime": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/storage": "workspace:*",
     "@notrecode/themes": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"

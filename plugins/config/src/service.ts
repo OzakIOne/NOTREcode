@@ -38,7 +38,8 @@ import type { ConfigHistoryShape } from './history.ts'
 import { type SettingDefinition, SettingsCatalog, type SettingsRegistry } from './registry.ts'
 import { PersonalFields } from '@notrecode/runtime-contracts/personal-fields'
 import { ConfigDocument, type FileLayer, type Layers, type ProfileLayer, resolveSetting, validateDocument } from './resolve.ts'
-import type { ConfigStoreFailure, ConfigStoreShape, ConfigTarget, JsonObject } from '@notrecode/runtime-contracts/services'
+import { pluginKvTransfer } from '@notrecode/storage/plugin-kv'
+import { ConfigStoreFailure, type ConfigStoreShape, type ConfigTarget, type JsonObject } from '@notrecode/runtime-contracts/services'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
@@ -74,7 +75,9 @@ interface SwappedWritten {
   readonly whole: boolean
 }
 
+const storageFailure = (error: { message: string; hint: string }) => new ConfigStoreFailure({ location: 'plugin_kv', message: error.message, hint: error.hint })
 export interface ConfigServiceOptions {
+  readonly transfer?: Effect.Success<typeof pluginKvTransfer>
   readonly registry: SettingsRegistry
   readonly store: ConfigStoreShape
   /** The runtime's project; `null` when it runs without one. */
@@ -414,6 +417,7 @@ export class ConfigAccess {
 }
 
 export const makeConfigService = Effect.fn('config service make')(function* (options: ConfigServiceOptions) {
+  const transfer = options.transfer ?? (yield* pluginKvTransfer)
   const registry = options.registry
   const store = options.store
   // audit-justified unbounded-queue: one change per config write, at human speed; watchers need every scope that changed
@@ -1194,7 +1198,13 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     const asked = input.sections ?? []
     const sectionsRead =
       asked.length === 0 ? null : yield* PortableSections.export({ kernel: options.sections, sections: asked, device: input.device, redacted })
+    const data =
+      input.includePlugins !== false && input.keys === undefined && input.scopes === undefined && (yield* callerRootedAtOwner)
+        ? yield* transfer.export(input.plugins).pipe(Effect.mapError(storageFailure))
+        : []
+    const pluginData = data.map(row => ({ ...row, value: SecretReferences.redact(row.value, `pluginData:${row.plugin}.${row.key}`, redacted) }))
     const base: ConfigExport = {
+      ...(pluginData.length ? { pluginData } : {}),
       format: 'notrecode.config',
       version: 1,
       exportedAt: new Date(yield* Clock.currentTimeMillis).toISOString(),
@@ -1202,6 +1212,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       settings,
       plugins,
       secrets: SecretReferences.aliases([
+        ...pluginData.map(row => row.value),
         ...settings.map(setting => setting.value),
         ...(installed ?? []),
         ...(sectionsRead === null ? [] : [JSON.stringify(sectionsRead.sections)]),
@@ -1277,6 +1288,9 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     const wanted = input.plugins === undefined ? null : new Set(input.plugins)
     const where: Where = { project: input.project }
     const pluginOfKey = (key: string) => registry.find(key)?.info.plugin ?? key.split('.')[0] ?? key
+    const pluginData = (document.pluginData ?? []).filter(row => wanted === null || wanted.has(row.plugin))
+    if (pluginData.length && !(yield* callerRootedAtOwner))
+      return yield* new ConfigImportInvalid({ message: 'Only the installation owner can restore plugin data.', hint: 'Ask the owner to import this document.' })
     const entries = document.settings.filter(entry => wanted === null || wanted.has(pluginOfKey(entry.key)))
     const known = entries.flatMap(entry => {
       const definition = registry.find(entry.key)
@@ -1479,11 +1493,22 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
 
       return live
     })
-    const appliedLive = applied ? yield* withWriteLock(false, commitImport) : null
-    if (applied) yield* portable.apply
-    const total = effective.length + sectionWrites + installs.length
+    const commit = transfer
+      .import(
+        pluginData,
+        Effect.tap(commitImport, () => portable.apply),
+      )
+      .pipe(
+        Effect.catchTags({
+          PluginKvFailure: error => Effect.fail(storageFailure(error)),
+          PluginKvQuotaExceeded: error => Effect.fail(storageFailure(error)),
+        }),
+      )
+    const appliedLive = applied ? yield* withWriteLock(false, commit) : null
+    const total = effective.length + sectionWrites + installs.length + pluginData.length
 
     const result: ImportResult = {
+      ...(pluginData.length ? { pluginKeys: pluginData.length } : {}),
       applied,
       mode,
       changes: changesList,

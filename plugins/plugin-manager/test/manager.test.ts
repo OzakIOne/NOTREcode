@@ -983,8 +983,10 @@ export default definePlugin({
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
             yield* installFixture(source)
-            const unconfirmed = yield* Effect.flip(kernel.invokeEncoded('plugins.remove', { id: 'greeter' }))
-            assert.strictEqual(unconfirmed._tag, 'InvalidInput', 'confirm has no default')
+            const unconfirmed = yield* kernel.invoke(pluginsRemove, { id: 'greeter', deleteData: true })
+            assert.isTrue(unconfirmed.preview)
+            assert.isFalse(unconfirmed.storage.deleted)
+            assert.include(yield* registered, 'greet.say')
             const removed = yield* kernel.invoke(pluginsRemove, { id: 'greeter', confirm: true })
             assert.include(removed.generation.removed, 'greeter')
             assert.notInclude(yield* registered, 'greet.say')

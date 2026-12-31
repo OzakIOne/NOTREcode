@@ -1,3 +1,4 @@
+import { pluginKvTransfer } from '@notrecode/storage/plugin-kv'
 import { ConfigStore, PluginControl } from '@notrecode/runtime-contracts/services'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute, type Contribution } from '@notrecode/kernel/contribution'
@@ -666,6 +667,7 @@ export const makePluginManagerPlugin = (options: {
     version: '0.1.0',
     operations,
     setup: Effect.gen(function* () {
+      const transfer = yield* pluginKvTransfer
       const control = yield* PluginControl
       const path = yield* Path.Path
       const services = PersonalConfig.unviewed(
@@ -967,7 +969,28 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsUpdate).impl({ name: 'manager', run: input => run(manager.update(input)) }),
         contribute(pluginsSync).impl({ name: 'manager', run: () => run(manager.sync) }),
         contribute(pluginsFollowRevert).impl({ name: 'manager', run: input => run(manager.followRevert(input)) }),
-        contribute(pluginsRemove).impl({ name: 'manager', run: input => run(manager.remove(input)) }),
+        contribute(pluginsRemove).impl({
+          name: 'manager',
+          run: input =>
+            run(
+              Effect.gen(function* () {
+                const storage = yield* transfer.remove({ id: input.id })
+                if (input.confirm !== true)
+                  return {
+                    id: input.id,
+                    preview: true,
+                    storage,
+                    files: [],
+                    generation: { generation: yield* ownGeneration, added: [], removed: [], changed: [] },
+                  }
+                if (input.deleteData === true && storage.count === null)
+                  return yield* new PluginOperationFailed({ message: 'Plugin storage is unavailable.', hint: 'Retry with storage enabled.' })
+                const change = yield* manager.remove(input)
+
+                return { ...change, preview: false, storage: input.deleteData === true ? yield* transfer.remove(input) : storage }
+              }),
+            ),
+        }),
         contribute(pluginsEnable).impl({ name: 'manager', run: input => run(manager.enable(input)) }),
         contribute(pluginsDisable).impl({ name: 'manager', run: input => run(manager.disable(input)) }),
         contribute(pluginsConfigure).admit({

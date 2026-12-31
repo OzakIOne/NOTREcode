@@ -4,7 +4,7 @@ import { Effect, FileSystem, Option, Path } from 'effect'
 import type { SqlClient } from 'effect/sql'
 import { openStorage } from '../src/index.ts'
 import { sqliteDriver } from '../src/platform-sqlite.ts'
-import { makePluginKv, type PluginKvOwner } from '../src/plugin-kv.ts'
+import { pluginKvTransfer, makePluginKv, type PluginKvOwner } from '../src/plugin-kv.ts'
 
 /** A fresh SQLite file for one test, opened as the layer its effect is provided with. */
 const withFreshDatabase = <A, E>(use: Effect.Effect<A, E, SqlClient.SqlClient>, settings: { readonly pluginKvQuotaBytes?: number } = {}) =>
@@ -21,6 +21,46 @@ const withFreshDatabase = <A, E>(use: Effect.Effect<A, E, SqlClient.SqlClient>, 
 const installation: PluginKvOwner = { scope: 'installation' }
 
 describe('the plugin key-value store', () => {
+  it.live('moves selected keys and owners to a fresh home', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const one = yield* makePluginKv('one')
+        const two = yield* makePluginKv('two')
+        yield* one.set({ owner: installation, key: 'name', value: { nested: [true, null] } })
+        yield* one.set({ owner: { scope: 'thread', id: 't' }, key: 'name', value: 42 })
+        yield* two.set({ owner: installation, key: 'name', value: 'private' })
+        const data = yield* (yield* pluginKvTransfer).export(['one'])
+        assert.strictEqual(data.length, 2)
+        yield* withFreshDatabase(
+          Effect.gen(function* () {
+            const target = yield* pluginKvTransfer
+            yield* target.import(data, Effect.fail('refused')).pipe(Effect.flip)
+            assert.deepStrictEqual(yield* target.export(), [])
+            yield* target.import(data, Effect.void)
+            assert.deepStrictEqual(yield* target.export(), data)
+          }),
+        )
+      }),
+    ),
+  )
+
+  it.live('previews removal and only clears the opted-in plugin', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const transfer = yield* pluginKvTransfer
+        for (const id of ['one', 'two']) yield* (yield* makePluginKv(id)).set({ owner: installation, key: 'k', value: id })
+        const before = yield* transfer.export()
+        assert.deepStrictEqual(yield* transfer.remove({ id: 'one' }), { count: 1, deleted: false })
+        assert.deepStrictEqual(yield* transfer.export(), before)
+        yield* transfer.remove({ id: 'one', deleteData: true })
+        assert.deepStrictEqual(
+          yield* transfer.export(),
+          before.filter(row => row.plugin === 'two'),
+        )
+      }),
+    ),
+  )
+
   it.live('counts UTF-8 bytes across owners, rolls back excess writes and frees room on delete per plugin', () =>
     withFreshDatabase(
       Effect.gen(function* () {

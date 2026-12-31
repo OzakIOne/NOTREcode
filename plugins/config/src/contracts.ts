@@ -1,3 +1,4 @@
+import { PluginKvData } from '@notrecode/storage/plugin-kv'
 import { ConfigStoreFailure, PendingRestart } from '@notrecode/runtime-contracts/services'
 import { PluginSurface } from '@notrecode/runtime-contracts/plugin-surface'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -473,6 +474,7 @@ export const configExportVersion = 1
 
 /** The shareable document. Versioned: an importer refuses a `version` it does not know, with the upgrade hint. */
 export const ConfigExport = Schema.Struct({
+  pluginData: Schema.optionalKey(PluginKvData),
   format: Schema.Literal(configExportFormat),
   version: Schema.Literal(configExportVersion),
   exportedAt: Schema.String,
@@ -560,6 +562,7 @@ export type PluginInstall = typeof PluginInstall.Type
 export const PendingGrant = Schema.Struct({ id: Schema.String, permissions: Schema.Array(Schema.String), hint: Schema.String })
 
 export const ImportResult = Schema.Struct({
+  pluginKeys: Schema.optionalKey(Schema.Int),
   applied: Schema.Boolean,
   mode: Schema.Literals(['merge', 'replace']),
   changes: Schema.Array(ImportChange),
