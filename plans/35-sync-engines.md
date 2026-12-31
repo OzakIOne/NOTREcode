@@ -15,9 +15,11 @@ three rounds with Opus and Astra (the Flash seat unavailable) scored 6/8, 7/8 an
 `.tmp/s4c/2026-12-31/`). Cut smaller (orchestrator, 2026-12-31): the first slice is the overlay alone, in memory, with
 no persistence and no offline merge; it settles on a fresh read and, when a delivery's outcome is unknown, drops the
 guess and shows the server state (`^s4cvrt9m`). That slice is scored alone by Opus and Astra, 8 or more from both, in
-two rounds at most, before code. The cut slice failed too: 7/7 then 7/8 (rows and rounds:
-`.tmp/s4c/2026-12-31/slice1/`); its last row and the unscored round 2 edits are in `final.md` there. No code starts; the
-next step is the orchestrator's call. Retries bounded by the write record (S4e `^s4ertry7`), restores against removals across
+two rounds at most, before code. The cut slice failed too, in three rounds: 7/7, 7/8, then 7/8
+after folding round 2's edits (rows and rounds: `.tmp/s4c/2026-12-31/slice1/`). Both seats' last finding: reads run
+concurrently on the server, so the order a client sends them cannot prove the order of their snapshots; a band stays
+unless the pending read was sent after the band was admitted or comparable revisions prove it covers the band. S4 is
+parked (orchestrator, 2026-12-31: no fourth round); S4b and S4d stay blocked, waiting on `^s4cvrt9m`. Retries bounded by the write record (S4e `^s4ertry7`), restores against removals across
 sessions (S4f `^s4frstr9`) and persistence through S3's outbox (S4g `^s4gbxq2k`) wait on it, as do S4b and S4d.
 
 | Slice        | State                     | Revision                       | Proof                                                              |
@@ -27,7 +29,7 @@ sessions (S4f `^s4frstr9`) and persistence through S3's outbox (S4g `^s4gbxq2k`)
 | S2b          | handed over               | szslmwvv (keep/s2b-change-log) | fleet unit f6102094d10f60da (104 tests), handover f07c1570601c4388 |
 | S3           | on main (thread 784b668b) | 67587373ea4                    | in that thread                                                     |
 | S4a          | handed over               | lvxttyyy (keep/s4a-since)      | fleet unit 139a6d54afaa8808 (70 tests)                             |
-| S4c, S4b     | S4c design, S4b waits     |                                |                                                                    |
+| S4c, S4b     | parked, S4b waits on S4c  |                                |                                                                    |
 | S5–S7, E1–E3 | not started               |                                |                                                                    |
 
 ## 1. The question
