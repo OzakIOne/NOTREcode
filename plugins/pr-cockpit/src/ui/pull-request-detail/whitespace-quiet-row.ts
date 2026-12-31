@@ -37,7 +37,7 @@ export const WhitespaceOnlyRow = (
       h.p.class(styles.text).children('Only whitespace changes here'),
       h.button
         .attr('type', 'button')
-        .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+        .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
         .on('click', PullRequestDetailPanelMessage.ShowedWhitespace({ path: options.path, hunkIndex: options.hunkIndex }))
         .children('Show'),
     )

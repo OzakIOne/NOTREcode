@@ -368,12 +368,12 @@ const KeptCommentCard = (h: ReviewH, comment: KeptComment, standing: ShownDraftS
             standing !== 'not-listed' &&
             h.button
               .attr('type', 'button')
-              .class(buttonClasses.ghostXs)
+              .class(buttonClasses.ghostSm)
               .on('click', reviewing(ReviewMessage.OpenedField({ field: { _tag: 'Line', anchor, quote }, text: body })))
               .children('Edit'),
           h.button
             .attr('type', 'button')
-            .class(`${buttonClasses.ghostXs} ${styles.remove}`)
+            .class(`${buttonClasses.ghostSm} ${styles.remove}`)
             .on('click', reviewing(ReviewMessage.RemovedKeptComment({ anchor })))
             .children('Remove'),
         ),

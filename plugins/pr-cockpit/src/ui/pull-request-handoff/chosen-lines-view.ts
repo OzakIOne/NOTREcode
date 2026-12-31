@@ -115,7 +115,7 @@ const StretchButton = (
   const ref = direction === 'above' ? ChosenLinesAboveRef : ChosenLinesBelowRef
   const button = h.button
     .attr('type', 'button')
-    .class(buttonClasses.ghostXs)
+    .class(buttonClasses.ghostSm)
     .ref(ref.at(refKey))
     .attr(marker, '')
     .disabled(to === null || message === null)
@@ -202,7 +202,7 @@ export const ChosenLinesBar = (
 ) => {
   const clear = h.button
     .attr('type', 'button')
-    .class(buttonClasses.ghostXs)
+    .class(buttonClasses.ghostSm)
     .attr('data-pr-clear-chosen-lines', '')
     .on('click', chosenLinesMessage(ChosenLinesMessage.Cleared()))
     .children('Clear')

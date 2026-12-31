@@ -123,7 +123,7 @@ export const PullRequestTitleHeader = <C extends View.Children<PullRequestDetail
       .children(
         h.button
           .attr('type', 'button')
-          .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+          .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
           .ref(TitleEditButtonRef.at(panelKey))
           .attr('aria-label', 'Edit title')
           .attr('data-tip', 'Edit title')
@@ -193,7 +193,7 @@ export const PullRequestTitleHeader = <C extends View.Children<PullRequestDetail
           h.div.class(styles.buttons).children(
             h.button
               .attr('type', 'button')
-              .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+              .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
               .disabled(saving)
               .attr('data-pr-title-cancel', panelKey)
               .on('keydown', ({ key, composing }) => (key === 'Escape' && !composing ? gotTitleEditMessage(TitleEditMessage.ClickedCancel()) : undefined), {

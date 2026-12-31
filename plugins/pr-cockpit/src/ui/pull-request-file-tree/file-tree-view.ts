@@ -367,7 +367,7 @@ const renderTreePanel = (
         h.span.class(styles.headCount).attr('data-pr-tree-count', String(files.length)).children(String(files.length)),
         h.button
           .attr('type', 'button')
-          .class(`${buttonClasses.ghostXs} ${phoneTargets} ${styles.foldAll}`)
+          .class(`${buttonClasses.ghostSm} ${phoneTargets} ${styles.foldAll}`)
           .attr('data-pr-tree-fold-all', '')
           .attr('data-tip', allOpen ? 'Fold all folders' : 'Open all folders')
           .disabled(folders.length === 0)
@@ -484,7 +484,7 @@ const renderTreePanel = (
             hiddenCount > 0 &&
               h.button
                 .attr('type', 'button')
-                .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+                .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
                 .attr('data-pr-tree-test-files-show', '')
                 .on('click', PullRequestDetailPanelMessage.ShowedFileTreeTestFiles())
                 .children('Show'),
