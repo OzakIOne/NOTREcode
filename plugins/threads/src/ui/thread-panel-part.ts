@@ -1345,6 +1345,13 @@ const styles = {
     flexDirection: 'column',
     minWidth: 0,
     minHeight: 0,
+    // On a short window the open batch takes the room of the run line ("Waiting for your answers"), which hides while the batch
+    // is open: the card already says the turn waits on answers (owner, 2026-12-31).
+    '@media (max-height: 520px)': {
+      '&:has([data-question-batch]) [id^="approval-waiting"]': { display: 'none' },
+      // The status lines inside the batch's row ("Thread context" on a phone) hide the same way (owner, 2026-12-31).
+      '&:has([data-question-batch]) [data-part="context-strip"]': { display: 'none' },
+    },
   }),
   /** What the marks take of the conversation while they show (`web.threadMarks`). */
   gutter: css.class({
@@ -1739,6 +1746,19 @@ const styles = {
     order: 1,
     display: 'flex',
     flexDirection: 'column',
+    // On a short window an open batch takes the column's room under the header (`dock`): the column grows with it.
+    '@media (max-height: 520px)': {
+      '&:has([data-question-batch])': { flex: '1 1 0', minHeight: 0 },
+      // The composer folds to its input line while the batch waits: the tool row (folder, machine, Send) shows once the input has focus or holds a draft.
+      '&:has([data-question-batch]) [data-part="composer-card"]:not(:focus-within):not(:has([data-holds-draft], [aria-expanded="true"])) [data-part="composer-bar"]':
+        {
+          maxHeight: '0px',
+          paddingTop: 0,
+          paddingBottom: 0,
+          overflow: 'hidden',
+          visibility: 'hidden',
+        },
+    },
     // Between the buttons of its first row, a press and the wheel reach the messages behind it.
     pointerEvents: 'none',
     '& > :not([data-part="jumps"])': { pointerEvents: 'auto' },
@@ -1992,11 +2012,22 @@ const styles = {
     // A batch of questions: the dock takes up to half the window and scrolls the rows it holds (the batch card does not
     // shrink, `question-card.ts`, `batch`). No floor: a floor of 200 px pushed the composer out of a 440 px window.
     '&:has([data-question-batch])': { maxHeight: 'min(50dvh, calc(100dvh - 360px))' },
+    // On a short window (under 520 px) the batch takes half the window: its questions scroll inside it, and the card keeps its
+    // head and Skip/Submit row (`question-card.ts`). The run line above it hides there (`conversation`), so the room goes to
+    // the card (owner, 2026-12-31: the card says the turn waits on answers; the line comes back when the batch is answered).
+    '@media (max-height: 520px)': {
+      // The batch takes the room between the header's bottom and the composer's top (the composer column grows, see
+      // `composerColumn`): no fixed cap, so the dock's top is the column's top, under the header.
+      '&:has([data-question-batch])': { maxHeight: 'none', flex: '1 1 0', minHeight: 0 },
+    },
     // A phone keeps the context strip below the banner rows instead of letting it cover the last row; a phone's batch of
     // questions takes 58dvh (`question-card.ts`, `batch`).
     phone: {
       '&:has([data-part="context-strip"] button)': { maxHeight: '40dvh' },
       '&:has([data-question-batch])': { maxHeight: '58dvh' },
+      '@media (max-height: 520px)': {
+        '&:has([data-question-batch])': { maxHeight: 'none', flex: '1 1 0', minHeight: 0 },
+      },
     },
     overflowY: 'auto',
     overscrollBehavior: 'contain',

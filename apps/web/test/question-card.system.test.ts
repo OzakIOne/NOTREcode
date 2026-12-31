@@ -354,14 +354,17 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(first, 'batch-desktop-short-01-open.png')
           const shortFirstShown = yield* Effect.promise(() =>
-            first.locator('[data-question-item]').nth(0).evaluate(element => {
-              let scroller = element.parentElement
-              while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
-              if (scroller === null) return true
-              const shown = scroller.getBoundingClientRect()
-              const own = element.getBoundingClientRect()
-              return scroller.clientHeight > 0 && own.top < shown.bottom && own.bottom > shown.top
-            }),
+            first
+              .locator('[data-question-item]')
+              .nth(0)
+              .evaluate(element => {
+                let scroller = element.parentElement
+                while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
+                if (scroller === null) return true
+                const shown = scroller.getBoundingClientRect()
+                const own = element.getBoundingClientRect()
+                return scroller.clientHeight > 0 && own.top < shown.bottom && own.bottom > shown.top
+              }),
           )
           // The composer stays on screen under the form: a floor on the card or the dock must not push it out of the window
           // (the owner's review, 2026-12-31: the send button and the Ask row were cut off).
@@ -389,25 +392,39 @@ describe('web: the question card after leaving the thread and coming back', () =
           // The first question's choices are drawn inside the card and inside the window: a card that shows its head, its count
           // and Skip all but no choice fails here (the owner's review, 2026-12-31, on the 1280 × 440 picture).
           const shortChoice = yield* Effect.promise(() =>
-            first.locator('[data-question-item]').nth(0).evaluate(item => {
-              // The part of an element that is drawn: its box cut by every ancestor that clips (any overflow but visible), and the window.
-              const visibleBox = (element: HTMLElement) => {
-                const own = element.getBoundingClientRect()
-                let top = Math.max(0, own.top)
-                let bottom = Math.min(window.innerHeight, own.bottom)
-                for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
-                  const style = getComputedStyle(ancestor)
-                  if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
-                  const box = ancestor.getBoundingClientRect()
-                  top = Math.max(top, box.top)
-                  bottom = Math.min(bottom, box.bottom)
+            first
+              .locator('[data-question-item]')
+              .nth(0)
+              .evaluate(item => {
+                // The part of an element that is drawn: its box cut by every ancestor that clips (any overflow but visible), and the window.
+                const visibleBox = (element: HTMLElement) => {
+                  const own = element.getBoundingClientRect()
+                  let top = Math.max(0, own.top)
+                  let bottom = Math.min(window.innerHeight, own.bottom)
+                  for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+                    const style = getComputedStyle(ancestor)
+                    if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
+                    const box = ancestor.getBoundingClientRect()
+                    top = Math.max(top, box.top)
+                    bottom = Math.min(bottom, box.bottom)
+                  }
+                  return { height: Math.max(0, bottom - top), box: `${Math.round(own.top)}-${Math.round(own.bottom)}` }
                 }
-                return { height: Math.max(0, bottom - top), box: `${Math.round(own.top)}-${Math.round(own.bottom)}` }
-              }
-              const choice = item.querySelector<HTMLElement>('[data-question-choice]')
-              if (choice === null) return { shown: false, box: 'no choice drawn' }
-              const seen = visibleBox(choice)
-              return { shown: seen.height >= 20, box: `${seen.box}, ${Math.round(seen.height)} px seen` }
+                const choice = item.querySelector<HTMLElement>('[data-question-choice]')
+                if (choice === null) return { shown: false, box: 'no choice drawn' }
+                const seen = visibleBox(choice)
+                return { shown: seen.height >= 20, box: `${seen.box}, ${Math.round(seen.height)} px seen` }
+              }),
+          )
+          // The card starts below the thread header at 1280 × 440 too (box, not text): the owner's picture had its head in the header row.
+          const shortHeader = yield* Effect.promise(() =>
+            first.evaluate(() => {
+              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+              const header = document.querySelector<HTMLElement>('[data-part="thread-header"]')
+              if (card === null || header === null) return { under: false, box: 'no card or thread header drawn' }
+              const top = card.getBoundingClientRect().top
+              const bottom = header.getBoundingClientRect().bottom
+              return { under: top < bottom - 1, box: `card top ${Math.round(top)}, header bottom ${Math.round(bottom)}` }
             }),
           )
           yield* Effect.promise(() => first.setViewportSize({ width: 1280, height: 800 }))
@@ -532,7 +549,10 @@ describe('web: the question card after leaving the thread and coming back', () =
                   top = Math.max(top, box.top)
                   bottom = Math.min(bottom, box.bottom)
                 }
-                return { whole: own.height > 0 && Math.abs(top - own.top) < 1 && Math.abs(bottom - own.bottom) < 1, box: `${Math.round(own.top)}-${Math.round(own.bottom)}` }
+                return {
+                  whole: own.height > 0 && Math.abs(top - own.top) < 1 && Math.abs(bottom - own.bottom) < 1,
+                  box: `${Math.round(own.top)}-${Math.round(own.bottom)}`,
+                }
               }
               const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
               if (card === null) return { problems: ['no batch card'] }
@@ -541,26 +561,51 @@ describe('web: the question card after leaving the thread and coming back', () =
               const header = document.querySelector<HTMLElement>('[data-breadcrumb-title]')
               const lead = document.querySelector<HTMLElement>('[data-part="header-lead"]')
               const line = document.querySelector<HTMLElement>('[id^="approval-waiting"]')
-              if (header && overlaps(cardBox, header.getBoundingClientRect())) problems.push(`the batch card runs over the thread title (card top ${Math.round(cardBox.top)}, title ${Math.round(header.getBoundingClientRect().top)}-${Math.round(header.getBoundingClientRect().bottom)})`)
+              if (header && overlaps(cardBox, header.getBoundingClientRect()))
+                problems.push(
+                  `the batch card runs over the thread title (card top ${Math.round(cardBox.top)}, title ${Math.round(header.getBoundingClientRect().top)}-${Math.round(header.getBoundingClientRect().bottom)})`,
+                )
               if (lead && overlaps(cardBox, lead.getBoundingClientRect())) problems.push('the batch card runs over the thread header row')
               if (line && overlaps(cardBox, line.getBoundingClientRect())) problems.push('the batch card runs over the run line')
-              // The header's own boxes, as drawn: the title over its subtitle (the owner's 390 px picture: "ask batch" on
-              // "Claude Code asked you"), and the title or the card over the header's buttons (model star, menu, Skip all).
-              if (header !== null) {
-                let scope: HTMLElement | null = header.parentElement
-                while (scope !== null && scope.querySelector('[data-part="header-lead"]') === null) scope = scope.parentElement
-                const buttons = scope === null ? [] : [...scope.querySelectorAll<HTMLElement>('button')].filter(button => !header.contains(button) && (lead === null || !lead.contains(button)) && button.getBoundingClientRect().height > 0)
-                const titleBox = header.getBoundingClientRect()
-                if (lead && overlaps(titleBox, lead.getBoundingClientRect())) problems.push(`the thread title runs over its subtitle (title ${Math.round(titleBox.top)}-${Math.round(titleBox.bottom)}, subtitle ${Math.round(lead.getBoundingClientRect().top)}-${Math.round(lead.getBoundingClientRect().bottom)})`)
-                for (const button of buttons) {
-                  const box = button.getBoundingClientRect()
-                  if (overlaps(titleBox, box)) problems.push(`the thread title runs over the header button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''}`)
-                  if (lead !== null && overlaps(lead.getBoundingClientRect(), box)) problems.push(`the header subtitle runs under the header button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''}`)
-                }
-                for (const element of card.querySelectorAll<HTMLElement>('[data-question-skip-form] button')) {
-                  for (const button of buttons) {
-                    if (overlaps(element.getBoundingClientRect(), button.getBoundingClientRect())) problems.push(`${element.textContent?.trim() || 'Skip all'} covers the header button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''}`)
+              // Every visible text node in the whole window, each one's drawn rects (a Range on its text, clipped by every scroller
+              // and the window's edges). The header's title and the card's header are two layers: a scoped check cannot see one
+              // over the other. Two texts crossing by more than 1 px fail, unless one element holds the other.
+              const texts: { label: string; element: Element; rect: { left: number; right: number; top: number; bottom: number } }[] = []
+              const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+              for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+                const label = (node.textContent ?? '').trim()
+                const parent = node.parentElement
+                if (label === '' || parent === null || parent.closest('[hidden], [aria-hidden="true"]') !== null) continue
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                for (const rect of range.getClientRects()) {
+                  if (rect.width === 0 || rect.height === 0) continue
+                  let { left, right, top, bottom } = {
+                    left: Math.max(0, rect.left),
+                    right: Math.min(window.innerWidth, rect.right),
+                    top: Math.max(0, rect.top),
+                    bottom: Math.min(window.innerHeight, rect.bottom),
                   }
+                  for (let ancestor: Element | null = parent; ancestor !== null; ancestor = ancestor.parentElement) {
+                    const style = getComputedStyle(ancestor)
+                    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+                    const box = ancestor.getBoundingClientRect()
+                    left = Math.max(left, box.left)
+                    right = Math.min(right, box.right)
+                    top = Math.max(top, box.top)
+                    bottom = Math.min(bottom, box.bottom)
+                  }
+                  if (right - left > 0 && bottom - top > 0) texts.push({ label: label.slice(0, 32), element: parent, rect: { left, right, top, bottom } })
+                }
+              }
+              for (let i = 0; i < texts.length; i++) {
+                for (let j = i + 1; j < texts.length; j++) {
+                  const a = texts[i]
+                  const b = texts[j]
+                  if (a.element.contains(b.element) || b.element.contains(a.element)) continue
+                  const dx = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left)
+                  const dy = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top)
+                  if (dx > 1 && dy > 1) problems.push(`"${a.label}" is drawn over "${b.label}" (${Math.round(dx)} × ${Math.round(dy)} px)`)
                 }
               }
               for (const element of card.querySelectorAll<HTMLElement>('[data-question-skip-form] button, [data-question-submit]')) {
@@ -570,8 +615,31 @@ describe('web: the question card after leaving the thread and coming back', () =
               for (const button of document.querySelectorAll<HTMLElement>('[data-part="composer"] button')) {
                 if (button.getBoundingClientRect().height === 0) continue
                 const part = drawn(button)
-                if (!part.whole) problems.push(`composer button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''} is not whole: ${part.box}`)
+                if (!part.whole)
+                  problems.push(`composer button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''} is not whole: ${part.box}`)
               }
+              // The first question's choices are drawn in sight: at least 20 px of one is on the screen (the owner's 390 px picture
+              // showed 0 px between "Which database?" and "0 of 3 answered").
+              const choice = card.querySelector<HTMLElement>('[data-question-choice]')
+              if (choice === null) problems.push('no choice of the first question is drawn')
+              else {
+                let top = Math.max(0, choice.getBoundingClientRect().top)
+                let bottom = Math.min(window.innerHeight, choice.getBoundingClientRect().bottom)
+                for (let ancestor = choice.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+                  const style = getComputedStyle(ancestor)
+                  if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
+                  const box = ancestor.getBoundingClientRect()
+                  top = Math.max(top, box.top)
+                  bottom = Math.min(bottom, box.bottom)
+                }
+                if (bottom - top < 20) problems.push(`the first question's choices are not drawn in sight (${Math.round(bottom - top)} px seen)`)
+              }
+              // The card starts below the thread header, as boxes: its top edge at or under the header's bottom edge.
+              const threadHeader = document.querySelector<HTMLElement>('[data-part="thread-header"]')
+              if (threadHeader !== null && cardBox.top < threadHeader.getBoundingClientRect().bottom - 1)
+                problems.push(
+                  `the card starts under the thread header (card top ${Math.round(cardBox.top)}, header bottom ${Math.round(threadHeader.getBoundingClientRect().bottom)})`,
+                )
               return { problems }
             }),
           )
@@ -581,10 +649,19 @@ describe('web: the question card after leaving the thread and coming back', () =
           const shortProblems = [
             ...(shortFirstShown ? [] : ['1280 × 440: the first question of the batch is not in sight, 0 px under its head']),
             ...(shortChoice.shown ? [] : [`1280 × 440: the first question's choices are not drawn in sight (${shortChoice.box})`]),
-            ...(shortComposerShown ? [] : [`1280 × 440: the composer, its send button and its Ask row are not on screen under the batch (composer ${shortComposer.box}, bar top ${String(shortComposer.floor)})`]),
+            ...(shortHeader.under ? [`1280 × 440: the card starts under the thread header (${shortHeader.box})`] : []),
+            ...(shortComposerShown
+              ? []
+              : [
+                  `1280 × 440: the composer, its send button and its Ask row are not on screen under the batch (composer ${shortComposer.box}, bar top ${String(shortComposer.floor)})`,
+                ]),
             ...phoneShort.problems.map(problem => `390 × 440: ${problem}`),
           ]
-          assert.deepStrictEqual(shortProblems, [], 'the batch card on a short window: nothing cut, nothing under the header, the first question and its choices in sight')
+          assert.deepStrictEqual(
+            shortProblems,
+            [],
+            'the batch card on a short window: nothing cut, nothing under the header, the first question and its choices in sight',
+          )
           // Positions need a layout, which the in-process page has not: a real browser's run measures them.
           if (inBrowser) {
             // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
@@ -605,7 +682,11 @@ describe('web: the question card after leaving the thread and coming back', () =
                   .slice(0, 12)
                   .map(element => {
                     const box = element.getBoundingClientRect()
-                    const name = element.getAttribute('data-part') ?? element.getAttribute('data-ui-item') ?? element.getAttribute('data-ui-region') ?? element.tagName.toLowerCase()
+                    const name =
+                      element.getAttribute('data-part') ??
+                      element.getAttribute('data-ui-item') ??
+                      element.getAttribute('data-ui-region') ??
+                      element.tagName.toLowerCase()
                     return `${name} ${Math.round(box.top)}-${Math.round(box.bottom)}`
                   })
                 return { gap: Math.round(bottom - top), between: between.join(' | ') }
@@ -720,7 +801,7 @@ describe('web: the question card after leaving the thread and coming back', () =
 
           const firstThread = threads[0] ?? ''
           yield* openFold(first, firstThread)
-          yield* Effect.promise(() => first.waitForLoadState("networkidle", { timeout: 30_000 }))
+          yield* Effect.promise(() => first.waitForLoadState('networkidle', { timeout: 30_000 }))
           const desktopFold = yield* Effect.promise(() => fold(first).innerText())
           yield* shoot(first, 'fold-desktop-01-open.png')
           const desktopSubmit = yield* Effect.promise(() => first.locator('[data-part="thread-status"] [data-question-submit]').count())
@@ -730,17 +811,19 @@ describe('web: the question card after leaving the thread and coming back', () =
           // Two of the six answered from the CLI: the count drops to four, and the answered ones are not counted or listed.
           const waiting = Schema.decodeUnknownSync(Asked)(JSON.parse(yield* works({ home, args: ['questions', 'list', '--status', 'open', '--json'] })))
           assert.strictEqual(waiting.length, 6, `six questions wait before any answer: ${waiting.map(question => question.question).join(', ')}`)
-          for (const question of waiting.slice(0, 2))
-            yield* works({ home, args: ['questions', 'answer', question.id, '--selected', 'Yes'] })
+          for (const question of waiting.slice(0, 2)) yield* works({ home, args: ['questions', 'answer', question.id, '--selected', 'Yes'] })
           yield* Effect.promise(() =>
-            first.waitForFunction(() => !/\b6 (questions|to answer)/u.test(document.body.innerText), undefined, { timeout: 30_000 }),
+            // Both answers are in when the band says three others: waiting only for "not six" would stop after the first answer.
+            first.waitForFunction(() => /\b3 in 3 other threads/u.test(document.body.innerText), undefined, { timeout: 30_000 }),
           )
           const afterAnswers = yield* Effect.promise(() => first.locator('[data-part="thread-status"]').first().innerText())
           // Ground truth from the operation the band reads: the count of other threads with open questions, server side.
           const counted = Schema.decodeUnknownSync(Schema.Struct({ elsewhere: Schema.Struct({ total: Schema.Number, threads: Schema.Number }) }))(
             JSON.parse(yield* call('questions.waiting', { threadId: firstThread })),
           )
-          const openOthers = Schema.decodeUnknownSync(Asked)(JSON.parse(yield* works({ home, args: ['questions', 'list', '--status', 'open', '--json'] }))).length
+          const openOthers = Schema.decodeUnknownSync(Asked)(
+            JSON.parse(yield* works({ home, args: ['questions', 'list', '--status', 'open', '--json'] })),
+          ).length
           assert.deepStrictEqual(
             { total: counted.elsewhere.total, threads: counted.elsewhere.threads },
             { total: 3, threads: 3 },
@@ -748,11 +831,12 @@ describe('web: the question card after leaving the thread and coming back', () =
           )
           yield* shoot(first, 'fold-desktop-02-after-two-answered.png')
           assert.isFalse(/\b6 (questions|to answer)/u.test(afterAnswers), `answered questions are no longer counted: ${afterAnswers}`)
-          assert.match(afterAnswers, /\b4 (questions|to answer)/u, `the four that still wait are counted: ${afterAnswers}`)
+          // The four still waiting: one in this thread and three in three others (the band reads them as "1 question" and "3 in 3 other threads").
+          assert.match(afterAnswers, /\b3 in 3 other threads/u, `the three in other threads that still wait are counted: ${afterAnswers}`)
 
           const narrow = yield* open(phone, { navigationTimeout: 120_000 })
           yield* openFold(narrow, firstThread)
-          yield* Effect.promise(() => narrow.waitForLoadState("networkidle", { timeout: 30_000 }))
+          yield* Effect.promise(() => narrow.waitForLoadState('networkidle', { timeout: 30_000 }))
           const phoneFold = yield* Effect.promise(() => fold(narrow).innerText())
           yield* shoot(narrow, 'fold-phone-01-open.png')
 
@@ -763,8 +847,16 @@ describe('web: the question card after leaving the thread and coming back', () =
             `a Submit with no question under it (items ${desktopItems}, choices ${desktopChoices}): ${JSON.stringify(report)}`,
           )
           assert.isFalse(desktopFold.includes('0 of'), `the fold never says "0 of N answered" beside nothing to answer: ${desktopFold}`)
-          assert.match(desktopFold, /6 (questions|to answer)|5 (questions|to answer)/u, `the fold names the questions that wait: ${desktopFold}`)
-          assert.deepStrictEqual(pageErrors.filter(error => !error.includes('Iframe page loading is disabled')), [], 'no page errors')
+          assert.match(
+            desktopFold,
+            /\b6 (questions|to answer)|\b1 question\b[\s\S]*\b5 in 5 other threads/u,
+            `the fold names the questions that wait: ${desktopFold}`,
+          )
+          assert.deepStrictEqual(
+            pageErrors.filter(error => !error.includes('Iframe page loading is disabled')),
+            [],
+            'no page errors',
+          )
           yield* Effect.promise(() => narrow.close())
         }).pipe(Effect.scoped),
       liveTimeout * 2,
