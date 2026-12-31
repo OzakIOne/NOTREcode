@@ -1,4 +1,5 @@
-import { Schema } from 'effect'
+import { compilePattern, type PatternTest } from '@notrecode/kernel/pattern'
+import { Effect, type Schema } from 'effect'
 import type { PolicyRule } from './contracts.ts'
 
 /**
@@ -8,16 +9,18 @@ import type { PolicyRule } from './contracts.ts'
  */
 
 // oxlint-disable-next-line notrecode/no-module-state -- compiled patterns by source; a fresh copy compiles again
-const patterns = new Map<string, RegExp>()
-// oxlint-disable-next-line notrecode/no-module-state -- compiled matchers by glob; a fresh copy compiles again
-const toolMatchers = new Map<string, RegExp>()
+const patterns = new Map<string, PatternTest>()
 
-const compiled = (source: string): RegExp => {
+const compiled = (source: string) => {
   const known = patterns.get(source)
-  if (known !== undefined) return known
-  const pattern = new RegExp(source, 'u')
-  patterns.set(source, pattern)
-  return pattern
+  if (known !== undefined) return Effect.succeed(known)
+  return compilePattern(source).pipe(
+    Effect.tap(pattern =>
+      Effect.sync(() => {
+        patterns.set(source, pattern)
+      }),
+    ),
+  )
 }
 
 const toolPattern = (glob: string): string =>
@@ -26,14 +29,6 @@ const toolPattern = (glob: string): string =>
     .map(part => part.replace(/[.+?^${}()|[\]\\]/gu, '\\$&'))
     .join('.*')}$`
 
-const toolMatcher = (glob: string): RegExp => {
-  const known = toolMatchers.get(glob)
-  if (known !== undefined) return known
-  const matcher = compiled(toolPattern(glob))
-  toolMatchers.set(glob, matcher)
-  return matcher
-}
-
 /** The agent tool name of an operation, as `@notrecode/agent-loop`'s `toolNameOf` derives it (`fs.applyPatch` → `fs_applyPatch`). */
 const toolNameOf = (operationId: string) => operationId.replaceAll(/[^A-Za-z0-9_-]/gu, '_').slice(0, 64)
 
@@ -41,14 +36,8 @@ const toolNameOf = (operationId: string) => operationId.replaceAll(/[^A-Za-z0-9_
 const toolGlobOf = (glob: string) => glob.replaceAll(/[^A-Za-z0-9_*-]/gu, '_')
 
 /** Whether a pattern compiles; a saved rule must, a configured one that does not denies every call of its tool. */
-const patternProblem = (source: string): string | undefined => {
-  try {
-    compiled(source)
-    return undefined
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
+const patternProblem = (source: string) =>
+  compiled(source).pipe(Effect.match({ onFailure: error => `${error.message} ${error.hint}`, onSuccess: () => undefined }))
 
 const serialize = (input: Schema.Json): string => {
   try {
@@ -59,22 +48,30 @@ const serialize = (input: Schema.Json): string => {
 }
 
 /** The first enabled rule that denies this call. A rule whose pattern does not compile denies every call of its tool: a policy fails closed. */
-const denying = <Rule extends PolicyRule>(rules: ReadonlyArray<Rule>, call: { readonly tool: string; readonly input: Schema.Json }): Rule | undefined => {
-  const toolName = toolNameOf(call.tool)
-  let serialized: string | undefined
-  return rules.find(rule => {
-    if (!rule.enabled) return false
-    // `demo.*` also covers the tool `demo_run`: the glob is compared in operation-id and in tool-name spelling.
-    if (!toolMatcher(rule.tool).test(call.tool) && !toolMatcher(toolGlobOf(rule.tool)).test(toolName)) return false
-    if (rule.match === '') return true
-    serialized ??= serialize(call.input)
-    try {
-      return compiled(rule.match).test(serialized)
-    } catch {
-      return true
+const denying = (rules: ReadonlyArray<PolicyRule>, call: { readonly tool: string; readonly input: Schema.Json }) =>
+  Effect.gen(function* () {
+    const toolName = toolNameOf(call.tool)
+    let serialized: string | undefined
+    for (const rule of rules) {
+      if (!rule.enabled) continue
+      const denied = yield* Effect.gen(function* () {
+        const operation = yield* compiled(toolPattern(rule.tool))
+        if (!operation.test(call.tool)) {
+          const tool = yield* compiled(toolPattern(toolGlobOf(rule.tool)))
+          if (!tool.test(toolName)) return undefined
+        }
+        if (rule.match === '') return rule
+        serialized ??= serialize(call.input)
+        const pattern = yield* compiled(rule.match)
+        return pattern.test(serialized) ? rule : undefined
+      }).pipe(
+        Effect.catch(error => Effect.succeed({ ...rule, reason: `${error.message} ${error.hint}` })),
+        Effect.catchDefect(() => Effect.succeed({ ...rule, reason: 'The pattern could not run. Check the policy and simplify its pattern.' })),
+      )
+      if (denied !== undefined) return denied
     }
+    return undefined
   })
-}
 
 const refusal = (rule: PolicyRule): string =>
   `Denied by policy “${rule.name}”${rule.reason === '' ? '' : `: ${rule.reason}`}. Policies are fixed by the user (\`notre policies list\`); no approval or retry can allow this call, so choose another approach or ask the user to change the policy.`

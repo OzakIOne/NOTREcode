@@ -119,6 +119,24 @@ describe('policies', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
+  it.live('refuses unsupported policy expressions on save and denies configured calls with a repair hint', () =>
+    Effect.gen(function* () {
+      const filename = yield* databaseFile
+      yield* Effect.gen(function* () {
+        const rule = { name: 'unsupported', tool: 'demo.*', match: 'rm(?= )' }
+        const kernel = yield* makeKernel([demo, policiesPlugin({ rules: [rule] })])
+        const checked = yield* kernel.invoke(policiesCheck, { tool: 'demo_run', arguments: { command: 'list' } })
+        assert.isTrue(checked.denied)
+        assert.include(checked.reason ?? '', 'Write it without that part')
+        assert.isFalse((yield* kernel.invoke(policiesCheck, { tool: 'unrelated' })).denied)
+        const denied = yield* Effect.flip(kernel.invoke(demoRun, { command: 'list' }).pipe(withInvocation(agent)))
+        assert.strictEqual(denied._tag, 'OperationDenied')
+        const invalid = yield* Effect.flip(kernel.invoke(policiesSave, rule))
+        assert.strictEqual(invalid._tag, 'PolicyPatternInvalid')
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('fails closed: a configured pattern that does not compile denies every call of its tool', () =>
     Effect.gen(function* () {
       const filename = yield* databaseFile
