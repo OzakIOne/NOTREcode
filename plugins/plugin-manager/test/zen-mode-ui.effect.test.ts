@@ -13,7 +13,7 @@ import { zenModeSettingsSection } from '../src/ui-metadata.ts'
 import { AskLeave, LeaveZen, leaveWords, PreviewLeave, readActive, TurnOnZen, ZenModeMessage, zenModeComponent } from '../src/ui/zen-mode.ts'
 
 /** A question's words; these questions show no other part. */
-const textOf = (body: unknown) => (typeof body === 'string' ? body : '')
+const textOf = Schema.decodeUnknownSync(Schema.String)
 
 /**
  * Settings › General › Zen mode: the one switch on the page. Turn on applies the preset; Turn off previews what goes back
