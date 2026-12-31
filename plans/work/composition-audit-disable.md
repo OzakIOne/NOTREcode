@@ -156,7 +156,7 @@ Spaces revision `2258fe8c` lets people remove empty spaces, move pages and renam
 - [ ] 2sm4rc77 · Test unscoped Artifacts storage without Threads before narrowing observers. Start after the first three repairs, pending a focused provider-off test. ^dsedge07
 - [ ] 2sm4rc77 · Test Codemode without Models before separating its model decorator. Start after the first three repairs, pending a focused provider-off test. ^dsedge08
 - [ ] 2sm4rc77 · Verify direct Agent Mail delivery without Runs before changing wake behavior. Start after the first three repairs, pending a focused provider-off test. ^dsedge09
-- [ ] 2sm4rc77 · Check Paired Servers without Threads before separating thread contributions. Start after the first three repairs, pending a focused provider-off test. ^dsedge10
+- [ ] 2sm4rc77 · Check Paired Servers without Threads before separating thread contributions. Start after the first three repairs, pending a focused provider-off test. decided: A — drop the threads requirement in the manifest plus one provider-off test. ^dsedge10
 - [ ] 2sm4rc77 · Read notification preferences without Threads before relaxing routing dependencies. Start after the first three repairs, pending a focused provider-off test. ^dsedge11
 - [ ] 2sm4rc77 · Check budget reads without Usage while keeping enforcement fail-closed. Start after the first three repairs, pending a focused provider-off test. ^dsedge12
 - [ ] 2sm4rc77 · Verify invite listing and revocation without Web App or Web Auth while keeping grants protected. Start after the first three repairs, pending a focused provider-off test. ^dsedge13
