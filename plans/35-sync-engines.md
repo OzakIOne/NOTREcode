@@ -8,8 +8,17 @@ Resume here: S1, S2a and S3 are on main; S2b (the change log) and S4a (the clien
 `^pgsnce4r`) are with the landing lead. S4b waits on S4c: the read (`.tmp/plan35/2026-12-31/S4b.md`) found that the
 transport `optimistic` overlay keys a patch by one exact read, so it cannot change every list read of a project (read
 all), shape a `threads.watch` feed, share guesses with other views of the page, or send a twice-pressed mark once after
-reconnect. S4c is the design step that gives the overlay those, then S4b and the shared-panel views move onto it. Its
-design goes through the decision chain before code.
+reconnect. S4c is the design step that gives the overlay those, then S4b and the shared-panel views (S4d) move onto it.
+Its draft (one ordered pending set per page, authority, reader and session; settled only by a read sent after the write
+succeeded, SE11; kept only in S3's outbox) failed its gate: S4 code starts only when both seats score 8 or more, and
+three rounds with Opus and Astra (the Flash seat unavailable) scored 6/8, 7/8 and 7/8 (rows and rounds:
+`.tmp/s4c/2026-12-31/`). Cut smaller (orchestrator, 2026-12-31): the first slice is the overlay alone, in memory, with
+no persistence and no offline merge; it settles on a fresh read and, when a delivery's outcome is unknown, drops the
+guess and shows the server state (`^s4cvrt9m`). That slice is scored alone by Opus and Astra, 8 or more from both, in
+two rounds at most, before code. The cut slice failed too: 7/7 then 7/8 (rows and rounds:
+`.tmp/s4c/2026-12-31/slice1/`); its last row and the unscored round 2 edits are in `final.md` there. No code starts; the
+next step is the orchestrator's call. Retries bounded by the write record (S4e `^s4ertry7`), restores against removals across
+sessions (S4f `^s4frstr9`) and persistence through S3's outbox (S4g `^s4gbxq2k`) wait on it, as do S4b and S4d.
 
 | Slice        | State                     | Revision                       | Proof                                                              |
 | ------------ | ------------------------- | ------------------------------ | ------------------------------------------------------------------ |
