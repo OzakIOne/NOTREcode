@@ -216,8 +216,21 @@ describe('web: backlog board', () => {
               ),
             )
             assert.isNotEmpty(emptyColumns, 'a board with a few items still has a column with nothing in it')
-            for (const column of emptyColumns)
+            for (const column of emptyColumns) {
               assert.deepStrictEqual([column.head, column.count], [column.name, '0'], `the empty ${column.name} column draws its name and counts 0`)
+              if (!phone(viewport)) continue
+              // At 390 px the column fills the lane, but each control must stay a single tap target, even without cards.
+              const lane = page.locator(`#${column.id}`)
+              const bounds = yield* Effect.promise(() => lane.boundingBox())
+              assert.isNotNull(bounds, column.name)
+              for (const action of ['fold', 'add', 'empty']) {
+                const control = lane.locator(`button[id^="backlog-${action}-"]`)
+                const box = yield* Effect.promise(() => control.boundingBox())
+                const label = `${column.name} ${action} at ${viewport.width} px`
+                assert.isAtLeast(box?.height ?? 0, 44, label)
+                assert.isBelow(box?.height ?? 0, bounds.height / 2, `${label} must not stretch down the column`)
+              }
+            }
             if (!phone(viewport)) {
               // A card dropped on an empty column lands: the column is a legal target with nothing in it.
               const empty = emptyColumns[0]
