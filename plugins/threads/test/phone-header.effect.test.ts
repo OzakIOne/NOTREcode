@@ -42,8 +42,11 @@ const hostWith = (name: string, options: PhoneHeaderCase) =>
       return $.set(step.model).run(...step.commands.map(toHost))
     },
     subscriptions: $ => ThreadPanelPart.subscriptions($.model, message => HostMessage.Panel({ message }), panel),
-    view: (h, model) =>
-      ThreadPanelPart.view(h, model, {
+    view: (h, model) => {
+      // The shell places each core item in one seat (`thread-regions.ts`, by its `when`): a stub that drew every item in
+      // every region it is named in would draw `core:folder` twice, once in the start row and once on the meter line.
+      const drawn = new Set<string>()
+      return ThreadPanelPart.view(h, model, {
         trail: () => h.span.attr('data-trail', ''),
         launchers: () => null,
         popover: () => null,
@@ -55,14 +58,21 @@ const hostWith = (name: string, options: PhoneHeaderCase) =>
         onboarding: () => null,
         landing: () => null,
         region: (name, core) =>
-          h.div.attr('data-ui-region', name).children(Object.entries(core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw()))),
+          h.div
+            .attr('data-ui-region', name)
+            .children(
+              Object.entries(core)
+                .filter(([id]) => !drawn.has(id) && drawn.add(id))
+                .map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw())),
+            ),
         panel,
         phone: options.phone,
         title: model.threadView.title,
         label: null,
         shared: () => null,
         wrap: message => HostMessage.Panel({ message }),
-      }),
+      })
+    },
   })
 
 /** `config.values` answers every setting the plugins declared, so this one answers whatever the page reads. */
