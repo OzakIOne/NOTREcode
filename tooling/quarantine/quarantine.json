@@ -175,6 +175,14 @@
       "since": "2027-01-01",
       "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -4 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
       "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "apps/web/test/question-card.system.test.ts",
+      "name": "web: the question card after leaving the thread and coming back > the remount reloads the pending question, answers it once, resumes the run, and a second answer is refused",
+      "owner": "question-form (thread 8d957d61)",
+      "since": "2026-12-31",
+      "reason": "flaky, not reproduced on main: the run-card check counts the elements `[id^=\"approval-title\"], [id=\"approval\"]` in the open batch and expects 0; it read 2 in run eac54448aa438b93 on a test host (the rest of that test passed) and passed in runs 326ffa1e7c232369 and a later run on another test host, and on main in run aea1d9b8817227ec. The assertion stays; the short-window checks moved to their own test in the same file",
+      "issue": "plans/17-verification-debt.md Q48"
     }
   ]
 }
