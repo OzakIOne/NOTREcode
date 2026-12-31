@@ -107,10 +107,13 @@ describe('the boot of a recorded test file', () => {
     }).pipe(Effect.scoped, Effect.provide(platform)),
   )
 
-  it.live('starts a file nobody recorded from what the other files of its package reach', () =>
+  it.live('refuses a file with no row of its own, and starts it from what the other files of its package reach', () =>
     Effect.gen(function* () {
-      const { boot } = yield* recorded({ 'test/other.test.ts': ['plans.list'] })
+      const { boot, boots } = yield* recorded({ 'test/other.test.ts': ['plans.list'] })
       assert.includeMembers([...(yield* boot(loaded))], ['goals', 'plans'])
+      const told = TestBoot.describe(boots.takeMisses(), 'plugins/goals')
+      assert.include(told, 'plugins/goals/test/boot.gen.json has no row for it')
+      assert.include(told, 'node --run test:boot -- plugins/goals/test/goals.test.ts')
     }).pipe(Effect.scoped, Effect.provide(platform)),
   )
 
