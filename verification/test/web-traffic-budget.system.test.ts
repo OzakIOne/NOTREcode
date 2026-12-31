@@ -44,7 +44,8 @@ describe('web traffic budget on a scratch instance', () => {
           const state = yield* Scratch.up({ evidence: undefined, readyTimeoutMs: 180_000, turns: undefined })
           yield* Effect.addFinalizer(() => Scratch.down({ dir: state.dir, dryRun: false }).pipe(Effect.ignore))
           // The dev server transforms every module on the first page load, which can outlast the recorder's 60 s page wait.
-          yield* recordTraffic({ url: state.url, seconds: 5, threadTabs: 0, hostPanelClosed: true, out: path.join(root, 'warm') }).pipe(
+          // The recorder already waits for connection and plugin readiness. Only the judged runs need an observation window.
+          yield* recordTraffic({ url: state.url, seconds: 0, threadTabs: 0, hostPanelClosed: true, out: path.join(root, 'warm') }).pipe(
             Effect.retry({ schedule: Schedule.recurs(1) }),
           )
           const cold = yield* judgeRecording({ url: state.url, scenario: 'cold', seconds: 30, hostPanelClosed: false, out: path.join(root, 'cold') })
