@@ -33,7 +33,7 @@ board view: one lane of columns, a card per thread, a drag between columns, `Dis
 
 - The plan itself, in `plans/work/thread-board.md`. "One board lane and its columns in the kit" put the lane, the columns,
   their header, count and carried state in `@notrecode/web-plugin/board-lane`, with its kit entry, and the Backlog board
-  draws it from there rather than a copy (`plugins/ui-kit/test/kit-reuse.test.ts` green).
+  draws it from there rather than a copy (`tooling/tree-rules/test/kit-reuse.test.ts` green).
 - "The thread list as a board": `Display › Layout: List | Board`, the view kept per panel in `p.threads.<panel>.layout` so
   two panels keep their own; `thread-board.effect.test.ts` and `thread-list.effect.test.ts` green.
 - "Carrying a card between the board's columns": the drop, its menu and its keys, one message for all three; a column that

@@ -1,4 +1,3 @@
-import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
@@ -6,7 +5,7 @@ import { invoke } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { type UsageEntry, usageRecord } from '@notrecode/runtime-contracts/usage'
-import { Effect, FileSystem, Option, Path, Ref, Schema } from 'effect'
+import { Effect, Option, Ref, Schema } from 'effect'
 import { usageOperations } from '../src/usage-contracts.ts'
 
 /**
@@ -14,25 +13,11 @@ import { usageOperations } from '../src/usage-contracts.ts'
  * call consumed, and a hosted profile has no observability plugin: a profile that supplies a recorder contribution must
  * be able to record usage, which means the contract cannot live in the plugin whose default recorder it also is.
  *
- * Three claims: the contract is importable from `@notrecode/runtime-contracts` as the very object observability
- * lists in its usage operations (no second operation id, no second Schema); the producers and the two guards that read
- * a receipt name that path instead of reaching the observability package; and one recorder contribution is enough — a producer records a
- * receipt with the default `usagePlugin` absent, so budgets and pools keep reading the same entries a hosted profile
- * writes.
+ * Two claims: the contract is importable from `@notrecode/runtime-contracts` as the very object observability
+ * lists in its usage operations (no second operation id, no second Schema); and one recorder contribution is enough — a
+ * producer records a receipt with the default `usagePlugin` absent, so budgets and pools keep reading the same entries a
+ * hosted profile writes. That the producers import that path is read in `tooling/tree-rules/test/shared-contracts.test.ts`.
  */
-
-/** Every module specifier a TypeScript source declares, as written. */
-const specifiersOf = (text: string): ReadonlyArray<string> => [...text.matchAll(/(?:from|import)\s+'([^']+)'/gu)].map(match => match[1] ?? '')
-
-const producers = [
-  'plugins/models/src/models-plugin.ts',
-  'plugins/agent-runtimes/src/turn.ts',
-  'plugins/budgets/src/plugin.ts',
-  'plugins/pools/src/plugin.ts',
-] as const
-
-/** The guards read a receipt's fields; the type is the contract's too, so the engine imports it from the same home. */
-const typeConsumers = ['plugins/budgets/src/engine.ts'] as const
 
 /**
  * The usage contract, as a hosted profile imports it: no observability plugin in the graph. The specifier is a value so
@@ -54,8 +39,6 @@ const answer = defineOperation({
   output: Schema.String,
 })
 
-const repositoryOf = Effect.map(Path.Path, path => path.resolve(import.meta.dirname, '..', '..', '..'))
-
 describe('the usage contract’s home', () => {
   it.effect('@notrecode/runtime-contracts/usage exports the one usage.record operation observability lists', () =>
     Effect.gen(function* () {
@@ -67,34 +50,6 @@ describe('the usage contract’s home', () => {
       // One object, not a parallel definition: a producer's invocation and a recorder's contribution must meet.
       assert.include(usageOperations, contract.usageRecord)
     }),
-  )
-
-  it.effect('the producers and both usage guards reach usage through the contract, not observability', () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
-      const repository = yield* repositoryOf
-      for (const producer of producers) {
-        const specifiers = specifiersOf(yield* fs.readFileString(path.join(repository, producer)))
-        assert.include(specifiers, contractPath, `${producer} records usage through the contract`)
-        for (const rejected of ['@notrecode/usage', '@notrecode/usage/contracts'])
-          assert.notInclude(specifiers, rejected, `${producer} must not reach the usage contract through ${rejected}`)
-      }
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect('the budgets engine takes the receipt type from the contract, not observability', () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
-      const repository = yield* repositoryOf
-      for (const consumer of typeConsumers) {
-        const specifiers = specifiersOf(yield* fs.readFileString(path.join(repository, consumer)))
-        assert.include(specifiers, contractPath, `${consumer} reads the receipt type from the contract`)
-        for (const rejected of ['@notrecode/usage', '@notrecode/usage/contracts'])
-          assert.notInclude(specifiers, rejected, `${consumer} must not reach the receipt type through ${rejected}`)
-      }
-    }).pipe(Effect.provide(NodeServices.layer)),
   )
 })
 

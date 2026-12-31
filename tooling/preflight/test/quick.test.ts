@@ -231,7 +231,7 @@ describe('the quick preflight', () => {
     assert.notInclude(QuickPreflight.uncovered([outcome('rules'), outcome('web')]).join('\n'), 'boot-preload')
     const rules = QuickPreflight.steps({ changed: ['plans/README.md'], deleted: [] }).find(step => step.name === 'rules')?.command ?? []
     for (const part of ['render-parity', 'render-parity-runs', 'render-parity-triggers']) assert.notInclude(rules, `apps/cli/test/${part}.test.ts`)
-    assert.include(rules, 'plugins/ui-kit/test/kit-reuse.test.ts')
+    assert.include(rules, 'tooling/tree-rules/test/kit-reuse.test.ts')
     assert.notInclude(rules, 'tooling/tree-rules/test/tree-rules.test.ts')
   })
 
