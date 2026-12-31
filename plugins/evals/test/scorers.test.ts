@@ -37,6 +37,31 @@ const task = (fields: Pick<EvalTask, 'scorers'> & Partial<EvalTask>): EvalTask =
 const noJudge = () => Effect.die('no judge in this test')
 
 describe('evals scorers', () => {
+  it.effect('file patterns use linear matching and explain unsupported expressions', () =>
+    Effect.gen(function* () {
+      const workspace = yield* workspaceWith({ 'a.txt': 'first\nHello 🌍\n' })
+      const scored = yield* (yield* scorers).score({
+        workspace,
+        user: workspace,
+        reply: '',
+        skillsLoaded: [],
+        judge: noJudge,
+        task: task({
+          scorers: [
+            { type: 'file-matches', path: 'a.txt', pattern: '^hello .$', flags: 'iu' },
+            { type: 'file-matches', path: 'a.txt', pattern: '(?i)^hello' },
+            { type: 'file-matches', path: 'a.txt', pattern: 'Hello(?= )' },
+          ],
+        }),
+      })
+      assert.deepStrictEqual(
+        scored.lines.map(line => line.score),
+        [1, 1, 0],
+      )
+      assert.include(scored.lines[2]?.reason ?? '', 'Write it without that part')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.effect('scores deterministic checks 0 or 1 and weights them into one score against the threshold', () =>
     Effect.gen(function* () {
       const workspace = yield* workspaceWith({ 'a.txt': 'hello world\n', 'data.json': '{"name":"demo","count":2}' })
