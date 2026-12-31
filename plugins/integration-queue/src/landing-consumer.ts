@@ -523,6 +523,23 @@ export const makeLandingConsumer = Effect.fnUntraced(function* (input: ConsumerS
       ? gate
       : leases.during({ lane, lines, gate, mine: Effect.map(read('consumer.lock/owner'), owner => owner.trim().split(' ')[0] === input.pid) })
 
+  const sharedWaits = new Map<number, { readonly lanes: ReadonlyArray<number>; readonly detail: string }>()
+
+  /** Retire only our own wait, under the cancel lock so a withdrawn line cannot come back. */
+  const releaseWaits = Effect.fnUntraced(function* (lane: number) {
+    const ended = new Map([...sharedWaits].filter(([, wait]) => wait.lanes.includes(lane)))
+    if (ended.size === 0) return
+    yield* ledger
+      .withSeqLock(
+        Effect.gen(function* () {
+          const waiting = Array.filter(yield* ledger.latest, row => row.state === 'queued' && ended.get(row.seq)?.detail === row.detail)
+          yield* events(waiting, 'queued', 'waits its turn')
+          for (const seq of ended.keys()) sharedWaits.delete(seq)
+        }),
+      )
+      .pipe(Effect.catch(error => ports.log(`Could not clear the lane wait: ${error.message}`)))
+  })
+
   /**
    * Why a queued line lane 2 passed over waits: a `queued` row naming a file it shares with lane 1's batch, written once
    * per reason. Only the lines ahead of lane 2's last pick (all of them when it took none): a later line was never asked.
@@ -545,7 +562,9 @@ export const makeLandingConsumer = Effect.fnUntraced(function* (input: ConsumerS
     for (const line of passed) {
       const files = yield* ports.lineFiles(options.host, line.branch)
       const note = Option.flatMap(files, text => ConsumerRules.sharedNote(shared, text, options.lanes, options.clashes.get(line.branch)))
-      if (Option.isNone(note) || latest.find(row => row.seq === line.seq)?.detail === note.value) continue
+      if (Option.isNone(note)) continue
+      if (leases === undefined) sharedWaits.set(line.seq, { lanes: options.lanes, detail: note.value })
+      if (latest.find(row => row.seq === line.seq)?.detail === note.value) continue
       yield* waits(line, note.value)
     }
   })
@@ -657,6 +676,7 @@ export const makeLandingConsumer = Effect.fnUntraced(function* (input: ConsumerS
         const running = lanes[n]
         if (running === undefined || !(yield* Ref.get(running.done))) continue
         lanes[n] = undefined
+        yield* releaseWaits(n)
         yield* board.write(n, 'idle\n')
       }
       if (Option.isSome(input.selfUpdate) && lanes[1] === undefined && !stopping) {

@@ -594,7 +594,7 @@ describe('the landing consumer', () => {
       })
       yield* consumer.run()
       const waits = Array.filter(yield* t.details('b'), detail => detail.startsWith('queued waits'))
-      assert.deepStrictEqual(waits, ['queued waits for lane 1: shares shared.ts and 1 more with its batch'])
+      assert.deepStrictEqual(waits, ['queued waits for lane 1: shares shared.ts and 1 more with its batch', 'queued waits its turn'])
       assert.deepStrictEqual(
         Array.filter(yield* t.details('c'), detail => detail.startsWith('queued waits')),
         [],
