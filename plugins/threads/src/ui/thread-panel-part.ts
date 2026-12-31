@@ -41,7 +41,7 @@ import { type FleetLink, fleetHostOf, fleetLink } from '@notrecode/web-plugin/fl
 import { ThreadAccess } from '@notrecode/threads/web/thread-rights'
 import { pageUrl } from '@notrecode/web-plugin/page-url'
 import { PanelParts, panelIcons } from '@notrecode/web-plugin/panel'
-import { TurnScope, turnUrl } from '@notrecode/threads/web/turn-scope'
+import { TurnScope, turnScopeLabels, turnUrl } from '@notrecode/threads/web/turn-scope'
 import { ScrubberEvents } from '@notrecode/threads/web/scrub'
 import { ThreadReplayEvent, type ThreadReplayState } from '@notrecode/threads/web/thread-replay'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -1427,6 +1427,17 @@ const styles = {
     width: '24px',
     paneCompact: { display: 'none' },
     phoneLayout: { display: 'none' },
+  }),
+  phoneTurnFilter: css.class({
+    display: 'flex',
+    flex: 'none',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 1,
+    paddingInline: 2,
+    fontSize: 'sm',
+    color: 'accent-ink',
+    backgroundColor: 'accent-subtle',
   }),
   rail: css.class({
     position: 'absolute',
@@ -3380,6 +3391,24 @@ const waitsOnEvent = (run: ThreadPanelModel['runControl']): boolean => run.state
 const working = (view: ThreadPanelModel['threadView']) => view.busy && view.runId !== '' && !TimelineRead.parked(view.toolStatus)
 
 const railView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
+  // A shared link can filter a phone before any marks arrive. Keep Clear available even with no matches.
+  if (inputs.phone) {
+    if (model.turnScope === 'all' || model.threadView.threadId === '') return null
+    const label = turnScopeLabels[model.turnScope]
+    return h.div
+      .key(`turn-filter:${inputs.panel}`)
+      .class(classes(styles.phoneTurnFilter, phoneTargets))
+      .attr('data-part', 'phone-turn-filter')
+      .children(
+        h.span.children(label),
+        h.button
+          .attr('type', 'button')
+          .class(buttonClasses.secondarySm)
+          .attr('aria-label', `Clear turn filter: ${label}`)
+          .on('click', inputs.wrap(ThreadPanelMessage.PickedTurnScope({ panel: inputs.panel, scope: 'all' })))
+          .children('Clear'),
+      )
+  }
   if (!marksOf(model, inputs).rail || turnsOf(model).length === 0) return null
   return (
     h.div
