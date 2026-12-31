@@ -814,6 +814,36 @@ const ignoreInBase = (jj: Effect.Success<typeof initRepo>['jj'], root: string, p
 
 describe.concurrent('leftovers kind jj-workspace fails closed', () => {
   it.live(
+    'inspection counts lines against each held commit’s own parent',
+    () =>
+      Effect.gen(function* () {
+        const { root, jj } = yield* initRepo
+        const kernel = yield* kernelWith()
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        yield* kernel.invoke(workspacesCreate, { thread: 't-known', project: root })
+        const cwd = yield* addAgentWorkspace(jj, root, 'agent-counts')
+        const file = path.join(cwd, 'work.txt')
+        yield* fs.writeFileString(file, 'keep\nold\n')
+        yield* jj.text(['commit', '-m', 'first'], { cwd })
+        yield* fs.writeFileString(file, 'keep\nnew\nmore\nlast\n')
+        yield* jj.text(['describe', '-m', 'second'], { cwd })
+
+        const listed = yield* kernel.invoke(leftoversList, { kinds: ['jj-workspace'], olderThanDays: 0 })
+        const ids = listed.items.filter(item => item.title === 'agent-counts').map(item => item.id)
+        const [detail] = (yield* kernel.invoke(leftoversInspect, { ids, olderThanDays: 0 })).details
+        assert.deepStrictEqual(
+          detail?.commits.map(commit => [commit.description, commit.filesChanged, commit.insertions, commit.deletions]),
+          [
+            ['second', 1, 3, 1],
+            ['first', 1, 2, 0],
+          ],
+        )
+      }).pipe(Effect.provide(services)),
+    30_000,
+  )
+
+  it.live(
     'a folder waiting for a thread is no leftover, and with its record unreadable the scan answers nothing to remove',
     () =>
       Effect.gen(function* () {
