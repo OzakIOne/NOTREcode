@@ -32,6 +32,21 @@ describe('thread list project groups', () => {
     assert.strictEqual(groups[2]?.label, 'No project')
   })
 
+  it('puts the project with the latest activity first on Newest, last on Oldest, and in name order by title', () => {
+    const threads = [
+      thread('a', '/work/alpha', 2),
+      thread('b', '/work/zeta', 9),
+      thread('c', '/work/mid', 5),
+      thread('d', '/work/alpha', 4),
+      thread('e', null, 99),
+    ]
+    const known = ['/work/fresh']
+    const keys = (sort: 'recent' | 'oldest' | 'title') => ThreadRow.projectGroups(threads, [], sort, known).map(group => group.key)
+    assert.deepStrictEqual(keys('recent'), ['/work/zeta', '/work/mid', '/work/alpha', '/work/fresh', ''])
+    assert.deepStrictEqual(keys('oldest'), ['/work/alpha', '/work/mid', '/work/zeta', '/work/fresh', ''])
+    assert.deepStrictEqual(keys('title'), ['/work/alpha', '/work/mid', '/work/zeta', '/work/fresh', ''])
+  })
+
   it('a known project with no thread yet keeps its own empty group', () => {
     const groups = ThreadRow.projectGroups([thread('a', '/work/harness', 5)], [], 'recent', ['/work/new-app', '/work/harness'])
     assert.deepStrictEqual(

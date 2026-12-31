@@ -2616,7 +2616,8 @@ const listBase = {
   overflowY: 'auto',
   paddingTop: 0,
   paddingInline: 1,
-  paddingBottom: 1,
+  // The Archived foot sits right under the rows with its own edge and padding: room here drew a gap above it.
+  paddingBottom: 0,
   // A phone: iOS's 16 px margins, room under the last row for the round New button, and one mark for a waiting row
   // (its dot), not the dot and the inbox's count (visual council round 5).
   phone: {
@@ -2629,6 +2630,8 @@ const listBase = {
 /** Under the quiet head everything starts on one edge, 16 px in: the title, the order, the sections and the rows. */
 const quietListBase = {
   ...listBase,
+  // No foot under the quiet head, so the last row keeps its room above the panel's edge.
+  paddingBottom: 1,
   // The rows and the bar bleed to the list's edges by its own 8 px, not the 16 px of a plain list.
   phone: { ...listBase.phone, paddingInline: 1, '& [data-list-rows], & [data-list-bar]': { marginInline: -1, paddingInline: 1 } },
   '& [data-section] > button': { paddingInline: 1 },
