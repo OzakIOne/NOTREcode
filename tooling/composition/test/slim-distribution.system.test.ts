@@ -65,9 +65,14 @@ describe('a slim distribution built from its profile document', () => {
           const cwd = path.join(scratch, 'cwd')
           yield* fs.makeDirectory(cwd)
 
-          const build = Effect.fn('slim distribution build')(function* (name: string, profile: ReadonlyArray<string>) {
+          const build = Effect.fn('slim distribution build')(function* (name: string, profile: ReadonlyArray<string>, source = root) {
             const dist = path.join(scratch, name)
-            const built = yield* node({ args: [path.join(root, 'apps/cli/build.ts'), '--no-binaries', '--no-web', ...profile, '--out-dir', dist], cwd: root })
+            // Keep build.ts relative to the scratch manifest while its imports resolve to the checkout.
+            const flags = source === root ? [] : ['--preserve-symlinks-main']
+            const built = yield* node({
+              args: [...flags, path.join(source, 'apps/cli/build.ts'), '--no-binaries', '--no-web', ...profile, '--out-dir', dist],
+              cwd: source,
+            })
             assert.strictEqual(built.exitCode, 0, `build ${name}: ${built.stderr}`)
             const chunks = (yield* fs.readDirectory(path.join(dist, 'chunks')))
               .filter(file => file.endsWith('.mjs'))
@@ -130,6 +135,40 @@ describe('a slim distribution built from its profile document', () => {
           })
 
           const full = yield* build('full', [])
+          // A distribution author can point an existing surface at their own profile. Give the build
+          // its own manifest without ever swapping files in the checkout.
+          const source = path.join(scratch, 'source')
+          const runtime = path.join(source, 'packages/runtime')
+          yield* fs.makeDirectory(runtime, { recursive: true })
+          for (const file of ['apps', 'tooling', 'plugins', 'packs', 'node_modules', 'package.json', 'packages/plugin-host', 'packages/runtime/src']) {
+            yield* fs.symlink(path.join(root, file), path.join(source, file))
+          }
+          const minimal = distribution.surfaces.get('minimal-distribution') ?? []
+          const extra = full.index.entries.find(entry => !minimal.includes(entry.package))
+          assert.isDefined(extra)
+          const packages = [...minimal, extra.package]
+          yield* fs.writeFileString(
+            path.join(runtime, 'distribution.json'),
+            JSON.stringify({
+              format: 'notrecode.distribution',
+              version: 1,
+              packages,
+              profiles: { default: 'custom.json', 'minimal-distribution': 'custom.json' },
+            }),
+          )
+          yield* fs.writeFileString(
+            path.join(runtime, 'custom.json'),
+            JSON.stringify({ format: 'notrecode.profile', version: 1, name: 'custom', packages }),
+          )
+          const custom = yield* build('custom', ['--profile', 'minimal-distribution'], source)
+          const expected = full.index.entries.filter(entry => packages.includes(entry.package))
+          assert.deepStrictEqual(
+            custom.index.entries.map(entry => entry.package).sort(),
+            expected.map(entry => entry.package).sort(),
+            'the custom profile selects exactly its built-in packages',
+          )
+          for (const args of starts) yield* start(custom, args)
+
           // Every row is measured before any is judged, so one run reports the whole table.
           const rows = Array.of<string>()
           const heavier = Array.of<string>()
