@@ -303,6 +303,7 @@ export const unasked = {
     'runs.skip',
     'runs.storeLists',
     'sharedPanels.change',
+    'sharedPanels.undo',
     'spaces.create',
     'spaces.link',
     'spaces.media.put',

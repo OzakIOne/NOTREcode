@@ -33,7 +33,7 @@ import { Base64 } from 'effect/encoding'
 import * as Y from 'yjs'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
-import { sharedPanelsGet } from '../src/contracts.ts'
+import { sharedPanelsGet, sharedPanelsUndo } from '../src/contracts.ts'
 import { entries } from '../src/exposures.ts'
 import { sharedPanelsPlugin } from '../src/index.ts'
 import { makeSharedPanelStore } from '../src/store.ts'
@@ -122,6 +122,22 @@ const watch = (kernel: KernelShape, at: Partial<typeof panel> & Pick<typeof shar
 const empty = { _tag: 'Values', panel: 'one', closed: null, all: true, entries: [], you: null, upTo: 0 } as const
 
 describe('what is kept', () => {
+  it.effect('refuses SharedText undo without appending a revision', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([owner({ value: SharedText })])
+      const doc = new Y.Doc()
+      doc.getText('text').insert(0, 'keep')
+      const update = Base64.encode(Y.encodeStateAsUpdate(doc))
+      doc.destroy()
+      yield* set(kernel, { client: 'red', count: 1, changes: [{ key: 'body', update }] })
+      const before = yield* get(kernel)
+      const error = yield* kernel.invoke(sharedPanelsUndo, { ...panel, panel: 'one', revision: 1 }).pipe(withInvocation(alice), Effect.flip)
+      assert.instanceOf(error, SharedPanelRefused)
+      assert.include(error.hint, 'Yjs UndoManager')
+      assert.deepEqual(yield* get(kernel), before)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('concurrent inserts converge on both replicas and survive reopening the panel', () =>
     withDatabaseFile('shared-panels.db', filename =>
       Effect.gen(function* () {
@@ -1239,6 +1255,57 @@ describe('the change log', () => {
       assert.strictEqual(log[2]?.count, 3)
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
+
+  it.effect('refuses a gap in history without using the next change', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* set(kernel, { client: 'view', count: 1, changes: [{ key: 'a', value: 1 }] })
+      yield* set(kernel, { client: 'view', count: 2, changes: [{ key: 'b', value: 2 }] })
+      // Model a value saved before logging began.
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`DELETE FROM shared_panel_change WHERE revision = 1`
+      const before = yield* logOf
+      assert.deepStrictEqual(before.map(row => row.revision), [2])
+      const error = yield* Effect.flip(kernel.invoke(sharedPanelsUndo, { ...panel, panel: 'one', revision: 1 }).pipe(withInvocation(alice)))
+      assert.instanceOf(error, SharedPanelRefused)
+      assert.strictEqual(error.reason, 'unknown-panel')
+      assert.deepStrictEqual(yield* logOf, before)
+      assert.deepStrictEqual(yield* valuesOf(kernel), { a: 1, b: 2 })
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  for (const key of ['a', 'me/vote']) {
+    it.effect(`undo appends the stored inverse for a set and a deletion of ${key}`, () =>
+      Effect.gen(function* () {
+        const kernel = yield* start([owner({ personal: true })])
+        const undo = (revision: number, as = alice) => kernel.invoke(sharedPanelsUndo, { ...panel, panel: 'one', revision }).pipe(withInvocation(as))
+        yield* set(kernel, { client: 'view', count: 1, changes: [{ key, value: null }] })
+        const original = yield* valuesOf(kernel)
+        yield* set(kernel, { client: 'view', count: 2, changes: [{ key, value: 2 }] })
+        const first = yield* logOf
+        yield* Effect.flip(undo(2, human('other')))
+        yield* Effect.flip(undo(1))
+        yield* undo(2)
+        assert.deepStrictEqual(yield* valuesOf(kernel), original)
+        yield* set(kernel, { client: 'view', count: 3, changes: [{ key }] })
+        yield* undo(4)
+        assert.deepStrictEqual(yield* valuesOf(kernel), original)
+        const rows = yield* logOf
+        assert.deepStrictEqual(rows.slice(0, 2), first)
+        assert.deepStrictEqual(
+          rows.map(row => [row.revision, row.value]),
+          [
+            [1, null],
+            [2, 2],
+            [3, null],
+            [4, undefined],
+            [5, null],
+          ],
+        )
+        assert.isTrue(rows.every(row => row.key === first[0]?.key))
+      }).pipe(Effect.scoped, Effect.provide(database)),
+    )
+  }
 
   it.effect('applying each inverse in reverse order gives back the first state, which holds no key', () =>
     Effect.gen(function* () {

@@ -33,7 +33,7 @@ import { migrate } from '@notrecode/storage'
 import { Clock, Context, Effect, Layer, RcMap, Schema, Semaphore, Stream } from 'effect'
 import { Digest } from 'effect/crypto'
 import { SqlClient } from 'effect/sql'
-import { agentKeys, operations, sharedPanelsChange, sharedPanelsGet } from './contracts.ts'
+import { agentKeys, operations, sharedPanelsChange, sharedPanelsGet, sharedPanelsUndo } from './contracts.ts'
 import { entries as exposures } from './exposures.ts'
 import { Hearing } from './hear.ts'
 import type { SharedPanelsOptions } from './options.ts'
@@ -137,6 +137,7 @@ interface Person {
 
 /** One write, as `set` and `change` hand it to the store. */
 interface CommitInput {
+  readonly undo?: { readonly panel: string; readonly revision: number; readonly key: string }
   readonly thread?: string | undefined
   readonly project?: string | undefined
   readonly kind: string
@@ -549,6 +550,10 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           }
           if (found.bad.length > 0) return yield* refusedValues(kind, declared.plugin, found.bad)
 
+          const { undo } = input
+          if (undo !== undefined && undo.panel !== found.panel) {
+            return yield* unknownPanel('This view now shows another panel.', 'Open the original panel and try again.')
+          }
           const at = { ...owner, kind, panel: found.panel }
           const now = yield* Clock.currentTimeMillis
           // Not interruptible: a caller that goes away right after the commit must not keep the others from hearing of it.
@@ -561,7 +566,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
                 changes,
                 together: input.together === true,
                 startsFrom,
-                conditions: [...found.conditions, ...revisions],
+                conditions: [...found.conditions, ...revisions, ...(undo === undefined ? [] : [{ _tag: 'Revision' as const, key: undo.key, revision: undo.revision, refused: 'This key has changed since that revision.' }])],
                 person,
                 limits,
                 at: now,
@@ -672,7 +677,48 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         return yield* changedAs(input, declared, JSON.stringify([signer.id, null]), { client: 'plugin', count: pluginCount })
       })
 
+      const undo = Effect.fn('shared-panels undo')(function* (input: typeof sharedPanelsUndo.input.Type) {
+        const { kind, panel, revision } = input
+        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+        if (declared === undefined) return yield* unknownKind(kind)
+        const writer = Hearing.writerOf((yield* CurrentInvocation).participant)
+        const [row] = yield* store.changes({ ...ownerOf(namedOf(input)), kind, panel, after: revision - 1, through: revision })
+        if (row === undefined || row.revision !== revision || row.writer !== writer || row.count === null) {
+          return yield* unknownPanel('No change of yours matches this revision.', 'Check the panel and revision with sharedPanels.get.')
+        }
+        const { key, before } = row
+        if (!(yield* callerIsPerson) && (key.startsWith(mine) || key.startsWith('person/') || (declared.writers === 'people' && !key.startsWith(agentKeys)))) {
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: 'Only a person can change this key.',
+            hint: 'Ask the user to open the panel.',
+          })
+        }
+        if (yield* store.includesText({ ...ownerOf(namedOf(input)), kind, panel, revision })) {
+          return yield* new SharedPanelRefused({
+            reason: 'bad-value',
+            message: 'This change includes SharedText. Nothing was undone.',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+          })
+        }
+        const inverse = [{ key, from: revision, ...(before === undefined ? {} : { value: before }) }]
+        const { changes, person } = declared.personal ? yield* ownKeys(kind, inverse) : { changes: inverse, person: undefined }
+        agentCount = Math.max(agentCount + 1, yield* Clock.currentTimeMillis)
+        const written = yield* commit({
+          ...input,
+          writer,
+          declared,
+          changes,
+          person,
+          undo: { panel, revision, key },
+          write: { client: 'undo', count: agentCount },
+        })
+
+        return { panel: written.panel, saved: written.changes.every(each => each.saved) }
+      })
+
       return [
+        contribute(sharedPanelsUndo).impl({ name: 'sqlite', strength: 'default', run: undo }),
         contribute(sharedPanelsGet).impl({ name: 'sqlite', strength: 'default', run: get }),
         contribute(sharedPanelsWatch).impl({
           name: 'sqlite',

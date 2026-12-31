@@ -225,14 +225,21 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     return yield* Effect.forEach(rows, toEntry)
   }, Effect.mapError(failureOf))
 
+  const includesText = Effect.fn('shared-panels text check')(function* (input: PanelAt & { readonly revision: number }) {
+    const rows = yield* sql`SELECT 1 FROM shared_panel_change WHERE ${within(input)} AND text_update IS NOT NULL
+      AND (client, count) IN (SELECT client, count FROM shared_panel_change WHERE ${within(input)} AND revision = ${input.revision}) LIMIT 1`
+
+    return rows.length > 0
+  }, Effect.mapError(failureOf))
+
   /**
    * The log of a panel after a revision: every accepted change, one row per key, with the inverse that gives the key back as
    * it was. `value` and `before` are absent when NULL: a removal has no value, a key that had no row has no `before`.
    */
-  const changes = Effect.fn('shared-panels changes')(function* (input: PanelAt & { readonly after: number }) {
+  const changes = Effect.fn('shared-panels changes')(function* (input: PanelAt & { readonly after: number; readonly through?: number }) {
     const rows = yield* Effect.flatMap(
       sql`SELECT revision, key, value, before, before_revision, json_extract(client, '$[0]') AS writer, count, at
-        FROM shared_panel_change WHERE ${within(input)} AND revision > ${input.after} ORDER BY revision`,
+        FROM shared_panel_change WHERE ${within(input)} AND revision > ${input.after} AND revision <= ${input.through ?? Number.MAX_SAFE_INTEGER} ORDER BY revision`,
       decodeChanges,
     )
     const text = (json: string | null) => (json === null ? Effect.succeed(undefined) : decodeValue(json))
@@ -582,7 +589,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     )
   }, Effect.mapError(failureOf))
 
-  return { entries, changes, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
+  return { entries, changes, includesText, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
 }
 
 export type SharedPanelStore = ReturnType<typeof makeSharedPanelStore>

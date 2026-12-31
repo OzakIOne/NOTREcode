@@ -23,6 +23,12 @@ export const entries: ReadonlyArray<Exposure> = [
   },
   {
     _tag: 'Tool',
+    operation: 'sharedPanels.undo',
+    title: 'Undo your change to a shared panel',
+    render: { _tag: 'Text', lines: ['{panel}  saved {saved}'] },
+  },
+  {
+    _tag: 'Tool',
     operation: 'sharedPanels.change',
     title: 'Change values of a shared panel as the agent',
     render: {
