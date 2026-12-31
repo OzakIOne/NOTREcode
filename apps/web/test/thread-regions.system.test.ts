@@ -207,7 +207,10 @@ describe('the thread panel’s regions on the real page', () => {
               const quota = page.locator(look.phone ? '[data-more-entry="page:quota"]' : '[data-quota-toggle]').first()
               const folder = page.locator(look.phone ? '[data-more-entry="page:folder"]' : '[data-ui-item="core:folder"] button').first()
               const menu = page.locator('[data-part="part-menu"]')
-              if (look.phone) yield* Effect.promise(() => more.click())
+              if (look.phone) {
+                yield* paths.shoot(page, `${look.id}-footer-before.png`)
+                yield* Effect.promise(() => more.click())
+              }
               yield* waitStep({ page, step: 'Auto-retry is available', locator: quota })
               yield* waitStep({ page, step: 'Full access visible', locator: mode })
               yield* paths.shoot(page, `${look.id}-before.png`)
@@ -218,29 +221,37 @@ describe('the thread panel’s regions on the real page', () => {
               yield* Effect.promise(() => page.locator('[data-ui-item="core:quota"]').first().waitFor({ state: 'detached', timeout: 5000 }))
               if (look.phone) yield* Effect.promise(() => more.click())
               yield* Effect.promise(() => mode.click({ button: 'right' }))
-              yield* Effect.promise(() => menu.getByText('Hide Approval mode').click({ timeout: 5000 }))
+              yield* Effect.promise(() => menu.getByText('Hide Full access').click({ timeout: 5000 }))
               yield* Effect.promise(() => page.locator('[data-approval-mode-chip]').first().waitFor({ state: 'detached', timeout: 5000 }))
               if (look.phone) yield* Effect.promise(() => more.click())
               yield* waitStep({ page, step: 'Folder remains', locator: folder })
               for (const control of [mode, quota]) yield* Effect.promise(() => control.waitFor({ state: 'detached', timeout: 5000 }))
               yield* paths.shoot(page, `${look.id}-after.png`)
-              if (look.phone) yield* pressKey(page, 'Escape')
+              if (look.phone) {
+                yield* pressKey(page, 'Escape')
+                yield* Effect.promise(() => page.locator('[data-composer-more]').waitFor({ state: 'hidden' }))
+                yield* paths.shoot(page, `${look.id}-footer-after.png`)
+              }
               yield* openSettings(page, look.viewport)
               if (look.phone) yield* settingsTab(page, 'General')
-              const card = page.locator('[data-region-card="thread.composer.meter"]').first()
+              const card = page.locator('[data-region-card]').filter({ has: page.locator('[data-region-item-action="core:quota/add"]') }).first()
               const restore = card.locator('[data-region-item-action="core:quota/add"]')
               yield* waitStep({ page, step: 'Hidden composer items', locator: restore })
               yield* Effect.promise(() => restore.evaluate(element => element.scrollIntoView({ block: 'center' })))
+              const hidden = page.locator('[data-setting-regions="web.regions"] [data-region-zone="available"]')
+              for (const label of ['Full access', 'Auto-retry']) {
+                assert.strictEqual(yield* Effect.promise(() => hidden.getByRole('button', { name: new RegExp(`^Show ${label} in `) }).count()), 1)
+              }
               yield* paths.shoot(page, `${look.id}-settings.png`)
               yield* Effect.promise(() => restore.click())
-              yield* waitStep({ page, step: 'Restored Auto-retry', locator: card.locator('[data-region-item-action="core:quota/hide"]') })
+              yield* waitStep({ page, step: 'Restored Auto-retry', locator: page.locator('[data-region-item-action="core:quota/hide"]').first() })
               yield* waitStep({ page, step: 'Auto-retry is back in the composer', locator: enabled, state: 'attached' })
               yield* paths.shoot(page, `${look.id}-restore.png`)
-              yield* Effect.promise(() => card.locator('[data-region-item-action="tools-core.approval-mode-meter/add"]').click({ timeout: 5000 }))
+              yield* Effect.promise(() => hidden.getByRole('button', { name: /^Show Full access in / }).click({ timeout: 5000 }))
               yield* waitStep({
                 page,
                 step: 'Restored approval mode',
-                locator: card.locator('[data-region-item-action="tools-core.approval-mode-meter/hide"]'),
+                locator: page.locator('[data-region-item-action="tools-core.approval-mode-meter/hide"]').first(),
               })
               yield* waitStep({
                 page,

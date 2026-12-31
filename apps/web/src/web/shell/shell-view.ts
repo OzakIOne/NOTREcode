@@ -1464,14 +1464,14 @@ export const makeShellView = (options: ShellViewOptions) => {
                 const entries = Regions.parts(registry, open.slot)
                 const items = entries.flatMap(entry => {
                   const hidden = StatusItems.isHidden(model.regionLayout[open.slot], entry)
-                  return entry.id === open.item || hidden ? [{ value: entry.id, label: (hidden ? 'Show ' : 'Hide ') + (entry.title ?? entry.id) }] : []
+                  return entry.id === open.item || hidden ? [{ value: entry.id, label: (hidden ? 'Show ' : 'Hide ') + (model.regionLayout[open.slot]?.labels?.[entry.id] ?? entry.title ?? entry.id) }] : []
                 })
                 return PartMenu(h, {
                   key: 'part-menu',
-                  props: { items, x: open.x, y: open.y },
+                  props: { items, ...open },
                   onEmit: event =>
                     event._tag === 'Picked'
-                      ? ShellMessage.HidPart({ slot: open.slot, item: event.value, hidden: event.value === open.item })
+                      ? ShellMessage.HidPart({ slot: open.slot, item: event.value, hidden: event.value === open.item, ...(event.label ? { label: event.label } : {}) })
                       : ShellMessage.ClosedPartMenu(),
                 })
               },

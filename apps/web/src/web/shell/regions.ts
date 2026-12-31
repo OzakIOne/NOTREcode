@@ -71,7 +71,7 @@ const parts = (registry: Pick<ShellRegistry, 'slotItems'>, slot: string) =>
 
 export class Regions {
   static readonly parts = parts
-  static visibility(registry: Pick<ShellRegistry, 'slotItems'>, layout: RegionLayout, input: { slot: string; item: string; hidden: boolean }): RegionLayout {
+  static visibility(registry: Pick<ShellRegistry, 'slotItems'>, layout: RegionLayout, input: { slot: string; item: string; hidden: boolean; label?: string | undefined }): RegionLayout {
     const entry = parts(registry, input.slot).find(part => part.id === input.item)
     if (!entry) return layout
     const peer = entry.hideable?.peer
@@ -83,8 +83,11 @@ export class Regions {
     const next = { ...layout }
     for (const part of other ? [entry, other] : [entry]) {
       const prefs = StatusItems.toggled({ prefs: next[part.slot], entry: part, hidden: input.hidden })
-      const { hidden, shown, ...rest } = prefs
-      const value = { ...rest, ...(hidden?.length ? { hidden } : {}), ...(shown?.length ? { shown } : {}) }
+      const { hidden, shown, labels: saved, ...rest } = prefs
+      const labels = { ...saved }
+      if (input.hidden && input.label) labels[part.id] = input.label
+      else delete labels[part.id]
+      const value = { ...rest, ...(Object.keys(labels).length ? { labels } : {}), ...(hidden?.length ? { hidden } : {}), ...(shown?.length ? { shown } : {}) }
       if (Object.keys(value).length === 0) delete next[part.slot]
       else next[part.slot] = value
     }

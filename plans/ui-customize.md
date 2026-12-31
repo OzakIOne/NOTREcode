@@ -31,3 +31,7 @@ Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding thei
 - [x] Declared parts. apps/web/test/shell-regions.effect.test.ts covers a plugin item, an undeclared sibling, unrelated ownership and removal. The page exposes page.ui.part.menu and page.ui.part.hide, with parts in page.state.
 
 Resume here with slice 3 after owner review. New product choices remain open pending megacook.
+
+### Review 76830dba
+
+DECIDED UC5. Show is the inverse of Hide. A hidden control keeps its explicitly supplied display label. Settings lists paired hidden placements once and names both locations. Phone evidence includes the closed composer before and after hiding both controls. Pictures pending under owner order 416mw5f0.

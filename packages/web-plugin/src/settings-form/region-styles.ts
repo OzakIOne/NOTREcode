@@ -31,7 +31,7 @@ export const styles = {
   list: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, margin: 0, padding: 0, listStyle: 'none' }),
   row: css.class({
     display: 'grid',
-    gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
     alignItems: 'center',
     columnGap: 1,
     minHeight: 'control-md',
@@ -42,6 +42,7 @@ export const styles = {
     phone: { minHeight: 'tap' },
   }),
   icon: css.class({ display: 'inline-flex', width: '16px', height: '16px', color: 'fg-muted' }),
+  places: css.class({ display: 'block', whiteSpace: 'normal', color: 'fg-subtle', fontSize: 'xs' }),
   name: css.class({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'sm' }),
   /** The plugin that made the item, or the raw id while it is how the item is known: quiet, after the name. */
   plugin: css.class({ color: 'fg-subtle', fontSize: 'xs', marginInlineStart: '6px' }),
