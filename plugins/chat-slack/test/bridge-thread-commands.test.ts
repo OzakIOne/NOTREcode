@@ -37,7 +37,13 @@ describe('thread commands in a mirrored Slack thread (M66)', () => {
           baseUrl: slack.url,
         }).pipe(Effect.provide(FetchHttpClient.layer))
         yield* session(
-          { sharing: true, adapter, prompters: ['U0ADA'], script, agents: [{ id: 'reviewer', systemPrompt: 'You are the reviewer.' }] },
+          {
+            sharing: true,
+            adapter,
+            prompters: ['U0ADA'],
+            script,
+            agents: [{ id: 'reviewer', systemPrompt: 'You are the reviewer.' }],
+          },
           ({ kernel }) =>
             Effect.gen(function* () {
               const id = (yield* kernel.invoke(threadsCreate, { title: 'Slack routes' })).id

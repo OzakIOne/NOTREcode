@@ -454,6 +454,8 @@ export const defaultOperationRights = {
   // Letting a bridged chat thread's posters in (multiplayer M45, D116) shares the thread with each of them, so it is
   // decided like sharing: `manage`, and the creator rule below. Turning it off is the same switch.
   'chatBridge.guests': 'manage',
+  'chatBridge.approveGuest': 'manage',
+  'chatBridge.denyGuest': 'manage',
   // A links-mode verdict rewrites the link's entry file and a plan writes `plans/inbox/` in the project (M50): work on
   // the thread the link was posted in, so who may queue work there decides, never a viewer or another thread's guest.
   'chatBridge.links.verdict': 'queue',
@@ -479,6 +481,8 @@ const sharingOperations = new Set([
   'shareLinks.summarize',
   'shareLinks.download',
   'chatBridge.guests',
+  'chatBridge.approveGuest',
+  'chatBridge.denyGuest',
   // A chat channel or another installation gets the thread itself.
   'chatBridge.bind',
   'chatBridge.move',

@@ -7,7 +7,7 @@ import { threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Schedule, Schema } from 'effect'
 import { ChatGuests } from '../src/guests.ts'
 import { chatBridgeBind, chatBridgeEvents, chatBridgeGuests, chatBridgeThread } from '../src/index.ts'
-import { messagesOf, type Recording, serving, session, textOf } from './harness.ts'
+import { letIn, messagesOf, type Recording, serving, session, textOf } from './harness.ts'
 
 /**
  * Multiplayer M57 (D141): a guest's platform picture lands on their profile, so the timeline and presence show their
@@ -91,6 +91,7 @@ describe('chat guests wear their platform picture (M57)', () => {
           assert.isNull(yield* avatarOf(kernel, guest))
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', avatar: 'hash-1', text: 'hello' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           assert.strictEqual((yield* eventually(avatarOf(kernel, guest), avatar => avatar !== null))?.mediaType, 'image/png')
           yield* say(chat, { id: 'm2', avatar: 'hash-1', text: 'again' })
@@ -117,6 +118,7 @@ describe('chat guests wear their platform picture (M57)', () => {
           chat.pictures.set('hash-1', png)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm0', text: 'no picture yet' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           assert.deepStrictEqual(chat.pictureFetches, [])
           yield* say(chat, { id: 'm1', avatar: 'hash-1', text: 'hello' })
@@ -160,6 +162,7 @@ describe('chat guests wear their platform picture (M57)', () => {
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* chat.holdPictures
           yield* say(chat, { id: 'm1', avatar: 'hash-1', text: 'hello while my face loads' })
+          yield* letIn(kernel, chat, thread, guest)
           const landed = yield* eventually(messagesOf(kernel, thread), messages => messages.some(message => textOf(message).includes('my face loads'))).pipe(
             Effect.timeout('4 seconds'),
             Effect.option,

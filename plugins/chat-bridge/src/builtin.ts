@@ -433,6 +433,8 @@ export const chatBridgeBuiltin = {
     const problem = relayUrl === undefined ? undefined : plainHttpRelayProblem(relayUrl)
     return problem === undefined ? [] : [{ field: 'relayUrl', message: problem, hint: plainHttpHint }]
   },
+  // Read by the runtime whether or not the entry is enabled: a waiting chat guest reaches the owner's inbox.
+  notificationKinds: async () => (await import('./notification.ts')).chatBridgeNotificationKinds,
   manifest: {
     tags: ['collaboration', 'integrations'] as const,
     area: 'general' as const,

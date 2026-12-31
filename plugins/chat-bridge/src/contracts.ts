@@ -733,7 +733,7 @@ export const chatBridgeGuests = defineOperation({
   asksAs: 'lets people in a chat channel talk to a thread',
   exposure: ['admin'],
   description:
-    'Let people who post in a mirrored Discord thread talk to its notrecode thread without an account (off by default): `comment` adds their posts as comments, `queue` as messages the agent answers in the same Discord thread. Each one becomes the guest `bridge:discord:<user>`, shared this thread only with read and that right, on behalf of the person who turned it on; never steer, approve or manage. `off` stops admitting new people (revoke one with `notre threads unshare`). Needs sharing on. Only a person runs it. Runs only when the person asked.',
+    'Let people who post in a mirrored Discord thread talk to its notrecode thread without an account (off by default): `comment` adds their posts as comments, `queue` as messages the agent answers in the same Discord thread. Each one becomes the guest `bridge:discord:<user>`, shared this thread only with read and that right, on behalf of the person who turned it on; never steer, approve or manage. Each new person first waits for that person to approve a request in their inbox, in every approval mode. `off` stops admitting new people (revoke one with `notre threads unshare`). Needs sharing on. Only a person runs it. Runs only when the user asked.',
   input: Schema.Struct({
     thread: Schema.NonEmptyString.annotate({ description: 'The mirrored notrecode thread.' }),
     rights: ChatGuestRights.annotate({ description: 'off, comment or queue.' }),
@@ -744,6 +744,47 @@ export const chatBridgeGuests = defineOperation({
     /** The person guests act on behalf of; null once off. */
     setBy: Schema.NullOr(Schema.String),
   }),
+  error: errors,
+})
+
+/** Which waiting guest an answer is about. */
+const WaitingGuest = Schema.Struct({
+  thread: Schema.NonEmptyString.annotate({ description: 'The mirrored notrecode thread they wait to talk to.' }),
+  guest: Schema.NonEmptyString.annotate({ description: 'The guest, as `bridge:<platform>:<user>`.' }),
+})
+
+const GuestAnswer = Schema.Struct({
+  thread: Schema.String,
+  /** The guest's name in chat. */
+  name: Schema.String,
+})
+
+/**
+ * Each new chat guest waits for a person (owner, 2026-12-31: "Ask me for each new guest"): their first post raises one
+ * request in the inbox of whoever turned guests on, and these two answer it.
+ */
+export const chatBridgeApproveGuest = defineOperation({
+  id: 'chatBridge.approveGuest',
+  kind: 'mutation',
+  asksAs: 'lets a chat guest in',
+  exposure: ['ui'],
+  personOnly: 'press Approve on the guest’s request in their inbox',
+  description:
+    'Let in one chat guest who waits to talk to a mirrored thread, with the right its guests setting gives now; what they posted while waiting is delivered. Also lets in someone denied before. Runs only when the user asked.',
+  input: WaitingGuest,
+  output: GuestAnswer,
+  error: errors,
+})
+
+export const chatBridgeDenyGuest = defineOperation({
+  id: 'chatBridge.denyGuest',
+  kind: 'mutation',
+  exposure: ['ui'],
+  personOnly: 'press Deny on the guest’s request in their inbox',
+  description:
+    'Turn away one chat guest who waits to talk to a mirrored thread: a short line in the channel says so, what they posted stays out of the thread, and they are not asked about again until guests are turned off and on. Runs only when the user asked.',
+  input: WaitingGuest,
+  output: GuestAnswer,
   error: errors,
 })
 
@@ -888,6 +929,8 @@ export const operations = [
   chatBridgeLinksVerdict,
   chatBridgeLinksPlan,
   chatBridgeGuests,
+  chatBridgeApproveGuest,
+  chatBridgeDenyGuest,
   chatBridgeEvents,
   chatBridgeRelay,
   chatBridgeServe,

@@ -37,6 +37,8 @@ import {
   chatBridgeEvents,
   chatBridgeRelay,
   chatBridgeGuests,
+  chatBridgeApproveGuest,
+  chatBridgeDenyGuest,
   type ChatGuestRights,
   chatBridgeThread,
   chatBridgeMove,
@@ -58,6 +60,7 @@ import {
   operations,
 } from './contracts.ts'
 import { ChatGuests, GuestPictures } from './guests.ts'
+import { GuestRequests } from './notification.ts'
 import { ChatLinks } from './links.ts'
 import { ChatPauses } from './pause.ts'
 import { makeBridgeStore, migrations, type OutboxEntry, type StoredChannel } from './store.ts'
@@ -93,6 +96,12 @@ export interface ChatBridgeOptions {
    * doubles it, up to six hours. Default 1 minute, so a guest posting often does not cost a fetch per post.
    */
   readonly pictureRetry?: Duration.Input
+}
+
+/** Whom a mirrored thread lets in as guests, and who turned that on. */
+interface GuestSetting {
+  readonly rights: Exclude<ChatGuestRights, 'off'>
+  readonly setBy: string
 }
 
 /** Attempts one mirrored message makes before the bridge gives up on it. */
@@ -803,12 +812,16 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
 
       /**
        * Multiplayer M45 (D116): a person who may not prompt, on a thread whose owner let guests in. They act as
-       * `bridge:<platform>:<user>` — shared this thread once, with read and the owner's chosen right, on behalf of whoever
-       * turned guests on — so the members policy, not the bridge, holds them to it. A share the owner revoked is never
+       * `bridge:<platform>:<user>` — shared this thread once, with read and the owner's chosen right, by the person who
+       * let them in — so the members policy, not the bridge, holds them to it. A share the owner revoked is never
        * minted again: the guest is told in one line and the post goes nowhere. Answers the invocation a queued post's turn
-       * runs as, or undefined when no turn follows. That turn runs as the bridge alone, exactly like a prompter's: only the
-       * share is made on the owner's behalf. A turn on the owner's behalf would make the agent the owner's own, so a shared
-       * thread's approval policy (D48) would never ask before a stranger's turn changed the workspace.
+       * runs as, or undefined when no turn follows. That turn runs as the bridge alone, exactly like a prompter's.
+       * A turn on the owner's behalf would make the agent the owner's own, so a shared thread's approval policy (D48) would
+       * never ask before a stranger's turn changed the workspace.
+       *
+       * Each new person waits for a person's answer, in every approval mode: full access is about an agent's own tools, not
+       * about who gets in (D196). Their first post raises one request in the inbox of whoever turned guests on
+       * (`chatBridge.approveGuest`, `chatBridge.denyGuest`), and their posts wait with it.
        */
       const recordGuest = (input: {
         readonly binding: ChatBinding
@@ -817,56 +830,102 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
         readonly deferred: boolean
         readonly claimed?: boolean
         readonly advance: boolean
-        readonly guests: { readonly rights: Exclude<ChatGuestRights, 'off'>; readonly setBy: string }
+        readonly guests: GuestSetting
       }) =>
         Effect.gen(function* () {
-          const kernel = yield* handle.ready
           const thread = input.binding.thread
           // The guest is on the platform the mirror is: their claim, subject and picture are that platform's.
           const on = adapterOf(input.binding.platform)
           const added = input.claimed === true || (yield* store.claim(`in:${on.platform}:${input.inbound.id}`, yield* Clock.currentTimeMillis))
           const advance = input.advance ? store.seen(input.binding, input.inbound.id) : Effect.void
           if (!added) return yield* Effect.as(advance, undefined)
+          const person = { thread, platform: on.platform, user: input.inbound.authorId }
+          const refuse = (why: string) => Effect.andThen(advance, refuseGuest(input.binding, { id: person.user, name: input.inbound.authorName }, why))
+          const subject = ChatGuests.subject(person.platform, person.user)
+          if (subject === undefined) return yield* refuse('this chat account has no id a share can name')
+          if ((yield* store.admitted(person)) === undefined) {
+            const request = yield* store.guestRequest(thread, subject)
+            if (request?.state === 'denied') return yield* refuse(ChatGuests.denied)
+            if (request !== undefined) {
+              if (request.posts.length >= ChatGuests.maxHeld) return yield* refuse('too many of your messages wait for the owner’s answer already')
+              yield* store.saveGuestRequest({ ...request, posts: [...request.posts, input.inbound] })
+
+              return yield* Effect.as(advance, undefined)
+            }
+            const name = ChatGuests.nameOf(input.inbound.authorName) ?? subject
+            const waiting = { ...person, guest: subject, name, state: 'waiting' as const, askedAt: yield* Clock.currentTimeMillis, posts: [input.inbound] }
+            // Kept before it is raised, so an answer always finds it.
+            yield* store.saveGuestRequest(waiting)
+            const raised = yield* GuestRequests.ask(yield* handle.ready, {
+              request: waiting,
+              text: input.text,
+              person: input.guests.setBy,
+              thread: input.binding.name,
+              platform: whereOf(on.platform),
+              rights: input.guests.rights,
+            })
+            if (!raised) {
+              yield* store.forgetGuestRequest(waiting)
+              return yield* refuse('the owner could not be asked; try again later')
+            }
+            yield* on.post({ place: input.binding.place, text: ChatGuests.asked(name) }).pipe(Effect.ignore)
+
+            return yield* Effect.as(advance, undefined)
+          }
+
+          return yield* guestPost(input).pipe(Effect.tap(() => advance))
+        })
+
+      /** The first time a person may talk to a thread: once, so a share the owner revokes later is never minted again. */
+      const admitGuest = (person: { readonly thread: string; readonly platform: string; readonly user: string }, rights: GuestSetting['rights']) =>
+        // The name is the one the profile holds, stored only once `participants.setFor` took it: empty until then, so a
+        // failed first try is tried again on the next post.
+        Effect.flatMap(Clock.currentTimeMillis, at => store.admit({ ...person, name: '', rights, at }))
+
+      /** Tells a refused guest why in one line, once per reason and period. */
+      const refuseGuest = (binding: ChatBinding, guest: { readonly id: string; readonly name: string }, why: string) =>
+        Effect.gen(function* () {
+          const at = yield* Clock.currentTimeMillis
+          const refusedKey = `${binding.thread}\u0000${binding.platform}\u0000${guest.id}\u0000${why}`
+          const last = refusedAt.get(refusedKey)
+          if (last !== undefined && at - last < refusalEveryMs) return undefined
+          for (const [key, told] of refusedAt) if (at - told >= refusalEveryMs) refusedAt.delete(key)
+          refusedAt.set(refusedKey, at)
+          yield* adapterOf(binding.platform)
+            .post({ place: binding.place, text: ChatGuests.refusal(guest.name, why) })
+            .pipe(Effect.ignore)
+
+          return undefined
+        })
+
+      /**
+       * One post of an admitted guest into the thread, as a message or a comment. What keeps their profile and share up to
+       * date runs as the bridge's own job for the person who turned guests on: a person let them in already, so nothing
+       * here asks again.
+       */
+      const guestPost = (input: {
+        readonly binding: ChatBinding
+        readonly inbound: ChatInbound
+        readonly text: string
+        readonly deferred: boolean
+        readonly guests: GuestSetting
+      }) =>
+        Effect.gen(function* () {
+          const kernel = yield* handle.ready
+          const thread = input.binding.thread
+          const on = adapterOf(input.binding.platform)
+          const subject = ChatGuests.subject(on.platform, input.inbound.authorId)
+          const admitted = yield* store.admitted({ thread, platform: on.platform, user: input.inbound.authorId })
+          if (subject === undefined || admitted === undefined) return undefined
+          const refuse = (why: string) => refuseGuest(input.binding, { id: input.inbound.authorId, name: input.inbound.authorName }, why)
           const owner: Invocation = {
-            participant: { ...bridgeParticipant, onBehalfOf: { id: input.guests.setBy, kind: 'human' } },
+            participant: { id: bridgeParticipant.id, kind: 'service', onBehalfOf: { id: input.guests.setBy, kind: 'human' } },
             scope: { thread },
             correlationId: `chat:${input.inbound.id}`,
           }
-          const refuse = (why: string) =>
-            Effect.gen(function* () {
-              yield* advance
-              const at = yield* Clock.currentTimeMillis
-              const refusedKey = `${thread}\u0000${on.platform}\u0000${input.inbound.authorId}\u0000${why}`
-              const last = refusedAt.get(refusedKey)
-              if (last !== undefined && at - last < refusalEveryMs) return undefined
-              for (const [key, told] of refusedAt) if (at - told >= refusalEveryMs) refusedAt.delete(key)
-              refusedAt.set(refusedKey, at)
-              yield* on.post({ place: input.binding.place, text: ChatGuests.refusal(input.inbound.authorName, why) }).pipe(Effect.ignore)
-
-              return undefined
-            })
-          const subject = ChatGuests.subject(on.platform, input.inbound.authorId)
-          if (subject === undefined) return yield* refuse('this chat account has no id a share can name')
-          const admitted = yield* store.admitted({ thread, platform: on.platform, user: input.inbound.authorId })
-          const before = admitted === undefined ? undefined : ChatGuests.rightsOf(admitted.rights)
-          if (admitted === undefined) {
-            const shared = yield* kernel
-              .invokeEncoded(ChatGuests.shareOperation, { thread, with: subject, rights: ChatGuests.grantOf(input.guests.rights) })
-              .pipe(withInvocation(owner), Effect.result)
-            if (shared._tag === 'Failure') return yield* refuse('the owner’s share did not go through')
-            yield* store.admit({
-              thread,
-              platform: on.platform,
-              user: input.inbound.authorId,
-              // The name the profile holds, stored only once `participants.setFor` took it: empty until then, so a
-              // failed first try is tried again on the next post.
-              name: '',
-              rights: input.guests.rights,
-              at: yield* Clock.currentTimeMillis,
-            })
-          }
+          const before = ChatGuests.rightsOf(admitted.rights)
           const name = ChatGuests.nameOf(input.inbound.authorName)
-          if (name !== undefined && name !== admitted?.name) {
+          if (name !== undefined && name !== admitted.name) {
             // The timeline and presence name a participant from its profile: without this a guest reads as a raw
             // Discord id. Best effort — with participants off the post still lands, under the platform's default name.
             // The stored name changes only when the profile took it, so a failure is tried again on the next post.
@@ -878,7 +937,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             if (named) yield* store.updateGuest({ thread, platform: on.platform, user: input.inbound.authorId, name })
           }
           const picture = input.inbound.authorAvatar
-          if (picture !== undefined && picture !== '' && picture !== admitted?.avatar && on.avatar !== undefined) {
+          if (picture !== undefined && picture !== '' && picture !== admitted.avatar && on.avatar !== undefined) {
             const key = GuestPictures.key(on.platform, input.inbound.authorId, picture)
             if (pictures.claim(key, yield* Clock.currentTimeMillis))
               yield* wearPicture({ thread, user: input.inbound.authorId, picture, key, subject, owner, on }).pipe(Effect.forkIn(pluginScope))
@@ -888,7 +947,6 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
           // stands; one the owner revoked is never minted again. When the share cannot follow, the narrower of the two
           // holds: a setting moved to comment keeps them to comment even if their share could not be narrowed.
           const followed =
-            before === undefined ||
             before === input.guests.rights ||
             (yield* Effect.gen(function* () {
               const access = yield* kernel.invokeEncoded(ChatGuests.accessOperation, { thread }).pipe(
@@ -905,7 +963,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
 
               return true
             }))
-          const rights = followed ? input.guests.rights : ChatGuests.narrower(before ?? input.guests.rights, input.guests.rights)
+          const rights = followed ? input.guests.rights : ChatGuests.narrower(before, input.guests.rights)
           const as: Invocation = { participant: { id: subject, kind: 'human' }, scope: { thread }, correlationId: `chat:${input.inbound.id}` }
           if (rights === 'comment') {
             const latest = yield* kernel.invoke(messagesList, { thread, order: 'desc', limit: 1 }).pipe(withInvocation(as), Effect.result)
@@ -914,9 +972,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             const commented = yield* kernel
               .invokeEncoded(ChatGuests.commentOperation, { thread, message: message.id, text: input.text })
               .pipe(withInvocation(as), Effect.result)
-            if (commented._tag === 'Failure') return yield* refuse(ChatGuests.revoked)
-
-            return yield* Effect.as(advance, undefined)
+            return commented._tag === 'Failure' ? yield* refuse(ChatGuests.revoked) : undefined
           }
           const sent = yield* kernel
             .invoke(messagesSend, {
@@ -925,7 +981,6 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             })
             .pipe(withInvocation(as), Effect.result)
           if (sent._tag === 'Failure') return yield* refuse(ChatGuests.revoked)
-          yield* advance
 
           return input.deferred ? undefined : invocationFor(input.binding, input.inbound.id)
         })
@@ -1001,6 +1056,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
               const binding = yield* store.byPlace(place)
               if (binding === undefined || !mine(on)(binding)) return
               yield* store.remove(binding.thread)
+              yield* withdrawGuests(binding.thread)
               historyGaps.delete(place)
               yield* Effect.logWarning('a mirrored thread moved to another NOTREcode server while this one was away', {
                 thread: binding.thread,
@@ -1031,6 +1087,22 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
 
           return [...mirrors, ...channels]
         })
+
+      /**
+       * The turn that answers a chat post, followed to its end in the background so the listener hands over the next
+       * message at once: one that fails or parks for an approval later says so in chat, where the person waits.
+       */
+      const answerPost = (binding: ChatBinding, runAs: Invocation) =>
+        runTurn(binding, { wait: true }).pipe(
+          withInvocation(runAs),
+          Effect.flatMap(ended => rested(binding, ended)),
+          Effect.catch(error =>
+            adapterOf(binding.platform)
+              .post({ place: binding.place, text: `No turn started: ${'hint' in error ? error.hint : error._tag}` })
+              .pipe(Effect.ignore),
+          ),
+          Effect.forkIn(pluginScope),
+        )
 
       const relayIn = (on: ChatAdapter, inbound: ChatInbound) =>
         Effect.gen(function* () {
@@ -1073,14 +1145,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
           }).pipe(intake.withPermit)
           if (started === undefined || (yield* isPaused(started.target))) return
           const binding = started.target
-          // Followed to its end in the background, so the listener hands over the next message at once: a turn that fails
-          // or parks for an approval later says so in chat, where the person who started it is waiting.
-          yield* runTurn(binding, { wait: true }).pipe(
-            withInvocation(started.runAs),
-            Effect.flatMap(ended => rested(binding, ended)),
-            Effect.catch(error => on.post({ place: binding.place, text: `No turn started: ${'hint' in error ? error.hint : error._tag}` }).pipe(Effect.ignore)),
-            Effect.forkIn(pluginScope),
-          )
+          yield* answerPost(binding, started.runAs)
         }).pipe(Effect.catch(error => Effect.logWarning(`a ${whereOf(on.platform)} message was not added to its thread`, { error: error._tag })))
 
       /** A parked run's pending wait: its key, the sentence that says what it asks, and the digest of the call it asks for. */
@@ -1342,7 +1407,8 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
           Effect.gen(function* () {
             const binding = yield* store.byThread(input.thread)
             if (binding === undefined || input.confirm !== true) return { binding: binding ?? null, removed: false }
-            yield* store.remove(input.thread)
+            // Beside no post being taken in, so nobody starts waiting on a mirror that just ended.
+            yield* Effect.andThen(store.remove(input.thread), withdrawGuests(input.thread)).pipe(intake.withPermit)
             yield* adapterOf(binding.platform)
               .post({ place: binding.place, text: 'This thread is no longer mirrored from NOTREcode; its history stays here.' })
               .pipe(Effect.catchTag('ChatAdapterFailed', error => Effect.logWarning(`the closing line was not posted: ${error.message}`)))
@@ -1544,6 +1610,81 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
           ),
       })
 
+      /** Nobody waits on a thread any more: their rows close, and whoever was denied may ask again later. */
+      const withdrawGuests = (thread: string) =>
+        Effect.gen(function* () {
+          const kernel = yield* handle.ready
+          const at = yield* Clock.currentTimeMillis
+          for (const request of yield* store.forgetGuestRequests(thread)) if (request.state === 'waiting') yield* GuestRequests.close(kernel, request, at)
+        })
+
+      /** The request a person answers, with what decides it: the mirror and the setting now, and the same right as the switch. */
+      const answerable = Effect.fnUntraced(function* (input: { readonly thread: string; readonly guest: string }) {
+        const request = yield* store.guestRequest(input.thread, input.guest)
+        const binding = yield* store.byThread(input.thread)
+        const setting = yield* store.guests(input.thread)
+        if (request === undefined || binding === undefined || setting === undefined)
+          return yield* new ChatBridgeRefused({
+            message: `${input.guest} does not wait to talk to thread ${input.thread}: they were let in already, or guests were turned off`,
+            hint: 'They can post in the chat thread again while guests are on; that raises a new request.',
+          })
+        if (!(yield* mayFlipGuests(request.thread)))
+          return yield* new ChatBridgeRefused({
+            message: `only the owner of this installation, or under an organization whoever may share thread ${request.thread}, answers its waiting guests`,
+            hint: 'Ask the installation owner, or the thread’s creator or an organization admin, to answer it.',
+          })
+
+        return { request, binding, setting }
+      })
+
+      const approveGuest = contribute(chatBridgeApproveGuest).impl({
+        name: 'chat-bridge',
+        run: input =>
+          Effect.gen(function* () {
+            const { request, binding, setting } = yield* answerable(input)
+            const kernel = yield* handle.ready
+            // As the person who pressed: their own share, which nothing asks about again.
+            yield* kernel
+              .invokeEncoded(ChatGuests.shareOperation, { thread: request.thread, with: request.guest, rights: ChatGuests.grantOf(setting.rights) })
+              .pipe(
+                Effect.mapError(
+                  () =>
+                    new ChatBridgeRefused({
+                      message: `${request.name} was not let in: the share did not go through`,
+                      hint: `Share it by hand: \`notre threads share ${request.thread} --with ${request.guest} --rights read,${setting.rights}\`, then approve again.`,
+                    }),
+                ),
+              )
+            yield* admitGuest(request, setting.rights)
+            yield* store.forgetGuestRequest(request)
+            yield* GuestRequests.close(kernel, request, yield* Clock.currentTimeMillis)
+            yield* adapterOf(binding.platform)
+              .post({ place: binding.place, text: `${request.name} may talk to this thread now.` })
+              .pipe(Effect.ignore)
+            const deferred = yield* isPaused(binding)
+            const turns = yield* Effect.forEach(request.posts, inbound => guestPost({ binding, inbound, text: inbound.text.trim(), deferred, guests: setting }))
+            const runAs = turns.findLast(turn => turn !== undefined)
+            if (runAs !== undefined) yield* answerPost(binding, runAs)
+
+            return { thread: request.thread, name: request.name }
+          }).pipe(intake.withPermit),
+      })
+
+      const denyGuest = contribute(chatBridgeDenyGuest).impl({
+        name: 'chat-bridge',
+        run: input =>
+          Effect.gen(function* () {
+            const { request, binding } = yield* answerable(input)
+            const answer = { thread: request.thread, name: request.name }
+            if (request.state === 'denied') return answer
+            yield* store.saveGuestRequest({ ...request, state: 'denied', posts: [] })
+            yield* GuestRequests.close(yield* handle.ready, request, yield* Clock.currentTimeMillis)
+            yield* refuseGuest(binding, { id: request.user, name: request.name }, ChatGuests.denied)
+
+            return answer
+          }).pipe(intake.withPermit),
+      })
+
       const guestsPersonOnly = contribute(chatBridgeGuests).admit({
         name: 'person-only',
         guard: () =>
@@ -1616,7 +1757,9 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
                 hint: 'Ask the installation owner, or the thread’s creator or an organization admin, to change it from the thread’s card.',
               })
             const by = (yield* CurrentInvocation).participant.id
-            yield* store.setGuests({ thread: input.thread, rights: input.rights, by, at: yield* Clock.currentTimeMillis })
+            const set = store.setGuests({ thread: input.thread, rights: input.rights, by, at: yield* Clock.currentTimeMillis })
+            // Off is set beside no post being taken in, so nobody starts waiting once it is.
+            yield* input.rights === 'off' ? Effect.andThen(set, withdrawGuests(input.thread)).pipe(intake.withPermit) : set
             if (input.rights === 'comment') yield* demote(input.thread)
 
             return { thread: input.thread, rights: input.rights, setBy: input.rights === 'off' ? null : by }
@@ -1944,6 +2087,20 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             operation: chatBridgeGuests.id,
             render: { _tag: 'Text', lines: ['{thread}: chat guests {rights}[[ on behalf of {setBy}]]'] },
           },
+          {
+            _tag: 'Tool',
+            operation: chatBridgeApproveGuest.id,
+            title: 'Let a waiting chat guest in',
+            cli: { path: ['chat-bridge', 'approve-guest'] },
+            render: { _tag: 'Text', lines: ['let {name} in on thread {thread}'] },
+          },
+          {
+            _tag: 'Tool',
+            operation: chatBridgeDenyGuest.id,
+            title: 'Turn a waiting chat guest away',
+            cli: { path: ['chat-bridge', 'deny-guest'] },
+            render: { _tag: 'Text', lines: ['turned {name} away from thread {thread}'] },
+          },
           { _tag: 'Tool', operation: chatBridgeCatchUp.id },
           {
             _tag: 'Tool',
@@ -2196,6 +2353,8 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
         takeover,
         guestsPersonOnly,
         guests,
+        approveGuest,
+        denyGuest,
         pause,
         resume,
         threadState,

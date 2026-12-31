@@ -97,6 +97,15 @@ export class ChatGuests {
   /** Why an admitted guest's post went nowhere: the owner took the share back (or narrowed it). */
   static readonly revoked = 'the owner took this thread’s share back; ask them to share it again'
 
+  /** At most this many posts wait with a guest; past it they are told, so nothing is dropped in silence. */
+  static readonly maxHeld = 20
+
+  /** What a guest reads once a person was asked about them. */
+  static readonly asked = (name: string) => `${name}, the owner of this thread was asked to let you in. Your message is delivered once they do.`
+
+  /** Why a guest a person turned away stays out. */
+  static readonly denied = 'its owner said no'
+
   /** The one line a refused guest reads in chat. */
   static readonly refusal = (name: string, why: string) => `${name} is not admitted to this thread: ${why}.`
 }

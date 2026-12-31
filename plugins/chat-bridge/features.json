@@ -140,6 +140,50 @@
           "test": "refuses an agent: moving the bot belongs to a person"
         }
       ]
+    },
+    {
+      "id": "guest-requests",
+      "title": "Each new chat guest waits for the owner's approval",
+      "summary": "With guests on, a new person's first post raises one request in the owner's inbox and the channel says the owner was asked. Approve lets them in and delivers what they wrote; Deny refuses them with one line, and nobody is asked again. Only a person answers.",
+      "surfaces": ["server"],
+      "operations": ["chatBridge.approveGuest", "chatBridge.denyGuest"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/chat-bridge/test/guests-asked.test.ts",
+          "test": "a first post raises one request in the inbox; approving it lets the guest in and delivers what they wrote"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/chat-bridge/test/guests-asked.test.ts",
+          "test": "a second post from someone who waits raises no second request, and both are delivered in order"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/chat-bridge/test/guests-asked.test.ts",
+          "test": "denying refuses the guest with one line in the channel, and they are not asked about again"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/chat-bridge/test/guests-asked.test.ts",
+          "test": "in full-access mode a new guest raises the request too: full access is about an agent’s tools, not about who gets in"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/chat-bridge/test/guests-asked.test.ts",
+          "test": "with guests off a new person is refused as before: their post is a plain line, nobody is asked and nothing is shared"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/chat-bridge/test/guests-asked.test.ts",
+          "test": "no agent, automation or guest answers a request, not even for the owner; the inbox button refuses them too"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/chat-bridge/test/guests-asked.test.ts",
+          "test": "turning guests off, or ending the mirror, takes the request back; turned on again, the next post asks again"
+        }
+      ]
     }
   ]
 }

@@ -7,7 +7,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
 import { chatBridgeBind, chatBridgeGuests, chatBridgeLinksPlan, chatBridgeLinksVerdict, chatBridgeThread } from '../src/index.ts'
-import { messagesOf, type Recording, serving, session, textOf } from './harness.ts'
+import { letIn, messagesOf, type Recording, serving, session, textOf } from './harness.ts'
 
 /**
  * Multiplayer M50: the follow-ups to Discord guests (M45, D116). A guest reads as their Discord name, never their raw
@@ -78,6 +78,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           assert.strictEqual(yield* nameOf(kernel, guest), 'Discord guest', 'before the bridge knows them, no raw id either')
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', author: stranger, name: 'Ada Lovelace', text: 'hello' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           assert.strictEqual(yield* nameOf(kernel, guest), 'Ada Lovelace')
           const asked = (yield* messagesOf(kernel, thread)).find(message => textOf(message).includes('hello'))
@@ -100,6 +101,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', author: stranger, name: 'Ada Lovelace', text: 'hello' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           assert.strictEqual(yield* nameOf(kernel, guest), 'Discord guest', 'the first try failed')
           failing.on = false
@@ -126,6 +128,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           assert.isTrue((yield* kernel.invoke(chatBridgeThread, { thread }).pipe(as('sam'))).guestsSwitch, 'the creator holds the switch')
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' }).pipe(as('sam'))
           yield* say(chat, { id: 'm1', author: stranger, name: 'Ada Lovelace', text: 'hello' })
+          yield* letIn(kernel, chat, thread, guest).pipe(as('sam'))
           yield* chat.nextPost
           assert.strictEqual(yield* nameOf(kernel, guest).pipe(as('local')), 'Ada Lovelace')
         }),
@@ -142,6 +145,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'first, queued' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           assert.deepStrictEqual(yield* grantsOf(kernel, thread), [[guest, ['read', 'queue']]])
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'comment' })
@@ -168,6 +172,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'first, queued' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'comment' })
           yield* say(chat, { id: 'm2', author: stranger, text: 'second, a comment' })
@@ -195,6 +200,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           yield* chat.nextPost
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'comment' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'first, a comment' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* eventually(commentsOf(kernel, thread), list => list.length > 0)
           yield* kernel.invokeEncoded('threads.unshare', { thread, with: guest })
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
@@ -215,6 +221,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'first' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           yield* kernel.invokeEncoded('threads.unshare', { thread, with: guest })
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'comment' })
@@ -233,6 +240,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'first' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           yield* kernel.invokeEncoded('threads.unshare', { thread, with: guest })
           yield* say(chat, { id: 'm2', author: stranger, text: 'second' })
@@ -260,6 +268,7 @@ describe('Discord guests, the M50 follow-ups', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'comment' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'first' })
+          yield* letIn(kernel, chat, thread, guest)
           assert.include((yield* chat.nextPost).text, 'no message to comment on')
           yield* say(chat, { id: 'm2', author: owner, text: 'owner asks' })
           yield* chat.nextPost

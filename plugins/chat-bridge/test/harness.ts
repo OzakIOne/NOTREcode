@@ -10,6 +10,7 @@ import { builtin, local, type RuntimeServices } from '@notrecode/runtime'
 import { type Message, messagesList } from '@notrecode/threads/contracts'
 import { ConfigProvider, Deferred, type Duration, Effect, FileSystem, Layer, Path, Queue, Schema, type Scope, Stream } from 'effect'
 import {
+  chatBridgeApproveGuest,
   type ChatAdapter,
   type ChatButton,
   ChatAdapterFailed,
@@ -233,6 +234,8 @@ export interface SessionOptions {
   readonly pictureRetry?: Duration.Input
   /** A home that shares (`sharing: true`), so the people plugins (members, comments) load as a release boots them. */
   readonly sharing?: boolean
+  /** The approval mode, when it is not the default. */
+  readonly approvals?: 'full-access'
   /** A real platform adapter (Slack's against its fake, M57) in place of the recording one; `chat` is then unused. */
   readonly adapter?: ChatAdapter
   /** The platform the recording adapter says it is (default `discord`), for an installation that switched (M57). */
@@ -256,8 +259,11 @@ export const session = <A, E>(
       yield* fs.makeDirectory(home, { recursive: true })
       // `owner`, the default caller, owns the installation as the person who set the bridge up does: with no
       // organization only an installation owner may let Discord guests in (D126).
-      // `full-access`, because in the default mode the bridge's own share waits for an approval nobody gives here (g4estap7).
-      const config = { sharing: true, approvals: { mode: 'full-access' }, plugins: { builtin: { members: { config: { owners: ['owner'] } } } } }
+      const config = {
+        sharing: true,
+        ...(options.approvals === undefined ? {} : { approvals: { mode: options.approvals } }),
+        plugins: { builtin: { members: { config: { owners: ['owner'] } } } },
+      }
       yield* fs.writeFileString(path.join(home, 'config.json'), `${JSON.stringify(config)}\n`)
     }
     const chat = yield* recordingAdapter(options.owners ?? ['discord-owner'], options.failPosts ?? 0, options.platform ?? 'discord')
@@ -322,3 +328,12 @@ export const serving = (kernel: KernelShape) =>
 
 export const textOf = (message: Message) => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n')
 export const messagesOf = (kernel: KernelShape, thread: string) => Effect.map(kernel.invoke(messagesList, { thread, limit: 100 }), page => page.messages)
+
+/** The person answers the request a new guest's first post raised; the two lines about it are read from the channel. */
+export const letIn = (kernel: KernelShape, chat: Recording, thread: string, guest: string) =>
+  Effect.gen(function* () {
+    const line = (words: string) => chat.nextPost.pipe(Effect.repeat({ until: post => post.text.includes(words), times: 5 }))
+    yield* line('was asked to let you in')
+    yield* kernel.invoke(chatBridgeApproveGuest, { thread, guest })
+    yield* line('may talk to this thread now')
+  })
