@@ -1,0 +1,28 @@
+# Customize a part of the page
+
+Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding their controls. No permission, retry, folder or agent setting changes. The owner's personal preference implies no new installation default.
+
+## Decisions
+
+| ID | Status | Contract |
+| --- | --- | --- |
+| UC1 | DECIDED | Extend SlotItem in packages/runtime-contracts/src/ui-contribution.ts and core items in plugins/threads/src/ui/thread-regions.ts with optional customization data. Declare hide eligibility, permitted destination slots and view ids with labels. Omission grants no new actions. |
+| UC2 | DECIDED | Keep web.regions in installation/profile config, visible in export and the Settings diff. Reuse RegionPrefs hidden/shown/order, StatusItems visibility resolution and the existing save path. Preserve unrelated and unavailable plugin entries. inspect.hide already edits a region. Share its semantics with the shell. |
+| UC3 | DECIDED | Bind right click, phone long press and Context Menu or Shift+F10 to one menu. Preserve existing actions. Offer Hide and Show for hidden siblings, with Settings → Hidden items available even when all are gone. Use 44 px phone targets at 390 px, Escape and focus return. |
+| UC4 | DECIDED | Schema page command ui.part.hide takes region, item and hidden boolean. Read effective state and capabilities before filtering through page.state. Validate declarations on execution. Undo with hidden false. Surface write failures and restore saved state. No synthetic input. |
+
+## Delivery and proof
+
+1. Composer. Resolve both placements of each control together in one config write. Wide threads use thread.composer.meter, phones use thread.composer.start. core:folder and core:quota keep their ids. tools-core.approval-mode-meter and tools-core.approval-mode are paired in plugins/tools-core/src/ui-metadata.ts. Keep the existing when rules. Test hide, reload, restore, unchanged behavior and the all-hidden case. Capture menu and footer before and after at 1440 and 390.
+2. Generalize the same path to every declared part via data-ui-region and data-ui-item. Reuse the web-preferences region catalog and Settings form. Test a third-party declaration, disabled plugin, undeclared sibling and keyboard and touch access.
+3. Move. ui.part.move takes the same identity and a declared destination. Validate both ends, preserve slot ordering constraints, show current placement and allow reset.
+4. View. ui.part.view accepts a declared mode for that identity. Expose active mode and reset in the same menu. Test invalid modes and removed destinations before enabling either capability.
+
+## Reference notes
+
+- [VS Code](https://code.visualstudio.com/docs/configure/custom-layout) supplies the local visibility menu and explicit destinations. [Its status bar implementation](https://github.com/microsoft/vscode/tree/main/src/vs/workbench/browser/parts/statusbar) separates item identity from placement.
+- [Mac toolbars](https://support.apple.com/guide/mac-help/mchlb294260e/mac) keep a way to customize after removing an item. Use Settings for that recovery, skip drag-only interaction.
+- [Arc](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) keeps toolbar visibility reachable in View. [Linear](https://linear.app/docs/display-options) groups display choices by context. [Raycast](https://manual.raycast.com/settings) makes controls discoverable in Settings. Keep the local menu short.
+- Follow the [ARIA menu pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) for focus and dismissal.
+
+Resume here with slice 1. New product choices remain open pending megacook.

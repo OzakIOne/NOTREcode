@@ -968,3 +968,5 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 131. ◐ See who changed a shared panel and restore its earlier values without losing history. missing: verification under owner order 416mw5f0.
 
 ◐ Workers share installed dependencies to reduce disk use. missing: measured savings on a warm store.
+
+◐ Hide and restore composer controls without changing what they do, then customize declared parts across the page. missing: composer menu, Hidden items, general visibility, move and view modes.
