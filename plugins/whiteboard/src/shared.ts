@@ -1,3 +1,4 @@
+import { drawingOrder } from './order.ts'
 import { artifactsGet, artifactsPut } from '@notrecode/artifacts/contracts'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { type SharedPanelEntry, sharedPanelsSet, sharedPanelsWatch } from '@notrecode/runtime-contracts/shared-panel-feed'
@@ -93,12 +94,6 @@ const valuesOfBoard = Effect.fn('whiteboard shared values')(function* (board: Bo
   return answer.panels.find(each => each.panel === board.id)?.values ?? {}
 })
 
-const orderOf = (a: Record<string, Schema.Json>, b: Record<string, Schema.Json>) => {
-  const [first, second] = [String(a['index']), String(b['index'])]
-  if (first !== second) return first < second ? -1 : 1
-  return String(a['id']) < String(b['id']) ? -1 : 1
-}
-
 const isElement = Schema.is(Schema.Record(Schema.String, Schema.Json))
 const isFile = Schema.is(FileValue)
 
@@ -123,7 +118,7 @@ const sceneOfValues = Effect.fn('whiteboard scene of values')(function* (values:
   const background = values[backgroundKey]
   const grid = values[gridKey]
   const scene: Scene = {
-    elements: elements.toSorted(orderOf),
+    elements: drawingOrder(elements).elements,
     appState: {
       ...(typeof background === 'string' ? { viewBackgroundColor: background } : {}),
       ...(grid === null || typeof grid === 'number' ? { gridSize: grid } : {}),
@@ -328,7 +323,7 @@ const shapesOf = (entries: ReadonlyArray<SharedPanelEntry>) => {
   return shapes
 }
 
-const inOrder = (shapes: ReadonlyMap<string, StoredShape>) => [...shapes.values()].map(shape => shape.element).toSorted(orderOf)
+const inOrder = (shapes: ReadonlyMap<string, StoredShape>) => drawingOrder([...shapes.values()].map(shape => shape.element))
 
 /** A shape by its id and, when it has one, its text or its label's, so a person knows which it is. */
 const nameOf = (id: string, elements: ReadonlyArray<Element>) => {
@@ -468,7 +463,7 @@ const drawShared = Effect.fn('whiteboard shared draw')(function* (board: BoardSu
     const stored = shapesOf(entries)
     const taken = input.shapes.find(shape => shape.id !== undefined && stored.has(shape.id))?.id
     if (taken !== undefined) return yield* shapeRefused({ _tag: 'DuplicateId', id: taken })
-    const existing = inOrder(stored)
+    const existing = inOrder(stored).elements
     const drawn = yield* SceneModel.draw({ existing, shapes: input.shapes, now }).pipe(Effect.mapError(shapeRefused))
     const added = drawn.elements.slice(existing.length)
     const tied = drawn.elements.slice(0, existing.length).filter((element, at) => element !== existing[at])
@@ -524,7 +519,7 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
   const entries = yield* entriesOfBoard(board)
   const revision = revisionOf(entries)
   const stored = shapesOf(entries)
-  const existing = inOrder(stored)
+  const { elements: existing, repairsFor } = inOrder(stored)
   const given = input.elements ?? []
   const removed = input.remove ?? []
   const ids = given.map(element => element['id'])
@@ -540,6 +535,8 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
     return yield* new BoardInputInvalid({ message: `the shape ${twice} is named twice in this call`, hint: 'change or remove each shape once per call' })
   const missing = removed.find(id => !stored.has(id))
   if (missing !== undefined) return yield* shapeRefused({ _tag: 'UnknownShape', id: missing })
+  const excluded = new Set(named)
+  const repairs = repairsFor(given).filter(shape => !excluded.has(String(shape['id'])))
   const changedSince = named.filter(id => (stored.get(id)?.revision ?? 0) > input.expectedRevision)
   if (changedSince.length > 0)
     return yield* stale(
@@ -566,7 +563,11 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
       Effect.map(bumped({ ...before.element, isDeleted: true }, now), value => ({ key: `${shapePrefix}${id}`, value, from: before.revision })),
   )
   const settings = yield* valuesOfScene(board, { elements: [], appState: input.appState ?? {}, files: input.files ?? {} })
-  const changes: ReadonlyArray<Change> = [...changed, ...gone, ...settings]
+  const pinned = repairs.map(value => {
+    const id = String(value['id'])
+    return { key: shapePrefix + id, value, from: stored.get(id)?.revision ?? 0 }
+  })
+  const changes: ReadonlyArray<Change> = [...changed, ...gone, ...pinned, ...settings]
   const after = new Map(existing.map(element => [String(element['id']), element]))
   for (const change of [...changed, ...gone]) if (isElement(change.value)) after.set(change.key.slice(shapePrefix.length), change.value)
   if (changes.length === 0) return yield* summaryAfter(board, revision, { changes: [] }, [...after.values()])
