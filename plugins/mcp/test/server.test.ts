@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
-import { Effect, Option, Queue, Schedule } from 'effect'
+import { Effect, Exit, Option, Queue, Schedule } from 'effect'
 import { McpProtocol, McpSchema, McpTest } from 'effect/ai'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { mcpPlugin, mcpRegistrations } from '../src/index.ts'
@@ -119,7 +119,7 @@ describe('MCP server', () => {
         const names = (yield* client.listTools()).tools.map(tool => tool.name)
         assert.include(names, 'notes.count')
         yield* kernel.reload(plugins)
-        // A removal must be announced too, not only an addition (`addTool` always sends this one).
+        // A removal must be announced too, not only an addition.
         yield* nextNotification(client, 'notifications/tools/list_changed')
         assert.notInclude(
           (yield* client.listTools()).tools.map(tool => tool.name),
@@ -128,6 +128,52 @@ describe('MCP server', () => {
         const gone = yield* Effect.flip(client.callTool({ name: 'notes.count', arguments: {} }))
         assert.strictEqual(gone.code, McpSchema.INVALID_PARAMS_ERROR_CODE)
         assert.match(gone.message, /not found/)
+      }),
+    ).pipe(Effect.provide(services())),
+  )
+
+  it.live('tools/list matches a fresh connection after either plugin is added last', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const mcp = mcpPlugin({ defaultExposures: false })
+        const plugins = [mcp, notesPlugin, extraPlugin]
+        for (const initial of [notesPlugin, extraPlugin]) {
+          const kernel = yield* makeKernel([mcp, initial])
+          const client = yield* connect(kernel)
+          yield* client.listTools()
+          yield* settle(client)
+          yield* kernel.reload(plugins)
+          yield* nextNotification(client, 'notifications/tools/list_changed')
+          const fresh = yield* connect(kernel)
+          const expected = (yield* fresh.listTools()).tools
+          assert.includeMembers(expected.map(tool => tool.name), ['notes.count', 'notes.add'])
+          assert.deepStrictEqual((yield* client.listTools()).tools, expected)
+        }
+      }),
+    ).pipe(Effect.provide(services())),
+  )
+
+  it.live('a tool a reload takes out of the served list is refused when it is called', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const plugins = (mode: 'flat' | 'progressive') => [
+          mcpPlugin({ surfaces: { mcp: { mode, core: ['notes.list'], flatClients: [] } } }),
+          notesPlugin,
+          extraPlugin,
+        ]
+        const kernel = yield* makeKernel(plugins('flat'))
+        const client = yield* connect(kernel)
+        assert.strictEqual(textOf(yield* client.callTool({ name: 'notes.count', arguments: {} })), '0')
+        yield* settle(client)
+        yield* kernel.reload(plugins('progressive'))
+        yield* nextNotification(client, 'notifications/tools/list_changed')
+        assert.notInclude(
+          (yield* client.listTools()).tools.map(tool => tool.name),
+          'notes.count',
+        )
+        const refused = yield* Effect.exit(client.callTool({ name: 'notes.count', arguments: {} }))
+        assert.isTrue(Exit.isFailure(refused) || refused.value.isError === true, 'a tool outside the served list does not run')
+        assert.isNotTrue((yield* client.callTool({ name: 'notes.list', arguments: {} })).isError)
       }),
     ).pipe(Effect.provide(services())),
   )
