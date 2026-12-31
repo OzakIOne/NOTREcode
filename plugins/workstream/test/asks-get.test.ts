@@ -6,6 +6,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from 'effect'
+import { ChildProcessSpawner } from 'effect/process'
 import { workstreamAsksGet, workstreamLink } from '../src/contracts.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
 
@@ -43,6 +44,35 @@ const scratchRepository = Effect.gen(function* () {
 })
 
 describe('workstream.asks.get', () => {
+  it.effect('a missing id and an ask without revisions start no process even in a jj checkout', () =>
+    Effect.gen(function* () {
+      const { root, database } = yield* scratchRepository
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      yield* fs.makeDirectory(path.join(root, '.jj', 'repo'), { recursive: true })
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      let starts = 0
+      const recording = ChildProcessSpawner.ChildProcessSpawner.of({
+        ...spawner,
+        spawn: command =>
+          Effect.suspend(() => {
+            starts += 1
+            return spawner.spawn(command)
+          }),
+      })
+      yield* Effect.gen(function* () {
+        const kernel = yield* makeKernel([workstreamPlugin()])
+        const before = starts
+        const missing = yield* Effect.exit(kernel.invoke(workstreamAsksGet, { root, id: 'zzzz9999' }))
+        assert.isTrue(Exit.isFailure(missing))
+        assert.include(JSON.stringify(missing), '"reason":"no-ask"')
+        const found = yield* kernel.invoke(workstreamAsksGet, { root, id: 'k7f2m9qa' })
+        assert.deepStrictEqual(found.commits, [])
+        assert.strictEqual(starts, before)
+      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, recording), Effect.provide(SqlitePlatform.node({ filename: database })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.effect('reads an ask with its answer message, canonical ask and linked threads', () =>
     Effect.gen(function* () {
       const scratch = yield* scratchRepository
