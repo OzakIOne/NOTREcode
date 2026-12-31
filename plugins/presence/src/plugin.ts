@@ -61,6 +61,8 @@ import {
   watchingChip,
 } from './ui-metadata.ts'
 import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
+import { genericCheckImpl, makeRoomHub, makeRoomOps, type RoomHub } from './rooms.ts'
+import { presenceRoomJoin, presenceRoomKinds, presenceRoomLeave, presenceRoomSet, presenceRoomWatch, roomOperations } from './contracts/rooms.ts'
 
 /**
  * Presence leases over SQLite. Nothing happens at setup but resolving the bus: the table is created by the first
@@ -387,6 +389,7 @@ const makePresence = (options: {
   readonly bus: EventBusShape
   readonly lastSweep: Ref.Ref<number>
   readonly boards: Boards
+  readonly rooms: RoomHub
 }) => {
   const { settings, store, bus, boards } = options
   const announce = (thread: string) => bus.publish(presenceTopic, { thread })
@@ -1641,7 +1644,9 @@ const makePresence = (options: {
       }),
     )
 
-  return { list, watch, leave, changed, threadOf, visibility, seen, seenOf, setVisibility, setStatus, whereabouts, overview, here, typing, subscribersForPeer }
+  const room = makeRoomOps({ hub: options.rooms, guard, accessChanges: bus.subscribe(accessChanges) })
+
+  return { list, watch, leave, changed, threadOf, visibility, seen, seenOf, setVisibility, setStatus, whereabouts, overview, here, typing, subscribersForPeer, room }
 }
 
 /**
@@ -1652,14 +1657,16 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
   definePlugin({
     id: 'presence',
     version: '0.1.0',
-    operations,
+    operations: [...operations, ...roomOperations],
     setup: Effect.gen(function* () {
       const settings = settingsOf(yield* Schema.decodeUnknownEffect(PresenceOptions)(options))
       const sql = yield* SqlClient.SqlClient
       const store = yield* makeLeaseStore(sql)
       const bus = yield* EventBus
       const boards = yield* makeBoards({ store, bus, staleAfterMillis: settings.staleAfterMillis, ttlMillis: settings.ttlMillis, limit: overviewLeases })
-      const presence = makePresence({ settings, store, bus, boards, lastSweep: yield* Ref.make(Number.NEGATIVE_INFINITY) })
+      // Rooms keep their state in memory (plan 36, P1a): the hub is the one piece P1b replaces with the events bus.
+      const rooms = yield* makeRoomHub()
+      const presence = makePresence({ settings, store, bus, boards, rooms, lastSweep: yield* Ref.make(Number.NEGATIVE_INFINITY) })
 
       const ui = settings.panel
         ? [
@@ -1696,6 +1703,13 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
         contribute(presenceOverview).impl({ name: 'sqlite', strength: 'default', run: () => presence.overview() }),
         contribute(presenceHere).impl({ name: 'sqlite', strength: 'default', run: () => presence.here() }),
         contribute(presenceTyping).impl({ name: 'sqlite', strength: 'default', run: presence.typing }),
+        contribute(presenceRoomJoin).impl({ name: 'memory', strength: 'default', run: presence.room.join }),
+        contribute(presenceRoomSet).impl({ name: 'memory', strength: 'default', run: presence.room.set }),
+        contribute(presenceRoomLeave).impl({ name: 'memory', strength: 'default', run: presence.room.leave }),
+        contribute(presenceRoomWatch).impl({ name: 'memory', strength: 'default', run: presence.room.watch }),
+        // A kind a plugin declares adds its rules through `presenceRoomKind`; the list starts empty.
+        contribute(presenceRoomKinds).impl({ name: 'declared', strength: 'default', run: () => Effect.succeed([]) }),
+        genericCheckImpl,
         // Stronger than the shared panels' own answer, which shows nobody since it cannot know who hides. Only while the
         // shared panels plugin defines the operation: presence loads without it.
         whenLoaded(contribute(sharedPanelsSeen).impl({ name: 'presence', strength: 'normal', run: presence.seen })),

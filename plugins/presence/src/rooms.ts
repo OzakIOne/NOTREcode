@@ -1,0 +1,297 @@
+import { contribute, type EachContribution } from '@notrecode/kernel/contribution'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
+import { whenLoaded } from '@notrecode/kernel/when-loaded'
+import { Clock, Duration, Effect, Fiber, PubSub, Schema, Scope, Stream } from 'effect'
+import { type PresenceDenied, PresenceInputInvalid, presenceIdOf } from './contracts/heartbeat.ts'
+import {
+  presenceRoomCheck,
+  presenceRoomJoin,
+  presenceRoomKinds,
+  presenceRoomLeave,
+  presenceRoomSet,
+  presenceRoomWatch,
+  PresenceValueRefused,
+  type Room,
+  type RoomPerson,
+  type RoomState,
+} from './contracts/rooms.ts'
+
+/**
+ * Presence rooms, in memory (plan 36 slice P1a). The room state sits behind one small `RoomHub`: this slice keeps it in
+ * this process, and slice P1b swaps its transport for the events bus without touching the operations below.
+ *
+ * Coalescing (PC4): a connection's value is replaced whole on each send, but a change reaches the watchers at most
+ * once per `intervalMillis`. A send that comes too soon leaves one pending flush that carries the newest value, so the
+ * last value always goes out.
+ */
+
+type Json = typeof Schema.Json.Type
+
+/** The default of `maxPerSecond` for a room kind that declares none, and for an undeclared kind. */
+const defaultMaxPerSecond = 10
+
+/** A room's key: the four fields of `Room`, as one string the hub and its watchers compare. */
+const roomKeyOf = (room: Room) => JSON.stringify([room.scope, room.owner, room.kind, room.id])
+
+interface Member {
+  readonly participant: string
+  readonly session: string
+  value: Json | null
+  lastSentAt: number
+  flush: Fiber.Fiber<void, never> | undefined
+}
+
+export interface RoomHub {
+  /** Whether a connection is in the room. */
+  readonly has: (room: string, participant: string, session: string) => Effect.Effect<boolean>
+  /** Joins a connection or replaces its value; the change reaches the watchers at most once per `intervalMillis`. */
+  readonly put: (input: {
+    readonly room: string
+    readonly participant: string
+    readonly session: string
+    readonly value: Json | null
+    readonly intervalMillis: number
+  }) => Effect.Effect<void>
+  /** Removes a connection and its value; `false` when it was not in the room. */
+  readonly drop: (input: { readonly room: string; readonly participant: string; readonly session: string }) => Effect.Effect<boolean>
+  /** Who is in the room now, with each value. */
+  readonly people: (room: string) => Effect.Effect<ReadonlyArray<RoomPerson>>
+  /** The room key of each change, published after the change is made. */
+  readonly changes: PubSub.PubSub<string>
+}
+
+/** The rooms of this process, with their pending flushes forked into `scope` so no send outlives the plugin. */
+export const makeRoomHub = Effect.fn('presence rooms')(function* () {
+  const scope = yield* Effect.scope
+  const changes = yield* PubSub.unbounded<string>()
+  const rooms = new Map<string, Map<string, Member>>()
+  const keyOf = (participant: string, session: string) => JSON.stringify([participant, session])
+
+  const send = (room: string, member: Member, now: number) => {
+    member.lastSentAt = now
+    return Effect.asVoid(PubSub.publish(changes, room))
+  }
+
+  const flushLater = (room: string, member: Member, delayMillis: number) =>
+    Effect.gen(function* () {
+      yield* Effect.sleep(Duration.millis(delayMillis))
+      member.flush = undefined
+      yield* send(room, member, yield* Clock.currentTimeMillis)
+    }).pipe(Effect.forkIn(scope))
+
+  const hub: RoomHub = {
+    has: (room, participant, session) => Effect.sync(() => rooms.get(room)?.has(keyOf(participant, session)) === true),
+    put: input =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        let members = rooms.get(input.room)
+        if (members === undefined) {
+          members = new Map()
+          rooms.set(input.room, members)
+        }
+        const key = keyOf(input.participant, input.session)
+        let member = members.get(key)
+        if (member === undefined) {
+          member = { participant: input.participant, session: input.session, value: null, lastSentAt: Number.NEGATIVE_INFINITY, flush: undefined }
+          members.set(key, member)
+        }
+        member.value = input.value
+        // A flush already waiting carries this value too: one pending send per connection.
+        if (member.flush !== undefined) return
+        if (now - member.lastSentAt >= input.intervalMillis) {
+          yield* send(input.room, member, now)
+          return
+        }
+        member.flush = yield* flushLater(input.room, member, member.lastSentAt + input.intervalMillis - now)
+      }),
+    drop: input =>
+      Effect.gen(function* () {
+        const members = rooms.get(input.room)
+        const key = keyOf(input.participant, input.session)
+        const member = members?.get(key)
+        if (members === undefined || member === undefined) return false
+        members.delete(key)
+        if (members.size === 0) rooms.delete(input.room)
+        if (member.flush !== undefined) yield* Fiber.interrupt(member.flush)
+        yield* PubSub.publish(changes, input.room)
+
+        return true
+      }),
+    people: room =>
+      Effect.sync(() =>
+        Array.from(rooms.get(room)?.values() ?? [], member => ({ participant: member.participant, session: member.session, value: member.value })),
+      ),
+    changes,
+  }
+
+  return hub
+})
+
+/** A room kind's declared rules, as the check answers them. */
+interface RoomCheckAnswer {
+  readonly accepted: boolean
+  readonly expects: string
+  readonly maxPerSecond: number
+}
+
+/** The undeclared kind: a point `{x, y}` or null, which every program can draw. */
+const Point = Schema.Struct({ x: Schema.Number, y: Schema.Number })
+const decodePoint = Schema.decodeUnknownOption(Schema.NullOr(Point))
+
+/** Answers a value's fit for an undeclared room kind. */
+const genericCheck = (input: { readonly value?: Json | undefined }): RoomCheckAnswer => ({
+  accepted: input.value === undefined || decodePoint(input.value)._tag === 'Some',
+  expects: 'a point {"x": number, "y": number}, or null',
+  maxPerSecond: defaultMaxPerSecond,
+})
+
+/**
+ * Declares a room kind as data, beside the value Schema it checks with: the kind's plugin, what a value is in words, and
+ * how fast it may send (`maxPerSecond`, the default 10). A value its Schema refuses is refused with a typed error that
+ * names `expects`. Put what it returns in the plugin's list of contributions; without the presence plugin it does nothing.
+ */
+export const presenceRoomKind = (options: {
+  readonly kind: string
+  /** The id of the plugin that declares it. */
+  readonly plugin: string
+  /** What a value of this kind is, in words: the refusal names it. */
+  readonly expects: string
+  /** The Schema of one value; `undefined` takes any JSON. */
+  readonly value?: Schema.Decoder<unknown>
+  readonly maxPerSecond?: number
+}): ReadonlyArray<EachContribution> => {
+  const maxPerSecond = options.maxPerSecond ?? defaultMaxPerSecond
+  const declared = { kind: options.kind, plugin: options.plugin, expects: options.expects, maxPerSecond }
+  const check = (input: { readonly value?: Json | undefined }) =>
+    Effect.gen(function* () {
+      if (input.value === undefined || options.value === undefined) return { accepted: true, expects: options.expects, maxPerSecond } satisfies RoomCheckAnswer
+      const accepted = yield* Schema.decodeUnknownEffect(options.value)(input.value).pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      )
+
+      return { accepted, expects: options.expects, maxPerSecond } satisfies RoomCheckAnswer
+    })
+
+  return [
+    whenLoaded(
+      contribute(presenceRoomKinds).finalize({
+        name: `presence-room-kind-${options.kind}`,
+        map: kinds => Effect.succeed([...kinds, declared]),
+      }),
+    ),
+    whenLoaded(contribute(presenceRoomCheck).impl({ name: `presence-room-check-${options.kind}`, match: { keys: [options.kind] }, run: check })),
+  ]
+}
+
+/** The check every undeclared kind gets: a point or null. */
+export const genericCheckImpl = contribute(presenceRoomCheck).impl({
+  name: 'generic',
+  strength: 'default',
+  run: input => Effect.succeed(genericCheck(input)),
+})
+
+interface RoomOptions {
+  readonly hub: RoomHub
+  /** Whether the caller may read a thread: fails with `PresenceDenied` when it may not. */
+  readonly guard: (thread: string) => Effect.Effect<boolean, PresenceDenied, Kernel>
+  /** The access-change notices of the members plugin: each one asks the read rights again. */
+  readonly accessChanges: Effect.Effect<Stream.Stream<unknown>, never, Scope.Scope>
+}
+
+/** Join, set, leave and watch over the hub: the rights and the value checks, then the state. */
+export const makeRoomOps = (options: RoomOptions) => {
+  const { hub } = options
+  const session = (input: { readonly session?: string | undefined }) => input.session ?? 'default'
+
+  const stateOf = (room: Room) => Effect.map(hub.people(roomKeyOf(room)), (people): RoomState => ({ room, people: [...people] }))
+
+  /** The room kind's answer to a value: its refusal, or the send rate it allows. */
+  const admit = (room: Room, value: Json | undefined) =>
+    Effect.gen(function* () {
+      const answer = yield* invoke(presenceRoomCheck, value === undefined ? { kind: room.kind } : { kind: room.kind, value }).pipe(
+        Effect.mapError(
+          () =>
+            new PresenceInputInvalid({
+              message: `the room kind "${room.kind}" could not check its value`,
+              hint: 'Try again. `presence.room.kinds` names the plugin that declares the kind.',
+            }),
+        ),
+      )
+      if (!answer.accepted)
+        return yield* new PresenceValueRefused({
+          kind: room.kind,
+          message: `the value does not fit the "${room.kind}" room kind`,
+          hint: `Send ${answer.expects}. \`presence.room.kinds\` names the plugin that declares the kind.`,
+        })
+
+      return answer.maxPerSecond
+    })
+
+  const join = (input: typeof presenceRoomJoin.input.Type) =>
+    Effect.gen(function* () {
+      const participant = presenceIdOf((yield* CurrentInvocation).participant)
+      yield* options.guard(input.room.owner)
+      const maxPerSecond = yield* admit(input.room, input.value)
+      yield* hub.put({
+        room: roomKeyOf(input.room),
+        participant,
+        session: session(input),
+        value: input.value ?? null,
+        intervalMillis: 1_000 / maxPerSecond,
+      })
+
+      return yield* stateOf(input.room)
+    })
+
+  const set = (input: typeof presenceRoomSet.input.Type) =>
+    Effect.gen(function* () {
+      const participant = presenceIdOf((yield* CurrentInvocation).participant)
+      yield* options.guard(input.room.owner)
+      const room = roomKeyOf(input.room)
+      if (!(yield* hub.has(room, participant, session(input))))
+        return yield* new PresenceInputInvalid({
+          message: 'the caller is not in this room',
+          hint: 'Join it first with `presence.room.join`; a value is only sent from inside the room.',
+        })
+      const maxPerSecond = yield* admit(input.room, input.value)
+      yield* hub.put({ room, participant, session: session(input), value: input.value, intervalMillis: 1_000 / maxPerSecond })
+
+      return yield* stateOf(input.room)
+    })
+
+  const leave = (input: typeof presenceRoomLeave.input.Type) =>
+    Effect.gen(function* () {
+      const participant = presenceIdOf((yield* CurrentInvocation).participant)
+      yield* options.guard(input.room.owner)
+      yield* hub.drop({ room: roomKeyOf(input.room), participant, session: session(input) })
+
+      return yield* stateOf(input.room)
+    })
+
+  /**
+   * The first state is read as the stream starts, then every change of the room follows it. The hub's subscription
+   * lives as long as the stream. A right revoked while watching ends the stream with `PresenceDenied`: each access change
+   * asks the owner's right again.
+   */
+  const watch = (input: typeof presenceRoomWatch.input.Type) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const key = roomKeyOf(input.room)
+        yield* options.guard(input.room.owner)
+        const access = yield* options.accessChanges
+        // Subscribed before the first state is read, so a change made between the two still reaches this watcher.
+        const subscription = yield* PubSub.subscribe(hub.changes)
+        const moved = Stream.fromSubscription(subscription).pipe(
+          Stream.filter(changed => changed === key),
+          Stream.mapEffect(() => stateOf(input.room)),
+        )
+        const revoked = access.pipe(Stream.filterEffect(() => Effect.as(options.guard(input.room.owner), false)))
+
+        return Stream.concat(Stream.fromEffect(stateOf(input.room)), Stream.merge(moved, revoked))
+      }),
+    )
+
+  return { join, set, leave, watch }
+}
