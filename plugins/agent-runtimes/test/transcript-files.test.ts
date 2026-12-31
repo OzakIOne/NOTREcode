@@ -195,3 +195,42 @@ it.live('a process killed at any step of retention leaves nothing that blocks th
     assert.isFalse(yield* fs.exists(file))
   }).pipe(Effect.scoped, anyDisk, Effect.provide(NodeServices.layer)),
 )
+
+it.live('a session opened before markers named their process keeps its marker and transcript while its record is there', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const home = yield* fs.makeTempDirectoryScoped()
+    const profile = path.join(home, 'ai-accounts', 'profiles', 'claude', 'test')
+    const dir = path.join(profile, 'projects', '-scratch')
+    yield* fs.makeDirectory(dir, { recursive: true })
+    const file = path.join(dir, '11111111-2222-3333-4444-555555555555.jsonl')
+    const data = '{"text":"a scratch line"}\n'.repeat(4096)
+    yield* fs.writeFileString(file, data)
+    yield* fs.utimes(file, 1000, 1000)
+    const account = { id: 'test', kind: 'claude', host: 'local', profileDir: profile }
+    const visit = (receipt?: ReadonlySet<string>) =>
+      visitTranscripts(home, { claudeCompressDays: 7 }, [{ account }], { kind: 'claude-transcript', project: null, olderThanDays: 7 }, receipt)
+    const receipt = new Set((yield* visit()).map(item => item.id))
+    assert.strictEqual(receipt.size, 1)
+
+    // The earlier version's marker is an empty folder: old enough, it alone would count as left behind.
+    const reader = path.join(profile, '.notre-reader-before-update')
+    yield* fs.makeDirectory(reader)
+    yield* fs.utimes(reader, 1000, 1000)
+    const keepers = path.join(home, 'agent-runtimes', 'keepers')
+    const record = path.join(keepers, 'open-session.json')
+    yield* fs.makeDirectory(keepers, { recursive: true })
+    yield* fs.writeFileString(record, '{}')
+    assert.isEmpty(yield* visit())
+    assert.isEmpty(yield* visit(receipt))
+    assert.isTrue(yield* fs.exists(reader))
+    assert.strictEqual(yield* fs.readFileString(file), data)
+
+    // Once the session ended and its record is gone, the same marker no longer blocks the clean-up.
+    yield* fs.remove(record)
+    assert.lengthOf(yield* visit(receipt), 1)
+    assert.isFalse(yield* fs.exists(reader))
+    assert.isFalse(yield* fs.exists(file))
+  }).pipe(Effect.scoped, anyDisk, Effect.provide(NodeServices.layer)),
+)
