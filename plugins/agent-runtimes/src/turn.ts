@@ -88,6 +88,7 @@ import {
 import { callBound } from './call-bound.ts'
 import { ContributedInstructions, type SessionInstructions } from './contributed-instructions.ts'
 import type { QueueAdd } from './contributions/sources.ts'
+import { codexProjectDocNotice } from './codex-config.ts'
 import { CodexRollout } from './codex-rollout.ts'
 import { Spend } from '@notrecode/agent-runtime-contracts/spend'
 import { holdsLastLine, type LastStored, lastStoredLine } from './finished-lines.ts'
@@ -1672,6 +1673,23 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         kernel.invoke(messagesSend, { thread: input.threadId, parts: nonEmpty }).pipe(AskedAddress.partOf(messagesSend.id, input.threadId), withInvocation(as)),
         false,
       )
+    }
+
+    // Check once before account retries. Isolated turns deliberately ignore project instructions.
+    if (deps.protocol.id === codexProtocolId && isolation === undefined && chatDirectory === undefined && input.wake === undefined) {
+      const info = yield* Effect.option(deps.fileSystem.stat(deps.path.join(root.root, 'AGENTS.md')))
+      if (Option.isSome(info) && info.value.type === 'File') {
+        const text = codexProjectDocNotice(Number(info.value.size), deps.projectDocBytes)
+        if (text !== undefined) {
+          yield* post(
+            [
+              { _tag: 'Text', text },
+              { _tag: 'Extension', kind: unreadNoticeKind, data: { reason: 'codex-project-doc' } },
+            ],
+            'codex-project-doc',
+          ).pipe(Effect.catchCause(cause => Effect.logWarning('Could not post the AGENTS.md limit notice', { cause: Cause.pretty(cause) })))
+        }
+      }
     }
 
     /**

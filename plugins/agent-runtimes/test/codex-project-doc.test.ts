@@ -1,6 +1,6 @@
 import type { ExternalProtocolArgs } from '@notrecode/agent-runtime-contracts/protocol'
 import { assert, describe, it } from '@effect/vitest'
-import { codexConfigArgs } from '../src/codex-config.ts'
+import { codexConfigArgs, codexProjectDocNotice } from '../src/codex-config.ts'
 import { codexProtocol } from '../src/index.ts'
 
 /**
@@ -14,6 +14,19 @@ const projectDocFlags = (args: ReadonlyArray<string>) => args.filter(arg => arg.
 const exec = (extra: Partial<ExternalProtocolArgs> = {}) => codexProtocol.args({ prompt: 'ping', sessionId: null, fullAccess: false, ...extra })
 
 describe('codex project AGENTS.md limit', () => {
+  it('warns only above the default byte limit', () => {
+    assert.isUndefined(codexProjectDocNotice(131_072))
+    assert.include(codexProjectDocNotice(131_073) ?? '', '131072 bytes')
+  })
+
+  it('names the file, actual size, configured limit and setting for a truncated project file', () => {
+    assert.isUndefined(codexProjectDocNotice(65_536, 65_536))
+    assert.strictEqual(
+      codexProjectDocNotice(65_537, 65_536),
+      'AGENTS.md is 65537 bytes. Codex reads only the first 65536 bytes. Raise agent-runtimes.codexProjectDocBytes to at least 65537 to include the rest.',
+    )
+  })
+
   it('a turn reads the whole project AGENTS.md by default: 131072 bytes on codex exec', () => {
     assert.deepStrictEqual(projectDocFlags(exec()), ['project_doc_max_bytes=131072'])
   })

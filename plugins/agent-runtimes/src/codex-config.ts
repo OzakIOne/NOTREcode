@@ -43,6 +43,11 @@ export const codexHookArgs = (gateway: McpGatewayServer | null | undefined, only
  */
 const codexDefaultProjectDocBytes = 131_072
 
+export const codexProjectDocNotice = (bytes: number, limit = codexDefaultProjectDocBytes) =>
+  bytes > limit
+    ? `AGENTS.md is ${bytes} bytes. Codex reads only the first ${limit} bytes. Raise agent-runtimes.codexProjectDocBytes to at least ${bytes} to include the rest.`
+    : undefined
+
 /**
  * The `-c` overrides a Codex turn runs with, the same for `codex exec` and `codex app-server` (both read root-level
  * overrides): notrecode's MCP server for this run and the turn's reasoning effort.
