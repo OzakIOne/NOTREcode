@@ -3,13 +3,14 @@ import { contribute, type EachContribution } from '@notrecode/kernel/contributio
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { Clock, Duration, Effect, Fiber, PubSub, Schema, Scope, Stream } from 'effect'
+import { Clock, Duration, Effect, Fiber, PubSub, Schema, Scope, Sink, Stream } from 'effect'
 import { type PresenceError, type PresenceDenied, PresenceInputInvalid, presenceIdOf } from './contracts/heartbeat.ts'
 import {
   presenceRoomCheck,
   presenceRoomJoin,
   presenceRoomKinds,
   presenceRoomLeave,
+  presenceRoomBroadcast,
   presenceRoomSet,
   presenceRoomWatch,
   PresenceValueRefused,
@@ -47,7 +48,7 @@ const roomKeyOf = (room: Room) => JSON.stringify([room.scope, room.owner, room.k
  */
 const RoomNotice = Schema.Struct({
   origin: Schema.String,
-  kind: Schema.Literals(['put', 'drop']),
+  kind: Schema.Literals(['put', 'drop', 'event']),
   room: Schema.String,
   participant: Schema.String,
   session: Schema.String,
@@ -60,8 +61,12 @@ interface Member {
   readonly session: string
   value: Json | null
   lastSentAt: number
+  readonly eventTimes: number[]
   flush: Fiber.Fiber<void, never> | undefined
 }
+
+type Notice = typeof RoomNotice.Type
+type Change = string | Notice
 
 export interface RoomHub {
   readonly dropThread: (input: { thread: string; participant: string; session: string }) => Effect.Effect<boolean>
@@ -79,8 +84,8 @@ export interface RoomHub {
   readonly drop: (input: { readonly room: string; readonly participant: string; readonly session: string }) => Effect.Effect<boolean>
   /** Who is in the room now, with each value. */
   readonly people: (room: string) => Effect.Effect<ReadonlyArray<RoomPerson>>
-  /** The room key of each change, published after the change is made. */
-  readonly changes: PubSub.PubSub<string>
+  readonly broadcast: (notice: Omit<Notice, 'origin' | 'kind'>, maxPerSecond: number, leased: boolean) => Effect.Effect<void, PresenceInputInvalid>
+  readonly changes: PubSub.PubSub<Change>
 }
 
 /**
@@ -89,7 +94,7 @@ export interface RoomHub {
  */
 export const makeRoomHub = Effect.fn('presence rooms')(function* (bus: EventBusShape) {
   const scope = yield* Effect.scope
-  const changes = yield* PubSub.unbounded<string>()
+  const changes = yield* PubSub.unbounded<Change>()
   const rooms = new Map<string, Map<string, Member>>()
   const keyOf = (participant: string, session: string) => JSON.stringify([participant, session])
   /** Names this hub on the bus: its own notices come back to it and are skipped. */
@@ -105,7 +110,7 @@ export const makeRoomHub = Effect.fn('presence rooms')(function* (bus: EventBusS
     const key = keyOf(participant, session)
     let member = members.get(key)
     if (member === undefined) {
-      member = { participant, session, value: null, lastSentAt: Number.NEGATIVE_INFINITY, flush: undefined }
+      member = { participant, session, value: null, lastSentAt: Number.NEGATIVE_INFINITY, eventTimes: [], flush: undefined }
       members.set(key, member)
     }
     return member
@@ -130,6 +135,10 @@ export const makeRoomHub = Effect.fn('presence rooms')(function* (bus: EventBusS
   const apply = (notice: typeof RoomNotice.Type) =>
     Effect.gen(function* () {
       if (notice.origin === origin) return
+      if (notice.kind === 'event') {
+        yield* PubSub.publish(changes, notice)
+        return
+      }
       if (notice.kind === 'drop') {
         const members = rooms.get(notice.room)
         const key = keyOf(notice.participant, notice.session)
@@ -150,6 +159,22 @@ export const makeRoomHub = Effect.fn('presence rooms')(function* (bus: EventBusS
 
   const hub: RoomHub = {
     dropThread: ({ thread, participant, session }) => hub.drop({ room: threadKey(thread), participant, session }),
+    broadcast: (input, maxPerSecond, leased) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        const member = leased ? memberOf(input.room, input.participant, input.session) : rooms.get(input.room)?.get(keyOf(input.participant, input.session))
+        if (!member) return yield* new PresenceInputInvalid({ message: 'The connection left the room.', hint: 'Join again with `presence.room.join`.' })
+
+        // Reserve a slot before yielding to the bus. Only timestamps live with the member.
+        const times = member.eventTimes
+        while (times[0] !== undefined && times[0] <= now - 1_000) times.shift()
+        if (times.length >= maxPerSecond)
+          return yield* new PresenceInputInvalid({ message: 'Room event rate exceeded.', hint: 'too many events in this room; wait a moment' })
+        times.push(now)
+        const notice = { ...input, origin, kind: 'event' } as const
+        yield* bus.publish(roomsTopic, notice)
+        yield* PubSub.publish(changes, notice)
+      }),
     has: (room, participant, session) => Effect.sync(() => rooms.get(room)?.has(keyOf(participant, session)) === true),
     put: input =>
       Effect.gen(function* () {
@@ -225,20 +250,23 @@ export const presenceRoomKind = (options: {
   /** What a value of this kind is, in words: the refusal names it. */
   readonly expects: string
   /** The Schema of one value; `undefined` takes any JSON. */
+  readonly event?: Schema.Decoder<unknown>
   readonly value?: Schema.Decoder<unknown>
   readonly maxPerSecond?: number
 }): ReadonlyArray<EachContribution> => {
   const maxPerSecond = options.maxPerSecond ?? defaultMaxPerSecond
   const declared = { kind: options.kind, plugin: options.plugin, expects: options.expects, maxPerSecond }
-  const check = (input: { readonly value?: Json | undefined }) =>
+  const check = (input: { readonly event?: Json | undefined; readonly value?: Json | undefined }) =>
     Effect.gen(function* () {
-      if (input.value === undefined || options.value === undefined) return { accepted: true, expects: options.expects, maxPerSecond } satisfies RoomCheckAnswer
-      const accepted = yield* Schema.decodeUnknownEffect(options.value)(input.value).pipe(
+      const schema = input.event === undefined ? options.value : options.event
+      const payload = input.event === undefined ? input.value : input.event
+      if (payload === undefined || schema === undefined) return { accepted: true, expects: options.expects, maxPerSecond } satisfies RoomCheckAnswer
+      const accepted = yield* Schema.decodeUnknownEffect(schema)(payload).pipe(
         Effect.as(true),
         Effect.orElseSucceed(() => false),
       )
 
-      return { accepted, expects: options.expects, maxPerSecond } satisfies RoomCheckAnswer
+      return { accepted, expects: input.event === undefined ? options.expects : 'an event matching the room kind', maxPerSecond } satisfies RoomCheckAnswer
     })
 
   return [
@@ -301,13 +329,13 @@ export const makeRoomOps = (options: RoomOptions) => {
     })
 
   /** The room kind's answer to a value: its refusal, or the send rate it allows. */
-  const admit = (room: Room, value: Json | undefined) =>
+  const admit = (room: Room, value: Json | undefined, field: 'event' | 'value' = 'value') =>
     Effect.gen(function* () {
-      const answer = yield* invoke(presenceRoomCheck, value === undefined ? { kind: room.kind } : { kind: room.kind, value }).pipe(
+      const answer = yield* invoke(presenceRoomCheck, value === undefined ? { kind: room.kind } : { kind: room.kind, [field]: value }).pipe(
         Effect.mapError(
           () =>
             new PresenceInputInvalid({
-              message: `the room kind "${room.kind}" could not check its value`,
+              message: `the room kind "${room.kind}" could not check its ${field}`,
               hint: 'Try again. `presence.room.kinds` names the plugin that declares the kind.',
             }),
         ),
@@ -315,7 +343,7 @@ export const makeRoomOps = (options: RoomOptions) => {
       if (!answer.accepted)
         return yield* new PresenceValueRefused({
           kind: room.kind,
-          message: `the value does not fit the "${room.kind}" room kind`,
+          message: `the ${field} does not fit the "${room.kind}" room kind`,
           hint: `Send ${answer.expects}. \`presence.room.kinds\` names the plugin that declares the kind.`,
         })
 
@@ -344,7 +372,7 @@ export const makeRoomOps = (options: RoomOptions) => {
       return yield* stateOf(input.room)
     })
 
-  const set = (input: typeof presenceRoomSet.input.Type) =>
+  const member = (input: typeof presenceRoomLeave.input.Type) =>
     Effect.gen(function* () {
       const participant = presenceIdOf((yield* CurrentInvocation).participant)
       yield* options.guard(input.room.owner)
@@ -353,13 +381,27 @@ export const makeRoomOps = (options: RoomOptions) => {
       if (since === null || (since === undefined && !(yield* hub.has(room, participant, session(input)))))
         return yield* new PresenceInputInvalid({
           message: 'the caller is not in this room',
-          hint: 'Join it first with `presence.room.join`; a value is only sent from inside the room.',
+          hint: 'Join it first with `presence.room.join`; send only from inside the room.',
         })
+
+      return { sender: { room, participant, session: session(input) }, since }
+    })
+
+  const broadcast = Effect.fn('presence room event send')(function* (input: typeof presenceRoomBroadcast.input.Type) {
+    const { sender, since } = yield* member(input)
+    yield* Effect.annotateCurrentSpan('room.id', input.room.id)
+    if (JSON.stringify(input.event).length > 4096)
+      return yield* new PresenceInputInvalid({ message: 'Room event is too long', hint: 'Send at most 4096 JSON characters.' })
+    const maxPerSecond = yield* admit(input.room, input.event, 'event')
+    yield* hub.broadcast({ ...sender, value: input.event }, maxPerSecond, since !== undefined)
+  })
+
+  const set = (input: typeof presenceRoomSet.input.Type) =>
+    Effect.gen(function* () {
+      const { sender, since } = yield* member(input)
       const maxPerSecond = yield* admit(input.room, input.value)
       yield* hub.put({
-        room,
-        participant,
-        session: session(input),
+        ...sender,
         value: since === undefined ? input.value : { since, value: input.value },
         intervalMillis: 1_000 / maxPerSecond,
       })
@@ -387,22 +429,55 @@ export const makeRoomOps = (options: RoomOptions) => {
       Effect.gen(function* () {
         const key = roomKeyOf(input.room)
         yield* options.guard(input.room.owner)
+        const participant = presenceIdOf((yield* CurrentInvocation).participant)
         const access = yield* options.accessChanges
         // Subscribed before the first state is read, so a change made between the two still reaches this watcher.
         const subscription = yield* PubSub.subscribe(hub.changes)
-        const moved = Stream.fromSubscription(subscription).pipe(
-          Stream.filter(changed => changed === key),
-          Stream.mapEffect(() => localState(input.room)),
-        )
         const revoked = access.pipe(
           Stream.mapEffect(() => options.guard(input.room.owner)),
           Stream.drain,
         )
+        const changes = Stream.fromSubscription(subscription)
+        const visible = (change: Change) =>
+          typeof change === 'string' ? change === key : change.room === key && (change.participant !== participant || change.session !== session(input))
+        const withEvent = (state: RoomState, change: Notice) => ({
+          ...state,
+          event: { participant: change.participant, session: change.session, payload: change.value },
+        })
+        if (!isThread(input.room)) {
+          const moved = changes.pipe(
+            Stream.filter(visible),
+            Stream.mapEffect(change => Effect.map(localState(input.room), state => (typeof change === 'string' ? state : withEvent(state, change)))),
+          )
+          return Stream.concat(Stream.fromEffect(localState(input.room)), Stream.merge(moved, revoked))
+        }
 
+        // Only snapshots can be repeated when a lease or run changes. Subscribe to
+        // events before reading the initial snapshot and emit each independently.
+        const events = yield* PubSub.subscribe(hub.changes)
+        const moved = changes.pipe(
+          Stream.filter(change => change === key),
+          Stream.mapEffect(() => localState(input.room)),
+        )
         const states = Stream.concat(Stream.fromEffect(localState(input.room)), Stream.merge(moved, revoked))
-        return isThread(input.room) ? Stream.zipLatestWith(states, options.serverMembers(input.room.owner), together) : states
+        const snapshots = Stream.zipLatestWith(states, options.serverMembers(input.room.owner), together)
+        const [first, rest] = yield* Stream.peel(snapshots, Sink.head<RoomState>())
+        if (first._tag === 'None') return Stream.empty
+        let latest = first.value
+        const messages = Stream.fromSubscription(events).pipe(Stream.filter((change): change is Notice => typeof change !== 'string' && visible(change)))
+        const updates = Stream.merge(rest, messages).pipe(
+          Stream.map(change => {
+            if ('people' in change) {
+              latest = change
+              return change
+            }
+            return withEvent(latest, change)
+          }),
+        )
+
+        return Stream.concat(Stream.succeed(first.value), updates)
       }),
     )
 
-  return { join, set, leave, watch }
+  return { broadcast, join, set, leave, watch }
 }

@@ -91,6 +91,7 @@ export const exceptions = {
   ],
   'called from inside, by an operation that has passed its own right': ['fleet.readHost'],
   'a presence room’s `scope` names a kind of surface; the room checks the read right of its `owner` thread itself': [
+    'presence.room.broadcast',
     'presence.room.join',
     'presence.room.leave',
     'presence.room.set',

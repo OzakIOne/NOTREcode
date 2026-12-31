@@ -63,10 +63,11 @@ import {
 import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
 import { genericCheckImpl, makeRoomHub, makeRoomOps, type RoomHub } from './rooms.ts'
 import {
-  presenceRoomCheck,
   presenceRoomJoin,
   presenceRoomKinds,
   presenceRoomLeave,
+  presenceRoomCheck,
+  presenceRoomBroadcast,
   presenceRoomSet,
   presenceRoomWatch,
   roomOperations,
@@ -353,6 +354,16 @@ const exposures = exposeTools({
         _tag: 'Text',
         lines: [{ each: 'people', lines: ['{participant} · {session}[[ · {value}]]'], empty: 'Nobody is in the room.' }],
       },
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomCheck.id,
+      reason: 'Room operations call this value check after checking read access to the owner thread. People and agents never call it directly.',
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomBroadcast.id,
+      reason: 'live room events are sent by the open page to its other watchers',
     },
     {
       _tag: 'Internal',
@@ -1866,6 +1877,7 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
         contribute(presenceHere).impl({ name: 'sqlite', strength: 'default', run: () => presence.here() }),
         contribute(presenceTyping).impl({ name: 'sqlite', strength: 'default', run: presence.typing }),
         contribute(presenceRoomJoin).impl({ name: 'memory', strength: 'default', run: presence.room.join }),
+        contribute(presenceRoomBroadcast).impl({ name: 'memory', strength: 'default', run: presence.room.broadcast }),
         contribute(presenceRoomSet).impl({ name: 'memory', strength: 'default', run: presence.room.set }),
         contribute(presenceRoomLeave).impl({ name: 'memory', strength: 'default', run: presence.room.leave }),
         contribute(presenceRoomWatch).impl({ name: 'memory', strength: 'default', run: presence.room.watch }),

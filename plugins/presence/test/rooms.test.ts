@@ -12,10 +12,11 @@ import {
   presenceRoomKind,
   presenceRoomKinds,
   presenceRoomLeave,
+  presenceRoomBroadcast,
   presenceRoomSet,
   presenceRoomWatch,
   type Room,
-  type RoomState,
+  type RoomUpdate,
 } from '@notrecode/presence'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { threadsPlugin } from '@notrecode/threads'
@@ -50,6 +51,7 @@ const cards = definePlugin({
       kind: 'card',
       plugin: 'cards-fixture',
       expects: 'an object {"place": text}',
+      event: Schema.String,
       value: Schema.Struct({ place: Schema.String }),
       maxPerSecond: 5,
     }),
@@ -57,9 +59,9 @@ const cards = definePlugin({
 })
 
 /** Follows a room as `who`: the first state is read after the subscription, so every later change reaches `states`. */
-const follow = Effect.fn('follow a room')(function* (kernel: KernelShape, room: Room, who: Invocation) {
-  const states = yield* Queue.unbounded<RoomState>()
-  const fiber = yield* kernel.stream(presenceRoomWatch, { room }).pipe(
+const follow = Effect.fn('follow a room')(function* (kernel: KernelShape, room: Room, who: Invocation, session = 'default') {
+  const states = yield* Queue.unbounded<RoomUpdate>()
+  const fiber = yield* kernel.stream(presenceRoomWatch, { room, session }).pipe(
     Stream.provideService(CurrentInvocation, who),
     Stream.runForEach(state => Queue.offer(states, state)),
     Effect.forkChild,
@@ -70,6 +72,59 @@ const follow = Effect.fn('follow a room')(function* (kernel: KernelShape, room: 
 })
 
 describe('presence rooms', () => {
+  it.effect('only other connections receive each event once, without replay or coalescing', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([makePresencePlugin()])
+      const room = board('events')
+      const send = (event: string) => kernel.invoke(presenceRoomBroadcast, { room, event }).pipe(withInvocation(alice))
+      assert.strictEqual((yield* Effect.flip(send('before')))._tag, 'PresenceInputInvalid')
+      yield* kernel.invoke(presenceRoomJoin, { room }).pipe(withInvocation(alice))
+      const sender = yield* follow(kernel, room, alice)
+      const tab = yield* follow(kernel, room, alice, 'phone')
+      const other = yield* follow(kernel, room, bob)
+      yield* send('one')
+      yield* send('two')
+      const late = yield* follow(kernel, room, bob)
+      assert.deepStrictEqual(late.first, sender.first)
+      yield* kernel.invoke(presenceRoomLeave, { room }).pipe(withInvocation(alice))
+      for (const watcher of [tab, other]) {
+        for (const payload of ['one', 'two']) {
+          assert.deepStrictEqual((yield* Queue.take(watcher.states)).event, { participant: 'alice', session: 'default', payload })
+        }
+      }
+      for (const watcher of [sender, tab, other, late]) {
+        assert.deepStrictEqual(yield* Queue.take(watcher.states), { room, people: [] })
+        yield* Fiber.interrupt(watcher.fiber)
+      }
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('each session gets its own rolling second of events and excess sends never reach a watcher', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(0)
+      const kernel = yield* makeKernelWithBus([makePresencePlugin(), cards])
+      const room = { ...board('limit'), kind: 'card' }
+      for (const session of ['desk', 'phone']) yield* kernel.invoke(presenceRoomJoin, { room, session }).pipe(withInvocation(alice))
+      const watcher = yield* follow(kernel, room, bob)
+      const send = (event: string, session = 'desk') => kernel.invoke(presenceRoomBroadcast, { room, session, event }).pipe(withInvocation(alice))
+      const allowed = ['one', 'two', 'three', 'four', 'five']
+      for (const event of allowed) yield* send(event)
+      yield* TestClock.adjust(999)
+      for (const event of ['six', 'seven']) {
+        const error = yield* Effect.flip(send(event))
+        assert.strictEqual(error._tag, 'PresenceInputInvalid')
+        if (error._tag === 'PresenceInputInvalid') assert.include(error.hint, 'wait a moment')
+      }
+      yield* send('other', 'phone')
+      yield* TestClock.adjust(1)
+      yield* send('again')
+      for (const payload of [...allowed, 'other', 'again']) {
+        assert.strictEqual((yield* Queue.take(watcher.states)).event?.payload, payload)
+      }
+      yield* Fiber.interrupt(watcher.fiber)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('50 sets in one second reach a second session as at most 10, the last one included', () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(0)
@@ -77,7 +132,10 @@ describe('presence rooms', () => {
       const room = board('desk')
       yield* kernel.invoke(presenceRoomJoin, { room, value: { x: 0, y: 0 } }).pipe(withInvocation(alice))
       const watched = yield* follow(kernel, room, bob)
-      assert.deepStrictEqual(watched.first.people.map(person => person.value), [{ x: 0, y: 0 }])
+      assert.deepStrictEqual(
+        watched.first.people.map(person => person.value),
+        [{ x: 0, y: 0 }],
+      )
 
       // One set every 20 ms for one second: the sends are at most one per 100 ms (ten a second), and the last value waits for its slot.
       for (let i = 0; i < 50; i++) {
@@ -102,6 +160,8 @@ describe('presence rooms', () => {
       assert.strictEqual(refused._tag, 'PresenceValueRefused')
       assert.include(refused._tag === 'PresenceValueRefused' ? refused.hint : '', 'an object {"place": text}')
 
+      const badEvent = yield* Effect.flip(kernel.invoke(presenceRoomBroadcast, { room, event: 7 }).pipe(withInvocation(alice)))
+      assert.strictEqual(badEvent._tag, 'PresenceValueRefused')
       const declared = yield* kernel.invoke(presenceRoomKinds, {})
       const card = declared.find(kind => kind.kind === 'card')
       assert.strictEqual(card?.plugin, 'cards-fixture')
@@ -115,7 +175,10 @@ describe('presence rooms', () => {
       const room = board('free')
       yield* kernel.invoke(presenceRoomJoin, { room, value: { x: 1, y: 2 } }).pipe(withInvocation(alice))
       const cleared = yield* kernel.invoke(presenceRoomSet, { room, value: null }).pipe(withInvocation(alice))
-      assert.deepStrictEqual(cleared.people.map(person => person.value), [null])
+      assert.deepStrictEqual(
+        cleared.people.map(person => person.value),
+        [null],
+      )
       const refused = yield* Effect.flip(kernel.invoke(presenceRoomSet, { room, value: 'a sentence' }).pipe(withInvocation(alice)))
       assert.strictEqual(refused._tag, 'PresenceValueRefused')
     }).pipe(Effect.scoped, Effect.provide(database)),
@@ -146,10 +209,13 @@ describe('presence rooms', () => {
       yield* kernel.invoke(membersAdd, { org: 'acme', participant: 'bob', role: 'member' }).pipe(withInvocation(root))
       const thread = yield* kernel.invoke(threadsCreate, { title: 'Shared' }).pipe(withInvocation(alice))
       const room: Room = { scope: 'thread', owner: thread.id, kind: 'point', id: 'desk' }
+      yield* kernel.invoke(presenceRoomJoin, { room }).pipe(withInvocation(bob))
       const watched = yield* follow(kernel, room, bob)
       assert.strictEqual(watched.first.room.owner, thread.id)
 
       yield* kernel.invoke(threadsUnshare, { thread: thread.id }).pipe(withInvocation(alice))
+      const denied = yield* Effect.flip(kernel.invoke(presenceRoomBroadcast, { room, event: 'wave' }).pipe(withInvocation(bob)))
+      assert.strictEqual(denied._tag, 'PresenceDenied')
       const ended = yield* Effect.flip(Fiber.join(watched.fiber))
       assert.strictEqual(ended._tag, 'PresenceDenied', 'the watch ends with PresenceDenied once the right is gone')
     }).pipe(Effect.scoped, Effect.provide(database)),
@@ -161,7 +227,10 @@ describe('presence rooms', () => {
       const room = board('left')
       yield* kernel.invoke(presenceRoomJoin, { room, value: { x: 3, y: 4 } }).pipe(withInvocation(alice))
       const watched = yield* follow(kernel, room, bob)
-      assert.deepStrictEqual(watched.first.people.map(person => person.participant), ['alice'])
+      assert.deepStrictEqual(
+        watched.first.people.map(person => person.participant),
+        ['alice'],
+      )
 
       yield* kernel.invoke(presenceRoomLeave, { room }).pipe(withInvocation(alice))
       const after = yield* Queue.take(watched.states)

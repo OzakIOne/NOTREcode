@@ -6,7 +6,16 @@ import { OperationDenied } from '@notrecode/kernel/errors'
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { makePresencePlugin, presenceRoomWatch, type RoomState, presenceWatch, presenceWhereabouts } from '@notrecode/presence'
+import {
+  makePresencePlugin,
+  presenceRoomBroadcast,
+  presenceRoomJoin,
+  type RoomUpdate,
+  presenceRoomWatch,
+  type RoomState,
+  presenceWatch,
+  presenceWhereabouts,
+} from '@notrecode/presence'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, FileSystem, Layer, Path, PubSub, Queue, Schema, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -181,6 +190,30 @@ const world = Effect.gen(function* () {
 })
 
 describe('agent presence in thread rooms (P3)', () => {
+  it.effect('an agent joining and leaving never repeats the last event', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(10000)
+      const { kernel, start, end } = yield* world
+      const room = { scope: 'thread', owner: 't1', kind: 'thread', id: 't1' }
+      const states = yield* Queue.unbounded<RoomUpdate>()
+      yield* kernel.invoke(presenceRoomJoin, { room }).pipe(withInvocation(bob))
+      yield* kernel.stream(presenceRoomWatch, { room, session: 'phone' }).pipe(
+        Stream.provideService(CurrentInvocation, bob),
+        Stream.runForEach(state => Queue.offer(states, state)),
+        Effect.forkScoped,
+      )
+      const initial = yield* Queue.take(states)
+      yield* kernel.invoke(presenceRoomBroadcast, { room, event: 'wave' }).pipe(withInvocation(bob))
+      assert.strictEqual((yield* Queue.take(states)).event?.payload, 'wave')
+      yield* start({ threadId: 't1', agent: 'didi', createdAt: 10000, runId: 'first' })
+      const joined = yield* Queue.take(states)
+      assert.isTrue(joined.people.some(person => person.kind === 'agent'))
+      assert.isUndefined(joined.event)
+      yield* end('first')
+      assert.deepStrictEqual(yield* Queue.take(states), initial)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('shows the agent by name until the run ends or its last activity expires', () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(10000)

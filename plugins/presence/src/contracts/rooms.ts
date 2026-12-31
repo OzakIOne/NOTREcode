@@ -83,14 +83,30 @@ export const presenceRoomLeave = defineOperation({
   error: RoomError,
 })
 
+export const presenceRoomBroadcast = defineOperation({
+  id: 'presence.room.broadcast',
+  kind: 'mutation',
+  exposure: ['default'],
+  description: 'Send a short JSON event to other connections watching a joined room. Only readers of the owner may send. Runs only when the user asked.',
+  input: Schema.Struct({ room: Room, session: SessionField, event: Schema.Json }),
+  output: Schema.Void,
+  error: RoomError,
+})
+
+export const RoomUpdate = Schema.Struct({
+  ...RoomState.fields,
+  event: Schema.optionalKey(Schema.Struct({ participant: Schema.String, session: Session, payload: Schema.Json })),
+})
+export type RoomUpdate = typeof RoomUpdate.Type
+
 export const presenceRoomWatch = defineOperation({
   id: 'presence.room.watch',
   kind: 'subscription',
   exposure: ['default'],
   description:
-    "Follow a presence room: who is in it now and each one's value, first, then a new list each time someone joins, leaves or sends. Ends with PresenceDenied when the caller loses read access to the room's owner. Read-only.",
-  input: Schema.Struct({ room: Room }),
-  output: RoomState,
+    "Follow a presence room: who is in it now and each one's value, first, then a new list each time someone joins, leaves or changes a value. Live updates also carry events from other sessions, without replay. Ends with PresenceDenied when the caller loses read access to the room's owner. Read-only.",
+  input: Schema.Struct({ room: Room, session: SessionField }),
+  output: RoomUpdate,
   error: RoomError,
   onGenerationChange: 'restart',
 })
@@ -122,7 +138,7 @@ export const presenceRoomCheck = defineOperation({
   id: 'presence.room.check',
   kind: 'query',
   description: 'Says whether a value fits its room kind, what it takes in words and how fast the kind may send. Read-only.',
-  input: Schema.Struct({ kind: Part, value: Schema.optionalKey(Schema.Json) }),
+  input: Schema.Struct({ kind: Part, event: Schema.optionalKey(Schema.Json), value: Schema.optionalKey(Schema.Json) }),
   output: Schema.Struct({
     accepted: Schema.Boolean,
     expects: Schema.String,
@@ -132,4 +148,12 @@ export const presenceRoomCheck = defineOperation({
 })
 
 /** The room operations, for the plugin's list of operations. */
-export const roomOperations = [presenceRoomJoin, presenceRoomSet, presenceRoomLeave, presenceRoomWatch, presenceRoomKinds, presenceRoomCheck] as const
+export const roomOperations = [
+  presenceRoomBroadcast,
+  presenceRoomJoin,
+  presenceRoomSet,
+  presenceRoomLeave,
+  presenceRoomWatch,
+  presenceRoomKinds,
+  presenceRoomCheck,
+] as const

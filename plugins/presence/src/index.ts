@@ -16,11 +16,13 @@ export {
   presenceRoomJoin,
   presenceRoomKinds,
   presenceRoomLeave,
+  presenceRoomBroadcast,
   presenceRoomSet,
   presenceRoomWatch,
   Room,
   RoomKind,
   RoomPerson,
   RoomState,
+  RoomUpdate,
 } from './contracts/rooms.ts'
 export { presenceRoomKind } from './rooms.ts'
