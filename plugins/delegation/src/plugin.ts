@@ -390,6 +390,16 @@ const migrations: ReadonlyArray<Migration> = [
       }),
     ),
   },
+  {
+    // Keep only the stalled sweep's candidates, in sweep order, without opening their task text.
+    id: '021-delegations-open',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      sql`CREATE INDEX delegations_open ON delegations (created_at, child_thread, parent_thread, run_id, agent, title, depth,
+        trigger_id, reported_at, woken_at, resumed_at, parent_run, waiting_at, stalled_at, late_run,
+        time_limit_minutes, time_limit_ends_at, time_limit_hit_at, time_limit_by)
+        WHERE reported_at IS NULL AND stalled_at IS NULL`,
+    ),
+  },
 ]
 
 /** A delegation without its task text: every field `delegations_facts` holds, so a read of these alone never opens a row. */
