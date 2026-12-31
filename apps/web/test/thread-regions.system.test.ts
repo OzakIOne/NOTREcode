@@ -197,7 +197,7 @@ describe('the thread panel’s regions on the real page', () => {
               }
             }
             if (!look.phone) assert.isNotNull(state.trail, 'the header ends with the trail')
-            yield* paths.shoot(page, `${look.id}.png`)
+            yield* paths.shoot(page, `${look.id}-v2.png`)
             if (look.viewport.colorScheme === 'light') {
               const enabled = page.locator('[data-quota-toggle][aria-checked="true"]').first()
               yield* waitStep({ page, step: 'Auto-retry enabled', locator: enabled, state: 'attached' })
@@ -208,15 +208,15 @@ describe('the thread panel’s regions on the real page', () => {
               const folder = page.locator(look.phone ? '[data-more-entry="page:folder"]' : '[data-ui-item="core:folder"] button').first()
               const menu = page.locator('[data-part="part-menu"]')
               if (look.phone) {
-                yield* paths.shoot(page, `${look.id}-footer-before.png`)
+                yield* paths.shoot(page, `${look.id}-footer-before-v2.png`)
                 yield* Effect.promise(() => more.click())
               }
               yield* waitStep({ page, step: 'Auto-retry is available', locator: quota })
               yield* waitStep({ page, step: 'Full access visible', locator: mode })
-              yield* paths.shoot(page, `${look.id}-before.png`)
+              yield* paths.shoot(page, `${look.id}-before-v2.png`)
               yield* Effect.promise(() => quota.click({ button: 'right' }))
               yield* waitStep({ page, step: 'Hide Auto-retry', locator: menu })
-              yield* paths.shoot(page, `${look.id}-menu.png`)
+              yield* paths.shoot(page, `${look.id}-menu-v2.png`)
               yield* Effect.promise(() => menu.getByText('Hide Auto-retry').click())
               yield* Effect.promise(() => page.locator('[data-ui-item="core:quota"]').first().waitFor({ state: 'detached', timeout: 5000 }))
               if (look.phone) yield* Effect.promise(() => more.click())
@@ -226,11 +226,11 @@ describe('the thread panel’s regions on the real page', () => {
               if (look.phone) yield* Effect.promise(() => more.click())
               yield* waitStep({ page, step: 'Folder remains', locator: folder })
               for (const control of [mode, quota]) yield* Effect.promise(() => control.waitFor({ state: 'detached', timeout: 5000 }))
-              yield* paths.shoot(page, `${look.id}-after.png`)
+              yield* paths.shoot(page, `${look.id}-after-v2.png`)
               if (look.phone) {
                 yield* pressKey(page, 'Escape')
                 yield* Effect.promise(() => page.locator('[data-composer-more]').waitFor({ state: 'hidden' }))
-                yield* paths.shoot(page, `${look.id}-footer-after.png`)
+                yield* paths.shoot(page, `${look.id}-footer-after-v2.png`)
               }
               yield* openSettings(page, look.viewport)
               if (look.phone) yield* settingsTab(page, 'General')
@@ -242,11 +242,11 @@ describe('the thread panel’s regions on the real page', () => {
               for (const label of ['Full access', 'Auto-retry']) {
                 assert.strictEqual(yield* Effect.promise(() => hidden.getByRole('button', { name: new RegExp(`^Show ${label} in `) }).count()), 1)
               }
-              yield* paths.shoot(page, `${look.id}-settings.png`)
+              yield* paths.shoot(page, `${look.id}-settings-v2.png`)
               yield* Effect.promise(() => restore.click())
               yield* waitStep({ page, step: 'Restored Auto-retry', locator: page.locator('[data-region-item-action="core:quota/hide"]').first() })
               yield* waitStep({ page, step: 'Auto-retry is back in the composer', locator: enabled, state: 'attached' })
-              yield* paths.shoot(page, `${look.id}-restore.png`)
+              yield* paths.shoot(page, `${look.id}-restore-v2.png`)
               yield* Effect.promise(() => hidden.getByRole('button', { name: /^Show Full access in / }).click({ timeout: 5000 }))
               yield* waitStep({
                 page,
