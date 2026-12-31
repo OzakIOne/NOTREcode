@@ -136,7 +136,11 @@ describe('the Workspaces landing board on the real app', () => {
         Effect.gen(function* () {
           const notrecode = yield* makeProject('notrecode')
           const dshfiles = yield* makeProject('dshfiles')
-          const { open, pageErrors, paths } = yield* openSession(script, { devArgs: ['--project', notrecode] })
+          const { open, pageErrors, paths } = yield* openSession(script, {
+            devArgs: ['--project', notrecode],
+            // The server describes the threads' work itself: it signs as the tests' author, the only one the queue takes here.
+            env: { JJ_USER: 'Notrecode Test', JJ_EMAIL: 'test@notrecode.local' },
+          })
           let setup: Effect.Success<ReturnType<typeof fixture>> | undefined
           const section = (project: string) => `[data-project="${project}"]`
 
