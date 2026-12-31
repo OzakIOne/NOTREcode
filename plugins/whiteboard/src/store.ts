@@ -103,7 +103,6 @@ const Row = Schema.Struct({
 type Row = typeof Row.Type
 const SceneRow = Schema.Struct({ ...Row.fields, scene_json: Schema.String, copied_at: Schema.NullOr(Schema.Number) })
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 const decodeSceneRows = Schema.decodeUnknownEffect(Schema.Array(SceneRow))
 const decodeCopiedRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ ...Row.fields, copied: Schema.Int })))
 /** Stored rows go through the contract, so a hand-edited or half-written row cannot enter the domain. */
@@ -172,6 +171,7 @@ type WriteRefusal = BoardInputInvalid | StaleBoardRevision | BoardStorageFailure
 
 /** What a board copied into its shared panel is read and changed through (`shared.ts`). */
 export interface SharedWrites {
+  readonly summary: (board: BoardSummary) => Effect.Effect<BoardSummary, BoardStorageFailure, Kernel>
   /** Its drawing, and the revision of its panel, which is the board's. */
   readonly scene: (board: BoardSummary) => Effect.Effect<{ readonly scene: Scene; readonly revision: number }, BoardStorageFailure, Kernel>
   readonly draw: (
@@ -233,8 +233,8 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     const anyScope = project === null && thread === null ? 1 : 0
     // Explicit filters intersect; the caller's own scope is a union (its thread's boards and its project's boards).
     const match = explicit ? 1 : 0
-    const rows = yield* decodeRows(
-      yield* sql`SELECT id, project, thread, title, revision, element_count, created_at, updated_at, deleted_at FROM whiteboard_boards
+    const rows = yield* decodeCopiedRows(
+      yield* sql`SELECT id, project, thread, title, revision, element_count, created_at, updated_at, deleted_at, copied_at IS NOT NULL AS copied FROM whiteboard_boards
         WHERE (${includeDeleted} = 1 OR deleted_at IS NULL)
           AND (${anyScope} = 1
             OR (${match} = 1 AND (${project} IS NULL OR project = ${project}) AND (${thread} IS NULL OR thread = ${thread}))
@@ -243,7 +243,9 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     )
     yield* Effect.annotateCurrentSpan({ 'whiteboard.boards': rows.length })
 
-    return { boards: yield* Effect.forEach(rows, summaryOf) }
+    const boards = yield* Effect.forEach(rows, row => (row.copied === 1 ? Effect.flatMap(summaryOf(row), options.shared.summary) : summaryOf(row)))
+
+    return { boards }
   }, asStorageFailure)
 
   const read = Effect.fn('whiteboard read')(function* (input: { readonly boardId: string }) {

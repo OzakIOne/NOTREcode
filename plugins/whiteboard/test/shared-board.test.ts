@@ -50,6 +50,29 @@ const change = (kernel: KernelShape, boardId: string, key: string, value: Schema
 const withoutPlace = (elements: ReadonlyArray<Record<string, Schema.Json>>) => elements.map(({ index: _index, ...rest }) => rest)
 
 describe('an old board drawn together', () => {
+  it.effect('lists the current panel revision and live shapes alongside an uncopied board', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const original = yield* oldBoard(kernel)
+      const boardId = original.id
+      const local = yield* kernel.invoke(whiteboardCreate, { title: 'Local' }).pipe(inThread)
+      yield* kernel.invoke(whiteboardOpen, { boardId })
+      yield* kernel.invoke(whiteboardDraw, { boardId, shapes: [{ kind: 'rectangle', id: 'extra' }] })
+      const { board } = yield* kernel.invoke(whiteboardRead, { boardId })
+      assert.strictEqual(board.elementCount, original.elementCount + 1)
+
+      const { boards } = yield* kernel.invoke(whiteboardList, { thread: 't1' })
+      assert.deepStrictEqual(
+        boards.find(each => each.id === boardId),
+        board,
+      )
+      assert.deepStrictEqual(
+        boards.find(each => each.id === local.id),
+        local,
+      )
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('is copied once when it is opened, reads the same after, and is closed to changes until then', () =>
     Effect.gen(function* () {
       const kernel = yield* start()

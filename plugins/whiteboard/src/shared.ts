@@ -584,6 +584,14 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
 
 /** What the whiteboard plugin needs of a board drawn together: its drawing read and changed, its first open, its panel. */
 export class SharedBoard {
+  // sharedPanels.get batches values but omits key revisions. Read the feed without loading picture artifacts.
+  static readonly summary = Effect.fn('whiteboard shared summary')(function* (board: BoardSummary) {
+    const entries = yield* entriesOfBoard(board)
+    const elements = [...shapesOf(entries).values()].map(shape => shape.element)
+
+    return { ...board, revision: revisionOf(entries), elementCount: SceneModel.liveCount(elements) }
+  })
+
   static readonly scene = sharedScene
   static readonly draw = drawShared
   static readonly update = updateShared
