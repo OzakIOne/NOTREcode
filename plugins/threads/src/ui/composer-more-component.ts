@@ -113,7 +113,7 @@ const foldedOf = (panel: HTMLElement | null) => {
       ? null
       : { name: chip.textContent.trim(), choosable: chip.tagName === 'BUTTON' }
   const where = hidden(whereChip) && whereChip.tagName === 'BUTTON' ? whereChip.textContent.trim() : null
-  const quota = hidden(quotaButton) ? quotaButton?.getAttribute('aria-pressed') === 'true' : null
+  const quota = hidden(quotaButton) ? quotaButton?.getAttribute('aria-checked') === 'true' : null
   const context = hidden(contextButton) ? (contextButton?.getAttribute('data-percent') ?? '') : null
   const status = hidden(panel?.querySelector<HTMLElement>('[data-status-button]'))
   const approve = hidden(panel?.querySelector<HTMLElement>('[data-plan-approve]'))
@@ -174,7 +174,7 @@ const ToggleQuota = Command.make('composer-more/ToggleQuota', { args: { menuId: 
   Effect.sync(() => {
     const button = panelOf(menuId)?.querySelector<HTMLButtonElement>('[data-quota-toggle]')
     button?.click()
-    return MoreMessage.ToggledQuota({ quota: button?.getAttribute('aria-pressed') === 'true' })
+    return MoreMessage.ToggledQuota({ quota: button?.getAttribute('aria-checked') === 'true' })
   }),
 )
 

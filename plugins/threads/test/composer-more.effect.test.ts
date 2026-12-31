@@ -42,7 +42,13 @@ const panel = (h: Html.H<typeof HostMessage.Type>, id: string) =>
       .attr('data-meter-toggle', '')
       .style({ display: 'none' })
       .children(h.input.attr('type', 'checkbox').attr('data-control', `${id}-usage`)),
-    h.button.attr('data-quota-toggle', '').attr('aria-pressed', 'false').attr('data-control', `${id}-quota`).style({ display: 'none' }).children('quota'),
+    h.button
+      .attr('data-quota-toggle', '')
+      .attr('role', 'switch')
+      .attr('aria-checked', 'false')
+      .attr('data-control', `${id}-quota`)
+      .style({ display: 'none' })
+      .children('quota'),
     h.button.attr('data-context-meter', '').attr('data-percent', '12').attr('data-control', `${id}-context`).style({ display: 'none' }).children('context'),
     h.button.attr('data-status-button', '').attr('data-control', `${id}-status`).style({ display: 'none' }).children('status'),
     h.button.attr('data-plan-approve', '').attr('data-control', `${id}-approve`).style({ display: 'none' }).children('approve'),

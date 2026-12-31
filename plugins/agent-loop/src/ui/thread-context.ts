@@ -10,6 +10,7 @@ import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design
 import { css } from '@notrecode/design/css'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { switchSmallTrack } from '@notrecode/web-plugin/switch'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
@@ -649,7 +650,8 @@ const ThreadContextNoDeps = ThreadContextDef.make({
         Button(h, { props: { type: 'button', disabled: model.busy }, onPress: ThreadContextMessage.ToggledQuotaResume() })
           .attr('id', id('quota-toggle'))
           .attr('data-quota-toggle', '')
-          .attr('aria-pressed', on ? 'true' : 'false')
+          .attr('role', 'switch')
+          .attr('aria-checked', on ? 'true' : 'false')
           .attr('aria-label', words)
           .attr(
             'data-tip',
@@ -659,7 +661,7 @@ const ThreadContextNoDeps = ThreadContextDef.make({
           )
           .attr('data-on', on ? 'true' : 'false')
           .class(styles.quotaChip)
-          .children(h.span.class(on ? iconMasks.check : iconMasks.clock).attr('aria-hidden', 'true'), h.span.class(styles.quotaWord).children('Auto-retry')),
+          .children(h.span.class(switchSmallTrack).attr('aria-hidden', 'true'), h.span.class(styles.quotaWord).children('Auto-retry')),
       )
     }
 
