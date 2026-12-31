@@ -149,7 +149,8 @@ export const agentsMail = defineOperation({
   id: 'agents.mail',
   kind: 'query',
   exposure: ['default'],
-  description: 'One message between agents with its delivery state and the time it reached each state. Read-only.',
+  description:
+    'One message between agents with its delivery state and the time it reached each state. The id may be shortened to 8 or more characters. Read-only.',
   input: Schema.Struct({ id: Schema.NonEmptyString }),
   output: Mail,
   error: MailError,
