@@ -429,7 +429,7 @@ const Rich = <M>(ctx: RenderContext<M>, args: ReadonlyArray<Value>): Drawn<M> =>
 
 const copyButton = <M>(ctx: RenderContext<M>, value: string, label: string, iconOnly = false) =>
   Button(ctx.h, { props: { type: 'button' }, onPress: ctx.copy(value) })
-    .class(iconOnly ? buttonClasses.iconSm : buttonClasses.ghostXs)
+    .class(iconOnly ? buttonClasses.iconSm : buttonClasses.ghostSm)
     .attr('aria-label', label)
     .attr('data-notreui-copy', '')
     .children(ctx.h.span.class(iconMasks.copy).attr('aria-hidden', 'true'), !iconOnly && 'Copy')
