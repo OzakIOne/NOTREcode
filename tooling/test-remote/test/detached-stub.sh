@@ -836,7 +836,7 @@ hosts a=a; mkdir -p "$T/a/d"
 # Said again before each case: a run writes the few milliseconds it really took.
 times() { printf 't/one.test.ts\t500000\nt/two.test.ts\t2000\nt/three.test.ts\t700000\n' >>"$T/a/d/durations.tsv"; }
 fi
-if want order || want places; then
+if want order || want places || want memory; then
   { cat "$HERE/tooling/test-remote/disk.sh"; sed '/^verb=/,$d' "$HERE/tooling/test-remote/host.sh"; } >"$T/functions.sh"
   # Ask the host about the actual waiting runs before draining that same pair under a different rule.
   pick() { HOME=$T/a NOTRECODE_TEST_DETACHED_ROOT=$T/a/d bash -c '. "$1"; next_run' _ "$T/functions.sh"; }
@@ -989,7 +989,15 @@ fi
 
 if want limit; then
 # Nothing serves the queue, so every run waits.
-hosts a=a; first=$(queue unit t/one.test.ts); second=$(queue unit t/two.test.ts); queue unit t/three.test.ts >/dev/null; rc=$?
+hosts a=a; first=$(queue unit t/one.test.ts)
+# Keep the join target real. The second request only occupies a place, so give the host its waiting
+# folder directly. Its distinct request matters: parts of one request share a place.
+second=aaaaaaaaaaaaaaaa; dir=$T/a/d/runs/$second
+mkdir -p "$dir"
+cp "$T/a/d/runs/$first/owner" "$dir/owner"
+echo "$second" >"$dir/request"; echo unit >"$dir/project"; echo t/two.test.ts >"$dir/files"
+echo 1 >"$dir/whole"; echo 1 >"$dir/want"; echo "$(date +%s)000" >"$dir/order"; echo waiting >"$dir/state"
+queue unit t/three.test.ts >/dev/null; rc=$?
 waiting() { cat "$T/$1"/d/runs/*/state 2>/dev/null | grep -c waiting; }
 check "a third waiting run of one workspace is refused: it names the two and says to make them one run" '[ $rc != 0 ] && [ "$(waiting a)" = 2 ] && grep -q "$first" "$T/err" && grep -q "$second" "$T/err" && grep -q "into one run" "$T/err"'
 again=$(queue unit t/one.test.ts); rc=$?
@@ -1166,8 +1174,17 @@ check "the memory a run has not taken yet is not given to the next one" '[ "$res
 rm "$T/go"; drained a; export NOTRECODE_TEST_DETACHED_WORKER_MB=1; echo 1 >"$T/a/d/heavy-limit"; echo '// HOLD' >t/page.system.test.ts; echo '// other' >t/other.system.test.ts
 idle; id=$(remote submit system t/page.system.test.ts); until_file "$T/a/d/runs/$id/pid"; heavy=$(remote submit system --keep-older t/other.system.test.ts); other=$(remote submit unit t/three.test.ts); remote wait "$other" 20 >/dev/null; rc=$?
 check "a host with a heavy-limit of 1 starts no second browser test beside the first, and unit files still run" '[ $rc = 0 ] && [ "$(state "$id")" = running ] && [ "$(state "$heavy")" = waiting ]'
-before() { HOME=$T/a NOTRECODE_TEST_DETACHED_ROOT=$T/a/d bash "$(ls "$T"/a/d/host-*.sh | head -1)" status none-none "" me req "$1" - - | awk '$1 == "ahead-short" {print $2}'; }
-idle; check "a run that the heavy-limit holds back is before the next browser test, not before unit files or a typecheck" '[ "$(before unit)" = 0 ] && [ "$(before typecheck)" = 0 ] && [ "$(before system)" -gt 0 ]'
+# Read the same queue once for the two projects with room. Keep a real status call for the blocked
+# project and the actual unit and typecheck runs on either side of this check.
+idle
+ahead_free=$(HOME=$T/a NOTRECODE_TEST_DETACHED_ROOT=$T/a/d bash -c '
+  . "$1"; walked=$(walk)
+  for project in unit typecheck; do
+    space=$(room "$project" ""); heavy_waits "$project" && space=0
+    ahead short "$space" none-none - "$project"
+  done' _ "$T/functions.sh")
+ahead_system=$(on_a status none-none "" me req system - - </dev/null | awk '$1 == "ahead-short" {print $2}')
+check "a run that the heavy-limit holds back is before the next browser test, not before unit files or a typecheck" '[ "$ahead_free" = "$(printf "0\n0")" ] && [ "$ahead_system" -gt 0 ]'
 idle; types=$(remote submit typecheck); remote wait "$types" 20 >/dev/null; rc=$?
 check "a typecheck does not wait for the browser test that runs, nor for the one that waits" '[ $rc = 0 ] && [ "$(state "$id")" = running ] && [ "$(state "$heavy")" = waiting ]'
 touch "$T/go"; remote wait "$heavy" 20 >/dev/null; rc=$?
