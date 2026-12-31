@@ -116,7 +116,7 @@ VISION line for the lead to add (§5, configuration): ◐ Every settings change 
 
 Resume here (2026-12-07, r66): R1, R2a, R2c, R4, R5, R8, R9, R10, R11, R17, S1–S6 done; slice ids name the decision they build; left: R12 (partial), R16 (candidate), packs and theme exports under R8's rule; R2b waits on themes-v2 T3.
 
-- [ ] `config.import` puts the file back when the plugins it turns on cannot load, sections and installed plugins included (from ask `vdverxq3`) ^cfgmprt2
+- [ ] `config.import` puts the file back when the plugins it turns on cannot load, sections and installed plugins included (from ask `vdverxq3`). File rollback and deferred sections covered by config-refused.test.ts. Remaining work when the plugin manager can stage installs is to unwind new --install plugins on refusal without deleting user files. ^cfgmprt2
 - [ ] A settings write cancelled during its live apply no longer leaves a value the plugins refuse in the file; today it stays, with its history row for `config.write` only (from ask `vdverxq3`) ^cfgstay2
 - [ ] A plugin switch that overlaps a refused `config.set` cannot write the refused value back: the plugin manager's `transact` and `config.import` take the config write lock (from ask `vdverxq3`) ^cfgrace3
 - [ ] A refused project setting puts `.notrecode/config.json` back byte for byte, so the project's trust is not asked again at the next start (from ask `vdverxq3`) ^trstfmt4

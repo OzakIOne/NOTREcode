@@ -1,14 +1,17 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { layoutPresetsList } from '@notrecode/docklayout/contracts'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { agent as agentCaller } from '@notrecode/kernel-test/invocation'
 import { pluginManagerBuiltin } from '@notrecode/plugin-manager/builtin'
 import { distributionBuiltins, local, type ProfileOptions, runtimeInfo } from '@notrecode/runtime'
+import { emptyLayout } from '@notrecode/runtime-contracts/layout'
 import { ConfigStoreFailure, type ConfigStoreShape, type JsonObject, RuntimeConfig } from '@notrecode/runtime-contracts/services'
 import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, type Scope } from 'effect'
 import { withConfigBuiltin } from '../src/builtin.ts'
+import { configImport } from '../src/contracts.ts'
 import type { ConfigHistoryShape } from '../src/history.ts'
 import { configHistory, configSet, ConfigStores, configUnset, configWrite, makeConfigService, SettingsCatalog } from '../src/index.ts'
 import { profilesUse } from '../src/profile-contracts.ts'
@@ -110,6 +113,36 @@ const refusingMinimal = definePlugin({
 })
 
 describe('a setting the running plugins refuse', () => {
+  it.live(
+    'config.import puts all settings back before recording history when a plugin refuses to load',
+    () =>
+      booted(wildcard, file =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const document = {
+            format: 'notrecode.config',
+            version: 1,
+            exportedAt: '2026-12-31T00:00:00Z',
+            selection: { plugins: null, keys: null },
+            settings: ['tracing.enabled', 'federation.enabled'].map(key => ({ key, scope: 'installation', value: true })),
+            plugins: null,
+            sections: { layouts: { version: 1, presets: [{ name: 'Review', document: { version: 2, layout: emptyLayout, states: {} } }] } },
+            secrets: [],
+          }
+          const preview = yield* kernel.invoke(configImport, { document })
+          assert.strictEqual(preview.sections[0]?.action, 'set')
+          const error = yield* Effect.flip(kernel.invoke(configImport, { document, apply: true, confirm: true }))
+          assert.include(error.message, 'federation.publicUrl')
+          assert.deepStrictEqual(yield* file.read, wildcard)
+          assert.deepStrictEqual((yield* kernel.invoke(layoutPresetsList, {})).presets, [])
+          assert.lengthOf(yield* kernel.invoke(configHistory, {}), 0)
+          assert.isNull((yield* kernel.invoke(configSet, { key: 'tracing.enabled', value: true })).live?.failed)
+        }),
+      ),
+    // Boots the distribution and reloads the plugins after restoring the file.
+    30_000,
+  )
+
   it.live(
     'config.set puts the previous value back and says what to set, so the next plugin still switches on',
     () =>

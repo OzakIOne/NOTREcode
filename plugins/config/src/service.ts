@@ -726,7 +726,11 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
    * configuration: a file naming plugins that cannot load gets every later change of any plugin refused too. A file that
    * was refused before this write keeps it (it may be one step of the repair), and `failed` says what is still wrong.
    */
-  const applyOrPutBack = Effect.fn('config apply or put back')(function* (written: ReadonlyArray<WrittenValue>, whole?: WrittenDocument) {
+  const applyOrPutBack = Effect.fn('config apply or put back')(function* (
+    written: ReadonlyArray<WrittenValue>,
+    whole?: WrittenDocument,
+    documents: ReadonlyArray<WrittenDocument> = [],
+  ) {
     const live = options.applyLive
     if (live === undefined || written.every(item => item.target.scope === 'thread')) return null
     const outcome = yield* live()
@@ -734,12 +738,23 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     if (!outcome.refused || failed === null) return outcome.applied
     const kept = yield* Effect.uninterruptible(
       Effect.gen(function* () {
-        const swapped = yield* swapWritten(written, 'after', 'before', whole).pipe(Effect.catch(() => Effect.succeed(undefined)))
+        // Imports can span several files. Restore all of them before asking the runtime which configuration it accepts.
+        const groups =
+          documents.length === 0
+            ? [{ items: written, document: whole }]
+            : documents.map(document => ({
+                items: written.filter(item => item.target === document.target),
+                document,
+              }))
+        const swapped = yield* Effect.forEach(groups, group =>
+          swapWritten(group.items, 'after', 'before', group.document).pipe(
+            Effect.map(result => ({ items: result.items, document: result.whole ? group.document : undefined })),
+          ),
+        ).pipe(Effect.catch(() => Effect.succeed(undefined)))
         if (swapped === undefined) return true
         const without = yield* live({ force: true })
-        // A whole-document write has fields outside written, so an empty item list still leaves that document kept.
-        if (!without.refused || (whole === undefined && !swapped.whole && swapped.items.length === 0)) return false
-        yield* swapWritten(swapped.items, 'before', 'after', swapped.whole ? whole : undefined)
+        if (!without.refused || (whole === undefined && swapped.every(group => group.document === undefined && group.items.length === 0))) return false
+        yield* Effect.forEach(swapped, group => swapWritten(group.items, 'before', 'after', group.document), { discard: true })
 
         return true
       }),
@@ -1306,6 +1321,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       })
 
     const changesList: Array<ImportChange> = []
+    const importedValues: Array<WrittenValue> = []
     // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each change applies to the document the previous one produced
     for (const item of known) {
       const target = yield* targetOf(item.definition, item.entry.scope, where)
@@ -1320,6 +1336,13 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
           covering: item.entry.scope === 'installation' ? undefined : yield* inEffect(item.definition, where),
         })) ?? brought
       slot.after = ConfigDocument.setAt(slot.after, item.definition.info.path, value)
+      importedValues.push({
+        key: item.entry.key,
+        target: slot.target,
+        path: item.definition.info.path,
+        before: from,
+        after: ConfigDocument.getAt(slot.after, item.definition.info.path),
+      })
       changesList.push({
         key: item.entry.key,
         plugin: item.definition.info.plugin,
@@ -1344,6 +1367,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       const path = ['plugins', 'installed', row.id, 'config']
       const from = ConfigDocument.getAt(slot.before, path)
       slot.after = ConfigDocument.setAt(slot.after, path, row.config)
+      importedValues.push({ key: `${row.id}.config`, target: slot.target, path, before: from, after: ConfigDocument.getAt(slot.after, path) })
       changesList.push({
         key: `${row.id}.config`,
         plugin: row.id,
@@ -1387,6 +1411,13 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
           if (from === undefined) continue
           yield* keepRows({ key: definition.info.key, stored: from, next: undefined })
           slot.after = ConfigDocument.unsetAt(slot.after, definition.info.path)
+          importedValues.push({
+            key: definition.info.key,
+            target: slot.target,
+            path: definition.info.path,
+            before: from,
+            after: ConfigDocument.getAt(slot.after, definition.info.path),
+          })
           changesList.push({ key: definition.info.key, plugin: definition.info.plugin, scope, action: 'unset', from, to: null, apply: definition.info.apply })
         }
       }
@@ -1412,10 +1443,10 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     const effective = changesList.filter(item => item.action !== 'unchanged')
     const restartRequired = effective.some(item => item.apply === 'restart')
     const applied = input.apply === true
-    if (applied) {
+    const commitImport = Effect.gen(function* () {
+      const written = [...targets.values()].filter(slot => !ConfigDocument.sameJson(slot.before, slot.after))
       yield* store.exclusive(
         Effect.gen(function* () {
-          const written = [...targets.values()].filter(slot => !ConfigDocument.sameJson(slot.before, slot.after))
           // The plan was made outside the lock (it asks other plugins): a file that moved on since would lose that change.
           for (const slot of written)
             if (!ConfigDocument.sameJson(yield* readTarget(slot.target), slot.before))
@@ -1428,20 +1459,29 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
             written.map(slot => store.write(slot.target, slot.after)),
           )
           for (const item of effective) yield* PubSub.publish(changes, { key: item.key, scope: item.scope, value: item.to })
-          yield* recordWrites({
-            via: 'import',
-            items: effective,
-            locationOf: scope => {
-              const slot = [...targets.values()].find(each => each.target.scope === scope)
-              return slot === undefined ? undefined : store.location(slot.target)
-            },
-          })
         }),
       )
-      yield* portable.apply
-    }
+      const live = yield* applyOrPutBack(
+        importedValues.filter(item => !ConfigDocument.sameJson(item.before, item.after)),
+        undefined,
+        written,
+      )
+      yield* store.exclusive(
+        recordWrites({
+          via: 'import',
+          items: effective,
+          locationOf: scope => {
+            const slot = [...targets.values()].find(each => each.target.scope === scope)
+            return slot === undefined ? undefined : store.location(slot.target)
+          },
+        }),
+      )
+
+      return live
+    })
+    const appliedLive = applied ? yield* withWriteLock(false, commitImport) : null
+    if (applied) yield* portable.apply
     const total = effective.length + sectionWrites + installs.length
-    const appliedLive = applied && effective.length > 0 ? yield* applyAfter(effective.map(item => item.scope)) : null
 
     const result: ImportResult = {
       applied,

@@ -1,6 +1,6 @@
 {
   "test/config-cli.test.ts": ["secrets.backends","secrets.lookup"],
-  "test/config-refused.test.ts": ["health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","ui.contributions"],
+  "test/config-refused.test.ts": ["docklayout.presets.get","docklayout.presets.list","health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","ui.contributions"],
   "test/config-values.test.ts": [],
   "test/config.test.ts": ["health.list","runs.recover","runs.watch","threads.list","ui.contributions"],
   "test/person-settings.test.ts": [],
