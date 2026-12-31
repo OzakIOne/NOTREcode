@@ -24,8 +24,9 @@
           "recording": "plugins/agent-mail/artifacts/agents-send-tasks-session.txt"
         },
         {
-          "kind": "debt",
-          "id": "EUI1"
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/scene-agent-mail-populated-1280-dark.webp",
+          "phone": "apps/web/artifacts/scene-agent-mail-phone-390-dark.webp"
         }
       ]
     },

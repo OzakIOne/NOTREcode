@@ -442,6 +442,20 @@ const drawn = {
         })
       }),
   },
+  'agent-mail': {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/agent-mail/ui/messages'))
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          element,
+          layer: kernelLayer(client),
+          onEvent: () => {},
+        })
+      }),
+  },
   'shared-work': {
     draw: ({ element, client }: SceneDraw) =>
       Effect.gen(function* () {
