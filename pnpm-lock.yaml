@@ -2955,6 +2955,9 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@notrecode/leftovers':
+        specifier: workspace:*
+        version: link:../leftovers
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../mcp

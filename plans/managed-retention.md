@@ -8,7 +8,7 @@ DECIDED (rxzsc7r4) Leftovers owns the only cleanup cycle. The owning plugins con
 | --- | --- | --- |
 | Managed Claude profiles | Open | Pin and lease exclusions, configurable compression age, opt-in later expiry, atomic verified round trip with original mode, restore under the same lease before resume, interrupted writes |
 | Node compile and CLI command caches | Open | Byte and age limits, active versions preserved, project absence confirmed separately from inaccessible paths |
-| Keeper | Single-turn sweep hardened, ended-session.test.ts 5 passed. Shared-session sweep already checks settlement. Integration pending | Both durable acknowledgement and closure required, reconnect preserves pending output |
+| Keeper | Leftovers scan and reap replace boot deletion for settled spools and diagnostic logs. ended-session.test.ts 6 passed, keeper-end-log-prune.test.ts 1 passed. Registration currently requires the built-in Claude runtime | Both durable acknowledgement and closure required, reconnect preserves pending output |
 | Artifacts | Preview and conditional removal, artifacts.test.ts 27 passed | Preview names references and excludes incomplete scans |
 | Logs | Open | Writer rotates at a record boundary under concurrent writes |
 | Scheduling | Open | Revalidate previews before apply, scratch-only integration and fleet preflight |

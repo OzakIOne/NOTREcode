@@ -418,8 +418,8 @@ const runsControl = (sources: RuntimeSources): ReadonlyArray<Contribution | Each
     },
   }),
   contribute(runsRecover).observe({
-    name: `${sources.definition.id}-keeper-spools`,
-    tap: event => (event._tag === 'Succeeded' ? Effect.andThen(sources.sweepSpools, sources.rearmWakes) : Effect.void),
+    name: `${sources.definition.id}-keeper-wakes-after-recovery`,
+    tap: event => (event._tag === 'Succeeded' ? sources.rearmWakes : Effect.void),
   }),
   // The successor's pass after the server it replaced exited (serve-handoff `recoverUnclaimed`) is the first moment
   // nothing refuses a start any more; it opens the pass rather than ending it, because a pass rides adopted turns for hours.

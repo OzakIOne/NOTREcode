@@ -32,6 +32,7 @@
     "@notrecode/inbox": "workspace:*",
     "@notrecode/instructions": "workspace:*",
     "@notrecode/kernel": "workspace:*",
+    "@notrecode/leftovers": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",

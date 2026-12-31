@@ -209,6 +209,8 @@ export const leftoverKinds = [
   'git-lock',
   'run',
   'artifact',
+  'keeper-spool',
+  'keeper-log',
   'owned',
   'worker-run',
   'pull-request-ref',

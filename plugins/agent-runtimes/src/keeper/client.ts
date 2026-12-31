@@ -45,37 +45,6 @@ const reportOf = (options: { readonly path: Path.Path; readonly home: string; re
 /** The keeper's end log: one `KeeperEnd` line each time it ends its CLI, beside its record and outliving it. */
 const endLogOf = (options: { readonly path: Path.Path; readonly home: string; readonly runId: string }) => keeperFile(options, '.end.jsonl')
 
-/** How long a keeper's end log stays beside the keepers' records before the sweep removes it. */
-const endLogMaxAgeMs = 7 * 24 * 60 * 60 * 1000
-
-/**
- * Removes keeper end logs older than a week: unlike the records and spools beside them they are diagnostic only (who
- * ended a lost CLI), so the boot sweep that tidies the keepers folder bounds them.
- */
-const pruneEndLogs = Effect.fn('keeper end logs prune')(function* (options: { readonly home: string; readonly now?: number; readonly maxAgeMs?: number }) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const directory = path.dirname(recordOf({ path, home: options.home, runId: 'any' }))
-  const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-  const now = options.now ?? (yield* Clock.currentTimeMillis)
-  const cutoff = now - (options.maxAgeMs ?? endLogMaxAgeMs)
-  yield* Effect.forEach(
-    names.filter(name => name.endsWith('.end.jsonl')),
-    name => {
-      const file = path.join(directory, name)
-      return fs.stat(file).pipe(
-        Effect.flatMap(info => {
-          const mtime = Option.match(info.mtime, { onNone: () => 0, onSome: date => date.getTime() })
-
-          return mtime < cutoff ? fs.remove(file) : Effect.void
-        }),
-        Effect.ignore,
-      )
-    },
-    { discard: true },
-  )
-})
-
 /** What a server may do on its keeper connection. */
 interface KeeperControls {
   /** How many lines the CLI had printed when this server attached: a warm session's turn starts after them. */
@@ -881,5 +850,4 @@ export const KeeperClient = {
   openMark,
   reportOf,
   endLogOf,
-  pruneEndLogs,
 } as const

@@ -1,6 +1,6 @@
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsList, runsRecord } from '@notrecode/runs/contracts'
-import { Effect, FileSystem, Option, Path, Random } from 'effect'
+import { Effect, FileSystem, Option } from 'effect'
 import { Digest } from 'effect/crypto'
 import { ClaudeSessions } from './claude-session.ts'
 import { activeStates } from './active-states.ts'
@@ -68,7 +68,8 @@ export const endedSession = (turn = false) => {
       if (entry.seq < ack || entry.seq > last) return false
       ack = entry.seq
     } else {
-      if (entry._tag !== 'Exit' || last === 0 || ack !== last || entry.exitCode !== 0 || entry.signal !== null || (!turn && !entry.settled) || !work.none()) return false
+      if (entry._tag !== 'Exit' || last === 0 || ack !== last || entry.exitCode !== 0 || entry.signal !== null || (!turn && !entry.settled) || !work.none())
+        return false
       closed = true
       proof = entry.settled
     }
@@ -174,45 +175,4 @@ export const overForGood = Effect.fnUntraced(function* (input: { readonly thread
   )
 
   return Option.isNone(retried)
-})
-
-/** Sample a different window each boot so old, unprovable files cannot starve later ones. */
-export const sweepEnded = Effect.fnUntraced(function* (
-  directory: string,
-  names: readonly string[],
-  kind: string,
-  gone: (pid: number) => Effect.Effect<boolean>,
-) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const files = names.filter(name => /^session-[a-f0-9]{16}\.spool\.jsonl$/u.test(name))
-  const start = yield* Random.nextIntBetween(0, Math.max(1, files.length))
-  let count = 0
-  let bytes = 0
-  let spent = 0
-  for (const name of [...files.slice(start), ...files.slice(0, start)].slice(0, 12)) {
-    yield* Effect.gen(function* () {
-      const file = path.join(directory, name)
-      const id = name.slice(0, -'.spool.jsonl'.length)
-      if (yield* fs.exists(path.join(directory, id + '.json'))) return
-      const stat = yield* fs.stat(file)
-      const size = Number(stat.size)
-      const allowance = sweepAllowance(spent, size)
-      if (allowance === 0 || stat.type !== 'File') return
-      spent += allowance
-      const original = yield* inspectEnded(file)
-      if (!original) return
-      const proof = original.proof
-      if (proof === undefined || proof.keeperId !== id || !proof.threadId || proof.pid <= 0 || !(yield* gone(proof.pid))) return
-      const threadId = proof.threadId
-      const lock = yield* ClaudeSessions.startLock(threadId)
-      yield* lock.take
-      if (!(yield* overForGood({ threadId, kind, keeperId: id }))) return
-      if ((yield* fs.readDirectory(directory)).some(other => other.startsWith(id + '.') && other !== name && other !== id + '.end.jsonl')) return
-      if (!(yield* removeUnchanged(file, original))) return
-      count += 1
-      bytes += size
-    }).pipe(Effect.scoped, Effect.ignoreCause)
-  }
-  yield* Effect.logInfo('ended session spools removed', { count, bytes })
 })

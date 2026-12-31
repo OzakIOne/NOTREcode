@@ -58,7 +58,14 @@ import { agentCodexGuardHook } from '@notrecode/agent-runtime-contracts/accounts
 import { guardHookPersonOnly } from '@notrecode/agent-runtime-contracts/guard-hook-caller'
 import { agentExternalCli, agentExternalModels, type ExternalCli } from '@notrecode/agent-runtime-contracts/cli'
 import { harnessProcesses } from '@notrecode/agent-runtime-contracts/harness-processes'
-import { claudeCodeProtocolId, codexProtocolId, externalTurnKindOf, piProtocolId, vibeProtocolId } from '@notrecode/agent-runtime-contracts/ids'
+import {
+  claudeCodeAgentId,
+  claudeCodeProtocolId,
+  codexProtocolId,
+  externalTurnKindOf,
+  piProtocolId,
+  vibeProtocolId,
+} from '@notrecode/agent-runtime-contracts/ids'
 import { accountsOfProfile } from '@notrecode/agent-runtime-contracts/profile-accounts'
 import { type ExternalProtocol, protocolRegistry, UnknownProtocol } from '@notrecode/agent-runtime-contracts/protocol'
 import {
@@ -82,7 +89,7 @@ import { codexGuardHook } from './codex-hook-trust.ts'
 import type { StartedCli } from './process.ts'
 import { artifactScheme, decodeArtifactBytes, externalTurnBody, resolveTurnPreset, type TurnDeps } from './turn.ts'
 import { cannotHoldAgentToolList, heldToolList } from './tool-list.ts'
-import { inspectTurn, removeUnchanged, sweepEnded } from './ended-session.ts'
+import { keeperLeftovers } from './keeper-leftovers.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { cliInstalled } from './cli-installed.ts'
 import { CliLedger, makeCliLedger } from './cli-ledger.ts'
@@ -1268,36 +1275,10 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       /** The output files of this runtime's background commands; none is followed with the notice off. */
       const outputs =
         keeperHome === null || protocol.id !== claudeCodeProtocolId || definition.backgroundOutputNotice === false ? undefined : OutputGuard.of(keeperHome)
-      /**
-       * Only a completed run and a fully acknowledged, closed stream permit removal. Keep unknown runs for recovery.
-       */
-      const sweepSpools = Effect.gen(function* () {
-        if (keeperHome === null) return
-        const kernel = yield* Kernel
-        yield* KeeperClient.pruneEndLogs({ home: keeperHome })
-        const directory = path.dirname(KeeperClient.spoolOf({ path, home: keeperHome, runId: 'any' }))
-        const names = yield* fileSystem.readDirectory(directory).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-        if (protocol.id === claudeCodeProtocolId && host.isGone !== undefined) yield* Effect.forkIn(sweepEnded(directory, names, kind, host.isGone), forkScope)
-        const runIds = names.filter(name => name.endsWith('.spool.jsonl') && !name.startsWith('session-')).map(name => name.slice(0, -'.spool.jsonl'.length))
-        yield* Effect.forEach(
-          runIds,
-          runId =>
-            Effect.gen(function* () {
-              if (Option.isSome(yield* KeeperClient.find({ home: keeperHome, runId }))) return
-              const detail = yield* kernel.invoke(runsGet, { runId }).pipe(Effect.option)
-              if (Option.isNone(detail) || detail.value.kind !== kind || detail.value.state !== 'completed') return
-              const file = path.join(directory, runId + '.spool.jsonl')
-              const seen = yield* inspectTurn(file)
-              if (!seen || (yield* fileSystem.exists(path.join(directory, runId + '.json')))) return
-              yield* removeUnchanged(file, seen)
-            }).pipe(Effect.ignoreCause),
-          { discard: true },
-        )
-      }).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.catchCause(cause => Effect.logWarning('the keeper spool sweep did not finish; it runs again at the next boot', { cause })),
-      )
+      const spools =
+        definition.id === claudeCodeAgentId && keeperHome !== null && protocol.id === claudeCodeProtocolId
+          ? keeperLeftovers({ home: keeperHome, fs: fileSystem, path, gone: host.isGone, kind })
+          : []
       /**
        * Whether this thread wants the follow-up: its own `agent-runtimes.quotaResume`, else the value the generation was
        * built with (the project's or the installation's). A kernel without `config.resolve` keeps the latter.
@@ -2309,7 +2290,6 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         keeperHome,
         fileSystem,
         path,
-        sweepSpools,
         rearmWakes,
         resumeUnread,
         recoverWarmSessions: warmRecovery,
@@ -2347,6 +2327,10 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           ]
         : []
 
-      return [...runtimeContributionDomains.toSorted((left, right) => left.order - right.order).flatMap(domain => domain.build(sources)), ...guardHook]
+      return [
+        ...runtimeContributionDomains.toSorted((left, right) => left.order - right.order).flatMap(domain => domain.build(sources)),
+        ...guardHook,
+        ...spools,
+      ]
     }),
   })
