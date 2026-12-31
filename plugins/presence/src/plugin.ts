@@ -382,11 +382,6 @@ const exposures = exposeTools({
     },
     {
       _tag: 'Internal',
-      operation: presenceRoomCheck.id,
-      reason: 'Room operations call this value check after checking read access to the owner thread. People and agents never call it directly.',
-    },
-    {
-      _tag: 'Internal',
       operation: presenceRoomWatch.id,
       reason: 'subscription: the open surface draws the room’s carets and faces from it; tools are unary calls',
     },

@@ -198,6 +198,7 @@
     "presence.leave",
     "presence.list",
     "presence.overview",
+    "presence.room.broadcast",
     "presence.room.join",
     "presence.room.kinds",
     "presence.room.leave",
@@ -349,7 +350,8 @@
     "workspaces.status",
     "sharedPanels.change",
     "sharedPanels.get",
-    "sharedPanels.kinds"
+    "sharedPanels.kinds",
+    "sharedPanels.undo"
   ],
   "ui": [
     "accounts.list",
