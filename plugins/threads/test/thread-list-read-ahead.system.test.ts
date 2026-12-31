@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Console, Effect, Option, Schema } from 'effect'
-import { onCalls, openSession, platform, type Viewport } from '@notrecode/web-plugin/testing'
+import { onCalls, onFrames, openSession, platform, type Viewport } from '@notrecode/web-plugin/testing'
 
 /**
  * The thread list's end sentinel reads the pages after the first only while its end is really in view, until the person
@@ -66,7 +66,7 @@ const throughLine = (page: Page, line: Line) =>
           }
           server.send(message)
         })
-        const settleAnswer = (id: string | undefined, operation: string | undefined, message: string | Buffer) => {
+        const settleAnswer = (id: string | undefined, operation: string | undefined, message: string) => {
           if (id !== undefined && line.pending.delete(id)) {
             line.answered += 1
             if (operation === 'threads.list') line.listAnswers += 1
@@ -74,8 +74,8 @@ const throughLine = (page: Page, line: Line) =>
           ws.send(message)
           for (const waiter of line.waiters.splice(0)) waiter()
         }
-        server.onMessage(message => {
-          const id = Option.getOrUndefined(decodeAnswer(String(message)))?.id
+        onFrames(server, message => {
+          const id = Option.getOrUndefined(decodeAnswer(message))?.id
           const operation = id === undefined ? undefined : line.operations.get(id)
           const holding = line.holdAfter !== undefined && line.listAnswers >= line.holdAfter
           if (id !== undefined && holding && operation === 'threads.facts') {
