@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Option, Schema } from 'effect'
+import { Effect, FileSystem, Option, Schema, Semaphore } from 'effect'
 import { AllowedHours, HostHours } from './allowed-hours.ts'
 import { RefusalCause } from './host-absence.ts'
 import { makeStagedFile } from './staged-file.ts'
@@ -137,13 +137,37 @@ const make = Effect.fn('fleet host roster load')(function* (options: { readonly 
   const fs = yield* FileSystem.FileSystem
   const records = new Map<string, HostRecord>()
   const file = options.file
+  /** One change at a time in this process: its read, its change and its write run together. */
+  const turn = yield* Semaphore.make(1)
 
-  if (file !== undefined) {
+  /**
+   * The roster the file holds now, or undefined when there is none to read: no file, or one that does not decode (the
+   * warning names it; the write then keeps memory, as before).
+   */
+  const readFile = Effect.gen(function* () {
+    if (file === undefined) return undefined
     const text = yield* fs.readFileString(file).pipe(Effect.option)
     const decoded = Option.flatMap(text, decodeHostsFile)
-    if (Option.isSome(decoded)) for (const record of decoded.value.hosts) records.set(record.id, record)
-    else if (Option.isSome(text)) yield* Effect.logWarning(`fleet: ${file} holds no readable host roster; hosts start unpaused with no notes`)
-  }
+    if (Option.isSome(decoded)) return decoded.value.hosts
+    if (Option.isSome(text)) yield* Effect.logWarning(`fleet: ${file} holds no readable host roster; hosts start unpaused with no notes`)
+
+    return undefined
+  })
+
+  // Another server process on the same home may have written since this one loaded, so each change starts from what
+  // the file holds now: every host takes its record from disk, then the change replaces only the host it names.
+  // Nothing locks the file across processes, so a write by another process between this read and the write below
+  // can still be lost; that gap is not closed here.
+  const refresh = Effect.gen(function* () {
+    const onDisk = yield* readFile
+    if (onDisk === undefined) return
+    records.clear()
+    for (const record of onDisk) records.set(record.id, record)
+  })
+  /** Runs one change: re-read the file, apply the change in memory, then write the whole roster. */
+  const locked = <A, E, R>(change: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => turn.withPermit(Effect.andThen(refresh, change))
+
+  yield* refresh
 
   const write = file === undefined ? undefined : yield* makeStagedFile({ file })
   /** Like the rejoin tokens: best effort, a read-only directory keeps memory only. */
@@ -168,55 +192,65 @@ const make = Effect.fn('fleet host roster load')(function* (options: { readonly 
     },
     /** A join or a loss: refreshes what the host said about itself and when it was last connected, and ends an earlier refusal. */
     seen: (sighting: HostSighting, now: number) =>
-      Effect.suspend(() => {
-        const current = records.get(sighting.id) ?? unseen(sighting.id, now)
-        records.set(sighting.id, { ...current, ...sighting, firstSeenAt: current.lastSeenAt === 0 ? now : current.firstSeenAt, lastSeenAt: now, refused: null })
-        return keep
-      }),
+      locked(
+        Effect.suspend(() => {
+          const current = records.get(sighting.id) ?? unseen(sighting.id, now)
+          records.set(sighting.id, { ...current, ...sighting, firstSeenAt: current.lastSeenAt === 0 ? now : current.firstSeenAt, lastSeenAt: now, refused: null })
+          return keep
+        }),
+      ),
     /**
      * A refused join. Only a host the roster knows is marked, because anyone who reaches the port can name any id, and
      * only a new cause is written, because a refused worker knocks every few seconds.
      */
     refused: (id: string, cause: RefusalCause) =>
-      Effect.suspend(() => {
-        const current = records.get(id)
-        if (current === undefined || current.refused?.cause === cause) return Effect.void
-        records.set(id, { ...current, refused: { cause } })
-        return keep
-      }),
+      locked(
+        Effect.suspend(() => {
+          const current = records.get(id)
+          if (current === undefined || current.refused?.cause === cause) return Effect.void
+          records.set(id, { ...current, refused: { cause } })
+          return keep
+        }),
+      ),
     /** Records what the owner knows about a host's absence; a host the roster does not know is left alone. */
     away: (id: string, away: HostRecord['away']) =>
-      Effect.suspend(() => {
-        const current = records.get(id)
-        if (current === undefined || current.away === away) return Effect.void
-        records.set(id, { ...current, away })
-        return keep
-      }),
+      locked(
+        Effect.suspend(() => {
+          const current = records.get(id)
+          if (current === undefined || current.away === away) return Effect.void
+          records.set(id, { ...current, away })
+          return keep
+        }),
+      ),
     /** Keeps new work off a host while its tools are updated, until `until` at the latest; null lets work in again. */
     hold: (id: string, until: number | null) =>
-      Effect.suspend(() => {
-        const current = records.get(id)
-        if (current === undefined || current.updatingUntil === until) return Effect.void
-        records.set(id, { ...current, updatingUntil: until })
-        return keep
-      }),
+      locked(
+        Effect.suspend(() => {
+          const current = records.get(id)
+          if (current === undefined || current.updatingUntil === until) return Effect.void
+          records.set(id, { ...current, updatingUntil: until })
+          return keep
+        }),
+      ),
     set: (id: string, change: HostChange, now: number) =>
-      Effect.suspend(() => {
-        const current = records.get(id) ?? unseen(id, now)
-        const next: HostRecord = {
-          ...current,
-          name: change.name ?? current.name,
-          weight: change.weight ?? current.weight,
-          note: change.note ?? current.note,
-          pause: pauseOf(current.pause, change, now),
-          hours: change.hours === undefined ? current.hours : change.hours,
-          takesThreads: change.takesThreads ?? current.takesThreads,
-        }
-        records.set(id, next)
-        return Effect.as(keep, next)
-      }),
+      locked(
+        Effect.suspend(() => {
+          const current = records.get(id) ?? unseen(id, now)
+          const next: HostRecord = {
+            ...current,
+            name: change.name ?? current.name,
+            weight: change.weight ?? current.weight,
+            note: change.note ?? current.note,
+            pause: pauseOf(current.pause, change, now),
+            hours: change.hours === undefined ? current.hours : change.hours,
+            takesThreads: change.takesThreads ?? current.takesThreads,
+          }
+          records.set(id, next)
+          return Effect.as(keep, next)
+        }),
+      ),
     /** Drops what the roster knows about a host; answers whether it knew it. */
-    forget: (id: string) => Effect.suspend(() => (records.delete(id) ? Effect.as(keep, true) : Effect.succeed(false))),
+    forget: (id: string) => locked(Effect.suspend(() => (records.delete(id) ? Effect.as(keep, true) : Effect.succeed(false)))),
   }
 })
 

@@ -423,6 +423,53 @@ describe('fleet host roster', () => {
       ),
     10_000,
   )
+
+  // 10 s: file I/O only; two rosters on one file, as two server processes on the same home hold them.
+  it.live(
+    "two rosters on one file keep each other's pause and note: a write merges the change into what is on disk",
+    () =>
+      live(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const file = path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-fleet-hosts-' }), 'fleet', 'hosts.json')
+          const none = { name: undefined, weight: undefined, note: undefined, pauseMinutes: undefined, resume: undefined, hours: undefined, takesThreads: undefined }
+          const first = yield* HostRoster.make({ file })
+          const second = yield* HostRoster.make({ file })
+          yield* first.set('host-a', { ...none, pauseMinutes: 0 }, 5)
+          yield* second.set('host-b', { ...none, note: 'at most one suite' }, 6)
+
+          const reopened = yield* HostRoster.make({ file })
+          const records = yield* reopened.list
+          assert.deepInclude(records.find(host => host.id === 'host-a'), { pause: { at: 5, until: null } }, 'the first write survives the second')
+          assert.deepInclude(records.find(host => host.id === 'host-b'), { note: 'at most one suite' })
+        }),
+      ),
+    10_000,
+  )
+
+  // 10 s: file I/O only; the second roster is opened before the first one pauses a host.
+  it.live(
+    'a write shows the other roster\'s pause in the list and in placement once it has written',
+    () =>
+      live(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const file = path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-fleet-hosts-' }), 'fleet', 'hosts.json')
+          const none = { name: undefined, weight: undefined, note: undefined, pauseMinutes: undefined, resume: undefined, hours: undefined, takesThreads: undefined }
+          const first = yield* HostRoster.make({ file })
+          const second = yield* HostRoster.make({ file })
+          yield* first.set('host-a', { ...none, pauseMinutes: 0 }, 5)
+          yield* second.set('host-b', { ...none, note: 'at most one suite' }, 6)
+
+          const listed = yield* second.list
+          assert.deepInclude(listed.find(host => host.id === 'host-a'), { pause: { at: 5, until: null } })
+          assert.isTrue(second.policy('host-a', 7).paused)
+        }),
+      ),
+    10_000,
+  )
 })
 
 describe('the hosts a roster file holds back', () => {
