@@ -2,9 +2,10 @@ import { artifactsGet, artifactsPut } from '@notrecode/artifacts/contracts'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { type SharedPanelEntry, sharedPanelsSet, sharedPanelsWatch } from '@notrecode/runtime-contracts/shared-panel-feed'
 import { sharedPanelsSeed, sharePanel } from '@notrecode/runtime-contracts/shared-panels'
+import { isThreadNotFound } from '@notrecode/runtime-contracts/thread-purge'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { generateNKeysBetween } from '@excalidraw/fractional-indexing'
-import { Clock, Data, Effect, Equal, Option, Random, Schema, Stream } from 'effect'
+import { Clock, Data, Effect, Equal, Option, Random, Result, Schema, Stream } from 'effect'
 import {
   BoardDeleted,
   BoardInputInvalid,
@@ -219,19 +220,37 @@ type BoardNotFound = ReturnType<typeof boardNotFound>
 interface Boards {
   readonly original: (boardId: string) => Effect.Effect<StoredBoard & { readonly scene: Scene | undefined }, BoardStorageFailure | BoardNotFound>
   readonly markCopied: (boardId: string) => Effect.Effect<BoardSummary, BoardStorageFailure | BoardNotFound>
+  readonly leaveThread: (boardId: string) => Effect.Effect<BoardSummary, BoardStorageFailure | BoardNotFound>
 }
 
 const lookOnly = (reason: string) => ({ shared: false, notice: `This board opens to look at only: ${reason}` })
 
+/** The `threads.get` operation, by id: its contract lives above this plugin, as in `purge`. */
+const threadsGet = 'threads.get'
+
+/** Whether a board's thread is gone for good. Not known when `threads` is off or the thread cannot be read: then it is not gone. */
+const threadGone = Effect.fn('whiteboard thread gone')(function* (thread: string) {
+  const kernel = yield* Kernel
+  if (!(yield* isLoaded(kernel, threadsGet))) return false
+  const answer = yield* Effect.result(kernel.invokeEncoded(threadsGet, { thread }))
+
+  return Result.isFailure(answer) && isThreadNotFound(answer.failure)
+})
+
 /**
  * `whiteboard.open`: the first time, the drawing is copied into the panel with one call and compared with the original
- * (ids, number and content). Two at once copy it once: the panel that holds values already is left alone.
+ * (ids, number and content). Two at once copy it once: the panel that holds values already is left alone. A board whose
+ * thread is gone moves to the installation first, as a purge would have moved it, and is copied there.
  */
 const openBoard = (boards: Boards) =>
   Effect.fn('whiteboard open')(function* (input: { readonly boardId: string }) {
-    const found = yield* boards.original(input.boardId)
-    if (found.summary.deletedAt !== null)
+    const stored = yield* boards.original(input.boardId)
+    if (stored.summary.deletedAt !== null)
       return yield* new BoardDeleted({ message: 'this whiteboard is in Recently deleted', hint: 'restore it with whiteboard.restore before drawing on it' })
+    const found =
+      stored.copied || stored.summary.thread === null || !(yield* threadGone(stored.summary.thread))
+        ? stored
+        : { ...stored, summary: yield* boards.leaveThread(input.boardId) }
     const owner = ownerOfBoard(found.summary)
     if (found.copied || found.scene === undefined) return { board: found.summary, ...owner, shared: true, notice: null }
 

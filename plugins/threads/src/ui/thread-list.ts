@@ -1549,7 +1549,7 @@ class AskPurge extends Command.Service<AskPurge>()('thread-list-island/AskPurge'
             title: `Purge “${title.length > 80 ? `${title.slice(0, 79)}…` : title}” for good?`,
             body: `Its messages, search entries and lineage links are deleted with it. There is no Undo: this cannot be undone.${
               found.forkCount === 0 ? '' : forksText(found.forkCount, found.forks)
-            }${warning === undefined ? '' : `\n\n${warningText(warning)}`}`,
+            }${found.moves.map(move => `\n\n${move}`).join('')}${warning === undefined ? '' : `\n\n${warningText(warning)}`}`,
             choices: forks.length === 0 ? [keep] : [keep, both],
             decidedBy: 'human',
           })
