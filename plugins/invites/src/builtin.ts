@@ -19,8 +19,8 @@ export const invitesBuiltin = {
     tags: ['collaboration', 'security'] as const,
     area: 'general' as const,
     name: 'Invites',
-    // The grant, the browser link, the guest's name and the rule that holds a guest to one thread.
-    requires: { plugins: ['threads', 'members', 'web-app', 'web-auth', 'participants'] },
+    // The grant, the browser link and the rule that holds a guest to one thread.
+    requires: { plugins: ['threads', 'members', 'web-app', 'web-auth'] },
     capabilities: { operations: ['invites.*'] },
   },
   // Read by the runtime whether or not the entry is enabled: a waiting guest reaches its sharer's inbox (D66).
