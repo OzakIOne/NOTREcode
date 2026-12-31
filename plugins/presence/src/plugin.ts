@@ -62,7 +62,15 @@ import {
 } from './ui-metadata.ts'
 import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
 import { genericCheckImpl, makeRoomHub, makeRoomOps, type RoomHub } from './rooms.ts'
-import { presenceRoomJoin, presenceRoomKinds, presenceRoomLeave, presenceRoomSet, presenceRoomWatch, roomOperations } from './contracts/rooms.ts'
+import {
+  presenceRoomCheck,
+  presenceRoomJoin,
+  presenceRoomKinds,
+  presenceRoomLeave,
+  presenceRoomSet,
+  presenceRoomWatch,
+  roomOperations,
+} from './contracts/rooms.ts'
 
 /**
  * Presence leases over SQLite. Nothing happens at setup but resolving the bus: the table is created by the first
@@ -349,6 +357,11 @@ const exposures = exposeTools({
         _tag: 'Text',
         lines: [{ each: 'people', lines: ['{participant} · {session}[[ · {value}]]'], empty: 'Nobody is in the room.' }],
       },
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomCheck.id,
+      reason: 'Room operations call this value check after checking read access to the owner thread. People and agents never call it directly.',
     },
     {
       _tag: 'Internal',
