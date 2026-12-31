@@ -1351,6 +1351,9 @@ const styles = {
       '&:has([data-question-batch]) [id^="approval-waiting"]': { display: 'none' },
       // The status lines inside the batch's row ("Thread context" on a phone) hide the same way (owner, 2026-12-31).
       '&:has([data-question-batch]) [data-part="context-strip"]': { display: 'none' },
+      // The message list gives up its room to the batch: its basis is 0 and it does not grow, so the composer column (the
+      // dock) takes everything between the header and the composer (owner, 2026-12-31: the list kept ~100 px above the card).
+      '&:has([data-question-batch]) [data-part="thread-scroll"]': { flex: '0 1 0px' },
     },
   }),
   /** What the marks take of the conversation while they show (`web.threadMarks`). */

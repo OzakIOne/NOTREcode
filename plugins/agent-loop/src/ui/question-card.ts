@@ -1392,7 +1392,12 @@ export const QuestionCardNoDeps = Def.make({
           ...settledView(settled),
           h.div.class(styles.batchHead).children(
             h.span.class(styles.batchCount).children(
-              ...(asker === null ? [] : [h.span.attr('data-question-asker', asker).attr('data-question-long', '').children(`${asker} asked you`), ' · ']),
+              ...(asker === null
+                ? []
+                : [
+                    h.span.attr('data-question-asker', asker).attr('data-question-long', '').children(`${asker} asked you`),
+                    h.span.attr('data-question-long', '').children(' · '),
+                  ]),
               h.span
                 .attr('data-question-count', String(open.length))
                 .attr('data-question-long', '')
