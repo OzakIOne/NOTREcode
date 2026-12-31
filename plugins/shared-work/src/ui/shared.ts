@@ -6,8 +6,8 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
-import { Effect, Schema } from 'effect'
-import { sharedConnect, sharedDisconnect, sharedHandIn, sharedList, sharedTake } from '../contracts.ts'
+import { Effect, Redacted, Schema } from 'effect'
+import { sharedConnect, sharedDisconnect, sharedHandIn, sharedJoin, sharedList, sharedTake } from '../contracts.ts'
 
 /**
  * Shared, one step inside Workstreams (`workstream.pages`): the tasks a maintainer shared, who holds which and until
@@ -27,6 +27,13 @@ const Taken = Schema.Struct({ item: Schema.String, epoch: Schema.String, number:
 export const SharedMessage = UiSchema.TaggedEnum({
   GotList: { list: Listed },
   ListFailed: { message: Schema.String },
+  /** Nothing joined or connected yet: the invite field, not a failure. */
+  NotJoined: {},
+  PressedJoinInstead: {},
+  TypedLink: { value: Schema.String },
+  PressedJoin: {},
+  JoinFailed: { message: Schema.String },
+  PressedManual: {},
   TypedAddress: { value: Schema.String },
   TypedWorkspace: { value: Schema.String },
   TypedAlias: { value: Schema.String },
@@ -53,7 +60,10 @@ export class ReadShared extends Command.Service<ReadShared>()('shared-work/ReadS
         client.invoke(sharedList, {}).pipe(
           Effect.match({
             onSuccess: list => SharedMessage.GotList({ list }),
-            onFailure: error => SharedMessage.ListFailed({ message: describeError(error) }),
+            onFailure: error =>
+              error._tag === 'SharedWorkFailure' && error.notConnected === true
+                ? SharedMessage.NotJoined()
+                : SharedMessage.ListFailed({ message: describeError(error) }),
           }),
         )
     }),
@@ -126,6 +136,23 @@ export class HandInShared extends Command.Service<HandInShared>()('shared-work/H
   )
 }
 
+/** The invite link goes over as a redacted value: no trace, log or error prints it, and the page forgets it once sent. */
+export class JoinShared extends Command.Service<JoinShared>()('shared-work/JoinShared', { args: { link: Schema.String }, success: SharedMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ link }) =>
+        client.invoke(sharedJoin, { link: Redacted.make(link) }).pipe(
+          Effect.match({
+            onSuccess: () => SharedMessage.Connected(),
+            onFailure: error => SharedMessage.JoinFailed({ message: describeError(error) }),
+          }),
+        )
+    }),
+  )
+}
+
 export class DisconnectShared extends Command.Service<DisconnectShared>()('shared-work/DisconnectShared', { args: {}, success: SharedMessage }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
@@ -143,12 +170,19 @@ export class DisconnectShared extends Command.Service<DisconnectShared>()('share
 }
 
 const SharedModel = Schema.Struct({
-  /** `reading` until the first answer; `away` when no connection answers (the form shows); `listed` once it did. */
-  phase: Schema.Literals(['reading', 'away', 'listed']),
+  /**
+   * `reading` until the first answer; `away` with nothing joined (the invite field); `failed` when a kept connection did
+   * not answer (the reason and Retry); `listed` once a list came.
+   */
+  phase: Schema.Literals(['reading', 'away', 'failed', 'listed']),
   list: Schema.NullOr(Listed),
   address: Schema.String,
   workspace: Schema.String,
   alias: Schema.String,
+  /** The invite link typed into the protected field: masked, cleared once Join sends it, never in a URL or a draft. */
+  link: Schema.String,
+  /** The address, workspace and token form instead of an invite link (the small switch under the field). */
+  manual: Schema.Boolean,
   busy: Schema.Boolean,
   error: Schema.String,
   notice: Schema.String,
@@ -262,6 +296,8 @@ export const SharedWorkNoDeps = SharedDef.make({
       address: '',
       workspace: '',
       alias: '',
+      link: '',
+      manual: false,
       busy: true,
       error: '',
       notice: '',
@@ -272,8 +308,19 @@ export const SharedWorkNoDeps = SharedDef.make({
     }).run(ReadShared.make({})),
   update: {
     GotList: ($, { list }) => $.evolve({ phase: 'listed', list, busy: false, error: '' }),
-    // Not connected, or the service did not answer: with a list on screen it stays, with its reason above it.
-    ListFailed: ($, { message }) => ($.model.list === null ? $.evolve({ phase: 'away', busy: false, error: '' }) : $.evolve({ busy: false, error: message })),
+    // The service did not answer: a list on screen stays with the reason above it; with none, the reason and Retry.
+    ListFailed: ($, { message }) =>
+      $.model.list === null ? $.evolve({ phase: 'failed', busy: false, error: message }) : $.evolve({ busy: false, error: message }),
+    NotJoined: $ => $.evolve({ phase: 'away', list: null, busy: false, error: '' }),
+    PressedJoinInstead: $ => $.evolve({ phase: 'away', manual: false, error: '' }),
+    TypedLink: ($, { value }) => $.evolve({ link: value, error: '' }),
+    PressedJoin: $ => {
+      const link = $.model.link.trim()
+      if (link === '') return $.evolve({ error: 'Paste the invite link the maintainer sent you.' })
+      return $.evolve({ busy: true, error: '', link: '' }).run(JoinShared.make({ link }))
+    },
+    JoinFailed: ($, { message }) => $.evolve({ busy: false, error: message }),
+    PressedManual: $ => $.evolve({ manual: !$.model.manual, error: '' }),
     TypedAddress: ($, { value }) => $.evolve({ address: value }),
     TypedWorkspace: ($, { value }) => $.evolve({ workspace: value }),
     TypedAlias: ($, { value }) => $.evolve({ alias: value }),
@@ -306,7 +353,7 @@ export const SharedWorkNoDeps = SharedDef.make({
     },
     HandedIn: ($, { item, notice }) =>
       $.evolve({ taking: '', notice, taken: notice === '' ? $.model.taken.filter(each => each.item !== item) : $.model.taken }).run(ReadShared.make({})),
-    PressedRefresh: $ => $.evolve({ busy: true, notice: '' }).run(ReadShared.make({})),
+    PressedRefresh: $ => $.evolve({ busy: true, notice: '', error: '' }).run(ReadShared.make({})),
     PressedDisconnect: $ => $.evolve({ busy: true }).run(DisconnectShared.make({})),
     Disconnected: $ => $.evolve({ phase: 'away', list: null, busy: false, taken: [], error: '', notice: '' }),
   },
@@ -320,50 +367,107 @@ export const SharedWorkNoDeps = SharedDef.make({
     if (model.phase === 'reading')
       return h.div.class(styles.page).attr('data-shared', 'reading').children(h.p.class(styles.summary).children('Reading shared work…'))
 
-    if (model.phase === 'away' || model.list === null)
+    if (model.phase === 'failed')
+      return h.div
+        .class(styles.page)
+        .attr('data-shared', 'failed')
+        .children(
+          error,
+          h.div.class(styles.actions).children(
+            h.button
+              .attr('type', 'button')
+              .attr('data-shared-retry', '')
+              .attr('disabled', model.busy ? '' : undefined)
+              .class(classes(buttonClasses.secondarySm, phoneTargets))
+              .on('click', SharedMessage.PressedRefresh())
+              .children(model.busy ? 'Reading…' : 'Retry'),
+            h.button
+              .attr('type', 'button')
+              .attr('data-shared-join-instead', '')
+              .class(classes(buttonClasses.ghostSm, phoneTargets))
+              .on('click', SharedMessage.PressedJoinInstead())
+              .children('Join with a new invite link'),
+          ),
+        )
+
+    if (model.phase === 'away' || model.list === null) {
+      const manualSwitch = h.button
+        .attr('type', 'button')
+        .attr('data-shared-manual', model.manual ? 'link' : 'address')
+        .attr('aria-expanded', model.manual ? 'true' : 'false')
+        .class(classes(buttonClasses.ghostSm, phoneTargets))
+        .on('click', SharedMessage.PressedManual())
+        .children(model.manual ? 'Use an invite link instead' : 'Connect with an address and token instead')
+      const byLink = h.div.class(styles.form).children(
+        h.label.class(styles.field).children(
+          'Invite link',
+          // Masked like a password: the link holds the invitation, and nothing on the page shows it again.
+          input('link', model.link)
+            .attr('type', 'password')
+            .attr('placeholder', 'Paste your invite link')
+            .on('input', ({ value }) => SharedMessage.TypedLink({ value }))
+            .on('keydown', ({ key }) => (key === 'Enter' ? SharedMessage.PressedJoin() : undefined)),
+        ),
+        h.p.class(styles.hint).children('Joining fills in the address and the workspace, and keeps the token in your secret store.'),
+        error,
+        h.div.class(styles.actions).children(
+          h.button
+            .attr('type', 'button')
+            .attr('data-shared-join', '')
+            .attr('disabled', model.busy ? '' : undefined)
+            .class(classes(buttonClasses.primarySm, phoneTargets))
+            .on('click', SharedMessage.PressedJoin())
+            .children(model.busy ? 'Joining…' : 'Join'),
+          manualSwitch,
+        ),
+      )
+      const byAddress = h.div.class(styles.form).children(
+        h.label.class(styles.field).children(
+          'Address',
+          input('address', model.address)
+            .attr('type', 'url')
+            .attr('placeholder', 'https://work.example.com')
+            .on('input', ({ value }) => SharedMessage.TypedAddress({ value }))
+            .on('keydown', onEnter),
+        ),
+        h.label.class(styles.field).children(
+          'Workspace',
+          input('workspace', model.workspace)
+            .attr('placeholder', 'my-project')
+            .on('input', ({ value }) => SharedMessage.TypedWorkspace({ value }))
+            .on('keydown', onEnter),
+        ),
+        h.label.class(styles.field).children(
+          'Token',
+          input('alias', model.alias)
+            .attr('placeholder', 'secret:SHARED_WORK')
+            .on('input', ({ value }) => SharedMessage.TypedAlias({ value }))
+            .on('keydown', onEnter),
+        ),
+        h.p
+          .class(styles.hint)
+          .children('Store the token first with ', h.code.class(styles.command).children('notre secrets set SHARED_WORK'), ', then name it here.'),
+        error,
+        h.div.class(styles.actions).children(
+          h.button
+            .attr('type', 'button')
+            .attr('data-shared-connect', '')
+            .attr('disabled', model.busy ? '' : undefined)
+            .class(classes(buttonClasses.primarySm, phoneTargets))
+            .on('click', SharedMessage.PressedConnect())
+            .children(model.busy ? 'Connecting…' : 'Connect'),
+          manualSwitch,
+        ),
+      )
+
       return h.div
         .class(styles.page)
         .attr('data-shared', 'away')
         .children(
-          h.p.class(styles.hint).children('Connect to the shared work service a maintainer runs to see their tasks, take one and hand in its pull request.'),
-          h.div.class(styles.form).children(
-            h.label.class(styles.field).children(
-              'Address',
-              input('address', model.address)
-                .attr('type', 'url')
-                .attr('placeholder', 'https://work.example.com')
-                .on('input', ({ value }) => SharedMessage.TypedAddress({ value }))
-                .on('keydown', onEnter),
-            ),
-            h.label.class(styles.field).children(
-              'Workspace',
-              input('workspace', model.workspace)
-                .attr('placeholder', 'my-project')
-                .on('input', ({ value }) => SharedMessage.TypedWorkspace({ value }))
-                .on('keydown', onEnter),
-            ),
-            h.label.class(styles.field).children(
-              'Token',
-              input('alias', model.alias)
-                .attr('placeholder', 'secret:SHARED_WORK')
-                .on('input', ({ value }) => SharedMessage.TypedAlias({ value }))
-                .on('keydown', onEnter),
-            ),
-            h.p
-              .class(styles.hint)
-              .children('Store the token first with ', h.code.class(styles.command).children('notre secrets set SHARED_WORK'), ', then name it here.'),
-            error,
-            h.div.class(styles.actions).children(
-              h.button
-                .attr('type', 'button')
-                .attr('data-shared-connect', '')
-                .attr('disabled', model.busy ? '' : undefined)
-                .class(classes(buttonClasses.primarySm, phoneTargets))
-                .on('click', SharedMessage.PressedConnect())
-                .children(model.busy ? 'Connecting…' : 'Connect'),
-            ),
-          ),
+          h.p.class(styles.hint).children('Join the shared task list a maintainer runs to take a task and hand in its pull request.'),
+          model.manual ? byAddress : byLink,
         )
+    }
 
     const list = model.list
     const free = list.items.filter(row => rowState(row) === 'free').length
@@ -469,7 +573,7 @@ export const SharedWorkNoDeps = SharedDef.make({
 })
 
 export const SharedWork = SharedWorkNoDeps.pipe(
-  Component.provide([ReadShared.layer, ConnectShared.layer, TakeShared.layer, HandInShared.layer, DisconnectShared.layer], { local: true }),
+  Component.provide([ReadShared.layer, ConnectShared.layer, JoinShared.layer, TakeShared.layer, HandInShared.layer, DisconnectShared.layer], { local: true }),
 )
 
 export default { component: SharedWork, events: IslandEvents } satisfies IslandModule

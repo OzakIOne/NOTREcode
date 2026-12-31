@@ -28,8 +28,16 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
     })
   const current = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    return yield* open(yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Connection))(yield* fs.readFileString(yield* file)))
-  }).pipe(Effect.mapError(failure))
+    const path = yield* file
+    if (!(yield* fs.exists(path)))
+      return yield* new SharedWorkFailure({
+        message: 'Not connected to shared work.',
+        hint: 'Paste the invite link a maintainer sent you in Workstreams › Shared.',
+        notConnected: true,
+      })
+
+    return yield* open(yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Connection))(yield* fs.readFileString(path)))
+  }).pipe(Effect.mapError(error => (error instanceof SharedWorkFailure ? error : failure())))
   return {
     take: (input: typeof TakeInput.Type) =>
       current.pipe(

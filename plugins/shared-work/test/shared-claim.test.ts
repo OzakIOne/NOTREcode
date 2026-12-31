@@ -42,11 +42,15 @@ const list = {
   ],
 }
 
-/** The answer the service gives each command: a take is granted, a hand-in for a claim that ended is refused. */
-const answer = (body: typeof Body.Type) =>
-  body._tag === 'Take'
-    ? { _tag: 'Granted', epoch: 'invented-epoch', claim: { number: 1, holder: 'invented-holder', state: 'taken', endsAt: now + 600_000 } }
-    : { _tag: 'Refused', reason: 'claim-ended' }
+/** The answer the service gives each command: a take is granted, a join answers a token, a hand-in for a claim that ended is refused. */
+const granted = { _tag: 'Granted', epoch: 'invented-epoch', claim: { number: 1, holder: 'invented-holder', state: 'taken', endsAt: now + 600_000 } }
+const joined = { _tag: 'Joined', token: 'invented-joined-token', name: 'invented-holder', role: 'contributor' }
+const refused = { _tag: 'Refused', reason: 'claim-ended' }
+const answer = (body: typeof Body.Type) => {
+  if (body._tag === 'Take') return granted
+  if (body._tag === 'Join') return joined
+  return refused
+}
 
 /**
  * A small workspace service on an ephemeral port of this machine, answering the contract over real HTTP. It keeps every
@@ -183,5 +187,26 @@ it.effect('a take and a hand-in send the claim they were given', () =>
     const sent = (yield* Ref.get(received)).length
     assert.isTrue(yield* Effect.isFailure(client.handIn({ item: heldItem, epoch: 'invented-epoch', number: 2, pullRequest: 0 })))
     assert.strictEqual((yield* Ref.get(received)).length, sent)
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(FetchHttpClient.layer)),
+)
+
+it.effect('Join keeps the token in the secret store only, connects with its reference, and a malformed link sends nothing', () =>
+  Effect.gen(function* () {
+    const directory = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped()
+    const { url, requests } = yield* fixture
+    const stored = yield* Ref.make<ReadonlyArray<string>>([])
+    const client = sharedClient(directory, () => Effect.succeed(Redacted.make('invented-joined-token')))
+    const store = (value: Redacted.Redacted<string>) => Ref.update(stored, all => [...all, Redacted.value(value)]).pipe(Effect.as('secret:SHARED_WORK'))
+    const show = () => Effect.void
+
+    yield* Effect.flip(client.join(Redacted.make(`${url}/workspaces/sample?x=1#work-invitation-${'a'.repeat(64)}`), store, show))
+    assert.strictEqual(yield* Ref.get(requests), 0, 'a link with a query sends nothing')
+
+    const joined = yield* client.join(Redacted.make(`${url}/workspaces/sample#work-invitation-${'a'.repeat(64)}`), store, show)
+    assert.deepStrictEqual(joined, { workspace: 'sample', name: 'invented-holder' })
+    assert.deepStrictEqual(yield* Ref.get(stored), ['invented-joined-token'])
+    assert.notInclude(JSON.stringify(joined), 'invented-joined-token')
+    const listed = yield* client.list
+    assert.strictEqual(listed.workspace, 'sample')
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(FetchHttpClient.layer)),
 )

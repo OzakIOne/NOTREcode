@@ -1,11 +1,14 @@
 import { TakeInput, HandInInput, results, ListedItem, WorkList } from '@notrecode/work-service-contract/contract'
 import { defineOperation } from '@notrecode/kernel/operation'
+import { RedactedString } from '@notrecode/runtime-contracts/redacted-string'
 import { WorkId } from '@notrecode/workstream/contracts'
 import { Schema } from 'effect'
 
 export class SharedWorkFailure extends Schema.TaggedError<SharedWorkFailure>()('SharedWorkFailure', {
   message: Schema.String,
   hint: Schema.String,
+  /** No connection is kept yet: nothing was joined or connected, which the Shared page answers with its invite field. */
+  notConnected: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 export const Connection = Schema.Struct({
@@ -83,8 +86,9 @@ export const sharedJoin = defineOperation({
   id: 'sharedWork.join',
   kind: 'mutation',
   personOnly: 'join shared work',
-  description: 'Use an invitation from the protected field. Runs only when the user asked.',
-  input: Schema.Struct({}),
+  description:
+    'Join a shared work list with the invite link a maintainer gave privately: the token it returns goes straight to the secret store. Runs only when the user asked.',
+  input: Schema.Struct({ link: RedactedString('The invite link, pasted in the protected field on the Shared page.') }),
   output: Schema.Struct({ workspace: Schema.String, name: Schema.String }),
   error: SharedWorkFailure,
 })

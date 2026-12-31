@@ -20,6 +20,9 @@
     "@notrecode/workstream": "workspace:*",
     "effect": "catalog:"
   },
+  "devDependencies": {
+    "@notrecode/ui-scenes": "workspace:*"
+  },
   "notrecode": {
     "id": "shared-work",
     "name": "Shared work",

@@ -442,6 +442,21 @@ const drawn = {
         })
       }),
   },
+  'shared-work': {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        // The Shared page Workstreams opens: the island alone, as its sub-page body draws it.
+        const module = yield* loading(() => import('@notrecode/shared-work/ui/shared'))
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          element,
+          layer: kernelLayer(client),
+          onEvent: () => {},
+        })
+      }),
+  },
   inbox: {
     draw: ({ element, client, scene }: SceneDraw) =>
       Effect.gen(function* () {

@@ -4,6 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import SharedIsland, {
   ConnectShared,
+  JoinShared,
   HandInShared,
   ReadShared,
   SharedMessage,
@@ -76,14 +77,15 @@ describe('Shared page', () => {
     }),
   )
 
-  it.effect('scene: not connected, the form asks for the address, the workspace and a token reference, then connects', () =>
+  it.effect('scene: behind the switch, the form asks for the address, the workspace and a token reference, then connects', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
-      s.resolve(ReadShared, SharedMessage.ListFailed({ message: 'Not connected.' }))
+      s.resolve(ReadShared, SharedMessage.NotJoined())
         .expect(Locator.attr('data-shared', 'away'))
         .toExist()
         .expect(Locator.attr('data-shared-error'))
         .toBeAbsent()
+        .click(Locator.attr('data-shared-manual'))
         .click(Locator.attr('data-shared-connect'))
         .expect(Locator.attr('data-shared-error'))
         .toHaveText(/Fill in the address/u)
@@ -99,6 +101,52 @@ describe('Shared page', () => {
         .resolve(ConnectShared, SharedMessage.Connected())
         .resolve(ReadShared, SharedMessage.GotList({ list }))
         .expect(Locator.attr('data-shared', 'listed'))
+        .toExist()
+    }),
+  )
+
+  // Planted fault: keep the link in the model after Join. The field then still holds it, and the assertion on it fails.
+  it.effect('scene: not connected, the protected field takes an invite link, Join forgets it, and a refusal says why', () =>
+    Effect.gen(function* () {
+      const link = `https://work.example.com/workspaces/my-project#work-invitation-${'a'.repeat(64)}`
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.NotJoined())
+        .expect(Locator.attr('data-shared-link'))
+        .toHaveAttribute('type', 'password')
+        .expect(Locator.attr('data-shared-address'))
+        .toBeAbsent()
+        .click(Locator.attr('data-shared-join'))
+        .expect(Locator.attr('data-shared-error'))
+        .toHaveText(/Paste the invite link/u)
+        .type(Locator.attr('data-shared-link'), link)
+        .click(Locator.attr('data-shared-join'))
+        .expectExact(JoinShared.make({ link }))
+        .expect(Locator.attr('data-shared-link'))
+        .toHaveValue('')
+        .resolve(JoinShared, SharedMessage.JoinFailed({ message: 'Could not finish joining shared work.' }))
+        .expect(Locator.attr('data-shared-error'))
+        .toHaveText('Could not finish joining shared work.')
+        .type(Locator.attr('data-shared-link'), link)
+        .click(Locator.attr('data-shared-join'))
+        .resolve(JoinShared, SharedMessage.Connected())
+        .resolve(ReadShared, SharedMessage.GotList({ list }))
+        .expect(Locator.attr('data-shared', 'listed'))
+        .toExist()
+    }),
+  )
+
+  it.effect('scene: a kept connection that does not answer says why, Retry reads again, and a new invite link is one press away', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.ListFailed({ message: 'Cannot read shared work. Check the address, then connect again.' }))
+        .expect(Locator.attr('data-shared', 'failed'))
+        .toExist()
+        .expect(Locator.attr('data-shared-error'))
+        .toHaveText(/Cannot read shared work/u)
+        .click(Locator.attr('data-shared-retry'))
+        .resolve(ReadShared, SharedMessage.ListFailed({ message: 'Cannot read shared work.' }))
+        .click(Locator.attr('data-shared-join-instead'))
+        .expect(Locator.attr('data-shared-link'))
         .toExist()
     }),
   )
