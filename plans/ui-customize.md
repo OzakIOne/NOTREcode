@@ -1,3 +1,11 @@
+---
+work: plan
+id: b67n4yj3
+workstream: rcjhw814
+short: Customize
+audience: internal
+---
+
 # Customize a part of the page
 
 Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding their controls. No permission, retry, folder or agent setting changes. The owner's personal preference implies no new installation default.
@@ -10,6 +18,8 @@ Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding thei
 | UC2 | DECIDED | Keep web.regions in installation/profile config, visible in export and the Settings diff. Reuse RegionPrefs hidden/shown/order, StatusItems visibility resolution and the existing save path. Preserve unrelated and unavailable plugin entries. inspect.hide already edits a region. Share its semantics with the shell. |
 | UC3 | DECIDED | Bind right click, phone long press and Context Menu or Shift+F10 to one menu. Preserve existing actions. Offer Hide and Show for hidden siblings, with Settings → Hidden items available even when all are gone. Use 44 px phone targets at 390 px, Escape and focus return. |
 | UC4 | DECIDED | Schema page command ui.part.hide takes region, item and hidden boolean. Read effective state and capabilities before filtering through page.state. Validate declarations on execution. Undo with hidden false. Surface write failures and restore saved state. No synthetic input. |
+| UC8 | DECIDED | Follow VS Code Move View for explicit destinations and reset. Folder, Auto-retry and approval mode reuse the paired composer placements. An explicit move takes priority over automatic folding. Thread statistics moves with its panel identity. |
+| UC9 | DECIDED | Following Linear display options, the thread statistics list offers Compact locally. Keep both buttons, their accessible names and their full popovers. Restore default view brings the readings back. |
 
 ## Delivery and proof
 
@@ -27,18 +37,18 @@ Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding thei
 
 ## Progress
 
-- [x] Composer controls. Fleet run e9bd4a2e2d7949f0 verifies both enabled controls, hiding, and recovery in Settings. Desktop and phone pictures are in apps/web/artifacts/u5-*.webp.
-- [x] Declared parts. apps/web/test/shell-regions.effect.test.ts covers a plugin item, an undeclared sibling, unrelated ownership and removal. The page exposes page.ui.part.menu and page.ui.part.hide, with parts in page.state.
+- Composer controls. Fleet run e9bd4a2e2d7949f0 verifies both enabled controls, hiding, and recovery in Settings. Desktop and phone pictures are in apps/web/artifacts/u5-*.webp.
+- Declared parts. apps/web/test/shell-regions.effect.test.ts covers a plugin item, an undeclared sibling, unrelated ownership and removal. The page exposes page.ui.part.menu and page.ui.part.hide, with parts in page.state.
 
 DECIDED UC6. The original slot and item identify a moved contribution. A destination must be a named region declared by the plugin. When a destination disappears or has a conflicting id, use the original placement. Move back clears the override.
 
 DECIDED UC7. A declared mode sets the viewMode input of the plugin body and data-ui-view on its wrapper. Restore default view removes the preference. A mode no longer declared falls back to the original view.
 
-Resume here with batch evidence and owner review for slices 1–4. New product choices remain open pending megacook.
+Resume here with owner review of the built-in Move and View pictures before handover. Review 5bfdeaab approved Hide and Show.
 
 ### Review 76830dba
 
 DECIDED UC5. Show is the inverse of Hide. A hidden control keeps its explicitly supplied display label. Settings lists paired hidden placements once and names both locations. Phone evidence includes the closed composer before and after hiding both controls. Pictures pending under owner order 416mw5f0.
 
 - [ ] after batches 5 and 6 land: rebase, rerun phone-header and delegation time-limit on the fleet, take the new pictures under new names, owner review, then handover (ask 7g85ky5w) ^7v3k9m2x
-- [ ] Real built-in items declare Move to destinations and View as modes, so right click offers them; from ask 7g85ky5w ^9r4k6m2w
+- [x] Real built-in items declare Move to destinations and View as modes, so right click offers them. Ask 7g85ky5w. Fleet unit 8b51b93a3cda804c and browser 981c8426f8e8830f cover placement, compact statistics and reset. ^9r4k6m2w

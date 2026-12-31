@@ -729,6 +729,22 @@ it.effect('a declared destination moves the same plugin body and reset restores 
   }).pipe(Effect.scoped),
 )
 
+it.effect('the built-in folder and retry use their paired placement and move back without changing visibility', () =>
+  Effect.sync(() => {
+    const registry = shellRegistry()
+    const slot = 'thread.composer.meter'
+    const destination = 'thread.composer.start'
+    for (const item of ['core:quota', 'core:folder']) {
+      const layout = Regions.move(registry, {}, { slot, item, destination })
+      assert.deepStrictEqual(layout, { [slot]: { destinations: { [item]: destination } } })
+      const placed = Regions.parts(registry, destination).find(part => part.id === item)
+      assert.isDefined(placed)
+      assert.strictEqual(placed && Regions.movedFrom(registry, layout, placed)?.slot, slot)
+      assert.deepStrictEqual(Regions.move(registry, layout, { slot, item, destination: slot }), {})
+    }
+  }),
+)
+
 it.effect('a declared view survives a move and can be reset independently', () =>
   Effect.sync(() => {
     const registry = shellRegistry()

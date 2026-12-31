@@ -78,7 +78,7 @@ type ThreadRegionExtra = { readonly runId: string; readonly panel: string } | { 
  */
 export const threadRegionExtra = (input: { readonly name: ThreadRegionName; readonly runId: string; readonly panel: string }): ThreadRegionExtra => {
   if (input.name === ThreadRegions.composerWorking) return { runId: input.runId, panel: input.panel }
-  return input.name === ThreadRegions.composerDock || input.name === ThreadRegions.composerMeter ? { panel: input.panel } : {}
+  return input.name === ThreadRegions.composerDock || input.name === ThreadRegions.composerStart || input.name === ThreadRegions.composerMeter ? { panel: input.panel } : {}
 }
 
 /**
@@ -161,12 +161,14 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   {
     ...coreItem(ThreadRegions.composerStart, 'core:quota', 250, inRow),
     title: 'Auto-retry',
+    destinations: [{ slot: ThreadRegions.composerMeter, title: 'footer under the message box' }],
     hideable: { peer: { slot: ThreadRegions.composerMeter, id: 'core:quota' } },
   },
   // t3code's folder chip, quiet: where an open thread runs (a new thread picks it in the start bar).
   {
     ...coreItem(ThreadRegions.composerStart, 'core:folder', 300, inRow),
     title: 'Folder',
+    destinations: [{ slot: ThreadRegions.composerMeter, title: 'footer under the message box' }],
     hideable: { peer: { slot: ThreadRegions.composerMeter, id: 'core:folder' } },
   },
   // Status: the rows folded into the thread's one line, reachable when there is no line too.
@@ -186,11 +188,13 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   {
     ...coreItem(ThreadRegions.composerMeter, 'core:folder', 100, onMeter),
     title: 'Folder',
+    destinations: [{ slot: ThreadRegions.composerStart, title: 'message box' }],
     hideable: { peer: { slot: ThreadRegions.composerStart, id: 'core:folder' } },
   },
   {
     ...coreItem(ThreadRegions.composerMeter, 'core:quota', 300, onMeter),
     title: 'Auto-retry',
+    destinations: [{ slot: ThreadRegions.composerStart, title: 'message box' }],
     hideable: { peer: { slot: ThreadRegions.composerStart, id: 'core:quota' } },
   },
   coreItem(ThreadRegions.composerDock, 'core:live', 100, undefined, true),

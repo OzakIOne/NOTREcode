@@ -1777,6 +1777,10 @@ const styles = {
     phoneLayout: { display: 'none' },
     '[data-wb-focus] &': { display: 'none' },
     // Spelled whole: nested under `phoneLayout`, the panel's selector would land before `[data-phone]`, not inside it.
+    '[data-phone] &:has([data-ui-moved])': { display: 'flex' },
+    '[data-phone] [data-thread-panel]:not(:has([data-meter-toggle] > input:checked)) &:has([data-ui-moved]) [data-ui-item]:not([data-ui-moved])': {
+      display: 'none',
+    },
     '[data-phone] [data-thread-panel]:has([data-meter-toggle] > input:checked) &': {
       display: 'flex',
       flexWrap: 'wrap',
@@ -2067,9 +2071,9 @@ const styles = {
     composerFull: { flexShrink: 1, overflowX: 'auto', gap: 0.25 },
     composerSends: { gap: 0 },
     // A narrow composer folds the auto-retry tick into ⋯, where its toggle stays one entry.
-    paneCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
-    composerCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
-    composerTouchCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
+    paneCompact: { '& [data-ui-item="core:quota"]:not([data-ui-moved])': foldedSeat },
+    composerCompact: { '& [data-ui-item="core:quota"]:not([data-ui-moved])': foldedSeat },
+    composerTouchCompact: { '& [data-ui-item="core:quota"]:not([data-ui-moved])': foldedSeat },
   }),
   // A pane narrower than a phone (a sidebar, a stacked half) keeps one row: the folder chip folds into ⋯ and the model
   // chip draws its short name (`paneTight`), so Send stays in the card.
@@ -2113,6 +2117,7 @@ const styles = {
   // out at the card's start, unseen and out of the tab order, so the picker ⋯ opens still has its anchor there.
   // A phone folds it too: beside the usage ⓘ it pushed Send past the card.
   folderSeat: css.class({
+    '[data-ui-moved] &': { display: 'contents', position: 'static', visibility: 'visible' },
     display: 'contents',
     paneTight: foldedSeat,
     paneCompact: foldedSeat,

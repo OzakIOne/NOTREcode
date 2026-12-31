@@ -182,6 +182,7 @@ const styles = {
     touch: { '&::after': { content: '""', position: 'absolute', insetInline: 0, insetBlock: '-12px' } },
   }),
   icon: css.class({ width: '14px', height: '14px' }),
+  values: css.class({ '[data-ui-view="compact"] &': { display: 'none' } }),
   segment: css.class({ display: 'inline' }),
   // A part the phone's line leaves to the popover; a reading never starts with its separator there (the first part stays).
   wideSegment: css.class({ phone: { display: 'none' } }),
@@ -360,7 +361,7 @@ const pill = (
             .children(
               h.span.class(classes(iconMasks[options.icon === 'gauge' ? 'gauge' : 'database'], styles.icon)).attr('aria-hidden', 'true'),
               h.span
-                .class(truncate)
+                .class(classes(truncate, styles.values))
                 .children(
                   ...options.segments.map((segment, index) =>
                     h.span.class(segment.phone ? styles.segment : styles.wideSegment).children(index === 0 ? segment.text : ` · ${segment.text}`),

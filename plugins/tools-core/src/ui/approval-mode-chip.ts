@@ -87,6 +87,7 @@ const styles = {
   }),
   /** Existing threads only: a new thread's chip is the only way to pick its first message's mode. */
   folded: css.class({
+    '[data-ui-moved] &': { display: 'inline-flex' },
     phoneLayout: { display: 'none' },
     composerTouchLess: { display: 'none' },
     // With touch the narrowest row is attach, ⋯, the model and Send.

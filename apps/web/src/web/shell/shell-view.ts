@@ -1475,16 +1475,17 @@ export const makeShellView = (options: ShellViewOptions) => {
                     run: label => ShellMessage.HidPart({ slot: open.slot, item: entry.id, hidden: !hidden, ...(label && !hidden ? { label } : {}) }),
                   })
                 }
-                const current = Regions.destination(registry, model.regionLayout, selected)
-                for (const { slot, title } of Regions.destinations(registry, selected)) {
+                const origin = Regions.movedFrom(registry, model.regionLayout, selected) ?? selected
+                const current = Regions.destination(registry, model.regionLayout, origin)
+                for (const { slot, title } of Regions.destinations(registry, origin)) {
                   if (slot !== current) actions.set(`move:${slot}`, {
                     label: `Move to ${title}`,
                     run: () => ShellMessage.MovedPart({ ...identity, destination: slot }),
                   })
                 }
-                if (current !== open.slot) actions.set('move:reset', {
+                if (current !== origin.slot) actions.set('move:reset', {
                   label: 'Move back',
-                  run: () => ShellMessage.MovedPart({ ...identity, destination: open.slot }),
+                  run: () => ShellMessage.MovedPart({ slot: origin.slot, item: origin.id, destination: origin.slot }),
                 })
                 const view = Regions.viewMode(model.regionLayout, selected)
                 for (const { id, title } of selected.viewModes ?? []) {
