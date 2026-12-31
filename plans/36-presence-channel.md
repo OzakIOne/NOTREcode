@@ -5,11 +5,13 @@ Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12
 
 Resume here: P1a (rooms, kinds, coalescing and rights in one process) and its exposure entries are with the landing
 lead; P1b (change pwumtlwn: each process's room hub publishes its changes on the events bus `presence.rooms` topic and
-applies the others') is handed over unverified (owner's order 416mw5f0). Open before P1 is done: across processes the
-bus runs on its SQLite backend, which writes every event to `bus_events` and keeps it up to an hour, so caret values
-reach the disk, against PC3. Next P1c: a bus topic that is never written down (or one pruned at once), decided with
-the bus's owner; P1b's hub moves onto it unchanged. Also open: a hub that starts late learns the other processes' members
-only from their next send, until P4 keeps membership in the lease table, which also ends it when the connection does.
+applies the others') is handed over unverified (owner's order 416mw5f0), to land only with P1c. P1c (change ommwnzkv) is handed over
+unverified: a bus topic marked `onDisk: false` never reaches a transport that writes to disk, and `presence.rooms` is one,
+so caret values stay off `bus_events` (PC3). Its known limits: a local offset restarts from the head after a restart,
+and a batched publish of such a topic is sent at once. Open before P1 is done: on a SQLite home room values now stay in
+their process, and P4 keeps values out of the lease table, so the P1 row's two-process test has no path for values yet
+(a cross-process channel that writes nothing down is to be decided with the bus's owner). Next P2 and P3; P4 then
+carries membership across processes and ends a member with its connection.
 
 ## 1. The question
 
