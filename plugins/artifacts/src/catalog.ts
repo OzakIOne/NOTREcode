@@ -229,8 +229,8 @@ export const makeCatalog = (sql: SqlClient.SqlClient) => ({
         Effect.mapError(storageFailure),
       ),
 
-  removeExpired: (id: string, now: number) =>
-    sql`DELETE FROM artifacts WHERE id = ${id} AND pinned = 0 AND expires_at <= ${now}
+  removeUnheld: (id: string, now: number | null) =>
+    sql`DELETE FROM artifacts WHERE id = ${id} AND pinned = 0 AND (${now} IS NULL OR expires_at <= ${now})
         AND NOT EXISTS (SELECT 1 FROM artifact_holders WHERE artifact_id = ${id}) RETURNING id`.pipe(
       Effect.map(rows => rows.length === 1),
       Effect.mapError(storageFailure),

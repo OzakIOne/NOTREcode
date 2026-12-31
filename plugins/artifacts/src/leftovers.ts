@@ -7,9 +7,12 @@ import { leftoverFailure, leftoversOwnerGone, leftoversReap, leftoversScan } fro
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { Pictures } from '@notrecode/leftovers/pictures'
 import { TextKit } from '@notrecode/runtime-contracts/text'
-import { Clock, Effect, Option, Schema } from 'effect'
+import { Clock, Context, Effect, Option, Schema } from 'effect'
 import type { Artifact, ArtifactStorageFailure } from './contracts.ts'
 import { artifactsList, artifactsRemove } from './contracts.ts'
+
+// The same remove operation serves explicit deletion and cleanup. Only the latter requires an unheld row.
+export const CleanupArtifact = Context.Reference<string | null>('@notrecode/artifacts/CleanupArtifact', { defaultValue: () => null })
 
 const dayMillis = 86_400_000
 
@@ -144,6 +147,7 @@ const reapWith = (scan: ReturnType<typeof scanWith>) => (input: { readonly ids: 
         if (item === undefined || !item.removable)
           return Effect.succeed({ id, removed: false, message: item?.blocker ?? 'Not a current leftover: run leftovers.list again.' })
         return Participants.asPartOf('artifacts')(kernel.invoke(artifactsRemove, { id: id.slice('artifact:'.length), confirm: true })).pipe(
+          Effect.provideService(CleanupArtifact, id.slice('artifact:'.length)),
           Effect.map((): Outcome => ({ id, removed: true, message: 'Deleted.' })),
           Effect.catch((error): Effect.Effect<Outcome> =>
             Effect.succeed({ id, removed: false, message: `Deleting the artifact failed: ${leftoverFailure(error).message}` }),

@@ -10,7 +10,8 @@ import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, FileSystem, Layer, Path } from 'effect'
 import { TestClock } from 'effect/testing'
-import { artifactsGet, artifactsList, artifactsPut } from '../src/contracts.ts'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { artifactsGet, artifactsList, artifactsPut, artifactsRemove } from '../src/contracts.ts'
 import { artifactsPlugin } from '../src/index.ts'
 import { alice, artifactsKernel, pngBase64, scratch } from './harness.ts'
 
@@ -28,6 +29,33 @@ const database = Layer.unwrap(
 )
 
 describe('leftovers kind artifact', () => {
+  it.effect('a holder acquired after the Leftovers preview still prevents removal', () =>
+    Effect.gen(function* () {
+      const text = 'taken by a run while the receipt is checked'
+      const hold = definePlugin({
+        id: 'hold-on-remove',
+        version: '1',
+        setup: Effect.succeed([
+          contribute(artifactsRemove).admit({
+            name: 'hold',
+            guard: () =>
+              Effect.gen(function* () {
+                const kernel = yield* Kernel
+                yield* kernel.invoke(artifactsPut, { text, holder: 'run:after-scan' }).pipe(Effect.orDie)
+                return Verdict.allow
+              }),
+          }),
+        ]),
+      })
+      const kernel = yield* makeKernel([artifactsPlugin({ expose: false }), leftoversPlugin({ kinds: ['artifact'] }), hold])
+      const file = yield* kernel.invoke(artifactsPut, { text, ttlSeconds: 1 })
+      yield* TestClock.adjust('2 seconds')
+      const removed = yield* kernel.invoke(leftoversRemove, { ids: ['artifact:' + file.id], confirm: true })
+      assert.isFalse(removed.outcomes[0]?.removed)
+      assert.strictEqual((yield* kernel.invoke(artifactsGet, { id: file.id })).artifact.id, file.id)
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, database))),
+  )
+
   it.effect(
     'lists and deletes only unpinned artifacts past their expiry, and refuses an id that is not a current leftover',
     () =>

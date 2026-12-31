@@ -66,7 +66,7 @@ import { storeLossNotice } from './store-loss.ts'
 import { Pictures } from '@notrecode/leftovers/pictures'
 import { type MediaDraft, MediaIndex } from './media.ts'
 import { makeMediaReads } from './media-reads.ts'
-import { artifactLeftovers } from './leftovers.ts'
+import { artifactLeftovers, CleanupArtifact } from './leftovers.ts'
 import { ArtifactLocalSource, makeLocalSource, makeUploads } from './local-source.ts'
 import { maxResolvedBytes, modelsAttachments } from './model-attachments.ts'
 import { artifactPages } from './pages.ts'
@@ -556,7 +556,7 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
         let freedBytes = 0
         let removed = 0
         for (const artifact of expired) {
-          if (!(yield* entries.removeExpired(artifact.id, now))) continue
+          if (!(yield* entries.removeUnheld(artifact.id, now))) continue
           removed += 1
           yield* store.remove(artifact.id).pipe(Effect.mapError(blobFailure))
           freedBytes += artifact.size
@@ -1027,7 +1027,13 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
                   message: `visual review ${review} still waits for an answer and shows ${artifact.name ?? artifact.id}, so it was not deleted`,
                   hint: `Read it with \`notre questions get ${review}\`; once a person answers it, the file can be deleted.`,
                 })
-              yield* entries.remove(artifact.id)
+              const cleanup = yield* CleanupArtifact
+              if (cleanup === null) yield* entries.remove(artifact.id)
+              else if (cleanup !== artifact.id || !(yield* entries.removeUnheld(artifact.id, null)))
+                return yield* new ArtifactStorageFailure({
+                  message: 'This file changed or is now held. It was kept.',
+                  hint: 'Refresh Leftovers to see which files can still be removed.',
+                })
               yield* store.remove(artifact.id).pipe(Effect.mapError(blobFailure))
 
               return { removed: artifact }
