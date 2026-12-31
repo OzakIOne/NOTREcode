@@ -97,7 +97,12 @@ describe('the pre-boot plugin state', () => {
       // `threads` off by hand: the boot turns on no requirement a person switched off and leaves `inbox` out with it
       // (`enabledBuiltinIds`), so `notre inbox list` must name threads, not answer `unknown command "inbox"`.
       const threadsOff = { plugins: { builtin: { threads: { enabled: false } } } }
-      const becauseThreads: OffReason = { kind: 'requires', plugin: 'threads', why: 'the threads plugin it requires is disabled', command: 'notre plugins enable threads' }
+      const becauseThreads: OffReason = {
+        kind: 'requires',
+        plugin: 'threads',
+        why: 'the threads plugin it requires is disabled',
+        command: 'notre plugins enable threads',
+      }
       assert.deepStrictEqual(yield* inScratch(threadsOff, pluginState('inbox')), { state: 'builtin-off', reason: becauseThreads })
       assert.deepStrictEqual(yield* inScratch(threadsOff, offOwnerOf(['inbox', 'list'])), { plugin: 'inbox', state: 'builtin-off', reason: becauseThreads })
       // Through another requirement: delegation needs triggers, which needs threads.
