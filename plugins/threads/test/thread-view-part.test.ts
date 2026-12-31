@@ -2802,7 +2802,8 @@ describe('find in thread', () => {
 
   it('opens the folded message a match sits in, so the marked word is not behind Show all', () => {
     const text = `${'a line\n'.repeat(30)}the watcher at the end`
-    const folded = { ...three, messages: [wrote(1, [{ _tag: 'Text', text }]), wrote(2, [{ _tag: 'Text', text: 'a short watcher' }])] }
+    // Within the twelve-character fold: a single-line person's message longer than that may wrap, so the find opens it (423dcf07).
+    const folded = { ...three, messages: [wrote(1, [{ _tag: 'Text', text }]), wrote(2, [{ _tag: 'Text', text: 'a watcher' }])] }
     const typed = send(send(folded, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
     assert.deepStrictEqual(typed.model.expanded, [], 'a short message has nothing to open')
     const older = send(typed.model, { _tag: 'FindStepped', direction: 'older' })
