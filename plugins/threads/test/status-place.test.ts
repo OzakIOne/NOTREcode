@@ -9,10 +9,12 @@ describe('the open Status box and the thread’s line', () => {
   it('sits just over the line, at rest and when a list under the line pushes it up', () => {
     assert.strictEqual(StatusPlace.over({ line: { top: 566, bottom: 598 }, column, conversation }), 38)
     assert.strictEqual(StatusPlace.over({ line: { top: 480, bottom: 512 }, column, conversation }), 124)
+    // At the newest message the line stands in the composer's edge row, over the messages, and is still in sight.
+    assert.strictEqual(StatusPlace.over({ line: { top: 590, bottom: 622 }, column, conversation }), 14)
   })
 
   it('leaves the line that is scrolled under the composer, over the header, or not drawn', () => {
-    assert.isNull(StatusPlace.over({ line: { top: 590, bottom: 622 }, column, conversation }))
+    assert.isNull(StatusPlace.over({ line: { top: 610, bottom: 642 }, column, conversation }))
     assert.isNull(StatusPlace.over({ line: { top: 60, bottom: 92 }, column, conversation }))
     assert.isNull(StatusPlace.over({ line: { top: 0, bottom: 0 }, column, conversation }))
   })
