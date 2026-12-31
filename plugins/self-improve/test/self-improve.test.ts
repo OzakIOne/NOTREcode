@@ -136,6 +136,33 @@ describe('collectors', () => {
     }).pipe(Effect.provide(database)),
   )
 
+  it.effect('excludes spent accounts from run failures but keeps genuine errors in the same report', () =>
+    Effect.gen(function* () {
+      const failing = definePlugin({
+        id: 'failing',
+        version: '1.0.0',
+        setup: Effect.succeed(
+          runKind({
+            kind: 'fixture.fail',
+            description: 'Fails with the supplied reason.',
+            input: Schema.String,
+            output: Schema.String,
+            run: reason => Effect.fail(new Error(reason)),
+          }),
+        ),
+      })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, runsPlugin(), failing, selfImprovePlugin])
+      for (const input of ['Account is spent', 'Disk full']) {
+        const run = yield* kernel.invoke(runsStart, { kind: 'fixture.fail', input })
+        assert.strictEqual(run.state, 'failed')
+      }
+      const report = yield* kernel.invoke(improveSignals, {})
+      const failure = report.signals.find(signal => signal.key === 'failure:runs.body:RunBodyFailed')
+      assert.strictEqual(failure?.hits, 1)
+      assert.include(failure?.samples[0] ?? '', 'Disk full')
+    }).pipe(Effect.provide(database)),
+  )
+
   it.effect('records rejected approvals and retried runs by run kind', () =>
     Effect.gen(function* () {
       const gated = definePlugin({

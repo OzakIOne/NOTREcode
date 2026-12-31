@@ -11,6 +11,7 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { modelsInvoke } from '@notrecode/models/contracts'
 import { type RunSummary, runsReject, runsRetry } from '@notrecode/runs/contracts'
+import { RunReason } from '@notrecode/runs/run-control'
 import { migrate } from '@notrecode/storage'
 import { type Message, messagesSend } from '@notrecode/threads/contracts'
 import { fsApplyPatch } from '@notrecode/tools-core/contracts'
@@ -340,7 +341,8 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
               const durationMs = (yield* Clock.currentTimeMillis) - started
               if (Exit.isFailure(exit)) {
                 const error = Cause.squash(exit.cause)
-                if (collectors.failures !== false && !Cause.hasInterruptsOnly(exit.cause) && !ignoredErrors.has(errorTagOf(error))) {
+                const limited = operationId === 'runs.body' && errorTagOf(error) === 'RunBodyFailed' && RunReason.namesLimit(errorTextOf(error))
+                if (collectors.failures !== false && !Cause.hasInterruptsOnly(exit.cause) && !ignoredErrors.has(errorTagOf(error)) && !limited) {
                   yield* quietly(
                     record({
                       kind: 'failure',
