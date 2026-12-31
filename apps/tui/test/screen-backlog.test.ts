@@ -153,16 +153,26 @@ describe('the backlog screen', () => {
           'the second move is the column before the first',
         )
 
-        // `s` twice: the board's start names no model, so `backlog.start` refuses before the claim (nothing runs on a
-        // default nobody picked), and the refusal's hint names how to pick one.
-        yield* term.type('s')
-        yield* frameMatching(frames, seen => seen.text.includes('any other key cancels'), 'the start confirmation')
-        yield* term.type('s')
-        const refused = yield* frameMatching(frames, seen => shows(seen, 'Pick what runs'), 'the refusal')
-        assert.include(refused.text, 'backlog.start failed', 'the result view names the call that refused')
-        assert.include(refused.text, '--model', 'and how to name what runs')
-        assert.deepStrictEqual(yield* callsOf(calls, 'backlog.start'), [{ id: blocked.id }], 'one start, refused before a claim')
-        yield* snapshot('backlog-no-model', refused)
+        // Confirming Start opens a one-use picker. Cancelling leaves the board and chat choices alone.
+        const pick = Effect.gen(function* () {
+          yield* term.type('s')
+          yield* frameMatching(frames, seen => seen.text.includes('any other key cancels'), 'the start confirmation')
+          yield* term.type('s')
+          yield* frameMatching(frames, seen => seen.model.overlay._tag === 'Picker' && seen.model.pickers.length > 0, 'the start picker')
+          yield* term.type('model scripted/default')
+          return yield* frameMatching(frames, seen => seen.model.overlay._tag === 'Picker' && seen.text.includes('scripted/default'), 'the start model')
+        })
+        const picker = yield* pick
+        assert.notInclude(picker.text, 'Use the defaults')
+        yield* term.press('escape')
+        yield* frameMatching(frames, seen => on(seen, blocked.id), 'the board after cancelling')
+        assert.deepStrictEqual(yield* callsOf(calls, 'backlog.start'), [])
+
+        yield* pick
+        yield* term.press('return')
+        const refused = yield* frameMatching(frames, seen => shows(seen, 'is not ready'), 'the blocked item')
+        assert.deepStrictEqual(refused.model.choice, picker.model.choice)
+        assert.deepStrictEqual(yield* callsOf(calls, 'backlog.start'), [{ id: blocked.id, model: 'scripted/default' }])
 
         // Enter shows the item on the row under the cursor, with the comments a person wrote on it.
         yield* term.press('escape')

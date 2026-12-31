@@ -515,7 +515,15 @@ const drawOverlay = (screen: Screen, model: Model, theme: Theme, hits: Array<Hit
     Palette: (overlay): OverlayDraw =>
       drawRowsOverlay({ screen, model, theme, hits, overlay, rows: Lists.palette(model, overlay.query.text), title: 'palette' }),
     Picker: (overlay): OverlayDraw =>
-      drawRowsOverlay({ screen, model, theme, hits, overlay, rows: Lists.picker(model, overlay.query.text), title: 'agent · model' }),
+      drawRowsOverlay({
+        screen,
+        model,
+        theme,
+        hits,
+        overlay,
+        rows: Lists.picker(model, overlay.query.text),
+        title: overlay.pending === undefined ? 'agent · model' : `${overlay.pending.label} · choose a model`,
+      }),
     Dialog: (overlay): OverlayDraw => {
       // A request asked as data: the title on the border, the body wrapped under it, and one row of buttons -- Cancel
       // first, then the request's own choices, the one holding the keys inverted. Never wider than 60 cells, so a box on

@@ -76,6 +76,8 @@ interface ScreenAction {
   readonly label: string
   readonly operation: string
   readonly input: (row: ScreenRow) => Schema.Json
+  /** Before running, add the picked model and its CLI agent, if any, to this action's object input only. */
+  readonly pickModel?: true
   /** The key must be pressed twice, once to ask and once to run: for operations that change something. */
   readonly confirm: boolean
   /**
