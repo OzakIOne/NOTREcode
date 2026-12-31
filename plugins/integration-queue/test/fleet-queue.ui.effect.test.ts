@@ -2,6 +2,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { pageMenuItems } from '@notrecode/web-plugin/menu-items'
 import { panelIcons } from '@notrecode/web-plugin/panel'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
@@ -666,6 +667,7 @@ describe('Fleet landing queue panel', () => {
       // Nothing is deleted: the row keeps its log and its way back.
       s.expect(Locator.inside(row('l-r124-delta'), Locator.attr('data-fleet-log', 'l-r124-delta'))).toHaveText('Log')
       s.expect(Locator.inside(row('l-r124-delta'), Locator.attr('data-fleet-action', 'requeue'))).toHaveText('Requeue')
+      s.expect(Locator.inside(row('l-r124-delta'), Locator.attr('data-fleet-action', 'requeue'))).toHaveAttribute('class', buttonClasses.ghostSm)
       s.expect(Locator.inside(row('l-r124-delta'), Locator.attr('data-fleet-action', 'drop'))).toBeAbsent()
     }),
   )

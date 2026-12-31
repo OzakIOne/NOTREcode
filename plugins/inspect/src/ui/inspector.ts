@@ -311,7 +311,7 @@ const popoverView = (h: H, model: { readonly owners: Readonly<Record<string, str
           .children(item?.plugin.id ?? PageSlots.ownerOf(model.owners, pin.target)),
         h.button
           .attr('type', 'button')
-          .class(buttonClasses.ghostXs)
+          .class(buttonClasses.ghostSm)
           .attr('aria-label', 'Close')
           .attr('data-inspect-action', 'close')
           .on('click', InspectMessage.Dismissed())

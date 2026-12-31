@@ -129,6 +129,8 @@ describe('inspect', () => {
         // Click pins: the quick answer in a popover beside the item (r34), nothing opened under it; Open in panel docks it.
         yield* Effect.promise(() => page.click('#open-notifications'))
         yield* waitStep({ page, step: 'the popover names inbox', locator: page.locator(`${popover} [data-inspect-plugin="inbox"]`), state: 'visible' })
+        const closeBox = yield* Effect.promise(() => page.locator(`${popover} [data-inspect-action="close"]`).boundingBox())
+        assert.isAtLeast(closeBox?.height ?? 0, 28, 'the pinned inspector’s Esc button is at least 28 px tall')
         assert.isFalse(yield* Effect.promise(() => page.locator('#inbox-panel').isVisible()), 'the pick opened nothing')
         yield* waitStep({
           page,
