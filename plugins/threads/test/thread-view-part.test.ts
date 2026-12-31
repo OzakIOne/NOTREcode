@@ -2517,6 +2517,33 @@ describe('timeline rows while a step streams', () => {
     assert.strictEqual(left.reads.parts, 0)
   })
 
+  it('sets finished folds for the whole view, including earlier pages, without changing the other view or nested calls', () => {
+    const turn = (seq: number): ThreadMessage => ({
+      ...message(seq),
+      author: { id: 'agent:default', kind: 'agent', installation: null },
+      parts: [
+        { _tag: 'ToolCall', callId: `c${seq}`, tool: 'fs.read', input: {} },
+        { _tag: 'ToolResult', callId: `c${seq}`, output: 'ok', isError: false },
+        { _tag: 'Text', text: 'Done.' },
+        { _tag: 'Extension', kind: 'agent.step', data: { runId: `r${seq}`, step: 1, promptThrough: 0 } },
+      ],
+    })
+    const folds = (model: ThreadViewModel) => Recording.timeline(model).items.flatMap(item => (item._tag === 'Fold' ? [item.open] : []))
+    const other = { ...threadViewInitial('t1', 'Folds'), messages: [turn(2)] }
+    const opened = send(other, ThreadViewMessage.SetWorkFolds({ open: true })).model
+    const earlier = { ...opened, messages: [turn(1), ...opened.messages] }
+    assert.deepStrictEqual(folds(earlier), [true, true])
+    assert.deepStrictEqual(folds(other), [false])
+    const one = send(earlier, ThreadViewMessage.ToggledTool({ callId: 'fold:r1' })).model
+    assert.deepStrictEqual(folds(one), [false, true])
+    const selected = send(one, ThreadViewMessage.ToggledTool({ callId: 'c2' })).model
+    const closed = send({ ...selected, foldsOpen: true }, ThreadViewMessage.SetWorkFolds({ open: false })).model
+    assert.deepStrictEqual(folds(closed), [false, false])
+    assert.deepStrictEqual(closed.expanded, ['c2'])
+    assert.deepStrictEqual(folds(send(closed, ThreadViewMessage.ToggledTool({ callId: 'fold:r2' })).model), [false, true])
+    assert.isNull(openThread(closed, 't2', 'Other', undefined).workFolds)
+  })
+
   it('opening finished work by default redraws a thread already drawn', () => {
     const step = (seq: number, parts: ThreadMessage['parts']): ThreadMessage => ({
       ...message(seq),

@@ -599,6 +599,8 @@ export const ThreadViewModel = Schema.Struct({
   queued: Schema.Number,
   /** `web.toolCalls: open`: a finished turn's work starts open instead of folded (Settings, `notre config set`). */
   foldsOpen: Schema.Boolean,
+  /** A bulk fold action in this view overrides the preference, including for pages loaded later. */
+  workFolds: Schema.NullOr(Schema.Struct({ open: Schema.Boolean, nested: Schema.Array(Schema.String) })),
   /** What Enter does while a turn runs (`web.busyEnter`). */
   busyEnter: Schema.Literals(['queue', 'steer']),
   tintOwnMessages: Schema.Boolean,
@@ -1264,6 +1266,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   RunSettled: { runId: Schema.String },
   /** The failed run was retried (`runs.retry`): it works again under the same id. */
   Retried: { runId: Schema.String },
+  SetWorkFolds: { open: Schema.Boolean },
   ToggledTool: { callId: Schema.String },
   /** A queued steering message's Send now, from the timeline: take it now, without waiting for the command the turn is in. */
   /** `all`: Send all asks for its first message, so a turn that reads it at its next step refused nothing. */
@@ -3186,7 +3189,8 @@ const inputOf = (model: ThreadViewModel): TimelineInput => {
     expanded: model.expanded,
     ...timelineSlots,
     textKind: pageRegistry.of().kindOfText,
-    foldsOpen: model.foldsOpen,
+    foldsOpen: model.workFolds?.open ?? model.foldsOpen,
+    nestedSelections: model.workFolds?.nested,
     seenThrough: seenThrough(model),
     shares: model.shares,
     sharesUntil: model.after === 0 ? 0 : model.sharesUntil,
@@ -5440,6 +5444,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       message.thread !== model.threadId || !message.active || model.busy || message.runId === model.runId
         ? only(model)
         : { model: { ...model, runId: message.runId, busy: true }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } },
+    SetWorkFolds: ({ open }): ThreadViewStep => {
+      const expanded = model.expanded.filter(key => !key.startsWith('fold:'))
+      return only({ ...model, workFolds: { open, nested: expanded }, expanded })
+    },
     ToggledTool: (message): ThreadViewStep => {
       const next = {
         ...model,
@@ -5518,7 +5526,12 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return only({ ...model, expanded: model.expanded.filter(open => !closing.has(open)) })
     },
     RevealedTool: (message): ThreadViewStep => {
-      const next = model.expanded.includes(message.callId) ? model : { ...model, expanded: [...model.expanded, message.callId] }
+      // An explicit reveal can reach even a call that was open before Collapse all.
+      const next = {
+        ...model,
+        expanded: model.expanded.includes(message.callId) ? model.expanded : [...model.expanded, message.callId],
+        workFolds: model.workFolds === null ? null : { ...model.workFolds, nested: model.workFolds.nested.filter(key => key !== message.callId) },
+      }
       return { model: next, commands: [RevealCall.make({ root: message.root, callId: message.callId }), ...wholeBodies(next)] }
     },
     RevealedTurn: (message): ThreadViewStep => ({ model, commands: [RevealTurn.make({ root: message.root, runId: message.runId })] }),
@@ -6328,6 +6341,7 @@ const emptyModel: ThreadViewModel = {
   guard: null,
   queued: 0,
   foldsOpen: false,
+  workFolds: null,
   busyEnter: 'queue',
   tintOwnMessages: true,
   afterSend: 'go',
@@ -6568,6 +6582,7 @@ export const openThread = (
     turnKnown: current.threadId === threadId && current.turnKnown && !current.busy,
     // The settings are the page's: their stream says them once and stays quiet when only the thread changes.
     foldsOpen: current.foldsOpen,
+    workFolds: current.threadId === threadId ? current.workFolds : null,
     busyEnter: current.busyEnter,
     fontSize: current.fontSize,
     forceStopAfterMillis: current.forceStopAfterMillis,
@@ -6650,6 +6665,7 @@ const rowsOf = (model: ThreadViewModel): ReadonlyArray<Item> => {
     // Kept per thread now, so each of these redraws the rows itself instead of waiting for another thread's draw.
     model.threadAgent,
     model.foldsOpen,
+    model.workFolds,
     MirroredWorks.workingSince(model),
     pageRegistry.of(),
     pageRegistry.of().version(),
@@ -6792,6 +6808,7 @@ export const pendingCall = (
 
 const fromTimeline = (event: Exclude<typeof TimelineEvents.Type, { readonly _tag: 'ToldLine' }>): ThreadViewMessage => {
   return Match.valueTags(event, {
+    SetWorkFolds: ({ open }): ThreadViewMessage => ThreadViewMessage.SetWorkFolds({ open }),
     ToggledTool: (event): ThreadViewMessage => ThreadViewMessage.ToggledTool({ callId: event.callId }),
     DeliverSteer: (event): ThreadViewMessage =>
       ThreadViewMessage.DeliverSteer(event.all === true ? { messageId: event.messageId, all: true } : { messageId: event.messageId }),

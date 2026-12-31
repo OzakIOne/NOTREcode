@@ -359,6 +359,8 @@ export interface TimelineInput {
   readonly pinned?: (tool: string) => boolean
   /** `web.toolCalls: open`: a finished turn's fold starts open, and its key in `expanded` closes it instead. */
   readonly foldsOpen?: boolean
+  /** Open rows retained across a bulk fold action should not force their parent back open. */
+  readonly nestedSelections?: ReadonlyArray<string> | undefined
   /** The newest seq the reader had read when the thread opened (`threads.seen`); 0 or absent draws no "Since you left". */
   readonly seenThrough?: number
   /** The last message a side chat shares with its thread; 0 or absent for any other thread. */
@@ -969,7 +971,16 @@ export const timelineItems = (input: TimelineInput, posted: PostedRows = postedR
     shown.push({ _tag: 'Working', key: 'working', since: input.subagentSince, thought: '', runId: '' })
   const pinned = input.pinned ?? (() => false)
   const grouped = groupCalls({
-    items: foldWork({ items: waitingTogether(withWaits(shown, inFlight)), runOfItem, runSpan, running, expanded, pinned, foldsOpen: input.foldsOpen ?? false }),
+    items: foldWork({
+      items: waitingTogether(withWaits(shown, inFlight)),
+      runOfItem,
+      runSpan,
+      running,
+      expanded,
+      pinned,
+      foldsOpen: input.foldsOpen ?? false,
+      nestedSelections: input.nestedSelections,
+    }),
     expanded,
     pinned,
   })
@@ -1090,6 +1101,7 @@ const foldWork = (input: {
   readonly expanded: ReadonlySet<string>
   readonly pinned: (tool: string) => boolean
   readonly foldsOpen: boolean
+  readonly nestedSelections: ReadonlyArray<string> | undefined
 }): ReadonlyArray<Item> => {
   // Claude can send a message after reporting results, then append a short tail. Keep multiline reports,
   // every block after the last tool and, even when the run ends on a tool, its last reply.
@@ -1117,7 +1129,9 @@ const foldWork = (input: {
     return run
   }
   const counts = new Map<string, { calls: number; failed: number; refused: number }>()
-  // A row the reader opened keeps its fold open: a finished run never hides what someone was reading.
+  // The preference protects an open row when a turn finishes. An explicit bulk action can hide
+  // that row without losing its selection, so reopening the turn restores the same tools and thoughts.
+  const retained = input.nestedSelections === undefined ? undefined : new Set(input.nestedSelections)
   const opened = new Set<string>()
   for (const [index, item] of input.items.entries()) {
     const run = runOf(item, index)
@@ -1130,7 +1144,8 @@ const foldWork = (input: {
         refused: count.refused + (item.status === 'refused' ? 1 : 0),
       })
     else counts.set(run, count)
-    if ((item._tag === 'Tool' && input.expanded.has(item.callId)) || (item._tag === 'Thought' && item.open)) opened.add(run)
+    if (item._tag === 'Tool' && input.expanded.has(item.callId) && !retained?.has(item.callId)) opened.add(run)
+    if (item._tag === 'Thought' && item.open && !retained?.has(item.key)) opened.add(run)
   }
   const placed = new Set<string>()
   return input.items.flatMap((item, index): ReadonlyArray<Item> => {

@@ -395,6 +395,15 @@ describe('the message chrome DSH draws around the rows', () => {
 })
 
 describe('an expanded turn', () => {
+  it.effect('a closed fold offers to expand all finished turns', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('t-fold-all', {
+        items: [{ _tag: 'Fold', key: 'fold:r1', runId: 'r1', count: 1, failed: 0, refused: 0, ms: 1000, open: false }],
+      })
+      s.click(Locator.attr('data-part', 'fold-all')).emitted(TimelineEvents.SetWorkFolds({ open: true }))
+    }),
+  )
+
   it.effect('holds its work in one group under a sticky header, and Collapse after the work folds it back in one press', () =>
     Effect.gen(function* () {
       const at = new Date(2026, 11, 2, 21, 40).getTime()
@@ -438,6 +447,7 @@ describe('an expanded turn', () => {
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.text('Looking around.'))).toExist()
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.text('Shipped.'))).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.attr('data-part', 'fold'))).toHaveAttribute('aria-expanded', 'true')
+      s.click(Locator.attr('data-part', 'fold-all')).emitted(TimelineEvents.SetWorkFolds({ open: false }))
       s.click(Locator.attr('data-part', 'fold-collapse')).emitted(TimelineEvents.ToggledTool({ callId: 'fold:r1' }))
     }),
   )

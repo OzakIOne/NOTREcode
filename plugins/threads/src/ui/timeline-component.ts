@@ -108,6 +108,7 @@ const summaryRow = 'Context compacted'
 
 export const TimelineMessage = UiSchema.TaggedEnum({
   Received: { facts: TimelineFacts },
+  SetWorkFolds: { open: Schema.Boolean },
   ToggledTool: { callId: Schema.String },
   /** A group's "Ran 3 commands" pressed: `callId` is one of its calls. */
   ToggledCalls: { callId: Schema.String },
@@ -290,6 +291,7 @@ export const RevealQuote = Command.make(
 
 /** What the timeline asks the thread view to do: the same messages its Foldkit rows sent. */
 export const TimelineEvents = UiSchema.TaggedEnum({
+  SetWorkFolds: { open: Schema.Boolean },
   ToggledTool: { callId: Schema.String },
   ToggledCalls: { callId: Schema.String },
   /** `root`: the id of this tab's scroller, where the opened row is looked for. */
@@ -2003,20 +2005,9 @@ const styles = {
     // rows' labels nearly do, so the line never strikes through their first letters (owner 2026-12-11).
     '& > [data-turn="agent"]': { paddingLeft: 2.5 },
   }),
-  /**
-   * An open fold's header stays at the top of the timeline while its turn's rows scroll under it: the full width and opaque,
-   * so nothing shows through or beside it, and sticky on a phone too, where a closed line's hit area is `relative`. It is
-   * its own class rather than one added to `foldHead`, whose `transparent` and `relative` atoms would win.
-   */
-  foldSticky: css.class({
-    ...foldLine,
-    alignSelf: 'stretch',
-    position: 'sticky',
-    top: 0,
-    zIndex: 1,
-    backgroundColor: 'bg',
-    phone: { ...processLine.phone, position: 'sticky' },
-  }),
+  foldActions: css.class({ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }),
+  foldSticky: css.class({ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'bg' }),
+  foldAll: css.class({ ...foldLine, backgroundColor: 'transparent', whiteSpace: 'nowrap' }),
   /** The row after an open turn's work: folds it back in one press, where the reading ended. */
   foldCollapse: css.class({
     display: 'flex',
@@ -2759,6 +2750,7 @@ export const Timeline = TimelineDef.make({
     CopyAnswered: ($, { key, copied }) => $.evolve({ copied: copied ? key : '' }),
     ToggledMessageMenu: ($, { key }) => $.evolve({ menu: $.model.menu === key ? '' : key }),
     ClosedMessageMenu: $ => $.evolve({ menu: '' }),
+    SetWorkFolds: ($, { open }) => $.emit(TimelineEvents.SetWorkFolds({ open })),
     ToggledTool: ($, { callId }) => $.emit(TimelineEvents.ToggledTool({ callId })),
     ToggledCalls: ($, { callId }) => $.emit(TimelineEvents.ToggledCalls({ callId })),
     RevealedTool: ($, { callId }) => $.emit(TimelineEvents.RevealedTool({ callId, root: scoped($.model.facts, 'thread-scroll') })),
@@ -4379,22 +4371,33 @@ export const Timeline = TimelineDef.make({
           ]
         },
         Fold: item => [
-          h.button
+          h.div
             .key(item.key)
-            .attr('type', 'button')
-            .class(classes(item.open ? styles.foldSticky : styles.foldHead, styles.process))
-            .attr('data-part', 'fold')
-            .attr('data-run', item.runId)
-            .attr('aria-expanded', item.open ? 'true' : 'false')
-            .on('click', TimelineMessage.ToggledTool({ callId: item.key }))
+            .class(item.open ? classes(styles.foldActions, styles.foldSticky) : styles.foldActions)
             .children(
-              h.span.class(iconMasks.chevron).attr('data-part', 'fold-chevron').attr('aria-hidden', 'true'),
-              [
-                `Worked for ${TextKit.duration({ millis: item.ms })}`,
-                ...(item.count === 0 ? [] : [TextKit.plural({ count: item.count, one: 'tool call' })]),
-              ].join(' · '),
-              ...(item.refused === 0 ? [] : [h.span.class(styles.foldRefused).attr('data-part', 'fold-refused').children(`${item.refused} refused`)]),
-              ...(item.failed === 0 ? [] : [h.span.class(styles.foldFailed).attr('data-part', 'fold-failed').children(`${item.failed} failed`)]),
+              h.button
+                .attr('type', 'button')
+                .class(classes(styles.foldHead, styles.process))
+                .attr('data-part', 'fold')
+                .attr('data-run', item.runId)
+                .attr('aria-expanded', item.open ? 'true' : 'false')
+                .on('click', TimelineMessage.ToggledTool({ callId: item.key }))
+                .children(
+                  h.span.class(iconMasks.chevron).attr('data-part', 'fold-chevron').attr('aria-hidden', 'true'),
+                  [
+                    `Worked for ${TextKit.duration({ millis: item.ms })}`,
+                    ...(item.count === 0 ? [] : [TextKit.plural({ count: item.count, one: 'tool call' })]),
+                  ].join(' · '),
+                  ...(item.refused === 0 ? [] : [h.span.class(styles.foldRefused).attr('data-part', 'fold-refused').children(`${item.refused} refused`)]),
+                  ...(item.failed === 0 ? [] : [h.span.class(styles.foldFailed).attr('data-part', 'fold-failed').children(`${item.failed} failed`)]),
+                ),
+              h.button
+                .attr('type', 'button')
+                .class(styles.foldAll)
+                .attr('data-part', 'fold-all')
+                .attr('aria-label', item.open ? 'Collapse all finished turns in this thread' : 'Expand all finished turns in this thread')
+                .on('click', TimelineMessage.SetWorkFolds({ open: !item.open }))
+                .children(item.open ? 'Collapse all' : 'Expand all'),
             ),
         ],
         Thought: item => [
