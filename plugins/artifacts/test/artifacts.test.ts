@@ -504,7 +504,7 @@ describe('artifacts retention', () => {
       yield* TestClock.adjust('61 seconds')
       const preview = yield* kernel.invoke(artifactsPrune, {})
       assert.strictEqual(preview.removed, 0)
-      assert.sameDeepMembers(preview.preview ?? [], [
+      assert.sameDeepMembers([...(preview.preview ?? [])], [
         { id: output.id, bytes: 11, references: [] },
         { id: held.id, bytes: held.size, references: ['run:active'] },
       ])

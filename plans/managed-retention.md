@@ -14,3 +14,9 @@ DECIDED (rxzsc7r4) Leftovers owns the only cleanup cycle. The owning plugins con
 | Scheduling | Open | Revalidate previews before apply, scratch-only integration and fleet preflight |
 
 Resume here with the managed profile launch and resume paths. Establish exclusive ownership before changing files.
+
+## Verification checkpoint
+
+The m1 preflight 251f84707afbc94f on 1a512f8e0890 reported five failures. The follow-up changes copy the readonly preview in the assertion, regenerate the SDK and declare the CLI output. The artifact file passed again (27 tests). The exposure audit named PR cockpit operations outside this change. No second preflight was requested.
+
+Resume here with the managed Claude account environment and keeper launch. The account selection returns an environment and does not hold a file lease for the lifetime of the CLI. Cover both surviving keepers and new launches before allowing compression. The CLI manifest filename is a hash, so require a verified project path before pruning. Coordinate serve log rotation with the successor and service writers and restart failure offsets.

@@ -319,6 +319,13 @@ const exposures = exposeTools({
       destructive: true,
       title: 'Preview or delete expired files',
       cli: { capabilities: [] },
+      render: {
+        _tag: 'Text',
+        lines: [
+          { each: 'preview', lines: ['{id}  {bytes} bytes[[  kept by {references|join:, }]]'] },
+          { status: 'removed {removed} expired file(s), freed {freedBytes} bytes' },
+        ],
+      },
     },
     {
       _tag: 'Tool',
