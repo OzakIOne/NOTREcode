@@ -283,7 +283,13 @@ const withWalkthroughPanel = (model: ShellModel): ShellModel => {
  * Whether a Settings row's message puts a panel in front of the person. One opened in the background, or kept in the
  * sidebar from the row's menu, leaves them in Settings.
  */
-const showsPanel = (message: LayoutMessage): boolean => message._tag === 'OpenedPanel' && message.background !== true && message.to?._tag !== 'Dock'
+const showsPanel = (message: LayoutMessage): boolean => {
+  if (message._tag === 'BodyEmitted') {
+    const event = Option.getOrUndefined(decodeIslandEvent(message.event))
+    return event?._tag === 'OpenPanel' && event.background !== true
+  }
+  return message._tag === 'OpenedPanel' && message.background !== true && message.to?._tag !== 'Dock'
+}
 /** Which of the settings part's commands go back to it rather than into the layout as a panel move. */
 const isSettingsSectionsMessage: (message: unknown) => message is SettingsSectionsMessage = Schema.is(SettingsSectionsMessage)
 /** A rail view's name as its tab says it: the thread's title, the panel's own, else its kind's. */

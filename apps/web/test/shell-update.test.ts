@@ -432,6 +432,18 @@ describe('the Effect UI shell writes one entry per place, and Back returns to it
       assert.isFalse(traces.settings.isOpen, 'the view is in reach')
 
       assert.isTrue((yield* view(true)).settings.isOpen, 'a view opened in the background leaves the person in Settings')
+      const island = (background: boolean) =>
+        LayoutMessage.BodyEmitted({
+          instance: 'slot:settings/usage#settings:',
+          body: 'slot:settings/usage',
+          event: { _tag: 'OpenPanel', kind: 'usage', params: {}, background },
+        })
+      const foreground = yield* page.step(dialog, ShellMessage.PickedSettingsRow({ message: island(false) }))
+      assert.isFalse(foreground.settings.isOpen, 'a Settings island reveals its foreground panel')
+      const background = yield* page.step(dialog, ShellMessage.PickedSettingsRow({ message: island(true) }))
+      assert.isTrue(background.settings.isOpen, 'a background request keeps the dialog')
+      const unrelated = yield* page.step(dialog, ShellMessage.GotPanelsMessage({ message: island(false) }))
+      assert.isTrue(unrelated.settings.isOpen, 'ordinary island navigation leaves the dialog alone')
       const kept = yield* page.step(
         dialog,
         ShellMessage.PickedSettingsRow({ message: LayoutMessage.OpenedPanel({ kind: 'usage', params: {}, to: { _tag: 'Dock', side: 'left', index: 0 } }) }),

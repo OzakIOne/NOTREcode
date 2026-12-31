@@ -251,11 +251,12 @@ export const makeShellView = (options: ShellViewOptions) => {
       /** How many pinned items a phone's bar has room for (`ThreadPanelModel.headerFit`); `null` keeps them all. */
       readonly pinnedShown?: number | null
     },
+    wrap: (message: LayoutMessage) => ShellMessage = toPanels,
   ) => {
     const budget = slotBudget(input.name)
     const pinnedShown = input.pinnedShown ?? undefined
     const fold = budget === undefined || input.part === undefined ? undefined : { ...budget, part: input.part, pinnedShown }
-    return layoutView(h, model.panels, { wrap: toPanels, slot: { ...input, fold } })
+    return layoutView(h, model.panels, { wrap, slot: { ...input, fold } })
   }
 
   /** The kind id a `page.panel.open` command item opens, if it names one. */
@@ -683,11 +684,12 @@ export const makeShellView = (options: ShellViewOptions) => {
           key: `config:${panel}:${input.plugin}:${input.query !== '' || input.modified ? 'search' : 'all'}`,
           props: { plugin: input.plugin, query: input.query, modifiedOnly: input.modified, omit: [...(input.omit ?? [])] },
           onEmit: event => {
-            // A view the form names and a person presses (About's next step) opens as every island asks for one.
-            if (event._tag === 'OpenedPanel')
+            if (event._tag === 'OpenedPanel') {
+              if (panel === '') return ShellMessage.PickedSettingsRow({ message: LayoutMessage.OpenedPanel({ kind: event.kind, params: event.params }) })
               return ShellMessage.GotIslandHostMessage({
                 message: IslandHostMessage.OpenPanel({ kind: event.kind, params: event.params }),
               })
+            }
             const { _tag, ...choice } = event
             return ShellMessage.GotThemeMessage({ message: ThemeMessage.Chose(choice) })
           },
@@ -702,7 +704,14 @@ export const makeShellView = (options: ShellViewOptions) => {
       .key(`${panel}:${value}`)
       .class(settingsPanel)
       .attr('data-settings-section', id)
-      .children(slot(h, model, { name: shellSlots.settings, input: {}, key: `settings:${panel}`, item: id, loading: 'Loading…' }))
+      .children(
+        slot(
+          h,
+          model,
+          { name: shellSlots.settings, input: {}, key: `settings:${panel}`, item: id, loading: 'Loading…' },
+          panel === '' ? message => ShellMessage.PickedSettingsRow({ message }) : toPanels,
+        ),
+      )
   }
 
   /** Settings' sections: the same in the dialog and in the Settings panel (only one of them is ever drawn). */

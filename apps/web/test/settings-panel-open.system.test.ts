@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openMenu, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
+import { openMenu, platform, seeAttached, seeGone, seeVisible, type Viewport } from '@notrecode/web-testing'
 import { liveTimeout } from '@notrecode/web-testing/live'
 import { openLiveSession } from './fixtures/live-app.ts'
 
@@ -48,7 +48,7 @@ describe('a settings section opens a view its plugin declares', () => {
           yield* Effect.promise(() => page.locator(panel).getByRole('button', { name: 'Open Packs beside the settings', exact: true }).click())
           // The layout splits the settings' group and draws the view in the new tab, next to the Settings tab.
           yield* seeVisible(page, '#packs-panel', 20_000)
-          yield* seeVisible(page, panel)
+          yield* seeGone(page, '[role="dialog"] [data-settings-expanded]')
           yield* paths.shoot(page, 'settings/settings-open-01-row.png')
           yield* Effect.promise(() => page.close())
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
