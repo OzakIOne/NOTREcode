@@ -108,6 +108,7 @@ export class BusWatch {
     let rowsRead = 0
     const watched: BusTransport = {
       name: transport.name,
+      onDisk: transport.onDisk,
       head: Effect.tap(transport.head, () => Effect.sync(() => (calls.head += 1))),
       append: records => Effect.tap(transport.append(records), () => Effect.sync(() => (calls.append += 1))),
       readAfter: (after, limit) =>

@@ -84,6 +84,7 @@ export const sqliteTransport = Effect.fn('sqlite transport')(function* (options:
 
   const transport: BusTransport = {
     name: 'sqlite',
+    onDisk: true,
     // SQLite's own count of the offsets it handed out (`AUTOINCREMENT`): `MAX(offset)` falls to nothing once retention
     // emptied the table, and every cursor of a quiet hour would then look like one from another log.
     head: sql<{ readonly head: number | null }>`SELECT seq AS head FROM sqlite_sequence WHERE name = 'bus_events'`.pipe(

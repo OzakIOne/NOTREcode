@@ -20,6 +20,7 @@ import { BusTransportFailure } from '../src/bus.ts'
 const Tick = Schema.Struct({ n: Schema.Number })
 const ticks = EventTopic.make({ name: 'test.ticks', schema: Tick })
 const other = EventTopic.make({ name: 'test.other', schema: Tick })
+const unstored = EventTopic.make({ name: 'test.unstored', schema: Tick, onDisk: false })
 
 const values = (deliveries: ReadonlyArray<Delivery<{ readonly n: number }>>) =>
   deliveries.map(delivery => (delivery._tag === 'Event' ? delivery.value.n : `lagged ${delivery.missedFrom}..${delivery.resumeCursor}`))
@@ -220,6 +221,54 @@ describe('events-bus', () => {
       yield* first.publish(ticks, { n: 1 })
       yield* first.publish(ticks, { n: 2 })
       assert.deepStrictEqual(values(yield* Stream.runCollect(Stream.take(onSecond, 2))), [1, 2])
+    }).pipe(Effect.scoped),
+  )
+
+  it.live('sqlite: a topic marked onDisk false reaches this process and writes no bus_events row, an ordinary topic still writes one', () =>
+    Effect.gen(function* () {
+      const filename = yield* temporaryFile
+      const context = yield* Layer.build(SqlitePlatform.node({ filename }))
+      const bus = Context.get(yield* Layer.build(Layer.provide(layerSqlite({ pollIntervalMs: 5 }), Layer.succeedContext(context))), EventBus)
+      const sql = Context.get(context, SqlClient.SqlClient)
+      assert.strictEqual(bus.backend, 'sqlite')
+      const onUnstored = yield* bus.subscribe(unstored)
+      const onOrdinary = yield* bus.subscribe(ticks)
+      yield* bus.publish(unstored, { n: 1 })
+      yield* bus.publish(ticks, { n: 2 })
+      assert.deepStrictEqual(values(yield* Stream.runCollect(Stream.take(onUnstored, 1))), [1])
+      assert.deepStrictEqual(values(yield* Stream.runCollect(Stream.take(onOrdinary, 1))), [2])
+      const rows = yield* sql<{ readonly topic: string }>`SELECT topic FROM bus_events ORDER BY offset`
+      assert.deepStrictEqual(
+        rows.map(row => row.topic),
+        ['test.ticks'],
+      )
+    }).pipe(Effect.scoped),
+  )
+
+  it.live('sqlite: a topic marked onDisk false keeps its own values in offset order next to a follower that ingests other rows', () =>
+    Effect.gen(function* () {
+      const filename = yield* temporaryFile
+      const writer = yield* sqliteBus({ filename, follow: false })
+      const local = yield* sqliteBus({ filename, follow: true })
+      const onUnstored = yield* local.subscribe(unstored)
+      yield* writer.publish(ticks, { n: 1 })
+      yield* local.publish(unstored, { n: 2 })
+      yield* local.publish(unstored, { n: 3 })
+      const delivered = yield* Stream.runCollect(Stream.take(onUnstored, 2))
+      const offsets = [...delivered].map(delivery => (delivery._tag === 'Event' ? delivery.offset : -1))
+      assert.strictEqual(offsets[1], (offsets[0] ?? 0) + 1)
+      assert.deepStrictEqual(values(delivered), [2, 3])
+    }).pipe(Effect.scoped),
+  )
+
+  it.live('over a memory transport, a topic marked onDisk false still reaches a second bus sharing it', () =>
+    Effect.gen(function* () {
+      const shared = yield* memoryTransport()
+      const left = yield* EventBuses.overTransport({ transport: yield* shared.forBus })
+      const right = yield* EventBuses.overTransport({ transport: yield* shared.forBus })
+      const onRight = yield* right.subscribe(unstored)
+      yield* left.publish(unstored, { n: 1 })
+      assert.deepStrictEqual(values(yield* Stream.runCollect(Stream.take(onRight, 1))), [1])
     }).pipe(Effect.scoped),
   )
 

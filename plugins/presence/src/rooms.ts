@@ -24,6 +24,10 @@ import {
  * it reads, so a watcher in one process sees a value set in another. Values are not stored: the bus carries them and
  * a hub keeps them in memory only while the connection is in the room.
  *
+ * The topic is `onDisk: false` (plan 36 PC3): on a home whose bus writes to disk (`sqlite`), a room value never reaches
+ * the table, so room values stay in the process that made them: a watcher in another process does not see them there.
+ * Membership across processes comes with plan 36 P4 (the lease table).
+ *
  * Coalescing (PC4): a connection's value is replaced whole on each send, but a change reaches the watchers at most
  * once per `intervalMillis`. A send that comes too soon leaves one pending flush that carries the newest value, so the
  * last value always goes out. The coalescing runs on the sending hub, so the bus carries at most one notice per send.
@@ -51,7 +55,7 @@ const RoomNotice = Schema.Struct({
   session: Schema.String,
   value: Schema.NullOr(Schema.Json),
 })
-const roomsTopic = EventTopic.make({ name: 'presence.rooms', schema: RoomNotice })
+const roomsTopic = EventTopic.make({ name: 'presence.rooms', schema: RoomNotice, onDisk: false })
 
 interface Member {
   readonly participant: string
