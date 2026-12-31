@@ -6,21 +6,19 @@ licence; it does not cover these fonts. Each family's licence was read on 31 Dec
 
 | Family | Folder | Licence | Copyright and Reserved Font Name (as the source states them) | Source read |
 | --- | --- | --- | --- | --- |
-| Xiaolai | `Xiaolai/` | **unverified** | Not confirmed. Leads only: a mirror repo (`ChewKeanHo/visuals-fonts-xiaolai`) says OFL in its description but names its licence file "Other"; not an upstream. | none confirmed |
+| Xiaolai | `Xiaolai/` | SIL OFL 1.1 | Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font). Copyright 2014 Nozomi Seto (https://ja.osdn.net/projects/setofont/). | https://github.com/lxgw/kose-font/blob/master/OFL.txt |
 | Nunito | `Nunito/` | SIL OFL 1.1 | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito). No Reserved Font Name. | https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/OFL.txt |
 | Assistant | `Assistant/` | SIL OFL 1.1 | Copyright 2020 The Assistant Project Authors (https://github.com/hafontia/Assistant). Copyright 2010 The Source Sans Pro Authors (https://github.com/adobe-fonts/source-sans-pro), with Reserved Font Name 'Source'. | https://raw.githubusercontent.com/google/fonts/main/ofl/assistant/OFL.txt |
 | Lilita One | `Lilita/` | SIL OFL 1.1 | Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Name Lilita | https://raw.githubusercontent.com/google/fonts/main/ofl/lilitaone/OFL.txt |
 | Cascadia Code | `Cascadia/` | SIL OFL 1.1 | Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code. | https://raw.githubusercontent.com/google/fonts/main/ofl/cascadiacode/OFL.txt |
-| Comic Shanns | `ComicShanns/` | **unverified** | Not confirmed. Lead only: `shannpersand/comic-shanns` declares MIT in the GitHub API, but it is not confirmed as this font's upstream. | none confirmed |
+| Comic Shanns | `ComicShanns/` | MIT | Copyright (c) 2018 Shannon Miwa, (c) 2023 Jesus Gonzalez, (c) 2023 Rodrigo Batista de Moraes, (c) 2024 Fini Jastrow, (c) 2024 Kyle Beechly | The font file's own licence text, and https://github.com/shannpersand/comic-shanns/blob/master/LICENSE |
 | Liberation | `Liberation/` | SIL OFL 1.1 | Digitized data copyright (c) 2010 Google Corporation, with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc., with Reserved Font Name Liberation. | https://raw.githubusercontent.com/liberationfonts/liberation-fonts/main/LICENSE |
 | Virgil | `Virgil/` | SIL OFL 1.1 | Copyright (c) 2021 - Present, Ellinor Rapp, with Reserved Font Name Virgil. | https://raw.githubusercontent.com/excalidraw/virgil/master/LICENSE.md |
-| Excalifont | `Excalifont/` | **unverified** | Not confirmed. The expected upstream repository (`excalidraw/excalifont`) returned 404. `NachikethReddyY/excalifont` declares OFL 1.1 but is not the upstream. | none confirmed |
-
-Unverified rows stay unverified until a source states their licence and copyright. Do not treat them as OFL or MIT.
+| Excalifont | `Excalifont/` | SIL OFL 1.1 | Copyright (c) 2024 by Excalidraw (the font file's own notice). | https://plus.excalidraw.com/excalifont (its text says OFL 1.1 twice; the page's summary line says MIT) |
 
 ## SIL Open Font License 1.1
 
-The six OFL families above (Nunito, Assistant, Lilita One, Cascadia Code, Liberation, Virgil) are under this licence.
+The eight OFL families above (every one but Comic Shanns) are under this licence.
 The copyright and Reserved Font Name lines of each are in the table. The licence text follows once, copied from the
 Nunito notice file (https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/OFL.txt, read 31 Dec 2026):
 
@@ -109,3 +107,29 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## MIT License (Comic Shanns)
+
+Copyright (c) 2018 Shannon Miwa
+Copyright (c) 2023 Jesus Gonzalez
+Copyright (c) 2023 Rodrigo Batista de Moraes
+Copyright (c) 2024 Fini Jastrow
+Copyright (c) 2024 Kyle Beechly
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
