@@ -347,86 +347,6 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* rowTold(first, { size: 'desktop', state: 'waiting', words: 'Waiting for you' })
           yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(first, 'batch-desktop-01-open.png')
-          // A short window (1280 × 440): the head and the Submit row used to take the card's whole height, so the questions
-          // got 0 px and the form drew its count and Skip all with no question (the owner's screenshot, 2026-12-31, ask
-          // hzxabq1v). The first question must stay in sight; the picture is taken before the check so a red run keeps it.
-          yield* Effect.promise(() => first.setViewportSize({ width: 1280, height: 440 }))
-          yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
-          yield* shoot(first, 'batch-desktop-short-01-open.png')
-          const shortFirstShown = yield* Effect.promise(() =>
-            first
-              .locator('[data-question-item]')
-              .nth(0)
-              .evaluate(element => {
-                let scroller = element.parentElement
-                while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
-                if (scroller === null) return true
-                const shown = scroller.getBoundingClientRect()
-                const own = element.getBoundingClientRect()
-                return scroller.clientHeight > 0 && own.top < shown.bottom && own.bottom > shown.top
-              }),
-          )
-          // The composer stays on screen under the form: a floor on the card or the dock must not push it out of the window
-          // (the owner's review, 2026-12-31: the send button and the Ask row were cut off).
-          // Its bottom must sit above the status bar (`shell.statusbar`), which covers the window's foot.
-          const shortComposer = yield* Effect.promise(() =>
-            first.evaluate(() => {
-              // The visible composer (a hidden panel's copy has no box), its box and the bar's top, for the message.
-              const composers = [...document.querySelectorAll<HTMLElement>('[data-part="composer"]')]
-              const composer = composers.find(element => element.getBoundingClientRect().height > 0)
-              // The bottom bar is the one that sits in the window's lower half (a region of the same name is also drawn at the top).
-              const bar = [...document.querySelectorAll<HTMLElement>('[data-ui-region="shell.statusbar"]')].find(
-                element => element.getBoundingClientRect().top > window.innerHeight / 2,
-              )
-              const floor = bar === undefined ? window.innerHeight : bar.getBoundingClientRect().top
-              if (composer === undefined) return { shown: false, box: 'no visible composer', floor }
-              const own = composer.getBoundingClientRect()
-              return {
-                shown: own.top >= 0 && own.bottom <= floor,
-                box: `${Math.round(own.top)}-${Math.round(own.bottom)}`,
-                floor: Math.round(floor),
-              }
-            }),
-          )
-          const shortComposerShown = shortComposer.shown
-          // The first question's choices are drawn inside the card and inside the window: a card that shows its head, its count
-          // and Skip all but no choice fails here (the owner's review, 2026-12-31, on the 1280 × 440 picture).
-          const shortChoice = yield* Effect.promise(() =>
-            first
-              .locator('[data-question-item]')
-              .nth(0)
-              .evaluate(item => {
-                // The part of an element that is drawn: its box cut by every ancestor that clips (any overflow but visible), and the window.
-                const visibleBox = (element: HTMLElement) => {
-                  const own = element.getBoundingClientRect()
-                  let top = Math.max(0, own.top)
-                  let bottom = Math.min(window.innerHeight, own.bottom)
-                  for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
-                    const style = getComputedStyle(ancestor)
-                    if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
-                    const box = ancestor.getBoundingClientRect()
-                    top = Math.max(top, box.top)
-                    bottom = Math.min(bottom, box.bottom)
-                  }
-                  return { height: Math.max(0, bottom - top), box: `${Math.round(own.top)}-${Math.round(own.bottom)}` }
-                }
-                const choice = item.querySelector<HTMLElement>('[data-question-choice]')
-                if (choice === null) return { shown: false, box: 'no choice drawn' }
-                const seen = visibleBox(choice)
-                return { shown: seen.height >= 20, box: `${seen.box}, ${Math.round(seen.height)} px seen` }
-              }),
-          )
-          // The card starts below the thread header at 1280 × 440 too (box, not text): the owner's picture had its head in the header row.
-          const shortHeader = yield* Effect.promise(() =>
-            first.evaluate(() => {
-              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
-              const header = document.querySelector<HTMLElement>('[data-part="thread-header"]')
-              if (card === null || header === null) return { under: false, box: 'no card or thread header drawn' }
-              const top = card.getBoundingClientRect().top
-              const bottom = header.getBoundingClientRect().bottom
-              return { under: top < bottom - 1, box: `card top ${Math.round(top)}, header bottom ${Math.round(bottom)}` }
-            }),
-          )
           yield* Effect.promise(() => first.setViewportSize({ width: 1280, height: 800 }))
           const items = first.locator('[data-question-item]')
           yield* Effect.promise(() => items.nth(0).locator('[data-question-choice="SQLite"]').click())
@@ -526,142 +446,6 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(narrow, 'batch-phone-01-open.png')
-          // A short phone (390 × 440), where the status fold's rows above the form take the room (ask hzxabq1v): the picture
-          // is kept whatever the check says, so a red run still shows the state.
-          yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 440 }))
-          yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
-          yield* shoot(narrow, 'batch-phone-short-01-open.png')
-          // On the short phone the card stays below the thread header and clear of the run line, and its Submit and the
-          // composer's buttons are whole on the screen: the review (2026-12-31) saw the card over the header, Submit and the
-          // composer cut at the foot. The list of what breaks names each one.
-          const phoneShort = yield* Effect.promise(() =>
-            narrow.evaluate(() => {
-              const problems: string[] = []
-              // The part of an element that is drawn: its box cut by every ancestor that clips, and the window's edges.
-              const drawn = (element: HTMLElement) => {
-                const own = element.getBoundingClientRect()
-                let top = Math.max(0, own.top)
-                let bottom = Math.min(window.innerHeight, own.bottom)
-                for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
-                  const style = getComputedStyle(ancestor)
-                  if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
-                  const box = ancestor.getBoundingClientRect()
-                  top = Math.max(top, box.top)
-                  bottom = Math.min(bottom, box.bottom)
-                }
-                return {
-                  whole: own.height > 0 && Math.abs(top - own.top) < 1 && Math.abs(bottom - own.bottom) < 1,
-                  box: `${Math.round(own.top)}-${Math.round(own.bottom)}`,
-                }
-              }
-              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
-              if (card === null) return { problems: ['no batch card'] }
-              const cardBox = card.getBoundingClientRect()
-              const overlaps = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left
-              const header = document.querySelector<HTMLElement>('[data-breadcrumb-title]')
-              const lead = document.querySelector<HTMLElement>('[data-part="header-lead"]')
-              const line = document.querySelector<HTMLElement>('[id^="approval-waiting"]')
-              if (header && overlaps(cardBox, header.getBoundingClientRect()))
-                problems.push(
-                  `the batch card runs over the thread title (card top ${Math.round(cardBox.top)}, title ${Math.round(header.getBoundingClientRect().top)}-${Math.round(header.getBoundingClientRect().bottom)})`,
-                )
-              if (lead && overlaps(cardBox, lead.getBoundingClientRect())) problems.push('the batch card runs over the thread header row')
-              if (line && overlaps(cardBox, line.getBoundingClientRect())) problems.push('the batch card runs over the run line')
-              // Every visible text node in the whole window, each one's drawn rects (a Range on its text, clipped by every scroller
-              // and the window's edges). The header's title and the card's header are two layers: a scoped check cannot see one
-              // over the other. Two texts crossing by more than 1 px fail, unless one element holds the other.
-              const texts: { label: string; element: Element; rect: { left: number; right: number; top: number; bottom: number } }[] = []
-              const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-              for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-                const label = (node.textContent ?? '').trim()
-                const parent = node.parentElement
-                if (label === '' || parent === null || parent.closest('[hidden], [aria-hidden="true"]') !== null) continue
-                const range = document.createRange()
-                range.selectNodeContents(node)
-                for (const rect of range.getClientRects()) {
-                  if (rect.width === 0 || rect.height === 0) continue
-                  let { left, right, top, bottom } = {
-                    left: Math.max(0, rect.left),
-                    right: Math.min(window.innerWidth, rect.right),
-                    top: Math.max(0, rect.top),
-                    bottom: Math.min(window.innerHeight, rect.bottom),
-                  }
-                  for (let ancestor: Element | null = parent; ancestor !== null; ancestor = ancestor.parentElement) {
-                    const style = getComputedStyle(ancestor)
-                    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
-                    const box = ancestor.getBoundingClientRect()
-                    left = Math.max(left, box.left)
-                    right = Math.min(right, box.right)
-                    top = Math.max(top, box.top)
-                    bottom = Math.min(bottom, box.bottom)
-                  }
-                  if (right - left > 0 && bottom - top > 0) texts.push({ label: label.slice(0, 32), element: parent, rect: { left, right, top, bottom } })
-                }
-              }
-              for (let i = 0; i < texts.length; i++) {
-                for (let j = i + 1; j < texts.length; j++) {
-                  const a = texts[i]
-                  const b = texts[j]
-                  if (a.element.contains(b.element) || b.element.contains(a.element)) continue
-                  const dx = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left)
-                  const dy = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top)
-                  if (dx > 1 && dy > 1) problems.push(`"${a.label}" is drawn over "${b.label}" (${Math.round(dx)} × ${Math.round(dy)} px)`)
-                }
-              }
-              for (const element of card.querySelectorAll<HTMLElement>('[data-question-skip-form] button, [data-question-submit]')) {
-                const part = drawn(element)
-                if (!part.whole) problems.push(`${element.textContent?.trim() || 'button'} is not whole on the screen: ${part.box}`)
-              }
-              for (const button of document.querySelectorAll<HTMLElement>('[data-part="composer"] button')) {
-                if (button.getBoundingClientRect().height === 0) continue
-                const part = drawn(button)
-                if (!part.whole)
-                  problems.push(`composer button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''} is not whole: ${part.box}`)
-              }
-              // The first question's choices are drawn in sight: at least 20 px of one is on the screen (the owner's 390 px picture
-              // showed 0 px between "Which database?" and "0 of 3 answered").
-              const choice = card.querySelector<HTMLElement>('[data-question-choice]')
-              if (choice === null) problems.push('no choice of the first question is drawn')
-              else {
-                let top = Math.max(0, choice.getBoundingClientRect().top)
-                let bottom = Math.min(window.innerHeight, choice.getBoundingClientRect().bottom)
-                for (let ancestor = choice.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
-                  const style = getComputedStyle(ancestor)
-                  if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
-                  const box = ancestor.getBoundingClientRect()
-                  top = Math.max(top, box.top)
-                  bottom = Math.min(bottom, box.bottom)
-                }
-                if (bottom - top < 20) problems.push(`the first question's choices are not drawn in sight (${Math.round(bottom - top)} px seen)`)
-              }
-              // The card starts below the thread header, as boxes: its top edge at or under the header's bottom edge.
-              const threadHeader = document.querySelector<HTMLElement>('[data-part="thread-header"]')
-              if (threadHeader !== null && cardBox.top < threadHeader.getBoundingClientRect().bottom - 1)
-                problems.push(
-                  `the card starts under the thread header (card top ${Math.round(cardBox.top)}, header bottom ${Math.round(threadHeader.getBoundingClientRect().bottom)})`,
-                )
-              return { problems }
-            }),
-          )
-          yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 844 }))
-          // The short-window checks (1280 × 440) come before the phone's gap, so one red check does not hide the other.
-          // Every short-window problem in one list, so one run names them all (the baseline shows each red at once).
-          const shortProblems = [
-            ...(shortFirstShown ? [] : ['1280 × 440: the first question of the batch is not in sight, 0 px under its head']),
-            ...(shortChoice.shown ? [] : [`1280 × 440: the first question's choices are not drawn in sight (${shortChoice.box})`]),
-            ...(shortHeader.under ? [`1280 × 440: the card starts under the thread header (${shortHeader.box})`] : []),
-            ...(shortComposerShown
-              ? []
-              : [
-                  `1280 × 440: the composer, its send button and its Ask row are not on screen under the batch (composer ${shortComposer.box}, bar top ${String(shortComposer.floor)})`,
-                ]),
-            ...phoneShort.problems.map(problem => `390 × 440: ${problem}`),
-          ]
-          assert.deepStrictEqual(
-            shortProblems,
-            [],
-            'the batch card on a short window: nothing cut, nothing under the header, the first question and its choices in sight',
-          )
           // Positions need a layout, which the in-process page has not: a real browser's run measures them.
           if (inBrowser) {
             // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
@@ -739,6 +523,301 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* Effect.promise(() => narrow.close())
         }).pipe(Effect.scoped),
       liveTimeout,
+    )
+    it.effect('the short window keeps the first question of a batch in sight, under the header, with Submit whole', () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-web-question-card-' })
+        const shims = path.join(scratch, 'bin')
+        const loginHome = path.join(scratch, 'login')
+        const project = path.join(scratch, 'project')
+        yield* fs.makeDirectory(path.join(loginHome, '.claude'), { recursive: true })
+        yield* fs.makeDirectory(project, { recursive: true })
+        yield* claudeShim(shims)
+        const { open, home } = yield* openLiveSession(script, {
+          devArgs: ['--project', project],
+          env: {
+            HOME: loginHome,
+            PATH: `${shims}:${process.env.PATH ?? ''}`,
+            CLAUDE_CONFIG_DIR: path.join(loginHome, '.claude'),
+            NOTRECODE_WEB_ENABLE: 'agent-runtimes',
+            NOTRECODE_WEB_OWNER: '1',
+          },
+        })
+        yield* works({ home, args: ['config', 'set', 'agent-loop.agents', agentTools] })
+        const shots = path.resolve(import.meta.dirname, '../../../plugins/agent-loop/artifacts/question-form')
+        const shoot = shootInto({ directory: shots })
+        const first = yield* open(desktop)
+        const server = yield* meta(first, 'notrecode-server')
+        const token = yield* meta(first, 'notrecode-token')
+        const call = (operation: string, input: Schema.Json) => invoke({ server, token, operation, input })
+        // Light, as the before pictures: the installation's theme mode "system" followed the host's dark scheme.
+        yield* call('config.set', { key: 'web.theme', value: { mode: 'light', name: 'default' }, scope: 'installation' })
+        yield* Effect.promise(() => first.reload({ timeout: 120_000 }))
+        const show = (target: Page, threadId: string) =>
+          Effect.promise(() => target.goto(`${target.url().split('?')[0] ?? ''}?thread=${encodeURIComponent(threadId)}`, { timeout: 120_000 }))
+        const startTurn = (text: string) =>
+          Effect.gen(function* () {
+            const threadId = (yield* Schema.decodeUnknownEffect(Created)(yield* call('threads.create', { title: text }))).id
+            yield* call('messages.send', { thread: threadId, parts: [{ _tag: 'Text', text }] })
+            const run = yield* Schema.decodeUnknownEffect(Started)(yield* call('agent.run', { threadId, agent: 'claude-code' }))
+
+            return { threadId, runId: run.runId }
+          })
+
+        const batch = yield* startTurn('ask batch')
+        yield* show(first, batch.threadId)
+        yield* seeVisible(first, form, 45_000)
+        yield* seeText(first, form, 'Which database?')
+        yield* seeText(first, form, 'Which runtime?')
+        yield* seeText(first, form, 'Which cache?')
+        yield* waitText(first, `${form} [data-question-count]`, '3 questions')
+        yield* waitText(first, `${form} [data-question-skip-form]`, 'Skip all')
+        assert.strictEqual(yield* Effect.promise(() => first.locator(form).count()), 1, 'one form holds the batch')
+        assert.strictEqual(
+          yield* Effect.promise(() => first.locator(`${form} [data-question-answer]`).count()),
+          3,
+          'all three questions render their choices and own-answer field in the one card',
+        )
+        assert.strictEqual(
+          yield* Effect.promise(() => first.getByRole('button', { name: 'Answer', exact: true }).count()),
+          0,
+          'the run card offers no Answer button that would open a side panel or do nothing in the thread',
+        )
+        assert.strictEqual(
+          yield* Effect.promise(() => first.locator('[id^="approval-title"], [id="approval"]').count()),
+          0,
+          'the run card draws no second card for the batch: the form card is the one card',
+        )
+        yield* rowTold(first, { size: 'desktop', state: 'waiting', words: 'Waiting for you' })
+        yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
+        // A short window (1280 × 440): the head and the Submit row used to take the card's whole height, so the questions
+        // got 0 px and the form drew its count and Skip all with no question (the owner's screenshot, 2026-12-31, ask
+        // hzxabq1v). The first question must stay in sight; the picture is taken before the check so a red run keeps it.
+        yield* Effect.promise(() => first.setViewportSize({ width: 1280, height: 440 }))
+        yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
+        yield* shoot(first, 'batch-desktop-short-01-open.png')
+        const shortFirstShown = yield* Effect.promise(() =>
+          first
+            .locator('[data-question-item]')
+            .nth(0)
+            .evaluate(element => {
+              let scroller = element.parentElement
+              while (scroller !== null && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
+              if (scroller === null) return true
+              const shown = scroller.getBoundingClientRect()
+              const own = element.getBoundingClientRect()
+              return scroller.clientHeight > 0 && own.top < shown.bottom && own.bottom > shown.top
+            }),
+        )
+        // The composer stays on screen under the form: a floor on the card or the dock must not push it out of the window
+        // (the owner's review, 2026-12-31: the send button and the Ask row were cut off).
+        // Its bottom must sit above the status bar (`shell.statusbar`), which covers the window's foot.
+        const shortComposer = yield* Effect.promise(() =>
+          first.evaluate(() => {
+            // The visible composer (a hidden panel's copy has no box), its box and the bar's top, for the message.
+            const composers = [...document.querySelectorAll<HTMLElement>('[data-part="composer"]')]
+            const composer = composers.find(element => element.getBoundingClientRect().height > 0)
+            // The bottom bar is the one that sits in the window's lower half (a region of the same name is also drawn at the top).
+            const bar = [...document.querySelectorAll<HTMLElement>('[data-ui-region="shell.statusbar"]')].find(
+              element => element.getBoundingClientRect().top > window.innerHeight / 2,
+            )
+            const floor = bar === undefined ? window.innerHeight : bar.getBoundingClientRect().top
+            if (composer === undefined) return { shown: false, box: 'no visible composer', floor }
+            const own = composer.getBoundingClientRect()
+            return {
+              shown: own.top >= 0 && own.bottom <= floor,
+              box: `${Math.round(own.top)}-${Math.round(own.bottom)}`,
+              floor: Math.round(floor),
+            }
+          }),
+        )
+        const shortComposerShown = shortComposer.shown
+        // The first question's choices are drawn inside the card and inside the window: a card that shows its head, its count
+        // and Skip all but no choice fails here (the owner's review, 2026-12-31, on the 1280 × 440 picture).
+        const shortChoice = yield* Effect.promise(() =>
+          first
+            .locator('[data-question-item]')
+            .nth(0)
+            .evaluate(item => {
+              // The part of an element that is drawn: its box cut by every ancestor that clips (any overflow but visible), and the window.
+              const visibleBox = (element: HTMLElement) => {
+                const own = element.getBoundingClientRect()
+                let top = Math.max(0, own.top)
+                let bottom = Math.min(window.innerHeight, own.bottom)
+                for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+                  const style = getComputedStyle(ancestor)
+                  if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
+                  const box = ancestor.getBoundingClientRect()
+                  top = Math.max(top, box.top)
+                  bottom = Math.min(bottom, box.bottom)
+                }
+                return { height: Math.max(0, bottom - top), box: `${Math.round(own.top)}-${Math.round(own.bottom)}` }
+              }
+              const choice = item.querySelector<HTMLElement>('[data-question-choice]')
+              if (choice === null) return { shown: false, box: 'no choice drawn' }
+              const seen = visibleBox(choice)
+              return { shown: seen.height >= 20, box: `${seen.box}, ${Math.round(seen.height)} px seen` }
+            }),
+        )
+        // The card starts below the thread header at 1280 × 440 too (box, not text): the owner's picture had its head in the header row.
+        const shortHeader = yield* Effect.promise(() =>
+          first.evaluate(() => {
+            const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+            const header = document.querySelector<HTMLElement>('[data-part="thread-header"]')
+            if (card === null || header === null) return { under: false, box: 'no card or thread header drawn' }
+            const top = card.getBoundingClientRect().top
+            const bottom = header.getBoundingClientRect().bottom
+            return { under: top < bottom - 1, box: `card top ${Math.round(top)}, header bottom ${Math.round(bottom)}` }
+          }),
+        )
+        const narrow = yield* open(phone, { navigationTimeout: 120_000 })
+        const batchPhone = yield* startTurn('ask batch')
+        yield* show(narrow, batchPhone.threadId)
+        yield* seeVisible(narrow, form, 45_000)
+        yield* seeText(narrow, form, 'Which database?')
+        yield* seeText(narrow, form, 'Which cache?')
+        yield* waitText(narrow, `${form} [data-question-count]`, '3 questions')
+        yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
+        yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
+        // A short phone (390 × 440), where the status fold's rows above the form take the room (ask hzxabq1v): the picture
+        // is kept whatever the check says, so a red run still shows the state.
+        yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 440 }))
+        yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
+        yield* shoot(narrow, 'batch-phone-short-01-open.png')
+        // On the short phone the card stays below the thread header and clear of the run line, and its Submit and the
+        // composer's buttons are whole on the screen: the review (2026-12-31) saw the card over the header, Submit and the
+        // composer cut at the foot. The list of what breaks names each one.
+        const phoneShort = yield* Effect.promise(() =>
+          narrow.evaluate(() => {
+            const problems: string[] = []
+            // The part of an element that is drawn: its box cut by every ancestor that clips, and the window's edges.
+            const drawn = (element: HTMLElement) => {
+              const own = element.getBoundingClientRect()
+              let top = Math.max(0, own.top)
+              let bottom = Math.min(window.innerHeight, own.bottom)
+              for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+                const style = getComputedStyle(ancestor)
+                if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
+                const box = ancestor.getBoundingClientRect()
+                top = Math.max(top, box.top)
+                bottom = Math.min(bottom, box.bottom)
+              }
+              return {
+                whole: own.height > 0 && Math.abs(top - own.top) < 1 && Math.abs(bottom - own.bottom) < 1,
+                box: `${Math.round(own.top)}-${Math.round(own.bottom)}`,
+              }
+            }
+            const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+            if (card === null) return { problems: ['no batch card'] }
+            const cardBox = card.getBoundingClientRect()
+            const overlaps = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left
+            const header = document.querySelector<HTMLElement>('[data-breadcrumb-title]')
+            const lead = document.querySelector<HTMLElement>('[data-part="header-lead"]')
+            const line = document.querySelector<HTMLElement>('[id^="approval-waiting"]')
+            if (header && overlaps(cardBox, header.getBoundingClientRect()))
+              problems.push(
+                `the batch card runs over the thread title (card top ${Math.round(cardBox.top)}, title ${Math.round(header.getBoundingClientRect().top)}-${Math.round(header.getBoundingClientRect().bottom)})`,
+              )
+            if (lead && overlaps(cardBox, lead.getBoundingClientRect())) problems.push('the batch card runs over the thread header row')
+            if (line && overlaps(cardBox, line.getBoundingClientRect())) problems.push('the batch card runs over the run line')
+            // Every visible text node in the whole window, each one's drawn rects (a Range on its text, clipped by every scroller
+            // and the window's edges). The header's title and the card's header are two layers: a scoped check cannot see one
+            // over the other. Two texts crossing by more than 1 px fail, unless one element holds the other.
+            const texts: { label: string; element: Element; rect: { left: number; right: number; top: number; bottom: number } }[] = []
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+            for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+              const label = (node.textContent ?? '').trim()
+              const parent = node.parentElement
+              if (label === '' || parent === null || parent.closest('[hidden], [aria-hidden="true"]') !== null) continue
+              const range = document.createRange()
+              range.selectNodeContents(node)
+              for (const rect of range.getClientRects()) {
+                if (rect.width === 0 || rect.height === 0) continue
+                let { left, right, top, bottom } = {
+                  left: Math.max(0, rect.left),
+                  right: Math.min(window.innerWidth, rect.right),
+                  top: Math.max(0, rect.top),
+                  bottom: Math.min(window.innerHeight, rect.bottom),
+                }
+                for (let ancestor: Element | null = parent; ancestor !== null; ancestor = ancestor.parentElement) {
+                  const style = getComputedStyle(ancestor)
+                  if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+                  const box = ancestor.getBoundingClientRect()
+                  left = Math.max(left, box.left)
+                  right = Math.min(right, box.right)
+                  top = Math.max(top, box.top)
+                  bottom = Math.min(bottom, box.bottom)
+                }
+                if (right - left > 0 && bottom - top > 0) texts.push({ label: label.slice(0, 32), element: parent, rect: { left, right, top, bottom } })
+              }
+            }
+            for (let i = 0; i < texts.length; i++) {
+              for (let j = i + 1; j < texts.length; j++) {
+                const a = texts[i]
+                const b = texts[j]
+                if (a.element.contains(b.element) || b.element.contains(a.element)) continue
+                const dx = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left)
+                const dy = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top)
+                if (dx > 1 && dy > 1) problems.push(`"${a.label}" is drawn over "${b.label}" (${Math.round(dx)} × ${Math.round(dy)} px)`)
+              }
+            }
+            for (const element of card.querySelectorAll<HTMLElement>('[data-question-skip-form] button, [data-question-submit]')) {
+              const part = drawn(element)
+              if (!part.whole) problems.push(`${element.textContent?.trim() || 'button'} is not whole on the screen: ${part.box}`)
+            }
+            for (const button of document.querySelectorAll<HTMLElement>('[data-part="composer"] button')) {
+              if (button.getBoundingClientRect().height === 0) continue
+              const part = drawn(button)
+              if (!part.whole)
+                problems.push(`composer button ${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''} is not whole: ${part.box}`)
+            }
+            // The first question's choices are drawn in sight: at least 20 px of one is on the screen (the owner's 390 px picture
+            // showed 0 px between "Which database?" and "0 of 3 answered").
+            const choice = card.querySelector<HTMLElement>('[data-question-choice]')
+            if (choice === null) problems.push('no choice of the first question is drawn')
+            else {
+              let top = Math.max(0, choice.getBoundingClientRect().top)
+              let bottom = Math.min(window.innerHeight, choice.getBoundingClientRect().bottom)
+              for (let ancestor = choice.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+                const style = getComputedStyle(ancestor)
+                if (style.overflowY === 'visible' && style.overflowX === 'visible') continue
+                const box = ancestor.getBoundingClientRect()
+                top = Math.max(top, box.top)
+                bottom = Math.min(bottom, box.bottom)
+              }
+              if (bottom - top < 20) problems.push(`the first question's choices are not drawn in sight (${Math.round(bottom - top)} px seen)`)
+            }
+            // The card starts below the thread header, as boxes: its top edge at or under the header's bottom edge.
+            const threadHeader = document.querySelector<HTMLElement>('[data-part="thread-header"]')
+            if (threadHeader !== null && cardBox.top < threadHeader.getBoundingClientRect().bottom - 1)
+              problems.push(
+                `the card starts under the thread header (card top ${Math.round(cardBox.top)}, header bottom ${Math.round(threadHeader.getBoundingClientRect().bottom)})`,
+              )
+            return { problems }
+          }),
+        )
+        yield* Effect.promise(() => narrow.setViewportSize({ width: 390, height: 844 }))
+        // The short-window checks (1280 × 440) come before the phone's gap, so one red check does not hide the other.
+        // Every short-window problem in one list, so one run names them all (the baseline shows each red at once).
+        const shortProblems = [
+          ...(shortFirstShown ? [] : ['1280 × 440: the first question of the batch is not in sight, 0 px under its head']),
+          ...(shortChoice.shown ? [] : [`1280 × 440: the first question's choices are not drawn in sight (${shortChoice.box})`]),
+          ...(shortHeader.under ? [`1280 × 440: the card starts under the thread header (${shortHeader.box})`] : []),
+          ...(shortComposerShown
+            ? []
+            : [
+                `1280 × 440: the composer, its send button and its Ask row are not on screen under the batch (composer ${shortComposer.box}, bar top ${String(shortComposer.floor)})`,
+              ]),
+          ...phoneShort.problems.map(problem => `390 × 440: ${problem}`),
+        ]
+        assert.deepStrictEqual(
+          shortProblems,
+          [],
+          'the batch card on a short window: nothing cut, nothing under the header, the first question and its choices in sight',
+        )
+      }),
     )
 
     it.effect(
