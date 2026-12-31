@@ -21,7 +21,7 @@ export const backlogBuiltin = {
     area: 'general' as const,
     name: 'Backlog',
     requires: { plugins: ['threads', 'runs'] },
-    capabilities: { operations: ['backlog.*'], permissions: ['process', 'net'] as const },
+    capabilities: { operations: ['backlog.*', 'outside-sync.*'], permissions: ['process', 'net'] as const },
   },
   load: async (config: BacklogSettings) => {
     const { backlogOperations, backlogPlugin } = await import('./plugin.ts')
