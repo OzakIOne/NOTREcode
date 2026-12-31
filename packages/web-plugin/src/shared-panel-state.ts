@@ -44,6 +44,8 @@ export interface PanelState {
   readonly server: ReadonlyMap<string, SharedPanelEntry>
   /** Undefined until the first element came; null while nothing stands behind the id. */
   readonly panel: string | null | undefined
+  /** The start of this person's own keys (`person/<id>/`), null when the kind keeps none per person (`sharedPanels.watch`). */
+  readonly you: string | null
   readonly closed: string | null
   /** Shown here and never sent. */
   readonly local: Changes
@@ -104,6 +106,7 @@ const none: Changes = new Map()
 export const emptyPanel: PanelState = {
   server: new Map(),
   panel: undefined,
+  you: null,
   closed: null,
   local: none,
   sending: undefined,
@@ -132,6 +135,10 @@ export const emptyPanel: PanelState = {
 
 const heldBack = (changes: Changes): Changes => new Map([...changes].map(([key, change]) => [key, { ...change, held: true }]))
 const revisionOf = (server: PanelState['server'], key: string) => server.get(key)?.revision ?? 0
+
+/** A page writes its own value as `me/<name>`; it is kept under the person's key, which `you` names, and shown as `me/` again. */
+const storedKey = (you: string | null, key: string) => (you !== null && key.startsWith('me/') ? `${you}${key.slice('me/'.length)}` : key)
+const shownKey = (you: string | null, key: string) => (you !== null && key.startsWith(you) ? `me/${key.slice(you.length)}` : key)
 
 /** From here on nobody knows whether what waits is the newest, so it gives way when somebody else was faster. */
 const waitingHeldBack = (state: PanelState) => ({ singles: heldBack(state.singles), waiting: heldBack(state.waiting) })
@@ -197,9 +204,10 @@ export const changedTogether = (
   pressed: boolean,
   together: boolean,
 ): PanelState => {
-  const keys = new Set(changes.map(([key]) => key))
+  const named = changes.map(([key, change]) => [storedKey(state.you, key), change] as const)
+  const keys = new Set(named.map(([key]) => key))
   const group = together ? state.groups + 1 : undefined
-  const made = changes.map(([key, change]): readonly [string, Change] => {
+  const made = named.map(([key, change]): readonly [string, Change] => {
     const was = state.server.get(key)?.value
     return [
       key,
@@ -247,6 +255,7 @@ export const received = (state: PanelState, element: SharedPanelsWatchElement): 
     ...state,
     server,
     panel: element.panel,
+    you: element.you,
     closed: element.closed,
     ...(element.all ? { fresh: state.connected, fulls: state.fulls + 1, paused: false, silent: false, off: undefined, unread: undefined } : {}),
   }
@@ -466,9 +475,9 @@ export const refused = (state: PanelState, call: Call, error: PanelError): Panel
 export const shownValues = (state: PanelState) => {
   const values = new Map<string, Schema.Json>()
   const put = (key: string, value: Schema.Json | undefined) => (value === undefined ? values.delete(key) : values.set(key, value))
-  for (const [key, entry] of state.server) put(key, entry.value)
+  for (const [key, entry] of state.server) put(shownKey(state.you, key), entry.value)
   for (const layer of [state.local, state.sending?.changes ?? none, state.singles, state.waiting]) {
-    for (const [key, change] of layer) put(key, change.value)
+    for (const [key, change] of layer) put(shownKey(state.you, key), change.value)
   }
   return {
     loaded: state.panel !== undefined || state.waited || state.off !== undefined,

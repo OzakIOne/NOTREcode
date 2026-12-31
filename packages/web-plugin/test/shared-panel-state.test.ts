@@ -4,6 +4,7 @@ import { Schema } from 'effect'
 import {
   answered,
   type Call,
+  changed,
   changedTogether,
   connection,
   dismissGaveWay,
@@ -17,6 +18,7 @@ import {
   received,
   refused,
   restored,
+  shownValues,
   take,
   useMine,
   wireChanges,
@@ -437,5 +439,36 @@ describe('what a tab keeps of a panel for a reload (^pgkeept5)', () => {
     const offline = connection(changedTogether(live, [['a', { value: 1, held: false }]], true, false), false)
     assert.strictEqual(noticeOf(offline)?.text, 'Not connected. Keep this open: your changes are saved when the connection is back.')
     assert.strictEqual(noticeOf({ ...offline, kept: true })?.text, 'Not connected. Your changes are kept in this tab and saved when the connection is back.')
+  })
+})
+
+describe('a page keeps one value per person (^pgmyvt3k)', () => {
+  const watched = (you: string | null): PanelState =>
+    received(emptyPanel, {
+      _tag: 'Values',
+      panel: 'vote',
+      closed: null,
+      all: true,
+      entries: [
+        { key: 'person/ab12/vote', value: 'B', revision: 1 },
+        { key: 'person/cd34/vote', value: 'C', revision: 2 },
+      ],
+      you,
+      upTo: 2,
+    })
+
+  it('shows the own value of the person as me/ and everybody else’s under their person id', () => {
+    assert.deepStrictEqual(shownValues(watched('person/ab12/')).values, { 'me/vote': 'B', 'person/cd34/vote': 'C' })
+  })
+
+  it('keeps what the page writes as me/ under the own person key, and shows it as me/ at once', () => {
+    const next = changed(watched('person/ab12/'), 'me/vote', { value: 'A', held: false }, true)
+    assert.deepStrictEqual([...next.waiting.keys()], ['person/ab12/vote'])
+    assert.deepStrictEqual(shownValues(next).values, { 'me/vote': 'A', 'person/cd34/vote': 'C' })
+  })
+
+  it('leaves a key as it is when nobody watches as a person (a kind that keeps no own values)', () => {
+    const next = changed(watched(null), 'me/vote', { value: 'A', held: false }, true)
+    assert.deepStrictEqual(shownValues(next).values, { 'person/ab12/vote': 'B', 'person/cd34/vote': 'C', 'me/vote': 'A' })
   })
 })

@@ -228,6 +228,8 @@ export const artifactPages = Effect.fn('artifacts pages setup')(function* (catal
     ...sharePanel({
       kind: pageKind,
       plugin: 'artifacts',
+      // Each person keeps their own value on a page (a vote, a name): `notre.state` writes it as `me/<name>`.
+      personal: true,
       // A page is a thread's: one named for a project or the installation stands for nothing.
       resolve: ({ thread, id }) =>
         thread === undefined
