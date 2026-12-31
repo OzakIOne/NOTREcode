@@ -17,7 +17,7 @@ import {
   type SplitNode,
 } from '@notrecode/runtime-contracts/layout'
 import { pageCode } from '@notrecode/web-plugin/page-part'
-import { describe, LayoutStore, type LayoutStoreFailure } from '../store.ts'
+import { describe, LayoutStore, type LayoutStoreFailure, SaveOutcome } from '../store.ts'
 import type { KeyState } from '../keys.ts'
 import { Bodies, type Registry } from './body.ts'
 import { gestureListening } from './gesture-listening.ts'
@@ -103,7 +103,9 @@ export class SaveLayout extends Command.Service<SaveLayout>()('notrecode/docklay
 
       return ({ revision, document }: { readonly revision: number; readonly document: LayoutDocument }) =>
         store.save(document).pipe(
-          Effect.as(LayoutMessage.Saved({ revision })),
+          Effect.map(outcome =>
+            SaveOutcome.stood(outcome) ? LayoutMessage.SaveLost({ revision, document: outcome.document }) : LayoutMessage.Saved({ revision }),
+          ),
           Effect.catch(error => Effect.succeed(LayoutMessage.SaveFailed({ message: storeNotices.save(error) }))),
         )
     }),
@@ -457,6 +459,17 @@ export interface LayoutPartOptions<R> {
    * `project` takes it in `params.project`. Default: none, so nothing is filled.
    */
   readonly scopedProject?: () => string | undefined
+  /**
+   * Told the change still waiting for its save at each update (`null` once nothing waits), so the host can send it at
+   * once when the tab hides or closes instead of losing the last `saveDelay` (pgsvhdn3). `document` is computed on call.
+   */
+  readonly unsent?: (pending: UnsentLayout | null) => void
+}
+
+/** The change a page has not saved yet: its revision, and the document its save would write. */
+export interface UnsentLayout {
+  readonly revision: number
+  readonly document: () => LayoutDocument
 }
 
 type Opened = Extract<LayoutMessage, { readonly _tag: 'OpenedPanel' }>
@@ -1091,6 +1104,13 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
           saved: Math.max(model.saved, message.revision),
           notice: model.notice.startsWith('The layout was not saved') ? '' : model.notice,
         }),
+      // The stored layout stands over this page's (another tab saved since): drawn here too, unless a newer change is
+      // waiting, which the store now sends on that stored layout. Nothing is said: a layout is not content.
+      SaveLost: message => {
+        if (message.revision !== model.revision) return step({ ...model, saved: Math.max(model.saved, message.revision) })
+        const stands = applied(model, message.document ?? defaultDocument())
+        return step({ ...stands, saved: stands.revision, preset: message.document?.preset ?? null })
+      },
       SaveFailed: message => step({ ...model, notice: message.message }),
       OpenedPanel: message => open(model, message),
       // A phone draws no drop targets, and focus hides every other place a drop could go.
@@ -1493,6 +1513,8 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
     keyState.menuOpen = model.menu !== null
     keyState.focused = model.focused !== null
     keyState.closing = model.closing !== null
+    const due = model.restored && model.revision > model.saved
+    options.unsent?.(due ? { revision: model.revision, document: () => deviceDocumentOf(model) } : null)
     return [
       Subscription.make('docklayout-viewport', phoneWidths.pipe(Stream.map(phone => wrap(LayoutMessage.ChangedViewport({ phone }))))),
       Subscription.make(
@@ -1509,8 +1531,8 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
         [model.gesture.value === 'dragging' ? 'pressed' : model.gesture.value, model.gesture.context.path.join('.')],
         ([value, path]) => pointerMessages({ value, path }).pipe(Stream.map(wrap)),
       ),
-      Subscription.make('docklayout-save', [model.revision, model.restored && model.revision > model.saved], ([revision, due]) =>
-        due ? Stream.fromEffect(Effect.as(Effect.sleep(saveDelay), wrap(LayoutMessage.SaveDue({ revision })))) : Stream.empty,
+      Subscription.make('docklayout-save', [model.revision, due], ([revision, waiting]) =>
+        waiting ? Stream.fromEffect(Effect.as(Effect.sleep(saveDelay), wrap(LayoutMessage.SaveDue({ revision })))) : Stream.empty,
       ),
     ]
   }

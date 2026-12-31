@@ -10,6 +10,7 @@ import { followReads } from '@notrecode/web-plugin/followed-reads'
 import { KeptChanges } from '@notrecode/web-plugin/shared-panel-kept'
 import { cacheAnswerStore } from './answer-store.ts'
 import { DrawnLayout } from './shell/drawn-layout.ts'
+import { KeepaliveInvoke } from './keepalive-invoke.ts'
 import { webClients } from './web-clients.gen.ts'
 import { TabAnswers } from './tab-answers.ts'
 import { followSettingReads } from './web-settings.ts'
@@ -193,6 +194,8 @@ export const kernelClientLayer = (options: {
         Effect.provide(answers.layer),
       )
       const client: TransportClient = { ...socketClient, inspect: probe.inspect }
+      // The last layout save a closing tab sends goes over HTTP to this same server (`keepalive-invoke.ts`).
+      KeepaliveInvoke.configure({ url: options.url, token: options.token })
 
       const kept = yield* Effect.reduce(
         parts,

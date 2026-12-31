@@ -49,9 +49,25 @@ const migrations: ReadonlyArray<Migration> = [
       }),
     ),
   },
+  {
+    // A save names the revision it was made on and its own id: one made on an older layout (another tab's) is not applied.
+    id: '003-docklayout-revision',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(
+        Effect.all([
+          sql`ALTER TABLE docklayout_documents ADD COLUMN revision INTEGER NOT NULL DEFAULT 0`,
+          sql`ALTER TABLE docklayout_documents ADD COLUMN save_id TEXT`,
+        ]),
+      ),
+    ),
+  },
 ]
 
 const Row = Schema.Struct({ document: Schema.String, updated_at: Schema.Number })
+const DeviceLayoutRow = Schema.Struct({ document: Schema.String, updated_at: Schema.Number, revision: Schema.Number, save_id: Schema.NullOr(Schema.String) })
+const Written = Schema.Struct({ updated_at: Schema.Number, revision: Schema.Number })
+const decodeDeviceLayoutRows = Schema.decodeUnknownEffect(Schema.Array(DeviceLayoutRow))
+const decodeWritten = Schema.decodeUnknownEffect(Schema.Array(Written))
 const PresetRow = Schema.Struct({ name: Schema.String, document: Schema.String, updated_at: Schema.Number })
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 const decodePresetRows = Schema.decodeUnknownEffect(Schema.Array(PresetRow))
@@ -167,16 +183,16 @@ export const layoutPlugin = () =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              const rows = yield* sql`SELECT document, updated_at FROM docklayout_documents WHERE device = ${input.device}`.pipe(
-                Effect.flatMap(decodeRows),
+              const rows = yield* sql`SELECT document, updated_at, revision, save_id FROM docklayout_documents WHERE device = ${input.device}`.pipe(
+                Effect.flatMap(decodeDeviceLayoutRows),
                 Effect.mapError(storageFailure),
               )
               const row = rows[0]
-              if (row === undefined) return { document: null, updatedAt: null }
+              if (row === undefined) return { document: null, updatedAt: null, revision: 0, saveId: null }
               // A stored layout this build cannot read reads as none: the client shows its default and the next save replaces it.
               const document = yield* readDocument(row.document).pipe(Effect.orElseSucceed(() => null))
 
-              return { document, updatedAt: row.updated_at }
+              return { document, updatedAt: row.updated_at, revision: row.revision, saveId: row.save_id }
             }),
         }),
         contribute(layoutSet).impl({
@@ -186,10 +202,23 @@ export const layoutPlugin = () =>
             Effect.gen(function* () {
               const text = yield* encodeDocument(input.document).pipe(Effect.mapError(storageFailure))
               const updatedAt = yield* Clock.currentTimeMillis
-              yield* sql`INSERT INTO docklayout_documents (device, document, updated_at) VALUES (${input.device}, ${text}, ${updatedAt})
-                ON CONFLICT (device) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at`.pipe(Effect.mapError(storageFailure))
+              // One statement decides and writes: a save made on `base` replaces the stored layout only while it is still at
+              // that revision, so two tabs of one device never overwrite each other's newer arrangement with an older one.
+              const unconditional = input.base === undefined ? 1 : 0
+              const written = yield* sql`INSERT INTO docklayout_documents (device, document, updated_at, revision, save_id)
+                VALUES (${input.device}, ${text}, ${updatedAt}, 1, ${input.saveId ?? null})
+                ON CONFLICT (device) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at,
+                  revision = docklayout_documents.revision + 1, save_id = excluded.save_id
+                WHERE ${unconditional} = 1 OR docklayout_documents.revision = ${input.base ?? -1}
+                RETURNING updated_at, revision`.pipe(Effect.flatMap(decodeWritten), Effect.mapError(storageFailure))
+              const applied = written[0]
+              if (applied !== undefined) return { updatedAt: applied.updated_at, revision: applied.revision, applied: true }
+              const stored = yield* sql`SELECT updated_at, revision FROM docklayout_documents WHERE device = ${input.device}`.pipe(
+                Effect.flatMap(decodeWritten),
+                Effect.mapError(storageFailure),
+              )
 
-              return { updatedAt }
+              return { updatedAt: stored[0]?.updated_at ?? updatedAt, revision: stored[0]?.revision ?? 0, applied: false }
             }),
         }),
         contribute(layoutReset).impl({
@@ -258,8 +287,10 @@ export const layoutPlugin = () =>
                 Effect.flatMap(read => encodeDocument({ ...read, preset: input.name })),
                 Effect.mapError(storageFailure),
               )
-              yield* sql`INSERT INTO docklayout_documents (device, document, updated_at) VALUES (${device}, ${document}, ${updatedAt})
-                ON CONFLICT (device) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at`.pipe(Effect.mapError(storageFailure))
+              // A switch is a write like any save: a page's save made on the layout before it is not applied over it.
+              yield* sql`INSERT INTO docklayout_documents (device, document, updated_at, revision, save_id) VALUES (${device}, ${document}, ${updatedAt}, 1, NULL)
+                ON CONFLICT (device) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at,
+                  revision = docklayout_documents.revision + 1, save_id = NULL`.pipe(Effect.mapError(storageFailure))
 
               return { device, updatedAt }
             }),

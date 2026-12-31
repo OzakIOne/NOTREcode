@@ -26,11 +26,15 @@ describe('layout plugin', () => {
     Effect.gen(function* () {
       yield* TestClock.setTime(1_000)
       const kernel = yield* makeKernel([exposureBase, layoutPlugin()])
-      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: null, updatedAt: null })
+      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: null, updatedAt: null, revision: 0, saveId: null })
       const document = twoColumns()
-      assert.deepStrictEqual(yield* kernel.invoke(layoutSet, { device: 'laptop', document }), { updatedAt: 1_000 })
-      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document, updatedAt: 1_000 })
-      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'phone' }), { document: null, updatedAt: null }, 'layouts are per device')
+      assert.deepStrictEqual(yield* kernel.invoke(layoutSet, { device: 'laptop', document }), { updatedAt: 1_000, revision: 1, applied: true })
+      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document, updatedAt: 1_000, revision: 1, saveId: null })
+      assert.deepStrictEqual(
+        yield* kernel.invoke(layoutGet, { device: 'phone' }),
+        { document: null, updatedAt: null, revision: 0, saveId: null },
+        'layouts are per device',
+      )
 
       const refused = yield* Effect.exit(
         kernel.invoke(layoutSet, { device: 'laptop', document: { ...document, layout: { ...document.layout, active: 'g9' } } }),
@@ -43,6 +47,40 @@ describe('layout plugin', () => {
     }).pipe(Effect.provide(services)),
   )
 
+  it.effect('applies a save made on the stored revision only, and a load answers the id of the save that wrote it', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(2_000)
+      const kernel = yield* makeKernel([exposureBase, layoutPlugin()])
+      const first = twoColumns()
+      const second: LayoutDocument = { version: 2, layout: Layouts.openPanel(emptyLayout, { kind: 'usage' }), states: {} }
+      const third: LayoutDocument = { version: 2, layout: Layouts.openPanel(emptyLayout, { kind: 'traces' }), states: {} }
+      // Two tabs of one device both loaded revision 0, with nothing stored yet.
+      assert.deepStrictEqual(yield* kernel.invoke(layoutSet, { device: 'laptop', document: first, saveId: 'tab-a-1', base: 0 }), {
+        updatedAt: 2_000,
+        revision: 1,
+        applied: true,
+      })
+      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: first, updatedAt: 2_000, revision: 1, saveId: 'tab-a-1' })
+
+      yield* TestClock.setTime(3_000)
+      assert.deepStrictEqual(
+        yield* kernel.invoke(layoutSet, { device: 'laptop', document: second, saveId: 'tab-b-1', base: 0 }),
+        { updatedAt: 2_000, revision: 1, applied: false },
+        'a save made on revision 0 is not applied over revision 1: the stored layout stands',
+      )
+      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: first, updatedAt: 2_000, revision: 1, saveId: 'tab-a-1' })
+
+      assert.deepStrictEqual(yield* kernel.invoke(layoutSet, { device: 'laptop', document: second, saveId: 'tab-b-2', base: 1 }), {
+        updatedAt: 3_000,
+        revision: 2,
+        applied: true,
+      })
+      // A save that names no base (the CLI, an agent) replaces whatever is stored, and moves the revision on all the same.
+      assert.deepStrictEqual(yield* kernel.invoke(layoutSet, { device: 'laptop', document: third }), { updatedAt: 3_000, revision: 3, applied: true })
+      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: third, updatedAt: 3_000, revision: 3, saveId: null })
+    }).pipe(Effect.provide(services)),
+  )
+
   it.effect('carries layouts and presets saved under the former @notrecode/layout tables over', () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
@@ -52,7 +90,7 @@ describe('layout plugin', () => {
       yield* sql`INSERT INTO layout_documents (device, document, updated_at) VALUES ('laptop', ${text}, 5)`
       yield* sql`INSERT INTO layout_presets (name, document, updated_at) VALUES ('Review', ${text}, 6)`
       const kernel = yield* makeKernel([exposureBase, layoutPlugin()])
-      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: twoColumns(), updatedAt: 5 })
+      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: twoColumns(), updatedAt: 5, revision: 0, saveId: null })
       assert.deepStrictEqual(yield* kernel.invoke(layoutPresetsList, {}), {
         presets: [{ name: 'Review', panels: 2, shape: { left: false, right: false, bottom: false, main: 2 }, updatedAt: 6 }],
       })
@@ -62,7 +100,7 @@ describe('layout plugin', () => {
   it.effect('boots without the mcp plugin: its exposure marks apply only when tools.exposed exists', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernel([layoutPlugin()])
-      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: null, updatedAt: null })
+      assert.deepStrictEqual(yield* kernel.invoke(layoutGet, { device: 'laptop' }), { document: null, updatedAt: null, revision: 0, saveId: null })
     }).pipe(Effect.provide(services)),
   )
 

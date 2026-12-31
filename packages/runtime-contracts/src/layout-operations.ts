@@ -29,7 +29,18 @@ export class LayoutDocumentMissing extends Schema.TaggedError<LayoutDocumentMiss
   hint: Schema.String,
 }) {}
 
-const StoredLayout = Schema.Struct({ document: Schema.NullOr(LayoutDocument), updatedAt: Schema.NullOr(Schema.Int) })
+/** Counts every write of one device's layout: a save made on an older one is not applied (`docklayout.set` `base`). */
+export const LayoutRevision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+/** The id a page gives one save, so the load after a reload tells whether the save it sent as the tab closed arrived. */
+export const LayoutSaveId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/))
+
+const StoredLayout = Schema.Struct({
+  document: Schema.NullOr(LayoutDocument),
+  updatedAt: Schema.NullOr(Schema.Int),
+  revision: LayoutRevision.annotate({ description: 'How many times this device’s layout was written; 0 when it has none.' }),
+  saveId: Schema.NullOr(LayoutSaveId).annotate({ description: 'The id of the save that wrote it, `null` when the write named none.' }),
+})
 
 export const layoutGet = defineOperation({
   id: 'docklayout.get',
@@ -51,9 +62,20 @@ export const layoutSet = defineOperation({
   // The page saves by itself while a thread opens: unnamed, this write made every answer the page had just read old.
   invalidates: ['docklayout.*'],
   description:
-    "Save this device's panel layout. The document is validated: an invalid tree is refused and the stored layout is kept. Runs only when the user asked (the web shell saves after the user rearranges panels).",
-  input: Schema.Struct({ device: DeviceId, document: LayoutDocument }),
-  output: Schema.Struct({ updatedAt: Schema.Int }),
+    "Save this device's panel layout. The document is validated: an invalid tree is refused and the stored layout is kept. With `base`, the save is applied only while the stored layout is still at that revision (`applied: false` otherwise, and the stored one stands). Runs only when the user asked (the web shell saves after the user rearranges panels).",
+  input: Schema.Struct({
+    device: DeviceId,
+    document: LayoutDocument,
+    saveId: Schema.optionalKey(LayoutSaveId).annotate({ description: 'An id for this save, which `docklayout.get` answers back once it is stored.' }),
+    base: Schema.optionalKey(LayoutRevision).annotate({
+      description: 'The revision this layout was made on, as `docklayout.get` answered it; omitted, the save replaces whatever is stored.',
+    }),
+  }),
+  output: Schema.Struct({
+    updatedAt: Schema.Int,
+    revision: LayoutRevision,
+    applied: Schema.Boolean.annotate({ description: '`false` when the stored layout had moved past `base`: it was kept, and `revision` is its own.' }),
+  }),
   error: Schema.Union([LayoutStorageFailure, LayoutDocumentInvalid]),
 })
 

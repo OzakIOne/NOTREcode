@@ -35,6 +35,7 @@ import { readBadges, RememberBadges } from './badge-cache.ts'
 import { KindCache } from './kind-cache.ts'
 import { PhoneBarCache } from './phone-bar-cache.ts'
 import { DrawnLayout } from './drawn-layout.ts'
+import { UnsentLayout } from './unsent-layout.ts'
 import { readLastThreadPanel, RememberLastThreadPanel } from './last-thread.ts'
 import {
   type QuickAction,
@@ -734,6 +735,8 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       const launcher = registry.kinds().find(kind => kind.newTab === true)
       return launcher === undefined ? { kind: shellKinds.thread, params: { threadId: '' } } : { kind: launcher.id, params: {} }
     },
+    // The change still waiting for its save, sent at once as the tab hides or goes (`unsent-layout.ts`).
+    unsent: UnsentLayout.report,
   })
 
   /** Pins or unpins every thread panel `pins` names, without moving the focus (a list press keeps the caret in the list). */
