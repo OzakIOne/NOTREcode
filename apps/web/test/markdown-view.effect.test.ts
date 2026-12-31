@@ -359,6 +359,7 @@ describe('markdown on Effect UI', () => {
         '+const b = 3',
       ].join('\n')
       const closed = yield* drawn(`\`\`\`diff\n${patch}\n\`\`\``)
+      closed.expectMount(CodeHighlight({ code: patch, language: 'diff' }))
       closed.expect(Locator.attr('data-diff-row', 'add')).toHaveText('+const b = 3')
       closed.expect(Locator.attr('data-diff-row', 'del')).toHaveText('-const b = 2')
       closed.expect(Locator.attr('data-diff-row', 'hunk')).toHaveText('@@ -1,2 +1,2 @@')

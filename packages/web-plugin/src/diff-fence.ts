@@ -69,7 +69,51 @@ const rowsOf = (code: string): ReadonlyArray<DiffRow> => {
   return rows
 }
 
+interface SourceLine {
+  readonly index: number
+  readonly prefix: string
+  readonly code: string
+  readonly paint: boolean
+}
+
+/** Parse each side independently. Context informs both grammars but is painted only once. */
+function* sources(rows: ReadonlyArray<DiffRow>) {
+  let before = ''
+  let after = ''
+  let oldLines: Array<SourceLine> = []
+  let newLines: Array<SourceLine> = []
+  function* flush() {
+    if (before && oldLines.some(line => line.paint)) yield { language: before, lines: oldLines }
+    if (after && newLines.length > 0) yield { language: after, lines: newLines }
+    oldLines = []
+    newLines = []
+  }
+  for (const [index, { kind, text }] of rows.entries()) {
+    if (kind === 'hunk' || kind === 'meta') {
+      if (text.startsWith('\\ No newline')) continue
+      yield* flush()
+      if (text.startsWith('diff --git ')) {
+        before = ''
+        after = ''
+      } else if (text.startsWith('--- ')) {
+        before = text.slice(4).split('\t')[0]?.trim() ?? ''
+        after = ''
+      } else if (text.startsWith('+++ ')) {
+        after = text.slice(4).split('\t')[0]?.trim() ?? ''
+        if (after === '/dev/null') after = ''
+      }
+      continue
+    }
+    const prefix = kind === 'context' && !text.startsWith(' ') ? '' : text.slice(0, 1)
+    const line = { index, prefix, code: text.slice(prefix.length) }
+    if (kind !== 'add') oldLines.push({ ...line, paint: kind === 'del' || !after })
+    if (kind !== 'del') newLines.push({ ...line, paint: true })
+  }
+  yield* flush()
+}
+
 export class DiffFence {
+  static readonly sources = sources
   /** Whether a fence's language draws as diff rows: `diff` or `patch`, in any case. */
   static readonly is = (language: string): boolean => diffLanguages.has(language.toLowerCase())
   static readonly rows = rowsOf

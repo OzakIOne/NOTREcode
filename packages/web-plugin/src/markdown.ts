@@ -34,7 +34,7 @@ import {
 import { buttonClasses } from './button-classes.ts'
 import { DiffFence } from './diff-fence.ts'
 import { externalLink, linkNodes } from './link-nodes.ts'
-import { Highlight, type Token } from './highlight.ts'
+import { Highlight, highlightLimits, type Token } from './highlight.ts'
 import { toneClasses } from './highlight-tones.ts'
 import { slotItems } from './slot-items.ts'
 
@@ -256,23 +256,46 @@ const tokenNode = (document: Document, token: Token): Node => {
   return span
 }
 
+const highlightDiff = (element: Element, code: string) =>
+  Effect.gen(function* () {
+    if (code.length > highlightLimits.bytes || element.textContent !== code) return
+    const rows = DiffFence.rows(code)
+    if (rows.length > highlightLimits.lines || element.children.length !== rows.length) return
+    const document = element.ownerDocument
+    for (const source of DiffFence.sources(rows)) {
+      const tokens = yield* Highlight.lines({ language: source.language, code: source.lines.map(line => line.code).join('\n') })
+      if (tokens === null) continue
+      for (const [offset, line] of source.lines.entries()) {
+        if (!line.paint) continue
+        const row = element.children.item(line.index)
+        const parts = tokens[offset]
+        if (row === null || parts === undefined || row.textContent !== line.prefix + line.code) continue
+        if (parts.map(part => part.text).join('') !== line.code) continue
+        row.replaceChildren(document.createTextNode(line.prefix), ...parts.map(token => tokenNode(document, token)))
+      }
+    }
+  })
+
 /**
  * A closed fence's code, coloured once the highlighter has its grammar (`highlight.ts`): the plain text the view drew
  * stays until then, and stays for good when the highlighter leaves it plain. The text never changes, only its spans, so
  * a copy and a selection read exactly what the view drew.
  */
 export const CodeHighlight = Mount.make('CodeHighlight', { args: { code: Schema.String, language: Schema.String } }, (element: Element, args) =>
-  Highlight.lines(args).pipe(
-    Effect.tap(lines =>
-      Effect.sync(() => {
-        if (lines === null || element.textContent !== args.code) return
-        const document = element.ownerDocument
-        element.replaceChildren(
-          ...lines.flatMap((line, index) => [...(index === 0 ? [] : [document.createTextNode('\n')]), ...line.map(token => tokenNode(document, token))]),
-        )
-      }),
-    ),
-  ),
+  DiffFence.is(args.language)
+    ? highlightDiff(element, args.code)
+    : Highlight.lines(args).pipe(
+        Effect.tap(lines =>
+          Effect.sync(() => {
+            if (lines === null || element.textContent !== args.code) return
+            const document = element.ownerDocument
+            element.replaceChildren(
+              ...lines.flatMap((line, index) => [...(index === 0 ? [] : [document.createTextNode('\n')]), ...line.map(token => tokenNode(document, token))]),
+            )
+          }),
+        ),
+        Effect.asVoid,
+      ),
 )
 
 /** The bar's Copy: its own press, and the leading half of the split when the block has commands behind its chevron. */
@@ -302,6 +325,12 @@ const codeFrameOf = <Msg>(h: Html.H<Msg>, item: Extract<Block, { _tag: 'Code' }>
         })
       : []
   const diff = drawn.length === 0 && DiffFence.is(language)
+  const codeView =
+    closed && drawn.length === 0 && (diff || Highlight.languageOf(item.language) !== undefined)
+      ? h.code
+          .key(`code:${item.language}:${item.text}`)
+          .onMount(CodeHighlight({ code: item.text, language: item.language }).pipe(Mount.map(() => Component.noop)))
+      : h.code
   // Copy leads; the chevron beside it opens what the block's language offers, and only then is there a second half.
   const menu = closed ? refs?.codeMenu?.({ language, text: item.text }, key) : undefined
   const actions = menu === undefined || menu.length === 0 ? undefined : menu
@@ -330,20 +359,13 @@ const codeFrameOf = <Msg>(h: Html.H<Msg>, item: Extract<Block, { _tag: 'Code' }>
         .children(
           // A diff is drawn row by row as it streams: a row's role is known from its first character.
           diff
-            ? h.code.children(
+            ? codeView.children(
                 ...DiffFence.rows(item.text).flatMap((row, index) => [
                   ...(index === 0 ? [] : ['\n']),
                   h.span.class(diffRow[row.kind]).attr('data-diff-row', row.kind).children(row.text),
                 ]),
               )
-            : // A fence still streaming changes on every token: it is coloured once its closing fence arrives, unless a
-              // plugin draws it instead.
-              item.open === true || drawn.length > 0 || Highlight.languageOf(item.language) === undefined
-              ? h.code.children(item.text)
-              : h.code
-                  .key(`code:${item.language}:${item.text}`)
-                  .onMount(CodeHighlight({ code: item.text, language: item.language }).pipe(Mount.map(() => Component.noop)))
-                  .children(item.text),
+            : codeView.children(item.text),
         ),
       h.span.class(classes(srOnly, codeStatus)).attr('role', 'status').attr('aria-live', 'polite').attr('data-copy-status', '').children(''),
     )
