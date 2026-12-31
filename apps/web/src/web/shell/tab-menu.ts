@@ -182,6 +182,7 @@ const titleField = (h: H, editing: { readonly panel: string; readonly value: str
     .value(editing.value)
     .onMount(FocusTitle({}))
     .on('pointerdown', ShellMessage.MovedFocus())
+    .on('mousedown', ShellMessage.MovedFocus())
     .on('input', ({ value }) => ShellMessage.TypedTabTitle({ value }))
     .on(
       'keydown',

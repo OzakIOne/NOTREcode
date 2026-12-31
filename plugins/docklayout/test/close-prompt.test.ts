@@ -82,6 +82,34 @@ describe('closing a view that would cost something', () => {
     expect(Object.keys(current().layout.panels)).toEqual([])
   })
 
+  it.effect('asks before closing when its tab is middle-clicked', () =>
+    Effect.gen(function* () {
+      const { registry, part, current, busy, prompt } = setup()
+      prompt(question)
+      const view = makeLayoutView(registry)
+      let latest = current()
+      const Host = Html.component({ name: 'MiddleClosePromptHost', model: LayoutModel, message: LayoutMessage }).make({
+        init: $ => $.set(latest),
+        update: ($, message) => {
+          const next = part.layoutUpdate($.model, message)
+          latest = next.model
+          return $.set(next.model)
+        },
+        view: (h, model) => view(h, model, { wrap: message => message }),
+      })
+      const element = yield* Effect.acquireRelease(
+        Effect.sync(() => document.body.appendChild(document.createElement('div'))),
+        created => Effect.sync(() => created.remove()),
+      )
+      yield* BrowserHost.mountEffect(Host, {}, element, { head: false })
+      element.querySelector(`[data-wb-tab="${busy}"]`)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 1 }))
+      const dialog = yield* appeared(element, '[role="alertdialog"][data-wb-close-prompt]')
+      expect(latest.closing).toEqual({ panels: [busy], question })
+      expect(dialog.textContent).toContain(question)
+      expect(element.querySelector(`[data-wb-tab="${busy}"]`)).not.toBeNull()
+    }).pipe(Effect.scoped),
+  )
+
   it.effect('draws the question as a dialog with Close and Cancel', () =>
     Effect.gen(function* () {
       const { registry, send, current, busy, prompt, part } = setup()

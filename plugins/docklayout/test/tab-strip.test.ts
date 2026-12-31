@@ -221,6 +221,65 @@ describe('strip controls', () => {
     }),
   )
 
+  it.effect('closes a tab on a middle press without showing it', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(host(), {})
+      const tab = (panel: string) => Locator.attr('data-wb-tab', panel)
+      s.resolve(LoadLayout, LayoutMessage.Restored({ document: { version: documentVersion, layout: threeThreads(), states: {} }, notice: '' }))
+        .fire(tab('p0'), 'mousedown', { button: 1 })
+        .expectDefaultPrevented()
+        .expectExact(FocusSelector.make({ selector: '[data-wb-tab="p3"]' }))
+        .resolve(FocusSelector, LayoutMessage.FocusedElement())
+        .expect(tab('p0'))
+        .toBeAbsent()
+        .expect(tab('p3'))
+        .toHaveAttribute('aria-selected', 'true')
+    }),
+  )
+
+  it.effect('closes a tab on a middle press on its close button', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(host(), {})
+      const tab = (panel: string) => Locator.attr('data-wb-tab', panel)
+      s.resolve(LoadLayout, LayoutMessage.Restored({ document: { version: documentVersion, layout: threeThreads(), states: {} }, notice: '' }))
+        .fire(Locator.attr('data-wb-close', 'p2'), 'mousedown', { button: 1 })
+        .expectExact(FocusSelector.make({ selector: '[data-wb-tab="p3"]' }))
+        .resolve(FocusSelector, LayoutMessage.FocusedElement())
+        .expect(tab('p2'))
+        .toBeAbsent()
+        .expect(tab('p3'))
+        .toExist()
+    }),
+  )
+
+  it.effect('keeps a pinned tab on a middle press', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(host(), {})
+      const pinned = Layouts.pinPanel(threeThreads(), { panel: 'p0', pinned: true })
+      s.resolve(LoadLayout, LayoutMessage.Restored({ document: { version: documentVersion, layout: pinned, states: {} }, notice: '' }))
+        .fire(Locator.attr('data-wb-tab', 'p0'), 'mousedown', { button: 1 })
+        .expectIgnored()
+        .expect(Locator.attr('data-wb-tab', 'p0'))
+        .toExist()
+        .expect(Locator.attr('data-wb-tab'))
+        .toHaveCount(3)
+    }),
+  )
+
+  it.effect('leaves a tab alone on a left mousedown', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(host(), {})
+      const tab = (panel: string) => Locator.attr('data-wb-tab', panel)
+      s.resolve(LoadLayout, LayoutMessage.Restored({ document: { version: documentVersion, layout: threeThreads(), states: {} }, notice: '' }))
+        .fire(tab('p0'), 'mousedown', { button: 0 })
+        .expectIgnored()
+        .expect(tab('p0'))
+        .toExist()
+        .expect(tab('p3'))
+        .toHaveAttribute('aria-selected', 'true')
+    }),
+  )
+
   it.effect('lists a group’s tabs in its All tabs menu, the shown one current, and shows the picked one', () =>
     Effect.gen(function* () {
       yield* Effect.promise(RailPopoversChunk.fetch)
