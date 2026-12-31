@@ -12,6 +12,7 @@ export interface InMemoryThread {
   readonly archivedAt?: number | null
   readonly workspaceBranch?: string | null | undefined
   readonly workspaceFailure?: Schema.Json
+  readonly workspaceRead?: Effect.Effect<void>
 }
 
 export interface InMemoryThreadKernel {
@@ -76,14 +77,15 @@ export const makeInMemoryThreadKernel = (initial: ReadonlyArray<InMemoryThread>)
         const page = listed.slice(offset, offset + limit)
         return Effect.succeed({ threads: page.map(encodedThread), next: offset + limit < listed.length ? String(offset + limit) : null, empty: [] })
       }
-      case 'workspaces.changes': {
+      case 'workspaces.branch': {
         const thread = threads.get(decodeThreadId(input))
         if (thread?.workspaceFailure !== undefined) {
           return Effect.fail(operationFailed(operationId, thread.workspaceFailure))
         }
-        return thread === undefined || thread.workspaceBranch === undefined
-          ? Effect.fail(operationFailed(operationId, { _tag: 'WorkspaceNotFound', thread: decodeThreadId(input), hint: 'Start a workspace.' }))
-          : Effect.succeed({ workspace: `ws-${thread.id}`, base: 'main', branch: thread.workspaceBranch, ahead: 1, files: 2, conflicted: false })
+        if (thread === undefined || thread.workspaceBranch === undefined) {
+          return Effect.fail(operationFailed(operationId, { _tag: 'WorkspaceNotFound', thread: decodeThreadId(input), hint: 'Start a workspace.' }))
+        }
+        return Effect.as(thread.workspaceRead ?? Effect.void, { branch: thread.workspaceBranch })
       }
       default:
         return Effect.fail(

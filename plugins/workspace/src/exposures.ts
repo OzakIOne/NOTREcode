@@ -91,6 +91,12 @@ export const entries: ReadonlyArray<Exposure> = [
   },
 
   {
+    _tag: 'Internal',
+    operation: 'workspaces.branch',
+    reason: 'plugin seam: the PR Cockpit sweep reads the branch of every thread in the background; people and agents read it in workspaces.changes',
+  },
+
+  {
     _tag: 'Tool',
     operation: 'workspaces.startOptions',
     cli: { capabilities: ['tools', 'workspace'], path: ['workspaces', 'start-options'], flags: { project: 'project' } },

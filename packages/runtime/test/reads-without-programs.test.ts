@@ -39,6 +39,7 @@ const theProgramIsTheAnswer = [
   'vcs.log',
   'vcs.paths',
   'vcs.show',
+  'workspaces.branch',
   'workspaces.changes',
   'workspaces.diff',
   'workspaces.paths',

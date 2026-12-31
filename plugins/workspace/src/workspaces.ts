@@ -37,6 +37,7 @@ import {
   type WorkspaceRepoStatus,
   type WorkspaceStackUnit,
   workspacesBase,
+  workspacesBranch,
   workspacesChanges,
   workspacesCreate,
   workspacesDiff,
@@ -1404,6 +1405,18 @@ export const workspaceContributions = ({
             paths: multi ? perRepo.flatMap(entry => entry.paths.map(path => ({ ...path, path: `${entry.name}/${path.path}` }))) : (perRepo[0]?.paths ?? []),
             repos: multi ? perRepo : [],
           }
+        }),
+    }),
+
+    contribute(workspacesBranch).impl({
+      name: 'workspace',
+      strength: 'default',
+      run: input =>
+        Effect.gen(function* () {
+          const workspace = yield* load(input.thread)
+          yield* requireDirectory(workspace)
+
+          return { branch: yield* branchOf({ jj, git }, workspace) }
         }),
     }),
 

@@ -1,6 +1,6 @@
 import '../../support/no-network.ts'
 import { describe, expect, it } from '@effect/vitest'
-import { DateTime, Effect, Fiber, Logger, Option, Stream } from 'effect'
+import { DateTime, Deferred, Effect, Fiber, Logger, Option, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { ForgeRateLimit } from '../../../src/domain/forge-rate-limit.ts'
 import { ForgeHost } from '../../../src/domain/forge-repository.ts'
@@ -219,6 +219,26 @@ describe('ThreadLinkSweep', () => {
       expect(warnings).toEqual([staleWarning, staleWarning])
     }).pipe(Effect.provide(Logger.layer([Logger.make(({ message }) => void warnings.push(message))])))
   })
+
+  it.effect('reads the branch of at most four threads at once, then of every thread once the reads answer', () =>
+    Effect.gen(function* () {
+      const gate = yield* Deferred.make<void>()
+      const threads = Array.from({ length: 6 }, (_, index) =>
+        threadOf({ id: `t${index + 1}`, updatedAt: NOW, workspaceBranch: 'merge-queue', workspaceRead: Deferred.await(gate) }),
+      )
+      const server = yield* serverWith({ forge: forgeWith(), threads })
+      const branchCalls = () => server.threadKernel.calls().filter(call => call.operation === 'workspaces.branch')
+      const branchCallOf = (thread: InMemoryThread) => ({ operation: 'workspaces.branch', input: { thread: thread.id } })
+
+      yield* followFeed(server)
+      yield* advance(300)
+      expect(branchCalls()).toEqual(threads.slice(0, 4).map(branchCallOf))
+
+      yield* Deferred.succeed(gate, undefined)
+      yield* settle
+      expect(branchCalls()).toEqual(threads.map(branchCallOf))
+    }),
+  )
 
   it.effect('reads nothing from a forge under 10% of its rate limit', () =>
     Effect.gen(function* () {

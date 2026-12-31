@@ -682,6 +682,7 @@ workspace.readRoots
 workspace.root
 workspaces.autoLand
 workspaces.base
+workspaces.branch
 workspaces.changes
 workspaces.create
 workspaces.diff

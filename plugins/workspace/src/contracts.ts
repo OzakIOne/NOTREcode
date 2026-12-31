@@ -485,6 +485,16 @@ export const workspacesChanges = defineOperation({
   error: CommandError,
 })
 
+export const workspacesBranch = defineOperation({
+  id: 'workspaces.branch',
+  kind: 'query',
+  description:
+    "The branch a thread workspace publishes: the single bookmark of its parent revision, or git's checked-out branch; null when there is none, several, or one per repository. The same `branch` as `workspaces.changes`, without its figures: it reads no diff and records nothing, so it never waits for the repository. Read-only.",
+  input: Schema.Struct({ thread: ThreadId }),
+  output: Schema.Struct({ branch: Schema.NullOr(Schema.String) }),
+  error: CommandError,
+})
+
 /** One repository's revision inside a workspace. */
 export const WorkspaceRepoRevision = Schema.Struct({ name: Schema.String, vcs: RepoVcs, changeId: Schema.String, commitId: Schema.String })
 export type WorkspaceRepoRevision = typeof WorkspaceRepoRevision.Type
@@ -1140,6 +1150,7 @@ export const workspaceOperations = [
   workspacesStatus,
   workspacesBase,
   workspacesRepairBase,
+  workspacesBranch,
   workspacesChanges,
   workspacesForgeInspection,
   workspacesRevision,
