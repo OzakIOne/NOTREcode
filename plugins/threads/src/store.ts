@@ -2192,8 +2192,7 @@ const makeOwnStore = (options: StoreOptions) => {
       readonly from?: number | undefined
       readonly last?: number | undefined
       readonly words?: boolean | undefined
-    }) =>
-      Effect.mapError(turns.listTurns(input), storageFailure),
+    }) => Effect.mapError(turns.listTurns(input), storageFailure),
   }
 }
 

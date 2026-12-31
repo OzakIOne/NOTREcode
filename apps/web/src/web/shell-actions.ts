@@ -1006,7 +1006,7 @@ const madeKey = () => `run-${Intent.fresh()}`
  * same way (`target: { thread: '{threadId}' }`), or itself.
  */
 const filledValue = (value: Schema.Json, values: TemplateValues): Option.Option<Schema.Json> => {
-  if (Array.isArray(value)) return Option.some(value.flatMap(item => Option.toArray(filledValue(item, values))))
+  if (isJsonArray(value)) return Option.some(value.flatMap(item => Option.toArray(filledValue(item, values))))
   if (value === '{threadId}') return Option.some(values.threadId)
   if (isJsonObject(value)) return Option.some(filled(value, values))
   const fact = typeof value === 'string' ? runFact.exec(value)?.[1] : undefined

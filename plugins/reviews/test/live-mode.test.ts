@@ -34,10 +34,7 @@ describe('review rules read the live configuration', () => {
           workspace: dirs.workspace,
           reviews: { mode: 'human' },
           agentLoop: { agents: [{ id: 'executor', model: 'scripted/default', tools: ['fs.write'] }] },
-          turns: [
-            { toolCalls: [{ name: 'fs_write', params: { path: 'live.txt', content: 'live\n' } }] },
-            { text: ['wrote live.txt'] },
-          ],
+          turns: [{ toolCalls: [{ name: 'fs_write', params: { path: 'live.txt', content: 'live\n' } }] }, { text: ['wrote live.txt'] }],
         },
         Effect.gen(function* () {
           const kernel = yield* Kernel

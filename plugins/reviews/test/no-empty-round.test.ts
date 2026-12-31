@@ -20,11 +20,7 @@ describe('a decided review does not open an empty round', () => {
           home: dirs.home,
           workspace: dirs.workspace,
           reviews: { mode: 'human' },
-          turns: [
-            { toolCalls: [{ name: 'fs_write', params: { path: 'n.txt', content: 'one\n' } }] },
-            { text: ['v1'] },
-            { text: ['Accepted, ending'] },
-          ],
+          turns: [{ toolCalls: [{ name: 'fs_write', params: { path: 'n.txt', content: 'one\n' } }] }, { text: ['v1'] }, { text: ['Accepted, ending'] }],
         },
         Effect.gen(function* () {
           const kernel = yield* Kernel

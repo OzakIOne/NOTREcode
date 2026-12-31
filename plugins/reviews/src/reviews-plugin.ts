@@ -593,29 +593,21 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
           // Integrated before the decision is recorded, outside its transaction: JJ can take seconds.
           const review = yield* Effect.flatMap(load(reviewId), requireOpen)
           const integration = yield* integrateIfAsked(review, integrate)
-          return yield* decide(reviewId, current =>
-            Effect.succeed({ ...current, status: 'accepted' as const, decidedAt: now, decidedBy: by, integration }),
-          )
+          return yield* decide(reviewId, current => Effect.succeed({ ...current, status: 'accepted' as const, decidedAt: now, decidedBy: by, integration }))
         })
 
       const refusalOf = (reviewId: string, error: ReviewNotFound | ReviewClosed | ReviewInvalid | ReviewsFailure): ReviewAcceptOutcome =>
         Match.valueTags(error, {
-          ReviewNotFound: () => ({
-            _tag: 'Refused',
+          ReviewNotFound: ({ _tag: tag, hint }) => ({ _tag: 'Refused' as const, reviewId, tag, message: `review ${reviewId} was not found`, hint }),
+          ReviewClosed: ({ _tag: tag, hint, status }) => ({
+            _tag: 'Refused' as const,
             reviewId,
-            tag: error._tag,
-            message: `review ${reviewId} was not found`,
-            hint: error.hint,
+            tag,
+            message: `review ${reviewId} is already ${status}`,
+            hint,
           }),
-          ReviewClosed: () => ({
-            _tag: 'Refused',
-            reviewId,
-            tag: error._tag,
-            message: `review ${reviewId} is already ${error.status}`,
-            hint: error.hint,
-          }),
-          ReviewInvalid: () => ({ _tag: 'Refused', reviewId, tag: error._tag, message: error.message, hint: error.hint }),
-          ReviewsFailure: () => ({ _tag: 'Refused', reviewId, tag: error._tag, message: error.message, hint: error.hint }),
+          ReviewInvalid: ({ _tag: tag, hint, message }) => ({ _tag: 'Refused' as const, reviewId, tag, message, hint }),
+          ReviewsFailure: ({ _tag: tag, hint, message }) => ({ _tag: 'Refused' as const, reviewId, tag, message, hint }),
         })
 
       const accept = (input: typeof reviewsAccept.input.Type) =>

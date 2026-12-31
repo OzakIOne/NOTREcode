@@ -475,8 +475,7 @@ export const threadsTurns = defineOperation({
       description: 'Only the newest turns, this many, still oldest first: what a reader of the last thing a person said asks for in a long thread.',
     }),
     words: Schema.optionalKey(Schema.Boolean).annotate({
-      description:
-        "`false` leaves the words out: `label`, `preview` and the work's `last` come back `''` (a read label is never empty), the rest as always. What a page that draws marks first and reads the words later asks for. Default true.",
+      description: "`false` answers `label`, `preview` and the work's `last` as `''` (a read label is never empty). Default true.",
     }),
   }),
   output: Schema.Struct({

@@ -11,7 +11,7 @@ import { openSession, platform } from '@notrecode/web-plugin/testing'
  */
 
 /** The ids of the head's buttons, in the order the keyboard reaches them. */
-const headButtons = ['thread-filters', 'thread-layout-toggle']
+const headButtons = ['thread-filters']
 
 describe('the thread list’s head, by keyboard', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
@@ -52,7 +52,7 @@ describe('the thread list’s head, by keyboard', () => {
             )
             if (found === null) continue
             reached.add(found.id)
-            if (found.id === 'thread-filters') yield* paths.shoot(page, 'thread-list-head-focus/desktop-title-focused.png', '#thread-list')
+            if (found.id === 'thread-filters') yield* paths.shoot(page, 'thread-list-head-focus/desktop-title-focused.png')
             cut.push(...found.clips.map(clip => `${found.id}: ${clip}`))
           }
           assert.deepStrictEqual([...reached].sort(), [...headButtons].sort(), 'Tab reaches every head button')

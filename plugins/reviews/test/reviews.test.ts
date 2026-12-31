@@ -605,12 +605,12 @@ describe('review gates', () => {
           assert.strictEqual((yield* kernel.invoke(runsGet, { runId: held.runId })).state, 'waiting', 'and the turn is still held')
 
           // Every way to close a review is a person's: an agent asking for any of them is refused.
-          for (const decision of [
-            kernel.invoke(reviewsAccept, { reviewIds: [review.id] }),
-            kernel.invoke(reviewsReject, { reviewId: review.id }),
-            kernel.invoke(reviewsRequestChanges, { reviewId: review.id, text: 'looks fine' }),
+          for (const attempt of [
+            Effect.flip(kernel.invoke(reviewsAccept, { reviewIds: [review.id] }).pipe(asAgent(threadId))),
+            Effect.flip(kernel.invoke(reviewsReject, { reviewId: review.id }).pipe(asAgent(threadId))),
+            Effect.flip(kernel.invoke(reviewsRequestChanges, { reviewId: review.id, text: 'looks fine' }).pipe(asAgent(threadId))),
           ]) {
-            const denied = yield* Effect.flip(decision.pipe(asAgent(threadId)))
+            const denied = yield* attempt
             assert.strictEqual(denied._tag, 'OperationDenied')
           }
           assert.strictEqual((yield* kernel.invoke(reviewsGet, { reviewId: review.id })).status, 'pending', 'a refused call changed nothing')

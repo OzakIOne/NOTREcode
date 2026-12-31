@@ -41,7 +41,9 @@ const accepted: ReadonlyArray<RenderLine> = [
           'status       {review.status}',
           {
             when: '{review.integration|present:1}',
-            lines: ['integration  {review.integration.baseAdvanced|yes:base advanced}{review.integration.baseAdvanced|no:base not moved}[[ — {review.integration.note}]]'],
+            lines: [
+              'integration  {review.integration.baseAdvanced|yes:base advanced}{review.integration.baseAdvanced|no:base not moved}[[ — {review.integration.note}]]',
+            ],
           },
         ],
       },

@@ -46,6 +46,7 @@ const Review = Schema.Struct({
   summary: Schema.String,
 })
 const decodeReview = Schema.decodeUnknownEffect(Review)
+const decodeAccepted = Schema.decodeUnknownEffect(Schema.Struct({ outcomes: Schema.Tuple([Schema.Struct({ review: Review })]) }))
 
 type Client = Awaited<ReturnType<typeof connect>>
 type Async = () => Promise<IteratorResult<unknown, void>>
@@ -202,8 +203,10 @@ describe('criterion 16: a backlog item runs to review on its own', () => {
 
         // 4. A person accepts it. Only then does the item end done — naming the agent that did the work and the person who
         //    accepted it.
-        const accepted = yield* decodeReview(yield* Effect.promise(() => client.call('reviews.accept', { reviewId })))
-        assert.strictEqual(accepted.status, 'accepted')
+        const {
+          outcomes: [accepted],
+        } = yield* decodeAccepted(yield* Effect.promise(() => client.call('reviews.accept', { reviewIds: [reviewId] })))
+        assert.strictEqual(accepted.review.status, 'accepted')
         const done = yield* waitFor(
           () => watch.next(),
           client,

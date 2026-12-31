@@ -75,9 +75,7 @@ const pinnedFingerprint = (reads: ReadonlyArray<PinnedRead>) =>
   ContentHash.long(
     JSON.stringify(
       reads.map(read =>
-        read._tag === 'Command'
-          ? { program: read.program, args: read.args, cwd: read.cwd, output: read.output }
-          : { url: read.url, output: read.output },
+        read._tag === 'Command' ? { program: read.program, args: read.args, cwd: read.cwd, output: read.output } : { url: read.url, output: read.output },
       ),
     ),
   )
@@ -232,8 +230,7 @@ const decodeReceipt = Schema.decodeUnknownOption(Receipt)
 
 /** A `Checks` read's receipt: a failure on the current revision is a violation; anything it cannot prove is partial. */
 const receiptOf = (input: { readonly read: GuardRead; readonly output: Json; readonly now: number }) => {
-  if ('op' in input.read || isPinned(input.read))
-    return { partial: shortOf({ read: input.read, output: input.output, now: input.now }), violation: null }
+  if ('op' in input.read || isPinned(input.read)) return { partial: shortOf({ read: input.read, output: input.output, now: input.now }), violation: null }
   const decoded = decodeReceipt(input.output)
   if (Option.isNone(decoded)) return { partial: 'receipt does not decode as a check verdict', violation: null }
   const receipt = decoded.value
@@ -371,7 +368,7 @@ const runRead = Effect.fn('guard read')(function* (input: {
   readonly earlier: ReadonlyArray<ReadResult>
 }) {
   const guardRead = input.read
-  if (isPinned(guardRead)) return yield* (guardRead._tag === 'Command' ? runCommand(guardRead, input.runner) : runFetch(guardRead, input.runner))
+  if (isPinned(guardRead)) return yield* guardRead._tag === 'Command' ? runCommand(guardRead, input.runner) : runFetch(guardRead, input.runner)
   if ('op' in guardRead && guardRead.forEach !== undefined)
     return yield* runDependent({ kernel: input.kernel, read: guardRead, forEach: guardRead.forEach, earlier: input.earlier })
   const read = queryOf(guardRead)
@@ -683,7 +680,9 @@ export const guardsPlugin = () =>
             return {
               id: guard.id,
               revision: guard.revision,
-              commands: pinned.map(read => (read._tag === 'Command' ? `${read.as}: ${Command.shown(read)} (in ${read.cwd})` : `${read.as}: ${Fetch.shown(read)}`)),
+              commands: pinned.map(read =>
+                read._tag === 'Command' ? `${read.as}: ${Command.shown(read)} (in ${read.cwd})` : `${read.as}: ${Fetch.shown(read)}`,
+              ),
               hash,
             }
           }),

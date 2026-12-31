@@ -296,6 +296,18 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
       // `@backlog:<id>` in a person's message: the item reaches the thread's turns (`mentions.ts`).
       const mentions = yield* backlogMentions(id => backlog.get(id))
 
+      const reviewDecided = (review: typeof reviewsReject.output.Type, decision: 'accepted' | 'changes-requested' | 'rejected') =>
+        backlog
+          .onReviewDecided({
+            threadId: review.threadId,
+            runId: review.runId,
+            reviewId: review.id,
+            decision,
+            note: review.note,
+            integration: review.integration,
+          })
+          .pipe(logged('a review decision did not move its item'))
+
       return [
         // The harness catalog's rows moved here (composition wave 6c): `defaults: true` keeps `mcp.defaultExposures: false` dropping them.
         whenLoaded(exposeTools({ name: 'backlog-catalog', defaults: true, entries: catalogRows })),
@@ -461,9 +473,19 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
                       .pipe(logged('a skipped review did not settle its item')),
           }),
         ),
+        whenLoaded(
+          contribute(reviewsAccept).observe({
+            name: 'item-decision',
+            tap: event =>
+              event._tag === 'Succeeded'
+                ? Effect.forEach(event.output.outcomes, outcome => (outcome._tag === 'Accepted' ? reviewDecided(outcome.review, 'accepted') : Effect.void), {
+                    discard: true,
+                  })
+                : Effect.void,
+          }),
+        ),
         ...(
           [
-            [reviewsAccept, 'accepted'],
             [reviewsRequestChanges, 'changes-requested'],
             [reviewsReject, 'rejected'],
           ] as const
@@ -471,26 +493,7 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
           whenLoaded(
             contribute(operation).observe({
               name: 'item-decision',
-              tap: event => {
-                if (event._tag !== 'Succeeded') return Effect.void
-                const decided = 'outcomes' in event.output
-                  ? event.output.outcomes.flatMap(outcome => (outcome._tag === 'Accepted' ? [outcome.review] : []))
-                  : [event.output]
-
-                return Effect.forEach(
-                  decided,
-                  review =>
-                    backlog.onReviewDecided({
-                      threadId: review.threadId,
-                      runId: review.runId,
-                      reviewId: review.id,
-                      decision,
-                      note: review.note,
-                      integration: review.integration,
-                    }),
-                  { discard: true },
-                ).pipe(logged('a review decision did not move its item'))
-              },
+              tap: event => (event._tag === 'Succeeded' ? reviewDecided(event.output, decision) : Effect.void),
             }),
           ),
         ),

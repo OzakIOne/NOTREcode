@@ -1051,7 +1051,15 @@ describe('thread view author names', () => {
       _tag: 'ReceivedNames',
       profiles: [{ participant: 'guest:inv_abc:1', name: 'Bea', kind: 'human', initials: 'B', color: 'cobalt' }],
     })
-    const railed = send(named.model, { _tag: 'ReceivedTurns', threadId: 't1', asked: named.model.turnsReading, from: 0, turns: [], partial: false, words: false })
+    const railed = send(named.model, {
+      _tag: 'ReceivedTurns',
+      threadId: 't1',
+      asked: named.model.turnsReading,
+      from: 0,
+      turns: [],
+      partial: false,
+      words: false,
+    })
     // A second snapshot from the same author asks for nothing: the name is known.
     const again = ThreadViewPart.update(railed.model, received({ _tag: 'Snapshot', thread: 't1', messages: [guest(2, 'guest:inv_abc:1')], cursor: 2 }))
     assert.deepStrictEqual(

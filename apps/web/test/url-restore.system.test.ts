@@ -154,7 +154,7 @@ describe('the URL restores what it names', () => {
       () =>
         Effect.gen(function* () {
           const { open, pageErrors } = yield* openLiveSession(JSON.stringify([{ text: ['Done.'] }]))
-          const page = yield* open(variants[0])
+          const page = yield* open(desktop)
           yield* threadReady(page)
           // A stored arrangement first, so the reload below has one to move the thread to.
           yield* saved(page)
