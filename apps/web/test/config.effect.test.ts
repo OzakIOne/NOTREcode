@@ -1575,7 +1575,7 @@ describe('Settings › Config on Effect UI', () => {
         .toHaveText('Saving to')
         .click(Locator.attr('id', 'config-group-x'))
         .expect(Locator.attr('data-setting-source', 'runs.pollIntervalMillis'))
-        .toHaveText('Set in profile · default null')
+        .toHaveText('Override · Set in profile · default null')
         .expect(Locator.attr('data-setting-note', 'runs.pollIntervalMillis'))
         .toHaveText(masked.note ?? '')
       const story = yield* Story.make(ConfigNoDeps, every)
