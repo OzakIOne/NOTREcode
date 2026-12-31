@@ -549,16 +549,21 @@ describe.concurrent('codex app-server: one process per thread', () => {
     }),
   )
 
-  live('names the directories at the SQLite -shm/-wal paths when the server cannot open its state, not a sign-in', () =>
+  live('reports both SQLite sidecars and leaves their empty directories intact when the server cannot open its state', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
       const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-codex-home-' })
+      const sidecars = ['shm', 'wal'].map(suffix => path.join(home, `state_5.sqlite-${suffix}`))
+      for (const directory of sidecars) yield* fs.makeDirectory(directory)
       const failure = yield* Effect.flip(serverOf({ mode: ['--fake-state-db'], environment: { CODEX_HOME: home } }))
       if (failure._tag !== 'ExternalAgentFailure') return assert.fail(`expected ExternalAgentFailure, got ${failure._tag}`)
       assert.match(failure.message, /stopped before it answered initialize/)
       assert.include(failure.hint, `ls -ld ${home}/*.sqlite*`)
       assert.match(failure.hint, /-shm/)
+      assert.match(failure.hint, /-wal/)
       assert.notMatch(failure.hint, /codex login status/)
+      for (const directory of sidecars) assert.deepStrictEqual(yield* fs.readDirectory(directory), [])
     }),
   )
 })
