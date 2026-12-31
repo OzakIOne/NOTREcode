@@ -1,8 +1,8 @@
-import { agentExternalAccount } from '@notrecode/agent-runtime-contracts/accounts'
 import { agentExternalCli } from '@notrecode/agent-runtime-contracts/cli'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Effect, FileSystem, Record, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import { leaseAs } from './account-lease.ts'
 import { followCodex } from './codex-follow.ts'
 import { CloudSessionRefused } from './contracts.ts'
 import type { CloudRecords } from './records.ts'
@@ -32,22 +32,7 @@ export const codexCommand = {
  */
 export const codexAs = Effect.fn('cloud codex account')(function* (account: string, threadId: string) {
   const kernel = yield* Kernel
-  const only = 'This session takes that account only, so nothing was sent.'
-  const lease = yield* kernel.invoke(agentExternalAccount, { agent: 'codex', threadId, exclude: [], requiredAccount: account, strictQuota: true }).pipe(
-    Effect.mapError(error =>
-      error._tag === 'ExternalAccountUnavailable'
-        ? new CloudSessionRefused({ message: `${account} cannot be used now: ${error.message}. ${only}`, hint: error.hint })
-        : new CloudSessionRefused({
-            message: `Whether ${account} can be used could not be read. ${only}`,
-            hint: 'Check that the ai-accounts plugin is on: `notre accounts list`.',
-          }),
-    ),
-  )
-  if (lease.account !== account || !lease.environment.CODEX_HOME || (lease.host !== undefined && lease.host !== 'local'))
-    return yield* new CloudSessionRefused({
-      message: `${account} is not usable on this machine. ${only}`,
-      hint: '`notre accounts list` shows where each account is signed in.',
-    })
+  const lease = yield* leaseAs('codex', 'CODEX_HOME', account, threadId)
   // No plugin that says which CLI to run is the same as one that has no opinion.
   const cli = yield* Effect.orElseSucceed(kernel.invoke(agentExternalCli, { agent: 'codex' }), () => null)
   const environment = { ...Record.map(lease.environment, value => value ?? undefined), OPENAI_API_KEY: undefined, CODEX_API_KEY: undefined }

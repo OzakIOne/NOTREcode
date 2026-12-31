@@ -10,10 +10,11 @@ An experiment, **off by default**: `notre plugins enable cloud-sessions`. It als
 | ---------------- | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cloud.preview`  | query    | tool, MCP, `notre`, palette | `path` (default: the thread's workspace), `provider` (`codex` or `claude`, default both) → `{ code, providers }`; fails with `CloudPreviewFailed` |
 | `cloud.sessions` | query    | tool, MCP, `notre`, palette | `limit` → the recorded sessions, newest first, each with `canSend` and one next step; for the owner of the installation; asks no provider         |
+| `cloud.add`      | mutation | owner, from the UI and CLI  | `session` (`session_…`, `cse_…` or its `claude.ai/code` link), `account`, `path` → records a Claude Code session a person started; sends nothing  |
 | `cloud.check`    | mutation | the same, a person only     | `session`, `found` (`running`, `ended`, `not-there`): what a person saw at the provider. It sends nothing                                         |
 | `cloud.start`    | mutation | person confirms             | Preview a Codex turn and follow it with `--confirm`                                                                                               |
-| `cloud.send`     | mutation | person confirms             | Follow up on the same account and remote thread                                                                                                   |
-| `cloud.stop`     | mutation | owner                       | Request an interrupt and wait for evidence of the outcome                                                                                         |
+| `cloud.send`     | mutation | person confirms             | Follow up on the same account and remote thread (Codex), or queue a message to a Claude Code session with `--confirm`                             |
+| `cloud.stop`     | mutation | owner                       | Request an interrupt and wait for evidence of the outcome (Codex); a Claude Code session is stopped on its page                                   |
 
 ## Starting Codex
 
@@ -24,6 +25,14 @@ Check that access in Codex once and add `--verified-access owner/repository` on 
 Every message still requires `--confirm`. Before starting, Git reads the live branch tip from origin without a password prompt. A mismatch, missing branch or failed read stops the start. The CLI receives the message over stdin in a disposable empty directory. Usage counts against the selected account.
 
 Keep the command open to follow the turn. Use `notre cloud sessions` to see the result and `notre cloud send <id> "<message>"` to preview a follow-up. Add `--confirm` to send. From another terminal, `notre cloud stop <id>` requests an interrupt.
+
+## Claude Code sessions
+
+Start the session on claude.ai/code yourself, then record it here: `notre cloud add <session id or link>`. Add `--account <id>` when more than one Claude account is turned on, and `--path <absolute checkout>` to record the repository's origin, branch and commit from a local checkout. Adding contacts no provider and sends nothing; adding a session that is already recorded returns that one.
+
+`notre cloud send <id> "<message>"` previews the message; add `--confirm` to queue it with `claude -p --cloud <session>`. The message goes in on stdin, from an empty disposable folder, under the account's own sign-in only. Claude Code answers when the message is queued, not when it is done, so the session shows **queued** and nothing says what the session does with it. The session's page shows that. A message whose answer never came within a minute is **unsure**, and nothing sends it again by itself.
+
+Claude Code cannot be stopped from here: `notre cloud stop` names the session's page. To bring a session back to a local checkout, the next step says to run `claude --teleport <session>` in a clean checkout of the same repository, signed in as the same account, once the session has pushed its branch.
 
 ## What it reads
 
@@ -53,14 +62,17 @@ A plain `claude --cloud` can upload a copy of the repository, with the history o
 
 One row per session: provider, account, the provider's session id, the id of a doubtful message, environment, the code it started from, thread and run here. It is saved before the official CLI starts, and the session id as soon as the CLI prints it.
 
-| State                            | What is proven                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------------- |
-| `sending`, `running`             | The CLI was handed the message; the provider began the turn                       |
-| `unsure`                         | The message may or may not have arrived. Both ids are kept                        |
-| `unfollowed`                     | The turn began, and nothing here follows it any more                              |
-| `waiting`                        | The session asks a person something                                               |
-| `stop-asked`                     | A stop was asked and nobody confirmed it                                          |
-| `finished`, `failed`, `not-sent` | The last turn is over, or its message never left. Only these take another message |
+| State                            | What is proven                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `sending`, `running`             | The CLI was handed the message; the provider began the turn                                  |
+| `queued`                         | The provider took the last message into its queue; nothing here follows what it does with it |
+| `unsure`                         | The message may or may not have arrived. Both ids are kept                                   |
+| `unfollowed`                     | The turn began, and nothing here follows it any more                                         |
+| `waiting`                        | The session asks a person something                                                          |
+| `stop-asked`                     | A stop was asked and nobody confirmed it                                                     |
+| `finished`, `failed`, `not-sent` | The last turn is over, or its message never left. Only these take another message            |
+
+A Claude Code session moves between `unfollowed`, `queued`, `unsure`, `failed` and `not-sent`; it has no `finished`, because Claude Code does not report one here.
 
 1. **Nothing is sent again by itself**, after a restart either. An `unsure` session offers one action: open it at the provider, then `notre cloud check <session> --found <running|ended|not-there>`.
 2. **The account stays with the session.** Missing, signed out or turned off, it stops the next message and the next step says so. No other account is used.

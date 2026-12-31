@@ -396,6 +396,7 @@
     "checks.list",
     "checks.runs",
     "chrome.watch",
+    "cloud.add",
     "cloud.check",
     "cloud.preview",
     "cloud.send",
