@@ -8,8 +8,9 @@ import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
 import { snapshotOfPullRequestDetail } from '../../domain/thread-pull-request-link.ts'
 import type { PullRequestSnapshot, ThreadId, ThreadPullRequestLink } from '../../domain/thread-pull-request-link.ts'
 import { ForgeRateLimits } from '../forge/forge-rate-limits.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
-import { forkParentOfLookup } from '../forge/forge-strategy.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
+import { forkParentOfLookup } from '../../forge/forge.ts'
+import type { ForgeStrategy } from '../../forge/forge.ts'
 import { PullRequestDetails } from '../pull-requests/pull-request-details.ts'
 import { Repositories } from '../repositories/repositories.ts'
 import { ThreadDirectory } from '../threads/thread-directory.ts'
@@ -57,12 +58,12 @@ const makeThreadLinkSweep = Effect.gen(function* () {
     return shownFactsOf(previous) === shownFactsOf(snapshot) ? [] : touched
   })
 
-  const findBranchPullRequest = Effect.fnUntraced(function* (thread: ThreadSummary, project: string, branch: string) {
+  const findBranchPullRequest = Effect.fnUntraced(function* (thread: ThreadSummary, project: string, branch: string, strategies: ReadonlyArray<ForgeStrategy>) {
     const origin = yield* Effect.option(repositories.originOf(project))
     if (Option.isNone(origin)) {
       return null
     }
-    const strategy = registry.strategyFor(origin.value.host)
+    const strategy = ForgeStrategies.forHost(strategies, origin.value.host)
     if (Option.isNone(strategy) || !(yield* rateLimits.allowsBackgroundRead(origin.value.host))) {
       return null
     }
@@ -84,7 +85,12 @@ const makeThreadLinkSweep = Effect.gen(function* () {
     return preferred === null || closedBeforeThreadStarted(preferred, thread.createdAtMillis) ? null : preferred
   })
 
-  const lookUpBranch = Effect.fnUntraced(function* (thread: ThreadSummary, links: ReadonlyArray<ThreadPullRequestLink>, nowMillis: number) {
+  const lookUpBranch = Effect.fnUntraced(function* (
+    thread: ThreadSummary,
+    links: ReadonlyArray<ThreadPullRequestLink>,
+    nowMillis: number,
+    strategies: ReadonlyArray<ForgeStrategy>,
+  ) {
     yield* Ref.update(lastBranchLookups, known => new Map([...known, [thread.id, nowMillis]]))
     const branch = yield* directory.workspaceBranch(thread.id)
     if (Option.isNone(branch) || thread.project === null) {
@@ -94,7 +100,7 @@ const makeThreadLinkSweep = Effect.gen(function* () {
     if (onBranch) {
       return []
     }
-    const found = yield* findBranchPullRequest(thread, thread.project, branch.value)
+    const found = yield* findBranchPullRequest(thread, thread.project, branch.value, strategies)
     if (found === null) {
       return []
     }
@@ -133,10 +139,12 @@ const makeThreadLinkSweep = Effect.gen(function* () {
       { concurrency: SWEEP_CONCURRENCY },
     )
     const threadsById = new Map(threads.map(thread => [thread.id, thread]))
+    const branchLookupThreads = work.branchLookups.flatMap(threadId => Option.toArray(Option.fromUndefinedOr(threadsById.get(threadId))))
+    const strategies = branchLookupThreads.length === 0 ? [] : yield* registry.strategies
     const looked = yield* Effect.forEach(
-      work.branchLookups.flatMap(threadId => Option.toArray(Option.fromUndefinedOr(threadsById.get(threadId)))),
+      branchLookupThreads,
       thread =>
-        lookUpBranch(thread, links, nowMillis).pipe(
+        lookUpBranch(thread, links, nowMillis, strategies).pipe(
           Effect.tap(() => forgetBranchLookupFailure(thread.id)),
           Effect.tapError(error => warnOncePerBranchLookupFailure(thread, error.message)),
           Effect.orElseSucceed((): ReadonlyArray<ThreadId> => []),

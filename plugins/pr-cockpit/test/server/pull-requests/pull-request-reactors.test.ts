@@ -10,7 +10,7 @@ import { makePullRequestActivity, makePullRequestComment, makePullRequestDetail,
 import { makeThreadLinksTestServer } from '../../support/thread-links-test-server.ts'
 import { reactionSignatureOf } from '../../../src/domain/pull-request-reactors.ts'
 import type { PullRequestReactors } from '../../../src/domain/pull-request-reactors.ts'
-import { ForgeRequestFailed } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeRequestFailed } from '../../../src/forge/forge.ts'
 
 const target = makePullRequestTarget(7)
 const other = makePullRequestTarget(8)

@@ -98,6 +98,7 @@
     "@notrecode/pools",
     "@notrecode/portals",
     "@notrecode/pr-cockpit",
+    "@notrecode/pr-cockpit-github",
     "@notrecode/pr-steward",
     "@notrecode/presence",
     "@notrecode/pull-requests-github",

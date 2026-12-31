@@ -1,3 +1,4 @@
+import { prCockpitForgeOperations } from '../forge/forge.ts'
 import { prCockpitForgesList } from './forges-list-contract.ts'
 import { prCockpitProjectsList } from './projects-list-contract.ts'
 import { prCockpitPullRequestsRunAction } from './pull-request-action-contract.ts'
@@ -30,6 +31,7 @@ import {
 } from './thread-pull-requests-contracts.ts'
 
 export const prCockpitOperations = [
+  ...prCockpitForgeOperations,
   prCockpitPullRequestsList,
   prCockpitPullRequestsFilterOptions,
   prCockpitReviewRequestCount,

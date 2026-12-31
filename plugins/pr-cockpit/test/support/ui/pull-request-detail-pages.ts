@@ -4,6 +4,8 @@ import { DateTime, Schema } from 'effect'
 import type { PullRequestChecksOutput } from '../../../src/contracts/pull-request-checks-contract.ts'
 import type { PullRequestDetailOutput } from '../../../src/contracts/pull-request-detail-contract.ts'
 import type { ForgeCapabilities } from '../../../src/domain/forge-capabilities.ts'
+import type { ForgeLinks } from '../../../src/domain/forge-links.ts'
+import { PULL_REQUEST_FILES_LIMIT } from '../../../src/domain/pull-request-files.ts'
 import { makePullRequestChecks } from '../../../src/domain/pull-request-checks.ts'
 import type { PullRequestActivity } from '../../../src/domain/pull-request-activity.ts'
 import type { PullRequestTimeline } from '../../../src/domain/pull-request-timeline.ts'
@@ -32,6 +34,7 @@ import { ReadPullRequestTimeline } from '../../../src/ui/pull-request-timeline/t
 import type { PullRequestChecksPage, PullRequestChecksUnreadable } from '../../../src/ui/queries/get-pull-request-checks.ts'
 import type { PullRequestDetailPage, PullRequestDetailUnreadable } from '../../../src/ui/queries/get-pull-request-detail.ts'
 import type { PullRequestLinkedThreadsUnreadable } from '../../../src/ui/queries/list-pull-request-linked-threads.ts'
+import { githubForgeLinks } from '../forge-links-fixtures.ts'
 import { FIXTURE_HEAD_SHA, makePullRequestActivity, makePullRequestTimeline } from '../pull-request-fixtures.ts'
 import { PAGE_RECEIVED_AT } from './pull-request-list-pages.ts'
 
@@ -41,12 +44,15 @@ export const makeFoundDetailPage = (
   detail: PullRequestDetail,
   receivedAtMillis: number = PAGE_RECEIVED_AT,
   capabilities: ForgeCapabilities = GITHUB_CAPABILITIES,
+  forge: { readonly forgeName?: string; readonly fileListLimit?: number; readonly links?: ForgeLinks } = {},
 ): PullRequestDetailPage => ({
   answer: {
     _tag: 'Found',
     detail,
-    forgeName: 'GitHub',
+    forgeName: forge.forgeName ?? 'GitHub',
     capabilities,
+    fileListLimit: forge.fileListLimit ?? PULL_REQUEST_FILES_LIMIT,
+    links: forge.links ?? githubForgeLinks,
     fetchedAt: DateTime.makeUnsafe(receivedAtMillis),
   },
   receivedAtMillis,

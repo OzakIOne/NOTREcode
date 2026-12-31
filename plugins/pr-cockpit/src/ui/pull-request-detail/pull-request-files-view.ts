@@ -391,6 +391,7 @@ const FilePatch = (
   diffKey: string,
   pullRequest: ReviewContext['pullRequest'],
   pullRequestUrl: string,
+  forgeName: string,
   shownTag: 'AllChanges' | 'OneCommit',
   shownSha: string | null,
   shownParent: string | null,
@@ -412,6 +413,7 @@ const FilePatch = (
     hideWhitespaceChanges,
     revealedWhitespace,
     pullRequestUrl,
+    forgeName,
     patchExpansion: {
       entry: patchEntry,
       request: {
@@ -455,6 +457,7 @@ const DrawnPatch = (
     readonly hideWhitespaceChanges: boolean
     readonly revealedWhitespace: string
     readonly pullRequestUrl: string
+    readonly forgeName: string
     readonly patchExpansion: {
       readonly entry: PatchExpansionFile
       readonly request: PatchExpansionRequestFields
@@ -500,7 +503,9 @@ const DrawnPatch = (
     }
     if (loadedDiffEntry._tag === 'Failed') {
       const sentence =
-        loadedDiffEntry.reason === null ? (loadedDiffEntry.message ?? 'This diff could not be read.') : loadedDiffUnavailableSentence(loadedDiffEntry.reason)
+        loadedDiffEntry.reason === null
+          ? (loadedDiffEntry.message ?? 'This diff could not be read.')
+          : loadedDiffUnavailableSentence(loadedDiffEntry.reason, options.forgeName)
       const canRetry = loadedDiffEntry.reason === null || loadedDiffCanRetry(loadedDiffEntry.reason)
       const forgeLink =
         loadedDiffEntry.reason === 'no-diff' && options.pullRequestUrl !== ''
@@ -802,6 +807,7 @@ const ChangedFile = (
           hideWhitespaceChanges: options.hideWhitespaceChanges,
           revealedWhitespace: options.revealedWhitespace,
           pullRequestUrl: context.pullRequestUrl,
+          forgeName: context.forgeName,
           patchExpansion,
           loadedDiff,
         })
@@ -819,6 +825,7 @@ const ChangedFile = (
             hideWhitespaceChanges: options.hideWhitespaceChanges,
             revealedWhitespace: options.revealedWhitespace,
             pullRequestUrl: context.pullRequestUrl,
+            forgeName: context.forgeName,
             patchExpansion,
             loadedDiff,
           })
@@ -840,6 +847,7 @@ const ChangedFile = (
             options.changedImageDiffKey,
             context.pullRequest,
             context.pullRequestUrl,
+            context.forgeName,
             shownTag,
             shownSha,
             shownParent,
@@ -869,7 +877,7 @@ const ChangedFile = (
           ),
         ViewedFileToggle(h, { file, viewed }),
       ),
-      ViewedFileAside(h, { file, viewed }),
+      ViewedFileAside(h, { file, viewed, forgeName: context.forgeName }),
       open && (replacesMissingNote ? imageArea : imageArea === null ? patchContent() : [imageArea, patchContent()]),
       open && fileReview !== null && FileReviewLeftovers(h, fileReview),
     )
@@ -907,14 +915,14 @@ const hiddenFilesSentence = (hidden: { readonly count: number; readonly withDisc
 
 const LoadMoreFilesFooter = (
   h: ReviewH,
-  options: { readonly files: FilesListing; readonly loadMore?: FilesLoadMore },
+  options: { readonly files: FilesListing; readonly loadMore?: FilesLoadMore; readonly forgeName: string; readonly fileListLimit: number },
 ): false | ReturnType<ReviewH['div']> | ReturnType<ReviewH['p']> => {
-  const { files, loadMore } = options
+  const { files, loadMore, forgeName, fileListLimit } = options
   if (!files.truncated) {
     return false
   }
   if (loadMore?.limitReached === true) {
-    return h.p.class(styles.note).attr('data-pr-files-limit', '').children(filesLimitSentence)
+    return h.p.class(styles.note).attr('data-pr-files-limit', '').children(filesLimitSentence(forgeName, fileListLimit))
   }
   if (loadMore === undefined) {
     return false
@@ -1068,6 +1076,8 @@ const FilesList = (
             totalFiles: options.totalFiles,
             truncated: files.truncated,
             limitReached: options.loadMore?.limitReached === true,
+            forgeName: context.forgeName,
+            fileListLimit: context.fileListLimit,
           }),
         })
       })()
@@ -1113,7 +1123,7 @@ const FilesList = (
         }),
       ),
     ),
-    viewed !== undefined && ViewedFilesTruncatedNote(h, { viewed }),
+    viewed !== undefined && ViewedFilesTruncatedNote(h, { viewed, forgeName: context.forgeName }),
     h.div.class(styles.split).children(
       h.div
         .class(styles.diffColumn)
@@ -1151,7 +1161,12 @@ const FilesList = (
               filesTruncated: files.truncated,
               filesAtLimit: review.context.facts.filesAtLimit,
             }),
-          LoadMoreFilesFooter(h, { files, ...(options.loadMore === undefined ? null : { loadMore: options.loadMore }) }),
+          LoadMoreFilesFooter(h, {
+            files,
+            forgeName: context.forgeName,
+            fileListLimit: context.fileListLimit,
+            ...(options.loadMore === undefined ? null : { loadMore: options.loadMore }),
+          }),
         ),
       treePane,
     ),

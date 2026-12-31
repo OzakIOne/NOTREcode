@@ -1,6 +1,7 @@
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
 import { ForgeCapabilities } from '../domain/forge-capabilities.ts'
+import { ForgeLinks } from '../domain/forge-links.ts'
 import { PullRequestDetail } from '../domain/pull-request-detail.ts'
 import { PullRequestTarget } from '../domain/pull-request-target.ts'
 import { pullRequestReadFailures } from './pull-request-read-outcomes.ts'
@@ -10,6 +11,8 @@ export const PullRequestDetailOutput = Schema.TaggedUnion({
     detail: PullRequestDetail,
     forgeName: Schema.String,
     capabilities: ForgeCapabilities,
+    fileListLimit: Schema.Int,
+    links: ForgeLinks,
     fetchedAt: Schema.DateTimeUtcFromString,
   },
   ...pullRequestReadFailures,

@@ -257,6 +257,10 @@
           "source": "notrecode:standard",
           "enabled": false
         },
+        "pr-cockpit-github": {
+          "source": "notrecode:standard",
+          "enabled": false
+        },
         "pools": {
           "source": "notrecode:standard"
         },

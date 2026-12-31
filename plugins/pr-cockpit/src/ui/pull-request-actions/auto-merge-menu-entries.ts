@@ -12,7 +12,7 @@ export const autoMergeMenuEntries = (detail: PullRequestDetail, context: PullReq
   ) {
     return []
   }
-  const forgeName = context.forgeName ?? 'GitHub'
+  const forgeName = context.forgeName ?? 'This forge'
   const control = autoMergeMenuControlOf({
     detail,
     capabilities: context.capabilities,

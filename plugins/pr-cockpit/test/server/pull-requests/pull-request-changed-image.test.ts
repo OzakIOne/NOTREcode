@@ -6,7 +6,7 @@ import { makePng } from '../../support/image-fixtures.ts'
 import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strategy.ts'
 import { makePullRequestDetail, makePullRequestTarget, makeRepositoryRef } from '../../support/pull-request-fixtures.ts'
 import { makeForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
-import { ForgeSignInRequired } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeSignInRequired } from '../../../src/forge/forge.ts'
 import { readPullRequestChangedImage } from '../../../src/server/pull-requests/pull-request-changed-image.ts'
 
 const target = makePullRequestTarget(7)

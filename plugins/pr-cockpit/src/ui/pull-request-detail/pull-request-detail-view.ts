@@ -10,6 +10,7 @@ import type { PullRequestLinkedThreadsOutput } from '../../contracts/pull-reques
 import type { PullRequestDetailOutput } from '../../contracts/pull-request-detail-contract.ts'
 import type { ForgeCapabilities, MergeMethod, PermittedPullRequestActions } from '../../domain/forge-capabilities.ts'
 import { permittedPullRequestActions } from '../../domain/forge-capabilities.ts'
+import type { ForgeLinks } from '../../domain/forge-links.ts'
 import type { ForgeSignIn } from '../../domain/forge-sign-in.ts'
 import { countChecksByStanding, sortChecksFailingFirst } from '../../domain/pull-request-checks.ts'
 import type { PullRequestCheck, PullRequestChecks } from '../../domain/pull-request-checks.ts'
@@ -111,6 +112,8 @@ export interface FoundPullRequest {
   readonly detail: PullRequestDetail
   readonly forgeName: string
   readonly capabilities: ForgeCapabilities
+  readonly fileListLimit: number
+  readonly links: ForgeLinks
   readonly receivedAtMillis: number
 }
 
@@ -132,7 +135,14 @@ const displayOfAnswer = (answer: PullRequestDetailOutput, receivedAtMillis: numb
     Found: answer => {
       return {
         _tag: 'Found',
-        found: { detail: answer.detail, forgeName: answer.forgeName, capabilities: answer.capabilities, receivedAtMillis },
+        found: {
+          detail: answer.detail,
+          forgeName: answer.forgeName,
+          capabilities: answer.capabilities,
+          fileListLimit: answer.fileListLimit,
+          links: answer.links,
+          receivedAtMillis,
+        },
         openedPullRequest,
         refetchFailure: null,
       } as const
@@ -416,6 +426,7 @@ const DescriptionSection = (
     readonly detail: PullRequestDetail
     readonly pullRequest: PullRequestTarget
     readonly forgeName: string
+    readonly links: ForgeLinks
     readonly description: DescriptionEditState
     readonly people: ReadonlyArray<MentionSuggestion>
   },
@@ -428,6 +439,7 @@ const DescriptionSection = (
         detail: options.detail,
         pullRequest: options.pullRequest,
         forgeName: options.forgeName,
+        links: options.links,
         state: options.description,
         people: options.people,
       }),
@@ -648,6 +660,7 @@ const ShownView = (h: H, options: FoundPullRequestOptions, context: ReviewContex
           detail,
           pullRequest: context.pullRequest,
           forgeName: options.found.forgeName,
+          links: options.found.links,
           description: options.description,
           people: context.writingPeople ?? [],
         }),
@@ -732,6 +745,9 @@ const FoundPullRequestContent = (h: H, options: FoundPullRequestOptions) => {
     revealedWhitespace: options.revealedWhitespace,
     pullRequest: options.openedPullRequest,
     pullRequestUrl: detail.url,
+    forgeName: options.found.forgeName,
+    fileListLimit: options.found.fileListLimit,
+    links: options.found.links,
     baseBranch: detail.baseBranch,
     newCommits: options.reviewFacts.newCommits,
     newestHeadSha: options.newestHeadSha,
@@ -748,6 +764,7 @@ const FoundPullRequestContent = (h: H, options: FoundPullRequestOptions) => {
   return [
     PullRequestTitleHeader(h, {
       ...titleHeaderFactsOf(detail, options.titleEdit),
+      forgeName: options.found.forgeName,
       panelKey,
       titleAreaFinalFocus: menuEntries.length === 0 ? deleteBranchDialogIdOf(panelKey) : null,
       leading: [PullRequestStateIcon(h, detail)],

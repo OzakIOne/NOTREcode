@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Option } from 'effect'
 import type { PullRequestActionOutput, RunPullRequestActionInput } from '../../contracts/pull-request-action-contract.ts'
 import { forgeActionOfPullRequestAction, pullRequestActionRefusal } from '../../domain/pull-request-action.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
 import type { ThreadPullRequests } from '../thread-links/thread-pull-requests.ts'
 import { PullRequestDetails, pullRequestReadFailureOf, unsupportedHost } from './pull-request-details.ts'
 import type { PullRequestList } from './pull-request-list.ts'
@@ -22,9 +22,10 @@ const makePullRequestActions: Effect.Effect<PullRequestActionsShape, never, Forg
     const announceActedOn = yield* makePullRequestWriteAnnouncement
 
     const run = Effect.fn('pull request action run')(function* ({ pullRequest, action }: RunPullRequestActionInput) {
-      const strategy = registry.strategyFor(pullRequest.host)
+      const strategies = yield* registry.strategies
+      const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
       if (Option.isNone(strategy)) {
-        return unsupportedHost(pullRequest.host)
+        return yield* unsupportedHost(registry, pullRequest.host, strategies)
       }
       const fresh = yield* details.readFreshDetail(pullRequest)
       if (fresh._tag !== 'Found') {

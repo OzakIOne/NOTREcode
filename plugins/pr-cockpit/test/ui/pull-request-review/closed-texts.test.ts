@@ -12,8 +12,8 @@ import type { PullRequestReviewState, ReviewFacts, ReviewStep } from '../../../s
 import { noReviewDrafts, shownDraftsAfter } from '../../../src/ui/pull-request-review/review-drafts-change.ts'
 import { keepReviewDrafts, readReviewDrafts, reviewDraftsStorageKey } from '../../../src/ui/pull-request-review/review-drafts-storage.ts'
 import {
-  EDIT_CHANGED_WARNING,
   editChangedSinceStarted,
+  editChangedWarning,
   unfinishedCommentCountForDiscardQuestion,
   unfinishedCommentCountForSubmit,
 } from '../../../src/ui/pull-request-review/review-closed-texts.ts'
@@ -127,7 +127,7 @@ describe('closed field texts', () => {
     const entry = closed(editField, 'Changed body', 'Original body')
     expect(editChangedSinceStarted(entry, 'Original body')).toBe(false)
     expect(editChangedSinceStarted(entry, 'New body on GitHub')).toBe(true)
-    expect(EDIT_CHANGED_WARNING).toBe('The comment changed on GitHub since this edit began.')
+    expect(editChangedWarning('GitHub')).toBe('The comment changed on GitHub since this edit began.')
     expect(editChangedSinceStarted(closed(lineField, 'Why?', ''), 'Anything')).toBe(false)
   })
 

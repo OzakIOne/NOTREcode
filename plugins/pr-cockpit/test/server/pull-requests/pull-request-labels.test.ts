@@ -7,7 +7,7 @@ import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strateg
 import type { InMemoryForgeOptions } from '../../support/in-memory-forge-strategy.ts'
 import { makePullRequestDetail, makePullRequestTarget } from '../../support/pull-request-fixtures.ts'
 import { makeThreadLinksTestServer } from '../../support/thread-links-test-server.ts'
-import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/forge/forge.ts'
 
 const target = makePullRequestTarget(7)
 const host = ForgeHost.make('github.com')

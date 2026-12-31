@@ -5,9 +5,9 @@ import type { ClosedText, FieldText, KeptComment, LineField, ReviewDrafts, Revie
 import { reviewFieldKey } from './pull-request-review-message.ts'
 import { isUnfinishedEditOf } from './review-drafts-change.ts'
 
-export const EDIT_CHANGED_WARNING = 'The comment changed on GitHub since this edit began.'
-
 // oxlint-disable-next-line antislop/no-export-bag -- the closed text seam: the review views and state plus the closed text tests share closed text, kept comment, field text and submit count helpers
+export const editChangedWarning = (forgeName: string): string => `The comment changed on ${forgeName} since this edit began.`
+
 export const closedTextOf = (drafts: Pick<ReviewDrafts, 'closedTexts'>, field: ReviewField): ClosedText | null =>
   drafts.closedTexts.find(entry => reviewFieldKey(entry.field) === reviewFieldKey(field)) ?? null
 

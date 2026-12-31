@@ -117,6 +117,9 @@ const unsupportedHost: PullRequestListProblem = {
   projects,
   message: 'No forge serves gitlab.example',
 }
+const noCodeHostSentence =
+  'PR Cockpit has no code host to read. Turn on Example forge with `notre plugins enable example-forge` or in Settings › Plugins, then select Refresh.'
+const noCodeHost: PullRequestListProblem = { _tag: 'NoCodeHost', message: noCodeHostSentence }
 const gheRequestFailed: PullRequestListProblem = {
   _tag: 'ForgeRequestFailed',
   host: ForgeHost.make('ghe.example'),
@@ -864,6 +867,40 @@ describe('PullRequestListPanel scene', () => {
         .resolve(ReadPullRequestList, listed(makeListedPage([]), { search: 'zebra' }))
         .expect(Locator.attr('data-pr-empty'))
         .toHaveText(/^Nothing matches “zebra”/u)
+    }),
+  )
+
+  it.effect('shows the turn-on sentence once in place of the empty state with no code host, and no empty-list words', () =>
+    Effect.gen(function* () {
+      const s = yield* restoredScene()
+      s.resolve(ReadPullRequestList, listed(makeListedPage([], { repositories: [], problems: [noCodeHost] })))
+        .expect(emptyList)
+        .toHaveText(noCodeHostSentence)
+        .expect(problemsBanner)
+        .toBeAbsent()
+        .expect(Locator.text('No pull requests'))
+        .toBeAbsent()
+        .expect(Locator.text('Nothing is open'))
+        .toBeAbsent()
+      expect(s.all(Locator.text(noCodeHostSentence, { exact: true }))).toHaveLength(1)
+    }),
+  )
+
+  it.effect('shows the turn-on sentence with no code host, then reads pull requests after a refresh once a host is on', () =>
+    Effect.gen(function* () {
+      const s = yield* restoredScene()
+      s.resolve(ReadPullRequestList, listed(makeListedPage([], { problems: [noCodeHost] })))
+        .expect(emptyList)
+        .toHaveText(noCodeHostSentence)
+        .click(HtmlLocator.role('button', { name: 'Refresh' }))
+        .expectExact(RefreshPullRequestList)
+        .resolve(RefreshPullRequestList, PullRequestListPanelMessage.SucceededRefreshPullRequestList())
+        .expectExact(ReadPullRequestList)
+        .resolve(ReadPullRequestList, listed(makeListedPage([authoredReady])))
+        .expect(emptyList)
+        .toBeAbsent()
+        .expect(HtmlLocator.role('link', { name: '#12 Ship the login fix' }))
+        .toExist()
     }),
   )
 

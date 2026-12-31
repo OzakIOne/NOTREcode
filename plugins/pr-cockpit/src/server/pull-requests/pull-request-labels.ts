@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Option } from 'effect'
 import type { ChangeLabelsInput, ChangeLabelsOutput, LabelCandidatesInput, LabelCandidatesOutput } from '../../contracts/pull-request-label-contracts.ts'
 import { pullRequestLabelsChangeRefusal } from '../../domain/pull-request-labels.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
 import type { ThreadPullRequests } from '../thread-links/thread-pull-requests.ts'
 import { PullRequestDetails, pullRequestReadFailureOf, unsupportedHost } from './pull-request-details.ts'
 import type { PullRequestList } from './pull-request-list.ts'
@@ -22,9 +22,10 @@ const makePullRequestLabels: Effect.Effect<PullRequestLabelsShape, never, ForgeR
     const announceAttemptedWrite = yield* makePullRequestWriteAnnouncement
 
     const labelCandidates = Effect.fn('pull request labels label candidates')(function* ({ pullRequest }: LabelCandidatesInput) {
-      const strategy = registry.strategyFor(pullRequest.host)
+      const strategies = yield* registry.strategies
+      const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
       if (Option.isNone(strategy)) {
-        return unsupportedHost(pullRequest.host)
+        return yield* unsupportedHost(registry, pullRequest.host, strategies)
       }
       const read = yield* Effect.result(strategy.value.labelCandidates(pullRequest))
 
@@ -38,9 +39,10 @@ const makePullRequestLabels: Effect.Effect<PullRequestLabelsShape, never, ForgeR
     const changeLabels = Effect.fn('pull request labels change labels')(function* ({ pullRequest, add, remove }: ChangeLabelsInput) {
       return yield* runPullRequestWrite(
         Effect.gen(function* () {
-          const strategy = registry.strategyFor(pullRequest.host)
+          const strategies = yield* registry.strategies
+          const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
           if (Option.isNone(strategy)) {
-            return unsupportedHost(pullRequest.host)
+            return yield* unsupportedHost(registry, pullRequest.host, strategies)
           }
           const fresh = yield* details.readFreshDetail(pullRequest)
           if (fresh._tag !== 'Found') {

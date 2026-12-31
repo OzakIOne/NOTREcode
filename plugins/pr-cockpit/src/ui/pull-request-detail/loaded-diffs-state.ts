@@ -107,20 +107,20 @@ const loadedDiffPathsAt = (state: LoadedDiffsState, diffKey: string): ReadonlyAr
 export const loadedDiffCanRetry = (reason: (typeof FileDiffUnavailableReason)[number]): boolean =>
   reason === 'time' || reason === 'failed' || reason === 'merge-base'
 
-export const loadedDiffUnavailableSentence = (reason: (typeof FileDiffUnavailableReason)[number]): string => {
+export const loadedDiffUnavailableSentence = (reason: (typeof FileDiffUnavailableReason)[number], forgeName: string): string => {
   switch (reason) {
     case 'too-large':
       return 'This diff is too large to show here.'
     case 'no-diff':
-      return 'GitHub does not give the diff of this file.'
+      return `${forgeName} does not give the diff of this file.`
     case 'refused':
-      return 'The diff GitHub gave does not match this file, so it was not shown.'
+      return `The diff ${forgeName} gave does not match this file, so it was not shown.`
     case 'absent':
-      return 'GitHub’s diff does not include this file.'
+      return `${forgeName}’s diff does not include this file.`
     case 'type-change':
       return 'This file changed type, so its diff cannot be shown here.'
     case 'not-text':
-      return 'The diff GitHub gave is not text that can be shown.'
+      return `The diff ${forgeName} gave is not text that can be shown.`
     case 'missing':
       return 'This file was not found in that commit.'
     case 'time':

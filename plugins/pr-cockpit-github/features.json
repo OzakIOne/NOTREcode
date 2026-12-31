@@ -1,0 +1,109 @@
+{
+  "plugin": "pr-cockpit-github",
+  "features": [
+    {
+      "id": "github-host",
+      "title": "PR Cockpit reads and acts on GitHub through your signed-in gh CLI",
+      "summary": "Registers github.com on PR Cockpit's forge seam: PR Cockpit lists, reads and reviews GitHub pull requests and sends the comments, reviews, labels, edits and actions a person confirms. With this plugin off, PR Cockpit still boots and shows: PR Cockpit has no code host to read. Turn on PR Cockpit for GitHub with `notre plugins enable pr-cockpit-github` or in Settings › Plugins, then select Refresh. No gh call starts.",
+      "surfaces": ["server"],
+      "operations": [],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/pr-cockpit-github/test/plugin.test.ts",
+          "test": "PR Cockpit and the GitHub plugin list a github.com pull request through scripted gh and fetch"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/pr-cockpit-github/test/plugin.test.ts",
+          "test": "PR Cockpit alone boots, reports no code host and starts no gh"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-files.test.ts",
+          "kind": "unit",
+          "test": "reads page after page, and says when it stopped at 300 files"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-auto-merge.test.ts",
+          "kind": "unit",
+          "test": "shows GitHub’s refusal when the pull request can already be merged, and never merges it"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-auto-merge.test.ts",
+          "kind": "unit",
+          "test": "fails with the maybe-happened message when GitHub’s answer is lost, after sending the mutation once"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-review.test.ts",
+          "kind": "unit",
+          "test": "submits the verdict, the summary and the inline comments in one mutation, on the commit the person reviewed"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-review.test.ts",
+          "kind": "unit",
+          "test": "lists the reviewers already asked first, teams included, and leaves the author out"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-review.test.ts",
+          "kind": "unit",
+          "test": "requests a person’s review and takes back a team’s over REST"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-images.test.ts",
+          "kind": "unit",
+          "test": "downloads nothing for a text of another pull request, or for none"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-image-download.test.ts",
+          "kind": "unit",
+          "test": "sends no token, cookie or other credential"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-images.test.ts",
+          "kind": "unit",
+          "test": "renders only the image address of an unsent text, once per address, with its parentheses and spaces escaped"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-images.test.ts",
+          "kind": "unit",
+          "test": "shows an unsent image as missing when the markdown does not show it, when it cannot be downloaded, or when GitHub refuses"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/forge/forge-strategy-parity.test.ts",
+          "kind": "unit",
+          "test": "finds the image of an unsent text and misses another address alike"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-changed-image.test.ts",
+          "kind": "unit",
+          "test": "reads both sides of each status, the old side at the old path of a rename"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-file-diff.test.ts",
+          "kind": "unit",
+          "test": "reads the compare diff at the merge base and head when GitHub gives no patch, cuts the file and caches the diff"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-actions.test.ts",
+          "kind": "unit",
+          "test": "closes an open pull request with closePullRequest on its node id, and answers done for one already closed without mutating"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-actions.test.ts",
+          "kind": "unit",
+          "test": "reopens a closed pull request with reopenPullRequest, answers done when already open, and shows GitHub’s reason when refused"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-revert.test.ts",
+          "kind": "unit",
+          "test": "reports a forbidden mutation as not permitted, and every other refusal type with GitHub’s words"
+        },
+        {
+          "file": "plugins/pr-cockpit-github/test/server/github/github-pull-request-revert.test.ts",
+          "kind": "unit",
+          "test": "reverts a merged pull request with `revertPullRequest` pinned to its node id, accepted only with a revert pull request in the answer"
+        }
+      ]
+    }
+  ]
+}

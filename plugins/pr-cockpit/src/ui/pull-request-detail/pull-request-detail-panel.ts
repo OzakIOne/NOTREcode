@@ -25,7 +25,7 @@ import { diffLineKey, diffLineRefOf } from '../../domain/diff-placement.ts'
 import { mergePullRequestFiles } from '../../domain/pull-request-files.ts'
 import type { PullRequestFile } from '../../domain/pull-request-files.ts'
 import type { PullRequestDetail } from '../../domain/pull-request-detail.ts'
-import { parsePullRequestRemarkLink } from '../../domain/pull-request-remark-link.ts'
+import { parsePullRequestRemarkLink, parseRemarkAnchor } from '../../domain/pull-request-remark-link.ts'
 import { PullRequestReviewWrite } from '../../domain/pull-request-review.ts'
 import type { DiffLineRef, ReviewAnchor } from '../../domain/pull-request-review.ts'
 import type { PatchHunk } from '../../domain/unified-patch.ts'
@@ -1271,7 +1271,11 @@ const rereadFailedCommitFiles = (step: PullRequestDetailPanelStep, target: PullR
 const filesOutsideView = (model: PullRequestDetailPanelModel): boolean =>
   model.review.dialog === 'submit' || (model.loadingNewCommits && shownFilesOf(model) !== null)
 
-const foundDetailOf = (page: PullRequestDetailPage | null) => (page?.answer._tag === 'Found' ? page.answer.detail : null)
+const foundAnswerOf = (page: PullRequestDetailPage | null) => (page?.answer._tag === 'Found' ? page.answer : null)
+
+const foundDetailOf = (page: PullRequestDetailPage | null) => foundAnswerOf(page)?.detail ?? null
+
+const fileListLimitOf = (page: PullRequestDetailPage | null): number | null => foundAnswerOf(page)?.fileListLimit ?? null
 
 interface SettledAutoMergeOutcome {
   readonly action: PullRequestActionState
@@ -1544,7 +1548,21 @@ const detailRead = PullRequestDetailPanelDef.update('SucceededReadPullRequestDet
           ...(autoMergeAfterReconcile === withAction.model.autoMerge ? null : { autoMerge: autoMergeAfterReconcile }),
           ...(closesDeleteBranchDialog ? { deleteBranchDialog: null } : null),
         })
-  const arrived = advanceRemarkArrival(reconciled)
+  const withCanonicalRemark =
+    answer._tag === 'Found' && reconciled.model.remarkArrival._tag === 'Searching'
+      ? (() => {
+          const searching = reconciled.model.remarkArrival
+          const canonical = parseRemarkAnchor(searching.anchor, answer.links)
+          if (canonical === null) {
+            return reconciled.evolve({
+              remarkArrival: initialRemarkArrival,
+              ...(reconciled.model.view === 'conversation' ? { view: 'summary' as const } : null),
+            })
+          }
+          return canonical === searching.anchor ? reconciled : reconciled.evolve({ remarkArrival: { ...searching, anchor: canonical } })
+        })()
+      : reconciled
+  const arrived = advanceRemarkArrival(withCanonicalRemark)
   if (!resolveDeleteBranchFocus) {
     return arrived
   }
@@ -1834,7 +1852,7 @@ const clickedLoadMoreFiles = PullRequestDetailPanelDef.update('ClickedLoadMoreFi
       return $.evolve({})
     }
     const entry = filePageEntryOf(model.filePages, diffKey)
-    if (filePageLimitReached(shown.files.files.length, entry)) {
+    if (filePageLimitReached(shown.files.files.length, entry, fileListLimitOf(latestValueOf(model.detail)))) {
       return $.evolve({})
     }
     const started = startLoadMoreFilePage(model.filePages, diffKey)
@@ -1854,7 +1872,7 @@ const clickedLoadMoreFiles = PullRequestDetailPanelDef.update('ClickedLoadMoreFi
     return $.evolve({})
   }
   const entry = filePageEntryOf(model.filePages, diffKey)
-  if (filePageLimitReached(chosen.files.files.length, entry)) {
+  if (filePageLimitReached(chosen.files.files.length, entry, fileListLimitOf(latestValueOf(model.detail)))) {
     return $.evolve({})
   }
   const started = startLoadMoreFilePage(model.filePages, diffKey)
@@ -2581,7 +2599,7 @@ const reviewFactsOf = (model: PullRequestDetailPanelModel): ReviewFacts => {
           ? { _tag: 'Unreadable' }
           : { _tag: 'Read', files: shown.files.files },
     filesTruncated: shown?.files.truncated ?? false,
-    filesAtLimit: shown !== null && filePageLimitReached(shown.files.files.length, allEntry),
+    filesAtLimit: shown !== null && filePageLimitReached(shown.files.files.length, allEntry, fileListLimitOf(latestDetail)),
     newCommits,
   }
 }
@@ -3774,7 +3792,8 @@ const advanceRemarkArrival = (step: PullRequestDetailPanelStep, event: RemarkAdv
   if (target === null) {
     return step
   }
-  if (event._tag === 'ThreadRead' && remarkAnchorKind(searching.anchor) === 'line') {
+  const links = foundAnswerOf(latestValueOf(step.model.detail))?.links
+  if (event._tag === 'ThreadRead' && links !== undefined && remarkAnchorKind(searching.anchor, links) === 'line') {
     const message = event.message
     const failure = message._tag === 'FailedReadThreadComments' ? message.message : message.output._tag === 'Found' ? null : readFailureMessage(message.output)
     const activity = displayPullRequestActivity(step.model.activity)
@@ -3798,8 +3817,7 @@ const advanceRemarkArrival = (step: PullRequestDetailPanelStep, event: RemarkAdv
     }
   }
   const detail = displayPullRequestDetail({ restored: step.model.restored, openedPullRequest: target, result: step.model.detail })
-  const drawn = detail._tag === 'Found' && step.model.view === 'conversation'
-  if (!drawn) {
+  if (detail._tag !== 'Found' || step.model.view !== 'conversation') {
     return step
   }
   if (!step.model.conversation.restored) {
@@ -3834,6 +3852,8 @@ const advanceRemarkArrival = (step: PullRequestDetailPanelStep, event: RemarkAdv
     activity: display.activity,
     review: step.model.review,
     anchor: searching.anchor,
+    host: target.host,
+    links: detail.found.links,
     depth: step.model.activityDepth,
     activityLoading: step.model.conversationLoad._tag === 'Loading',
     tried: searching.tried,
@@ -3892,7 +3912,11 @@ const clickedRemarkLink = ($: PullRequestDetailPanelUpdate, address: string): Pu
   if (target === null) {
     return $.evolve({})
   }
-  const link = parsePullRequestRemarkLink(address)
+  const found = foundAnswerOf(latestValueOf($.model.detail))
+  if (found === null) {
+    return $.evolve({})
+  }
+  const link = parsePullRequestRemarkLink(address, target.host, found.links)
   if (link === null) {
     return $.evolve({})
   }
@@ -5052,10 +5076,11 @@ const PullRequestDetailPanelNoDeps = PullRequestDetailPanelDef.make({
     const commitEntry = commitKey === null ? null : filePageEntryOf(model.filePages, commitKey)
     const filesTotalFiles =
       shownFiles !== null && model.filesBaseBranch === baseBranch ? (foundDetailOf(latestValueOf(model.detail))?.changeSize?.changedFiles ?? null) : null
+    const fileListLimit = fileListLimitOf(latestValueOf(model.detail))
     const allChangesLoadMore: FilesLoadMore = {
       loading: allEntry.loading,
       failure: allEntry.failure,
-      limitReached: filePageLimitReached(shownFiles?.files.files.length ?? 0, allEntry),
+      limitReached: filePageLimitReached(shownFiles?.files.files.length ?? 0, allEntry, fileListLimit),
       disabled: model.files.waiting || (shownFiles !== null && model.filesBaseBranch !== baseBranch),
       onClick: PullRequestDetailPanelMessage.ClickedLoadMoreFiles({ commitSha: null }),
     }
@@ -5064,7 +5089,7 @@ const PullRequestDetailPanelNoDeps = PullRequestDetailPanelDef.make({
         ? {
             loading: commitEntry.loading,
             failure: commitEntry.failure,
-            limitReached: filePageLimitReached(chosenCommit.files.files.length, commitEntry),
+            limitReached: filePageLimitReached(chosenCommit.files.files.length, commitEntry, fileListLimit),
             disabled: false,
             onClick: PullRequestDetailPanelMessage.ClickedLoadMoreFiles({ commitSha: chosenCommit.files.sha }),
           }

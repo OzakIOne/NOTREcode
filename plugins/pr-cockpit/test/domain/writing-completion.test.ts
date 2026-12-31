@@ -1,13 +1,6 @@
 import '../support/no-network.ts'
 import { describe, expect, it } from '@effect/vitest'
-import {
-  completionWordAt,
-  gitHubReferenceSearchQuery,
-  localMentionSuggestions,
-  matchesMention,
-  referenceNumberFor,
-  withoutGitHubSearchSyntax,
-} from '../../src/domain/writing-completion.ts'
+import { completionWordAt, localMentionSuggestions, matchesMention, referenceNumberFor } from '../../src/domain/writing-completion.ts'
 
 const after = (text: string, marker: string) => {
   const index = text.indexOf(marker)
@@ -68,21 +61,7 @@ describe('completionWordAt', () => {
   })
 })
 
-describe('withoutGitHubSearchSyntax and reference search queries', () => {
-  it('removes quotes, backslashes, colons and control characters and collapses spaces', () => {
-    expect(withoutGitHubSearchSyntax('  fix "retry" is:pr\\draft\nnow  ')).toBe('fix retry is pr draft now')
-    expect(withoutGitHubSearchSyntax('"unclosed OR repo:evil/x')).toBe('unclosed OR repo evil/x')
-    expect(withoutGitHubSearchSyntax('  \n\t ')).toBe('')
-  })
-
-  it('quotes a title search and never lets it add qualifiers', () => {
-    expect(gitHubReferenceSearchQuery('acme/demo', '')).toBe('repo:acme/demo sort:updated-desc')
-    expect(gitHubReferenceSearchQuery('acme/demo', '   ')).toBe('repo:acme/demo sort:updated-desc')
-    expect(gitHubReferenceSearchQuery('acme/demo', 'retry cap')).toBe('repo:acme/demo in:title "retry cap"')
-    expect(gitHubReferenceSearchQuery('acme/demo', 'Retry "cap": draft\\')).toBe('repo:acme/demo in:title "Retry cap draft"')
-    expect(gitHubReferenceSearchQuery('acme/demo', '123')).toBe('repo:acme/demo in:title "123"')
-  })
-
+describe('referenceNumberFor', () => {
   it('reads a positive reference number only from digits that fit an issue number', () => {
     expect(referenceNumberFor('123')).toBe(123)
     expect(referenceNumberFor(' 42 ')).toBe(42)

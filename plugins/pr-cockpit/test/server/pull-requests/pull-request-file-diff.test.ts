@@ -5,7 +5,7 @@ import { ForgeHost } from '../../../src/domain/forge-repository.ts'
 import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strategy.ts'
 import { makePullRequestDetail, makePullRequestTarget, makeRepositoryRef } from '../../support/pull-request-fixtures.ts'
 import { makeForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
-import { ForgeSignInRequired } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeSignInRequired } from '../../../src/forge/forge.ts'
 import { readPullRequestFileDiff } from '../../../src/server/pull-requests/pull-request-file-diff.ts'
 
 const target = makePullRequestTarget(7)

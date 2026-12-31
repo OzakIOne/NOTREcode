@@ -12,8 +12,8 @@ import type { PullRequestChecks } from '../../domain/pull-request-checks.ts'
 import type { PullRequestDetail } from '../../domain/pull-request-detail.ts'
 import { pullRequestTargetKey } from '../../domain/pull-request-target.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
-import type { ForgeError, ForgePullRequestNotFound, ForgeStrategy, PullRequestActivityCursors } from '../forge/forge-strategy.ts'
+import { ForgeRegistry, ForgeStrategies, type ForgeRegistryShape } from '../forge/forge-registry.ts'
+import type { ForgeError, ForgePullRequestNotFound, ForgeStrategy, PullRequestActivityCursors } from '../../forge/forge.ts'
 import { PullRequestList } from './pull-request-list.ts'
 import { RefetchSignals } from './refetch-signals.ts'
 
@@ -122,11 +122,18 @@ export const pullRequestReadFailureOf = (strategy: ForgeStrategy, error: ForgeEr
       ({ _tag: 'ForgeRequestFailed', host: error.host, forgeName: strategy.forgeName, message: error.message }) satisfies PullRequestReadFailure,
   })
 
-export const unsupportedHost = (host: ForgeHost): Extract<PullRequestReadFailure, { readonly _tag: 'UnsupportedHost' }> => ({
-  _tag: 'UnsupportedHost',
-  host,
-  message: `No forge PR Cockpit knows serves ${host}`,
-})
+export const unsupportedHost = (
+  registry: ForgeRegistryShape,
+  host: ForgeHost,
+  strategies: ReadonlyArray<ForgeStrategy>,
+): Effect.Effect<Extract<PullRequestReadFailure, { readonly _tag: 'UnsupportedHost' }>> =>
+  strategies.length === 0
+    ? Effect.map(registry.noCodeHostMessage, (message): Extract<PullRequestReadFailure, { readonly _tag: 'UnsupportedHost' }> => ({
+        _tag: 'UnsupportedHost',
+        host,
+        message,
+      }))
+    : Effect.succeed({ _tag: 'UnsupportedHost', host, message: `No forge PR Cockpit knows serves ${host}` })
 
 const listFactsOfDetail = (detail: PullRequestDetail): string =>
   JSON.stringify([
@@ -165,9 +172,10 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
   const knownBaseBranches = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
 
   const readFiles = Effect.fn('pull request details files read')(function* ({ pullRequest, page, expectedHeadSha }: FilesKey) {
-    const strategy = registry.strategyFor(pullRequest.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(pullRequest.host)
+      return yield* unsupportedHost(registry, pullRequest.host, strategies)
     }
     const request = page === undefined ? undefined : { page, ...(expectedHeadSha === undefined ? null : { expectedHeadSha }) }
     const read = yield* Effect.result(strategy.value.pullRequestFiles(pullRequest, request))
@@ -191,9 +199,10 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
   })
 
   const readCommits = Effect.fn('pull request details commits read')(function* (target: PullRequestTarget) {
-    const strategy = registry.strategyFor(target.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, target.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(target.host)
+      return yield* unsupportedHost(registry, target.host, strategies)
     }
     const read = yield* Effect.result(strategy.value.pullRequestCommits(target))
     if (read._tag === 'Failure') {
@@ -210,9 +219,10 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
   })
 
   const readTimeline = Effect.fn('pull request details timeline read')(function* ({ pullRequest, before }: TimelineKey) {
-    const strategy = registry.strategyFor(pullRequest.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(pullRequest.host)
+      return yield* unsupportedHost(registry, pullRequest.host, strategies)
     }
     const read = yield* Effect.result(strategy.value.pullRequestTimeline(pullRequest, before))
     if (read._tag === 'Failure') {
@@ -229,9 +239,10 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
   })
 
   const readCommitFiles = Effect.fn('pull request details commit files read')(function* ({ pullRequest, sha, page }: CommitFilesKey) {
-    const strategy = registry.strategyFor(pullRequest.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(pullRequest.host)
+      return yield* unsupportedHost(registry, pullRequest.host, strategies)
     }
     const request = page === undefined ? undefined : { page }
     const read = yield* Effect.result(strategy.value.pullRequestCommitFiles(pullRequest, sha, request))
@@ -254,9 +265,11 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
     pullRequest,
     depth,
   }: ActivityCacheKey) {
-    const strategy = registry.strategyFor(pullRequest.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
     if (Option.isNone(strategy)) {
-      return { _tag: 'Other', output: unsupportedHost(pullRequest.host), remainingMillis: 0 } satisfies ActivityCacheEntry
+      const output = yield* unsupportedHost(registry, pullRequest.host, strategies)
+      return { _tag: 'Other', output, remainingMillis: 0 } satisfies ActivityCacheEntry
     }
     const readFresh = () =>
       Effect.gen(function* () {
@@ -335,9 +348,10 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
     })
 
   const readReactors = Effect.fn('pull request details reactors read')(function* ({ pullRequest, subjectId }: ReactorsKey) {
-    const strategy = registry.strategyFor(pullRequest.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, pullRequest.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(pullRequest.host)
+      return yield* unsupportedHost(registry, pullRequest.host, strategies)
     }
     const read = yield* Effect.result(strategy.value.pullRequestReactors(pullRequest, subjectId))
 
@@ -379,9 +393,10 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
   })
 
   const readDetail = Effect.fn('pull request details read')(function* (target: PullRequestTarget) {
-    const strategy = registry.strategyFor(target.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, target.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(target.host)
+      return yield* unsupportedHost(registry, target.host, strategies)
     }
     const read = yield* Effect.result(strategy.value.pullRequestDetail(target))
     if (read._tag === 'Failure') {
@@ -401,6 +416,8 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
       detail: read.success,
       forgeName: strategy.value.forgeName,
       capabilities: strategy.value.capabilities,
+      fileListLimit: strategy.value.fileListLimit,
+      links: strategy.value.links,
       fetchedAt: yield* DateTime.now,
     }
 
@@ -408,9 +425,10 @@ export const makePullRequestDetails: Effect.Effect<PullRequestDetailsShape, neve
   })
 
   const readChecks = Effect.fn('pull request details checks read')(function* (target: PullRequestTarget) {
-    const strategy = registry.strategyFor(target.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, target.host)
     if (Option.isNone(strategy)) {
-      return unsupportedHost(target.host)
+      return yield* unsupportedHost(registry, target.host, strategies)
     }
     const read = yield* Effect.result(strategy.value.pullRequestChecks(target))
     if (read._tag === 'Failure') {

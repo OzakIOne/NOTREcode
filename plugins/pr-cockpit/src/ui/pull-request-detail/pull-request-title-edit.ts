@@ -5,7 +5,8 @@ import { PullRequestTarget } from '../../domain/pull-request-target.ts'
 
 export const TITLE_SAVE_FAILED = 'The title could not be saved'
 export const TITLE_SAVE_REFUSED = 'The host refused the new title.'
-export const TITLE_CHANGED_WARNING = 'The title changed on GitHub since this edit began.'
+// oxlint-disable-next-line antislop/no-export-bag -- the title edit state seam: the detail panel, title editor and commands and the title edit tests share its state, messages, save evaluation and settlement helpers
+export const titleChangedWarning = (forgeName: string): string => `The title changed on ${forgeName} since this edit began.`
 
 const TitleEditProblem = Schema.TaggedUnion({
   Failed: { message: Schema.String, attempted: Schema.String },
@@ -54,7 +55,6 @@ export const initialTitleEditState: TitleEditState = {
   nextSaveId: 0,
 }
 
-// oxlint-disable-next-line antislop/no-export-bag -- the title edit state seam: the detail panel, title editor and commands and the title edit tests share its state, messages, save evaluation and settlement helpers
 export const resetTitleEditState = (state: TitleEditState): TitleEditState => ({
   ...initialTitleEditState,
   nextSaveId: state.nextSaveId,

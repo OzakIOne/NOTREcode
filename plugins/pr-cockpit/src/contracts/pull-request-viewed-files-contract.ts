@@ -30,7 +30,7 @@ export const prCockpitPullRequestsViewedFiles = defineOperation({
   kind: 'query',
   exposure: ['ui'],
   description:
-    'Which files of one pull request are marked as viewed on GitHub for the PR Cockpit Files changed list: the head commit, each file’s state (viewed, unviewed, or changed since viewed) by path, whether the list stopped before every file, and nextCursor when a later page can be read; or a sign-in, not-found or forge failure outcome. Without after, reads up to 3 pages of 100 files; with after, reads the one page after that cursor. Read from the forge each time. Read-only. The input’s afterWrite is not used by the forge: it helps keep a read asked after a mark write settled from sharing an older answer.',
+    'Which files of one pull request are marked as viewed on the code host for the PR Cockpit Files changed list: the head commit, each file’s state (viewed, unviewed, or changed since viewed) by path, whether the list stopped before every file, and nextCursor when a later page can be read; or a sign-in, not-found or forge failure outcome. Without after, reads up to 3 pages of 100 files; with after, reads the one page after that cursor. Read from the forge each time. Read-only. The input’s afterWrite is not used by the forge: it helps keep a read asked after a mark write settled from sharing an older answer.',
   input: PullRequestViewedFilesInput,
   output: PullRequestViewedFilesOutput,
 })
@@ -53,7 +53,7 @@ export const prCockpitPullRequestsSetFileViewed = defineOperation({
   personOnly: 'mark the file viewed or unviewed in PR Cockpit',
   exposure: ['ui'],
   description:
-    'Marks or unmarks one file of a pull request as viewed on GitHub for the PR Cockpit Files changed list, as the signed-in person: marking as viewed is pinned to the head commit the person saw (refused when the head moved, and taken back when it moved during the write), and removing the mark needs no head check; says when the forge did not confirm a write. Checks the pull request on a fresh read first. Runs only when the user asked, from a PR Cockpit view; never an agent tool.',
+    'Marks or unmarks one file of a pull request as viewed on the code host for the PR Cockpit Files changed list, as the signed-in person: marking as viewed is pinned to the head commit the person saw (refused when the head moved, and taken back when it moved during the write), and removing the mark needs no head check; says when the forge did not confirm a write. Checks the pull request on a fresh read first. Runs only when the user asked, from a PR Cockpit view; never an agent tool.',
   input: SetPullRequestFileViewedInput,
   output: PullRequestFileViewedOutput,
 })

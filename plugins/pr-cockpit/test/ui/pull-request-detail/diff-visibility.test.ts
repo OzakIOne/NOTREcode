@@ -1,6 +1,7 @@
 import '../../support/no-network.ts'
 import { describe, expect, it } from '@effect/vitest'
 import { quotedLinesAt } from '../../../src/domain/diff-placement.ts'
+import { githubForgeLinks } from '../../support/forge-links-fixtures.ts'
 import { FIXTURE_HEAD_SHA, makePullRequestComment, makePullRequestFile, makePullRequestTarget, makeReviewThread } from '../../support/pull-request-fixtures.ts'
 import { parseUnifiedPatch } from '../../../src/domain/unified-patch.ts'
 import { initialChosenLinesState } from '../../../src/ui/pull-request-handoff/chosen-lines-state.ts'
@@ -56,6 +57,9 @@ const contextOf = (
   revealedWhitespace: [],
   pullRequest: target,
   pullRequestUrl: 'https://github.com/octo-org/octo-repo/pull/7',
+  forgeName: 'GitHub',
+  fileListLimit: 3000,
+  links: githubForgeLinks,
   newCommits: 'none',
   newestHeadSha: FIXTURE_HEAD_SHA,
   permissions: noReviewPermissions,

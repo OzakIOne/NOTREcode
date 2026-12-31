@@ -94,6 +94,7 @@ export const builtinPlacements: ReadonlyArray<BuiltinPlacement> = [
   {"id":"secret-sharing","enabled":false,"conditional":false,"people":false,"operations":["secrets.grants.*","secrets.share.*","secrets.audit","secrets.machines","secrets.run","secrets.request","secrets.keys","secrets.stop"]},
   {"id":"pr-steward","enabled":false,"conditional":false,"people":false,"operations":["prSteward.*"]},
   {"id":"pr-cockpit","enabled":false,"conditional":false,"people":false,"operations":["prCockpit.*"]},
+  {"id":"pr-cockpit-github","enabled":false,"conditional":false,"people":false,"operations":["prCockpit.forge.*"]},
   {"id":"pools","enabled":false,"conditional":false,"people":false,"operations":["pools.*"]},
   {"id":"federation-discovery","enabled":false,"conditional":false,"people":false,"operations":["discovery.*"]},
   {"id":"draft-names","enabled":false,"conditional":false,"people":false,"operations":[]},

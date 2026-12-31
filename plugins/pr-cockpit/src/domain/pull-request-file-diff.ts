@@ -1,7 +1,6 @@
-import { Match } from 'effect'
-import type { PullRequestFileStatus } from './pull-request-files.ts'
-import { PATCH_CHARACTERS_LIMIT } from './pull-request-files.ts'
-import type { ShownDiff } from './shown-diff.ts'
+import { Match, Schema } from 'effect'
+import { PATCH_CHARACTERS_LIMIT, PullRequestFileStatus } from './pull-request-files.ts'
+import { ShownDiff } from './shown-diff.ts'
 import { parseUnifiedPatch } from './unified-patch.ts'
 
 export const FILE_DIFF_RESPONSE_BYTE_LIMIT = 32 * 1024 * 1024
@@ -24,14 +23,15 @@ export const FileDiffUnavailableReason = [
 ] as const
 export type FileDiffUnavailableReason = (typeof FileDiffUnavailableReason)[number]
 
-export interface PullRequestFileDiffRequest {
-  readonly shownDiff: ShownDiff
-  readonly path: string
-  readonly previousPath: string | null
-  readonly status: PullRequestFileStatus
-  readonly additions: number
-  readonly deletions: number
-}
+export const PullRequestFileDiffRequest = Schema.Struct({
+  shownDiff: ShownDiff,
+  path: Schema.String,
+  previousPath: Schema.NullOr(Schema.String),
+  status: PullRequestFileStatus,
+  additions: Schema.Number,
+  deletions: Schema.Number,
+})
+export type PullRequestFileDiffRequest = typeof PullRequestFileDiffRequest.Type
 
 export interface PullRequestFileDiffFile {
   readonly path: string
@@ -41,9 +41,11 @@ export interface PullRequestFileDiffFile {
   readonly deletions: number
 }
 
-export type PullRequestFileDiff =
-  | { readonly _tag: 'Found'; readonly patch: string }
-  | { readonly _tag: 'Unavailable'; readonly reason: FileDiffUnavailableReason }
+export const PullRequestFileDiff = Schema.TaggedUnion({
+  Found: { patch: Schema.String },
+  Unavailable: { reason: Schema.Literals(FileDiffUnavailableReason) },
+})
+export type PullRequestFileDiff = typeof PullRequestFileDiff.Type
 
 export type FilePatchCheck = { readonly _tag: 'Ok'; readonly patch: string } | { readonly _tag: 'TooLarge' } | { readonly _tag: 'Refused' }
 

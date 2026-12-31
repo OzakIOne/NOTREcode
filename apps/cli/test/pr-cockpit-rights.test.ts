@@ -13,7 +13,7 @@ it.live(
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const home = yield* fs.makeTempDirectoryScoped({ prefix: 'cockpit-rights-' })
-      const builtin = { members: { enabled: true }, 'pr-cockpit': { enabled: true } }
+      const builtin = { members: { enabled: true }, 'pr-cockpit': { enabled: true }, 'pr-cockpit-github': { enabled: true } }
       yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify({ plugins: { builtin } }))
       const builtins = withConfigBuiltin([...(yield* distributionBuiltins())])
       yield* Effect.gen(function* () {

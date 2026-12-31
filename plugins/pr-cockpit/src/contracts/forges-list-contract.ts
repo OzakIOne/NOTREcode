@@ -24,7 +24,7 @@ export const prCockpitForgesList = defineOperation({
   kind: 'query',
   exposure: ['ui'],
   description:
-    'The forges PR Cockpit reads pull requests from (GitHub on github.com): for each, the actions and merge methods it supports and who the viewer is signed in as, or what to run to sign in. Read-only.',
+    'The code hosts PR Cockpit reads pull requests from: for each, the actions and merge methods it supports and who the viewer is signed in as, or what to run to sign in. Read-only.',
   input: Schema.Struct({}),
   output: Schema.Struct({ forges: Schema.Array(ForgeSummary) }),
 })

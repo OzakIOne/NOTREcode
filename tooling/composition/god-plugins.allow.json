@@ -613,6 +613,12 @@
       "reason": "One pull-request cockpit over one forge registry and one thread-link store: the operations are the panel contracts for that same model, and most of the source is the Effect UI views and their scene tests. Splitting the list, detail and thread panels out would copy the pull-request model and the forge reads each one draws."
     },
     {
+      "plugin": "plugins/pr-cockpit-github",
+      "verdict": "keep",
+      "concerns": ["GitHub forge strategy for PR Cockpit"],
+      "reason": "One GitHub adapter behind PR Cockpit's forge seam: the GraphQL and REST port, the payload mappers, and the per-resource readers and mutations all serve the single github.com strategy registerForge contributes. Splitting a reader or mutation out would still share the same port, error mapping and API shapes, with no separately swappable lifecycle."
+    },
+    {
       "plugin": "plugins/device-cockpit",
       "verdict": "keep",
       "concerns": ["simulator and emulator control", "device panel, setup and agent access"],

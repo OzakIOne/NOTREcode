@@ -161,7 +161,10 @@ const ReadProblems = (h: H, { options, kind }: ForgeOptionsPicker) => {
   return options._tag === 'Success'
     ? options.value.answer.problems.map(problem => {
         const { subject, text, hint } = describePullRequestListProblem(problem, options.value.receivedAtMillis)
-        return PanelParts.error(h, { message: `More ${kind} could not be read from ${subject}: ${text}`, ...(hint === null ? null : { recovery: hint }) })
+        return PanelParts.error(h, {
+          message: subject === '' ? `More ${kind} could not be read: ${text}` : `More ${kind} could not be read from ${subject}: ${text}`,
+          ...(hint === null ? null : { recovery: hint }),
+        })
       })
     : false
 }

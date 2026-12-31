@@ -18,9 +18,9 @@ import type { PullRequestDetail } from '../../domain/pull-request-detail.ts'
 import { snapshotOfPullRequestDetail } from '../../domain/thread-pull-request-link.ts'
 import type { LinkedThread, ThreadId } from '../../domain/thread-pull-request-link.ts'
 import { repositorySlug } from '../../domain/forge-repository.ts'
-import { ForgeRegistry } from '../forge/forge-registry.ts'
-import { forkParentOfLookup } from '../forge/forge-strategy.ts'
-import type { ForgeStrategy } from '../forge/forge-strategy.ts'
+import { ForgeRegistry, ForgeStrategies } from '../forge/forge-registry.ts'
+import { forkParentOfLookup } from '../../forge/forge.ts'
+import type { ForgeStrategy } from '../../forge/forge.ts'
 import { PullRequestDetails } from '../pull-requests/pull-request-details.ts'
 import { Repositories } from '../repositories/repositories.ts'
 import { ThreadDirectory } from '../threads/thread-directory.ts'
@@ -87,11 +87,11 @@ const makeThreadPullRequests: Effect.Effect<
   const registry = yield* ForgeRegistry
   const details = yield* PullRequestDetails
 
-  const signInsFor = Effect.fnUntraced(function* (hosts: ReadonlyArray<PullRequestTarget['host']>) {
-    const strategies = [...new Set(hosts)].flatMap(host => Option.toArray(registry.strategyFor(host)))
-    const viewers = yield* Effect.forEach(strategies, strategy => Effect.result(strategy.viewer), { concurrency: 'unbounded' })
+  const signInsFor = Effect.fnUntraced(function* (hosts: ReadonlyArray<PullRequestTarget['host']>, strategies: ReadonlyArray<ForgeStrategy>) {
+    const matching = [...new Set(hosts)].flatMap(host => Option.toArray(ForgeStrategies.forHost(strategies, host)))
+    const viewers = yield* Effect.forEach(matching, strategy => Effect.result(strategy.viewer), { concurrency: 'unbounded' })
 
-    return strategies.flatMap((strategy, index): ReadonlyArray<ForgeSignIn> => {
+    return matching.flatMap((strategy, index): ReadonlyArray<ForgeSignIn> => {
       const viewer = viewers[index]
       return viewer?._tag === 'Failure' && viewer.failure._tag === 'ForgeSignInRequired'
         ? [{ host: strategy.host, forgeName: strategy.forgeName, reason: viewer.failure.reason, message: viewer.failure.message, hint: viewer.failure.hint }]
@@ -109,10 +109,11 @@ const makeThreadPullRequests: Effect.Effect<
       return yield* thread.failure
     }
     const links = yield* store.listThreadLinks(threadId)
+    const strategies = yield* registry.strategies
     const entries = orderThreadPullRequestLinks(links).map((link): ThreadPullRequestEntry => ({
       link,
       forge: Option.getOrNull(
-        Option.map(registry.strategyFor(link.pullRequest.host), strategy => ({
+        Option.map(ForgeStrategies.forHost(strategies, link.pullRequest.host), strategy => ({
           forgeName: strategy.forgeName,
           capabilities: strategy.capabilities,
         })),
@@ -124,7 +125,10 @@ const makeThreadPullRequests: Effect.Effect<
       threadId,
       entries,
       current: current === null ? null : { pullRequest: current.link.pullRequest, otherOpenCount: current.otherOpenCount },
-      signIn: yield* signInsFor(links.map(link => link.pullRequest.host)),
+      signIn: yield* signInsFor(
+        links.map(link => link.pullRequest.host),
+        strategies,
+      ),
     }
 
     return output
@@ -169,8 +173,13 @@ const makeThreadPullRequests: Effect.Effect<
     if (origin._tag === 'Failure') {
       return { _tag: 'NoProjectRepository', message: `${origin.failure.message}: paste the pull request’s address instead.` } satisfies LinkRefusal
     }
-    const strategy = registry.strategyFor(origin.success.host)
+    const strategies = yield* registry.strategies
+    const strategy = ForgeStrategies.forHost(strategies, origin.success.host)
     if (Option.isNone(strategy)) {
+      if (strategies.length === 0) {
+        const message = yield* registry.noCodeHostMessage
+        return { _tag: 'NoProjectRepository', message } satisfies LinkRefusal
+      }
       return {
         _tag: 'NoProjectRepository',
         message: `This thread’s repository is on ${origin.success.host}, which PR Cockpit cannot read: paste a pull request’s address instead.`,
@@ -199,28 +208,50 @@ const makeThreadPullRequests: Effect.Effect<
     const text = parsePullRequestLinkText(input.text)
     const resolution = yield* Match.valueTags(text, {
       Invalid: text => Effect.succeed<TextResolution>({ _tag: 'InvalidText', message: text.message }),
-      Url: text => {
-        const found = registry.strategyFor(text.host)
-        if (Option.isNone(found)) {
-          const supported = registry
-            .strategies()
-            .map(each => each.host)
-            .join(', ')
-          return Effect.succeed<TextResolution>({
-            _tag: 'UnsupportedHost',
-            host: text.host,
-            message: `PR Cockpit reads no forge on ${text.host}: link a pull request on ${supported}.`,
-          })
-        }
-        const target = found.value.pullRequestTargetFromUrl(new URL(text.url))
-        if (Option.isNone(target)) {
-          return Effect.succeed<TextResolution>({
-            _tag: 'InvalidText',
-            message: `That address is not a pull request on ${found.value.forgeName}.`,
-          })
-        }
-        return Effect.succeed(resolvedText(found.value, [target.value]))
-      },
+      Url: text =>
+        Effect.gen(function* () {
+          const strategies = yield* registry.strategies
+          const found = ForgeStrategies.forHost(strategies, text.host)
+          if (Option.isNone(found)) {
+            if (strategies.length === 0) {
+              const message = yield* registry.noCodeHostMessage
+              return { _tag: 'UnsupportedHost', host: text.host, message } satisfies LinkRefusal
+            }
+            const supported = strategies.map(each => each.host).join(', ')
+            return {
+              _tag: 'UnsupportedHost',
+              host: text.host,
+              message: `PR Cockpit reads no forge on ${text.host}: link a pull request on ${supported}.`,
+            } satisfies LinkRefusal
+          }
+          const target = yield* Effect.result(found.value.pullRequestTargetFromUrl(new URL(text.url)))
+          if (target._tag === 'Failure') {
+            const error = target.failure
+            return error._tag === 'ForgeSignInRequired'
+              ? ({
+                  _tag: 'SignInRequired',
+                  host: error.host,
+                  forgeName: found.value.forgeName,
+                  reason: error.reason,
+                  message: error.message,
+                  hint: error.hint,
+                } satisfies LinkRefusal)
+              : ({
+                  _tag: 'ForgeRequestFailed',
+                  host: error.host,
+                  forgeName: found.value.forgeName,
+                  message: error.message,
+                } satisfies LinkRefusal)
+          }
+          if (Option.isNone(target.success)) {
+            return {
+              _tag: 'InvalidText',
+              message: `That address is not a pull request on ${found.value.forgeName}.`,
+            } satisfies LinkRefusal
+          }
+
+          return resolvedText(found.value, [target.success.value])
+        }),
       Number: text =>
         Effect.gen(function* () {
           const resolved = yield* candidatesForNumber(thread.success.project, text.number)

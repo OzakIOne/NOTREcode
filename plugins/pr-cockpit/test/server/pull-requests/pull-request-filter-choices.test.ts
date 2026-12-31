@@ -1,6 +1,6 @@
 import '../../support/no-network.ts'
 import { describe, expect, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
 import type { PullRequestFilterOptionsInput } from '../../../src/contracts/pull-request-filter-options-contract.ts'
 import type { PullRequestListInput } from '../../../src/contracts/pull-request-list-contract.ts'
@@ -8,9 +8,12 @@ import { ForgeHost } from '../../../src/domain/forge-repository.ts'
 import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strategy.ts'
 import type { InMemoryForgeStrategy } from '../../support/in-memory-forge-strategy.ts'
 import { makeRepositoryRef } from '../../support/pull-request-fixtures.ts'
+import { CodeHostGuidance } from '../../../src/server/forge/code-host-guidance.ts'
 import { ForgeRateLimits, makeForgeRateLimits } from '../../../src/server/forge/forge-rate-limits.ts'
-import { ForgeRegistry, makeForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
-import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeRegistry, makeForgeRegistry, makeLazyForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
+import type { ForgeRegistryShape } from '../../../src/server/forge/forge-registry.ts'
+import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/forge/forge.ts'
+import type { ForgeStrategy } from '../../../src/forge/forge.ts'
 import { ProjectDirectory } from '../../../src/server/projects/project-directory.ts'
 import { Repositories, RepositoryUnreadable } from '../../../src/server/repositories/repositories.ts'
 import { makePullRequestFilterChoices } from '../../../src/server/pull-requests/pull-request-filter-choices.ts'
@@ -29,7 +32,11 @@ const origins = new Map([
 const bug = { name: 'bug', color: 'd73a4a' }
 const docs = { name: 'docs', color: '0e8a16' }
 
-const makeHarness = (forges: ReadonlyArray<InMemoryForgeStrategy>, projectPaths: ReadonlyArray<string> = ['/work/octo-repo', '/work/octo-tools']) =>
+const makeHarness = (
+  forges: ReadonlyArray<InMemoryForgeStrategy>,
+  projectPaths: ReadonlyArray<string> = ['/work/octo-repo', '/work/octo-tools'],
+  registryOverride?: ForgeRegistryShape,
+) =>
   Effect.gen(function* () {
     const repositories = Repositories.of({
       originOf: projectPath => {
@@ -39,7 +46,7 @@ const makeHarness = (forges: ReadonlyArray<InMemoryForgeStrategy>, projectPaths:
           : Effect.succeed(origin)
       },
     })
-    const registry = makeForgeRegistry(forges.map(forge => forge.strategy))
+    const registry = registryOverride ?? makeForgeRegistry(forges.map(forge => forge.strategy))
     const rateLimits = yield* makeForgeRateLimits
     const service = yield* makePullRequestFilterChoices.pipe(
       Effect.provideService(Repositories, repositories),
@@ -148,6 +155,26 @@ describe('PullRequestFilterChoices.options', () => {
         authors: [],
         problems: [{ _tag: 'ForgeRequestFailed', message: 'API rate limit exceeded' }],
       })
+    }),
+  )
+
+  it.effect('fills the choices as soon as a code host appears, without waiting out the minute', () =>
+    Effect.gen(function* () {
+      const forge = offering()
+      const current = yield* Ref.make<ReadonlyArray<ForgeStrategy>>([])
+      const registry = makeLazyForgeRegistry(Ref.get(current))
+      const harness = yield* makeHarness([], ['/work/octo-repo'], registry)
+
+      expect(yield* harness.options({ kind: 'labels' })).toEqual({
+        authors: [],
+        labels: [],
+        truncated: false,
+        problems: [{ _tag: 'NoCodeHost', message: CodeHostGuidance.genericMessage }],
+      })
+
+      yield* Ref.set(current, [forge.strategy])
+      expect(yield* harness.options({ kind: 'labels' })).toEqual({ authors: [], labels: [bug, docs], truncated: false, problems: [] })
+      expect(forge.filterOptionReads()).toHaveLength(1)
     }),
   )
 

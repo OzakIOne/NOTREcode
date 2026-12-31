@@ -149,11 +149,6 @@
           "test": "colours each diff line with the page’s highlighter, a removed line in its old side’s grammar"
         },
         {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-files.test.ts",
-          "kind": "unit",
-          "test": "reads page after page, and says when it stopped at 300 files"
-        },
-        {
           "file": "plugins/pr-cockpit/test/server/pull-requests/pull-request-details.test.ts",
           "kind": "unit",
           "test": "answers the changed files, shared for 60 seconds and read again once the pull request is seen to change"
@@ -374,7 +369,7 @@
     {
       "id": "delete-pull-request-branch",
       "title": "Delete a pull request's head branch after confirming the pinned branch",
-      "summary": "Delete a pull request's head branch once it is not open, the branch still exists and you may write to the head repository. Confirm the exact branch, repository and commit; a refresh that changes them closes the dialog before anything is sent, while a confirmed deletion reports Branch deleted. Refusals show GitHub's reason and hint for protected branches, other open pull requests or branches with commits not in the pull request, and a lost answer says the result is unknown with no Retry.",
+      "summary": "Delete a pull request's head branch once it is not open, the branch still exists and you may write to the head repository. Confirm the exact branch, repository and commit; a refresh that changes them closes the dialog before anything is sent, while a confirmed deletion reports Branch deleted. Refusals show the code host's reason and hint for protected branches, other open pull requests or branches with commits not in the pull request, and a lost answer says the result is unknown with no Retry.",
       "surfaces": ["web"],
       "evidence": {
         "web": {
@@ -428,7 +423,7 @@
     {
       "id": "auto-merge-pull-request",
       "title": "Turn a pull request’s auto-merge on or off from its page",
-      "summary": "Turn a pull request's auto-merge on or off when checks fail and the pull request cannot merge at once. Enabling takes two deliberate presses pinned to the head commit and merge method you saw; a refresh that changes either cancels the confirmation. Refusals show GitHub's reason and hint, a lost answer says the result may have happened, and the page shows the armed method until a read settles it.",
+      "summary": "Turn a pull request's auto-merge on or off when checks fail and the pull request cannot merge at once. Enabling takes two deliberate presses pinned to the head commit and merge method you saw; a refresh that changes either cancels the confirmation. Refusals show the code host's reason and hint, a lost answer says the result may have happened, and the page shows the armed method until a read settles it.",
       "surfaces": ["web"],
       "evidence": {
         "web": {
@@ -461,16 +456,6 @@
           "file": "plugins/pr-cockpit/test/ui/pull-request-actions/auto-merge-state.test.ts",
           "kind": "unit",
           "test": "offers the auto-merge button when auto-merge is off, checks are not passing and the pull request cannot be merged at once"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-auto-merge.test.ts",
-          "kind": "unit",
-          "test": "shows GitHub’s refusal when the pull request can already be merged, and never merges it"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-auto-merge.test.ts",
-          "kind": "unit",
-          "test": "fails with the maybe-happened message when GitHub’s answer is lost, after sending the mutation once"
         },
         {
           "kind": "screenshot",
@@ -670,11 +655,6 @@
       ],
       "proof": [
         {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-review.test.ts",
-          "kind": "unit",
-          "test": "submits the verdict, the summary and the inline comments in one mutation, on the commit the person reviewed"
-        },
-        {
           "file": "plugins/pr-cockpit/test/ui/pull-request-review/pull-request-review.scene.test.ts",
           "kind": "scene",
           "test": "keeps the summary, verdict and kept comments across tabs and closing and opening the window"
@@ -723,16 +703,6 @@
       },
       "operations": ["prCockpit.pullRequests.reviewerCandidates", "prCockpit.pullRequests.writeReview"],
       "proof": [
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-review.test.ts",
-          "kind": "unit",
-          "test": "lists the reviewers already asked first, teams included, and leaves the author out"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-review.test.ts",
-          "kind": "unit",
-          "test": "requests a person’s review and takes back a team’s over REST"
-        },
         {
           "file": "plugins/pr-cockpit/test/ui/pull-request-detail/pull-request-detail-panel.scene.test.ts",
           "kind": "scene",
@@ -817,7 +787,7 @@
     {
       "id": "show-pull-request-images",
       "title": "See the images of a pull request’s texts",
-      "summary": "See the images in pull request descriptions, comments and reviews, fetched from GitHub without credentials and drawn in the theme's variant. An image that cannot be shown keeps its alternative text and link. Previewing unsent Markdown asks GitHub to render only the image address.",
+      "summary": "See the images in pull request descriptions, comments and reviews, fetched through the code host plugin without credentials and drawn in the theme's variant. An image that cannot be shown keeps its alternative text and link. Previewing unsent Markdown asks the code host to render only the image address.",
       "surfaces": ["web"],
       "evidence": {
         "web": {
@@ -831,31 +801,6 @@
       },
       "operations": ["prCockpit.pullRequests.image"],
       "proof": [
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-images.test.ts",
-          "kind": "unit",
-          "test": "downloads nothing for a text of another pull request, or for none"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-image-download.test.ts",
-          "kind": "unit",
-          "test": "sends no token, cookie or other credential"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-images.test.ts",
-          "kind": "unit",
-          "test": "renders only the image address of an unsent text, once per address, with its parentheses and spaces escaped"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-images.test.ts",
-          "kind": "unit",
-          "test": "shows an unsent image as missing when the markdown does not show it, when it cannot be downloaded, or when GitHub refuses"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/forge/forge-strategy-parity.test.ts",
-          "kind": "unit",
-          "test": "finds the image of an unsent text and misses another address alike"
-        },
         {
           "file": "plugins/pr-cockpit/test/ui/components/pull-request-image.scene.test.ts",
           "kind": "scene",
@@ -1040,7 +985,7 @@
     {
       "id": "pull-request-viewed-files",
       "title": "Mark the files of a pull request as viewed",
-      "summary": "Mark files of a pull request as viewed on GitHub from the all-changes view, with a count and a note when a file changed since it was viewed. Marks are read only when Files changed opens, and a failed or partial read leaves the files usable and says so. A viewed file starts folded on first read.",
+      "summary": "Mark files of a pull request as viewed on the code host from the all-changes view, with a count and a note when a file changed since it was viewed. Marks are read only when Files changed opens, and a failed or partial read leaves the files usable and says so. A viewed file starts folded on first read.",
       "surfaces": ["web"],
       "evidence": {
         "web": {
@@ -1183,11 +1128,6 @@
           "test": "says a failed read in one sentence and reads again when Try again is pressed"
         },
         {
-          "file": "plugins/pr-cockpit/test/server/github/github-changed-image.test.ts",
-          "kind": "unit",
-          "test": "reads both sides of each status, the old side at the old path of a rename"
-        },
-        {
           "file": "plugins/pr-cockpit/test/ui/pull-request-detail/pull-request-changed-images.scene.test.ts",
           "kind": "scene",
           "test": "keeps the missing-patch note beside the image area for too-large and moved-unchanged image files"
@@ -1294,11 +1234,6 @@
           "file": "plugins/pr-cockpit/test/ui/pull-request-detail/pull-request-loaded-diff.scene.test.ts",
           "kind": "scene",
           "test": "loads a one-commit diff against that commit"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-file-diff.test.ts",
-          "kind": "unit",
-          "test": "reads the compare diff at the merge base and head when GitHub gives no patch, cuts the file and caches the diff"
         },
         {
           "kind": "screenshot",
@@ -1547,16 +1482,6 @@
       "operations": ["prCockpit.pullRequests.runAction", "prCockpit.pullRequests.writeReview"],
       "proof": [
         {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-actions.test.ts",
-          "kind": "unit",
-          "test": "closes an open pull request with closePullRequest on its node id, and answers done for one already closed without mutating"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-actions.test.ts",
-          "kind": "unit",
-          "test": "reopens a closed pull request with reopenPullRequest, answers done when already open, and shows GitHub’s reason when refused"
-        },
-        {
           "file": "plugins/pr-cockpit/test/server/pull-requests/pull-request-actions.test.ts",
           "kind": "unit",
           "test": "closes and reopens through the operation, and an already closed or merged pull request is not a permission problem"
@@ -1640,7 +1565,7 @@
     {
       "id": "pull-request-title-edit",
       "title": "Edit a pull request’s title in place",
-      "summary": "Edit a pull request's title in place when you may edit it, with Enter to save and Escape to cancel. The save is checked against the title you saw when opening the editor, so a background refresh does not overwrite your text. A refusal or failure keeps the text open with the reason, and a title changed on GitHub warns you before trying again.",
+      "summary": "Edit a pull request's title in place when you may edit it, with Enter to save and Escape to cancel. The save is checked against the title you saw when opening the editor, so a background refresh does not overwrite your text. A refusal or failure keeps the text open with the reason, and a title changed on the code host warns you before trying again.",
       "surfaces": ["web"],
       "evidence": {
         "web": {
@@ -1783,16 +1708,6 @@
           "test": "offers no Retry after a lost revert answer and says the result is unknown, to look at the pull request list first"
         },
         {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-revert.test.ts",
-          "kind": "unit",
-          "test": "reports a forbidden mutation as not permitted, and every other refusal type with GitHub’s words"
-        },
-        {
-          "file": "plugins/pr-cockpit/test/server/github/github-pull-request-revert.test.ts",
-          "kind": "unit",
-          "test": "reverts a merged pull request with `revertPullRequest` pinned to its node id, accepted only with a revert pull request in the answer"
-        },
-        {
           "kind": "screenshot",
           "desktop": "plugins/pr-cockpit/artifacts/scene-pr-cockpit-detail-discussion-1280-dark.webp",
           "phone": "plugins/pr-cockpit/artifacts/scene-pr-cockpit-detail-phone-390-dark.webp"
@@ -1802,7 +1717,7 @@
     {
       "id": "edit-pull-request-description",
       "title": "Edit a pull request’s description in place",
-      "summary": "Edit a pull request's description in place when you may edit it, with Write and Preview tabs, Cancel and Save. Saving checks the original text you saw, so a change made on GitHub warns you and shows the new description instead of overwriting it. A failed save keeps your text and the reason; a successful save shows the new text at once.",
+      "summary": "Edit a pull request's description in place when you may edit it, with Write and Preview tabs, Cancel and Save. Saving checks the original text you saw, so a change made on the code host warns you and shows the new description instead of overwriting it. A failed save keeps your text and the reason; a successful save shows the new text at once.",
       "surfaces": ["web"],
       "evidence": {
         "web": {
@@ -1856,7 +1771,7 @@
     {
       "id": "tick-pull-request-description-tasks",
       "title": "Tick task boxes in a pull request’s description",
-      "summary": "Tick task boxes in a pull request's description when you may edit it, and leave them read-only otherwise, in comments, reviews and preview. Each tick updates at once and writes the whole description against the exact text you ticked, sending quick ticks in order. If the description changed on GitHub, the box reverts and says so; failures keep earlier ticks and refresh after the last pending write settles.",
+      "summary": "Tick task boxes in a pull request's description when you may edit it, and leave them read-only otherwise, in comments, reviews and preview. Each tick updates at once and writes the whole description against the exact text you ticked, sending quick ticks in order. If the description changed on the code host, the box reverts and says so; failures keep earlier ticks and refresh after the last pending write settles.",
       "surfaces": ["web"],
       "evidence": {
         "web": {

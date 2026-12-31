@@ -228,6 +228,22 @@ describe('tracingPlugin', () => {
     assert.strictEqual(jsonByteSize([shared, shared]), new TextEncoder().encode(JSON.stringify([shared, shared])).length)
   })
 
+  it('sizes Uint8Array and Buffer exactly as JSON.stringify writes them', () => {
+    const bytesBytewise = (length: number) => Uint8Array.from({ length }, (_, index) => (index * 37) % 256)
+    for (const length of [0, 1, 9, 10, 11, 100, 101, 1000]) {
+      const bytes = bytesBytewise(length)
+      assert.strictEqual(jsonByteSize(bytes), new TextEncoder().encode(JSON.stringify(bytes)).length, `Uint8Array(${length})`)
+    }
+    const everyValue = Uint8Array.from({ length: 256 }, (_, index) => index)
+    assert.strictEqual(jsonByteSize(everyValue), new TextEncoder().encode(JSON.stringify(everyValue)).length, 'Uint8Array of every value 0–255')
+    for (const length of [0, 1, 10, 100, 1000]) {
+      const buffer = Buffer.from(bytesBytewise(length))
+      assert.strictEqual(jsonByteSize(buffer), new TextEncoder().encode(JSON.stringify(buffer)).length, `Buffer(${length})`)
+    }
+    const everyBufferValue = Buffer.from(everyValue)
+    assert.strictEqual(jsonByteSize(everyBufferValue), new TextEncoder().encode(JSON.stringify(everyBufferValue)).length, 'Buffer of every value 0–255')
+  })
+
   it.effect('is opt-in: without the plugin the operation compiles to its implementation', () =>
     Effect.gen(function* () {
       const plain = yield* makeKernel([usagePlugin])

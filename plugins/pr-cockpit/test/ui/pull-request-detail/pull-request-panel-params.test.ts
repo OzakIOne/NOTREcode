@@ -20,13 +20,16 @@ describe('Pull request panel params', () => {
     expect(readPullRequestPanelParams(params)).toEqual(Option.some(target))
   })
 
-  it('writes a known remark anchor and leaves an unknown one out', () => {
+  it('writes a canonical remark and reads only a short harmless token from params', () => {
     const target = makePullRequestTarget(7)
     expect(writePullRequestPanelParams(target, 'discussion_r12')).toMatchObject({ remark: 'discussion_r12' })
-    expect('remark' in writePullRequestPanelParams(target, 'r12')).toBe(false)
     expect(readPullRequestPanelRemark({ remark: 'discussion_r12' })).toBe('discussion_r12')
-    expect(readPullRequestPanelRemark({ remark: 'ISSUECOMMENT-4' })).toBe('issuecomment-4')
-    expect(readPullRequestPanelRemark({ remark: 'unknown' })).toBeNull()
+    expect(readPullRequestPanelRemark({ remark: 'ISSUECOMMENT-4' })).toBe('ISSUECOMMENT-4')
+    expect(readPullRequestPanelRemark({ remark: 'unknown' })).toBe('unknown')
+    expect(readPullRequestPanelRemark({ remark: 'a'.repeat(100) })).toBe('a'.repeat(100))
+    expect(readPullRequestPanelRemark({ remark: 'a'.repeat(101) })).toBeNull()
+    expect(readPullRequestPanelRemark({ remark: '#discussion_r123' })).toBeNull()
+    expect(readPullRequestPanelRemark({ remark: 'a/b' })).toBeNull()
     expect(readPullRequestPanelRemark({ remark: '' })).toBeNull()
     expect(readPullRequestPanelRemark({})).toBeNull()
   })

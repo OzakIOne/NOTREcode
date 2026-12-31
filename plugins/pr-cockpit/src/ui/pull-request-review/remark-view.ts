@@ -2,6 +2,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { phoneTargets } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { panelClasses } from '@notrecode/web-plugin/panel'
+import type { ForgeLinks } from '../../domain/forge-links.ts'
 import type { PullRequestComment, Reaction, SubmittedReview, SubmittedReviewState } from '../../domain/pull-request-activity.ts'
 import type { PullRequestTarget } from '../../domain/pull-request-target.ts'
 import type { VerdictFreshness } from '../../domain/verdict-freshness.ts'
@@ -31,7 +32,7 @@ import { reviewing } from './review-context.ts'
 import type { ReviewContext, ReviewH } from './review-context.ts'
 import { ReviewFieldForm, TaskProblem } from './review-field-view.ts'
 import { ClosedTextLine, EditChangedWarning } from './closed-text-view.ts'
-import { EDIT_CHANGED_WARNING, closedTextOf, editChangedSinceStarted } from './review-closed-texts.ts'
+import { closedTextOf, editChangedSinceStarted, editChangedWarning } from './review-closed-texts.ts'
 import { MaybeSentNotice } from './review-notices.ts'
 import { reactionTaskKey } from './review-task-keys.ts'
 import { ReactButton, ReactorRow } from '../pull-request-reactors/reactor-view.ts'
@@ -179,13 +180,13 @@ export const HandoffFeedback = (h: ReviewH, subject: HandoffSubject, marker: str
 
 export const HandoffNote = (h: ReviewH, subjectId: string, context: ReviewContext) => HandoffFeedbackAt(h, remarkHandoffSubjects(subjectId), subjectId, context)
 
-const RemarkBody = (h: ReviewH, remark: PullRequestComment | SubmittedReview, pullRequest: PullRequestTarget) =>
+const RemarkBody = (h: ReviewH, remark: PullRequestComment | SubmittedReview, pullRequest: PullRequestTarget, links: ForgeLinks) =>
   Markdown(h, {
     document: parseMarkdown(remark.body),
     baseUrl: remark.url,
     pullRequest,
     imageText: { _tag: 'Remark', id: remark.id },
-    onRemarkLink: address => remarkLinkMessageFor(address, pullRequest),
+    onRemarkLink: address => remarkLinkMessageFor(address, pullRequest, links),
   }).attr('data-pr-remark-body', '')
 
 interface RemarkVerdict {
@@ -241,7 +242,7 @@ export const Remark = (h: ReviewH, options: RemarkOptions) => {
   const failed = task !== null && task.failure !== null
   const showReactions = reactions.length > 0 || (canReact && pickerOpen) || failed
   const tone = toneOfVerdict(options.verdict)
-  const text = written && h.lazy(RemarkBody, remark, context.pullRequest)
+  const text = written && h.lazy(RemarkBody, remark, context.pullRequest, context.links)
   const reactionsRow = showReactions && ReactorRow(h, { subjectId: remark.id, reactions, context })
   const shown =
     remark.isHidden && written
@@ -301,7 +302,7 @@ export const Remark = (h: ReviewH, options: RemarkOptions) => {
                 submit: 'Save',
                 submitting: 'Saving…',
                 closes: true,
-                ...(openChanged ? { feedback: EditChangedWarning(h, EDIT_CHANGED_WARNING) } : null),
+                ...(openChanged ? { feedback: EditChangedWarning(h, editChangedWarning(context.forgeName)) } : null),
               })
             : shown,
           editing === null &&
@@ -309,7 +310,7 @@ export const Remark = (h: ReviewH, options: RemarkOptions) => {
             ClosedTextLine(h, {
               closed: closedEdit,
               context,
-              warning: editChangedSinceStarted(closedEdit, remark.body) ? EDIT_CHANGED_WARNING : null,
+              warning: editChangedSinceStarted(closedEdit, remark.body) ? editChangedWarning(context.forgeName) : null,
             }),
           editing === null && closedEdit === null && MaybeSentNotice(h, context, editKey),
           editing === null && closedEdit === null && TaskProblem(h, editTask),

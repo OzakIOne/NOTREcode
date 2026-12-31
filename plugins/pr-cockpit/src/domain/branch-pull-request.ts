@@ -1,10 +1,11 @@
-import type { DateTime } from 'effect'
-import type { PullRequestListEntry } from './pull-request.ts'
+import { Schema } from 'effect'
+import { PullRequestListEntry } from './pull-request.ts'
 
-export interface BranchPullRequest {
-  readonly entry: PullRequestListEntry
-  readonly closedAt: DateTime.Utc | null
-}
+export const BranchPullRequest = Schema.Struct({
+  entry: PullRequestListEntry,
+  closedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+})
+export type BranchPullRequest = typeof BranchPullRequest.Type
 
 const newestFirst = (left: BranchPullRequest, right: BranchPullRequest) => right.entry.createdAt.epochMilliseconds - left.entry.createdAt.epochMilliseconds
 

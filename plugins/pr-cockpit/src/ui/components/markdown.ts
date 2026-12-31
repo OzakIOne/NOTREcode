@@ -145,7 +145,7 @@ const taskMarkerOffsets = processState({
   make: () => new WeakMap<Element, number>(),
 })
 
-/** GitHub's own allowlist, less the elements `Markdown` does not draw: those leave their content. */
+/** The sanitizer's default allowlist, less the elements `Markdown` does not draw: those leave their content. */
 const SANITIZE_SCHEMA = {
   ...defaultSchema,
   tagNames: DRAWN_TAGS,
@@ -219,7 +219,7 @@ const collectTaskMarkerOffsets = (tree: Nodes, token: string): void => {
 }
 
 /**
- * Parses a description written in GitHub's dialect: a line break in the source is one on the page, and the HTML it
+ * Parses a description written in a code host's dialect: a line break in the source is one on the page, and the HTML it
  * holds is parsed as a browser would, then sanitized. The parsers recurse, so a source nested thousands deep overflows
  * the stack: it is shown as it was written.
  */

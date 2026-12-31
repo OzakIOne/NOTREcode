@@ -1,10 +1,12 @@
 import '../../support/no-network.ts'
 import { describe, expect, it } from '@effect/vitest'
+import { ResolutionError } from '@notrecode/kernel/errors'
 import { Effect, Fiber, Option, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { ForgeHost } from '../../../src/domain/forge-repository.ts'
 import type { ProjectRef } from '../../../src/domain/forge-repository.ts'
 import { PullRequestTarget } from '../../../src/domain/pull-request-target.ts'
+import { githubForgeLinks } from '../../support/forge-links-fixtures.ts'
 import { makeInMemoryForgeStrategy } from '../../support/in-memory-forge-strategy.ts'
 import {
   makePullRequestActivity,
@@ -19,14 +21,12 @@ import {
   makeReviewThread,
   makeTimelineCommit,
 } from '../../support/pull-request-fixtures.ts'
-import { makeReplayingGitHubPort } from '../../support/replaying-github-port.ts'
-import type { GraphqlReplay } from '../../support/replaying-github-port.ts'
-import { GitHubRequestFailed } from '../../../src/server/github/github-port.ts'
-import { makeGitHubStrategy } from '../../../src/server/github/github-strategy.ts'
 import { ForgeRateLimits, makeForgeRateLimits } from '../../../src/server/forge/forge-rate-limits.ts'
-import { makeForgeRegistry, ForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
-import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/server/forge/forge-strategy.ts'
-import type { ForgeStrategy } from '../../../src/server/forge/forge-strategy.ts'
+import { codeHostMessage, CodeHostGuidance } from '../../../src/server/forge/code-host-guidance.ts'
+import { makeForgeRegistry, makeLazyForgeRegistry, ForgeRegistry } from '../../../src/server/forge/forge-registry.ts'
+import type { ForgeRegistryShape } from '../../../src/server/forge/forge-registry.ts'
+import { ForgeRequestFailed, ForgeSignInRequired } from '../../../src/forge/forge.ts'
+import type { ForgeStrategy } from '../../../src/forge/forge.ts'
 import { ProjectDirectory } from '../../../src/server/projects/project-directory.ts'
 import { Repositories } from '../../../src/server/repositories/repositories.ts'
 import { makePullRequestDetails } from '../../../src/server/pull-requests/pull-request-details.ts'
@@ -38,10 +38,10 @@ const project: ProjectRef = { path: '/work/octo-repo', name: 'octo-repo' }
 const target = makePullRequestTarget(7)
 const openDetail = makePullRequestDetail({ number: 7, title: 'Add the merge queue', checksState: 'pending' })
 
-const makeHarness = (forges: ReadonlyArray<{ readonly strategy: ForgeStrategy }>) =>
+const makeHarness = (forges: ReadonlyArray<{ readonly strategy: ForgeStrategy }>, registryOverride?: ForgeRegistryShape) =>
   Effect.gen(function* () {
     const refetchSignals = yield* makeRefetchSignals
-    const registry = makeForgeRegistry(forges.map(forge => forge.strategy))
+    const registry = registryOverride ?? makeForgeRegistry(forges.map(forge => forge.strategy))
     const pullRequestList = yield* makePullRequestList.pipe(
       Effect.provideService(Repositories, Repositories.of({ originOf: () => Effect.succeed(octoRepo) })),
       Effect.provideService(ForgeRegistry, registry),
@@ -71,6 +71,26 @@ const forgeWith = (options: Partial<Parameters<typeof makeInMemoryForgeStrategy>
   makeInMemoryForgeStrategy({ viewer: 'ada', forgeName: 'Example forge', details: [openDetail], ...options })
 
 describe('PullRequestDetails.detail', () => {
+  it.effect('says the code hosts could not be read in the UnsupportedHost answer when the hosts read fails', () =>
+    Effect.gen(function* () {
+      const failure = new ResolutionError({
+        operationId: 'prCockpit.forge.hosts',
+        kind: 'UnknownOperation',
+        involved: [],
+        message: 'The host registry is away.',
+      })
+      const registry = makeLazyForgeRegistry(Effect.succeed([]), codeHostMessage(Effect.fail(failure), Effect.succeed(CodeHostGuidance.genericMessage)))
+      const { service } = yield* makeHarness([], registry)
+
+      expect(yield* service.detail(target)).toEqual({
+        _tag: 'UnsupportedHost',
+        host: 'github.com',
+        message:
+          'PR Cockpit could not read its code hosts: ResolutionError: The host registry is away. Check the plugins in Settings › Plugins, then select Refresh.',
+      })
+    }),
+  )
+
   it.effect('answers the pull request in full, with the forge’s name and capabilities', () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.UTC(2026, 11, 13, 12, 0, 0))
@@ -84,6 +104,8 @@ describe('PullRequestDetails.detail', () => {
         detail: openDetail,
         forgeName: 'Example forge',
         capabilities: { actions: ['merge'], mergeMethods: ['rebase'] },
+        fileListLimit: 3000,
+        links: githubForgeLinks,
         fetchedAt: expect.objectContaining({ epochMilliseconds: Date.UTC(2026, 11, 13, 12, 0, 0) }),
       })
       expect(forge.detailReads()).toEqual([target])
@@ -454,51 +476,6 @@ describe('PullRequestDetails.commitFiles', () => {
       })
     }),
   )
-
-  it.effect('answers a missing commit, an unreachable pull request and a too-large diff from GitHub as their own outcomes', () =>
-    Effect.gen(function* () {
-      const noCommitSha = '1111111111111111111111111111111111111111'
-      const goneSha = '2222222222222222222222222222222222222222'
-      const tooLargeSha = '3333333333333333333333333333333333333333'
-      const restFailure = (status: number, refusal?: string) => ({
-        _tag: 'Failure' as const,
-        error: new GitHubRequestFailed({ host: target.host, status, message: `answered ${status}`, ...(refusal === undefined ? null : { refusal }) }),
-      })
-      const replaying = makeReplayingGitHubPort({
-        viewer: 'ada',
-        answer: () => ({ _tag: 'Failure', error: new GitHubRequestFailed({ host: target.host, status: null, message: 'unexpected query' }) }),
-        answerRest: request => {
-          if (request.path.includes(goneSha) || request.path.includes('/pulls/7/files')) {
-            return restFailure(404)
-          }
-          if (request.path.includes(noCommitSha)) {
-            return restFailure(422, `No commit found for SHA: ${noCommitSha}`)
-          }
-          if (request.path.includes(tooLargeSha)) {
-            return restFailure(422, 'The diff is too large')
-          }
-          return restFailure(500)
-        },
-      })
-      const strategy = yield* makeGitHubStrategy(replaying.port)
-      const { service } = yield* makeHarness([{ strategy }])
-
-      expect(yield* service.commitFiles({ pullRequest: target, sha: noCommitSha })).toMatchObject({
-        _tag: 'CommitNotFound',
-        message: expect.stringContaining('no longer shows'),
-      })
-      expect(yield* service.commitFiles({ pullRequest: target, sha: tooLargeSha })).toMatchObject({
-        _tag: 'ForgeRequestFailed',
-        host: 'github.com',
-        forgeName: 'GitHub',
-        message: expect.stringContaining('answered 422'),
-      })
-      const goneCommit = yield* service.commitFiles({ pullRequest: target, sha: goneSha })
-      const goneFiles = yield* service.files(target)
-      expect(goneCommit).toMatchObject({ _tag: 'NotFound', message: 'GitHub shows no pull request github.com/octo-org/octo-repo#7' })
-      expect(goneCommit).toEqual(goneFiles)
-    }),
-  )
 })
 
 describe('PullRequestDetails consistency signals', () => {
@@ -626,326 +603,7 @@ describe('PullRequestDetails.timeline', () => {
   )
 })
 
-type ActivityConnectionSpec = {
-  readonly ids: ReadonlyArray<string>
-  readonly next?: string | null
-  readonly total?: number
-}
-
-interface ActivityReplaySpec {
-  readonly head?: string
-  readonly comments?: ActivityConnectionSpec | null
-  readonly reviews?: ActivityConnectionSpec | null
-  readonly threads?: ActivityConnectionSpec | null
-}
-
-const remarkNode = (id: string) => ({
-  id,
-  body: `Body of ${id}`,
-  createdAt: '2026-12-13T10:00:00Z',
-  lastEditedAt: null,
-  url: `https://github.com/octo-org/octo-repo/pull/7#${id}`,
-  isMinimized: false,
-  author: { login: 'grace', avatarUrl: 'https://avatars.example/grace' },
-  reactionGroups: [],
-})
-const commentNode = (id: string) => ({ ...remarkNode(id), viewerDidAuthor: false, viewerCanUpdate: true })
-const reviewNode = (id: string, head: string) => ({
-  ...remarkNode(id),
-  state: 'APPROVED',
-  submittedAt: '2026-12-13T12:00:00Z',
-  commit: { oid: head },
-  viewerDidAuthor: false,
-})
-const threadNode = (id: string) => ({
-  id,
-  path: 'src/queue.ts',
-  diffSide: 'RIGHT',
-  line: 12,
-  startLine: null,
-  isResolved: false,
-  isOutdated: false,
-  viewerCanReply: true,
-  viewerCanResolve: true,
-  viewerCanUnresolve: false,
-  firstComment: { nodes: [{ diffHunk: '@@ -10,2 +10,3 @@\n+const open = true' }] },
-  comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ ...commentNode(`${id}-comment`), state: 'SUBMITTED' }] },
-})
-const connection = <Node>(spec: ActivityConnectionSpec, node: (id: string) => Node) => ({
-  totalCount: spec.total ?? spec.ids.length,
-  pageInfo: { hasNextPage: (spec.next ?? null) !== null, endCursor: spec.next ?? null },
-  nodes: spec.ids.map(node),
-})
-const activityReplay = (spec: ActivityReplaySpec = {}): GraphqlReplay => {
-  const head = spec.head ?? openDetail.headSha
-  const comments = spec.comments === null ? null : (spec.comments ?? { ids: [] })
-  const reviews = spec.reviews === null ? null : (spec.reviews ?? { ids: [] })
-  const threads = spec.threads === null ? null : (spec.threads ?? { ids: [] })
-  const pullRequest = {
-    id: 'PR_kwDOAbCdEf5xYz12',
-    headRefOid: head,
-    locked: false,
-    viewerDidAuthor: false,
-    reactionGroups: [],
-    ...(comments === null ? null : { comments: connection(comments, commentNode) }),
-    ...(reviews === null ? null : { reviews: connection(reviews, id => reviewNode(id, head)) }),
-    ...(threads === null ? null : { reviewThreads: connection(threads, threadNode) }),
-  }
-  return {
-    _tag: 'Answer',
-    data: { repository: { viewerPermission: 'WRITE', isArchived: false, pullRequest } },
-  }
-}
-
-const firstActivityVariables = {
-  owner: 'octo-org',
-  name: 'octo-repo',
-  number: 7,
-  withComments: true,
-  withReviews: true,
-  withThreads: true,
-  commentsAfter: null,
-  reviewsAfter: null,
-  threadsAfter: null,
-}
-
-const activityServer = (answers: Array<GraphqlReplay> = []) =>
-  Effect.gen(function* () {
-    let next = 0
-    const port = makeReplayingGitHubPort({
-      viewer: 'ada',
-      answer: () =>
-        answers[next++] ?? {
-          _tag: 'Failure' as const,
-          error: new GitHubRequestFailed({ host: target.host, status: 500, message: 'No GitHub answer was prepared' }),
-        },
-    })
-    const strategy = yield* makeGitHubStrategy(port.port)
-    const harness = yield* makeHarness([{ strategy }])
-
-    return { ...harness, port, answers }
-  })
-
-const fiveThreadPages = (head: string, total: number) =>
-  Array.from({ length: 5 }, (_, index) =>
-    activityReplay({
-      head,
-      threads: { ids: [`t${index + 1}`], next: `t${index + 1}`, total },
-    }),
-  )
-
 describe('PullRequestDetails.activity', () => {
-  it.effect('keeps today’s five-page read and requests when depth is left out', () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(Date.UTC(2026, 11, 13, 12, 0, 0))
-      const server = yield* activityServer(fiveThreadPages(openDetail.headSha, 100))
-
-      const answer = yield* server.service.activity(target)
-
-      expect(server.port.graphqlCalls()).toHaveLength(5)
-      expect(server.port.graphqlCalls()[0]?.variables).toEqual(firstActivityVariables)
-      expect(answer).toMatchObject({
-        _tag: 'Found',
-        activity: {
-          truncated: true,
-          commentsTruncated: false,
-          threadsTruncated: true,
-          reviewsTruncated: false,
-          threadsTotalCount: 100,
-        },
-        fetchedAt: expect.objectContaining({ epochMilliseconds: Date.UTC(2026, 11, 13, 12, 0, 0) }),
-      })
-      yield* server.service.activity(target)
-      expect(server.port.graphqlCalls()).toHaveLength(5)
-    }),
-  )
-
-  it.effect('reads ten pages from scratch when depth is 2 with nothing cached for depth 1', () =>
-    Effect.gen(function* () {
-      const pages = Array.from({ length: 10 }, (_, index) =>
-        activityReplay({
-          threads: { ids: [`t${index + 1}`], next: index < 9 ? `t${index + 1}` : null, total: 10 },
-        }),
-      )
-      const server = yield* activityServer(pages)
-
-      const answer = yield* server.service.activity({ ...target, depth: 2 })
-
-      expect(server.port.graphqlCalls()).toHaveLength(10)
-      expect(server.port.graphqlCalls()[0]?.variables).toEqual(firstActivityVariables)
-      expect(answer).toMatchObject({
-        _tag: 'Found',
-        activity: { threadsTruncated: false, threadsTotalCount: 10 },
-      })
-      if (answer._tag === 'Found') {
-        expect(answer.activity.threads.map(({ id }) => id)).toEqual(pages.map((_, index) => `t${index + 1}`))
-      }
-    }),
-  )
-
-  it.effect('continues depth 2 from the cached depth 1 with only the following pages and the kinds that have more', () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(Date.UTC(2026, 11, 13, 12, 0, 0))
-      const firstPages = [
-        activityReplay({
-          comments: { ids: ['c1'], total: 1 },
-          reviews: { ids: ['r1'], next: 'r1', total: 2 },
-          threads: { ids: ['t1'], next: 't1', total: 6 },
-        }),
-        activityReplay({
-          comments: null,
-          reviews: { ids: ['r2'], total: 2 },
-          threads: { ids: ['t2'], next: 't2', total: 6 },
-        }),
-        activityReplay({ comments: null, reviews: null, threads: { ids: ['t3'], next: 't3', total: 6 } }),
-        activityReplay({ comments: null, reviews: null, threads: { ids: ['t4'], next: 't4', total: 6 } }),
-        activityReplay({ comments: null, reviews: null, threads: { ids: ['t5'], next: 't5', total: 6 } }),
-      ]
-      const server = yield* activityServer(firstPages)
-      const shallow = yield* server.service.activity(target)
-      expect(server.port.graphqlCalls()).toHaveLength(5)
-      expect(shallow).toMatchObject({ _tag: 'Found', activity: { threadsTruncated: true } })
-
-      server.answers.push(activityReplay({ comments: null, reviews: null, threads: { ids: ['t6'], total: 6 } }))
-      yield* TestClock.adjust('10 seconds')
-      const deep = yield* server.service.activity({ ...target, depth: 2 })
-
-      expect(server.port.graphqlCalls()).toHaveLength(6)
-      expect(server.port.graphqlCalls()[5]?.variables).toEqual({
-        owner: 'octo-org',
-        name: 'octo-repo',
-        number: 7,
-        withComments: false,
-        withReviews: false,
-        withThreads: true,
-        commentsAfter: null,
-        reviewsAfter: null,
-        threadsAfter: 't5',
-      })
-      expect(deep).toMatchObject({
-        _tag: 'Found',
-        activity: {
-          truncated: false,
-          threadsTruncated: false,
-          commentsTruncated: false,
-          reviewsTruncated: false,
-          commentsTotalCount: 1,
-          reviewsTotalCount: 2,
-          threadsTotalCount: 6,
-        },
-        fetchedAt: expect.objectContaining({ epochMilliseconds: Date.UTC(2026, 11, 13, 12, 0, 0) }),
-      })
-      if (deep._tag === 'Found') {
-        expect(deep.activity.comments.map(({ id }) => id)).toEqual(['c1'])
-        expect(deep.activity.reviews.map(({ id }) => id)).toEqual(['r1', 'r2'])
-        expect(deep.activity.threads.map(({ id }) => id)).toEqual(['t1', 't2', 't3', 't4', 't5', 't6'])
-        expect(Object.keys(deep.activity)).not.toContain('cursors')
-      }
-    }),
-  )
-
-  it.effect('fails a deeper read when one of its pages fails and keeps the cached depth before it', () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(Date.UTC(2026, 11, 13, 12, 0, 0))
-      const server = yield* activityServer(fiveThreadPages(openDetail.headSha, 10))
-      const shallow = yield* server.service.activity(target)
-      expect(server.port.graphqlCalls()).toHaveLength(5)
-
-      server.answers.push(activityReplay({ comments: null, reviews: null, threads: { ids: ['t6'], next: 't6', total: 10 } }), {
-        _tag: 'Failure',
-        error: new GitHubRequestFailed({ host: target.host, status: 500, message: 'GitHub answered 500' }),
-      })
-      const failed = yield* server.service.activity({ ...target, depth: 2 })
-
-      expect(server.port.graphqlCalls()).toHaveLength(7)
-      expect(failed).toMatchObject({ _tag: 'ForgeRequestFailed', host: 'github.com', message: 'GitHub answered 500' })
-      const again = yield* server.service.activity(target)
-      expect(server.port.graphqlCalls()).toHaveLength(7)
-      expect(again).toEqual(shallow)
-    }),
-  )
-
-  it.effect('reads everything again and stamps the fresh read when the head commit moves between the two parts', () =>
-    Effect.gen(function* () {
-      const oldHead = openDetail.headSha
-      const newHead = '1234567890abcdef1234567890abcdef12345678'
-      yield* TestClock.setTime(Date.UTC(2026, 11, 13, 12, 0, 0))
-      const server = yield* activityServer(fiveThreadPages(oldHead, 6))
-      yield* server.service.activity(target)
-      expect(server.port.graphqlCalls()).toHaveLength(5)
-
-      server.answers.push(
-        activityReplay({ head: newHead, comments: null, reviews: null, threads: { ids: ['probe'], total: 1 } }),
-        activityReplay({
-          head: newHead,
-          comments: { ids: ['c-new'], total: 1 },
-          threads: { ids: ['fresh'], total: 1 },
-        }),
-      )
-      yield* TestClock.adjust('10 seconds')
-      const deep = yield* server.service.activity({ ...target, depth: 2 })
-
-      expect(server.port.graphqlCalls()).toHaveLength(7)
-      expect(server.port.graphqlCalls()[5]?.variables).toMatchObject({
-        withComments: false,
-        withReviews: false,
-        withThreads: true,
-        threadsAfter: 't5',
-      })
-      expect(server.port.graphqlCalls()[6]?.variables).toEqual(firstActivityVariables)
-      expect(deep).toMatchObject({
-        _tag: 'Found',
-        activity: { headSha: newHead, threadsTotalCount: 1, commentsTotalCount: 1 },
-        fetchedAt: expect.objectContaining({ epochMilliseconds: Date.UTC(2026, 11, 13, 12, 0, 10) }),
-      })
-      if (deep._tag === 'Found') {
-        expect(deep.activity.threads.map(({ id }) => id)).toEqual(['fresh'])
-        expect(deep.activity.comments.map(({ id }) => id)).toEqual(['c-new'])
-      }
-    }),
-  )
-
-  it.effect('never serves a continued answer past 60 seconds from its oldest part, and reads the whole depth again then', () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(Date.UTC(2026, 11, 13, 12, 0, 0))
-      const server = yield* activityServer(fiveThreadPages(openDetail.headSha, 6))
-      yield* server.service.activity(target)
-      expect(server.port.graphqlCalls()).toHaveLength(5)
-
-      server.answers.push(activityReplay({ comments: null, reviews: null, threads: { ids: ['t6'], total: 6 } }))
-      yield* TestClock.adjust('30 seconds')
-      const continued = yield* server.service.activity({ ...target, depth: 2 })
-      expect(server.port.graphqlCalls()).toHaveLength(6)
-      expect(continued).toMatchObject({
-        _tag: 'Found',
-        fetchedAt: expect.objectContaining({ epochMilliseconds: Date.UTC(2026, 11, 13, 12, 0, 0) }),
-      })
-
-      yield* TestClock.adjust('29 seconds')
-      yield* server.service.activity({ ...target, depth: 2 })
-      expect(server.port.graphqlCalls()).toHaveLength(6)
-
-      yield* TestClock.adjust('1 second')
-      server.answers.push(
-        ...Array.from({ length: 10 }, (_, index) =>
-          activityReplay({
-            threads: { ids: [`n${index + 1}`], next: index < 9 ? `n${index + 1}` : null, total: 10 },
-          }),
-        ),
-      )
-      const fresh = yield* server.service.activity({ ...target, depth: 2 })
-      expect(server.port.graphqlCalls()).toHaveLength(16)
-      expect(server.port.graphqlCalls()[6]?.variables).toEqual(firstActivityVariables)
-      expect(fresh).toMatchObject({
-        _tag: 'Found',
-        fetchedAt: expect.objectContaining({ epochMilliseconds: Date.UTC(2026, 11, 13, 12, 1, 0) }),
-      })
-      if (fresh._tag === 'Found') {
-        expect(fresh.activity.threads.map(({ id }) => id)).toEqual(Array.from({ length: 10 }, (_, index) => `n${index + 1}`))
-      }
-    }),
-  )
-
   it.effect('drops every depth of the conversation on invalidation and on a pull request change, whatever the repository case', () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.UTC(2026, 11, 13, 12, 0, 0))

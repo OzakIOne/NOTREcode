@@ -23,7 +23,7 @@ export const prCockpitPullRequestsFilterOptions = defineOperation({
   id: 'prCockpit.pullRequests.filterOptions',
   kind: 'query',
   exposure: ['ui'],
-  description: `The authors or labels that can filter prCockpit.pullRequests.list, read from the repositories of every NOTREcode project, or of the projects given: at most ${PULL_REQUEST_FILTER_OPTIONS_LIMIT}, with truncated when more match, and the forges that could not be read. The list of the other kind is empty. GitHub lists people only: apps such as app/dependabot are missing. Answers are shared for a minute. Read-only.`,
+  description: `The authors or labels that can filter prCockpit.pullRequests.list, read from the repositories of every NOTREcode project, or of the projects given: at most ${PULL_REQUEST_FILTER_OPTIONS_LIMIT}, with truncated when more match, and the forges that could not be read. The list of the other kind is empty. The code host lists people only: apps such as app/dependabot are missing. Answers are shared for a minute. Read-only.`,
   input: PullRequestFilterOptionsInput,
   output: PullRequestFilterOptionsOutput,
   error: PrCockpitProjectsUnavailable,

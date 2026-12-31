@@ -218,10 +218,10 @@ export const normalizeAutoMergeAfterDetail = (
   previousArmedMethod: MergeMethod | null = null,
 ): NormalizedAutoMerge => {
   const allowed = allowedAutoMergeMethods(detail.merge, capabilities)
-  const armedOnGitHub = detail.autoMerge?.method ?? null
-  const chosen = armedOnGitHub !== null && armedOnGitHub !== previousArmedMethod ? armedOnGitHub : state.selectedMethod
+  const armedOnForge = detail.autoMerge?.method ?? null
+  const chosen = armedOnForge !== null && armedOnForge !== previousArmedMethod ? armedOnForge : state.selectedMethod
   const selectedMethod = chosen !== null && !allowed.includes(chosen) ? null : chosen
-  const methodInForce = resolveAutoMergeMethod(allowed, detail.merge.defaultMergeMethod, selectedMethod, armedOnGitHub)
+  const methodInForce = resolveAutoMergeMethod(allowed, detail.merge.defaultMergeMethod, selectedMethod, armedOnForge)
   const stillArmed =
     state.armedHeadSha !== null &&
     state.armedHeadSha === detail.headSha &&

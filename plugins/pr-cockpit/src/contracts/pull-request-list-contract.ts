@@ -68,6 +68,7 @@ export type RepositoryInScope = typeof RepositoryInScope.Type
 
 export const PullRequestListProblem = Schema.TaggedUnion({
   UnsupportedHost: { repository: RepositoryRef, projects: Schema.Array(ProjectRef), message: Schema.String },
+  NoCodeHost: { message: Schema.String },
   RepositoryUnreadable: { project: ProjectRef, reason: RepositoryUnreadableReason, message: Schema.String },
   RepositoryNotFound: { repository: RepositoryRef, projects: Schema.Array(ProjectRef), message: Schema.String },
   SignInRequired: { host: ForgeHost, forgeName: Schema.String, reason: ForgeSignInReason, message: Schema.String, hint: Schema.String },
@@ -104,7 +105,7 @@ export const PullRequestListOutput = Schema.TaggedUnion({
     fetchedAt: Schema.DateTimeUtcFromString,
     readEnds: Schema.Array(PullRequestListReadEnd).annotate({
       description:
-        'For each search this answer read: the repositories it covered and how far it read. Everything when the search is exhausted within GitHub’s 1,000 results; otherwise UpdatedAt of the last pull request received, before filtering here. A repository in no item of a read was not read by that search in this answer (page full, failed, or read on an earlier page), so Everything on one item never makes the whole read complete. In an answer read from a cursor, an end speaks only of what comes after that cursor.',
+        'For each search this answer read: the repositories it covered and how far it read. Everything when the search is exhausted within the code host’s 1,000 results; otherwise UpdatedAt of the last pull request received, before filtering here. A repository in no item of a read was not read by that search in this answer (page full, failed, or read on an earlier page), so Everything on one item never makes the whole read complete. In an answer read from a cursor, an end speaks only of what comes after that cursor.',
     }),
   },
   SignInRequired: { forges: Schema.Array(ForgeSignIn), problems: Schema.Array(PullRequestListProblem) },

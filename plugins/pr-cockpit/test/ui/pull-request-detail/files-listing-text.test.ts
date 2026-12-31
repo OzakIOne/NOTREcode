@@ -12,13 +12,15 @@ describe('files listing text', () => {
   })
 
   it('says the tree lists only loaded files, and at the limit that the rest are not shown', () => {
-    expect(fileTreeIncompleteTextOf({ filesCount: 3, totalFiles: 7, truncated: false, limitReached: false })).toBeNull()
-    expect(fileTreeIncompleteTextOf({ filesCount: 3, totalFiles: 7, truncated: true, limitReached: false })).toBe(
+    expect(
+      fileTreeIncompleteTextOf({ filesCount: 3, totalFiles: 7, truncated: false, limitReached: false, forgeName: 'GitHub', fileListLimit: 3000 }),
+    ).toBeNull()
+    expect(fileTreeIncompleteTextOf({ filesCount: 3, totalFiles: 7, truncated: true, limitReached: false, forgeName: 'GitHub', fileListLimit: 3000 })).toBe(
       '3 of 7 files; the tree lists only the files loaded so far.',
     )
-    expect(fileTreeIncompleteTextOf({ filesCount: 3, totalFiles: 7, truncated: true, limitReached: true })).toBe(
-      `3 of 7 files; the tree lists only the files loaded so far. ${filesLimitSentence}`,
+    expect(fileTreeIncompleteTextOf({ filesCount: 3, totalFiles: 7, truncated: true, limitReached: true, forgeName: 'GitHub', fileListLimit: 3000 })).toBe(
+      `3 of 7 files; the tree lists only the files loaded so far. ${filesLimitSentence('GitHub', 3000)}`,
     )
-    expect(filesLimitSentence).toBe('GitHub lists at most 3,000 files, so the rest are not shown.')
+    expect(filesLimitSentence('GitHub', 3000)).toBe('GitHub lists at most 3,000 files, so the rest are not shown.')
   })
 })

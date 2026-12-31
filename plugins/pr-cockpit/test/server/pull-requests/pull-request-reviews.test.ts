@@ -13,7 +13,7 @@ import {
   makeReviewThread,
 } from '../../support/pull-request-fixtures.ts'
 import { makeThreadLinksTestServer } from '../../support/thread-links-test-server.ts'
-import { ForgeRequestFailed } from '../../../src/server/forge/forge-strategy.ts'
+import { ForgeRequestFailed } from '../../../src/forge/forge.ts'
 
 const target = makePullRequestTarget(7)
 const head = 'f3c2a1b0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4'

@@ -45,10 +45,11 @@ export const PULL_REQUEST_FILES_LIMIT = PULL_REQUEST_FILES_PAGE_SIZE * PULL_REQU
 
 export const PullRequestFilesPage = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).check(Schema.isLessThanOrEqualTo(PULL_REQUEST_FILES_PAGE_LIMIT))
 
-export interface PullRequestFilesReadRequest {
-  readonly page?: number
-  readonly expectedHeadSha?: string
-}
+export const PullRequestFilesReadRequest = Schema.Struct({
+  page: Schema.optionalKey(Schema.Number),
+  expectedHeadSha: Schema.optionalKey(Schema.String),
+})
+export type PullRequestFilesReadRequest = typeof PullRequestFilesReadRequest.Type
 
 export const mergePullRequestFiles = (existing: ReadonlyArray<PullRequestFile>, added: ReadonlyArray<PullRequestFile>): ReadonlyArray<PullRequestFile> => {
   const seen = new Set(existing.map(file => file.path))

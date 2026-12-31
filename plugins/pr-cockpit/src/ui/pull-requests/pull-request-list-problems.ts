@@ -15,6 +15,7 @@ export const unreadForgeOf = (problem: PullRequestListProblem): ReadonlyArray<Un
     ForgeRequestFailed: failed => [{ host: failed.host, forgeName: failed.forgeName }],
     RateLimited: limited => [{ host: limited.host, forgeName: limited.forgeName }],
     UnsupportedHost: () => [],
+    NoCodeHost: () => [],
     RepositoryUnreadable: () => [],
     RepositoryNotFound: () => [],
   })
@@ -46,6 +47,7 @@ const untilReset = (resetAtMillis: number, nowMillis: number): string => {
 
 export const describePullRequestListProblem = (problem: PullRequestListProblem, nowMillis: number): PullRequestListProblemLine =>
   Match.valueTags(problem, {
+    NoCodeHost: noCodeHost => ({ subject: '', text: noCodeHost.message, hint: null }),
     UnsupportedHost: unsupported => ({ subject: repositorySlug(unsupported.repository), text: unsupported.message, hint: null }),
     RepositoryNotFound: missing => ({ subject: repositorySlug(missing.repository), text: missing.message, hint: null }),
     RepositoryUnreadable: unreadable => ({ subject: unreadable.project.name, text: unreadable.message, hint: null }),
