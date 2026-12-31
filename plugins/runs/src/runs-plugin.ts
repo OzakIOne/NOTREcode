@@ -3613,7 +3613,7 @@ const makeEngine = (options: {
     let waited = false
     // The watchdogs count only the time the machine was awake; with both off nothing is sampled.
     const longestQuiet = Math.max(stallAfterMillis ?? 0, hungCallAfterMillis ?? 0)
-    const awake = longestQuiet === 0 ? null : yield* AwakeTime.make({ longest: longestQuiet })
+    const awake = longestQuiet === 0 ? null : yield* AwakeTime.make({ longest: longestQuiet, poll: ceiling })
     const tick = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       const waitsOn = () => [...[...stuckWaits].flatMap(([runId, until]) => (until > now ? [runId] : [])), ...waking.values()]
