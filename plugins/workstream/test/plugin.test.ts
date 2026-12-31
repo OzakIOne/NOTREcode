@@ -240,4 +240,28 @@ describe('workstream thread links', () => {
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+
+  it.effect('a thread board leaves out the changelog when no option is given', () =>
+    Effect.gen(function* () {
+      const scratch = yield* scratchRepository
+      yield* Effect.gen(function* () {
+        const kernel = yield* makeKernel([exposureBase, uiHostPlugin(), workstreamPlugin()])
+        yield* kernel.invoke(workstreamLink, { threadId: 't1', root: scratch.root, nodes: ['aaaa0001'] })
+        const board = yield* kernel.invoke(workstreamBoard, { threadId: 't1' })
+        assert.deepStrictEqual(board.changelog, [])
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a thread board reads the changelog when changelog: true is given', () =>
+    Effect.gen(function* () {
+      const scratch = yield* scratchRepository
+      yield* Effect.gen(function* () {
+        const kernel = yield* makeKernel([exposureBase, uiHostPlugin(), workstreamPlugin()])
+        yield* kernel.invoke(workstreamLink, { threadId: 't1', root: scratch.root, nodes: ['aaaa0001'] })
+        const board = yield* kernel.invoke(workstreamBoard, { threadId: 't1', changelog: true })
+        assert.isArray(board.changelog)
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 })

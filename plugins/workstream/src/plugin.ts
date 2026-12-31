@@ -1651,7 +1651,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
         Effect.gen(function* () {
           const now = input.now ?? (yield* Clock.currentTimeMillis)
           const since = input.since ?? now - 7 * day
-          const changelog = input.changelog !== false
+          const changelog = input.changelog ?? input.threadId === undefined
           const links = yield* store.all()
           // A thread that works on nothing reads no repository and no thread: its card stays away for free.
           if (input.threadId !== undefined && !links.some(link => link.threadId === input.threadId))
