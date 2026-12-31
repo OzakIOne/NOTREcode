@@ -22,10 +22,9 @@ export const entries: ReadonlyArray<Exposure> = [
     },
   },
   {
-    _tag: 'Tool',
+    _tag: 'View',
     operation: 'sharedPanels.revertRun',
-    title: "Revert an agent run's shared panel changes",
-    render: { _tag: 'Text', lines: ['{panel}  reverted {reverted|json}  skipped {skipped|json}'] },
+    reason: 'only a person editing the panel can revert an agent run from the page',
   },
   { _tag: 'Tool', operation: 'sharedPanels.undo', title: 'Undo your change to a shared panel', render: { _tag: 'Text', lines: ['{panel}  saved {saved}'] } },
   {

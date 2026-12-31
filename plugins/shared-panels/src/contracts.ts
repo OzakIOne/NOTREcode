@@ -102,7 +102,7 @@ export const sharedPanelsChange = defineOperation({
 export const sharedPanelsRevertRun = defineOperation({
   id: 'sharedPanels.revertRun',
   kind: 'mutation',
-  exposure: ['default', 'ui'],
+  exposure: ['ui'],
   description:
     "Revert an agent run's keyed changes to a shared panel, keeping later edits. Runs only when the user asked. Only a person with edit rights can revert.",
   input: Schema.Struct({ ...panelOwnerFields, kind: PanelKind, id: PanelId, panel: PanelId, runId: Schema.NonEmptyString }).check(oneOwner),

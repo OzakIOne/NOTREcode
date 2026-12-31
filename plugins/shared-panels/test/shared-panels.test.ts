@@ -1253,6 +1253,16 @@ describe('the change log', () => {
   const storeOf = Effect.map(Effect.service(SqlClient.SqlClient), makeSharedPanelStore)
   const logOf = Effect.flatMap(storeOf, store => store.changes({ ...logged, after: 0 }))
 
+  it('lists run revert only on the page and never as an agent tool', () => {
+    const operations = sharedPanelsPlugin().operations ?? []
+    const { id } = sharedPanelsRevertRun
+    assert.include(exposureOf({ expose: [uiExposure], operations }), id)
+    for (const group of [defaultExposure, adminExposure, guestExposure]) {
+      assert.notInclude(exposureOf({ expose: [group], operations }), id, group)
+    }
+    assert.strictEqual(entries.find(entry => entry.operation === id)?._tag, 'View')
+  })
+
   const target = { ...panel, panel: 'one', runId: 'run-1' }
   const revert = (kernel: KernelShape) => kernel.invoke(sharedPanelsRevertRun, target).pipe(withInvocation(alice))
   const keys = ['agent/a', 'agent/b', 'agent/c']
