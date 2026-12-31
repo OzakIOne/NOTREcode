@@ -142,7 +142,12 @@ export const makeLandingVerdicts = (input: {
       return yield* ledger.append(seq, branch, 'queued', 'requeued after a host failure')
     }
 
-    return yield* ledger.append(seq, branch, 'refused', `host failed three times: ${why}`)
+    return yield* ledger.append(
+      seq,
+      branch,
+      'refused',
+      `host failed three times: ${why}. Check the lander connection and requeue when the host is ready. No code failure was confirmed.`,
+    )
   })
 
   /**

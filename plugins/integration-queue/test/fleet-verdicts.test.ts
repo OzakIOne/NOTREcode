@@ -228,7 +228,7 @@ describe('fleet verdicts', () => {
           'queued requeued after a host failure',
           'host-failed ssh 255',
           'queued requeued after a host failure',
-          'refused host failed three times: ssh 255',
+          'refused host failed three times: ssh 255. Check the lander connection and requeue when the host is ready. No code failure was confirmed.',
         ])
       }),
     ),
