@@ -178,17 +178,17 @@ describe('jj reads', () => {
         const slowCommand = yield* makeJjThatSleepsOnBookmarkList
         const captured = yield* Deferred.make<ChildProcessSpawner.ChildProcessHandle>()
         const watching = ChildProcessSpawner.make(command =>
-          real.spawn(command).pipe(
-            Effect.tap(handle =>
-              command._tag === 'StandardCommand' && command.command === slowCommand && command.args.includes('bookmark') && command.args.includes('list')
-                ? Deferred.succeed(captured, handle).pipe(Effect.asVoid)
-                : Effect.void,
+          real
+            .spawn(command)
+            .pipe(
+              Effect.tap(handle =>
+                command._tag === 'StandardCommand' && command.command === slowCommand && command.args.includes('bookmark') && command.args.includes('list')
+                  ? Deferred.succeed(captured, handle).pipe(Effect.asVoid)
+                  : Effect.void,
+              ),
             ),
-          ),
         )
-        const kernel = yield* workspaceKernel({ command: slowCommand }).pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, watching),
-        )
+        const kernel = yield* workspaceKernel({ command: slowCommand }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, watching))
         const { root } = yield* initRepo
         yield* kernel.invoke(workspacesCreate, { thread: 'b2', project: root })
 
