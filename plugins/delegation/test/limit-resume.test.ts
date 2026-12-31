@@ -97,3 +97,11 @@ describe('which failed turns are started again after a limit resets', () => {
     )
   })
 })
+
+it('reopens only a stale claim whose failed turn is still the latest turn', () => {
+  const answer = (latest: string, at: number | null, now: number) => LimitResume.answeredRun({ limit_resumed_run: 'failed', limit_resumed_at: at }, latest, now)
+  assert.strictEqual(answer('failed', 0, 59_999), 'failed')
+  assert.strictEqual(answer('failed', 0, 60_000), null)
+  assert.strictEqual(answer('replacement', 0, 60_000), 'failed')
+  assert.strictEqual(answer('failed', null, 60_000), 'failed')
+})

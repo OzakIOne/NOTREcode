@@ -3187,10 +3187,11 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
       /** Tells the coordinator once that a stopped child was not started again because another subagent took its work. */
       const announceNotStarted = ({ row, run, otherChild }: { readonly row: LimitRow; readonly run: RunSummary; readonly otherChild: LimitResumeOtherChild }) =>
         Effect.gen(function* () {
-          const claimed = yield* sql`UPDATE delegations SET limit_resumed_run = ${run.runId}, limit_noted_run = ${run.runId}, limit_promised_run = NULL
+          const claimed =
+            yield* sql`UPDATE delegations SET limit_resumed_run = ${run.runId}, limit_resumed_at = NULL, limit_noted_run = ${run.runId}, limit_promised_run = NULL
             WHERE child_thread = ${row.child_thread} AND limit_resumed_run IS ${row.limit_resumed_run} AND resolved_at IS NULL RETURNING child_thread`.pipe(
-            Effect.mapError(storage('claim limit notice')),
-          )
+              Effect.mapError(storage('claim limit notice')),
+            )
           if (claimed.length === 0) return
           const why =
             otherChild.why === 'same-title'
@@ -3218,7 +3219,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           )
           if (Exit.isFailure(posted)) {
             yield* Effect.ignore(
-              sql`UPDATE delegations SET limit_resumed_run = ${row.limit_resumed_run}, limit_noted_run = ${row.limit_noted_run},
+              sql`UPDATE delegations SET limit_resumed_run = ${row.limit_resumed_run}, limit_resumed_at = ${row.limit_resumed_at}, limit_noted_run = ${row.limit_noted_run},
                 limit_promised_run = ${row.limit_promised_run} WHERE child_thread = ${row.child_thread} AND limit_noted_run = ${run.runId}`,
             )
             yield* Effect.logWarning('delegation: a coordinator was not told its stopped child was not started again', {
@@ -3260,7 +3261,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           )
         const waitsForLimit = (row: (typeof rows)[number]) => {
           const latest = turns.get(row.child_thread)
-          return latest !== undefined && row.limit_resumed_run === null && SettledTurn.stoppedOnLimit(latest)
+          return latest !== undefined && LimitResume.answeredRun(row, latest.runId, now) === null && SettledTurn.stoppedOnLimit(latest)
         }
         // A turn a person or the fleet routed reads its account here; a kernel without ai-accounts skips neither. Nearly every
         // sweep finds no child that waits for a limit, so the accounts are read for one that does, not every minute.
@@ -3279,17 +3280,6 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   WHERE child_thread = ${row.child_thread}`.pipe(Effect.mapError(storage('clear limit resume')))
                 return
               }
-              // A report promised the resume, its claim was made, and no new turn ever started for it: tell once.
-              if (
-                latest.state === 'failed' &&
-                row.limit_resumed_run === latest.runId &&
-                row.limit_promised_run === latest.runId &&
-                row.limit_resumed_at !== null &&
-                now - row.limit_resumed_at >= 60_000
-              ) {
-                yield* announceFailedAfterAll({ row, run: latest })
-                return
-              }
               // Settled without the run's own record: not a limit, or a failure a resume already answered.
               if (!waitsForLimit(row)) return
               const detail = yield* Effect.option(kernel.invoke(runsGet, { runId: latest.runId }))
@@ -3301,7 +3291,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   parent_thread: row.parent_thread,
                   title: row.title,
                   agent: row.agent,
-                  limit_resumed_run: row.limit_resumed_run,
+                  limit_resumed_run: LimitResume.answeredRun(row, latest.runId, now),
                   time_limit_hit_at: row.time_limit_hit_at,
                   resolved_at: row.resolved_at,
                 },
@@ -3340,13 +3330,14 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
               // write still finds the row as it read it starts the child.
               const claimed = yield* sql<{ readonly child_thread: string; readonly limit_promised_run: string | null }>`
                 UPDATE delegations SET limit_resumed_run = ${latest.runId}, limit_resumed_at = ${now}
-                WHERE child_thread = ${row.child_thread} AND limit_resumed_run IS ${row.limit_resumed_run} RETURNING child_thread, limit_promised_run`.pipe(
+                WHERE child_thread = ${row.child_thread} AND limit_resumed_run IS ${row.limit_resumed_run}
+                  AND limit_resumed_at IS ${row.limit_resumed_at} AND resolved_at IS NULL RETURNING child_thread, limit_promised_run`.pipe(
                 Effect.mapError(storage('claim limit resume')),
               )
               if (claimed.length === 0) return
               const promised = claimed[0]?.limit_promised_run === latest.runId
-              const release = sql`UPDATE delegations SET limit_resumed_run = ${row.limit_resumed_run}
-                WHERE child_thread = ${row.child_thread} AND limit_resumed_run = ${latest.runId}`
+              const release = sql`UPDATE delegations SET limit_resumed_run = ${row.limit_resumed_run}, limit_resumed_at = ${row.limit_resumed_at}
+                WHERE child_thread = ${row.child_thread} AND limit_resumed_run = ${latest.runId} AND limit_resumed_at = ${now}`
               const runId = WallClock.randomId()
               // Armed before the child starts, as a delegation's trigger is: a resumed child that answers at once reports.
               const armed = yield* kernel.invoke(triggersCreate, reportTrigger({ parentId: row.parent_thread, watched: [runId], each: false })).pipe(
@@ -3355,16 +3346,21 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 // Nothing started, so the next sweep may try again.
                 Effect.onError(() => Effect.ignore(release)),
               )
-              yield* sql`UPDATE delegations SET run_id = ${runId}, trigger_id = ${armed.id}, limit_resumed_run = ${latest.runId},
+              const recorded = yield* sql`UPDATE delegations SET run_id = ${runId}, trigger_id = ${armed.id}, limit_resumed_run = ${latest.runId},
                 limit_resumed_at = ${now}, limit_resumed_to = ${runId}, reported_at = NULL, waiting_at = NULL, stalled_at = NULL, late_run = NULL
-                WHERE child_thread = ${row.child_thread}`.pipe(Effect.mapError(storage('record limit resume')))
+                WHERE child_thread = ${row.child_thread} AND limit_resumed_run = ${latest.runId}
+                  AND limit_resumed_at = ${now} AND resolved_at IS NULL RETURNING child_thread`.pipe(Effect.mapError(storage('record limit resume')))
+              if (recorded.length === 0) {
+                yield* Effect.ignore(kernel.invoke(triggersDisable, { id: armed.id }))
+                return
+              }
               const failStart = (why: string) =>
                 Effect.gen(function* () {
                   yield* Effect.ignore(kernel.invoke(triggersDisable, { id: armed.id }))
                   yield* sql`UPDATE delegations SET run_id = ${latest.runId}, trigger_id = ${row.trigger_id}, reported_at = ${row.reported_at},
-                    limit_resumed_run = ${latest.runId}, limit_resumed_to = ${row.limit_resumed_to},
+                    limit_resumed_run = ${latest.runId}, limit_resumed_at = NULL, limit_resumed_to = ${row.limit_resumed_to},
                     limit_promised_run = COALESCE(limit_promised_run, ${row.limit_promised_run})
-                    WHERE child_thread = ${row.child_thread}`.pipe(
+                    WHERE child_thread = ${row.child_thread} AND run_id = ${runId} AND limit_resumed_at = ${now}`.pipe(
                     Effect.catchCause(cause =>
                       Effect.as(
                         Effect.logWarning('delegation: a failed limit resume was not put back', { child: row.child_thread, cause: String(cause) }),
@@ -3375,7 +3371,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   if (promised) yield* announceFailedAfterAll({ row: { ...row, limit_resumed_run: latest.runId }, run: latest })
                   else yield* Effect.logWarning('delegation: a limit resume did not start', { child: row.child_thread, why })
                 })
-              const { sent, started } = yield* Effect.gen(function* () {
+              const { sent, started, superseded } = yield* Effect.gen(function* () {
                 const invocation = yield* CurrentInvocation
                 const sent = yield* kernel
                   .invoke(messagesSend, {
@@ -3390,13 +3386,20 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                     }),
                     Effect.exit,
                   )
-                if (Exit.isFailure(sent)) return { sent, started: null }
+                if (Exit.isFailure(sent)) return { sent, started: null, superseded: false }
+                const owned = yield* sql`SELECT child_thread FROM delegations WHERE child_thread = ${row.child_thread}
+                  AND run_id = ${runId} AND limit_resumed_at = ${now} AND resolved_at IS NULL`.pipe(Effect.mapError(storage('check limit resume')))
+                if (owned.length === 0) {
+                  yield* Effect.ignore(kernel.invoke(triggersDisable, { id: armed.id }))
+                  return { sent, started: null, superseded: true }
+                }
                 const started = yield* kernel
                   .invokeEncoded('agent.run', { threadId: row.child_thread, runId, ...(agent === null ? {} : { agent }) })
                   .pipe(Effect.flatMap(decodeAgentRun), Effect.exit)
 
-                return { sent, started }
+                return { sent, started, superseded: false }
               }).pipe(actingForTurn([latest.runId]))
+              if (superseded === true) return
               if (Exit.isFailure(sent) || started === null) {
                 yield* failStart('its resume message could not be posted')
                 return
