@@ -41,3 +41,4 @@ Resume here with batch evidence and owner review for slices 1–4. New product c
 DECIDED UC5. Show is the inverse of Hide. A hidden control keeps its explicitly supplied display label. Settings lists paired hidden placements once and names both locations. Phone evidence includes the closed composer before and after hiding both controls. Pictures pending under owner order 416mw5f0.
 
 - [ ] after batches 5 and 6 land: rebase, rerun phone-header and delegation time-limit on the fleet, take the new pictures under new names, owner review, then handover (ask 7g85ky5w) ^7v3k9m2x
+- [ ] Real built-in items declare Move to destinations and View as modes, so right click offers them; from ask 7g85ky5w ^9r4k6m2w
