@@ -25,6 +25,7 @@
     "./events": "./src/events.ts"
   },
   "dependencies": {
+    "@effect/platform-node": "catalog:",
     "@effect/ui": "catalog:",
     "@effect/ui-kit": "catalog:",
     "@notrecode/cli-plugin": "workspace:*",

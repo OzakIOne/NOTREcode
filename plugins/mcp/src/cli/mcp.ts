@@ -20,6 +20,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpServer, HttpServerR
 import { ToolCatalog } from '../catalog.ts'
 import { mcpServersAdd, mcpServersSignIn, mcpServersSignInComplete, type ServerConfig } from '../contracts/servers.ts'
 import { toolsIds } from '../contracts/tools.ts'
+import { nodeHttpClientLayer } from '../node.ts'
 
 const repeated = (description: string) => Schema.optionalKey(Schema.Array(Schema.String).annotate({ description }))
 
@@ -88,7 +89,7 @@ const forward = Effect.fn('mcp serve forward')(function* (options: {
     input: stdio.stdin.pipe(Stream.decodeText(), Stream.splitLines),
     output: stdio.stdout(),
   })
-}, Effect.provide(FetchHttpClient.layer))
+}, Effect.provide(nodeHttpClientLayer))
 
 /**
  * How the serve answers MCP on `/mcp` with this token. A serve that predates the endpoint or has it off
