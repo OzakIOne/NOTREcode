@@ -299,9 +299,13 @@ export const artifactsPrune = defineOperation({
   kind: 'mutation',
   asksAs: 'deletes files for good',
   description:
-    'Delete every unpinned artifact past its expiry (message attachments are pinned and stay, and so does every picture, recording, page, report, patch and data file: delete one with artifacts.remove). Also runs when the plugin starts. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
-  input: Schema.Struct({ confirm: Schema.Literal(true) }),
-  output: Schema.Struct({ removed: Schema.Int, freedBytes: Bytes }),
+    'Preview expired candidates and their references. With confirm: true, delete every unpinned artifact past its expiry (message attachments are pinned and stay, and so does every picture, recording, page, report, patch and data file: delete one with artifacts.remove). Also runs when the plugin starts. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
+  input: Schema.Struct({ confirm: Schema.optionalKey(Schema.Literal(true)) }),
+  output: Schema.Struct({
+    removed: Schema.Int,
+    freedBytes: Bytes,
+    preview: Schema.optionalKey(Schema.Array(Schema.Struct({ id: ArtifactId, bytes: Bytes, references: Schema.Array(Schema.String) }))),
+  }),
   error: ArtifactStorageFailure,
 })
 

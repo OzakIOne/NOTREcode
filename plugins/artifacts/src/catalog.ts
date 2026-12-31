@@ -214,13 +214,13 @@ export const makeCatalog = (sql: SqlClient.SqlClient) => ({
         ),
 
   /** What `prune` deletes. Never a picture, a page, a report, a patch or a data file (`Pictures.isKept`), reviewed or not: only the clean-up list asks for reviews. */
-  expired: (now: number) =>
+  expired: (now: number, includeHeld = false) =>
     sql
       .unsafe(
         `SELECT ${columns} FROM artifacts WHERE pinned = 0 AND expires_at IS NOT NULL AND expires_at <= ?
           AND media_type NOT LIKE 'image/%' AND media_type NOT LIKE 'video/%'
-          AND NOT EXISTS (SELECT 1 FROM artifact_holders h WHERE h.artifact_id = artifacts.id)`,
-        [now],
+          AND (? = 1 OR NOT EXISTS (SELECT 1 FROM artifact_holders h WHERE h.artifact_id = artifacts.id))`,
+        [now, includeHeld ? 1 : 0],
       )
       .pipe(
         Effect.flatMap(decodeRows),
@@ -228,6 +228,13 @@ export const makeCatalog = (sql: SqlClient.SqlClient) => ({
         Effect.map(artifacts => artifacts.filter(artifact => !Pictures.isKept(artifact))),
         Effect.mapError(storageFailure),
       ),
+
+  removeExpired: (id: string, now: number) =>
+    sql`DELETE FROM artifacts WHERE id = ${id} AND pinned = 0 AND expires_at <= ${now}
+        AND NOT EXISTS (SELECT 1 FROM artifact_holders WHERE artifact_id = ${id}) RETURNING id`.pipe(
+      Effect.map(rows => rows.length === 1),
+      Effect.mapError(storageFailure),
+    ),
 
   remove: (id: string) =>
     Effect.asVoid(Effect.andThen(sql`DELETE FROM artifact_holders WHERE artifact_id = ${id}`, sql`DELETE FROM artifacts WHERE id = ${id}`)).pipe(

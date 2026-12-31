@@ -548,15 +548,17 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
         const now = yield* Clock.currentTimeMillis
         const expired = yield* entries.expired(now)
         let freedBytes = 0
+        let removed = 0
         for (const artifact of expired) {
-          yield* entries.remove(artifact.id)
+          if (!(yield* entries.removeExpired(artifact.id, now))) continue
+          removed += 1
           yield* store.remove(artifact.id).pipe(Effect.mapError(blobFailure))
           freedBytes += artifact.size
         }
 
         yield* mediaReads.dropUnused
 
-        return { removed: expired.length, freedBytes }
+        return { removed, freedBytes }
       }).pipe(Effect.withSpan('artifacts prune'))
 
       yield* prune.pipe(Effect.catchCause(cause => Effect.logWarning('artifacts: pruning expired artifacts at start failed; run artifacts.prune', cause)))
@@ -1025,7 +1027,21 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
               return { removed: artifact }
             }).pipe(Effect.withSpan('artifacts remove')),
         }),
-        contribute(artifactsPrune).impl({ name: 'store', strength: 'default', run: () => prune }),
+        contribute(artifactsPrune).impl({
+          name: 'store',
+          strength: 'default',
+          run: input =>
+            input.confirm === true
+              ? prune
+              : Effect.gen(function* () {
+                  const expired = yield* entries.expired(yield* Clock.currentTimeMillis, true)
+                  const preview = yield* Effect.forEach(expired, artifact =>
+                    Effect.map(entries.holdersOf(artifact.id, ''), references => ({ id: artifact.id, bytes: artifact.size, references })),
+                  )
+
+                  return { removed: 0, freedBytes: 0, preview }
+                }),
+        }),
         contribute(artifactsReveal).impl({
           name: 'store',
           strength: 'default',
