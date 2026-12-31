@@ -4741,6 +4741,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         })
         clearGeneratingTitle(threadId)
         return $.evolve({
+          // The person asked for it: the row leaves at once, also with the pointer still on the list.
+          held: null,
           feed: ThreadFeed.archivedHere($.model.feed, [threadId]),
           threads: $.model.threads.filter(thread => thread.id !== threadId),
           ...withoutApart($.model, new Set([threadId])),
@@ -4765,6 +4767,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         // Only the server's own `purged` list takes a row off the page: a skipped thread is still there, and the list
         // reads the page again to show it where it now belongs.
         const next = $.evolve({
+          held: null,
           feed,
           threads: $.model.threads.filter(thread => !gone.has(thread.id)),
           ...withoutApart($.model, gone),
@@ -4824,7 +4827,12 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         const folding = $.model.folding
         if (folding === null) return $.evolve({})
         const gone = new Set(folding.ids)
-        const next = $.evolve({ folding: null, threads: $.model.threads.filter(thread => !gone.has(thread.id)), ...withoutApart($.model, gone) })
+        const next = $.evolve({
+          held: null,
+          folding: null,
+          threads: $.model.threads.filter(thread => !gone.has(thread.id)),
+          ...withoutApart($.model, gone),
+        })
         return next.run(LoadThreadsPage.make(pageRequest($.model, $.model.project, $.model.layoutProjects)))
       },
       // The band's rows come from `drag-select.ts`, which reads them off the drawn list: this keeps them to rows the list
