@@ -68,8 +68,9 @@ its first `note`, so a new version is one more file, no new code):
 3. The Codex app-server counts the lines it cannot decode (`CodexAppServerSession.unhandledLines`, on the turn's
    output like Claude's); `codex-app-server.test.ts` proves it with `--fake-newer-lines`.
 
-Left for a later slice: a uuid-settles-once assertion per capture (the steer/interrupt captures need their stdin
-timing replayed, which the turn path does not drive yet).
+4. `conformance.test.ts` checks each capture's message IDs through the runtime decoder. A message has one result
+   or was withdrawn unanswered. Sending it again under a second name cannot earn a second result. The focused file
+   passed all four tests. Replaying steer and interrupt stdin timing on the turn path remains unverified.
 
 ### 2.2 Chaos matrix
 
