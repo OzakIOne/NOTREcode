@@ -47,7 +47,15 @@ describe('answer store', () => {
       'a reload reads the catalogs NotModified from answers that hold no credential',
       () =>
         Effect.gen(function* () {
-          const { open } = yield* openSession(JSON.stringify([]))
+          const { open, invoke } = yield* openSession(JSON.stringify([]))
+          const addThread = (title: string) =>
+            Effect.gen(function* () {
+              const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(yield* invoke('threads.create', { title }))
+              yield* invoke('messages.send', { thread: id, parts: [{ _tag: 'Text', text: title }] })
+
+              return id
+            })
+          yield* addThread('A thread with facts')
           const first = yield* open({ name: 'desktop', width: 1280, height: 800 })
           const token = yield* Effect.promise(() => first.locator('meta[name="notrecode-token"]').getAttribute('content'))
           assert.isNotNull(token, 'the dev page carries the transport token (the no-token check would prove nothing without it)')
@@ -110,7 +118,7 @@ describe('answer store', () => {
           const listsAnswered = Effect.sync(listAnswers).pipe(
             Effect.repeat({
               schedule: Schedule.spaced('100 millis'),
-              until: answers => answers.length > 0 && answers.every(answer => !answer.endsWith(' undefined')),
+              until: answers => tabKept.every(operation => answers.some(answer => answer === `${operation} Result` || answer === `${operation} NotModified`)),
             }),
             Effect.timeout('30 seconds'),
           )
@@ -119,8 +127,20 @@ describe('answer store', () => {
           answered.clear()
           yield* Effect.promise(() => first.reload())
           const reloadedLists = yield* listsAnswered
-          assert.include(reloadedLists, 'threads.list NotModified', `the reloaded page's list reads: ${reloadedLists.join(', ')}`)
+          for (const operation of tabKept)
+            assert.include(reloadedLists, `${operation} NotModified`, `the reloaded page's list reads: ${reloadedLists.join(', ')}`)
           assert.isNull(yield* Effect.promise(() => first.evaluate(() => sessionStorage.getItem('notrecode.tab-answers'))), 'taken once')
+
+          // Leave before the change so the old document cannot refresh its held answers through a subscription.
+          const url = first.url()
+          yield* Effect.promise(() => first.goto('about:blank'))
+          const added = yield* addThread('Arrived while away')
+          sent.clear()
+          answered.clear()
+          yield* Effect.promise(() => first.goto(url))
+          const changed = yield* listsAnswered
+          for (const operation of tabKept) assert.include(changed, `${operation} Result`, changed.join(', '))
+          yield* Effect.promise(() => first.locator(`#threads li[data-thread="${added}"]`).first().waitFor({ state: 'visible' }))
 
           // Their answers name threads, and a setup check may read a secret: none of them is in the device's lasting store.
           const onDevice = (yield* storedEntries(first)).map(entry => decodeURIComponent(entry.url))
