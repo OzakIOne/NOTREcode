@@ -38,4 +38,4 @@ Resume with the visual review of the combined thread action.
 
 ## Managed storage retention
 
-- [ ] xjh739nn Build automatic clean-up and compress old transcripts. Resume at the first open milestone in [managed retention](../managed-retention.md). ^rtn7dk3m
+- [x] xjh739nn Build automatic clean-up and compress old transcripts through Leftovers. [Managed retention](../managed-retention.md) records 48 focused unit passes and m1 compile-cache.system.test.ts 262707f18fa4cad7 green. ^rtn7dk3m
