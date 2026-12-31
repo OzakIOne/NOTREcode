@@ -667,13 +667,21 @@ export const workstreamAsksGet = defineOperation({
   id: 'workstream.asks.get',
   kind: 'query',
   description:
-    "Read one ask (`^id`) back: its owner ask in words, state, owner, `seen:` / `answer:` / `rev:` / `dupe:` / `reason:` fields, whether its state has evidence (claimed when it does not), the reply message when the caller passes the thread's messages, each commit with whether trunk holds it, the canonical ask behind a `dupe:` and the threads linked to it. Read-only.",
+    "Read one ask (`^id`), or the checklist item when the id names one. For an ask: its owner ask in words, state, owner, `seen:` / `answer:` / `rev:` / `dupe:` / `reason:` fields, whether its state has evidence (claimed when it does not), the reply message when the caller passes the thread's messages, each commit with whether trunk holds it, the canonical ask behind a `dupe:` and the threads linked to it. Read-only.",
   input: Schema.Struct({
     id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
     root: Root,
     messages: Schema.optionalKey(AskMessages.annotate({ description: "The thread's messages, so `answer: #<seq>` resolves to its text." })),
   }),
-  output: AskView,
+  output: Schema.Union([
+    Schema.Struct({ ...AskView.fields, kind: Schema.Literal('ask') }),
+    Schema.Struct({
+      ...AskView.fields,
+      kind: Schema.Literal('item'),
+      checked: Schema.Boolean,
+      body: Schema.optionalKey(Schema.String),
+    }),
+  ]),
   error: WorkstreamFailure,
 })
 

@@ -1332,23 +1332,32 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           hint: 'Check that the work file is writable and not locked, then retry; the file is unchanged.',
         })
 
-      /** The ask `id` names in the work files, with the file that holds it; an id no file holds fails naming itself. */
+      /** Reads and writes share the same snapshot. Only the single-id read can fall back to a checklist item. */
+      const findAsk = (root: string, id: string) =>
+        Effect.gen(function* () {
+          const files = yield* askFiles.same(root, Effect.map(askSources(root), workFiles))
+          for (const file of files) {
+            const ask = file.asks.find(each => each.id === id)
+            if (ask !== undefined) return { files, found: { ask, path: file.path } }
+          }
+          yield* readableCaptures(root)
+          return { files, found: undefined }
+        }).pipe(Effect.provideContext(services))
+
+      const missingAsk = (id: string) =>
+        new WorkstreamFailure({
+          message: `no ask ^${id} in the work files under ${roots.join(', ')}`,
+          hint: 'Capture it first (`notre workstream asks capture --apply`), or list the asks `node --run plans:check` reads.',
+          reason: 'no-ask',
+        })
+
       const locateAsk = (root: string, id: string) =>
         Effect.gen(function* () {
-          // A message that names thirty ids looks them all up at once: they share the read, and none sees an older one.
-          const files = yield* askFiles.same(root, Effect.map(askSources(root), workFiles))
-          const found = files.flatMap(file => file.asks.map(ask => ({ ask, path: file.path }))).find(each => each.ask.id === id)
-          const issue = found === undefined ? yield* capturedIssue(root) : null
-          if (issue !== null) return yield* unreadableAsks(issue)
-          if (found === undefined)
-            return yield* new WorkstreamFailure({
-              message: `no ask ^${id} in the work files under ${roots.join(', ')}`,
-              hint: 'Capture it first (`notre workstream asks capture --apply`), or list the asks `node --run plans:check` reads.',
-              reason: 'no-ask',
-            })
+          const { files, found } = yield* findAsk(root, id)
+          if (found === undefined) return yield* missingAsk(id)
 
           return { files, ...found }
-        }).pipe(Effect.provideContext(services))
+        })
 
       /**
        * Every ask's id under `root`, then again when membership or answer state changes. It follows the files rather than our own writes: an
@@ -2240,8 +2249,39 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const root = yield* rootOf(input.root)
-              const found = yield* locateAsk(root, input.id)
-              return yield* viewOfAsk({ root, files: found.files, ask: found.ask, path: found.path, messages: input.messages })
+              const { files, found } = yield* findAsk(root, input.id)
+              if (found !== undefined) return { kind: 'ask' as const, ...(yield* viewOfAsk({ root, files, ...found, messages: input.messages })) }
+
+              for (const file of files) {
+                const item = file.items.find(each => each.id === input.id)
+                if (item === undefined) continue
+                // A tick alone claims completion. This read has no trunk evidence and must never report it landed.
+                return {
+                  kind: 'item' as const,
+                  id: input.id,
+                  text: item.text,
+                  title: item.title,
+                  checked: item.checked,
+                  ...(item.body === undefined ? {} : { body: item.body }),
+                  path: file.path,
+                  line: item.line,
+                  state: item.checked ? ('built' as const) : ('open' as const),
+                  claimed: item.checked,
+                  threads: yield* store.threadsOf(input.id),
+                  subject: null,
+                  seen: null,
+                  answer: null,
+                  answerMessage: null,
+                  owner: null,
+                  dupe: null,
+                  canonical: null,
+                  reason: null,
+                  questions: [],
+                  revs: [],
+                  commits: [],
+                }
+              }
+              return yield* missingAsk(input.id)
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks get')),
         }),
         contribute(workstreamAsksWatch).impl({

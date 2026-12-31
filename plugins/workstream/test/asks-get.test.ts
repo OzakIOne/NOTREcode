@@ -7,7 +7,7 @@ import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
-import { workstreamAsksGet, workstreamLink } from '../src/contracts.ts'
+import { workstreamAsksBuilt, workstreamAsksGet, workstreamLink } from '../src/contracts.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
 
 /**
@@ -39,6 +39,11 @@ const scratchRepository = Effect.gen(function* () {
     '- [ ] Popover, again ^a4b5c6d7 state:open dupe:^k7f2m9qa owner:person',
   ]
   yield* fs.writeFileString(path.join(root, 'plans', 'work', 'asks.md'), body.join('\n'))
+
+  yield* fs.writeFileString(
+    path.join(root, 'plans', 'work', 'delivery.md'),
+    ['---', 'work: plan', 'id: p1234567', 'workstream: ws102030', '---', '# Delivery', '', '- [ ] Prepare release ^p1234568', '- [x] Draft notes ^p1234569'].join('\n'),
+  )
 
   return { root, database: path.join(yield* fs.makeTempDirectoryScoped(), 'workstream.db') }
 })
@@ -84,6 +89,7 @@ describe('workstream.asks.get', () => {
           root: scratch.root,
           messages: [{ seq: 42067, text: 'yes, compact it' }],
         })
+        assert.strictEqual(ask.kind, 'ask')
         assert.strictEqual(ask.text, 'The popover layout')
         assert.strictEqual(ask.state, 'answered')
         assert.strictEqual(ask.answer, '#42067')
@@ -101,6 +107,27 @@ describe('workstream.asks.get', () => {
         assert.isTrue(Exit.isFailure(unknown))
         assert.match(JSON.stringify(unknown), /zzzz9999/u)
         assert.match(JSON.stringify(unknown), /"reason":"no-ask"/u, 'a page tells an unknown ask from a read that failed')
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('reads a plan item with its own location and links without making it an editable ask', () =>
+    Effect.gen(function* () {
+      const scratch = yield* scratchRepository
+      yield* Effect.gen(function* () {
+        const kernel = yield* makeKernel([exposureBase, workstreamPlugin()])
+        const input = { root: scratch.root, id: 'p1234568' }
+        yield* kernel.invoke(workstreamLink, { root: scratch.root, threadId: 't2', nodes: [input.id] })
+        const item = yield* kernel.invoke(workstreamAsksGet, input)
+        assert.strictEqual(item.kind, 'item')
+        assert.deepStrictEqual([item.title, item.path, item.line], ['Prepare release', 'plans/work/delivery.md', 8])
+        assert.deepStrictEqual(item.threads, ['t2'])
+        assert.strictEqual(item.state, 'open')
+        const ticked = yield* kernel.invoke(workstreamAsksGet, { ...input, id: 'p1234569' })
+        assert.isTrue(ticked.kind === 'item' && ticked.checked && ticked.claimed)
+        const refused = yield* Effect.exit(kernel.invoke(workstreamAsksBuilt, input))
+        assert.isTrue(Exit.isFailure(refused))
+        assert.match(JSON.stringify(refused), /"reason":"no-ask"/u)
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
@@ -139,15 +166,16 @@ describe('workstream.asks.get', () => {
         const first = yield* Effect.forkChild(look('k7f2m9qa'))
         yield* Deferred.await(reading)
         yield* real.writeFileString(asks, `${yield* real.readFileString(asks)}\n- [ ] Written meanwhile ^n3w4sk55 state:open owner:agent`)
-        const unknown = Array.from({ length: 28 }, (_, index) => `zzzz${1000 + index}`)
-        const later = yield* Effect.forEach(['n3w4sk55', ...unknown], id => Effect.forkChild(look(id), { startImmediately: true }))
+        const unknown = Array.from({ length: 27 }, (_, index) => `zzzz${1000 + index}`)
+        const later = yield* Effect.forEach(['n3w4sk55', 'p1234568', ...unknown], id => Effect.forkChild(look(id), { startImmediately: true }))
         yield* Deferred.succeed(gate, undefined)
 
         assert.isTrue(Exit.isSuccess(yield* Fiber.join(first)))
-        const [written, ...refused] = yield* Effect.forEach(later, Fiber.join)
+        const [written, item, ...refused] = yield* Effect.forEach(later, Fiber.join)
         assert.isTrue(written !== undefined && Exit.isSuccess(written), 'an ask written before it was asked for is found')
+        assert.isTrue(item !== undefined && Exit.isSuccess(item) && item.value.kind === 'item')
         assert.isTrue(refused.every(Exit.isFailure))
-        assert.match(JSON.stringify(refused.at(-1)), /zzzz1027/u, 'each refusal names its own id')
+        assert.match(JSON.stringify(refused.at(-1)), /zzzz1026/u, 'each refusal names its own id')
         assert.strictEqual(reads, 2, 'the read under way, and one more for everybody who arrived during it')
 
         yield* look('k7f2m9qa')
