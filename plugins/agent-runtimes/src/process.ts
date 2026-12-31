@@ -70,6 +70,7 @@ const tail = (lines: ReadonlyArray<string>) => lines.slice(-stderrLines).join('\
 
 /** A CLI this runtime started: how to stop it, and its process id on this machine. */
 export interface StartedCli {
+  readonly steer?: ((text: string, once?: string) => Effect.Effect<boolean>) | undefined
   readonly kill: Effect.Effect<void>
   readonly pid: number | null
   /** A keeper owns the CLI: it outlives this server, so no ledger may stop it at the next boot. */

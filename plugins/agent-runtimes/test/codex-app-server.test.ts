@@ -363,8 +363,20 @@ describe.concurrent('codex app-server: one process per thread', () => {
       )
       yield* Deferred.await(ran)
 
-      return { stop: (yield* Deferred.await(registered)).kill, turn }
+      return { stop: (yield* Deferred.await(registered)).kill, turn, session }
     })
+
+  live('matches the steer to its turn even if the completion arrives before the reply', () =>
+    Effect.gen(function* () {
+      const { session, turn } = yield* longTurn(['--fake-steer'])
+      assert.isFalse(yield* session.steer('stale'))
+      assert.isTrue(yield* session.steer('late'))
+      const exit = yield* Fiber.join(turn)
+      assert.isTrue(Exit.isSuccess(exit))
+      if (Exit.isSuccess(exit)) assert.lengthOf(textsOf(exit.value).filter(text => text.includes('prompt:late')), 1)
+      assert.isFalse(yield* session.steer('after completion'))
+    }),
+  )
 
   live('a stop interrupts the turn on the server, which ends the running command, though the server ignores SIGTERM', () =>
     Effect.gen(function* () {
@@ -1211,7 +1223,7 @@ describe('codex app-server: a runtime that names the protocol', () => {
                   description: 'Codex through its app-server.',
                   protocol: 'codex-app-server',
                   binary: process.execPath,
-                  args: [fixture, '--fake-long-command', '--fake-ignore-term'],
+                  args: [fixture, '--fake-long-command', '--fake-ignore-term', '--fake-steer'],
                 },
                 protocols: [],
               },
@@ -1231,8 +1243,15 @@ describe('codex app-server: a runtime that names the protocol', () => {
             )
             const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex-app' })
             yield* Fiber.join(running)
-            const followUp = 'stop counting and reply now'
-            const steered = yield* kernel.invoke(agentSteer, { runId: started.runId, text: followUp, mode: 'now' }).pipe(Effect.result)
+            const accepted = kernel.invoke(agentSteer, { runId: started.runId, text: 'keep running', once: 'same-steer' })
+            const first = yield* accepted
+            assert.strictEqual(first.delivered, 'next-step')
+            assert.strictEqual((yield* accepted).messageId, first.messageId)
+            assert.lengthOf((yield* messagesOf(threadId)).filter(message => textOf([message]) === 'keep running'), 1)
+            const followUp = 'reject'
+            const send = kernel.invoke(agentSteer, { runId: started.runId, text: followUp, mode: 'now', once: 'same-follow-up' })
+            const steered = yield* send.pipe(Effect.result)
+            yield* send
             const queued = yield* kernel.invoke(agentQueueList, { threadId })
             yield* kernel.invoke(agentInterrupt, { runId: started.runId })
             const settled = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(

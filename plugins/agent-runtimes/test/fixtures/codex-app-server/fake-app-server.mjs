@@ -417,6 +417,26 @@ const handle = line => {
     runTurn(message.id, message.params)
     return
   }
+  if (message.method === 'turn/steer') {
+    const { threadId, expectedTurnId, input } = message.params
+    if (!running || running.threadId !== threadId || running.turnId !== expectedTurnId || !argv.includes('--fake-steer')) {
+      return write({ id: message.id, error: { code: -32600, message: 'expected turn is no longer active' } })
+    }
+    const turnId = running.turnId
+    if (input[0].text === 'reject') return write({ id: message.id, error: { code: -32600, message: 'turn ended' } })
+    if (input[0].text === 'stale') return write({ id: message.id, result: { turnId: 'earlier' } })
+    const accepted = () => write({ id: message.id, result: { turnId } })
+    if (input[0].text === 'keep running') {
+      notify('turn/completed', { threadId, turn: { id: 'earlier', status: 'completed' } })
+      return accepted()
+    }
+    const late = input[0].text === 'late'
+    if (!late) accepted()
+    running = null
+    finishTurn(threadId, turnId, input[0].text, 'steered')
+    if (late) accepted()
+    return
+  }
   if (message.method === 'turn/interrupt') {
     write({ id: message.id, result: {} })
     // The receipt the run-level test reads: the server got the interrupt that ends the command it runs.

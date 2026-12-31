@@ -2425,11 +2425,11 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       (deps.protocol.id === codexProtocolId && options.local && (askPermission !== undefined || (input.forkAt !== undefined && isolation === undefined)))
 
     /** Whether a local attempt's CLI runs under a keeper, so it outlives this server across a handover. */
-    const keptLocally = (local: boolean) => local && !runsOnAppServer({ local })
+    const keptLocally = (local: boolean) => local && (!runsOnAppServer({ local }) || deps.protocol.stdioTurn === undefined)
 
     /**
      * The keeper a local CLI turn runs under (plans/03-harness.md, zero-downtime restart): its CLI then outlives this
-     * server when the server hands its port over. Not for one that runs on an app-server (`runsOnAppServer`). A CLI that
+     * server when the server hands its port over. Codex replays its app-server handshake from the keeper. A CLI that
      * writes a report file writes it beside the keeper's record (`withReportDir`), and a CLI that asks before a call runs
      * under it too: each answer is written to its stdin through the keeper.
      */
@@ -2665,11 +2665,12 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       const account = Option.isSome(record) ? record.value.account : Option.getOrNull(Option.map((yield* dispatchRecord).launch, launch => launch.account))
       yield* runOn(account)
       yield* Ref.set(currentHost, 'local')
-      const { codexHome } = yield* dispatchRecord
+      const { codexHome, appServer } = yield* dispatchRecord
       codexSizes = codexHome === null ? null : CodexRollout.sizes(codexHome)
       const posted = deps.protocol.steerServer === undefined ? [] : ExternalThreadHistory.steeredFor(history, runId)
+      const resumeProcess = appServer ? runCodexAppServerTurn : runExternalProcess
       const result = yield* insidePlan(register =>
-        runExternalProcess(deps.spawner, {
+        resumeProcess(deps.spawner, {
           binary: deps.binary,
           extraArgs: deps.args,
           cwd: root.root,
@@ -3074,7 +3075,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         // A copy Codex cannot make here is neither resumed nor carried: that would write into the other thread's conversation.
         const copies = input.forkAt === undefined || deps.protocol.id !== codexProtocolId || runsOnAppServer({ local })
         const elsewhere = cut?.cut === undefined && input.sessionId !== null && leased.account !== (input.sessionAccount ?? null)
-        const carriesLate = elsewhere && carryLoaded && deps.keeperHome !== null && keptLocally(local)
+        const carriesLate = elsewhere && carryLoaded && deps.keeperHome !== null && keptLocally(local) && !runsOnAppServer({ local })
         const reachable =
           !sessionLost && copies && !uncarried.has(leased.account) && (!elsewhere || carriesLate || (local && (yield* carrySession(leased.account))))
         const resumable = cut?.cut !== undefined ? cut.cut.sessionId : reachable ? input.sessionId : null
@@ -3310,6 +3311,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               yield* scope.record(reportStep, { path: deps.path.join(exportDir, report.file), account: leased.account })
             // The report proved the turn answered before this drive was lost: the CLI is not started a second time.
             if (fence.proved !== null) return fence.proved
+            if (request.keeper !== undefined && run === runCodexAppServerTurn)
+              yield* scope.record('external-codex-app-server', { account: leased.account })
             const codexHome = local && run === runExternalProcess && deps.protocol.id === codexProtocolId ? request.environment['CODEX_HOME'] : undefined
             codexSizes = codexHome == null ? null : CodexRollout.sizes(codexHome)
             if (codexHome != null) yield* scope.record(codexHomeStep, { path: codexHome })
@@ -3671,6 +3674,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const dispatchRecord = kernel.invoke(runsRecord, { runId }).pipe(
       withInvocation(as),
       Effect.map(record => ({
+        appServer: record.entries.some(entry => entry.name === 'external-codex-app-server'),
         intent: Option.flatMap(Option.fromNullishOr(record.entries.find(entry => entry.name === intentStep)), entry => ExternalReceipt.readIntent(entry.data)),
         launch: Option.flatMap(Option.fromNullishOr(record.entries.find(entry => entry.name === launchStep)), entry => ExternalReceipt.readLaunch(entry.data)),
         warm: Option.flatMap(Option.fromNullishOr(record.entries.findLast(entry => entry.name === warmStep)), entry => ExternalReceipt.readWarm(entry.data)),

@@ -8,7 +8,7 @@ import { runsDriving, runsGet } from '@notrecode/runs/contracts'
 import { messagesSend } from '@notrecode/threads/contracts'
 import { Array, Effect, Option } from 'effect'
 import { ClaudeSessions } from '../claude-session.ts'
-import { ExternalThreadHistory } from '../history.ts'
+import { ExternalThreadHistory, steeredPartKind } from '../history.ts'
 import { UnreadMail } from '../unread-mail.ts'
 import { cliTakesModel } from '../protocols.ts'
 import { activeStates } from '../active-states.ts'
@@ -69,6 +69,17 @@ const steering = (sources: RuntimeSources): ReadonlyArray<Contribution> => [
         if (turn._tag === 'None') return yield* next(input)
         const threadId = turn.value.threadId
         if (activeStates.some(state => state === detail.state)) {
+          // Only the named drive can accept a steer. Never offer a late reply to its successor.
+          const steer = sources.kills.get(input.runId)?.steer
+          const clientId = input.once ?? input.idempotencyKey
+          if (steer && detail.state === 'running' && !input.attachments?.length && !input.annotations?.length && (yield* steer(input.text, clientId))) {
+            const message = yield* kernel.invoke(messagesSend, {
+              thread: threadId,
+              parts: [...parts, { _tag: 'Extension', kind: steeredPartKind, data: { runId: input.runId } }],
+              ...(clientId === undefined ? {} : { once: clientId }),
+            }).pipe(AskedAddress.partOf(messagesSend.id, threadId))
+            return { runId: input.runId, messageSeq: message.seq, messageId: message.id, mode, delivered: 'next-step' as const }
+          }
           // The row names the turn when its CLI can still read it: another server holds that CLI, or this one has yet to
           // attach it (a turn's first seconds, or minutes after it moved here). The server driving the turn then steers
           // it in. A turn still waiting in line has no driver yet, and one whose CLI is here but took nothing is ending.
@@ -85,6 +96,8 @@ const steering = (sources: RuntimeSources): ReadonlyArray<Contribution> => [
             .invoke(sources.queueAdd, {
               threadId,
               text: input.text,
+              ...(steer && clientId ? { clientId } : {}),
+              ...(steer && input.annotations ? { annotations: input.annotations } : {}),
               ...(input.attachments ? { attachments: input.attachments } : {}),
               ...(readsIt ? { steers: { runId: input.runId, mode } } : {}),
             })

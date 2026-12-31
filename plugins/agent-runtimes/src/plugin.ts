@@ -1182,7 +1182,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         )
       }).pipe(Effect.catchCause(notRearmed))
       /** How to stop each CLI this process started, by run. */
-      const kills = new Map<string, Pick<StartedCli, 'kill' | 'interrupt' | 'background'>>()
+      const kills = new Map<string, StartedCli>()
       /** Runs cancelled before their CLI registered a way to stop it, and whether by force: stopped as soon as it registers. */
       const stopOnRegister = new Map<string, boolean>()
       const runStop = yield* FiberSet.makeRuntime()
