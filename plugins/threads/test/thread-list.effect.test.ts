@@ -7019,3 +7019,21 @@ describe('the thread list follows a review waiting on the person', () => {
     }),
   )
 })
+
+describe('the thread list pins its toolbar together with search', () => {
+  it.effect('scene: New thread, Add project, Display, Select threads, All threads and Search threads share the sticky head', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('one', 1)])
+      const head = Locator.inside(Locator.attr('id', 'thread-list'), Locator.attr('data-list-sticky-head'))
+      s.expect(head).toExist()
+      const toolbar = Locator.inside(head, Locator.attr('id', 'thread-list-toolbar'))
+      s.expect(toolbar).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'new-thread'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('data-add-project'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'thread-display'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'thread-select-start'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'thread-filters'))).toExist()
+      s.expect(Locator.inside(head, Locator.attr('id', 'thread-search'))).toExist()
+    }),
+  )
+})

@@ -2787,10 +2787,21 @@ const styles = {
       },
     },
   }),
-  searchBox: css.class({
+  /** The toolbar and search stay pinned at the top of the scrolling list on wide screens; on a phone the list holds still and only `rows` scrolls. */
+  stickyHead: css.class({
     position: 'sticky',
     top: 0,
-    zIndex: 2,
+    zIndex: 3,
+    flex: 'none',
+    display: 'flex',
+    flexDirection: 'column',
+    backgroundColor: 'bg',
+    // A side dock paints the sidebar's surface, so the sticky head wears it too.
+    '[data-wb-dock] &': { backgroundColor: 'bg-sidebar' },
+    phone: { display: 'contents' },
+  }),
+  searchBox: css.class({
+    position: 'relative',
     flex: 'none',
     marginBottom: 1,
     color: 'fg-subtle',
@@ -9684,82 +9695,87 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         .children(
           ...(quietHead ? [] : headItems),
           // The head: New, Add project, Display, Select and the View menu last, at the edge its menu opens past, then the
-          // toolbar's slot items (a small status such as the quota ring) last; the search under them. The compact
-          // landing draws no toolbar: the rows are what it is for.
-          !model.compact &&
-            (() => {
-              const { filters, display, select, shape } = viewMenu()
-              if (quietHead)
-                return [
-                  h.div
-                    .attr('id', domId('thread-list-toolbar'))
-                    .class(classes(styles.toolbar, styles.quietToolbar))
-                    .children(ownControl('threads:filters') && filters, ...toolbarItems),
-                  ownControl('threads:layout') && shape,
-                  ownControl('threads:display') && display,
-                ]
-              return h.div
-                .attr('id', domId('thread-list-toolbar'))
-                .class(styles.toolbar)
-                .children(
-                  !!model.startsThreads &&
-                    ownControl('threads:new') &&
-                    Button(h, { props: { type: 'button' }, onPress: ThreadListMessage.StartedNew() })
-                      .attr('id', domId('new-thread'))
-                      .attr('aria-label', 'New thread')
-                      .attr('data-tip', 'New thread')
-                      .class(classes(styles.headButton, styles.headGhost, styles.newThread))
-                      .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true'), h.span.class(styles.newWord).children('New')),
-                  model.scoped === null && ownControl('threads:add-project') && addProject(),
-                  ownControl('threads:layout') && shape,
-                  ownControl('threads:display') && display,
-                  ownControl('threads:select') && select,
-                  ownControl('threads:filters') && filters,
-                  ...toolbarItems,
-                )
-            })(),
+          // toolbar's slot items (a small status such as the quota ring) last; the search under them, both pinned while
+          // the list scrolls on wide screens. The compact landing draws no toolbar: the rows are what it is for.
           h.div
-            .attr('data-list-bar', '')
-            .class(classes(styles.bar, (searchShown || filterRow !== null) && styles.barDrawn))
+            .attr('data-list-sticky-head', '')
+            .class(styles.stickyHead)
             .children(
-              ...(searchShown
-                ? [
-                    h.div.class(styles.searchBox).children(
-                      h.span.class(styles.searchIcon).children(h.span.class(iconMasks.search).attr('aria-hidden', 'true')),
-                      h.input
-                        .attr('id', domId('thread-search'))
-                        .ref(searchFieldRef)
-                        .class(styles.search)
-                        .attr('type', 'search')
-                        .attr('data-page-search', '')
-                        .attr('aria-label', 'Search threads')
-                        .attr('placeholder', 'Search threads')
-                        .value(model.query)
-                        .on('input', ({ value }) => ThreadListMessage.TypedQuery({ value }))
-                        .on('blur', () => ThreadListMessage.SearchLeft())
-                        .on(
-                          'keydown',
-                          ({ key }) =>
-                            key === 'Escape'
-                              ? ThreadListMessage.ClearedQuery()
-                              : key === (drawnUp ? 'ArrowUp' : 'ArrowDown') && order[0] !== undefined
-                                ? ThreadListMessage.MovedCursor({ threadId: order[0] })
-                                : undefined,
-                          { preventDefault: true },
+              !model.compact &&
+                (() => {
+                  const { filters, display, select, shape } = viewMenu()
+                  if (quietHead)
+                    return [
+                      h.div
+                        .attr('id', domId('thread-list-toolbar'))
+                        .class(classes(styles.toolbar, styles.quietToolbar))
+                        .children(ownControl('threads:filters') && filters, ...toolbarItems),
+                      ownControl('threads:layout') && shape,
+                      ownControl('threads:display') && display,
+                    ]
+                  return h.div
+                    .attr('id', domId('thread-list-toolbar'))
+                    .class(styles.toolbar)
+                    .children(
+                      !!model.startsThreads &&
+                        ownControl('threads:new') &&
+                        Button(h, { props: { type: 'button' }, onPress: ThreadListMessage.StartedNew() })
+                          .attr('id', domId('new-thread'))
+                          .attr('aria-label', 'New thread')
+                          .attr('data-tip', 'New thread')
+                          .class(classes(styles.headButton, styles.headGhost, styles.newThread))
+                          .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true'), h.span.class(styles.newWord).children('New')),
+                      model.scoped === null && ownControl('threads:add-project') && addProject(),
+                      ownControl('threads:layout') && shape,
+                      ownControl('threads:display') && display,
+                      ownControl('threads:select') && select,
+                      ownControl('threads:filters') && filters,
+                      ...toolbarItems,
+                    )
+                })(),
+              h.div
+                .attr('data-list-bar', '')
+                .class(classes(styles.bar, (searchShown || filterRow !== null) && styles.barDrawn))
+                .children(
+                  ...(searchShown
+                    ? [
+                        h.div.class(styles.searchBox).children(
+                          h.span.class(styles.searchIcon).children(h.span.class(iconMasks.search).attr('aria-hidden', 'true')),
+                          h.input
+                            .attr('id', domId('thread-search'))
+                            .ref(searchFieldRef)
+                            .class(styles.search)
+                            .attr('type', 'search')
+                            .attr('data-page-search', '')
+                            .attr('aria-label', 'Search threads')
+                            .attr('placeholder', 'Search threads')
+                            .value(model.query)
+                            .on('input', ({ value }) => ThreadListMessage.TypedQuery({ value }))
+                            .on('blur', () => ThreadListMessage.SearchLeft())
+                            .on(
+                              'keydown',
+                              ({ key }) =>
+                                key === 'Escape'
+                                  ? ThreadListMessage.ClearedQuery()
+                                  : key === (drawnUp ? 'ArrowUp' : 'ArrowDown') && order[0] !== undefined
+                                    ? ThreadListMessage.MovedCursor({ threadId: order[0] })
+                                    : undefined,
+                              { preventDefault: true },
+                            ),
+                          // The palette's key, which finds threads too: hidden while a query is typed and on a touch screen.
+                          model.query === '' && h.kbd.class(styles.searchKey).attr('aria-hidden', 'true').children(paletteKey),
                         ),
-                      // The palette's key, which finds threads too: hidden while a query is typed and on a touch screen.
-                      model.query === '' && h.kbd.class(styles.searchKey).attr('aria-hidden', 'true').children(paletteKey),
-                    ),
-                  ]
-                : []),
-              model.error === ''
-                ? h.p.attr('id', domId('thread-list-error')).children('')
-                : h.p.attr('id', domId('thread-list-error')).class(inlineError).attr('role', 'alert').children(model.error),
-              model.selected.length > 0 &&
-                model.selectionError !== '' &&
-                h.p.attr('id', domId('selection-error')).class(inlineError).attr('role', 'alert').children(model.selectionError),
-              ...selectionBar(),
-              filterRow,
+                      ]
+                    : []),
+                  model.error === ''
+                    ? h.p.attr('id', domId('thread-list-error')).children('')
+                    : h.p.attr('id', domId('thread-list-error')).class(inlineError).attr('role', 'alert').children(model.error),
+                  model.selected.length > 0 &&
+                    model.selectionError !== '' &&
+                    h.p.attr('id', domId('selection-error')).class(inlineError).attr('role', 'alert').children(model.selectionError),
+                  ...selectionBar(),
+                  filterRow,
+                ),
             ),
           (model.bottom && !model.compact && !boardDrawn
             ? rowsBox.onMount(KeepListPlace({ attribute: 'data-thread', scope: `${model.filter}|${model.project}|${model.by}` }))
