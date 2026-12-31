@@ -6,6 +6,7 @@ import {
   type Call,
   changedTogether,
   connection,
+  dismissGaveWay,
   emptyPanel,
   inherited,
   keptOf,
@@ -16,6 +17,7 @@ import {
   refused,
   restored,
   take,
+  useMine,
   wireChanges,
 } from '../src/shared-panel-state.ts'
 
@@ -146,7 +148,7 @@ describe('keys changed from their revision', () => {
       },
       merge,
     )
-    assert.isFalse(next.gaveWay)
+    assert.strictEqual(next.gaveWay.size, 0)
     assert.deepStrictEqual(
       [...next.waiting].map(([key, change]) => [key, change.value, change.base, change.tries]),
       [
@@ -160,6 +162,76 @@ describe('keys changed from their revision', () => {
       wireChanges(again, 'shape:').map(change => ('from' in change ? change.from : undefined)),
       [3, 2],
     )
+  })
+
+  it('keeps the values that gave way until the person uses or dismisses them; Use mine saves all of them in one call', () => {
+    const made = changedTogether(
+      board,
+      [
+        ['shape:a', { value: shape(5), held: false }],
+        ['shape:b', { value: shape(7), held: false }],
+      ],
+      true,
+      true,
+    )
+    const [call, sending] = send(made)
+    const gave = answered(
+      sending,
+      call,
+      {
+        panel: 'board',
+        changes: [
+          { saved: false, entry: entry('shape:a', shape(9), 3) },
+          { saved: false, entry: entry('shape:b', shape(0), 2) },
+        ],
+      },
+      merge,
+    )
+    assert.deepStrictEqual(
+      [...gave.gaveWay],
+      [
+        ['shape:a', shape(5)],
+        ['shape:b', shape(7)],
+      ],
+    )
+    assert.strictEqual(noticeOf(gave)?.kind, 'gave-way')
+    assert.include(noticeOf(gave)?.text ?? '', 'Your values: shape:a changed, shape:b changed.')
+
+    const mine = useMine(gave, true)
+    assert.strictEqual(mine.gaveWay.size, 0)
+    assert.isNull(noticeOf(mine))
+    const [again] = send(mine)
+    assert.isTrue(again.together)
+    assert.strictEqual(again.changes.size, 2)
+    assert.deepStrictEqual(wireChanges(again, 'shape:'), [
+      { key: 'shape:a', value: shape(5), from: 3 },
+      { key: 'shape:b', value: shape(7), from: 2 },
+    ])
+  })
+
+  it('reads a switch as on or off, a text in quotes, a number as it is, anything else as changed', () => {
+    const given = new Map<string, Schema.Json | undefined>([
+      ['towels', false],
+      ['torch', true],
+      ['name', 'lake'],
+      ['count', 3],
+      ['shape', { x: 1 }],
+    ])
+    assert.strictEqual(
+      noticeOf({ ...emptyPanel, gaveWay: given })?.text,
+      'Not saved: towels, torch, name, count, shape were changed elsewhere meanwhile, and the newer value is shown. Your values: towels off, torch on, name "lake", count 3, shape changed.',
+    )
+  })
+
+  it('dismissing the notice saves nothing and keeps nothing', () => {
+    const made = changedTogether(board, [['shape:a', { value: shape(5), held: false }]], true, false)
+    const [call, sending] = send(made)
+    const gave = answered(sending, call, { panel: 'board', changes: [{ saved: false, entry: entry('shape:a', shape(9), 3) }] }, () => undefined)
+    const dismissed = dismissGaveWay(gave)
+    assert.strictEqual(dismissed.gaveWay.size, 0)
+    assert.lengthOf(dismissed.waiting, 0)
+    assert.isUndefined(dismissed.sending)
+    assert.isNull(noticeOf(dismissed))
   })
 
   it('when both changed the same part the kept value stays for the whole group, and the person is told', () => {
@@ -186,7 +258,7 @@ describe('keys changed from their revision', () => {
       merge,
     )
     assert.lengthOf(next.waiting, 0)
-    assert.isTrue(next.gaveWay)
+    assert.strictEqual(next.gaveWay.size, 2)
     assert.deepStrictEqual(noticeOf(next)?.kind, 'gave-way')
   })
 
@@ -197,7 +269,7 @@ describe('keys changed from their revision', () => {
       state = answered(sending, call, { panel: 'board', changes: [{ saved: false, entry: entry('shape:a', shape(0, `c${round}`), 10 + round) }] }, merge)
     }
     assert.lengthOf(state.waiting, 0)
-    assert.isTrue(state.gaveWay)
+    assert.strictEqual(state.gaveWay.size, 1)
   })
 
   it('a refused group is never taken apart into single changes', () => {

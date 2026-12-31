@@ -20,6 +20,7 @@ import {
   changed,
   changedTogether,
   connection,
+  dismissGaveWay,
   emptyPanel,
   inherited,
   isIdle,
@@ -38,6 +39,7 @@ import {
   rights,
   shownValues,
   take,
+  useMine as useMineState,
   unfollowed,
   waitedLong,
   wireChanges,
@@ -73,6 +75,10 @@ export interface SharedPanel {
   readonly remove: (key: string, options?: { readonly pressed?: boolean }) => Effect.Effect<void>
   /** Shows the values at once and saves them all together, or none of them (a box and its label). */
   readonly setTogether: (values: ReadonlyArray<readonly [string, Schema.Json]>, options?: { readonly pressed?: boolean }) => Effect.Effect<void>
+  /** Saves again, as one group, the values of the notice that gave way: over the newer ones, from their revisions now. */
+  readonly useMine: Effect.Effect<void>
+  /** Drops the values that gave way: nothing is saved. */
+  readonly dismissGaveWay: Effect.Effect<void>
   /** The one thing to tell the person about their changes, null while there is nothing to tell. */
   readonly notice: Stream.Stream<PanelNotice | null>
   /** The other views that look at the panel and where each is, with `look`; always empty without it. */
@@ -558,6 +564,11 @@ export const openSharedPanel = Effect.fnUntraced(function* (at: PanelOptions): E
         ),
       )
     }),
+    useMine: Effect.gen(function* () {
+      const connected = yield* isConnected(client)
+      yield* SubscriptionRef.update(state, now => useMineState(now, connected))
+    }),
+    dismissGaveWay: SubscriptionRef.update(state, dismissGaveWay),
     notice: SubscriptionRef.changes(state).pipe(
       Stream.map(noticeOf),
       Stream.changesWith((one, two) => Equal.equals(one, two)),

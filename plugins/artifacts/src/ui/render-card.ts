@@ -75,6 +75,12 @@ export const RenderCardMessage = UiSchema.TaggedEnum({
   LookOnly: { lookOnly: Schema.Boolean },
   /** The person pressed Ask to edit. */
   AskEdit: {},
+  /** Whether the notice holds values of the person that gave way: then it offers Use mine and Dismiss. */
+  GaveWay: { given: Schema.Boolean },
+  /** The person pressed Use mine: the values that gave way are saved again, as one group. */
+  UseMine: {},
+  /** The person pressed Dismiss on the values that gave way. */
+  DismissGaveWay: {},
   /** The ask to edit was sent (`error` empty), or why not. */
   AskedEdit: { error: Schema.String },
   /** Plugin UI registered after the first frame: the diagram's slot item may have arrived. */
@@ -121,6 +127,12 @@ class CardPage extends Context.Service<
     readonly lookOnly: Stream.Stream<boolean>
     /** Asks those who may share the thread to let this person edit it; fails with what to do next. */
     readonly askEdit: Effect.Effect<void, string>
+    /** Whether the notice holds values of the person that gave way; nothing where it keeps nothing. */
+    readonly givenWay: Stream.Stream<boolean>
+    /** Saves the values that gave way again, as one group, from the revisions now. */
+    readonly useMine: Effect.Effect<void>
+    /** Drops the values that gave way; nothing is saved. */
+    readonly dismissGaveWay: Effect.Effect<void>
     /** How many errors the page reported today; nothing where it keeps nothing. */
     readonly errors: Stream.Stream<number>
     /** Posts them as the person's message; fails with what to do next. */
@@ -146,6 +158,9 @@ class CardPage extends Context.Service<
           notices: Stream.empty,
           lookOnly: Stream.empty,
           askEdit: Effect.fail('This card has no thread to ask about.'),
+          givenWay: Stream.empty,
+          useMine: Effect.void,
+          dismissGaveWay: Effect.void,
           errors: Stream.empty,
           tell: Effect.fail('This card has no thread to post in.'),
           prepared: Stream.empty,
@@ -164,6 +179,9 @@ class CardPage extends Context.Service<
         notices: Stream.unwrap(Effect.map(opened, ({ notice }) => notice)),
         lookOnly: Stream.unwrap(Effect.map(opened, ({ lookOnly }) => lookOnly)),
         askEdit: AskToEdit.request('threads.request', thread).pipe(Effect.provideService(KernelClient, client)),
+        givenWay: Stream.unwrap(Effect.map(opened, ({ givenWay }) => givenWay)),
+        useMine: Effect.flatMap(opened, ({ useMine }) => useMine),
+        dismissGaveWay: Effect.flatMap(opened, ({ dismissGaveWay }) => dismissGaveWay),
         errors: Stream.unwrap(Effect.map(opened, ({ errors }) => errors)).pipe(
           Stream.map(read => read?.count ?? 0),
           Stream.changes,
@@ -238,6 +256,16 @@ export class TellAgent extends Command.Service<TellAgent>()('artifact-card/TellA
   )
 }
 
+/** Use mine: the values that gave way are saved again as one group; the notice goes with the page's answer. */
+export class UseMine extends Command.Service<UseMine>()('artifact-card/UseMine', { args: {}, success: RenderCardMessage, mode: 'queue' }) {
+  static readonly layer = this.toLayer(Effect.map(CardPage, page => () => page.useMine.pipe(Effect.as(RenderCardMessage.GaveWay({ given: false })))))
+}
+
+/** Dismiss on the values that gave way: nothing is saved. */
+export class DismissGaveWay extends Command.Service<DismissGaveWay>()('artifact-card/DismissGaveWay', { args: {}, success: RenderCardMessage, mode: 'queue' }) {
+  static readonly layer = this.toLayer(Effect.map(CardPage, page => () => page.dismissGaveWay.pipe(Effect.as(RenderCardMessage.GaveWay({ given: false })))))
+}
+
 export class AskEdit extends Command.Service<AskEdit>()('artifact-card/AskEdit', { args: {}, success: RenderCardMessage, mode: 'queue' }) {
   static readonly layer = this.toLayer(
     Effect.map(
@@ -264,6 +292,7 @@ const styles = {
   frame: css.class({ display: 'block', width: '100%', height: '360px', borderWidth: 0, backgroundColor: 'bg' }),
   notice: css.class({ display: 'grid', gap: 0.5, paddingBlock: 0.5, paddingInline: 1 }),
   noticeText: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
+  noticeActions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   // The page's own words, kept apart from ours: its line breaks stay, a long one scrolls inside.
   prepared: css.class({ margin: 0, fontSize: 'sm', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '160px', overflowY: 'auto' }),
   preparedActions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
@@ -315,6 +344,8 @@ const RenderCardModel = Schema.Struct({
   notice: Schema.NullOr(Schema.String),
   /** The person may only look at the page's thread, and what became of their Ask to edit. */
   lookOnly: Schema.Boolean,
+  /** The notice holds values of the person that gave way: Use mine and Dismiss are drawn. */
+  given: Schema.Boolean,
   asked: Schema.Literals(['no', 'asking', 'asked', 'failed']),
   askError: Schema.String,
   /** Errors the page reported today, and what became of Tell the agent since the count last changed. */
@@ -383,6 +414,18 @@ const noticeLine = RenderCardDef.fragment((h, model: RenderCardModel, full: bool
       .class(styles.noticeText)
       .children(...PanelParts.inlineCode(h, model.notice)),
     HintActions.buttons(h, model.notice),
+    model.given
+      ? h.div.class(styles.noticeActions).children(
+          Button(h, { props: { type: 'button' }, onPress: RenderCardMessage.UseMine() })
+            .attr('data-artifact-use-mine', '')
+            .class(buttonClasses.primarySm)
+            .children('Use mine'),
+          Button(h, { props: { type: 'button' }, onPress: RenderCardMessage.DismissGaveWay() })
+            .attr('data-artifact-dismiss-gave-way', '')
+            .class(buttonClasses.secondarySm)
+            .children('Dismiss'),
+        )
+      : [],
   )
 })
 
@@ -456,6 +499,7 @@ export const RenderCardNoDeps = RenderCardDef.make({
       registry: 0,
       notice: null,
       lookOnly: false,
+      given: false,
       asked: 'no',
       askError: '',
       errors: 0,
@@ -470,6 +514,9 @@ export const RenderCardNoDeps = RenderCardDef.make({
     Fullscreen: ($, { open }) => $.evolve({ fullScreen: open }),
     Noticed: ($, { notice }) => $.evolve({ notice }),
     LookOnly: ($, { lookOnly }) => $.evolve({ lookOnly }),
+    GaveWay: ($, { given }) => $.evolve({ given }),
+    UseMine: $ => $.evolve({}).run(UseMine.make()),
+    DismissGaveWay: $ => $.evolve({}).run(DismissGaveWay.make()),
     AskEdit: $ => ($.model.asked === 'asking' ? $.evolve({}) : $.evolve({ asked: 'asking', askError: '' }).run(AskEdit.make())),
     AskedEdit: ($, { error }) => $.evolve({ asked: error === '' ? 'asked' : 'failed', askError: error }),
     RegistryChanged: ($, { version }) => $.evolve({ registry: version }),
@@ -504,6 +551,12 @@ export const RenderCardNoDeps = RenderCardDef.make({
       : Subscription.make(
           'look-only',
           Stream.unwrap(Effect.map(CardPage, page => page.lookOnly)).pipe(Stream.map(lookOnly => RenderCardMessage.LookOnly({ lookOnly }))),
+        ),
+    model.card?.state === undefined
+      ? false
+      : Subscription.make(
+          'given-way',
+          Stream.unwrap(Effect.map(CardPage, page => page.givenWay)).pipe(Stream.map(given => RenderCardMessage.GaveWay({ given }))),
         ),
     model.card?.state === undefined
       ? false
@@ -571,9 +624,16 @@ export const RenderCardEvents = IslandEvents
 
 /** Per instance: each card reads its own tool call's params (a shared layer would read the first card's for all). */
 export const ArtifactRenderCard = RenderCardNoDeps.pipe(
-  Component.provide([Layer.mergeAll(LoadCard.layer, TellAgent.layer, AskEdit.layer, TakePrepared.layer).pipe(Layer.provideMerge(CardPage.layer))], {
-    local: true,
-  }),
+  Component.provide(
+    [
+      Layer.mergeAll(LoadCard.layer, TellAgent.layer, AskEdit.layer, UseMine.layer, DismissGaveWay.layer, TakePrepared.layer).pipe(
+        Layer.provideMerge(CardPage.layer),
+      ),
+    ],
+    {
+      local: true,
+    },
+  ),
 )
 
 export default { component: ArtifactRenderCard, events: RenderCardEvents } satisfies IslandModule

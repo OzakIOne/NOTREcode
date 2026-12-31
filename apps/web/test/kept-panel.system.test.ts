@@ -231,5 +231,135 @@ describe('web: a tick made without a connection', () => {
       // Justified: one served process, Chromium, per viewport three tabs, a reload and a reconnect.
       300_000,
     )
+
+    it.effect(
+      'a change that gave way to a newer one shows the person’s values, and Use mine saves them all in one press',
+      () =>
+        Effect.gen(function* () {
+          const { call, loginLink, open, pageErrors } = yield* servedSession({
+            mintedOwner: true,
+            script,
+            plugins: {
+              'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default', tools: ['artifacts.put'] }] } },
+              'shared-panels': { enabled: true, config: {} },
+            },
+          })
+          const shootTo = shootInto({ directory: new URL('../../../plugins/shared-panels/artifacts', import.meta.url).pathname })
+          yield* call('owner', 'config.set', { key: 'approvals.mode', value: 'full-access' })
+
+          for (const viewport of [desktop, phone]) {
+            const thread = Schema.decodeUnknownSync(Created)(yield* call('owner', 'threads.create', { title: `Gave way, ${viewport.name}` })).id
+            yield* call('owner', 'messages.send', { thread, parts: [{ _tag: 'Text', text: ask }] })
+            yield* call('owner', 'agent.run', { threadId: thread, wait: true })
+            const threadUrl = (page: Page) => `${new URL(page.url()).origin}/?thread=${encodeURIComponent(thread)}`
+
+            const signIn = Effect.fn('gave way sign in')(function* (name: string) {
+              const page = yield* open(viewport, `${name} ${viewport.name}`)
+              const wire = yield* wired(page)
+              const link = yield* loginLink('owner')
+              yield* Effect.promise(() => page.goto(link))
+              yield* waitStep({
+                page,
+                step: 'the owner is connected',
+                locator: page.locator('#connection[data-status="connected"]'),
+                state: 'attached',
+                timeout: 60_000,
+              })
+
+              return { page, wire }
+            })
+            const visit = Effect.fn('gave way visit')(function* (page: Page) {
+              yield* Effect.promise(() => page.goto(threadUrl(page)))
+              yield* waitStep({ page, step: 'the page is drawn', locator: page.locator(cardFrame).last(), timeout: 30_000 })
+              yield* waitStep({
+                page,
+                step: 'the page has its values',
+                locator: page.locator(cardFrame).last().contentFrame().locator('input:not([disabled])').first(),
+              })
+            })
+            const checkedIs = (page: Page, step: string, key: string, checked: boolean) =>
+              waitStep({
+                page,
+                step,
+                locator: page
+                  .locator(cardFrame)
+                  .last()
+                  .contentFrame()
+                  .locator(`[data-key="${key}"]${checked ? ':checked' : ':not(:checked)'}`),
+                timeout: 60_000,
+              })
+
+            // The other person ticks two boxes first: the server holds both.
+            const reader = yield* signIn('reader')
+            yield* visit(reader.page)
+            yield* tick(reader.page, 'Towels')
+            yield* tick(reader.page, 'Torch')
+            yield* checkedIs(reader.page, 'the server holds the two ticks', 'towels', true)
+            yield* checkedIs(reader.page, 'the server holds the second tick', 'torch', true)
+
+            // This tab sees both ticks, loses its connection, and unticks both while it is gone.
+            const owner = yield* signIn('owner tab')
+            yield* visit(owner.page)
+            yield* checkedIs(owner.page, 'the tab sees both ticks', 'towels', true)
+            yield* cut(owner.wire)
+            yield* tick(owner.page, 'Towels')
+            yield* tick(owner.page, 'Torch')
+            yield* says(owner.page, 'the tab says the changes are kept', keptWords)
+
+            // Meanwhile the other person unticks both and ticks them again: the newer values are ticked.
+            for (const label of ['Towels', 'Torch']) {
+              yield* tick(reader.page, label)
+              yield* tick(reader.page, label)
+            }
+            yield* checkedIs(reader.page, 'the other person’s newer ticks are saved', 'towels', true)
+
+            // The connection is back: both changes give way, and the notice names the person’s own values.
+            owner.wire.cut = false
+            yield* waitStep({
+              page: owner.page,
+              step: 'the tab is connected again',
+              locator: owner.page.locator('#connection[data-status="connected"]'),
+              state: 'attached',
+              timeout: 90_000,
+            })
+            yield* waitStep({
+              page: owner.page,
+              step: 'the notice says the changes gave way',
+              locator: owner.page.locator(cardNotice, { hasText: 'changed elsewhere meanwhile' }).first(),
+              timeout: 60_000,
+            })
+            yield* shootTo(owner.page, `gave-way-${viewport.name}-notice.png`)
+            yield* says(owner.page, 'the notice names the values that gave way', 'Your values: towels off, torch off.')
+
+            // Use mine: one press saves both values over the newer ones.
+            yield* waitStep({
+              page: owner.page,
+              step: 'Use mine is offered',
+              locator: owner.page.locator('figure[data-artifact-card="html"] [data-artifact-use-mine]').first(),
+            })
+            yield* Effect.promise(() => owner.page.locator('figure[data-artifact-card="html"] [data-artifact-use-mine]').first().click())
+            yield* waitStep({
+              page: owner.page,
+              step: 'the notice goes once used',
+              locator: owner.page.locator(cardNotice, { hasText: 'changed elsewhere' }),
+              state: 'detached',
+              timeout: 60_000,
+            })
+            yield* checkedIs(owner.page, 'the tab shows its values', 'towels', false)
+            yield* checkedIs(owner.page, 'the tab shows the second value', 'torch', false)
+            yield* Effect.promise(() => reader.page.close())
+            const again = yield* signIn('reader again')
+            yield* visit(again.page)
+            yield* checkedIs(again.page, 'the server holds the person’s towels', 'towels', false)
+            yield* checkedIs(again.page, 'the server holds the person’s torch', 'torch', false)
+            yield* shootTo(owner.page, `gave-way-${viewport.name}-used.png`)
+            yield* Effect.promise(() => again.page.close())
+            yield* Effect.promise(() => owner.page.close())
+          }
+          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+        }),
+      // Justified: one served process, Chromium, per viewport three tabs, a cut connection and a reconnect.
+      300_000,
+    )
   })
 })

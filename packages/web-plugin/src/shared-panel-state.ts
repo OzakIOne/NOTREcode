@@ -76,7 +76,8 @@ export interface PanelState {
   readonly groups: number
   /** The change is still sent again by itself. */
   readonly failed: { readonly message: string } | undefined
-  readonly gaveWay: boolean
+  /** The values this person set that gave way to a newer one, by key (`undefined` removes it). Kept until Use mine or dismissal. */
+  readonly gaveWay: GaveWay
   /** This tab holds a copy of what waits: a reload sends it (`KeptPanel`). False until a copy was written. */
   readonly kept: boolean
   readonly views: number
@@ -84,6 +85,9 @@ export interface PanelState {
 }
 
 export type PanelError = SharedPanelRefused | SharedPanelFailure | ClientError
+
+/** The person's own values that gave way, by key; `undefined` is a removal. Each is what the change was made as. */
+type GaveWay = ReadonlyMap<string, Schema.Json | undefined>
 
 export interface PanelNotice {
   readonly kind: 'off' | 'closed' | 'not-kept' | 'read-only' | 'failed' | 'offline' | 'gave-way'
@@ -117,7 +121,7 @@ export const emptyPanel: PanelState = {
   failed: undefined,
   startsFrom: null,
   groups: 0,
-  gaveWay: false,
+  gaveWay: new Map(),
   kept: false,
   views: 0,
   ended: false,
@@ -209,12 +213,27 @@ export const changedTogether = (
   return settle({
     ...state,
     groups: group ?? state.groups,
-    gaveWay: pressed ? false : state.gaveWay,
+    // A new change on a key replaces what gave way on it; the others stay until the person uses or dismisses them.
+    gaveWay: pressed ? new Map([...state.gaveWay].filter(([key]) => !keys.has(key))) : state.gaveWay,
     local: others(state.local),
     singles: others(state.singles),
     waiting: new Map([...others(state.waiting), ...made]),
   })
 }
+
+/**
+ * Use mine: every value that gave way is set again as one group, from the revisions the server has now, so it saves over the
+ * newer ones. `reachable` false (no connection, or the panel is not live) holds it back: it goes once the panel is reached,
+ * and then only if nobody changed the keys meanwhile.
+ */
+export const useMine = (state: PanelState, reachable: boolean): PanelState => {
+  if (state.gaveWay.size === 0) return state
+  const changes = [...state.gaveWay].map(([key, value]) => [key, value === undefined ? { held: !reachable } : { value, held: !reachable }] as const)
+  return { ...changedTogether(state, changes, true, true), gaveWay: new Map() }
+}
+
+/** Dismiss: the values that gave way are dropped and nothing is saved. */
+export const dismissGaveWay = (state: PanelState): PanelState => (state.gaveWay.size === 0 ? state : { ...state, gaveWay: new Map() })
 
 export const connection = (state: PanelState, connected: boolean): PanelState =>
   connected ? { ...state, connected } : { ...state, connected, fresh: false, silent: true, unread: undefined, ...waitingHeldBack(state) }
@@ -365,11 +384,14 @@ export const answered = (state: PanelState, call: Call, answer: Answer, merge?: 
   // It was given up meanwhile, and the feed brings what it did.
   if (state.sending?.count !== call.count) return state
   const retried = again(state, call, answer, merge)
-  const gaveWay = answer.changes.some(
-    // A call sent again is answered with what is there now, which somebody may have set since.
-    ({ saved, entry }) =>
-      (!saved || !Equal.equals(entry.value, call.changes.get(entry.key)?.value)) && !state.waiting.has(entry.key) && !retried.has(entry.key),
-  )
+  // What gave way is kept with the person's value, so a change stale by hours is shown and can be used, never dropped quietly.
+  // A call sent again is answered with what is there now, which somebody may have set since.
+  const given = new Map<string, Schema.Json | undefined>()
+  for (const { saved, entry } of answer.changes) {
+    const mine = call.changes.get(entry.key)
+    if (mine === undefined || state.waiting.has(entry.key) || retried.has(entry.key)) continue
+    if (!saved || !Equal.equals(entry.value, mine.value)) given.set(entry.key, mine.value)
+  }
   return settle(
     dropPassed({
       ...state,
@@ -383,7 +405,7 @@ export const answered = (state: PanelState, call: Call, answer: Answer, merge?: 
       sending: undefined,
       waiting: new Map([...retried, ...state.waiting]),
       off: undefined,
-      gaveWay: state.gaveWay || gaveWay,
+      gaveWay: given.size === 0 ? state.gaveWay : new Map([...state.gaveWay, ...given]),
       failed: undefined,
     }),
   )
@@ -475,7 +497,25 @@ export const noticeOf = (state: PanelState): PanelNotice | null => {
       ? { kind: 'offline', text: 'Not connected. Your changes are kept in this tab and saved when the connection is back.' }
       : { kind: 'offline', text: 'Not connected. Keep this open: your changes are saved when the connection is back.' }
   }
-  return state.gaveWay ? { kind: 'gave-way', text: 'This was changed elsewhere meanwhile. The newer value is shown.' } : null
+  return state.gaveWay.size > 0 ? { kind: 'gave-way', text: givenWayText(state.gaveWay) } : null
+}
+
+const clip = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text)
+
+/** How a person's value reads in a notice: a switch as on or off, a text in quotes, a number as it is, anything else as changed. */
+const valueWords = (value: Schema.Json | undefined): string => {
+  if (typeof value === 'boolean') return value ? 'on' : 'off'
+  if (typeof value === 'string') return clip(JSON.stringify(value))
+  if (typeof value === 'number') return String(value)
+  return 'changed'
+}
+
+/** Names the keys that gave way and shows the person's own values beside the newer ones, which the panel shows. */
+const givenWayText = (given: GaveWay): string => {
+  const keys = [...given.keys()]
+  const values = [...given].map(([key, value]) => `${key} ${valueWords(value)}`)
+  const names = keys.length === 1 ? `${keys[0]} was` : `${keys.join(', ')} were`
+  return `Not saved: ${names} changed elsewhere meanwhile, and the newer value is shown. Your ${keys.length === 1 ? 'value' : 'values'}: ${values.join(', ')}.`
 }
 
 const keptChanges = (changes: Changes): ReadonlyArray<KeptChange> =>
