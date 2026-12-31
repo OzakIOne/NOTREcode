@@ -746,6 +746,33 @@ describe('the queue in the composer stack', () => {
     }),
   )
 
+  it.effect('a pending or failed refresh keeps the last queue and ages it until a confirmed empty read', () =>
+    Effect.gen(function* () {
+      const s = yield* drawn([])
+      const age = Locator.attr('data-part', 'queue-age')
+      const rows = Locator.attr('data-part', 'queue-list')
+      const at = 1_800_000_000_000
+      const next = Subscription.keyOf('queue', ['t1', 'v2'])
+      const tick = Subscription.keyOf('queue-age', 't1')
+      s.subscription(
+        Subscription.keyOf('queue', ['t1', 'v1']),
+        QueueMessage.Loaded({ messages: [queued('q1', 'first')], paused: false, held: null, at }),
+      ).emitted(read('q1'))
+      s.expect(age).toBeAbsent()
+      s.props({ panel: 'p1', threadId: 't1', version: 'v2', busy: true, paused: null, pending: [], ...unsent })
+      s.subscription(tick, QueueMessage.Aged({ now: at + 120_000 }))
+      s.expect(rows).toHaveText(/first/u)
+      s.expect(age).toHaveText('Last known queue · read 2m ago')
+      s.subscription(next, QueueMessage.Failed({ message: 'Could not read the queue: offline' }))
+      s.subscription(tick, QueueMessage.Aged({ now: at + 180_000 }))
+      s.expect(rows).toHaveText(/first/u)
+      s.expect(age).toHaveText('Last known queue · read 3m ago')
+      s.subscription(next, QueueMessage.Loaded({ messages: [], paused: false, held: null, at: at + 181_000 })).emitted(read())
+      s.expect(age).toBeAbsent()
+      s.expect(Locator.attr('data-queue-shown')).toBeAbsent()
+    }),
+  )
+
   it.effect('a queue the server has not answered for says it is being checked, never that it is empty', () =>
     Effect.gen(function* () {
       const s = yield* drawn([])
