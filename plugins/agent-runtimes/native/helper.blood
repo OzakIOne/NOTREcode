@@ -142,6 +142,12 @@ priv struct Spec {
     priv session: Option<Session>,
 }
 
+/// The command call that started a still-running task on the parent thread.
+priv struct CommandCall {
+    priv task: str,
+    priv tool: str,
+}
+
 /// One request the CLI waits on, and the number of the line it printed.
 priv struct Ask {
     priv id: str,
@@ -325,6 +331,8 @@ priv struct Keeper {
     priv tasks: Vec<str>,
     priv polling_tasks: Vec<str>,
     priv polling_tools: Vec<str>,
+    priv command_tools: Vec<str>,
+    priv command_calls: Vec<CommandCall>,
 
     priv open_tools: Vec<str>,
     priv noted: Vec<Process>,
@@ -649,7 +657,7 @@ priv fn read_session(c: std.json.Cursor) -> Option<Session> fails { std.json.Bad
 
 /// The version of the launch data, frames, spool and record this helper speaks: `keeperProtocol` in ../src/keeper/wire.ts.
 /// Keeps and deletes a session's lines as the built-in keeper with this fingerprint does (`test/keeper-wire.test.ts`): 53ebb55609510688
-priv const PROTOCOL: i64 = 5
+priv const PROTOCOL: i64 = 6
 
 priv fn is_spec_field(name: str) -> bool {
     match name {
@@ -748,6 +756,12 @@ priv fn write_record(mut k: Keeper) -> bool needs { Sys } {
         out.push_u64(k.tasks.len())
         out.push_bytes(b",\"polls\":")
         out.push_u64(k.polling_tasks.len())
+        out.push_bytes(b",\"callIds\":[")
+        for i in 0..k.command_calls.len() {
+            if i > 0 { out.push_byte(',') }
+            push_json(mut out, k.command_calls[i].tool)
+        }
+        out.push_byte(']')
         out.push_str("},\"answering\":${k.answering}")
         out.push_bytes(b",\"toolGroups\":")
         push_groups(mut out, k.noted)
@@ -1211,7 +1225,9 @@ priv fn follow_tools(mut k: Keeper, c: std.json.Cursor) fails { std.json.Bad } {
             let .Some(id) = text_of(block, "id") else { continue }
             add(mut k.open_tools, id)
             k.look = true
-            if !((text_of(block, "name") ?? "") == "Bash") { continue }
+            let name: str = text_of(block, "name") ?? ""
+            if name != "Bash" && name != "Monitor" { continue }
+            add(mut k.command_tools, id)
             let command: Option<str> = text_of(block.field("input")?, "command")
             if command is .Some(text) && is_pure_poll(text) { add(mut k.polling_tools, id) }
         } else if kind == "tool_result" {
@@ -1231,6 +1247,15 @@ priv fn ask_at(k: Keeper, id: str) -> Option<u64> {
 
 priv fn drop_ask(mut k: Keeper, id: str) {
     if ask_at(k, id) is .Some(i) { forget(mut k.asks, i) }
+}
+
+priv fn forget_command(mut k: Keeper, task: str) {
+    for i in 0..k.command_calls.len() {
+        if k.command_calls[i].task == task {
+            forget(mut k.command_calls, i)
+            return
+        }
+    }
 }
 
 priv fn count_line(mut k: Keeper, printed: [u8], seq: u64, now: u64) {
@@ -1266,8 +1291,15 @@ priv fn count_line(mut k: Keeper, printed: [u8], seq: u64, now: u64) {
             let _ = drop(mut k.polling_tasks, task)
             let tool: str = text_of(c, "tool_use_id") ?? ""
             if index_of(k.polling_tools, tool) is .Some(_) { add(mut k.polling_tasks, task) }
+            let child: bool = try { c.opt_bool("owned_by_subagent")? ?? false } catch { std.json.Bad { .. } => true }
+            let local: bool = (text_of(c, "task_type") ?? "") == "local_bash"
+            forget_command(mut k, task)
+            if !child && !tool.is_empty() && (local || index_of(k.command_tools, tool).is_some()) {
+                k.command_calls.push(CommandCall { task: task.clone(), tool: move tool })
+            }
             k.record_stale = true
         } else if subtype == "task_notification" && drop(mut k.tasks, task) {
+            forget_command(mut k, task)
             let _ = drop(mut k.polling_tasks, task)
             k.record_stale = true
         }
@@ -2466,6 +2498,8 @@ priv fn run() -> u8 needs { Sys, std.sys.ProcSys, std.sys.Fs } {
         tasks: [],
         polling_tasks: [],
         polling_tools: [],
+        command_tools: [],
+        command_calls: [],
         open_tools: [],
         noted: [],
         look: false,
