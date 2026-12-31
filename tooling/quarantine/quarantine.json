@@ -135,6 +135,14 @@
       "since": "2026-12-31",
       "reason": "red on main 4bcb070d in run 718a94c31a12c099 on m1: ui.contributions 154175 B against 139264 B and ui.operations 20787 B against 19456 B in the cold scenario. The budgets are not raised; the cause is not found",
       "issue": "plans/17-verification-debt.md Q47"
+    },
+    {
+      "file": "plugins/agent-runtimes/test/claude-live.system.test.ts",
+      "name": "warm sessions with a process killed > a session keeper killed while a background task is pending leaves no claude running and no wake pending forever",
+      "owner": "orchestrator",
+      "since": "2027-01-01",
+      "reason": "red twice on m1 in the main check of c71dffb0cc54 and again alone in run 90a03e486eb4ba6a: 10 s after its keeper was SIGKILLed, the fake CLI still runs under pid 1. Only the watcher's stopIfKeeperGone/orphanIfDead stops it then, and either that path is not reached or recordedCli refuses the pid; not settled. The same wait ran out in 2 of 4 runs on 2026-12-29 (KLV1), so no recent commit is the cause",
+      "issue": "plans/17-verification-debt.md Q49"
     }
   ]
 }
