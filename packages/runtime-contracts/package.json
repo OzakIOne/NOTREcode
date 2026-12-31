@@ -10,6 +10,7 @@
     "./accounts-sign-in": "./src/accounts-sign-in.ts",
     "./approval-buttons": "./src/approval-buttons.ts",
     "./approval-mode": "./src/approval-mode.ts",
+    "./approval-view": "./src/approval-view.ts",
     "./approvals": "./src/approvals.ts",
     "./mcp-server-asks": "./src/mcp-server-asks.ts",
     "./approved-changes": "./src/approved-changes.ts",

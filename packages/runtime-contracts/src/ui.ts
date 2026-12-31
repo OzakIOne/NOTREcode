@@ -174,8 +174,9 @@ export class PageCommandRuns {
   static readonly pageEventAttribute = pageEventAttribute
 }
 
+export type { ApprovalView } from './approval-view.ts'
+
 export type {
-  ApprovalView,
   CodeBlockAction,
   ComposerCommand,
   ListProvider,

@@ -58,7 +58,7 @@ describe('the page server of tests and measurements', () => {
     ),
   )
 
-  it.live('serves the production policy on / with only the session transport added to connections', () =>
+  it.live('serves the production policy on / with only the session transport added', () =>
     provided(
       Effect.gen(function* () {
         const get = yield* served
@@ -69,7 +69,9 @@ describe('the page server of tests and measurements', () => {
         assert.strictEqual(page.headers['x-content-type-options'], pageSecurityHeaders['x-content-type-options'])
         const policy = page.headers['content-security-policy'] ?? ''
         assert.include(policy, "connect-src 'self' http://127.0.0.1:1 ws://127.0.0.1:1;")
-        assert.strictEqual(policy.replace(' http://127.0.0.1:1 ws://127.0.0.1:1', ''), pageSecurityHeaders['content-security-policy'])
+        assert.include(policy, "img-src 'self' http://127.0.0.1:1 data: blob:;")
+        assert.include(policy, "script-src 'self' data:", 'the runtime serves the page no script')
+        assert.strictEqual(policy.replaceAll(/ (?:http|ws):\/\/127\.0\.0\.1:1/gu, ''), pageSecurityHeaders['content-security-policy'])
       }),
     ),
   )

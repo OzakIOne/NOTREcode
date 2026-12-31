@@ -20,8 +20,8 @@ export const maxCommentsPerThread = 1_000
 const ThreadId = Schema.NonEmptyString.annotate({ description: 'The thread the comments are on.' })
 const ownerFields = {
   thread: Schema.optionalKey(ThreadId),
-  project: Schema.optionalKey(Schema.NonEmptyString),
-  installation: Schema.optionalKey(PlainOptIn),
+  project: Schema.optionalKey(Schema.NonEmptyString).annotate({ description: 'The project the comments belong to, instead of a thread.' }),
+  installation: Schema.optionalKey(PlainOptIn).annotate({ description: 'Comments that belong to the whole installation, instead of a thread or project.' }),
 }
 const ownerSchema = Schema.Struct(ownerFields)
 export type CommentOwner = typeof ownerSchema.Type

@@ -252,14 +252,14 @@ export const sharedPanelsShow = defineOperation({
 export const sharedPanelsUndo = defineOperation({
   id: 'sharedPanels.undo',
   kind: 'mutation',
-  exposure: ['default', 'ui'],
+  exposure: ['default'],
   description: 'Undo one of your own shared panel changes by revision. Runs only when the user asked. Appends a change if the key still has that revision.',
   input: Schema.Struct({
     ...panelOwnerFields,
     kind: PanelKind,
     id: PanelId,
     panel: PanelId.annotate({ description: 'The stored panel named by sharedPanels.get, so a redirected view cannot undo a different change.' }),
-    revision: PanelCount.check(Schema.isGreaterThan(0)),
+    revision: PanelCount.check(Schema.isGreaterThan(0)).annotate({ description: 'The revision your change was saved with.' }),
   }).check(oneOwner),
   output: Schema.Struct({ panel: Schema.String, revision: PanelCount, saved: Schema.Boolean }),
   error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),

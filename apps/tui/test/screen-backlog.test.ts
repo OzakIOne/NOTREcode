@@ -170,7 +170,7 @@ describe('the backlog screen', () => {
 
         yield* pick
         yield* term.press('return')
-        const refused = yield* frameMatching(frames, seen => shows(seen, 'is not ready'), 'the blocked item')
+        const refused = yield* frameMatching(frames, seen => shows(seen, 'backlog.ready'), 'the blocked item')
         assert.deepStrictEqual(refused.model.choice, picker.model.choice)
         assert.deepStrictEqual(yield* callsOf(calls, 'backlog.start'), [{ id: blocked.id, model: 'scripted/default' }])
 

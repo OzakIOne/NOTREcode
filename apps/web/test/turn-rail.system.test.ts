@@ -52,7 +52,8 @@ describe('web: the turn rail (minimap)', () => {
           yield* Effect.promise(() => page.getByRole('menuitemradio', { name: /^User\/Agent messages/u }).waitFor())
           yield* paths.shoot(page, 'turn-rail/desktop-scope-menu.png')
           yield* Effect.promise(() => page.keyboard.press('Escape'))
-          assert.isTrue(yield* Effect.promise(() => menu(page).evaluate(node => document.activeElement === node)))
+          // The menu hands its focus back once it has closed, a moment after the key.
+          yield* Effect.promise(() => menu(page).and(page.locator(':focus')).waitFor({ timeout: 5_000 }))
           yield* Effect.promise(() => menu(page).click())
           yield* Effect.promise(() => page.getByRole('menuitemradio', { name: /^All turns/u }).click())
           yield* Effect.promise(() => page.locator(active).waitFor({ state: 'detached' }))

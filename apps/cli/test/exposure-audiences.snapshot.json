@@ -600,7 +600,6 @@
     "shareLinks.reset",
     "shareLinks.revoke",
     "shareLinks.summarize",
-    "sharedPanels.history",
     "sharedPanels.restore",
     "sharedPanels.revertRun",
     "starters.list",
@@ -685,7 +684,6 @@
     "sharedPanels.look",
     "sharedPanels.set",
     "sharedPanels.show",
-    "sharedPanels.undo",
     "sharedPanels.watch"
   ],
   "admin": [

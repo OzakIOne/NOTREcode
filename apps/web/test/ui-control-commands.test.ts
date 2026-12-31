@@ -244,6 +244,8 @@ describe('the web command catalog', () => {
       'palette.forobject',
       'palette.open',
       'palette.pin',
+      // The order of the pinned results, on this device, like the pin itself.
+      'palette.reorder',
       'panel.focus',
       'panel.open',
       // Reset to default place (the places chevron's last row): a device-local presentation change, like the context column.

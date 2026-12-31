@@ -9,8 +9,9 @@ export const pageSecurityHeaders = {
   'x-content-type-options': 'nosniff',
 } as const
 
-// Both dev entries boot against a separate runtime port. Allow only that session's HTTP and WebSocket
-// origins for connections. Vite's same-origin hot reload needs no wildcard or script exception.
+// Both dev entries boot against a separate runtime port, while a served page shares the runtime's origin. So whatever
+// `'self'` lets a served page load from the runtime (pictures, media, frames, connections) names that session's origin
+// here too. Scripts and styles stay the page's own, and Vite's same-origin hot reload needs no wildcard.
 export const devPageSecurityHeaders = (transport: string) => {
   const runtime = new URL(transport)
   const http = runtime.origin
@@ -18,6 +19,9 @@ export const devPageSecurityHeaders = (transport: string) => {
 
   return {
     ...pageSecurityHeaders,
-    'content-security-policy': pageSecurityHeaders['content-security-policy'].replace("connect-src 'self'", `connect-src 'self' ${http} ${runtime.origin}`),
+    'content-security-policy': pageSecurityHeaders['content-security-policy']
+      .replace("default-src 'self'", `default-src 'self' ${http}`)
+      .replace("img-src 'self'", `img-src 'self' ${http}`)
+      .replace("connect-src 'self'", `connect-src 'self' ${http} ${runtime.origin}`),
   }
 }

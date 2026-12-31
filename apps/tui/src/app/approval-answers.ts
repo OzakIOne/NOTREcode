@@ -1,6 +1,5 @@
-import type { ApprovalButton } from '@notrecode/runtime-contracts/approval-buttons'
-import type { ApprovalView } from '@notrecode/runtime-contracts/ui'
-import { ApprovalViews, UiContribution } from '@notrecode/runtime-contracts/ui-contribution'
+import { approvalButtons, type ApprovalButton } from '@notrecode/runtime-contracts/approval-buttons'
+import { ApprovalView } from '@notrecode/runtime-contracts/approval-view'
 import { Option, Schema } from 'effect'
 import type { Model } from './model.ts'
 
@@ -10,17 +9,15 @@ import type { Model } from './model.ts'
  */
 
 const decodeList = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown))
-const decodeOne = Schema.decodeUnknownOption(UiContribution)
+const decodeOne = Schema.decodeUnknownOption(ApprovalView)
 const decodeThreadParams = Schema.decodeUnknownOption(Schema.Struct({ thread: Schema.String }))
 
 /** The approval views among `ui.contributions`; an entry this build cannot read is skipped, never the whole list. */
 const read = (contributions: unknown): ReadonlyArray<ApprovalView> =>
-  ApprovalViews.of(
-    Option.match(decodeList(contributions), {
-      onNone: () => [],
-      onSome: items => items.flatMap(item => Option.toArray(decodeOne(item))),
-    }),
-  )
+  Option.match(decodeList(contributions), {
+    onNone: () => [],
+    onSome: items => items.flatMap(item => Option.toArray(decodeOne(item))),
+  })
 
 /** One declared answer with the key that presses it. */
 interface KeyedAnswer {
@@ -46,7 +43,7 @@ const of = (options: {
   readonly runId: string
   readonly threadId: string | null
 }): ReadonlyArray<KeyedAnswer> | undefined => {
-  const answers = ApprovalViews.buttons({ views: options.views, tool: options.tool, runId: options.runId, threadId: options.threadId ?? '' })
+  const answers = approvalButtons({ views: options.views, tool: options.tool, runId: options.runId, threadId: options.threadId ?? '' })
   return answers === undefined ? undefined : keyed(answers)
 }
 

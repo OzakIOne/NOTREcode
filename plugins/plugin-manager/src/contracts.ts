@@ -246,11 +246,11 @@ export const pluginsStorage = defineOperation({
   description:
     'Read one page of stored values for any plugin and an owner you can read. Use an empty prefix for all keys. Values that look like secrets are hidden, but a short secret stored under a harmless name still shows.',
   input: Schema.Struct({
-    plugin: Schema.NonEmptyString,
-    owner: PluginKvOwner,
-    prefix: Schema.String,
-    after: Schema.optionalKey(Schema.String),
-    limit: Schema.optionalKey(Schema.Int),
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the plugin that stored the values.' }),
+    owner: PluginKvOwner.annotate({ description: 'Whose values to read; you need the right to read that owner.' }),
+    prefix: Schema.String.annotate({ description: 'Only keys that start with this; empty for every key.' }),
+    after: Schema.optionalKey(Schema.String).annotate({ description: 'The `next` of the page before, for the page after it.' }),
+    limit: Schema.optionalKey(Schema.Int).annotate({ description: 'The most values on one page.' }),
   }),
   output: Schema.Struct({ entries: Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Json })), next: Schema.optionalKey(Schema.String) }),
   error: PluginKvFailure,
@@ -359,7 +359,11 @@ export const pluginsRemove = defineOperation({
   exposure: ['admin'],
   description:
     'Preview removal of an installed plugin. Confirm to remove files, lock entry and settings. Stored keys are kept unless deleteData is true. Runs only when the user asked.',
-  input: Schema.Struct({ id: Schema.String, confirm: Schema.optionalKey(Schema.Boolean), deleteData: Schema.optionalKey(Schema.Boolean) }),
+  input: Schema.Struct({
+    id: Schema.String,
+    confirm: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Remove it; without this the call only returns the preview.' }),
+    deleteData: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Also delete the values the plugin stored; they are kept otherwise.' }),
+  }),
   output: Schema.Struct({
     ...ChangeResult.fields,
     preview: Schema.Boolean,

@@ -92,4 +92,16 @@ export const catalogEntries: ReadonlyArray<Exposure> = [
   },
 
   { _tag: 'Tool', operation: 'plugins.installRequirements' },
+
+  {
+    _tag: 'Tool',
+    operation: 'plugins.storage',
+    render: {
+      _tag: 'Text',
+      lines: [
+        { each: 'entries', lines: ['{key}\t{value|json}'], empty: 'nothing is stored here.' },
+        { when: '{next|present:x}', lines: ['more values follow: read the next page with `--after {next}`'] },
+      ],
+    },
+  },
 ]

@@ -102,15 +102,17 @@ export const sharedPanelsChange = defineOperation({
 export const sharedPanelsHistory = defineOperation({
   id: 'sharedPanels.history',
   kind: 'query',
-  exposure: ['default', 'ui'],
+  exposure: ['default'],
   description:
     'List writes to one shared panel, newest first, without values. Pass nextBefore as before for older writes. Each seq is the last revision of a write.',
   input: Schema.Struct({
     ...panelOwnerFields,
     kind: PanelKind,
     panel: PanelId,
-    before: Schema.optionalKey(PanelCount),
-    limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
+    before: Schema.optionalKey(PanelCount).annotate({ description: 'Only writes older than this one: the `nextBefore` of the page before.' }),
+    limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))).annotate({
+      description: 'The most writes on one page, 1 to 100.',
+    }),
   }).check(oneOwner),
   output: Schema.Struct({
     changes: Schema.Array(
