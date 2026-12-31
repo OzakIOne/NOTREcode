@@ -1,6 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, FileSystem, Path } from 'effect'
+import { ClonedCopy } from '@notrecode/host/cloned-copy'
+import { Effect, FileSystem, Option, Path } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { SessionCarry } from '../src/session-carry.ts'
 
@@ -44,6 +45,43 @@ print(data[1] + (data[2] << 32))`,
   )
 
 describe('carrying a Claude Code session to another profile', () => {
+  it.effect('reconstructs an older divergent transcript in scratch space while sharing the common blocks on APFS', () =>
+    Effect.gen(function* () {
+      const setup = yield* profiles
+      const { fs, path } = setup
+      const newest = path.join(setup.from, 'projects', project, 'sess-1.jsonl')
+      const older = setup.target
+      const staged = `${older}.staged`
+      const prefix = '{"turn":1}\n'.repeat(100_000)
+      const latest = `${prefix}{"text":"é"}\n{"turn":3}\n`
+      yield* fs.makeDirectory(path.dirname(older), { recursive: true })
+      yield* fs.writeFileString(newest, latest)
+      yield* fs.writeFileString(older, `${prefix}{"text":"è"}\n`)
+      yield* fs.chmod(older, 0o600)
+      yield* fs.utimes(older, new Date(1700000000000), new Date(1700000010000))
+      const metadata = yield* fs.stat(older)
+      const original = yield* fs.readFile(older)
+      const source = yield* fs.readFile(newest)
+      // The first differing byte is inside a character. A string offset would lose part of the old record.
+      const shared = original.findIndex((byte, index) => byte !== source[index])
+      assert.isAbove(shared, 1_000_000)
+      yield* ClonedCopy.file({ ...setup, platform: 'darwin' }, newest, staged)
+      yield* fs.truncate(staged, shared)
+      yield* fs.writeFile(staged, original.subarray(shared), { flag: 'a' })
+      yield* fs.chmod(staged, metadata.mode & 0o777)
+      yield* fs.utimes(staged, Option.getOrThrow(metadata.atime), Option.getOrThrow(metadata.mtime))
+      const restored = yield* fs.stat(staged)
+      assert.strictEqual(restored.mode, metadata.mode)
+      assert.deepStrictEqual(restored.atime, metadata.atime)
+      assert.deepStrictEqual(restored.mtime, metadata.mtime)
+      assert.deepStrictEqual(yield* fs.readFile(staged), original)
+      assert.deepStrictEqual(yield* fs.readFile(older), original)
+      assert.isTrue((yield* fs.readFileString(newest)) === latest)
+      if ((yield* run('uname', ['-s'])).trim() === 'Darwin')
+        assert.isBelow(yield* privateBytes(staged), yield* privateBytes(older))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.effect('copies the complete records and the side folder under the same project, leaving the source in place', () =>
     Effect.gen(function* () {
       const setup = yield* profiles
