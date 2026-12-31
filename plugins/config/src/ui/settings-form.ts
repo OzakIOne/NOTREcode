@@ -946,7 +946,23 @@ const layerOf = (setting: EffectiveSetting, path: ReadonlyArray<string>): string
   return layer === undefined ? undefined : layerWords[layer.source]
 }
 
-const sourceText = (setting: EffectiveSetting) => `Set in ${setting.source}${setting.hasDefault ? ` · default ${show(setting.default)}` : ''}`
+// An explicit value equal to its default still overrides it. An inactive layer can mark a row modified without winning.
+const sourceView = ConfigDef.fragment((h, setting: EffectiveSetting) => {
+  const inherited = setting.source === 'default'
+  const source = inherited
+    ? setting.hasDefault
+      ? 'Inherited · Default'
+      : 'Not set'
+    : `Override · Set in ${setting.source === 'env' ? 'environment' : setting.source}`
+  const fallback =
+    !inherited && setting.hasDefault && !setting.secret && setting.key !== 'web.theme'
+      ? ` · default ${setting.default === '' ? '""' : show(setting.default)}`
+      : ''
+  return h.span
+    .class(styles.source)
+    .attr('data-setting-source', setting.key)
+    .children(source, fallback, setting.apply === 'restart' ? ' · applies after a restart' : '')
+})
 
 /** The words a shape's nested fields carry (their keys, titles and descriptions), so a search finds a setting by what is inside it. */
 const nestedWords = (shape: Shape): ReadonlyArray<string> => {
@@ -1028,16 +1044,7 @@ const rowView = ConfigDef.fragment((h, model: ConfigModel, info: SettingInfo, se
               .class(styles.description)
               .attr('data-setting-description', info.key)
               .children(...descriptionNodes(h, info.description)),
-        setting.modified || info.apply === 'restart'
-          ? h.span
-              .class(styles.source)
-              .attr('data-setting-source', info.key)
-              .children(
-                [setting.modified ? sourceText(setting) : '', info.apply === 'restart' ? 'applies after a restart' : '']
-                  .filter(part => part !== '')
-                  .join(' · '),
-              )
-          : [],
+        sourceView(h, setting),
         setting.note === null ? [] : h.span.class(styles.source).attr('data-setting-note', info.key).children(setting.note),
         model.errors[info.key] === undefined
           ? []
@@ -1164,6 +1171,7 @@ const appearanceView = ConfigDef.fragment((h, model: ConfigModel, info: SettingI
     .attr('data-key', info.key)
     .attr('data-modified', String(setting.modified))
     .children(
+      sourceView(h, setting),
       h.div
         .class(styles.mode)
         .attr('id', fieldId(info.key, ['mode']))
