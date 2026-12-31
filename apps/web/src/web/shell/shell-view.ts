@@ -30,8 +30,6 @@ import { PanelBadgeCounts } from './panel-badges.ts'
 import { RailOrganize } from './rail-organize.ts'
 import { RailFolderIcons } from './rail-folder-icons.ts'
 import { paletteFrame } from './palette-frame.ts'
-import { Menu } from '@notrecode/web-plugin/menu'
-import { headerChip as partStyles } from '@notrecode/web-plugin/header-chip'
 import { makeRegion, type RegionOptions, Regions, ShellRegions } from './regions.ts'
 import { PanelPage } from './panel-page.ts'
 import { SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
@@ -170,6 +168,7 @@ import { contextCardsRegion } from '../views/context-arrangement.ts'
 const ContextColumnChild = pagePart('ContextColumn', () => import('../views/context-column-component.ts').then(module => module.ContextColumn))
 /** The hot reload item (`hot-indicator.ts`): its own chunk, because only a page of `notre serve --hot` draws it. */
 const HotIndicatorChild = pagePart('HotIndicator', () => import('./hot-indicator.ts').then(module => module.HotIndicator))
+const PartMenu = pagePart('PartMenu', () => import('./part-menu.ts').then(module => module.PartMenu))
 const RailUndo = pagePart('RailUndo', () => import('../views/rail-undo-toast.ts').then(module => module.RailUndo))
 const FollowFrame = pagePart('FollowFrame', () => import('@notrecode/presence/web/follow-frame').then(module => module.FollowFrame))
 /** The folded tag's status-bar chip, from the same chunk: a follow that is tucked away loads one module, not two. */
@@ -1467,25 +1466,13 @@ export const makeShellView = (options: ShellViewOptions) => {
                   const hidden = StatusItems.isHidden(model.regionLayout[open.slot], entry)
                   return entry.id === open.item || hidden ? [{ value: entry.id, label: (hidden ? 'Show ' : 'Hide ') + (entry.title ?? entry.id) }] : []
                 })
-                return Menu(h, {
+                return PartMenu(h, {
                   key: 'part-menu',
-                  props: { open: true, items, anchor: { x: open.x, y: open.y - 24, width: 0, height: 48 }, side: 'top', align: 'start' },
-                  onEmit: {
-                    Picked: ({ value }) => ShellMessage.HidPart({ slot: open.slot, item: value, hidden: value === open.item }),
-                    Highlighted: () => undefined,
-                    RequestedQuery: () => undefined,
-                    Settled: () => undefined,
-                    RequestedOpen: () => undefined,
-                    RequestedClose: () => ShellMessage.ClosedPartMenu(),
-                  },
-                  view: menu =>
-                    menu.positioner(h.div.class(partStyles.positioner)).children(
-                      menu
-                        .popup(h.div.class(partStyles.popup))
-                        .attr('data-part', 'part-menu')
-                        .attr('aria-label', 'Customize')
-                        .children(...items.map(item => menu.item({ element: h.div, value: item.value }).class(partStyles.entry).children(item.label))),
-                    ),
+                  props: { items, x: open.x, y: open.y },
+                  onEmit: event =>
+                    event._tag === 'Picked'
+                      ? ShellMessage.HidPart({ slot: open.slot, item: event.value, hidden: event.value === open.item })
+                      : ShellMessage.ClosedPartMenu(),
                 })
               },
               'core:tab-menu': () => TabMenu.view(h, model, { chips: (panel, threadId) => headerChips(h, model, { panel, threadId }) }),
