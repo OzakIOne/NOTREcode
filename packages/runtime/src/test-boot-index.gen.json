@@ -2310,7 +2310,7 @@
     "models.defaults.resolve": ["policies","relay","tracing"],
     "models.fallbacks.get": ["policies","relay","tracing"],
     "models.fallbacks.set": ["mcp","members","policies","relay","self-improve","tools","tracing"],
-    "models.invoke": ["ai-accounts","artifacts","best-of","budgets","codemode","delegation","policies","pools","swarm","tracing","vision"],
+    "models.invoke": ["ai-accounts","artifacts","best-of","budgets","codemode","decide","delegation","policies","pools","swarm","tracing","vision"],
     "models.limits": ["policies","relay","tracing"],
     "models.list": ["ai-accounts","policies","relay","tracing"],
     "models.list.render": ["ai-accounts","policies","tracing"],
