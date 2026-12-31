@@ -1972,8 +1972,16 @@ export const workspaceContributions = ({
             cwd: repo.project,
             ignoreWorkingCopy: true,
           })
-          yield* jj.text(['bookmark', 'set', '--allow-backwards', '-r', input.revision, '--', baseName], { cwd: repo.project })
           const push = input.push
+          if (push !== undefined) {
+            // `jj git push` replaces whatever jj last saw on the remote. A fetch made while the gate ran (the queue's own, or
+            // anyone's) shows it the new tip, so the push would drop that commit: only a landing on top of it goes out.
+            yield* jj.text(['git', 'import'], { cwd: repo.project })
+            const passedOver = yield* jj.log(`present(${baseName}@${push.remote}) ~ ::${landedCommit}`, { cwd: repo.project })
+            if (passedOver.length > 0)
+              return { base: baseName, baseCommit, landedCommit: baseCommit, baseAdvanced: false, baseMoved: true, pushed: false, pushNote: null }
+          }
+          yield* jj.text(['bookmark', 'set', '--allow-backwards', '-r', input.revision, '--', baseName], { cwd: repo.project })
           if (push === undefined) return { base: baseName, baseCommit, landedCommit, baseAdvanced: true, baseMoved: false, pushed: false, pushNote: null }
           const baseOf = jj.text(['log', '--no-graph', '-r', baseName, '-T', 'commit_id'], { cwd: repo.project, ignoreWorkingCopy: true })
           const pushed = yield* Effect.result(jj.text(['git', 'push', '--remote', push.remote, '--bookmark', baseName], { cwd: repo.project }))
