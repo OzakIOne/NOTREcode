@@ -21,18 +21,18 @@ export const PluginKvOwner = Schema.Union([
 export type PluginKvOwner = typeof PluginKvOwner.Type
 
 /** One stored value and its key. */
-export interface PluginKvEntry {
+interface PluginKvEntry {
   readonly key: string
   readonly value: Schema.Json
 }
 
 /** A page of a prefix scan. `next` is the last key returned when more keys remain, and is absent on the last page. */
-export interface PluginKvPage {
+interface PluginKvPage {
   readonly entries: ReadonlyArray<PluginKvEntry>
   readonly next?: string
 }
 
-export class PluginKvFailure extends Schema.TaggedError<PluginKvFailure>()('PluginKvFailure', {
+class PluginKvFailure extends Schema.TaggedError<PluginKvFailure>()('PluginKvFailure', {
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -84,7 +84,7 @@ export interface PluginKvScanInput {
   readonly limit?: number | undefined
 }
 
-export interface PluginKv {
+interface PluginKv {
   readonly get: (input: PluginKvKeyInput) => Effect.Effect<Option.Option<Schema.Json>, PluginKvFailure>
   readonly set: (input: PluginKvSetInput) => Effect.Effect<void, PluginKvFailure>
   readonly delete: (input: PluginKvKeyInput) => Effect.Effect<void, PluginKvFailure>

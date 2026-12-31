@@ -41,4 +41,4 @@ Resume with the visual review of the combined thread action.
 - [x] xjh739nn Build automatic clean-up and compress old transcripts through Leftovers. [Managed retention](../managed-retention.md) records 48 focused unit passes and m1 compile-cache.system.test.ts 262707f18fa4cad7 green. ^rtn7dk3m
 - [ ] rtn7dk3m Verify real managed Claude resume from a compressed transcript when an authorized disposable provider profile is available. ^rk7tx3a9
 - [ ] rtn7dk3m Restart and crash the scratch server with a surviving keeper and prove retention respects its lease. ^b8m3kj6v
-- [ ] rtn7dk3m Interrupt archive publication at each step in scratch and prove stale markers harmless or recover them under exclusive ownership. ^p9s6w4cz
+- [ ] rtn7dk3m Scratch on 4b1a4d95985d proved only that a pre-existing lock blocks acquisition (AlreadyExists) and keeps its inode. Still untested: interruption during temp write/sync, validation and metadata, before/after linking the archive, source removal and cleanup. Exercise each on scratch and prove stale reader and lock markers harmless or recover them under exclusive ownership. ^p9s6w4cz
