@@ -79,6 +79,7 @@ export type AnchorAnswer = typeof AnchorAnswer.Type
 
 /** A kind of thing a comment can be on, as `comments.anchorKinds` lists it: who declares it and what its people call it. */
 export const CommentAnchorKind = Schema.Struct({
+  keyFields: Schema.optionalKey(Schema.NonEmptyArray(Schema.NonEmptyString)),
   kind: AnchorKind,
   plugin: Schema.NonEmptyString.annotate({ description: 'The plugin that declares the kind.' }),
   label: Schema.NonEmptyString.annotate({ description: 'What a person calls one thing of the kind, such as `message` or `line`.' }),
@@ -143,7 +144,10 @@ export class Anchors {
 export const CommentAuthor = Schema.Struct({ ...ParticipantRef.fields, name: Schema.NullOr(Schema.String) })
 export type CommentAuthor = typeof CommentAuthor.Type
 
+export const CommentMetadata = Schema.Record(Schema.String, Schema.Json)
+
 export const Comment = Schema.Struct({
+  metadata: Schema.optionalKey(CommentMetadata),
   id: Schema.String,
   ...ownerFields,
   anchor: CommentAnchor,
@@ -193,6 +197,11 @@ export class CommentAnchorUnknown extends Schema.TaggedError<CommentAnchorUnknow
   hint: Schema.String,
 }) {}
 
+export class CommentKeyConflict extends Schema.TaggedError<CommentKeyConflict>()('CommentKeyConflict', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
 export class CommentLimit extends Schema.TaggedError<CommentLimit>()('CommentLimit', {
   message: Schema.String,
   hint: Schema.String,
@@ -212,6 +221,7 @@ export const commentsList = defineOperation({
   input: Schema.Struct({
     ...ownerFields,
     message: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'Only the comments on this message.' })),
+    metadata: Schema.optionalKey(CommentMetadata.annotate({ description: 'Only comments matching every supplied metadata field by exact JSON value.' })),
     toolCall: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'Only the comments on this tool call (its call id).' })),
     path: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'Only the comments on lines of this workspace file.' })),
     line: Schema.optionalKey(LineNumber.annotate({ description: 'With `path`: only the comments on this line.' })),
@@ -240,6 +250,9 @@ export const commentsAdd = defineOperation({
   input: Schema.Struct({
     ...ownerFields,
     message: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'The message the comment is on, as `messages.list` names it.' })),
+    metadata: Schema.optionalKey(
+      CommentMetadata.annotate({ description: 'JSON fields for this comment. The anchor kind lists any fields that together must be unique for this owner.' }),
+    ),
     toolCall: Schema.optionalKey(
       Schema.NonEmptyString.annotate({ description: 'The tool call the comment is on: the `callId` of a ToolCall part of the thread.' }),
     ),
@@ -254,7 +267,7 @@ export const commentsAdd = defineOperation({
     .check(oneOwner)
     .check(Schema.makeFilter(input => anchorOf(input) !== undefined || 'name exactly one anchor: `message`, `toolCall`, `path` with `line`, or `anchor`')),
   output: Comment,
-  error: Schema.Union([CommentNotFound, CommentAnchorUnknown, CommentLimit, CommentStorageFailure]),
+  error: Schema.Union([CommentNotFound, CommentAnchorUnknown, CommentLimit, CommentKeyConflict, CommentStorageFailure]),
 })
 
 export const commentsResolve = defineOperation({

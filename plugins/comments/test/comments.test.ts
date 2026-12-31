@@ -386,6 +386,7 @@ const cardPlugin = () =>
         plugin: 'card-test',
         label: 'card',
         toAgent: true,
+        keyFields: ['source', 'external_id'],
         resolve: (_thread, id) => {
           const title = cards.get(id)
           return Effect.succeed(title === undefined ? undefined : { id, excerpt: `Card ${id}: ${title}`, rev: `card-rev-${id}` })
@@ -395,6 +396,49 @@ const cardPlugin = () =>
   })
 
 describe('comment anchor kinds', () => {
+  it.live('lists only comments matching the metadata field, preserving JSON values', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        { home: dirs.home, plugins: [cardPlugin()] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const { id: thread } = yield* kernel.invoke(threadsCreate, { title: 'Board' })
+          const input = { thread, anchor: { kind: 'card', id: 'c1' }, text: 'review' }
+          const metadata = { priority: 1, details: { labels: ['bug'] } }
+          const first = yield* kernel.invoke(commentsAdd, { ...input, metadata })
+          yield* kernel.invoke(commentsAdd, { ...input, metadata: { priority: '1' } })
+          yield* kernel.invoke(commentsAdd, input)
+          const listed = yield* kernel.invoke(commentsList, { thread, metadata: { priority: 1 } })
+          assert.deepStrictEqual(
+            listed.comments.map(row => [row.id, row.metadata]),
+            [[first.id, metadata]],
+          )
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('refuses a repeated declared key and allows the same external id from another source', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        { home: dirs.home, plugins: [cardPlugin()] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const { id: thread } = yield* kernel.invoke(threadsCreate, { title: 'Board' })
+          const input = { thread, anchor: { kind: 'card', id: 'c1' }, text: 'import', metadata: { source: 'a', external_id: '42' } }
+          yield* kernel.invoke(commentsAdd, input)
+          const error = yield* Effect.flip(kernel.invoke(commentsAdd, { ...input, text: 'retry' }))
+          assert.strictEqual(error._tag, 'CommentKeyConflict')
+          if (error._tag === 'CommentKeyConflict') assert.include(error.hint, 'comments.list')
+          yield* kernel.invoke(commentsAdd, { ...input, metadata: { ...input.metadata, source: 'b' } })
+          assert.lengthOf((yield* kernel.invoke(commentsList, { thread })).comments, 2)
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('a declared kind: the comment quotes what its plugin answers, lists, and resolves; an unknown thing is refused', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
@@ -471,7 +515,7 @@ describe('comment anchor kinds', () => {
           assert.deepInclude(kinds, { kind: 'message', plugin: 'comments', label: 'message', toAgent: false })
           assert.deepInclude(kinds, { kind: 'toolCall', plugin: 'comments', label: 'tool call', toAgent: false })
           assert.deepInclude(kinds, { kind: 'diffLine', plugin: 'comments', label: 'line', toAgent: false })
-          assert.deepInclude(kinds, { kind: 'card', plugin: 'card-test', label: 'card', toAgent: true })
+          assert.deepInclude(kinds, { kind: 'card', plugin: 'card-test', label: 'card', toAgent: true, keyFields: ['source', 'external_id'] })
 
           // The built-in kinds are declared through the same registry: a comment named by kind and id is the one the
           // message input makes.

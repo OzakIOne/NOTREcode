@@ -1,6 +1,7 @@
 import { ContentHash } from '@notrecode/kernel/hash'
 import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
+import { canonicalJson } from '@notrecode/runtime-contracts/key-identity'
 import { type Message, messagesList, redactedArguments } from '@notrecode/threads/contracts'
 import { MessagePages } from '@notrecode/threads/message-pages'
 import { Clock, Effect, Option, PubSub, Schema, Stream } from 'effect'
@@ -339,7 +340,17 @@ export const makeComments = (input: { readonly store: CommentStore; readonly cha
         : linePrefix === undefined ||
           (comment.anchor.kind === 'diffLine' && (request.line === undefined ? comment.anchor.id.startsWith(linePrefix) : comment.anchor.id === linePrefix))
 
-    return yield* snapshot(ownerOf(request), allowed, keep)
+    const fields = Object.entries<Schema.Json>(request.metadata ?? {}).map(([field, value]) => [field, canonicalJson(value)] as const)
+    return yield* snapshot(
+      ownerOf(request),
+      allowed,
+      comment =>
+        keep(comment) &&
+        fields.every(([field, value]) => {
+          const actual = comment.metadata?.[field]
+          return actual !== undefined && Object.hasOwn(comment.metadata ?? {}, field) && canonicalJson(actual) === value
+        }),
+    )
   })
 
   const add = Effect.fn('comments add')(function* (request: typeof commentsAdd.input.Type) {
@@ -372,13 +383,14 @@ export const makeComments = (input: { readonly store: CommentStore; readonly cha
       parent: root?.id ?? null,
       author: yield* caller,
       text: request.text.trim(),
+      ...(request.metadata === undefined ? {} : { metadata: request.metadata }),
       // Strictly after the newest comment, so two added in one millisecond keep the order they were made in.
       createdAt: Math.max(yield* Clock.currentTimeMillis, (existing.at(-1)?.createdAt ?? 0) + 1),
       editedAt: null,
       resolvedAt: null,
       resolvedBy: null,
     }
-    yield* store.insert(comment)
+    yield* store.insert(comment, declared?.keyFields)
     yield* PubSub.publish(changes, ownerKey(request))
 
     // A new discussion was just read, so it is current; one with no digest (a kind nobody declares) cannot be checked: unknown.

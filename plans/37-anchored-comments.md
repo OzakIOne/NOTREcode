@@ -3,7 +3,7 @@
 Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 2 of 5. Audit rows D3, D4 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: verify C2 owner rights, then C3.
+Resume here: verify C2 owner rights and C3 metadata filtering and key conflicts when order 416mw5f0 permits, then C4.
 
 ## 1. The question
 

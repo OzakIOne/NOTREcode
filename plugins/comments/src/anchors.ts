@@ -22,12 +22,20 @@ export interface CommentAnchorOptions {
   readonly label: string
   /** Whether a new comment of this kind is also pushed into a running agent. Stored only for now; default false. */
   readonly toAgent?: boolean
+  /** Together these metadata fields identify one comment per owner and kind. Missing or null fields leave it unkeyed. */
+  readonly keyFields?: readonly [string, ...string[]]
   readonly resolve: (owner: CommentOwner, id: string) => Effect.Effect<AnchorAnswer | undefined, unknown, Kernel>
 }
 
 /** The contributions that declare a comment anchor kind: put them in the plugin's list. */
 export const commentAnchor = (options: CommentAnchorOptions): ReadonlyArray<EachContribution> => {
-  const declared = { kind: options.kind, plugin: options.plugin, label: options.label, toAgent: options.toAgent === true }
+  const declared = {
+    kind: options.kind,
+    plugin: options.plugin,
+    label: options.label,
+    toAgent: options.toAgent === true,
+    ...(options.keyFields === undefined ? {} : { keyFields: options.keyFields }),
+  }
   return [
     whenLoaded(
       contribute(commentsAnchorKinds).finalize({

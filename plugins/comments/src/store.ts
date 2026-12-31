@@ -1,8 +1,18 @@
+import { canonicalJson } from '@notrecode/runtime-contracts/key-identity'
 import type { Migration } from '@notrecode/storage'
 import { participantKinds } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { type Comment, type CommentOwner, ownerKey, type CommentAnchor, type CommentAuthor, CommentStorageFailure } from './contracts.ts'
+import {
+  type Comment,
+  type CommentOwner,
+  ownerKey,
+  type CommentAnchor,
+  type CommentAuthor,
+  CommentStorageFailure,
+  CommentMetadata,
+  CommentKeyConflict,
+} from './contracts.ts'
 
 /**
  * The comments in this plugin's own SQLite table, apart from the thread's messages: the agent loop reads messages, so it
@@ -66,6 +76,15 @@ export const migrations: ReadonlyArray<Migration> = [
       yield* sql`UPDATE comment_edits SET owner = 'thread:' || owner`
     }),
   },
+  {
+    id: '005-comment-metadata',
+    run: Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`ALTER TABLE comments ADD COLUMN metadata TEXT`
+      yield* sql`ALTER TABLE comments ADD COLUMN metadata_key TEXT`
+      yield* sql`CREATE UNIQUE INDEX comments_by_metadata_key ON comments (owner, anchor_kind, metadata_key) WHERE metadata_key IS NOT NULL`
+    }),
+  },
 ]
 
 const Author = Schema.Struct({
@@ -77,6 +96,7 @@ const Author = Schema.Struct({
 const AuthorJson = Schema.fromJsonString(Author)
 
 const CommentRow = Schema.Struct({
+  metadata: Schema.NullOr(Schema.fromJsonString(CommentMetadata)),
   id: Schema.String,
 
   // A kind a plugin declares, or one nobody declares (stored and listed all the same): any non-empty name.
@@ -106,6 +126,7 @@ const storageFailure = (cause: { readonly message: string }) =>
 export type StoredComment = Omit<Comment, 'anchorState'>
 
 const toComment = (row: typeof CommentRow.Type, owner: CommentOwner): StoredComment => ({
+  ...(row.metadata === null ? {} : { metadata: row.metadata }),
   id: row.id,
   ...owner,
   anchor: { kind: row.anchor_kind, id: row.anchor_id, excerpt: row.excerpt, rev: row.rev } satisfies CommentAnchor,
@@ -118,23 +139,43 @@ const toComment = (row: typeof CommentRow.Type, owner: CommentOwner): StoredComm
   resolvedBy: row.resolved_by,
 })
 
+const metadataKey = (metadata: Comment['metadata'], fields: readonly string[] | undefined) => {
+  if (metadata === undefined || fields === undefined) return null
+  const values: Schema.Json[] = []
+  for (const field of fields) {
+    const value = metadata[field]
+    if (!Object.hasOwn(metadata, field) || value === undefined || value === null) return null
+    values.push(value)
+  }
+  return canonicalJson(values)
+}
+
 export const makeStore = (sql: SqlClient.SqlClient) => ({
   /** One owner's comments, oldest first. */
   list: (owner: CommentOwner): Effect.Effect<ReadonlyArray<StoredComment>, CommentStorageFailure> =>
-    sql`SELECT id, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at, edited_at, resolved_at, resolved_by
+    sql`SELECT id, metadata, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at, edited_at, resolved_at, resolved_by
         FROM comments WHERE owner = ${ownerKey(owner)} ORDER BY created_at ASC, id ASC`.pipe(
       Effect.flatMap(decodeRows),
       Effect.map(rows => rows.map(row => toComment(row, owner))),
       Effect.mapError(storageFailure),
     ),
 
-  insert: (comment: StoredComment): Effect.Effect<void, CommentStorageFailure> =>
+  insert: (comment: StoredComment, fields?: readonly string[]) =>
     Effect.gen(function* () {
-      const author = yield* encodeAuthor(comment.author)
-      yield* sql`INSERT INTO comments (id, owner, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at)
+      const author = yield* encodeAuthor(comment.author).pipe(Effect.mapError(storageFailure))
+      const metadata = comment.metadata === undefined ? null : canonicalJson(comment.metadata)
+      const key = metadataKey(comment.metadata, fields)
+      const inserted =
+        yield* sql`INSERT INTO comments (id, owner, anchor_kind, anchor_id, excerpt, rev, parent, author, text, created_at, metadata, metadata_key)
         VALUES (${comment.id}, ${ownerKey(comment)}, ${comment.anchor.kind}, ${comment.anchor.id}, ${comment.anchor.excerpt}, ${comment.anchor.rev}, ${comment.parent},
-                ${author}, ${comment.text}, ${comment.createdAt})`
-    }).pipe(Effect.mapError(storageFailure)),
+                ${author}, ${comment.text}, ${comment.createdAt}, ${metadata}, ${key})
+        ON CONFLICT (owner, anchor_kind, metadata_key) WHERE metadata_key IS NOT NULL DO NOTHING RETURNING id`.pipe(Effect.mapError(storageFailure))
+      if (inserted.length === 0)
+        return yield* new CommentKeyConflict({
+          message: `A ${comment.anchor.kind} comment already uses this combination of ${fields?.join(', ')}.`,
+          hint: 'Use comments.list with these metadata fields to find the existing comment, or supply a different key.',
+        })
+    }),
 
   /** Gives a comment new words, keeping the words it had in `comment_edits`, both in one transaction. */
   edit: (input: { readonly owner: string; readonly id: string; readonly text: string; readonly at: number }): Effect.Effect<void, CommentStorageFailure> =>
