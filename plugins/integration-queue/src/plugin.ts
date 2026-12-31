@@ -54,6 +54,7 @@ import {
   LandingSourceInvalid,
   operations,
 } from './contracts.ts'
+import { landingSummary } from './landing-summary.ts'
 import { exposures } from './exposures.ts'
 import { failureLine } from './failure-line.ts'
 import { withHostLock } from './host-lock.ts'
@@ -1554,7 +1555,7 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                   // One line per landed entry, counts and durations only: what the landing spent, on the span already here.
                   if (outcome.status === 'landed')
                     yield* Effect.annotateCurrentSpan({
-                      [`landed.${entry.id.slice(0, 8)}`]: `${phases.queued ?? 0}ms queued, ${phases.rebase ?? 0}ms rebase, ${Object.keys(phases.gates ?? {}).length} gates, ${phases.push ?? 0}ms push`,
+                      [`landed.${entry.id.slice(0, 8)}`]: landingSummary(phases, pushBase),
                     })
                   results.set(entry.id, {
                     entryId: entry.id,
