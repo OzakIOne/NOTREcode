@@ -29,7 +29,8 @@ federation's `peers.call` and the peer's own sampler answers, so the fleet view 
 operations. This plugin adds both peer operations to `peers.operations` when federation is loaded.
 
 The panel's header picks the machine (Grafana's instance picker, Netdata's node filter) from `host.targets`, and the pick
-is in the URL (`p.host-monitor.host`). A paired host that does not answer shows "not reachable" with its error and
+is in the URL alongside the process sort, scope and filter (`host`, `sort`, `scope`, `query` under `p.host-monitor`).
+A link without a scope uses the configured scope. A paired host that does not answer shows "not reachable" with its error and
 Retry, and is not followed until Retry. `worker` on the two readings names a connected fleet worker: the call goes
 through fleet's `fleet.readHost`, and the worker samples its own machine over the channel it already holds, without
 pairing. A worker that does not answer shows its error, how to check it and Retry. End is offered only on this machine.
@@ -78,5 +79,5 @@ Activity Monitor shows it); on Linux it is `rss`, which counts shared pages in e
 
 ## Not yet
 
-Per-core meters, temperatures, disk I/O rates and per-process network (btop, Stats) need per-platform tools; sort and
-filter are not in the URL; `host.kill` on a paired host and a `host` grant issued by pairing are not built.
+Per-core meters, temperatures, disk I/O rates and per-process network (btop, Stats) need per-platform tools.
+`host.kill` on a paired host and a `host` grant issued by pairing are not built.

@@ -57,7 +57,12 @@ const rowLimit = 200
 const ownerRows = 20
 
 /** The machine the panel reads, as the URL names it: '' this one, a paired host's resource, or `worker:<id>`. */
-export const hostUrl = PanelUrl.make({ plugin: 'host-monitor', fields: { host: Schema.String }, defaults: { host: '' } })
+const urlFields = { host: Schema.String, scope: Schema.Union([Schema.Literal(''), ProcessScope]), sort: ProcessSort, query: Schema.String }
+export const hostUrl = PanelUrl.make({
+  plugin: 'host-monitor',
+  fields: urlFields,
+  defaults: { host: '', scope: '', sort: 'cpu', query: '' },
+})
 
 const workerKey = (id: string) => `worker:${id}`
 
@@ -74,7 +79,7 @@ const hostOf = (key: string): string | null => (key === '' ? null : key)
 const machineOf = (key: string | null) => (key === null ? {} : key.startsWith('worker:') ? { worker: key.slice('worker:'.length) } : { host: key })
 
 export const HostMessage = UiSchema.TaggedEnum({
-  ReadUrl: { host: Schema.String },
+  ReadUrl: urlFields,
   TargetsLoaded: { targets: Schema.Array(HostTarget) },
   PickedHost: { value: Schema.String },
   Retried: {},
@@ -214,6 +219,8 @@ const HostModel = Schema.Struct({
   matched: Schema.Int,
   error: Schema.Union([Schema.String, Schema.TaggedStruct('AccessChanged', {})]),
   notice: Schema.String,
+  /** An omitted scope follows the setting even after a reading reports its effective value. */
+  urlScope: urlFields.scope,
   /** Null until the first answer says which scope the setting picked. */
   scope: Schema.NullOr(ProcessScope),
   sort: ProcessSort,
@@ -1072,6 +1079,7 @@ export const HostNoDeps = HostDef.make({
       matched: 0,
       error: '',
       notice: '',
+      urlScope: '',
       scope: null,
       sort: 'cpu',
       query: '',
@@ -1084,10 +1092,15 @@ export const HostNoDeps = HostDef.make({
       LoadTargets.make(),
     ),
   update: {
-    // The opening read and every Back or Forward: a machine already shown (or already refused) is not read twice.
-    ReadUrl: ($, { host }) => {
-      if (host === $.model.target && ($.model.metrics !== null || $.model.error !== '')) return $
-      return $.evolve({ target: host, metrics: null, processes: [], limits: [], matched: 0, error: '', confirming: 0 }).run(ask({ ...$.model, target: host }))
+    ReadUrl: ($, { host, scope: urlScope, sort, query }) => {
+      const model = $.model
+      const sameHost = host === model.target
+      const sameScope = urlScope === model.urlScope
+      if (sameHost && sameScope && sort === model.sort && query === model.query && (model.metrics !== null || model.error !== '')) return $
+      const scope = urlScope === '' ? (sameHost && sameScope ? model.scope : null) : urlScope
+      const view = { target: host, urlScope, scope, sort, query }
+      const reset = sameHost ? {} : { metrics: null, processes: [], limits: [], matched: 0, notice: '' }
+      return $.evolve({ ...view, ...reset, error: '', confirming: 0 }).run(ask({ ...model, ...view }))
     },
     TargetsLoaded: ($, { targets }) => $.evolve({ targets }),
     PickedHost: ($, { value }) => {
@@ -1103,12 +1116,15 @@ export const HostNoDeps = HostDef.make({
     AccessChanged: ($, message) => $.evolve({ error: message }),
     PickedScope: ($, { value }) => {
       const scope = value === 'notrecode' ? 'notrecode' : 'all'
-      return $.evolve({ scope }).run(ask($.model, { scope }))
+      return $.evolve({ scope, urlScope: scope }).run(hostUrl.save({ scope }, 'push'), ask($.model, { scope }))
     },
-    PickedSort: ($, { value }) => $.evolve({ sort: value }).run(ask($.model, { sort: value })),
-    Typed: ($, { value }) => $.evolve({ query: value }).run(ask($.model, { query: value })),
+    PickedSort: ($, { value }) => $.evolve({ sort: value }).run(hostUrl.save({ sort: value }, 'push'), ask($.model, { sort: value })),
+    Typed: ($, { value }) => $.evolve({ query: value }).run(hostUrl.save({ query: value }), ask($.model, { query: value })),
     OpenedThread: ($, { thread }) => $.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: thread, newTab: true } })),
-    ClickedOwner: ($, { label }) => $.evolve({ query: label, scope: 'notrecode' }).run(ask($.model, { scope: 'notrecode', query: label })),
+    ClickedOwner: ($, { label }) => {
+      const filter = { scope: 'notrecode', query: label } as const
+      return $.evolve({ ...filter, urlScope: filter.scope }).run(hostUrl.save(filter, 'push'), ask($.model, filter))
+    },
     ClickedPause: $ => $.evolve({ paused: !$.model.paused }),
     Drawn: ($, { drawn }) => (drawn === $.model.drawn ? $ : drawn ? $.evolve({ drawn }).run(ask($.model)) : $.evolve({ drawn })),
     ClickedEnd: ($, { pid }) => $.evolve({ confirming: pid, notice: '' }),

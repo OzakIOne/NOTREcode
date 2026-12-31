@@ -87,6 +87,7 @@ const model = {
   matched: 0,
   error: '',
   notice: '',
+  urlScope: '' as const,
   scope: 'notrecode' as const,
   sort: 'cpu' as const,
   query: '',

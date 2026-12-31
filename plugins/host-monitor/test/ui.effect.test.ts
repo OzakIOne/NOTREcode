@@ -218,17 +218,52 @@ describe('Host panel', () => {
     }),
   )
 
+  it.effect('scene: a process link restores this panel, typing replaces its filter and Back restores the configured scope', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(HostNoDeps, {})
+      const link = hostUrl.decode({
+        instance: 'left',
+        search: '?p.host-monitor.left.scope=all&p.host-monitor.left.sort=pid&p.host-monitor.left.query=a%26b&p.host-monitor.right.query=other',
+      })
+      const all = HostMessage.Loaded({ metrics, processes: [zed], matched: 1, scope: 'all', limits: [] })
+      s.expectMount(panelDrawn)
+        .resolve(hostUrl.reading, link)
+        .resolve(LoadTargets, HostMessage.TargetsLoaded({ targets }))
+        .expectExact(LoadHost.make({ host: null, scope: 'all', sort: 'pid', query: 'a&b' }))
+        .resolve(LoadHost, all)
+        .type(Locator.attr('id', 'host-filter'), 'zed')
+        .expectExact(hostUrl.save({ query: 'zed' }, 'replace'), LoadHost.make({ host: null, scope: 'all', sort: 'pid', query: 'zed' }))
+        .resolve(hostUrl.writing, undefined)
+        .resolve(LoadHost, all)
+        .subscription('hostUrl', HostMessage.ReadUrl(hostUrl.defaults))
+        .expectExact(LoadHost.make({ host: null, scope: null, sort: 'cpu', query: '' }))
+        .resolve(LoadHost, loaded)
+    }),
+  )
+
   it.effect('scene: a header sorts, the filter and an owner row narrow the table, each with one read', () =>
     Effect.gen(function* () {
       const s = yield* opened
       s.click(Locator.attr('data-host-sort', 'memory'))
-        .expectExact(LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: '' }))
+         .expectExact(
+          hostUrl.save({ sort: 'memory' }, 'push'),
+          LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: ''}),
+        )
+        .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, loaded)
         .click(Locator.attr('data-host-scope', 'all'))
-        .expectExact(LoadHost.make({ host: null, scope: 'all', sort: 'memory', query: '' }))
+         .expectExact(
+          hostUrl.save({ scope: 'all' }, 'push'),
+          LoadHost.make({ host: null, scope: 'all', sort: 'memory', query: ''}),
+        )
+        .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, HostMessage.Loaded({ metrics, processes: [claude, server, zed], matched: 3, scope: 'all', limits: [] }))
         .click(Locator.attr('data-owner-row', 'dev'))
-        .expectExact(LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: 'dev' }))
+         .expectExact(
+          hostUrl.save({ scope: 'notrecode', query: 'dev' }, 'push'),
+          LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: 'dev'}),
+        )
+        .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, HostMessage.Loaded({ metrics, processes: [], matched: 0, scope: 'notrecode', limits: [] }))
         .expect(Locator.attr('data-host-empty', ''))
         .toHaveText('No process matches “dev”')
@@ -246,7 +281,11 @@ describe('Host panel', () => {
         .expect(Locator.attr('data-thread-row', 'th_web'))
         .toHaveText(/th_web/)
         .click(Locator.attr('data-thread-row', 'th_api'))
-        .expectExact(LoadHost.make({ host: null, scope: 'notrecode', sort: 'cpu', query: 'th_api' }))
+         .expectExact(
+          hostUrl.save({ scope: 'notrecode', query: 'th_api' }, 'push'),
+          LoadHost.make({ host: null, scope: 'notrecode', sort: 'cpu', query: 'th_api'}),
+        )
+        .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, HostMessage.Loaded({ metrics, processes: [claude], matched: 1, scope: 'notrecode', limits: [] }))
     }),
   )
@@ -263,6 +302,7 @@ describe('Host panel', () => {
       )
       const dev = process({ pid: 777, name: 'vite', owner: { kind: 'supervised', label: 'dev', thread: 'th_web' } })
       s.click(Locator.attr('data-host-scope', 'all'))
+        .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, HostMessage.Loaded({ metrics, processes: [dev], matched: 1, scope: 'all', limits: [] }))
         .click(inProcess(777, Locator.attr('data-open-thread', 'th_web')))
         .emitted(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: 'th_web', newTab: true } }))
@@ -392,7 +432,7 @@ describe('Host panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HostNoDeps, {})
       s.expectMount(panelDrawn)
-        .resolve(hostUrl.reading, { host: 'worker:build-box' })
+        .resolve(hostUrl.reading, { ...hostUrl.defaults, host: 'worker:build-box' })
         .resolve(LoadTargets, HostMessage.TargetsLoaded({ targets }))
         .expectExact(LoadHost.make({ host: 'worker:build-box', scope: null, sort: 'cpu', query: '' }))
         .resolve(LoadHost, loaded)
