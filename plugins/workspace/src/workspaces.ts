@@ -932,11 +932,7 @@ export const workspaceContributions = ({
       }).pipe(Effect.mapError(error => ({ message: reasonOf(error) }))),
     freeBytes: target => spares.freeBytes(target).pipe(Effect.mapError(error => ({ message: String(error) }))),
     isLanding: spares.isLanding,
-    isThreadFolder: target =>
-      store.list(undefined).pipe(
-        Effect.map(workspaces => workspaces.some(workspace => workspace.path === target)),
-        Effect.mapError(error => ({ message: reasonOf(error) })),
-      ),
+    isThreadFolder: target => store.isThreadFolder(target).pipe(Effect.mapError(error => ({ message: reasonOf(error) }))),
   })
 
   const refillSpares = Effect.fn('workspace spares refill')(function* (project: string) {

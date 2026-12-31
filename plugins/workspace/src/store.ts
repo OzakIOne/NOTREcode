@@ -271,6 +271,14 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
         Effect.map(rows => rows.map(toRepo)),
       ),
 
+    isThreadFolder: (target: string) =>
+      sql`SELECT 1 FROM jj_workspaces WHERE path = ${target}`.pipe(
+        Effect.map(rows => rows.length > 0),
+        Effect.mapError(storageFailure),
+      ),
+
+    // An unfiltered list returns every workspace in creation order, including ties in insertion order.
+    // Project lists use jj_workspaces_by_project. Single-folder checks use the unique path index above.
     list: (project: string | undefined) =>
       workspaces(
         project === undefined
