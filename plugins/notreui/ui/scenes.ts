@@ -90,6 +90,7 @@ const stored = (over: { readonly locked?: boolean; readonly answered?: ReadonlyA
     ...(over.answered === undefined ? [] : [{ key: 'answered', value: [...over.answered], revision: 1 }]),
   ],
   you: null,
+  personal: null,
   upTo: over.locked === undefined && over.answered === undefined ? 0 : 1,
 })
 

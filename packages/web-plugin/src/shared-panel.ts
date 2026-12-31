@@ -35,6 +35,7 @@ import {
   type Merge,
   type Labels,
   labelled,
+  ballotOf,
   noticeOf,
   type PanelError,
   type PanelNotice,
@@ -94,6 +95,8 @@ export interface SharedPanel {
   readonly dismissGaveWay: Effect.Effect<void>
   /** The one thing to tell the person about their changes, null while there is nothing to tell. */
   readonly notice: Stream.Stream<PanelNotice | null>
+  /** The line that says how votes are seen (`shared` values), null while the kind keeps them private or has none. */
+  readonly ballot: Stream.Stream<string | null>
   /** The other views that look at the panel and where each is, with `look`; always empty without it. */
   readonly people: Stream.Stream<ReadonlyArray<Looking>>
   /** Where this view is now, for the others; sent ten times a second at most, the latest always. Nothing without `look`. */
@@ -683,6 +686,10 @@ export const openSharedPanel = Effect.fnUntraced(function* (at: PanelOptions): E
     dismissGaveWay: SubscriptionRef.update(state, dismissGaveWay),
     notice: SubscriptionRef.changes(state).pipe(
       Stream.map(noticeOf),
+      Stream.changesWith((one, two) => Equal.equals(one, two)),
+    ),
+    ballot: SubscriptionRef.changes(state).pipe(
+      Stream.map(ballotOf),
       Stream.changesWith((one, two) => Equal.equals(one, two)),
     ),
   }

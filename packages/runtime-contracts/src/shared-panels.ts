@@ -57,6 +57,11 @@ const SharedPanelKind = Schema.Struct({
   whenThreadGoes: Schema.Literals(['removed', 'installation']),
   /** Each person keeps their own values under `me/`, stored as `person/<id>/`. */
   personal: Schema.Boolean,
+  /**
+   * With `personal`: a person who may only read the thread sees their own values and no other person's, and nobody's
+   * name either. False shows every person's values to everybody who reads the thread.
+   */
+  secret: Schema.Boolean,
 })
 
 /**
@@ -290,6 +295,13 @@ export const sharePanel = (options: {
    */
   readonly personal?: boolean
   /**
+   * With `personal`, the option of a secret ballot, off by default: a person who may only read the thread (no `edit`,
+   * `approve` or `manage` on it) sees their own values and not those of the other people, and no names of them either.
+   * Somebody who may write or approve sees every person's values. Off, everybody who reads the thread sees each vote, and
+   * the card says so.
+   */
+  readonly secret?: boolean
+  /**
    * Looks at a call as a whole, after `resolve`: the values its kind does not take beyond their Schema, and the
    * conditions the store checks inside the write, such as "not answered yet". Derive the conditions from the keys the
    * call changes, so that no client can leave one out. It runs before the write and never calls `sharedPanels.set`.
@@ -304,6 +316,7 @@ export const sharePanel = (options: {
     startsFrom: options.startsFrom ?? null,
     whenThreadGoes: options.whenThreadGoes ?? ('removed' as const),
     personal: options.personal === true,
+    secret: options.secret === true,
   }
   const resolve: Resolve = options.resolve ?? (input => Effect.succeed({ panel: input.id }))
   const { value } = options

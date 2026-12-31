@@ -4,6 +4,7 @@ import { Disconnected } from '@notrecode/transport/client'
 import { Schema } from 'effect'
 import {
   answered,
+  ballotOf,
   type Call,
   changed,
   changedTogether,
@@ -66,11 +67,30 @@ describe('a call refused as late', () => {
   })
 })
 
+describe('the line on how votes are seen (^pgbaxt3k)', () => {
+  const values = (personal: 'shared' | 'secret' | null) => ({
+    _tag: 'Values' as const,
+    panel: 'one',
+    closed: null,
+    all: false,
+    entries: [],
+    you: null,
+    upTo: 0,
+    personal,
+  })
+
+  it('says that everybody who can read the thread sees each vote, only where the kind shows every vote', () => {
+    assert.strictEqual(ballotOf(received(emptyPanel, values('shared'))), 'Everybody who can read this thread sees each vote.')
+    assert.isNull(ballotOf(received(emptyPanel, values('secret'))))
+    assert.isNull(ballotOf(received(emptyPanel, values(null))))
+  })
+})
+
 describe('a panel whose id stands for another one now', () => {
   it('drops a message that was still being sent again and tells the person why its changes stayed here', () => {
     const sending: Call = { count: 2, changes: new Map([['a', change(1)]]), single: false, lost: false, together: false, fulls: 0 }
     const state: PanelState = { ...emptyPanel, panel: 'one', sending, failed: { message: 'x' } }
-    const next = received(state, { _tag: 'Values', panel: 'two', closed: null, all: false, entries: [], you: null, upTo: 0 })
+    const next = received(state, { _tag: 'Values', panel: 'two', closed: null, all: false, entries: [], you: null, upTo: 0, personal: null })
     assert.isUndefined(next.failed)
     assert.deepStrictEqual(noticeOf(next), {
       kind: 'failed',

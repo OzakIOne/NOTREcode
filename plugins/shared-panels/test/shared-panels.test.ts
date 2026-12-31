@@ -4,6 +4,7 @@ import { EventBus, EventBuses, type EventBusShape } from '@notrecode/events-bus'
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
+import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { SqlitePlatform, temporaryDatabase, withDatabaseFile } from '@notrecode/storage-test/database'
 import { agent, human } from '@notrecode/kernel-test/invocation'
@@ -119,7 +120,7 @@ const watch = (kernel: KernelShape, at: Partial<typeof panel> & Pick<typeof shar
     return { first: yield* Queue.take(elements), next: Queue.take(elements) }
   })
 
-const empty = { _tag: 'Values', panel: 'one', closed: null, all: true, entries: [], you: null, upTo: 0 } as const
+const empty = { _tag: 'Values', panel: 'one', closed: null, all: true, entries: [], you: null, upTo: 0, personal: null } as const
 
 describe('what is kept', () => {
   it.effect('a mixed write contributes no undo or redo revisions and neither key can be reversed alone', () =>
@@ -509,6 +510,7 @@ describe('a watch that resumes from the revision the client holds', () => {
           { key: 'c', value: 1, revision: 3 },
         ],
         you: null,
+        personal: null,
         upTo: 3,
       })
     }).pipe(Effect.scoped, Effect.provide(database)),
@@ -1056,6 +1058,155 @@ describe('values each person keeps', () => {
       assert.isNull((yield* watch(kernel)).first.you)
       yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'me/vote', value: 'yes' }] })
       assert.deepStrictEqual(yield* valuesOf(kernel), { 'me/vote': 'yes' })
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+})
+
+describe('a secret kind shows a reader only their own values', () => {
+  const bob = human('bob')
+  const guest = human('guest')
+  /** Alice approves and manages, Bob may write, the guest may only read. */
+  const rightsOf = new Map<string, ReadonlyArray<string>>([
+    ['alice', ['read', 'comment', 'edit', 'queue', 'steer', 'approve', 'manage']],
+    ['bob', ['read', 'edit', 'queue']],
+    ['guest', ['read', 'comment']],
+  ])
+  const threadAccess = defineOperation({
+    id: 'threads.access',
+    kind: 'query',
+    description: 'Says what the caller may do on a thread. Read-only.',
+    input: Schema.Struct({ thread: Schema.String }),
+    output: Schema.Struct({ enforced: Schema.Boolean, rights: Schema.Array(Schema.String) }),
+  })
+  /** A members plugin of three people, the one that decides what a watcher may do on the thread. */
+  const members = definePlugin({
+    id: 'members-stand-in',
+    version: '1',
+    operations: [threadAccess],
+    setup: Effect.succeed([
+      contribute(threadAccess).impl({
+        name: 'three-people',
+        run: () => Effect.map(CurrentInvocation, ({ participant }) => ({ enforced: true, rights: rightsOf.get(participant.id) ?? [] })),
+      }),
+    ]),
+  })
+  const secretVotes = owner({ personal: true, writers: 'anyone', secret: true })
+  const openVotes = owner({ personal: true, writers: 'anyone' })
+
+  /** Alice, Bob and the guest each keep their vote. */
+  const everyoneVotes = (kernel: KernelShape) =>
+    Effect.gen(function* () {
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'me/vote', value: 'yes' }] })
+      yield* set(kernel, { client: 'phone', count: 1, changes: [{ key: 'me/vote', value: 'no' }], as: bob })
+      yield* set(kernel, { client: 'tablet', count: 1, changes: [{ key: 'me/vote', value: 'maybe' }], as: guest })
+    })
+
+  it.effect('a reader who may only read gets their own values and no other person’s, when the kind is secret', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([secretVotes, members])
+      yield* everyoneVotes(kernel)
+      const guests = yield* watch(kernel, {}, guest)
+
+      assert.deepStrictEqual(
+        guests.first.entries.map(each => each.key),
+        [`${guests.first.you}vote`],
+      )
+      assert.strictEqual(guests.first.personal, 'secret')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a later vote of someone else does not reach the reader, while their own vote still does', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([secretVotes, members])
+      const guests = yield* watch(kernel, {}, guest)
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'me/vote', value: 'yes' }] })
+      yield* set(kernel, { client: 'tablet', count: 1, changes: [{ key: 'me/vote', value: 'maybe' }], as: guest })
+      const later = yield* guests.next
+
+      assert.deepStrictEqual(
+        later.entries.map(each => [each.key, each.value]),
+        [[`${guests.first.you}vote`, 'maybe']],
+      )
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a reader who may only read gets no other person’s vote, neither under me/ nor through you', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([secretVotes, members])
+      const guests = yield* watch(kernel, {}, guest)
+      const you = guests.first.you ?? ''
+      assert.match(you, /^person\/[^/]+\/$/u)
+
+      yield* everyoneVotes(kernel)
+      const own = yield* guests.next
+
+      assert.strictEqual(own.you, you)
+      assert.isTrue(own.entries.every(each => each.key.startsWith(you)))
+      assert.deepStrictEqual(
+        own.entries.map(each => [each.key, each.value]),
+        [[`${you}vote`, 'maybe']],
+      )
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a since answer of a secret kind carries a reader only their own vote, and an editor every later vote', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([secretVotes, members])
+      yield* everyoneVotes(kernel)
+      const readerSince = yield* watch(kernel, { since: { panel: 'one', revision: 1 } }, guest)
+      const editorSince = yield* watch(kernel, { since: { panel: 'one', revision: 1 } }, bob)
+      const you = readerSince.first.you ?? ''
+
+      assert.strictEqual(readerSince.first.all, false)
+      assert.deepStrictEqual(
+        readerSince.first.entries.map(each => [each.key, each.value]),
+        [[`${you}vote`, 'maybe']],
+      )
+      assert.strictEqual(editorSince.first.entries.length, 2)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('an approver sees every person’s values of a secret kind', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([secretVotes, members])
+      yield* everyoneVotes(kernel)
+      const approver = yield* watch(kernel)
+
+      assert.strictEqual(approver.first.entries.length, 3)
+      assert.deepStrictEqual(approver.first.entries.map(each => each.value).sort(), ['maybe', 'no', 'yes'])
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('with the option off a reader sees each vote, and the watch says the votes are shared', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([openVotes, members])
+      yield* everyoneVotes(kernel)
+      const guests = yield* watch(kernel, {}, guest)
+
+      assert.strictEqual(guests.first.entries.length, 3)
+      assert.strictEqual(guests.first.personal, 'shared')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a kind that keeps no values per person says so, with `personal` null', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([owner(), members])
+      assert.isNull((yield* watch(kernel, {}, guest)).first.personal)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('sharedPanels.get gives a reader of a secret kind their own values and the names of no one else', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([secretVotes, members])
+      yield* everyoneVotes(kernel)
+      const answer = yield* kernel.invoke(sharedPanelsGet, { thread: 't1', kind: 'board' }).pipe(withInvocation(guest))
+      const own = (yield* watch(kernel, {}, guest)).first.you
+
+      assert.deepStrictEqual(Object.keys(answer.panels[0]?.values ?? {}), [`${own}vote`])
+      assert.deepStrictEqual(
+        answer.people.map(each => each.participant),
+        [guest.participant.id],
+      )
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 })

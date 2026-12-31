@@ -97,6 +97,10 @@ const SharedPanelsWatchElement = Schema.TaggedStruct('Values', {
     description:
       'The newest revision the client holds once it applied this element, 0 for an empty or unknown panel, so a client knows its own changes have come back.',
   }),
+  personal: Schema.NullOr(Schema.Literals(['shared', 'secret'])).annotate({
+    description:
+      "null when the kind keeps no values per person. `shared`: everybody who reads the panel sees each person's values, and the card says so. `secret`: a reader who may only read sees their own values only (entries of others are left out of the feed).",
+  }),
 })
 export type SharedPanelsWatchElement = typeof SharedPanelsWatchElement.Type
 

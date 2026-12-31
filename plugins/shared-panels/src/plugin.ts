@@ -1,7 +1,7 @@
 import { notExposed } from '@notrecode/kernel/errors'
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
+import { callerIsPerson, callerRootedAtOwner, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
 import { invoke, isLoaded, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -31,7 +31,7 @@ import {
 import { presenceIdOf } from '@notrecode/runtime-contracts/presence-key'
 import { followThreadPurge, isThreadNotFound } from '@notrecode/runtime-contracts/thread-purge'
 import { migrate } from '@notrecode/storage'
-import { Clock, Context, Effect, Layer, RcMap, Schema, Semaphore, Stream } from 'effect'
+import { Clock, Context, Effect, Layer, Option, Record, RcMap, Schema, Semaphore, Stream } from 'effect'
 import { Digest } from 'effect/crypto'
 import { SqlClient } from 'effect/sql'
 import {
@@ -121,6 +121,41 @@ const namedOf = (input: { readonly thread?: string | undefined; readonly project
   ...(input.project === undefined ? {} : { project: input.project }),
 })
 
+/** The rights that let a person see every person's values of a secret kind: writing the thread's panels, approving or managing it. */
+const seeingRights: ReadonlySet<string> = new Set(['edit', 'approve', 'manage'])
+const RightsAnswer = Schema.Struct({ rights: Schema.Array(Schema.String) })
+
+/**
+ * Whether the caller may see every person's values of a secret kind. A panel of a thread asks the thread's rights of
+ * `threads.access`, which the caller's own invocation answers; without the members plugin nothing is enforced, so
+ * everybody may. A panel of a project or the installation has no thread to ask about: only the installation's owner
+ * sees them all. An answer that cannot be read fails the call; it never shows anybody's values by default.
+ */
+const seesEveryone = Effect.fn('shared-panels sees everyone')(function* (owner: PanelOwner) {
+  if (owner.scope !== 'thread') return yield* callerRootedAtOwner
+  const kernel = yield* Kernel
+  if (!(yield* isLoaded(kernel, 'threads.access'))) return true
+
+  const answer = yield* kernel.invokeEncoded('threads.access', { thread: owner.owner }).pipe(
+    Effect.mapError(
+      () =>
+        new SharedPanelFailure({
+          message: 'the rights this person has on the thread could not be read, so its values are not shown',
+          hint: 'Open the panel again; nothing was changed.',
+        }),
+    ),
+  )
+  const rights = Option.getOrUndefined(Option.map(Schema.decodeUnknownOption(RightsAnswer)(answer), each => each.rights))
+  if (rights === undefined) {
+    return yield* new SharedPanelFailure({
+      message: 'the rights this person has on the thread did not answer in the form expected, so its values are not shown',
+      hint: 'Open the panel again; nothing was changed.',
+    })
+  }
+
+  return rights.some(right => seeingRights.has(right))
+})
+
 /** Where a person writes their own values, and where they are stored. */
 const mine = 'me/'
 
@@ -185,6 +220,15 @@ const follow = (options: {
       const refreshed = yield* options.bus.subscribe(refreshedTopic)
       const person = yield* options.you
       const you = person === undefined ? null : `person/${person.id}/`
+      const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+      const personal = declared?.personal === true ? (declared.secret ? 'secret' : 'shared') : null
+      /** The entries this watcher may be sent: a secret kind leaves the values of other people out for one who may only read. */
+      const sent = <E extends { readonly key: string }>(entries: ReadonlyArray<E>) =>
+        declared?.secret !== true
+          ? Effect.succeed(entries)
+          : Effect.map(seesEveryone(owner), everyone =>
+              everyone ? entries : entries.filter(each => !each.key.startsWith('person/') || (you !== null && each.key.startsWith(you))),
+            )
 
       const place = Effect.map(check({ ...named, kind, id, changes: [] }), found =>
         found._tag === 'Unknown' ? { panel: null, closed: null } : { panel: found.panel, closed: found.closed },
@@ -196,16 +240,16 @@ const follow = (options: {
       const read = Effect.fnUntraced(function* (all: boolean, after = all ? 0 : cursor) {
         const entries = shown.panel === null ? [] : yield* options.store.entries({ ...owner, kind, panel: shown.panel, after })
         cursor = entries.at(-1)?.revision ?? after
+        const visible = yield* sent(entries)
 
         // The last revision delivered, not a second read: a write between the two would claim a change the client never got.
-        return { _tag: 'Values', ...shown, all, entries, you, upTo: cursor } satisfies SharedPanelsWatchElement
+        return { _tag: 'Values', ...shown, all, entries: visible, you, upTo: cursor, personal } satisfies SharedPanelsWatchElement
       })
       const readNew = Effect.gen(function* () {
         // oxlint-disable-next-line antislop/no-passthrough-variable -- a snapshot: `read` below moves `cursor`
         const before = cursor
         const element = yield* read(false)
         if (element.entries.length === 0) return []
-        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
 
         const remembered = Math.min(declared?.limits.keys ?? 0, options.ceiling)
         // A panel remembers as many removed keys as it may hold. Further behind than that, one may be forgotten, and only
@@ -223,7 +267,7 @@ const follow = (options: {
         // Only the words changed: the entries the view holds are still right.
         return shown.closed === before.closed
           ? []
-          : [{ _tag: 'Values', ...shown, all: false, entries: [], you, upTo: cursor } satisfies SharedPanelsWatchElement]
+          : [{ _tag: 'Values', ...shown, all: false, entries: [], you, upTo: cursor, personal } satisfies SharedPanelsWatchElement]
       })
 
       /** The revision the client holds, when the first element may carry only what came after it, and a full list is not due. */
@@ -395,8 +439,13 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
       yield* purge.resume
 
       const get = Effect.fn('shared-panels get')(function* (input: typeof sharedPanelsGet.input.Type) {
-        const kinds = new Set((yield* invoke(sharedPanelsKinds, {})).map(each => each.kind))
+        const declared = yield* invoke(sharedPanelsKinds, {})
+        const kinds = new Set(declared.map(each => each.kind))
+        const secret = new Set(declared.filter(each => each.secret).map(each => each.kind))
         const panels = yield* store.panels({ ...ownerOf(input), kind: input.kind, panel: input.panel })
+        // A secret kind keeps the values of other people from a caller who may only read; then the names of others are left out too.
+        const hidden = panels.some(each => secret.has(each.kind)) && !(yield* seesEveryone(ownerOf(input)))
+        const you = (yield* callerIsPerson) ? `person/${(yield* personOf()).id}/` : undefined
         const people = yield* store.people(ownerOf(input))
         // Who hides is not named behind their own values, to anybody but themselves: their keys stay, without whose they are.
         const caller = (yield* CurrentInvocation).participant
@@ -405,10 +454,17 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const { seen } = yield* invoke(sharedPanelsSeenOf, {
           people: others.slice(0, 100).map(each => ({ id: each.participant, installation: each.installation })),
         }).pipe(Effect.orElseSucceed(() => nobodySeen))
-        const shown = new Set([...people.filter(own), ...others.filter((_, index) => seen[index] === true)])
+        const shown = new Set([...people.filter(own), ...(hidden ? [] : others.filter((_, index) => seen[index] === true))])
 
         return {
-          panels: panels.map(each => ({ ...each, owner: kinds.has(each.kind) ? ('on' as const) : ('off' as const) })),
+          panels: panels.map(each => ({
+            ...each,
+            owner: kinds.has(each.kind) ? ('on' as const) : ('off' as const),
+            values:
+              hidden && secret.has(each.kind)
+                ? Record.filter(each.values, (_value, key) => !key.startsWith('person/') || (you !== undefined && key.startsWith(you)))
+                : each.values,
+          })),
           people: people.filter(each => shown.has(each)).map(({ person, participant, installation }) => ({ person, participant, installation })),
         }
       })

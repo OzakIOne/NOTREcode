@@ -76,6 +76,8 @@ export interface PanelState {
   readonly unread: string | undefined
   /** The keys that start with it are changed from their revision (`sharePanel`'s `startsFrom`), null for none. */
   readonly startsFrom: string | null
+  /** What the feed says of the values each person keeps: `shared` shows every vote to every reader; null when none is kept. */
+  readonly personal: 'shared' | 'secret' | null
   /** The last group that was made. */
   readonly groups: number
   /** The change is still sent again by itself. */
@@ -128,6 +130,7 @@ export const emptyPanel: PanelState = {
   unread: undefined,
   failed: undefined,
   startsFrom: null,
+  personal: null,
   groups: 0,
   gaveWay: new Map(),
   labels: {},
@@ -273,6 +276,7 @@ export const received = (state: PanelState, element: SharedPanelsWatchElement): 
     you: element.you,
     closed: element.closed,
     upTo: element.upTo,
+    personal: element.personal,
     // The first answer of a watch brings the entries up to date, in full or from `since`; a later element is one live change
     // and leaves the rest as it was, so `fulls` still tells whether a lost call's moment was read again.
     ...(element.all || !state.fresh ? { fresh: state.connected, fulls: state.fulls + 1, paused: false, silent: false, off: undefined, unread: undefined } : {}),
@@ -303,13 +307,13 @@ export const rights = (state: PanelState, mayWrite: boolean): PanelState => sett
 
 export const waitedLong = (state: PanelState): PanelState => (state.panel === undefined ? { ...state, waited: true, silent: true } : state)
 
-const offText = 'Changes here are not saved: the plugin that saves them is off. Turn it on with `notre plugins enable shared-panels`.'
+const offText = 'Changes here are not saved: the plugin that saves them is off. Enable it with `notre plugins enable shared-panels`.'
 
 /**
  * The server tells only its owner that an operation is missing, so these words do not say why. They name no command: a view
  * draws a button for each one, and the server would refuse this person's press.
  */
-const notServedText = 'Changes here are not saved: this server does not save them for you now. Ask its owner to turn on the plugin `shared-panels`.'
+const notServedText = 'Changes here are not saved: this server does not save them for you now. Ask its owner to enable the plugin `shared-panels`.'
 
 /** Why the plugin that keeps the panel, or the one that owns it, does not answer at all. */
 const offOf = (error: PanelError): string | undefined => {
@@ -504,6 +508,12 @@ export const shownValues = (state: PanelState) => {
 }
 
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`)
+
+/**
+ * The line a kind of values each person keeps shows while everybody who reads the panel sees each vote (`shared`), null
+ * otherwise. It stays up beside the notice: it says what the feed does, and a reader who may only read is told it too.
+ */
+export const ballotOf = (state: PanelState): string | null => (state.personal === 'shared' ? 'Everybody who can read this thread sees each vote.' : null)
 
 /** The one thing to tell the person, the first that is true. */
 export const noticeOf = (state: PanelState): PanelNotice | null => {
