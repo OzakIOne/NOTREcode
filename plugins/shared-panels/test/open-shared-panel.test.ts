@@ -212,7 +212,7 @@ describe('a lost connection', () => {
         yield* b.set('count', 2)
         yield* until(kernel, 2)
         yield* one.join
-        assert.strictEqual(yield* a.says('gave-way'), 'This was changed elsewhere meanwhile. The newer value is shown.')
+        assert.strictEqual(yield* a.says('gave-way'), 'Not saved: count was changed elsewhere meanwhile, and the newer value is shown. Your value: count 1.')
         yield* a.shows({ count: 2 })
         yield* b.shows({ count: 2 })
         const [first, again] = one.sent

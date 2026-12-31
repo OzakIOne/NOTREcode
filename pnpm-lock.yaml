@@ -2982,6 +2982,10 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.1
+    devDependencies:
+      '@notrecode/leftovers':
+        specifier: workspace:*
+        version: link:../leftovers
 
   plugins/agent-runtimes/test:
     devDependencies:

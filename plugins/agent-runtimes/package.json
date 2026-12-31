@@ -42,6 +42,9 @@
     "@notrecode/usage": "workspace:*",
     "effect": "catalog:"
   },
+  "devDependencies": {
+    "@notrecode/leftovers": "workspace:*"
+  },
   "notrecode": {
     "id": "agent-runtimes",
     "extends": [

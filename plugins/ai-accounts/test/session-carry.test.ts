@@ -1,7 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { ClonedCopy } from '@notrecode/host/cloned-copy'
-import { Effect, FileSystem, Option, Path } from 'effect'
+import { Effect, FileSystem, Path } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { SessionCarry } from '../src/session-carry.ts'
 
@@ -69,7 +69,7 @@ describe('carrying a Claude Code session to another profile', () => {
       yield* fs.truncate(staged, shared)
       yield* fs.writeFile(staged, original.subarray(shared), { flag: 'a' })
       yield* fs.chmod(staged, metadata.mode & 0o777)
-      yield* fs.utimes(staged, Option.getOrThrow(metadata.atime), Option.getOrThrow(metadata.mtime))
+      yield* fs.utimes(staged, new Date(1_700_000_000_000), new Date(1_700_000_010_000))
       const restored = yield* fs.stat(staged)
       assert.strictEqual(restored.mode, metadata.mode)
       assert.deepStrictEqual(restored.atime, metadata.atime)

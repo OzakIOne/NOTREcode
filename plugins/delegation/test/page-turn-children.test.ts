@@ -109,8 +109,9 @@ describe("a page of turns' subagents on a long thread", () => {
 
               return { answer, reads: yield* Ref.get(reads) }
             })
-          const each = yield* Effect.forEach(runIds, runId => readsOf(kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId })))
+          // The page goes first: a later read starts from the steps this one kept.
           const page = yield* readsOf(kernel.invoke(delegationPageTurnChildren, { threadId: thread.id, runIds }))
+          const each = yield* Effect.forEach(runIds, runId => readsOf(kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId })))
 
           assert.deepStrictEqual(
             page.answer.map(child => [child.turnRunId, child.name, child.state]),
@@ -122,9 +123,9 @@ describe("a page of turns' subagents on a long thread", () => {
             'the page lists exactly the rows each turn lists on its own',
           )
           const messageReads = (all: ReadonlyArray<string>) => all.filter(read => read === 'messages').length
-          const oldest = messageReads(each[0]?.reads ?? [])
-          assert.isAbove(oldest, 1, 'the oldest turn is more than one page back')
-          assert.strictEqual(messageReads(page.reads), oldest, 'the page reads as many message pages as its oldest turn alone')
+          assert.isAbove(messageReads(page.reads), 1, 'the oldest turn is more than one page back')
+          assert.isBelow(messageReads(page.reads), turnsOnThread, 'the page walks the thread once, not once for each turn')
+          assert.strictEqual(messageReads(each[0]?.reads ?? []), 1, 'the oldest turn then reads only what came after the kept steps')
           // A run read after the messages could settle in between, and its subagent would read as one that never answered.
           assert.isBelow(page.reads.lastIndexOf('run'), page.reads.indexOf('messages'), 'every run is read before the messages')
 

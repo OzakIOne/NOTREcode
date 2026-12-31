@@ -105,6 +105,7 @@ describe('notification kinds', () => {
       Effect.gen(function* () {
         const catalog = yield* entries
         const kinds = yield* Effect.promise(() => installedNotificationKinds(catalog))
+
         return new Map(kinds.map(entry => [entry.kind.id, entry.owner.id]))
       }),
     ),

@@ -7,7 +7,6 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { agent as agentCaller } from '@notrecode/kernel-test/invocation'
 import { pluginManagerBuiltin } from '@notrecode/plugin-manager/builtin'
 import { distributionBuiltins, local, type ProfileOptions, runtimeInfo } from '@notrecode/runtime'
-import { emptyLayout } from '@notrecode/runtime-contracts/layout'
 import { ConfigStoreFailure, type ConfigStoreShape, type JsonObject, RuntimeConfig } from '@notrecode/runtime-contracts/services'
 import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, type Scope } from 'effect'
 import { withConfigBuiltin } from '../src/builtin.ts'
@@ -126,7 +125,7 @@ describe('a setting the running plugins refuse', () => {
             selection: { plugins: null, keys: null },
             settings: ['tracing.enabled', 'federation.enabled'].map(key => ({ key, scope: 'installation', value: true })),
             plugins: null,
-            sections: { layouts: { version: 1, presets: [{ name: 'Review', document: { version: 2, layout: emptyLayout, states: {} } }] } },
+            sections: { layouts: { version: 1, presets: [{ name: 'Review', document: { version: 2, layout: { root: null, groups: {}, panels: {}, floating: [], active: null, maximized: null, seq: 0 }, states: {} } }] } },
             secrets: [],
           }
           const preview = yield* kernel.invoke(configImport, { document })
