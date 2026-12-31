@@ -47,11 +47,10 @@ export const commentAnchor = (options: CommentAnchorOptions): ReadonlyArray<Each
       contribute(commentsAnchorAt).impl({
         name: `comment-anchor-${options.kind}`,
         match: { keys: [options.kind] },
-        // A refused or failed read is the same as a thing that is not there: the comment is refused as unknown.
         run: input =>
           options.resolve(ownerOf(input), input.id).pipe(
-            Effect.orElseSucceed(() => undefined),
             Effect.map(answer => answer ?? null),
+            Effect.orElseSucceed(() => 'unknown' as const),
           ),
       }),
     ),

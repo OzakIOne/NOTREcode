@@ -106,6 +106,7 @@ first label ships; `tooling/tree-rules/test/tree-rules.test.ts` fails on any wor
 
 | Concept                                                 | Say                | Never                                         |
 | ------------------------------------------------------- | ------------------ | --------------------------------------------- |
+| A comment target that no longer exists                  | gone               | —                                             |
 | One agent's line of work: its messages, runs and folder | thread             | `conversation`, `conversations`               |
 | What a thread said, in order                            | messages           | `conversation`                                |
 | The notes a compaction writes: Topics, Decisions, Follow-ups | summary | — |

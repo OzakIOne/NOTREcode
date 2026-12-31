@@ -12,11 +12,12 @@ import {
   type ThreadComments,
 } from '@notrecode/comments/contracts'
 import { type InboxEvent, inboxList, inboxWatch } from '@notrecode/inbox/contracts'
+import { contribute } from '@notrecode/kernel/contribution'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Path, Queue, Stream } from 'effect'
+import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
+import { Effect, FileSystem, Path, Queue, Ref, Stream } from 'effect'
 import { scratch, session } from './harness.ts'
 
 /**
@@ -42,6 +43,47 @@ const project = (lines: ReadonlyArray<string>) =>
   })
 
 describe('comments', () => {
+  it.live('resolves several message comments in one messages.list page walk', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const reads = yield* Ref.make(0)
+      const counter = definePlugin({
+        id: 'comment-page-counter',
+        version: '0.1.0',
+        operations: [],
+        setup: Effect.succeed([
+          contribute(messagesList).finalize({
+            name: 'count-comment-pages',
+            band: 'outermost',
+            map: page =>
+              Effect.as(
+                Ref.update(reads, count => count + 1),
+                page,
+              ),
+          }),
+        ]),
+      })
+      yield* session(
+        { home: dirs.home, plugins: [counter] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const { id: thread } = yield* kernel.invoke(threadsCreate, { title: 'Review' })
+          for (const word of ['first', 'second', 'third']) {
+            const message = yield* kernel.invoke(messagesSend, { thread, parts: text(word) }).pipe(as('sam'))
+            yield* kernel.invoke(commentsAdd, { thread, message: message.id, text: 'why?' }).pipe(as('lee'))
+          }
+          yield* Ref.set(reads, 0)
+          const listed = yield* kernel.invoke(commentsList, { thread })
+          assert.deepStrictEqual(
+            listed.comments.map(comment => comment.anchorState),
+            ['current', 'current', 'current'],
+          )
+          assert.strictEqual(yield* Ref.get(reads), 1)
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('keeps discussions per message: start, reply, resolve, reopen; never on a message the thread does not hold', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
@@ -163,6 +205,12 @@ describe('comments', () => {
           yield* folder.write(['const a = 1', 'const retries = 3', 'export { a, retries }'])
           const otherLine = yield* kernel.invoke(commentsList, { thread: thread.id }).pipe(as('lee'))
           assert.strictEqual(otherLine.comments[0]?.anchorState, 'current', 'an edit elsewhere in the file leaves the comment current')
+
+          yield* folder.write(['// header', 'const a = 1', 'const retries = 3', 'export { a, retries }'])
+          const moved = (yield* kernel.invoke(commentsList, { thread: thread.id, path: 'src/a.ts', line: 3 }).pipe(as('lee'))).comments[0]
+          assert.strictEqual(moved?.anchorState, 'current')
+          assert.strictEqual(moved?.anchor.id, 'src/a.ts:3')
+          assert.strictEqual(moved?.id, opened.id)
 
           yield* folder.write(['const a = 1', 'const retries = 5', 'export { a, retries }'])
           const edited = (yield* kernel.invoke(commentsList, { thread: thread.id }).pipe(as('lee'))).comments[0]
@@ -375,7 +423,7 @@ describe('comments', () => {
 /** The cards of the test plugin: the one it knows, and the excerpt and digest its `resolve` answers for it. */
 const cards = new Map([['c1', 'ship the retry cap']])
 
-const cardPlugin = () =>
+const cardPlugin = (targets = cards) =>
   definePlugin({
     id: 'card-test',
     version: '0.1.0',
@@ -388,7 +436,7 @@ const cardPlugin = () =>
         toAgent: true,
         keyFields: ['source', 'external_id'],
         resolve: (_thread, id) => {
-          const title = cards.get(id)
+          const title = targets.get(id)
           return Effect.succeed(title === undefined ? undefined : { id, excerpt: `Card ${id}: ${title}`, rev: `card-rev-${id}` })
         },
       }),
@@ -442,8 +490,9 @@ describe('comment anchor kinds', () => {
   it.live('a declared kind: the comment quotes what its plugin answers, lists, and resolves; an unknown thing is refused', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
+      const targets = new Map(cards)
       yield* session(
-        { home: dirs.home, plugins: [cardPlugin()] },
+        { home: dirs.home, plugins: [cardPlugin(targets)] },
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const thread = yield* kernel.invoke(threadsCreate, { title: 'Board' })
@@ -458,7 +507,11 @@ describe('comment anchor kinds', () => {
             [added.id],
             'the comment is listed with the thread’s comments',
           )
-          assert.strictEqual(listed.comments[0]?.anchorState, 'unknown', 'a later read does not re-ask its owner yet (plan 37 C4)')
+          assert.strictEqual(listed.comments[0]?.anchorState, 'current')
+          targets.delete('c1')
+          const gone = (yield* kernel.invoke(commentsList, { thread: thread.id })).comments[0]
+          assert.strictEqual(gone?.anchorState, 'gone')
+          assert.deepStrictEqual(gone?.anchor, added.anchor)
 
           const resolved = yield* kernel.invoke(commentsResolve, { thread: thread.id, comment: added.id, resolved: true })
           assert.isNumber(resolved.resolvedAt, 'a comment on the kind resolves like any other')

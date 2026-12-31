@@ -602,8 +602,8 @@ const discussionView = (h: Html.H<CommentsMessage>, model: Model, discussion: { 
     .attr('data-resolved', resolved ? 'true' : 'false')
     .attr('data-anchor-state', root.anchorState)
     .children(
-      !folded &&
-        root.anchorState === 'outdated' &&
+      !folded && root.anchorState === 'gone' && h.span.class(styles.outdated).attr('data-discussion-gone', '').children('Gone'),
+      root.anchorState === 'outdated' &&
         h.span
           .class(styles.outdated)
           .attr('data-discussion-outdated', '')

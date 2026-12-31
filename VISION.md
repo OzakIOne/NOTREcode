@@ -678,6 +678,8 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 214. ◐ An iOS Simulator, Android emulator or connected Android phone stands beside a thread: I see and touch its live screen, change appearance and text size, open apps and URLs, set its location and permissions, save a screenshot, flip between flat and 3D views, or float it over the conversation, and an agent I allow can list, open, screenshot, tap and type on it through a bound command. A three-step setup asks before each outside tool downloads, shows its source and size, and keeps agent access off until I switch it on globally or per project. missing: the device hub runs on this computer only (no remote device host), typing covers French and US layouts, the event log is iOS only, and Android live video needs a secure context.
 215. ◐ A terminal opened on a project the live server already runs uses that server instead of starting a second one, with its own shell variables, which no other person's turn ever gets. missing: terminals join it by themselves (the server can take them behind a setting that is off), the background server hands the project over, and an open terminal follows a restart.
 
+215. ◐ Comments keep their excerpt when a target is gone and follow a file line when edits move it. missing: verification and shared text positions after plan 39 T1.
+
 ## 11. Distribution: federation, fleet, relay and pools
 
 1. ✓ Installations and participants have self-certifying identities. A thread's identity never depends on where it is hosted.

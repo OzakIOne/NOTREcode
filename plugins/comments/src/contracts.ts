@@ -89,12 +89,8 @@ export const CommentAnchorKind = Schema.Struct({
 })
 export type CommentAnchorKind = typeof CommentAnchorKind.Type
 
-/**
- * Whether the anchored content is still what the comment was made on, worked out on every read: `outdated` once the
- * line was edited or is gone (GitHub's Outdated), `unknown` when the file cannot be read back (no file tools, a refused
- * read). A message (an edit forks the thread) and a recorded tool call never change, so they stay `current`.
- */
-const anchorStates = ['current', 'outdated', 'unknown'] as const
+/** Only a confirmed deletion is gone. A refused or incomplete read is unknown. */
+const anchorStates = ['current', 'outdated', 'gone', 'unknown'] as const
 export type AnchorState = (typeof anchorStates)[number]
 
 /** A thing a comment is on, as `comments.add` names it: its kind and id, and the excerpt the caller gives for a kind nobody declares. */
@@ -217,7 +213,7 @@ export const commentsList = defineOperation({
   kind: 'query',
   exposure: ['default', 'guest'],
   description:
-    'The people’s comments on a thread, project or installation, oldest first: each with what it is on (a message, a tool call or a file line) and whether that is still as commented (`anchorState`: current, outdated once the line was edited, unknown), its author, the discussion it replies to and whether that discussion is resolved. `message`, `toolCall` or `path` (with `line`) narrows to the comments on one of them. Comments are never part of the agent’s context. Read-only.',
+    'The people’s comments on a thread, project or installation, oldest first: each with what it is on (a message, a tool call or a file line) and whether that is still as commented (`anchorState`: current, outdated once the line was edited, gone when the target was deleted, unknown), its author, the discussion it replies to and whether that discussion is resolved. `message`, `toolCall` or `path` (with `line`) narrows to the comments on one of them. Comments are never part of the agent’s context. Read-only.',
   input: Schema.Struct({
     ...ownerFields,
     message: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'Only the comments on this message.' })),
@@ -323,9 +319,10 @@ export const commentsAnchorKinds = defineOperation({
 export const commentsAnchorAt = defineOperation({
   id: 'comments.anchorAt',
   kind: 'query',
-  description: 'What a thing of a declared comment kind reads as now (its id, excerpt and digest), or null when it is not there. Read-only.',
+  description:
+    'What a thing of a declared comment kind reads as now (its id, excerpt and digest), null when it is gone, or unknown when the read fails. Read-only.',
   input: Schema.Struct({ kind: AnchorKind, ...ownerFields, id: Schema.NonEmptyString }).check(oneOwner),
-  output: Schema.NullOr(AnchorAnswer),
+  output: Schema.Union([AnchorAnswer, Schema.Null, Schema.Literal('unknown')]),
   // Each declaring plugin answers for its own kind, so two plugins declaring one kind is a conflict the kernel refuses to load.
   matchKey: input => input.kind,
 })

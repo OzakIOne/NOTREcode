@@ -51,16 +51,14 @@ Every comment carries `anchor: {kind, id, excerpt, rev}` and, on each read, `anc
 | `diffLine` | `path:line`   | the line as it read                                      | the line as it read    |
 
 A plugin declares any other kind of thing with `commentAnchor` (`@notrecode/comments/anchors`): its `kind`, `plugin`, `label`
-and a `resolve(thread, id)` that answers the thing as it reads now (`{id, excerpt, rev}`) or undefined. `comments.anchorKinds`
+and a `resolve(owner, id)` that answers the thing as it reads now (`{id, excerpt, rev}`) or undefined. `comments.anchorKinds`
 lists every declared kind with its plugin. A comment on a kind nobody declares is stored and listed with the excerpt the
 caller gave (`anchor: {kind, id, excerpt}`) and no digest. `toAgent` is stored in the declaration only: nothing pushes a
-comment into an agent yet. Such a comment reads `unknown` until its owner is asked again on a read (plan 37 C4).
+comment into an agent yet. A comment without a digest reads `unknown`.
 
-A message (an edit forks the thread) and a recorded tool call never change, so they read `current`. A line comment is
-read back through `fs.readText` as the caller, in the thread's workspace: `outdated` once that line differs or the file
-is gone (GitHub's Outdated label), `unknown` when the file cannot be read (no file tools, a refused read). The excerpt
-is kept either way, and an outdated discussion still takes replies. The line is the workspace file as it reads now, the
-new side of a diff; an inserted line above moves the text and also reads `outdated` (no line tracking yet).
+A deleted message, tool call, file or plugin target reads `gone`. A failed or incomplete read is `unknown`.
+A file line stays `current` at its original position or follows a unique match for its full content. A changed
+line or ambiguous move reads `outdated`. The stored excerpt stays with the discussion in every state.
 
 On the page, a tool row's meta (`timeline.tool.meta`) carries the same Comment island as a message, shown on hover
 until the call has a discussion. Line comments have no page entry yet: the diff's line comments arrive with annotations
