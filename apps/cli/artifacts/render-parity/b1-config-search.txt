@@ -101,6 +101,12 @@ ai-accounts.versionProbeTimeoutMs         (plugin default)       default
   Node-based launcher (GitHub Copilot CLI) measured 6.8 s cold on a machine
   under load, so a tighter limit reports a healthy CLI as `timeout`. Default: 10
   seconds.
+artifacts.agentHearsPageErrors            false                  default
+  Tell the agent of a thread at its next step what a page in one of its cards
+  reported today (script errors, promises nobody caught, blocked loads), quoted
+  as the page’s own text, without anybody pressing Tell the agent. A new notice
+  only after a new report, at most one per page per 30 seconds. Off by default:
+  the card still counts the errors, and Tell the agent still posts them.
 artifacts.allowRemotePaths                (plugin default)       default
   Let remote callers (MCP clients, transport tokens, relay devices: anyone but
   the installation's own participant and local agents) attach files by `path`,
@@ -213,8 +219,5 @@ runs.hungCallMinutes                      (plugin default)       default
 server.restartReadyMs                     120000                 default
   How long `notre serve` waits for the next server of a takeover before it
   reports that the old one keeps serving, in milliseconds.
-swarm.executor                            (plugin default)       default
-  The agent every task that names none runs: the `executor` preset (files,
-  shell, report), never the whole catalog. Default `executor`.
-60 settings found
+61 settings found
 

@@ -205,6 +205,16 @@ export const ArtifactsOptions = Schema.Struct({
     description:
       'Write each uploaded attachment into the thread workspace under `.notrecode/uploads/<hash>-<name>` (with its own .gitignore) when a model call reads it, and name that relative path in the prompt so shell and file tools reach the same bytes. Off by default: it writes into the thread’s tree.',
   }),
+  /**
+   * Tell the agent of a thread at its next step what a page in one of its cards reported today (script errors, promises
+   * nobody caught, blocked loads), quoted as the page's own text, without anybody pressing Tell the agent. Off by default:
+   * the page's count still shows under its card, and Tell the agent still posts it.
+   */
+  agentHearsPageErrors: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      'Tell the agent of a thread at its next step what a page in one of its cards reported today (script errors, promises nobody caught, blocked loads), quoted as the page’s own text, without anybody pressing Tell the agent. A new notice only after a new report, at most one per page per 30 seconds. Off by default: the card still counts the errors, and Tell the agent still posts them.',
+    default: false,
+  }),
 })
 export type ArtifactsOptions = typeof ArtifactsOptions.Type
 
@@ -223,6 +233,7 @@ export type ResolvedOptions = { readonly [K in keyof typeof defaults]: number } 
   readonly allowPrivateUrls: boolean
   readonly allowRemotePaths: boolean
   readonly materializeUploads: boolean
+  readonly agentHearsPageErrors: boolean
   readonly allowHosts: ReadonlyArray<string>
   readonly toolAttachments: ReadonlyArray<string>
   readonly namedMedia: {
@@ -253,6 +264,7 @@ export const resolveOptions = (options: ArtifactsOptions, named: NamedMediaOptio
   allowPrivateUrls: options.allowPrivateUrls ?? false,
   allowRemotePaths: options.allowRemotePaths ?? false,
   materializeUploads: options.materializeUploads ?? false,
+  agentHearsPageErrors: options.agentHearsPageErrors ?? false,
   allowHosts: options.allowHosts ?? [],
   toolAttachments: options.toolAttachments ?? defaultToolAttachments,
   namedMedia: {

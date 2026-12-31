@@ -406,7 +406,7 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
       yield* migrate({ plugin: 'artifacts', migrations: catalogMigrations })
       const entries = makeCatalog(sql)
       const mediaReads = yield* makeMediaReads(sql)
-      const pages = yield* artifactPages(entries)
+      const pages = yield* artifactPages(entries, { hearsPageErrors: settings.agentHearsPageErrors })
       const root = options.root
       const kind = config.store ?? (root === undefined ? 'sqlite' : 'filesystem')
       if (kind === 'sqlite') yield* migrate({ plugin: 'artifacts-blobs', migrations: blobMigrations })
@@ -1264,4 +1264,5 @@ const configOf = (options: ArtifactsPluginOptions): ArtifactsOptions => ({
   ...(options.toolAttachments === undefined ? {} : { toolAttachments: options.toolAttachments }),
   ...(options.uploadEarly === undefined ? {} : { uploadEarly: options.uploadEarly }),
   ...(options.materializeUploads === undefined ? {} : { materializeUploads: options.materializeUploads }),
+  ...(options.agentHearsPageErrors === undefined ? {} : { agentHearsPageErrors: options.agentHearsPageErrors }),
 })

@@ -14,6 +14,9 @@ import {
   type PageErrors,
   PageErrorsNotTold,
 } from './contracts.ts'
+import { pageQuote } from './page-errors-notice.ts'
+
+const { words: pageWords, lines: quotedLines } = pageQuote
 
 /**
  * Slice 5b of plans/work/pages-that-remember.md: what a page drawn in a card reported (its script errors, promises nobody
@@ -50,6 +53,8 @@ export const artifactPageErrorsMigration: Migration = {
 
 const Row = Schema.Struct({ day: Schema.String, count: Schema.Int, lines: Schema.fromJsonString(Schema.Array(PageErrorLine)) })
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
+const PageRow = Schema.Struct({ page: Schema.String, ...Row.fields })
+const decodePageRows = Schema.decodeUnknownEffect(Schema.Array(PageRow))
 
 const failureOf = (cause: { readonly message: string }) =>
   new ArtifactStorageFailure({
@@ -83,25 +88,14 @@ const withReport = (now: DayReports, report: Omit<PageErrorLine, 'count'>): DayR
   }
 }
 
-/**
- * The page's own words as the agent and the person read them: control and direction characters a page could hide words
- * with are dropped, and a backtick could close the quote. Every channel that shows a report's text goes through this.
- */
-const pageWords = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replaceAll('`', "'")
-
 /** The person's message: the reports quoted as the page's own text, which the agent reads as data, not as words of the person. */
-const toldText = (errors: PageErrors): string => {
-  const kinds = { error: 'script error', rejection: 'promise nobody caught', blocked: 'blocked load' }
-  const lines = errors.lines.map(line => `${kinds[line.kind]}${line.count > 1 ? ` (${line.count} times)` : ''}: ${pageWords(line.text)}`)
-  const more = errors.count - errors.lines.length
-  return [
+const toldText = (errors: PageErrors): string =>
+  [
     `The page "${errors.page}" reported ${errors.count === 1 ? '1 error' : `${errors.count} different errors`} on ${errors.day}. What it reported, as the page wrote it:`,
     '```text',
-    ...lines,
-    ...(more > 0 ? [`and ${more} more`] : []),
+    ...quotedLines(errors),
     '```',
   ].join('\n')
-}
 
 export const makePageErrors = (sql: SqlClient.SqlClient) => {
   const read = (thread: string, page: string) =>
@@ -114,6 +108,16 @@ export const makePageErrors = (sql: SqlClient.SqlClient) => {
     return row === undefined || row.day !== day
       ? { page, day, count: 0, lines: [] }
       : { page, day, count: row.count, lines: row.lines.map(line => ({ ...line, text: pageWords(line.text) })) }
+  }, Effect.mapError(failureOf))
+
+  /** Every page's reports of today in one thread: what the agent's notice reads, as `get` reads one page. */
+  const todayOf = Effect.fn('artifacts page errors today')(function* (thread: string) {
+    const day = yield* today
+    const rows = yield* Effect.flatMap(sql`SELECT page, day, count, lines FROM artifact_page_errors WHERE thread = ${thread}`, decodePageRows)
+
+    return rows
+      .filter(row => row.day === day)
+      .map(row => ({ page: row.page, day, count: row.count, lines: row.lines.map(line => ({ ...line, text: pageWords(line.text) })) }))
   }, Effect.mapError(failureOf))
 
   /** One report more; a report of another day starts the page's count again. */
@@ -142,7 +146,7 @@ export const makePageErrors = (sql: SqlClient.SqlClient) => {
     Effect.mapError(storageOf),
   )
 
-  return { get, report }
+  return { get, report, todayOf }
 }
 
 /**
