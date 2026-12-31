@@ -178,7 +178,16 @@ const styles = {
   path: css.class({ margin: 0, fontFamily: 'mono', fontSize: 'xs', overflowWrap: 'anywhere' }),
   facts: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', fontVariantNumeric: 'tabular-nums' }),
   fields: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 1.5 }),
-  field: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, flex: '1 1 260px', fontSize: 'sm', color: 'fg-muted' }),
+  // The path field is a 44 px touch seat on a phone, as the buttons beside it are.
+  field: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 0.5,
+    flex: '1 1 260px',
+    fontSize: 'sm',
+    color: 'fg-muted',
+    phone: { '& input': { minHeight: 'tap' } },
+  }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   plan: css.class({
     display: 'flex',

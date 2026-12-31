@@ -64,6 +64,8 @@ const probe = (page: Page, root: string): Effect.Effect<Findings> =>
             element instanceof HTMLElement &&
             element.getClientRects().item(0) !== null &&
             getComputedStyle(element).visibility !== 'hidden' &&
+            // A field a press cannot reach (the thread browser's 1 px key capture) is no target for a finger.
+            getComputedStyle(element).pointerEvents !== 'none' &&
             !element.matches(':disabled') &&
             element.closest('[inert], [aria-hidden="true"]') === null,
         )
@@ -85,7 +87,8 @@ const probe = (page: Page, root: string): Effect.Effect<Findings> =>
           .filter(element => {
             // A press anywhere on a checkbox's or radio's label is a press on it: the label's box is the target.
             const pressed = element.matches('input[type="checkbox"], input[type="radio"]') ? (element.closest('label') ?? element) : element
-            const box = pressed.getBoundingClientRect()
+            // The layout box, not the painted one: a popover opens with a 160 ms scale (0.98), which shrinks a 44 px seat to 43 px mid-animation.
+            const box = { width: pressed.offsetWidth, height: pressed.offsetHeight }
             const pseudos = pseudoBoxes(pressed)
             const width = Math.max(Math.round(box.width), ...pseudos.map(each => Math.round(each.width)))
             const height = Math.max(Math.round(box.height), ...pseudos.map(each => Math.round(each.height)))
@@ -243,7 +246,7 @@ describe('the 390 px layout probe', () => {
           assert.deepStrictEqual(
             drifted.map(each => ({ scene: each.scene, allowed: allowed[each.scene] ?? zero, ...each.findings })),
             [],
-            `scenes above their frozen ceilings in ${path.basename(allowFile)}; fix the new offenders (today's measured list):\n${JSON.stringify(frozen, null, 2)}`,
+            `scenes above their frozen ceilings in ${path.basename(allowFile)}; fix the new offenders (today's measured list):\n${JSON.stringify(frozen, null, 2)}\nthe offending elements, per scene:\n${JSON.stringify(drifted, null, 2)}`,
           )
           assert.deepStrictEqual(
             Object.keys(allowed).filter(id => !measured.some(each => each.scene === id)),

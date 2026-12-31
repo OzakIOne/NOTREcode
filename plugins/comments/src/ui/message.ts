@@ -5,6 +5,7 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { linkNodes } from '@notrecode/web-plugin/link-nodes'
@@ -311,6 +312,8 @@ const styles = {
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,
       fontSize: 'base',
+      // The comment field is a touch seat too: phoneTargets grows buttons and inputs, not a textarea.
+      '& textarea': { minHeight: 'tap' },
     },
   }),
   head: css.class({
@@ -652,7 +655,7 @@ const popoverView = (h: Html.H<CommentsMessage>, model: Model, comments: Readonl
   const excerpt = comments[0]?.anchor.excerpt ?? model.excerpt
   const subject = model.anchorKind === 'toolCall' ? 'this tool call' : 'this message'
   return h.div
-    .class(styles.popover)
+    .class(classes(styles.popover, phoneTargets))
     .attr('data-comments', 'popover')
     .attr('role', 'dialog')
     .attr('tabindex', '-1')
