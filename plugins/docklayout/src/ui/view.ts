@@ -1466,7 +1466,6 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
           .attr('id', `wb-tab-${panel.id}`)
           .attr('data-wb-tab', panel.id)
           .attr('data-wb-asks-close', model.prompts[panel.id] === undefined ? undefined : '')
-          .attr('data-wb-asks-close', model.prompts[panel.id] === undefined ? undefined : '')
           .class(styles.tab)
           .attr('aria-selected', String(selected))
           .attr('data-focused', String(selected && model.layout.active === group.id))
@@ -1513,7 +1512,7 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
             badgeOf(panel, 'tab'),
             // A pinned tab shows its pin where the close button was: Close tab in its menu still closes it.
             panel.pinned === true
-              ? h.span.class(styles.icon).attr('data-wb-pin', panel.id).attr('aria-label', 'Pinned').children(glyph('pin'))
+              ? h.span.class(styles.icon).attr('aria-label', 'Pinned').children(glyph('pin'))
               : h.button
                   .attr('type', 'button')
                   .class(styles.iconButton, styles.close)
@@ -2682,19 +2681,16 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
         top === null
           ? row
           : [
-              h.div
-                .class(styles.dockColumn)
-                .attr('data-wb-dock-column', side)
-                .children(
-                  // Folded, the bar is the rail's cell alone: the rest of the head leads the stage's strip (owner r-y3).
-                  h.div
-                    .class(styles.dockTop)
-                    .attr('data-wb-dock-top', side)
-                    .attr('data-folded', folded ? '' : undefined)
-                    .style(folded ? { width: `${railWidth}px` } : {})
-                    .children(top.bar),
-                  h.div.class(styles.dockRow).children(...row),
-                ),
+              h.div.class(styles.dockColumn).children(
+                // Folded, the bar is the rail's cell alone: the rest of the head leads the stage's strip (owner r-y3).
+                h.div
+                  .class(styles.dockTop)
+                  .attr('data-wb-dock-top', side)
+                  .attr('data-folded', folded ? '' : undefined)
+                  .style(folded ? { width: `${railWidth}px` } : {})
+                  .children(top.bar),
+                h.div.class(styles.dockRow).children(...row),
+              ),
             ]
       if (group === undefined || shown === undefined || dock.collapsed)
         return h.div
@@ -2748,7 +2744,7 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
         .children(...(side === 'left' ? [...topped([rail, beside, list]), splitterView] : [splitterView, ...topped([list, beside, rail])]))
     }
 
-    const notice = (): Out => (model.notice === '' ? null : h.p.class(styles.notice).attr('role', 'status').attr('data-wb-notice', '').children(model.notice))
+    const notice = (): Out => (model.notice === '' ? null : h.p.class(styles.notice).attr('role', 'status').children(model.notice))
 
     /** The question a costly close asks first: its own chunk (`close-prompt.ts`), fetched the first time one asks. */
     const closePrompt = (): Out => {
@@ -2820,19 +2816,16 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
         .attr('data-wb-restored', model.restored ? '' : undefined)
         .attr('aria-label', 'Panels')
         .children(
-          h.div
-            .class(styles.focusBar)
-            .attr('data-wb-focus-bar', '')
-            .children(
-              h.button
-                .attr('type', 'button')
-                .class(styles.iconButton, styles.focusExit)
-                .attr('data-wb-focus-exit', '')
-                .attr('aria-label', 'Leave Focus panel')
-                .attr('data-tip', 'Leave Focus panel (Ctrl+Alt+Z, Escape)')
-                .on('click', wrap(LayoutMessage.Pressed({ command: 'focus' })))
-                .children(glyph('close')),
-            ),
+          h.div.class(styles.focusBar).children(
+            h.button
+              .attr('type', 'button')
+              .class(styles.iconButton, styles.focusExit)
+              .attr('data-wb-focus-exit', '')
+              .attr('aria-label', 'Leave Focus panel')
+              .attr('data-tip', 'Leave Focus panel (Ctrl+Alt+Z, Escape)')
+              .on('click', wrap(LayoutMessage.Pressed({ command: 'focus' })))
+              .children(glyph('close')),
+          ),
           h.div.class(styles.focus).attr('role', 'tabpanel').attr('data-wb-body', panel.id).attr('aria-label', titleOf(panel)).children(keyedBody(panel)),
           notice(),
           closePrompt(),
