@@ -99,11 +99,39 @@ const seeDraft = (page: Page, words: string) =>
     page.waitForFunction(words => document.querySelector<HTMLTextAreaElement>('#message-draft')?.value.trimEnd() === words, words, { timeout: 15_000 }),
   )
 
+// Pause delivery of one real IndexedDB open result until navigation. No file read or write can
+// complete in the departing document, and the next document uses the same database normally.
+const holdDevice = (page: Page) =>
+  Effect.promise(() =>
+    page.addInitScript(() => {
+      const open = IDBFactory.prototype.open
+      IDBFactory.prototype.open = function (name, version) {
+        const request = open.call(this, name, version)
+        if (name === 'notrecode-draft-files' && sessionStorage.getItem('hold-draft') === 'yes') {
+          sessionStorage.removeItem('hold-draft')
+          request.addEventListener(
+            'success',
+            event => {
+              event.stopImmediatePropagation()
+              request.result.close()
+              document.documentElement.dataset.draftHeld = 'yes'
+            },
+            { once: true, capture: true },
+          )
+        }
+        return request
+      }
+    }),
+  )
+
+const holdNext = (page: Page) => Effect.promise(() => page.evaluate(() => sessionStorage.setItem('hold-draft', 'yes')))
+const held = (page: Page) => seeAttached(page, 'html[data-draft-held="yes"]')
+
 describe('web: large draft files wait in device storage', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     for (const viewport of viewports)
       it.effect(
-        `${viewport.name}: come back after a switch, a reload and a closed tab, leave once sent, and a refused save still sends`,
+        `${viewport.name}: restore across reloads, discard, warn once after an interrupted save and still send after refusal`,
         () =>
           Effect.gen(function* () {
             const { open, pageErrors } = yield* openSession(script)
@@ -130,6 +158,9 @@ describe('web: large draft files wait in device storage', () => {
             yield* press(first, '#message-draft', 'Enter')
             yield* seeText(first, '#messages', 'Hi.')
             const address = first.url()
+            const thread = new URL(address).searchParams.get('thread') ?? ''
+            assert.isNotEmpty(thread)
+            const draftKey = `notrecode.draft.${thread}`
 
             // 12 MiB together: more than the text storage of any browser takes.
             yield* fill(first, '#message-draft', 'read both')
@@ -139,7 +170,6 @@ describe('web: large draft files wait in device storage', () => {
 
             // Another thread and back. The phone keeps its list on another screen; the reload below covers its read.
             if (viewport.name === 'desktop') {
-              const thread = new URL(address).searchParams.get('thread') ?? ''
               yield* Effect.promise(() => first.locator('#sidebar-new-thread').click())
               yield* seeTiles(first, 0, 'new thread page')
               yield* Effect.promise(() => first.locator(`#threads [data-thread="${thread}"] button`).first().click())
@@ -148,6 +178,13 @@ describe('web: large draft files wait in device storage', () => {
               yield* seeRecords(first, 1, 'back in the thread')
             }
 
+            // The first restoration has started but cannot reach storage yet. Reload without losing the reference.
+            yield* holdDevice(first)
+            yield* holdNext(first)
+            yield* Effect.promise(() => first.reload({ waitUntil: 'domcontentloaded' }))
+            yield* held(first)
+            yield* seeDraft(first, 'read both')
+            yield* seeTiles(first, 0, 'while restoring')
             yield* Effect.promise(() => first.reload())
             yield* seeDraft(first, 'read both')
             yield* seeTiles(first, 2, 'after a reload')
@@ -179,6 +216,38 @@ describe('web: large draft files wait in device storage', () => {
             yield* seeTiles(page, 0, 'once sent')
             yield* seeRecords(page, 0, 'once sent')
 
+            // Discard both the words and the file. Neither should reappear on a fresh page.
+            yield* fill(page, '#message-draft', 'discard this draft')
+            yield* pasteFiles(page, ['discard.bin'], 512 * 1024)
+            yield* seeTiles(page, 1, 'before discarding')
+            yield* seeRecords(page, 1, 'before discarding')
+            yield* Effect.promise(() => page.getByRole('button', { name: 'Remove discard.bin' }).click())
+            yield* fill(page, '#message-draft', '')
+            yield* seeRecords(page, 0, 'discarded')
+            yield* Effect.promise(() => page.waitForFunction(key => localStorage.getItem(key) === null, draftKey))
+            yield* holdDevice(page)
+            yield* Effect.promise(() => page.reload())
+            yield* seeDraft(page, '')
+            yield* seeTiles(page, 0, 'after discarding')
+
+            // A reload between saving the reference and writing its bytes leaves a missing record.
+            yield* holdNext(page)
+            yield* fill(page, '#message-draft', 'keep the words')
+            yield* pasteFiles(page, ['interrupted.bin'], 512 * 1024)
+            yield* held(page)
+            yield* seeTiles(page, 1, 'while saving')
+            yield* Effect.promise(() => page.reload())
+            yield* seeDraft(page, 'keep the words')
+            const missing = 'Could not restore the draft files on this device. Reattach them before sending.'
+            yield* seeText(page, 'body', missing)
+            yield* seeTiles(page, 0, 'record missing')
+            const kept = yield* Effect.promise(() => page.evaluate(key => localStorage.getItem(key), draftKey))
+            assert.include(kept ?? '', 'keep the words')
+            assert.notInclude(kept ?? '', '"files":')
+            yield* Effect.promise(() => page.reload())
+            yield* seeDraft(page, 'keep the words')
+            assert.isFalse(yield* Effect.promise(() => page.getByText(missing).isVisible()))
+
             // The device refuses to save: the page says so, keeps the file and still sends it.
             yield* Effect.promise(() =>
               page.evaluate(() => {
@@ -197,7 +266,7 @@ describe('web: large draft files wait in device storage', () => {
             yield* seeTiles(page, 0, 'sent after a refused save')
             assert.deepStrictEqual([...pageErrors, ...tabErrors], [])
           }).pipe(Effect.scoped),
-        // Boots the dev server and Chromium, then uploads 18 MiB and starts three pages.
+        // Boots the dev server and Chromium, then uploads 18 MiB and reloads during device reads and writes.
         90_000,
       )
   })
