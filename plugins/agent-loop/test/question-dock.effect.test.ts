@@ -284,7 +284,9 @@ describe('the questions dock above the composer', () => {
   it.effect('scene: a folded question reads its words, never its preview fence markup', () =>
     Effect.gen(function* () {
       // No header: a docked question with one shows its header in the form, not its text (the thread line carries it).
-      const asked = Struct.omit(question({ question: 'Which header?\n\n```html preview Header\n<div>Short header mock</div>\n```\n\nPick **one**.' }), ['header'])
+      const asked = Struct.omit(question({ question: 'Which header?\n\n```html preview Header\n<div>Short header mock</div>\n```\n\nPick **one**.' }), [
+        'header',
+      ])
       const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
       s.subscription(reading, QuestionCardMessage.Read({ questions: [asked], thread: 't-1', place: 'composer' }))
         .expectMount(fileInput({}))
