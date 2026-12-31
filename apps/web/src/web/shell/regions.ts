@@ -341,17 +341,16 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
               (message._tag === 'BodyEmitted' ? input.onItemEvent?.(item.id, message.event) : undefined) ?? toPanels(message)
             return itemView(h, model.panels, { wrap, slot: { name: input.name, input: input.input, when: input.when, key: input.key, item: item.id } })
           }
-          const wrapper = h.div
+          let wrapper = h.div
             .key(item.id)
             .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
             .attr('data-ui-item', item.id)
           if ('hideable' in item && item.hideable !== undefined) {
             const open = (x: number, y: number) => ShellMessage.OpenedPartMenu({ slot: input.name, item: item.id, x, y })
-            return wrapper
+            wrapper = wrapper
               .attr('data-press-menu', '')
               .on('contextmenu', ({ x, y }) => open(x, y), { preventDefault: true })
               .on('keydown', ({ key, shift }) => (key === 'ContextMenu' || (key === 'F10' && shift) ? open(0, 0) : undefined), { preventDefault: true })
-              .children(drawn())
           }
           const drag = input.drag
           if (drag === undefined) return wrapper.children(drawn())

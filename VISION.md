@@ -969,4 +969,4 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 
 ◐ Workers share installed dependencies to reduce disk use. missing: measured savings on a warm store.
 
-◐ Hide and restore composer controls without changing what they do, then customize declared parts across the page. missing: composer menu, Hidden items, general visibility, move and view modes.
+◐ Hide and restore composer controls without changing what they do, then customize declared parts across the page. missing: move and view modes.

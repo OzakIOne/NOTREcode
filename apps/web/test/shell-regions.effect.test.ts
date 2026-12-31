@@ -674,3 +674,37 @@ it.effect('hiding a folder follows its phone placement without changing order or
     assert.strictEqual(Regions.visibility(registry, before, { slot: start, item: 'core:attach', hidden: true }), before)
   }),
 )
+
+it.effect('declared plugin parts can be restored while an undeclared sibling and another plugin stay untouched', () =>
+  Effect.gen(function* () {
+    const registry = shellRegistry()
+    const slot = 'shell.notices'
+    const item = 'demo'
+    const body = () => Promise.resolve(demoBody('Demo'))
+    const remove = registry.registerSlotItem({ slot, id: item, plugin: 'example', body, hideable: { peer: { slot: 'shell.rail-threads', id: 'other' } } })
+    registry.registerSlotItem({ slot: 'shell.rail-threads', id: 'other', plugin: 'another', body, hideable: { peer: { slot, id: item } } })
+    registry.registerSlotItem({ slot, id: 'fixed', body })
+    const page = yield* bootShell({ registry })
+    const selector = '[data-ui-item="demo"]'
+    yield* appeared(page.element, selector)
+    assert.isTrue(page.element.querySelector(selector)?.hasAttribute('data-press-menu'))
+    assert.isFalse(page.element.querySelector('[data-ui-item="fixed"]')?.hasAttribute('data-press-menu'))
+    const open = (id: string) => {
+      for (const message of commandMessages('ui.part.menu', page.model(), { slot, item: id, x: 120, y: 180 })) page.root.send(message)
+    }
+    open('fixed')
+    assert.isNull(page.model().partMenu)
+    open(item)
+    yield* until(page.element, () => page.model().partMenu?.item === item)
+    assert.deepStrictEqual(commandMessages('ui.part.hide', page.model(), { slot, item, hidden: true }), [ShellMessage.HidPart({ slot, item, hidden: true })])
+    page.root.send(ShellMessage.ClosedPartMenu())
+    const before = page.model().regionLayout
+    const layout = Regions.visibility(registry, before, { slot, item, hidden: true })
+    assert.deepStrictEqual(layout, { ...before, [slot]: { hidden: [item] } })
+    page.root.send(ShellMessage.ReceivedRegionLayout({ layout }))
+    yield* until(page.element, () => page.element.querySelector(selector) === null)
+    assert.deepStrictEqual(Regions.visibility(registry, layout, { slot, item, hidden: false }), before)
+    remove()
+    assert.strictEqual(Regions.visibility(registry, layout, { slot, item, hidden: false }), layout)
+  }).pipe(Effect.scoped),
+)

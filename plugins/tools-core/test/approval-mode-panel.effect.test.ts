@@ -2,7 +2,7 @@ import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import Island, { ApprovalMode, ApprovalModeNoDeps, ApprovalModeMessage, LoadMode } from '../src/ui/approval-mode.ts'
-import { approvalModePanel } from '../src/ui-metadata.ts'
+import { approvalModePanel, approvalModeChip, approvalModeMeterChip } from '../src/ui-metadata.ts'
 
 /**
  * Approval mode is the tools-core plugin's own panel kind (audit finding 3): one per thread, read from the panel's `threadId`, contributed
@@ -28,4 +28,14 @@ describe('Approval mode is the tools-core plugin’s panel', () => {
       second.expect(HtmlLocator.role('alert')).toBeAbsent()
     }),
   )
+})
+
+it('the Full access control pairs only its two responsive placements', () => {
+  for (const [item, peer] of [
+    [approvalModeChip, approvalModeMeterChip],
+    [approvalModeMeterChip, approvalModeChip],
+  ] as const) {
+    assert.deepStrictEqual(item.hideable.peer, { slot: peer.slot, id: peer.id })
+    assert.strictEqual(item.plugin, peer.plugin)
+  }
 })

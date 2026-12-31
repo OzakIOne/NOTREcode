@@ -1551,7 +1551,10 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const { [slot]: _previous, ...layout } = model.regionLayout
         return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
       },
-      OpenedPartMenu: ({ slot, item, x, y }): ShellStep => step({ ...model, partMenu: { slot, item, x, y } }),
+      OpenedPartMenu: ({ slot, item, x, y }): ShellStep => {
+        const part = Regions.parts(options.registry, slot).find(entry => entry.id === item)
+        return part === undefined || StatusItems.isHidden(model.regionLayout[slot], part) ? step(model) : step({ ...model, partMenu: { slot, item, x, y } })
+      },
       ClosedPartMenu: (): ShellStep => step({ ...model, partMenu: null }),
       HidPart: (message): ShellStep => {
         const layout = Regions.visibility(options.registry, model.regionLayout, message)

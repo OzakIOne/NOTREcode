@@ -25,4 +25,9 @@ Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding thei
 - [Arc](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) keeps toolbar visibility reachable in View. [Linear](https://linear.app/docs/display-options) groups display choices by context. [Raycast](https://manual.raycast.com/settings) makes controls discoverable in Settings. Keep the local menu short.
 - Follow the [ARIA menu pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) for focus and dismissal.
 
-Resume here with slice 1. New product choices remain open pending megacook.
+## Progress
+
+- [x] Composer controls. Fleet run e9bd4a2e2d7949f0 verifies both enabled controls, hiding, and recovery in Settings. Desktop and phone pictures are in apps/web/artifacts/u5-*.webp.
+- [x] Declared parts. apps/web/test/shell-regions.effect.test.ts covers a plugin item, an undeclared sibling, unrelated ownership and removal. The page exposes page.ui.part.menu and page.ui.part.hide, with parts in page.state.
+
+Resume here with slice 3 after owner review. New product choices remain open pending megacook.
