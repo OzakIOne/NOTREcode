@@ -231,6 +231,13 @@ const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    // Restart and sweep reads have no recipient or thread. SQLite breaks creation time ties by rowid.
+    id: '010-questions-open',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`CREATE INDEX inbox_questions_open ON inbox_questions (created_at) WHERE status = 'open'`),
+    ),
+  },
 ]
 
 /** How long an answer waits to be heard before the sweep tells it again, and for how long it keeps trying. */

@@ -431,6 +431,19 @@ describe('a question whose turn was stopped', () => {
     }).pipe(Effect.scoped),
   )
 
+  it.live('reads open questions in order without scanning the history or sorting', () =>
+    Effect.gen(function* () {
+      const { services } = yield* server(yield* temporaryDatabaseFile('open-plan.db'))
+      const sql = yield* Effect.provideContext(Effect.service(SqlClient.SqlClient), services)
+      const all = yield* sql<{ readonly detail: string }>`EXPLAIN QUERY PLAN SELECT question FROM inbox_questions
+        WHERE status = 'open' ORDER BY created_at ASC, rowid ASC`
+      const older = yield* sql<{ readonly detail: string }>`EXPLAIN QUERY PLAN SELECT question FROM inbox_questions
+        WHERE status = 'open' AND created_at < ${1000} ORDER BY created_at ASC, rowid ASC`
+      assert.deepStrictEqual(all.map(row => row.detail), ['SCAN inbox_questions USING INDEX inbox_questions_open'])
+      assert.deepStrictEqual(older.map(row => row.detail), ['SEARCH inbox_questions USING INDEX inbox_questions_open (created_at<?)'])
+    }).pipe(Effect.scoped),
+  )
+
   it.live('is told when its answers were stored by the version that marked them as due', () =>
     Effect.gen(function* () {
       const filename = yield* temporaryDatabaseFile('carried.db')
