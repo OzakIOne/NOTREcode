@@ -31,6 +31,8 @@ const box = (page: Page, selector: string) =>
     return bounds
   })
 
+const gesture = (page: Page, state: 'pressed' | 'dragging') => page.locator(`[data-wb-root][data-gesture="${state}"]`)
+
 const groupCount = (page: Page) => Effect.promise(() => page.locator(centerGroup).count())
 
 describe('thread list rows drag into the layout', () => {
@@ -65,7 +67,10 @@ describe('thread list rows drag into the layout', () => {
           yield* Effect.promise(async () => {
             await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2)
             await page.mouse.down()
+            // The layout listens for moves once the press reached it. A hand still moves then; a script has sent every move.
+            await gesture(page, 'pressed').waitFor({ state: 'attached' })
             await page.mouse.move(row.x + row.width / 2 + 12, row.y + row.height / 2, { steps: 3 })
+            await gesture(page, 'dragging').waitFor({ state: 'attached' })
             await page.mouse.move(to.x, to.y, { steps: 12 })
           })
           yield* seeFirst(page, `${centerGroup} [data-wb-overlay="right"]`)
