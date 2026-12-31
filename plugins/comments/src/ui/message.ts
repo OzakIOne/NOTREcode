@@ -511,7 +511,7 @@ const editorView = (h: Html.H<CommentsMessage>, model: Model, comment: Comment) 
     h.div.class(styles.actions).children(
       h.button
         .attr('type', 'button')
-        .class(buttonClasses.ghostXs)
+        .class(buttonClasses.ghostSm)
         .attr('data-comment-edit-save', comment.id)
         .attr('data-tip', 'Save · Enter')
         .attr('disabled', model.sending || model.editDraft.trim() === '' ? '' : undefined)
@@ -519,7 +519,7 @@ const editorView = (h: Html.H<CommentsMessage>, model: Model, comment: Comment) 
         .children('Save'),
       h.button
         .attr('type', 'button')
-        .class(buttonClasses.ghostXs)
+        .class(buttonClasses.ghostSm)
         .attr('data-comment-edit-cancel', comment.id)
         .on('click', CommentsMessage.EditCancelled())
         .children('Cancel'),
@@ -564,7 +564,7 @@ const commentView = (h: Html.H<CommentsMessage>, model: Model, comment: Comment,
             editable &&
               h.button
                 .attr('type', 'button')
-                .class(buttonClasses.ghostXs)
+                .class(buttonClasses.ghostSm)
                 .attr('data-comment-edit', comment.id)
                 .attr('aria-label', 'Edit your comment')
                 .on('click', CommentsMessage.Editing({ comment: comment.id }))
@@ -572,7 +572,7 @@ const commentView = (h: Html.H<CommentsMessage>, model: Model, comment: Comment,
             model.canSend &&
               h.button
                 .attr('type', 'button')
-                .class(buttonClasses.ghostXs)
+                .class(buttonClasses.ghostSm)
                 .attr('data-comment-quote', comment.id)
                 .attr('aria-label', `Quote ${nameOf(comment)} in the composer`)
                 .attr('data-tip', 'Quote in the composer')
@@ -620,7 +620,7 @@ const discussionView = (h: Html.H<CommentsMessage>, model: Model, discussion: { 
         resolved &&
           h.button
             .attr('type', 'button')
-            .class(`${buttonClasses.ghostXs} ${styles.folded}`)
+            .class(`${buttonClasses.ghostSm} ${styles.folded}`)
             .attr('data-discussion-fold', folded ? 'show' : 'hide')
             .attr('aria-expanded', folded ? 'false' : 'true')
             .on('click', CommentsMessage.ToggledResolved({ root: root.id }))
@@ -629,14 +629,14 @@ const discussionView = (h: Html.H<CommentsMessage>, model: Model, discussion: { 
           !resolved &&
           h.button
             .attr('type', 'button')
-            .class(buttonClasses.ghostXs)
+            .class(buttonClasses.ghostSm)
             .attr('data-discussion-reply', root.id)
             .on('click', CommentsMessage.Replying({ root: root.id }))
             .children('Reply'),
         model.canComment &&
           h.button
             .attr('type', 'button')
-            .class(buttonClasses.ghostXs)
+            .class(buttonClasses.ghostSm)
             .attr('data-discussion-resolve', resolved ? 'reopen' : 'resolve')
             .on('click', CommentsMessage.Resolved({ root: root.id, resolved: !resolved }))
             .children(resolved ? 'Reopen' : 'Resolve'),
@@ -688,7 +688,7 @@ const popoverView = (h: Html.H<CommentsMessage>, model: Model, comments: Readonl
                   `Replying to ${nameOf(replyingTo)}`,
                   h.button
                     .attr('type', 'button')
-                    .class(buttonClasses.ghostXs)
+                    .class(buttonClasses.ghostSm)
                     .attr('aria-label', 'Start a new discussion instead')
                     .on('click', CommentsMessage.CancelledReply())
                     .children('×'),

@@ -155,7 +155,9 @@ describe('web: people’s comments on a message', () => {
             'Lee',
             'the comment names Lee, never her id',
           )
-          yield* Effect.promise(() => samPopover.locator('[data-discussion-resolve="resolve"]').click())
+          const resolveButton = samPopover.locator('[data-discussion-resolve="resolve"]')
+          assert.isAtLeast((yield* Effect.promise(() => resolveButton.boundingBox()))?.height ?? 0, 28, 'Resolve has a 28 px target in the popover')
+          yield* Effect.promise(() => resolveButton.click())
           yield* Effect.promise(() =>
             samPopover.locator('[data-discussion-resolved]', { hasText: 'Resolved by Sam' }).waitFor({ state: 'visible', timeout: 30_000 }),
           )
