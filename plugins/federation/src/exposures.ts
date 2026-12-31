@@ -86,6 +86,11 @@ export const federationExposures: ReadonlyArray<Exposure> = [
   { _tag: 'Internal', operation: 'peers.redact', reason: 'the peer app applies the redaction rules to answers; redaction.preview is the exposed read' },
   {
     _tag: 'Internal',
+    operation: 'peers.thread.room',
+    reason: 'The host applies room membership and values for a shared thread through presence operations.',
+  },
+  {
+    _tag: 'Internal',
     operation: 'peers.thread.read',
     reason: 'the host side of a shared thread’s runs; people call runs.list and runs.get on the remote run ids instead',
   },

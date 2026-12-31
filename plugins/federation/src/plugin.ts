@@ -84,7 +84,7 @@ import {
   remoteThreadsRecord,
 } from './peer-contracts.ts'
 import { type RedactionSettings, makeRedactor } from './redaction.ts'
-import { peersThreadAct, peersThreadApprove, peersThreadManage, peersThreadRead, peersThreadWatch } from './remote-thread-contracts.ts'
+import { peersThreadAct, peersThreadApprove, peersThreadManage, peersThreadRead, peersThreadRoom, peersThreadWatch } from './remote-thread-contracts.ts'
 import { remoteThreadRoutes } from './remote-thread-routes.ts'
 import { ownSignerProfiles } from './own-signers.ts'
 import { sharingContributions } from './sharing.ts'
@@ -229,6 +229,7 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
       redactionPreview,
       federationSpread,
       peersThreadRead,
+      peersThreadRoom,
       peersThreadWatch,
       peersThreadAct,
       peersThreadApprove,

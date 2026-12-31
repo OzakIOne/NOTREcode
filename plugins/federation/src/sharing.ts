@@ -84,6 +84,7 @@ const builtinPeerOperations: ReadonlyArray<PeerOperation> = [
   // Find in thread rides the read grant: sharing a thread for reading is enough, and grants nothing more by name.
   { operation: 'messages.find', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.list' },
   // Runs, approvals, steering and agent events of a shared thread: each rides the grant for the same thing on messages.*.
+  { operation: 'peers.thread.room', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.list' },
   { operation: 'peers.thread.read', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.list' },
   { operation: 'peers.thread.watch', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.watch' },
   { operation: 'peers.thread.act', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.send' },

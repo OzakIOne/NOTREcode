@@ -45,11 +45,23 @@ export const peersThreadWatch = defineOperation({
   error: PeerError,
 })
 
+// The thread heartbeat and leave are the thread room's detailed membership operations (P4).
+export const roomWrites = ['presence.room.join', 'presence.room.set', 'presence.room.leave', 'presence.watch', 'presence.leave'] as const
+export const peersThreadRoom = defineOperation({
+  id: 'peers.thread.room',
+  kind: 'mutation',
+  description:
+    'Updates the caller’s presence in a shared thread’s rooms on its host. Requires messages.list on the owner. Runs only when the person asks by opening, using or leaving the surface.',
+  input: forward(roomWrites),
+  output: Schema.Json,
+  error: PeerError,
+})
+
 export const peersThreadAct = defineOperation({
   id: 'peers.thread.act',
   kind: 'mutation',
   description:
-    'Steers or interrupts a run of a shared thread on the installation hosting it (agent.steer, agent.interrupt), opens, edits, adds a moved message to, moves a caret in or claims a send of its composer draft (drafts.open, drafts.update, drafts.append, drafts.cursor, drafts.claim), keeps or ends the peer’s presence lease on it (presence.watch, presence.leave), marks the peer typing in its composer (presence.typing) and runs one of that installation’s own agents on the thread for a message written to it (agent.run, naming the agent only: the host picks the model and pays, and refuses an agent its roster does not offer, one turned off included), as the peer participant, so the host’s own membership, budget and approval guards decide. The run or the draft must belong to the named thread. Internal: a peer calls it, and its grant needs messages.send on the thread. Runs only when a peer participant asked.',
+    'Steers or interrupts a run of a shared thread on the installation hosting it (agent.steer, agent.interrupt), opens, edits, adds a moved message to, moves a caret in or claims a send of its composer draft (drafts.open, drafts.update, drafts.append, drafts.cursor, drafts.claim), marks the peer typing in its composer (presence.typing) and runs one of that installation’s own agents on the thread for a message written to it (agent.run, naming the agent only: the host picks the model and pays, and refuses an agent its roster does not offer, one turned off included), as the peer participant, so the host’s own membership, budget and approval guards decide. The run or the draft must belong to the named thread. Internal: a peer calls it, and its grant needs messages.send on the thread. Runs only when a peer participant asked.',
   input: forward([
     'agent.steer',
     'agent.interrupt',
@@ -58,8 +70,6 @@ export const peersThreadAct = defineOperation({
     'drafts.append',
     'drafts.cursor',
     'drafts.claim',
-    'presence.watch',
-    'presence.leave',
     'presence.typing',
     'agent.run',
   ]),

@@ -13,9 +13,8 @@ import { startAgentInstallation } from '@notrecode/federation-test/agent-install
 import { as, invocationOf, overTheWire } from '@notrecode/federation-test/harness'
 
 /**
- * Multiplayer M75: Invisible holds across installations. Bob co-edits A's thread from B, so his lease lives on A (M49); A
- * never learns B's choices, so B marks each heartbeat it forwards for an Invisible bob as shown to him only, and sends his
- * keystrokes as never started. Alice, Invisible on A, is left out of the view A answers bob with, as for any reader.
+ * Multiplayer M75: Invisible holds across installations. Bob co-edits A's thread from B, so his lease lives on A (M49); B
+ * keeps an Invisible bob’s heartbeat and typing local. Alice, Invisible on A, is left out of the view A answers bob with, as for any reader.
  */
 
 const presenceBuiltin = builtin({
@@ -53,9 +52,9 @@ describe('federation: Invisible holds on the installation hosting a shared threa
         yield* shared.b.kernel.invoke(presenceSetStatus, { status: 'invisible' }).pipe(as(shared.bob))
 
         const beat = yield* shared.b.kernel.invoke(presenceWatch, { thread: shared.resource, via: 'web', session: 'bob-tab' }).pipe(as(shared.bob))
-        assert.deepStrictEqual(watching(beat), [presenceIdOf(shared.alice), presenceIdOf(shared.bob)].sort(), 'bob still sees alice, and himself')
+        assert.deepStrictEqual(watching(beat), [beat.self.participant], 'the hidden heartbeat stays local')
         assert.deepStrictEqual(
-          beat.watchers.filter(watcher => watcher.participant === presenceIdOf(shared.bob)).map(watcher => watcher.invisible),
+          beat.watchers.filter(watcher => watcher.participant === beat.self.participant).map(watcher => watcher.invisible),
           [true],
           'marked, so his page shows "Invisible" and keeps his composer to himself',
         )
@@ -112,12 +111,12 @@ describe('federation: Invisible holds on the installation hosting a shared threa
           .pipe(Stream.provideService(CurrentInvocation, invocationOf(shared.alice)), Stream.runHead, Effect.timeout('5 seconds'))
         assert.deepStrictEqual(Option.map(live, watching), Option.some([presenceIdOf(shared.alice)]), 'nor in the header alice follows')
 
-        // Visible again: his next heartbeat shows him, and so does his open thread once that tab hides again.
+        // A subscription alone never tells A whether bob is visible.
         yield* shared.b.kernel.invoke(presenceSetStatus, { status: 'visible' }).pipe(as(shared.bob))
         yield* shared.b.kernel.invoke(presenceWatch, { thread: shared.resource, via: 'web', session: 'bob-tab' }).pipe(as(shared.bob))
         yield* shared.b.kernel.invoke(presenceLeave, { thread: shared.resource, session: 'bob-tab' }).pipe(as(shared.bob))
         const back = yield* shared.a.kernel.invoke(presenceList, { thread: shared.thread.id }).pipe(as(shared.alice))
-        assert.deepStrictEqual(watching(back), [presenceIdOf(shared.alice), presenceIdOf(shared.bob)].sort())
+        assert.deepStrictEqual(watching(back), [presenceIdOf(shared.alice)])
       }).pipe(Effect.scoped, Effect.provide(nodeFederationLayer)),
     20_000,
   )

@@ -512,7 +512,8 @@ const makePresence = (options: {
           kernel.invokeEncoded('presence.get', { thread }).pipe(
             Effect.map(output => {
               const decoded = decodeSubscribers(output)
-              return decoded._tag === 'Some' ? decoded.value.watchers : []
+              // A remote subscription carries no visibility choice. Only a lease opts a peer into presence.
+              return decoded._tag === 'Some' ? decoded.value.watchers.filter(ref => ref.installation === null) : []
             }),
             Effect.catch(() => Effect.succeed([])),
           ),
@@ -961,6 +962,8 @@ const makePresence = (options: {
     caller: { readonly thread: string; readonly participant: Participant; readonly kind: WatcherKind; readonly now: number },
   ) =>
     Effect.gen(function* () {
+      // A remote page cannot present here or take over a local presentation.
+      if (caller.kind === 'peer') return false
       if (input.presenting !== true) return input.presenting
       const id = presenceIdOf(caller.participant)
       // A guest (`members`' policy: an invitation's or a bridged chat poster's id) may follow a presenter, never present.
@@ -1465,7 +1468,7 @@ const makePresence = (options: {
         ),
         Effect.orElseSucceed(() => (id: string) => id !== caller),
       )
-      const watchers = answer.watchers.filter(watcher => presenceIdOf(watcher) === caller || !hidden(presenceIdOf(watcher)))
+      const watchers = answer.watchers.filter(watcher => presenceIdOf(watcher) === caller || (watcher.installation == null && !hidden(presenceIdOf(watcher))))
       if (watchers.length === answer.watchers.length) return answer
 
       return { ...answer, watchers, state: watchers.some(watcher => watcher.kind === 'human') ? 'attended' : 'unattended' }

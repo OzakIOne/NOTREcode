@@ -7,33 +7,32 @@ import { Effect, Option, Schema, Stream } from 'effect'
 import { InvalidRecord } from './errors.ts'
 import type { PeerError } from './peer-contracts.ts'
 import type { Json } from './redaction.ts'
-import type { ForwardedThreadCall } from './remote-thread-contracts.ts'
+import { roomWrites, type ForwardedThreadCall } from './remote-thread-contracts.ts'
 import { ResourceIds } from './resources.ts'
 
-/**
- * Multiplayer M49: the shared composer binds once two people watch the thread, so people co-editing the draft of a thread
- * shared across installations must see each other where the draft lives. A person whose share lets them write there
- * keeps their tab's lease on the installation hosting the thread and follows that installation's view of who is
- * there, and types there; everyone else (a share that only reads, an agent, a service) keeps the lease here, as before. Selected by
- * operation id: federation takes no dependency on the presence plugin, and an installation without it routes nothing.
- */
-
-/** The heartbeat a tab keeps its lease with; on the host it never presents nor takes over (a peer only edits). */
-export const presenceWatchOperation = 'presence.watch'
-/**
- * What a co-editor's tab writes on the host (`peers.thread.act`, the send grant): the lease it keeps and ends, and its
- * typing, so the host's people see the typing line where the draft lives rather than nobody seeing it.
- */
-export const presenceLeaseOperations: ReadonlySet<string> = new Set([presenceWatchOperation, 'presence.leave', 'presence.typing'])
-/** The caller's own presence choices, read here before a lease or a keystroke leaves for the host (M75). */
-const presenceVisibilityOperation = 'presence.visibility'
-/** The view a co-editor's tab follows on the host (`peers.thread.watch`). */
 export const presenceFollowOperation = 'presence.changed'
-export const presenceThreadOperations: ReadonlySet<string> = new Set([...presenceLeaseOperations, presenceFollowOperation])
+export const presenceThreadOperations: ReadonlySet<string> = new Set([...roomWrites, 'presence.typing', presenceFollowOperation])
 
+const RoomAddress = Schema.Struct({ scope: Schema.String, owner: Schema.String, kind: Schema.String, id: Schema.String })
+const decodeRoom = Schema.decodeUnknownOption(RoomAddress)
+const decodeRoomInput = Schema.decodeUnknownOption(Schema.Struct({ room: RoomAddress }))
+const decodeVisibility = Schema.decodeUnknownOption(Schema.Struct({ where: Schema.Boolean, status: Schema.String }))
+export class RoomForward {
+  // The envelope authorizes exactly one owner. Only the canonical thread room also uses that owner as its id.
+  static onHost(input: Json | undefined, owner: string) {
+    const room = Option.getOrUndefined(decodeRoom(input))
+    if (!room) return undefined
+    return { ...room, owner, id: room.scope === 'thread' && room.kind === 'thread' && room.id === room.owner ? owner : room.id }
+  }
+
+  static visible(answer: Json | undefined) {
+    const choice = Option.getOrUndefined(decodeVisibility(answer))
+    return choice?.where === true && choice.status === 'visible'
+  }
+}
 const ThreadInput = Schema.Struct({ thread: Schema.String })
 const decodeThreadInput = Schema.decodeUnknownOption(ThreadInput)
-const decodeStatus = Schema.decodeUnknownOption(Schema.Struct({ status: Schema.String }))
+
 const JsonObject = Schema.Record(Schema.String, Schema.Json)
 const decodeJsonObject = Schema.decodeUnknownOption(JsonObject)
 
@@ -55,35 +54,20 @@ export interface PresenceRouteOptions {
 /** The routes for one installation: an around per presence operation of a thread, ahead of the local plugin's impl. */
 export const remotePresenceContributions = (options: PresenceRouteOptions): ReadonlyArray<EachContribution> => {
   /** The resource a call naming `thread` routes to, or undefined to keep it here. */
-  const resourceOf = (thread: string | undefined): Effect.Effect<string | undefined, never, Kernel> =>
+  const resourceOf = (thread: string | undefined, room = false): Effect.Effect<string | undefined, never, Kernel> =>
     Effect.gen(function* () {
       if (thread === undefined || (yield* options.routeOf(thread)) !== 'remote') return undefined
 
-      return (yield* options.coEditor(thread)) ? thread : undefined
+      return room || (yield* options.coEditor(thread)) ? thread : undefined
     })
 
-  /**
-   * Whether the caller chose Invisible here (M75): the host never learns this installation's choices, so each forwarded
-   * heartbeat carries it as a lease shown to its holder only, and a keystroke goes as a stop. A presence that cannot say
-   * reads as Invisible: hiding someone by mistake costs less than showing someone who asked not to be seen. An older
-   * presence without a status reads as visible, as it always did.
-   */
-  const invisibleHere = Effect.gen(function* () {
+  const visible = Effect.gen(function* () {
     const kernel = yield* Kernel
-    return yield* kernel.invokeEncoded(presenceVisibilityOperation, {}).pipe(
-      Effect.map(answer => Option.getOrUndefined(decodeStatus(answer))?.status === 'invisible'),
-      Effect.catch(() => Effect.succeed(true)),
+    return yield* kernel.invokeEncoded('presence.visibility', {}).pipe(
+      Effect.map(RoomForward.visible),
+      Effect.orElseSucceed(() => false),
     )
   })
-
-  /** What leaves for the host: an Invisible person's lease marked so, and its typing as never started. */
-  const forwardedInput = <I>(operation: AnyOperation, input: I): Effect.Effect<I, never, Kernel> =>
-    operation.id !== presenceWatchOperation && operation.id !== 'presence.typing'
-      ? Effect.succeed(input)
-      : Effect.map(invisibleHere, invisible => {
-          if (!invisible || typeof input !== 'object' || input === null) return input
-          return operation.id === presenceWatchOperation ? { ...input, invisible: true } : { ...input, typing: false }
-        })
 
   /**
    * A peer failure as the presence operation's own error: the host's typed one when it sent one, a storage failure
@@ -159,15 +143,23 @@ export const remotePresenceContributions = (options: PresenceRouteOptions): Read
           wrap: next => input =>
             Effect.gen(function* () {
               // SAFETY: every presence operation but a subscription is unary, so the kernel hands its around an effect.
-              const local = () => next(input) as Effect.Effect<unknown, unknown, Kernel>
-              // The host cannot tell a page a program drives from the person's own (every peer call reads the same there),
-              // so its heartbeat, leave and typing stay here, where the presence plugin records none of them.
-              if ((yield* CurrentInvocation).channel === 'automation') return yield* local()
-              const resource = yield* resourceOf(Option.getOrUndefined(decodeThreadInput(input))?.thread)
+              const local = (request = input) => next(request) as Effect.Effect<unknown, unknown, Kernel>
+              const room = Option.getOrUndefined(decodeRoomInput(input))?.room
+              const resource = yield* resourceOf(room?.owner ?? Option.getOrUndefined(decodeThreadInput(input))?.thread, room !== undefined)
               if (resource === undefined) return yield* local()
-              const forwarded = yield* forwardedInput(operation, input)
-              const answer = yield* options.callPeer(call(resource, encoderOf(operation)(forwarded))).pipe(Effect.mapError(failureOf(operation)))
-              return yield* decodeOutput(operation)(presenceInResourceTerms(answer, resource))
+              if ((yield* CurrentInvocation).channel === 'automation' || !(yield* visible)) {
+                if (room !== undefined) return yield* decodeOutput(operation)({ room, people: [] })
+                if (operation.id === 'presence.typing' && typeof input === 'object' && input !== null) return yield* local({ ...input, typing: false })
+                return yield* local()
+              }
+              const answer = yield* options
+                .callPeer(call(resource, encoderOf(operation)(input)))
+                .pipe(
+                  Effect.withSpan('presence room forward', { attributes: { operation: operation.id, owner: resource } }),
+                  Effect.mapError(failureOf(operation)),
+                )
+              const fields = Option.getOrUndefined(decodeJsonObject(answer))
+              return yield* decodeOutput(operation)(fields && room !== undefined ? { ...fields, room } : presenceInResourceTerms(answer, resource))
             }),
         }
       },
