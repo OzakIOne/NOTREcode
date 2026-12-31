@@ -439,17 +439,19 @@ describe('portal mux', () => {
       yield* serveMux({
         duplex: { send: record => Queue.offer(toViewer, record).pipe(Effect.asVoid), receive: Queue.take(toHost) },
         open: request =>
-          request.upgrade
-            ? Effect.succeed({
-                _tag: 'Ws' as const,
-                headers: {},
-                receive: Effect.never,
-                send: (frame: PortalWsFrame) => Deferred.await(reading).pipe(Effect.andThen(Queue.offer(frames, frame)), Effect.asVoid),
-              })
-            : Deferred.await(reading).pipe(
-                Effect.andThen(Stream.runForEach(request.body, bytes => Queue.offer(received, bytes))),
-                Effect.as({ _tag: 'Http' as const, status: 204, headers: {}, body: Stream.empty }),
-              ),
+          request.path === '/read-now'
+            ? Stream.runDrain(request.body).pipe(Effect.as({ _tag: 'Http' as const, status: 204, headers: {}, body: Stream.empty }))
+            : request.upgrade
+              ? Effect.succeed({
+                  _tag: 'Ws' as const,
+                  headers: {},
+                  receive: Effect.never,
+                  send: (frame: PortalWsFrame) => Deferred.await(reading).pipe(Effect.andThen(Queue.offer(frames, frame)), Effect.asVoid),
+                })
+              : Deferred.await(reading).pipe(
+                  Effect.andThen(Stream.runForEach(request.body, bytes => Queue.offer(received, bytes))),
+                  Effect.as({ _tag: 'Http' as const, status: 204, headers: {}, body: Stream.empty }),
+                ),
       }).pipe(Effect.forkScoped)
       const client = yield* clientMux({
         duplex: {
@@ -489,6 +491,35 @@ describe('portal mux', () => {
           parts.reduce((all: Uint8Array, part) => concat(all, part), new Uint8Array(0)),
           pieces.reduce((all: Uint8Array, part) => concat(all, part), new Uint8Array(0)),
         )
+      }),
+    ),
+  )
+
+  it.live('a stream waiting for its reader does not hold back another stream of the same channel', () =>
+    provided(
+      Effect.gen(function* () {
+        const { client, reading, frames, writtenBeforeStall } = yield* heldOwner()
+        const upgraded = yield* client.upgrade({ path: '/ws' })
+        if (upgraded._tag !== 'Upgraded') return assert.fail('the upgrade was refused')
+        const total = 256
+        const size = 8 * 1024
+        const sending = yield* Effect.forEach(
+          Array.from({ length: total }, (_, index) => index),
+          index => upgraded.send({ _tag: 'Binary', bytes: numbered(index, size) }),
+          { discard: true },
+        ).pipe(Effect.forkScoped)
+        yield* writtenBeforeStall
+        assert.isUndefined(sending.pollUnsafe(), 'the first stream waits for its reader')
+
+        // Twice one window, so the second stream also needs its own credit returned while the first one waits.
+        const pieces = Array.from({ length: 32 }, (_, index) => bytesOf({ seed: index, size: 64 * 1024 }))
+        const other = yield* client.request({ method: 'POST', path: '/read-now', body: Stream.fromIterable(pieces) })
+        assert.strictEqual(other.head.status, 204)
+        assert.isUndefined(sending.pollUnsafe(), 'the first stream still waits')
+
+        yield* Deferred.succeed(reading, undefined)
+        yield* Fiber.join(sending)
+        assert.lengthOf(yield* Queue.takeN(frames, total), total)
       }),
     ),
   )
