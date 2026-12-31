@@ -452,6 +452,26 @@ export const baselineReads = (options: { readonly binaries: Binaries; readonly r
     }),
   )
 
+// A separate client home keeps a local operation from finding the server's installation.
+const remoteProbe = Effect.fn('plugin-off paired client')(function* (binaries: Binaries, root: string, name: string, url: string, token: string) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const servers = [{ name: 'row', url, token: 'secret:MATRIX_SERVER' }]
+  const client = yield* install({
+    root,
+    name: `${name}-client`,
+    config: { plugins: { builtin: { 'paired-servers': { config: { servers } } } } },
+  })
+  const directory = path.join(client.home, 'secrets')
+  yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
+  yield* fs.writeFileString(path.join(directory, 'MATRIX_SERVER'), token, { mode: 0o600 })
+  const run = yield* runCli({ binaries, install: client, args: ['ops', 'run', 'operations.list', '--server', 'row', '--json'] })
+  if (run.exitCode !== 0) return judgeCommand(run)
+  return Option.isSome(Schema.decodeUnknownOption(Operations)(run.stdout))
+    ? ({ verdict: 'ok', note: 'paired client listed operations' } satisfies Outcome)
+    : ({ verdict: 'broken', note: 'paired client returned no operation list' } satisfies Outcome)
+})
+
 /** One row, every surface, in its own installation. */
 export const probeRow = (options: {
   readonly binaries: Binaries
@@ -472,10 +492,27 @@ export const probeRow = (options: {
     const doctor = judgeDoctor({ run: yield* runCli({ binaries, install: at, args: ['doctor', '--json'] }), baselineFails: options.baselineFails })
     const web = yield* Effect.scoped(
       Effect.gen(function* () {
+        // Install after doctor so only the server can have written the setup marker when we check it.
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const marker = path.join(at.home, 'matrix-ready')
+        const plugins = path.join(at.home, 'plugins')
+        yield* fs.makeDirectory(plugins, { recursive: true })
+        yield* fs.writeFileString(
+          path.join(plugins, 'matrix.plugin.ts'),
+          `import { definePlugin } from '@notrecode/kernel/plugin'
+import { Effect, FileSystem } from 'effect'
+export default definePlugin({
+  id: 'matrix-probe',
+  version: '1.0.0',
+  setup: Effect.flatMap(FileSystem.FileSystem, fs => Effect.as(fs.writeFileString(${JSON.stringify(marker)}, 'ready'), [])),
+})
+`,
+        )
         const served = yield* serve({ binaries, install: at })
         const url = served.url
         const nothing: Outcome = { verdict: 'broken', note: 'no server to load' }
-        if (Option.isNone(url)) return { serve: served.outcome, web: nothing, reads: nothing }
+        if (Option.isNone(url)) return { serve: served.outcome, web: nothing, reads: nothing, remote: nothing, installed: nothing }
         const [target] = options.row.off
         const changed =
           options.row.live === true && target !== undefined ? yield* disableLive({ url: url.value, token: served.token, id: target }) : served.outcome
@@ -486,6 +523,10 @@ export const probeRow = (options: {
         const linkNote = Option.isNone(served.link) ? ' (no login link: web.login is not served)' : ''
         return {
           serve: changed,
+          installed: (yield* fs.exists(marker))
+            ? ({ verdict: 'ok', note: 'installed plugin ran setup' } satisfies Outcome)
+            : ({ verdict: 'broken', note: 'installed plugin did not run setup' } satisfies Outcome),
+          remote: yield* remoteProbe(binaries, options.root, name, url.value, served.token),
           reads: Option.match(reads, {
             onNone: (): Outcome => ({ verdict: 'broken', note: 'operations.list gave no list' }),
             onSome: seen => judgeReads({ baseline: options.baseline, seen }),
@@ -507,7 +548,18 @@ export const probeRow = (options: {
       row: options.row,
       closure,
       refusals: options.row.off.map(id => ({ id, dependents: options.graph.get(id) ?? [] })),
-      outcomes: { help, doctor: { verdict: doctor.verdict, note: doctor.note }, serve: web.serve, reads: web.reads, web: web.web, mcp, tui, recover },
+      outcomes: {
+        help,
+        doctor: { verdict: doctor.verdict, note: doctor.note },
+        serve: web.serve,
+        reads: web.reads,
+        web: web.web,
+        mcp,
+        tui,
+        remote: web.remote,
+        installed: web.installed,
+        recover,
+      },
     }
   }).pipe(
     Effect.catchCause(cause => {
@@ -516,7 +568,18 @@ export const probeRow = (options: {
         row: options.row,
         closure: options.row.raw === true ? [...options.row.off] : closureOf(options.row.off, options.graph),
         refusals: [],
-        outcomes: { help: failed, doctor: failed, serve: failed, reads: failed, web: failed, mcp: failed, tui: failed, recover: failed },
+        outcomes: {
+          help: failed,
+          doctor: failed,
+          serve: failed,
+          reads: failed,
+          web: failed,
+          mcp: failed,
+          tui: failed,
+          remote: failed,
+          installed: failed,
+          recover: failed,
+        },
       })
     }),
   )

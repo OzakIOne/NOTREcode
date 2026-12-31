@@ -135,11 +135,23 @@ describe('the any-plugin-off matrix', () => {
       row: { id: 'off:threads', off: ['threads'] },
       closure: ['threads', 'web-app'],
       refusals: [],
-      outcomes: { help: ok, doctor: ok, serve: ok, reads: ok, web: { verdict: 'broken', note: 'blank page (HTTP 200)' }, mcp: ok, tui: ok, recover: ok },
+      outcomes: {
+        help: ok,
+        doctor: ok,
+        serve: ok,
+        reads: ok,
+        web: { verdict: 'broken', note: 'blank page (HTTP 200)' },
+        mcp: ok,
+        tui: ok,
+        remote: ok,
+        installed: ok,
+        recover: ok,
+      },
     }
     const report = renderReport([result])
     expect(report).toContain('1 configurations, 1 with a broken surface')
-    expect(report).toContain('| off:threads | 2 | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ |')
+    expect(report).toContain('| off:threads | 2 | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |')
+    expect(report).toContain('| remote | installed | recover |')
     expect(report).toContain('- web: blank page (HTTP 200)')
   })
 })
