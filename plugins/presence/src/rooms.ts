@@ -354,7 +354,10 @@ export const makeRoomOps = (options: RoomOptions) => {
           Stream.filter(changed => changed === key),
           Stream.mapEffect(() => stateOf(input.room)),
         )
-        const revoked = access.pipe(Stream.filterEffect(() => Effect.as(options.guard(input.room.owner), false)))
+        const revoked = access.pipe(
+          Stream.mapEffect(() => options.guard(input.room.owner)),
+          Stream.drain,
+        )
 
         return Stream.concat(Stream.fromEffect(stateOf(input.room)), Stream.merge(moved, revoked))
       }),
