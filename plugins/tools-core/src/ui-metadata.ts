@@ -24,9 +24,24 @@ export const approvalModeChip = {
   id: 'tools-core.approval-mode',
   title: 'Approval mode',
   after: ['core:attach'],
+  // An open thread on a wide page shows it on the meter line instead (`approvalModeMeterChip`).
+  when: [{ param: 'controls', not: 'meter' }],
   // Both halves are the approvals plugin's: with it off the row keeps what it had instead of an empty chip.
   requires: ['approvals.getMode', 'approvals.setMode'],
   source: { _tag: 'Island', module: '@notrecode/tools-core/ui/approval-mode-chip' },
+} satisfies UiContribution
+
+/**
+ * The same chip on the meter line under the card, after the thread's folder, where an open thread on a wide page keeps
+ * its settings (the threads plugin's `controls`, owner 2026-12-31).
+ */
+export const approvalModeMeterChip = {
+  ...approvalModeChip,
+  slot: 'thread.composer.meter',
+  id: 'tools-core.approval-mode-meter',
+  after: ['core:folder'],
+  rank: 200,
+  when: [{ param: 'controls', equals: 'meter' }],
 } satisfies UiContribution
 
 /**

@@ -1751,8 +1751,10 @@ const styles = {
    */
   meterLine: css.class({
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 2,
+    columnGap: 2,
+    rowGap: 0.5,
     minHeight: '32px',
     paddingTop: 0.5,
     paddingInline: 1,
@@ -2108,6 +2110,8 @@ const styles = {
     composerTouchCompact: foldedSeat,
     phoneLayout: foldedSeat,
   }),
+  // The same chip on the meter line, where an open thread keeps it on a wide page: the line wraps instead of folding it.
+  meterFolderSeat: css.class({ display: 'contents' }),
   // The Your messages button's seat in the row (`your-messages-button.ts`): a phone's row that already holds every way to
   // send, or plan mode's chip and Approve, folds it into ⋯ with its number, where its press is the same press. A phone
   // folds it always: its row is 356 px wide at 390, the Send seat needs 88 of them, and a fifth button there pushed Send
@@ -2916,7 +2920,16 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                 .key(`meter:${inputs.panel}:${model.threadView.threadId}`)
                                 .class(styles.meterLine)
                                 .attr('data-part', 'meter-line')
-                                .children(inputs.region(ThreadRegions.composerMeter, {}, itemEvent)),
+                                .children(
+                                  inputs.region(
+                                    ThreadRegions.composerMeter,
+                                    {
+                                      'core:folder': () => folderChip(h, model, { panel: inputs.panel, seat: styles.meterFolderSeat, toThreadView }),
+                                      'core:quota': () => contextView(h, { panel: inputs.panel, part: 'quota', wrap: inputs.wrap }),
+                                    },
+                                    itemEvent,
+                                  ),
+                                ),
                         ),
                   h.div
                     .key('thread-scroll')

@@ -37,7 +37,7 @@ const regions = {
   'thread.composer.start': ['core:attach', 'core:plan', 'core:quota', 'core:folder', 'core:status', 'core:messages'],
   'thread.composer.end': ['core:more', 'models.picker', 'core:context', 'core:send'],
   'thread.composer.dock': ['core:live', 'core:queue', 'core:context'],
-  'thread.composer.meter': [],
+  'thread.composer.meter': ['core:folder', 'core:quota'],
   'thread.start': ['core:project', 'core:where'],
   'thread.rail': ['core:rail'],
 } as const
@@ -45,11 +45,21 @@ const regions = {
 /** The items a new thread's page leaves out until its first send (`threadOnly` in the threads plugin's regions). */
 const threadOnlyItems: ReadonlySet<string> = new Set(['core:shared', 'core:timeline', 'core:run-control', 'core:request', 'core:status', 'core:messages'])
 
+/** The row's items an open thread on a wide page draws on the meter line instead (`threadControls`). */
+const onMeter: ReadonlySet<string> = new Set(['core:folder', 'core:quota'])
+
+/** Which of the two homes of the folder and auto-retry a region drops: the meter line keeps them on a wide open thread only. */
+const leftOut = (name: string, id: string, { start, phone }: { readonly start: boolean; readonly phone: boolean }) => {
+  if (!onMeter.has(id)) return false
+  const meterHolds = !start && !phone
+  return name === ThreadRegions.composerMeter ? !meterHolds : name === ThreadRegions.composerStart && meterHolds
+}
+
 /**
  * Every region drawn in the thread panel, its items in order, and the two wrappers the shell added. `start` is the page
  * the snapshot is read on: the new-thread page draws the start bar's region and its wrapper, an open thread neither.
  */
-const conform = (page: Page, { start }: { readonly start: boolean }) =>
+const conform = (page: Page, { start, phone }: { readonly start: boolean; readonly phone: boolean }) =>
   Effect.promise(async () => {
     const state = await page.evaluate(start => {
       const panel = document.querySelector(start ? '[data-thread-panel=""]' : '[data-thread-panel]:not([data-thread-panel=""])')
@@ -102,7 +112,7 @@ const conform = (page: Page, { start }: { readonly start: boolean }) =>
         (state.items[name] ?? []).filter((id: string | null) => id?.startsWith('core:') === true),
         // The map names the plugin items beside the core ones (`models.picker`); only the core items are the panel's. The
         // timeline and the run card are thread-only: a new thread's page draws neither until its first send.
-        ids.filter(id => id.startsWith('core:') && !(start && threadOnlyItems.has(id))),
+        ids.filter(id => id.startsWith('core:') && !(start && threadOnlyItems.has(id)) && !leftOut(name, id, { start, phone })),
         `${name} draws its core items in order`,
       )
     assert.isTrue(state.wrapperless, 'every child of a region is an item')
@@ -137,7 +147,7 @@ describe('the thread panel’s regions on the real page', () => {
             // The new-thread page draws the start bar's region: the folder, where it works and the machine are picked
             // here once, then never again (R13-I).
             yield* waitStep({ page, step: 'the start bar drew', locator: page.locator('[data-part="start-bar-row"]') })
-            yield* conform(page, { start: true })
+            yield* conform(page, { start: true, phone: look.phone })
             // A draft sent opens the thread: the panel's thread id stops being empty.
             yield* waitStep({ page, step: 'the composer drew', locator: page.locator('#message-draft') })
             yield* Effect.promise(() => page.locator('#message-draft').click())
@@ -155,7 +165,7 @@ describe('the thread panel’s regions on the real page', () => {
 
             // The thread's own panel draws every region but the start bar's: its folder is the quiet chip in the
             // composer's start group, and the start bar is gone with the page that picked it.
-            const state = yield* conform(page, { start: false })
+            const state = yield* conform(page, { start: false, phone: look.phone })
             // The wrappers have no box: the panel still fills its height, its header keeps its touch height, and the
             // composer sits at the bottom of the column.
             assert.isAtLeast(Math.round(state.panelHeight), look.phone ? 640 : 700, 'the panel fills its area')
