@@ -73,6 +73,13 @@ export const followingAttribute = 'data-following'
 export const followingSharedAttribute = 'data-following-shared'
 
 /**
+ * The event a page's card dispatches on the window when the person acted inside its frame by themselves (a scroll, a key,
+ * a press the frame keeps): the follow mode of presence hears it as its own input, since a frame's events never reach
+ * this document. Nobody but follow mode listens, and it is not a message to anybody else.
+ */
+export const followStopEvent = 'notre-follow-stop'
+
+/**
  * Marks the element that draws a shared panel, with its kind as the value; `data-shared-id` beside it names the panel.
  * The page's heartbeat reads the one the person last pressed or focused (`focus.shared`), so who follows them follows
  * into it.

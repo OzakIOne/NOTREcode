@@ -62,6 +62,8 @@ const makeFrame = Effect.fnUntraced(function* (port: PageStatePort) {
 
   const posted: Array<PageStateValues> = []
   const { receive, detach } = port.attach(message => {
+    // A place is for the followers of the page, not the values this helper keeps.
+    if (message.type === 'notre.state-place') return
     posted.push(message)
     Queue.offerUnsafe(inbox, message)
   })

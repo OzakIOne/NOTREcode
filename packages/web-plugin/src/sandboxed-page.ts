@@ -53,7 +53,7 @@ const heightReporter =
 export interface PageStatePort {
   /** A frame is ready. `post` sends one message to it. */
   // oxlint-disable-next-line antislop/no-unknown-parameters -- the decoder entry: a frame may post anything, and `receive` decodes it
-  readonly attach: (post: (message: PageStateValues) => void) => { readonly receive: (data: unknown) => void; readonly detach: () => void }
+  readonly attach: (post: (message: PageStateValues | PageFollowPlace) => void) => { readonly receive: (data: unknown) => void; readonly detach: () => void }
   /** The frame was drawn without its scripts, so nothing on it can be saved. */
   readonly withoutScripts: () => void
 }
@@ -124,6 +124,32 @@ export const PageCompose = Schema.Struct({
   text: Schema.String.check(Schema.isBetweenLength(1, 4000)),
 })
 export type PageCompose = typeof PageCompose.Type
+
+/**
+ * Where the person is inside the page, as the page's `notre.place({ item, offset })` tells it: `item` is the `data-anchor`
+ * of the part on screen (optional: without it, `offset` is how far down the whole page is), `offset` how far down that
+ * part is, from 0 (its top) to 1 (its end). A person who follows somebody into the page is shown the same part.
+ */
+export const PagePlace = Schema.Struct({
+  type: Schema.Literal('notre.place'),
+  item: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 200))),
+  offset: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+})
+export type PagePlace = typeof PagePlace.Type
+
+/**
+ * The person acted inside the page by themselves: scrolled it, pressed a key in it or pressed in it. A person who follows
+ * somebody stops following on it, as on any other input of theirs; the page's own echo of a scroll the app made is not one.
+ */
+export const PageActed = Schema.Struct({ type: Schema.Literal('notre.page-acted') })
+export type PageActed = typeof PageActed.Type
+
+/** The place the followed person is at, as the app tells a frame of the page they follow: the frame scrolls there. */
+export interface PageFollowPlace {
+  readonly type: 'notre.state-place'
+  readonly item?: string
+  readonly offset: number
+}
 
 const errorScript = `(() => {
   let left = 20

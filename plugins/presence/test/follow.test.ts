@@ -2,6 +2,7 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { followStopEvent } from '@notrecode/web-plugin/page-focus'
 import { Effect, Fiber, Stream } from 'effect'
 import { Follow } from '../src/web/follow.ts'
 import { FollowFrame, FollowFrameEvents, followTagDrag, FollowTagChip, FollowTagChipEvents } from '../src/web/follow-frame.ts'
@@ -71,6 +72,13 @@ describe('what ends following on a touch screen', () => {
       const away = yield* endedBy(() => globalThis.dispatchEvent(new Event('blur')))
       Reflect.deleteProperty(document, 'activeElement')
       assert.isFalse(away, 'switching to another window is not acting on the page')
+    }),
+  )
+
+  it.effect('the follower acting inside an agent’s page (its own scroll or key, reported by its card) ends following', () =>
+    Effect.gen(function* () {
+      const inPage = yield* endedBy(() => globalThis.dispatchEvent(new Event(followStopEvent)))
+      assert.isTrue(inPage, 'the page’s own scroll or key reaches follow mode as the follower’s own input')
     }),
   )
 

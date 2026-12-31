@@ -329,6 +329,14 @@ messages posts `{ type: 'notre.state-on' }`, gets `notre.state-values { post, se
 in a notice (one message, Schema-decoded as `notre.state-labels { labels }`); a key with no label reads as itself. A frame opens panels of its own thread only: `notre.open` naming
 another `threadId` is dropped, one naming none gets the frame's own.
 
+**Where the person is in a long page.** A stored page, an agent's or a plugin's, tells where its reader is with
+`notre.place({ item, offset })`: `item` is the `data-anchor` name of the part on screen and `offset` how far down that
+part is, from 0 to 1 (without an item, how far down the whole page is). Call it from a scroll handler. Somebody who
+follows the reader into the page is scrolled to the same part, and the follower's own scroll or key press in the page
+ends their following. The frame posts `{ type: 'notre.place', item, offset }`; the host answers with
+`{ type: 'notre.state-place', item, offset }` and the frame scrolls there. Its own scroll, key or press posts
+`{ type: 'notre.page-acted' }`; a scroll the host made is not one. The artifacts contract tells agents the same.
+
 6. **A full Effect UI view outside the page's bundle** ships as a prebuilt island:
    `{ _tag: 'Island', module: '@me/cameras/ui/panel', path: 'ui/panel.js', style: 'ui/panel.css' }`. Write the view as a
    bundled plugin does (`src/ui/panel.ts`, default-exporting its `IslandModule`, importing `@effect/ui`,

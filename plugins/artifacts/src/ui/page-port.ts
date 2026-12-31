@@ -1,6 +1,7 @@
+import { followStopEvent } from '@notrecode/web-plugin/page-focus'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { PageCompose, PageError, type PageStatePort } from '@notrecode/web-plugin/sandboxed-page'
-import { openSharedPanel } from '@notrecode/web-plugin/shared-panel'
+import { PageActed, PageCompose, PageError, type PageFollowPlace, PagePlace, type PageStatePort } from '@notrecode/web-plugin/sandboxed-page'
+import { followedIn, type Looking, openSharedPanel } from '@notrecode/web-plugin/shared-panel'
 import { openStatePort } from '@notrecode/web-plugin/state-port'
 import { artifactsPageErrorsGet, artifactsPageErrorsReport, type PageErrors } from '../contracts.ts'
 import { type Cause, Effect, Fiber, Match, Option, Queue, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
@@ -26,13 +27,33 @@ interface PagePort {
   readonly takePrepared: Effect.Effect<void>
 }
 
-type Extra = { readonly _tag: 'Reported'; readonly error: PageError } | { readonly _tag: 'Composed'; readonly text: string | null }
+type Extra =
+  | { readonly _tag: 'Reported'; readonly error: PageError }
+  | { readonly _tag: 'Composed'; readonly text: string | null }
+  | { readonly _tag: 'Placed'; readonly place: PagePlace }
+  | { readonly _tag: 'Acted' }
 
 const withoutScripts = 'Changes on this page are not saved: its scripts could not run here. Reload the page to try again.'
 const notKept = 'Changes on this page are not saved: the thread does not know it as a page that keeps them. Ask the agent to store it again.'
 
 const decodeError = Schema.decodeUnknownOption(PageError)
 const decodeCompose = Schema.decodeUnknownOption(PageCompose)
+const decodePlace = Schema.decodeUnknownOption(PagePlace)
+const decodeActed = Schema.decodeUnknownOption(PageActed)
+
+/**
+ * Where the person followed is inside this page, from the people who look at it: the newest of their views that tells a
+ * place (`notre.place`), or null while nobody followed is in it or none has told one.
+ */
+export const followedPlace = (people: ReadonlyArray<Looking>, participant: string): PageFollowPlace | null => {
+  const found = people.findLast(each => each.participant === participant && each.at?.offset !== undefined)
+  const at = found?.at
+  if (at === null || at === undefined || at.offset === undefined) return null
+  return at.item === undefined ? { type: 'notre.state-place', offset: at.offset } : { type: 'notre.state-place', item: at.item, offset: at.offset }
+}
+
+const samePlace = (one: PageFollowPlace | null, two: PageFollowPlace | null) =>
+  one === two || (one !== null && two !== null && one.item === two.item && one.offset === two.offset)
 
 /**
  * The page's text as plain words for the composer: control and direction characters a page could hide words with are
@@ -56,7 +77,8 @@ export const openPagePort = Effect.fnUntraced(function* (at: {
   readonly thread: string
   readonly artifact: string
 }): Effect.fn.Return<PagePort, never, KernelClient | Scope.Scope> {
-  const panel = yield* openSharedPanel({ thread: at.thread, kind: 'page', id: at.artifact })
+  // Looking is on so that the people who look at the page, and where they are in it, are known to the frames that follow.
+  const panel = yield* openSharedPanel({ thread: at.thread, kind: 'page', id: at.artifact, look: true })
   const client = yield* KernelClient
   const errors = yield* SubscriptionRef.make<PageErrors | null>(null)
   // What the page reported before this card opened, today: a page that failed on its last open says so at once.
@@ -72,6 +94,10 @@ export const openPagePort = Effect.fnUntraced(function* (at: {
     Match.valueTags(extra, {
       // A message with nothing left after cleaning keeps the one shown.
       Composed: ({ text }) => (text === null ? Effect.void : SubscriptionRef.set(prepared, text)),
+      // Where the person is in the page, for the others who look at it.
+      Placed: ({ place }) => panel.show(place.item === undefined ? { offset: place.offset } : { item: place.item, offset: place.offset }),
+      // The person acted inside the frame: a follow of this page stops, as on any other input of theirs (presence hears it).
+      Acted: () => Effect.sync(() => globalThis.dispatchEvent(new Event(followStopEvent))),
       // A report the server did not count is dropped: the count is a hint for the person, never a record.
       Reported: ({ error }) =>
         client.invoke(artifactsPageErrorsReport, { ...at, kind: error.kind, text: error.text }).pipe(
@@ -89,11 +115,25 @@ export const openPagePort = Effect.fnUntraced(function* (at: {
         Queue.offerUnsafe(extras, { _tag: 'Composed', text: composable(composed.value.text) })
         return true
       }
+      const placed = decodePlace(data)
+      if (Option.isSome(placed)) {
+        Queue.offerUnsafe(extras, { _tag: 'Placed', place: placed.value })
+        return true
+      }
+      if (Option.isSome(decodeActed(data))) {
+        Queue.offerUnsafe(extras, { _tag: 'Acted' })
+        return true
+      }
       const reported = decodeError(data)
       if (Option.isNone(reported)) return false
       Queue.offerUnsafe(extras, { _tag: 'Reported', error: reported.value })
       return true
     },
+    // Who follows the page, and where they are in it: the frames of this page scroll to the same place.
+    followed: followedIn('page').pipe(
+      Stream.zipLatestWith(panel.people, (who, people) => (who === null || who.id !== at.artifact ? null : followedPlace(people, who.participant))),
+      Stream.changesWith(samePlace),
+    ),
   })
 
   return {
