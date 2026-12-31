@@ -26,7 +26,7 @@ the thread still opens on its "Since you left" line, without the row.
    The whole check waits 1 s: a slower source is shown as it last answered, with its age, or as unknown when it never did.
    A source that answers a caller for the first time is listed as it stands, never as changes.
    Its read goes on for up to two minutes, checks made meanwhile share it, and the next check has the answer. This machine is read through `host.status`, which
-   lists no process, and the asks through one read, so the check stays usable on a busy machine. The last check is kept in memory: after a restart the first one lists everything.
+   lists no process, and the asks through one read, so the check stays usable on a busy machine. The last check survives a restart for the 200 most recent caller and thread pairs.
 
 ## How it plugs in
 

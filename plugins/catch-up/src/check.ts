@@ -1,7 +1,9 @@
 import type { WireError } from '@notrecode/kernel/errors'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { migrate } from '@notrecode/storage'
 import { Clock, Context, Duration, Effect, Fiber, Option, Ref, Schema, Stream } from 'effect'
+import { SqlClient } from 'effect/sql'
 import type { InstallationCheck } from './contracts.ts'
 import {
   AccountRows,
@@ -38,12 +40,23 @@ interface Reading {
   readonly older: ReadonlyArray<{ readonly source: string; readonly reason: string }>
 }
 
-interface LastCheck {
-  readonly at: number
-  readonly facts: ReadonlyArray<Fact>
-  /** The key prefixes this caller has never had an answer for: their first answer is where they stand, not a change. */
-  readonly unheard: ReadonlyArray<string>
-}
+const LastCheck = Schema.fromJsonString(
+  Schema.Struct({
+    at: Schema.Number,
+    facts: Schema.Array(
+      Schema.Struct({
+        key: Schema.String,
+        source: Schema.String,
+        value: Schema.String,
+        text: Schema.String,
+        event: Schema.optionalKey(Schema.Literal(true)),
+      }),
+    ),
+    /** The key prefixes this caller has never had an answer for: their first answer is where they stand, not a change. */
+    unheard: Schema.Array(Schema.String),
+  }),
+)
+type LastCheck = typeof LastCheck.Type
 
 const PeerWords = Schema.Struct({ message: Schema.String })
 
@@ -323,31 +336,57 @@ const stateOf = (check: { readonly last: LastCheck | undefined; readonly changes
   return check.uncompared > 0 ? 'incomplete' : 'unchanged'
 }
 
-/**
- * `catchUp.installation`: reads every source at once and compares with what this caller saw last. The last check lives in
- * memory, per participant and thread: after a restart the next check lists everything and says so.
- */
+/** Keep only the caller's comparison facts. Source reads and their deadlines belong to this process. */
 export const makeInstallationCheck = Effect.gen(function* () {
-  const seen = yield* Ref.make<ReadonlyMap<string, LastCheck>>(new Map())
+  const sql = yield* SqlClient.SqlClient
+  yield* migrate({
+    plugin: 'catch-up',
+    migrations: [
+      {
+        id: '001-installation-cursors',
+        run: Effect.asVoid(sql`CREATE TABLE catch_up_installation (
+          position INTEGER PRIMARY KEY,
+          caller TEXT NOT NULL UNIQUE,
+          cursor TEXT NOT NULL
+        )`),
+      },
+    ],
+  })
   const sourcesUntil = yield* makeSources
 
   return Effect.fn('catch-up installation')(function* (input: { readonly full?: boolean; readonly threadId?: string }) {
     const invocation = yield* CurrentInvocation
     const thread = input.threadId ?? invocation.scope.thread
-    const caller = `${invocation.participant.id} ${thread ?? ''}`
+    const caller = JSON.stringify([invocation.participant.kind, invocation.participant.id, thread ?? null])
     const deadline = (yield* Clock.currentTimeMillis) + patienceMs
     const reading = yield* readInstallation(thread).pipe(Effect.provideService(Sources, sourcesUntil(deadline)))
-    const at = yield* Clock.currentTimeMillis
-    const last = (yield* Ref.get(seen)).get(caller)
     const silent = (fact: Fact) => reading.unknown.some(entry => fact.key.startsWith(entry.keys))
-    // What did not answer keeps what the last check knew, so the next one still compares with it.
-    const kept = (last?.facts ?? []).filter(fact => silent(fact) && !reading.facts.some(now => now.key === fact.key))
-    yield* Ref.update(seen, before => {
-      const next = new Map(before)
-      next.delete(caller)
-      next.set(caller, { at, facts: [...reading.facts, ...kept], unheard: stillUnheard(last, reading.unknown) })
-      return new Map([...next].slice(-callersKept))
-    })
+    const saved = yield* Effect.gen(function* () {
+      const [row] = yield* sql<{ readonly cursor: string }>`SELECT cursor FROM catch_up_installation WHERE caller = ${caller}`
+      const previous = row === undefined ? undefined : yield* Schema.decodeUnknownEffect(LastCheck)(row.cursor)
+      const kept = (previous?.facts ?? []).filter(fact => silent(fact) && !reading.facts.some(now => now.key === fact.key))
+      const cursor = yield* Schema.encodeEffect(LastCheck)({
+        at: yield* Clock.currentTimeMillis,
+        facts: [...reading.facts, ...kept],
+        unheard: stillUnheard(previous, reading.unknown),
+      })
+      // Replacing a caller gives it the newest position even when two checks share a timestamp.
+      yield* sql`INSERT OR REPLACE INTO catch_up_installation (caller, cursor) VALUES (${caller}, ${cursor})`
+      // whole-table-read: the cursor cache holds at most 200 callers plus this write.
+      yield* sql`DELETE FROM catch_up_installation WHERE position <= (
+        SELECT position FROM catch_up_installation ORDER BY position DESC LIMIT 1 OFFSET ${callersKept}
+      )`
+      return previous
+    }).pipe(sql.withTransaction, Effect.result)
+    if (saved._tag === 'Failure')
+      return {
+        state: 'incomplete',
+        since: null,
+        changes: [],
+        unknown: [...unanswered(reading), { source: 'previous check', reason: 'Could not load or save the last check. Try again.' }],
+        now: listed(reading.facts),
+      } satisfies InstallationCheck
+    const last = saved.success
     const known = new Set(last?.facts.map(fact => fact.key))
     // A source that was silent until now has nothing to compare with: it is listed as it stands, never as changes.
     const firstHeard = reading.facts.filter(fact => !known.has(fact.key) && last?.unheard.some(keys => fact.key.startsWith(keys)) === true)
