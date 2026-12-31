@@ -133,9 +133,11 @@ describe('web: compact rows with subagents at work', () => {
           const extra = 'Find a picnic spot'
           const secondTask = 'Check the train times'
           const release = (task: string) => (task === tasks[1] || task === tasks[2] ? path.join(gates, String(tasks.indexOf(task))) : gate)
+          // A rule matches a conversation's first message: the ferry thread's second turn needs a pair of its own under it.
+          const turns = [...tasks.map(task => ({ task, until: release(task) })), ...[tasks[1]!, extra, secondTask].map(task => ({ task, until: gate }))]
           const script = JSON.stringify(
             // Keep each turn active through all three viewports, even past the shell’s automatic background cutoff.
-            [...tasks, resume, extra, secondTask].flatMap(task => [
+            turns.flatMap(({ task, until }) => [
               {
                 match: task,
                 toolCalls: [
@@ -144,7 +146,7 @@ describe('web: compact rows with subagents at work', () => {
                     params: {
                       onTimeout: 'kill',
                       timeoutMs: 180_000,
-                      command: `while [ ! -e ${release(task)} ] && [ -d ${gates} ]; do sleep 0.05; done; echo released`,
+                      command: `while [ ! -e ${until} ] && [ -d ${gates} ]; do sleep 0.05; done; echo released`,
                     },
                   },
                 ],
