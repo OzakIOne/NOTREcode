@@ -8,12 +8,19 @@ import { desktop, fill, openSession, phone, platform, press, seeVisible } from '
  * queue's, and over the messages that scroll behind it (owner 2026-12-31: "juste au dessus de la prompt input message box
  * collé … dans le meme style de container … faut que ca passe par dessus le texte derriere").
  *
- * `NOTRECODE_SCREENSHOTS=1` writes `thread-line-glued/{desktop,phone}-{newest,scrolled}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `thread-line-glued/{desktop,phone}-{1..7}-<state>.png`, one per state the line goes
+ * through: alone on the message box, scrolled, on the queue, the queue open, scrolled, the Status box open, and the turn done.
  */
 
 const lineSelector = '[data-part="thread-lane"] [data-part="thread-line"]'
 
 /** The line's box, the queue card's and the scroller's, and what the page draws at the line's middle. */
+const scrollBy = (page: Page, distance: number) =>
+  Effect.gen(function* () {
+    yield* Effect.promise(() => page.locator('#messages').evaluate((node, by) => node.closest('[id$="thread-scroll"]')?.scrollBy(0, by), distance))
+    yield* Effect.promise(() => page.waitForTimeout(400))
+  })
+
 const placed = (page: Page) =>
   Effect.promise(() =>
     page.evaluate(selector => {
@@ -27,6 +34,7 @@ const placed = (page: Page) =>
       return {
         line: edges(line),
         queue: edges(document.querySelector('[data-part="thread-status"] [data-part="queue"]')),
+        card: edges(document.querySelector('[data-part="composer-card"]')),
         on: line !== null && middle !== null && line.contains(middle),
         filled: line === null ? '' : getComputedStyle(line).backgroundColor,
       }
@@ -55,6 +63,7 @@ describe('the thread line on the queue', () => {
               ],
             },
             { text: ['Done.'] },
+            { text: ['Release notes read.'] },
           ])
           yield* Effect.addFinalizer(() => fs.writeFileString(gate, '').pipe(Effect.ignore))
           const { invoke, open, pageErrors, paths } = yield* openSession(script, {
@@ -72,9 +81,21 @@ describe('the thread line on the queue', () => {
           yield* fill(page, '#message-draft', 'Hold')
           yield* press(page, '#message-draft', 'Enter')
           yield* seeVisible(page, `${lineSelector} [data-part="line-working"]:visible`, 30_000)
+          const shoot = (state: string) => paths.shoot(page, `thread-line-glued/${viewport.name}-${state}.png`)
+
+          const alone = yield* placed(page)
+          const onCard = (alone.card?.top ?? 0) - (alone.line?.bottom ?? 0)
+          assert.isTrue(onCard >= 0 && onCard <= 8, `with no queue the line stands on the message box: ${JSON.stringify(alone)}`)
+          yield* shoot('1-working')
+          yield* scrollBy(page, -400)
+          assert.deepStrictEqual((yield* placed(page)).line, alone.line, 'alone, the line stays on the message box while the messages scroll')
+          yield* shoot('2-working-scrolled')
+          yield* scrollBy(page, 10_000)
+
           yield* fill(page, '#message-draft', 'then check the release notes')
           yield* press(page, '#message-draft', 'Enter')
           yield* seeVisible(page, '[data-part="thread-status"] [data-part="queue"]', 10_000)
+          yield* Effect.promise(() => page.waitForTimeout(400))
 
           const newest = yield* placed(page)
           assert.isNotNull(newest.line)
@@ -84,16 +105,39 @@ describe('the thread line on the queue', () => {
           assert.strictEqual(newest.line?.left, newest.queue?.left, 'the line and the queue share their left edge')
           assert.strictEqual(newest.line?.right, newest.queue?.right, 'the line and the queue share their right edge')
           assert.notStrictEqual(newest.filled, 'rgba(0, 0, 0, 0)', 'the line is filled: no word behind it shows through')
-          yield* paths.shoot(page, `thread-line-glued/${viewport.name}-newest.png`)
+          yield* shoot('3-queued')
 
-          yield* Effect.promise(() => page.locator('#messages').evaluate(node => node.closest('[id$="thread-scroll"]')?.scrollBy(0, -400)))
+          const header = page.locator('[data-part="thread-status"] [data-part="queue-header"]')
+          yield* Effect.promise(() => header.click())
+          yield* seeVisible(page, '[data-part="thread-status"] [data-part="queue-list"]', 10_000)
           yield* Effect.promise(() => page.waitForTimeout(400))
+          const unfolded = yield* placed(page)
+          const onOpenQueue = (unfolded.queue?.top ?? 0) - (unfolded.line?.bottom ?? 0)
+          assert.isTrue(onOpenQueue >= 0 && onOpenQueue <= 8, `the line rides up on the open queue: ${JSON.stringify(unfolded)}`)
+          yield* shoot('4-queue-open')
+          yield* Effect.promise(() => header.click())
+          yield* Effect.promise(() => page.waitForTimeout(400))
+
+          yield* scrollBy(page, -400)
           const scrolled = yield* placed(page)
           assert.deepStrictEqual(scrolled.line, newest.line, 'the line stays on the queue while the messages scroll behind it')
           assert.isTrue(scrolled.on, 'the line is drawn over the messages, not under them')
-          yield* paths.shoot(page, `thread-line-glued/${viewport.name}-scrolled.png`)
+          yield* shoot('5-queued-scrolled')
+          yield* scrollBy(page, 10_000)
+
+          yield* Effect.promise(() => page.locator(lineSelector).click())
+          yield* seeVisible(page, '[data-part="thread-status"][data-open]', 10_000)
+          yield* Effect.promise(() => page.waitForTimeout(400))
+          yield* shoot('6-status-open')
+          const close = page.locator('[aria-label="Close Status"]:visible')
+          yield* Effect.promise(() => ((viewport.touch ?? false) ? close.click() : page.keyboard.press('Escape')))
+          yield* Effect.promise(() => page.locator('[data-part="thread-status"][data-open]').waitFor({ state: 'detached', timeout: 5_000 }))
 
           yield* fs.writeFileString(gate, '')
+          yield* seeVisible(page, '#messages :text("Release notes read.")', 30_000)
+          yield* Effect.promise(() => page.locator(lineSelector).waitFor({ state: 'detached', timeout: 15_000 }))
+          yield* scrollBy(page, 10_000)
+          yield* shoot('7-done')
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),
       180_000,
