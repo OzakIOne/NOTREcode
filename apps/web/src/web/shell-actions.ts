@@ -3403,6 +3403,16 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     run: call => [call.m.OpenedPartMenu(call.input)],
   }),
   action({
+    name: 'ui.part.move',
+    affects: ['kernel'],
+    paletteless: 'The item menu lists the destinations declared by its plugin.',
+    webmcpLocal: true,
+    title: 'Move a page item',
+    description: 'Move the item from its original slot to a declared destination. Use the original slot as destination to reset. Run only when the user asked.',
+    input: Schema.Struct({ slot: Schema.NonEmptyString, item: Schema.NonEmptyString, destination: Schema.NonEmptyString }),
+    run: call => [call.m.MovedPart(call.input)],
+  }),
+  action({
     name: 'ui.part.hide',
     affects: ['kernel'],
     paletteless: 'The selected part supplies the slot and item in its context menu.',

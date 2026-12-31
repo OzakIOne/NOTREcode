@@ -563,6 +563,7 @@ const regionRow = <Msg>(
     const added = without('shown')
     const remaining = removeAt(getIn(row.entry, ['labels']), row.item.id)
     const update = {
+      ...Object.fromEntries(recordEntries(row.entry).filter(([key]) => key === 'destinations' || key === 'views')),
       ...(recordEntries(remaining).length ? { labels: remaining } : {}),
       hidden: here && !row.offered ? [...hidden, row.item.id] : hidden,
       shown: !here && row.offered ? [...added, row.item.id] : added,

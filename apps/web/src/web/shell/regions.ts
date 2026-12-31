@@ -15,7 +15,7 @@ import type { ShellBodyRequirements, ShellRegistry } from './shell-layout.ts'
 import { type RegionLayout, ShellMessage, type ShellModel } from './shell-model.ts'
 import { StatusItems } from './status-items.ts'
 import { pageOperations } from '@notrecode/web-plugin/page-sources'
-import { type composerPopoverSlot, threadCoreItems, type ThreadRegionName } from '@notrecode/threads/web/thread-regions'
+import { composerPopoverSlot, ThreadRegions, threadCoreItems, type ThreadRegionName } from '@notrecode/threads/web/thread-regions'
 
 /**
  * The shell's regions as slots (golden rule 1, VISION 1.30 and 10.56): every place the shell draws for itself is a
@@ -48,7 +48,7 @@ const ordered = <Item extends SlotOrderable>(items: ReadonlyArray<Item>) => reso
 
 /** Whether a region draws at least one item once `web.regions` applied (a plugin off or its item hidden draws none). */
 const fills = (registry: Pick<ShellRegistry, 'slotItems'>, model: Pick<ShellModel, 'regionLayout'>, name: string) =>
-  arranged(ordered(registry.slotItems(name)), model.regionLayout[name]).length > 0
+  arranged(ordered(placed(registry, model.regionLayout, name)), model.regionLayout[name]).length > 0
 
 /**
  * Whether the page scopes a project (views-and-projects VP4): the layout shown turns project scope on and the projects
@@ -67,13 +67,66 @@ const offRail = (registry: Pick<ShellRegistry, 'slotItems' | 'kind'>, model: Pic
   registry.kind(panel.kind)?.project === 'follows' && scopesProject(registry, model) && fills(registry, model, ShellRegions.railProjectApps)
 
 const parts = (registry: Pick<ShellRegistry, 'slotItems'>, slot: string) =>
-  [...coreRegionItems, ...threadCoreItems, ...registry.slotItems(slot)].filter(entry => entry.slot === slot && entry.hideable !== undefined)
+  [...coreRegionItems, ...threadCoreItems, ...registry.slotItems(slot)].filter(entry => entry.slot === slot && (entry.hideable || entry.destinations || entry.viewModes))
+
+type Catalog = Pick<ShellRegistry, 'slotItems'>
+type Part = ReturnType<typeof parts>[number]
+
+const destinations = (registry: Catalog, entry: Part) =>
+  (entry.destinations ?? []).filter(({ slot }) =>
+    slot !== entry.slot && knownRegions.has(slot) &&
+    ![...coreRegionItems, ...threadCoreItems, ...registry.slotItems(slot)].some(other => other.slot === slot && other.id === entry.id),
+  )
+
+// An unavailable target or a conflicting item restores the original placement without losing the preference.
+const destination = (registry: Catalog, layout: RegionLayout, entry: Part) => {
+  const target = layout[entry.slot]?.destinations?.[entry.id]
+  if (!target || !destinations(registry, entry).some(option => option.slot === target)) return entry.slot
+  for (const [source, prefs] of Object.entries(layout)) {
+    if (source !== entry.slot && prefs.destinations?.[entry.id] === target &&
+      registry.slotItems(source).some(other => other.id === entry.id && other.destinations?.some(option => option.slot === target))) return entry.slot
+  }
+  return target
+}
+
+const placed = (registry: Catalog, layout: RegionLayout, slot: string) => {
+  const home = registry.slotItems(slot)
+  const sources = Object.entries(layout).filter(([, prefs]) => prefs.destinations && Object.values(prefs.destinations).includes(slot))
+  if (!sources.length && !layout[slot]?.destinations) return home
+  const incoming = sources.flatMap(([source]) => registry.slotItems(source).filter(entry =>
+    source !== slot && destination(registry, layout, entry) === slot && !StatusItems.isHidden(layout[source], entry),
+  ))
+  return [...home.filter(entry => destination(registry, layout, entry) === slot), ...incoming]
+}
+
+const preference = (layout: RegionLayout, slot: string, item: string, field: 'destinations' | 'views', value: string) => {
+  const prefs = { ...layout[slot] }
+  const choices = { ...prefs[field] }
+  if (value) choices[item] = value
+  else delete choices[item]
+  if (Object.keys(choices).length) prefs[field] = choices
+  else delete prefs[field]
+  const next = { ...layout }
+  if (Object.keys(prefs).length) next[slot] = prefs
+  else delete next[slot]
+  return next
+}
 
 export class Regions {
   static readonly parts = parts
+  static readonly destinations = destinations
+  static readonly destination = destination
+  static move(registry: Catalog, layout: RegionLayout, input: { slot: string; item: string; destination: string }): RegionLayout {
+    const entry = parts(registry, input.slot).find(part => part.id === input.item)
+    if (!entry?.destinations) return layout
+    const target = input.destination
+    if (target === input.slot) return preference(layout, input.slot, input.item, 'destinations', '')
+    const next = preference(layout, input.slot, input.item, 'destinations', target)
+    return destination(registry, next, entry) === target ? next : layout
+  }
   static visibility(registry: Pick<ShellRegistry, 'slotItems'>, layout: RegionLayout, input: { slot: string; item: string; hidden: boolean; label?: string | undefined }): RegionLayout {
     const entry = parts(registry, input.slot).find(part => part.id === input.item)
-    if (!entry) return layout
+    if (!entry?.hideable) return layout
     const peer = entry.hideable?.peer
     const other =
       peer &&
@@ -142,6 +195,7 @@ export type ShellRegions = typeof ShellRegions
 type ShellRegionName = ShellRegions[keyof ShellRegions]
 
 /** A region this view draws: one of the shell's, one of the thread panel's (`thread/thread-regions.ts`), the composer's popover or the status bar's items. */
+const knownRegions = new Set<string>([...Object.values(ShellRegions), ...Object.values(ThreadRegions), composerPopoverSlot, StatusItems.slot])
 type RegionName = ShellRegionName | ThreadRegionName | typeof composerPopoverSlot | typeof StatusItems.slot
 
 /**
@@ -312,8 +366,7 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
     // An item whose `when` does not hold for this region's input, core or plugin, takes no wrapper either.
     const core = [...coreRegionItems, ...threadCoreItems].filter(item => item.slot === input.name && slotWhenHolds({ when: item.when, params }))
     // A command item has no code of its own to stand aside: one whose operations nobody serves here takes no place.
-    const items = registry
-      .slotItems(input.name)
+    const items = placed(registry, model.regionLayout, input.name)
       .filter(item => slotWhenHolds({ when: item.when, params }) && (item.command === undefined || pageOperations.serves(item.requires)))
     const awaited = model.pluginsLoaded ? [] : (input.remembered ?? []).filter(known => !items.some(item => item.id === known.id))
     const settled = arranged(resolveSlot([...core, ...items, ...awaited]).ordered, model.regionLayout[input.name])
@@ -335,6 +388,8 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
       .attr('data-region-awaits', model.pluginsLoaded ? undefined : '')
       .children(
         ordered.map(item => {
+          const source = items.find(entry => entry.id === item.id)
+          const slot = source?.slot ?? input.name
           const content = input.core[item.id]
           const command = 'command' in item ? item.command : undefined
           const drawn = () => {
@@ -342,14 +397,14 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
             if (command !== undefined) return input.command?.({ id: item.id, title: item.title, icon: item.icon, command }) ?? null
             const wrap = (message: LayoutMessage) =>
               (message._tag === 'BodyEmitted' ? input.onItemEvent?.(item.id, message.event) : undefined) ?? toPanels(message)
-            return itemView(h, model.panels, { wrap, slot: { name: input.name, input: input.input, when: input.when, key: input.key, item: item.id } })
+            return itemView(h, model.panels, { wrap, slot: { name: slot, input: input.input, when: input.when, key: input.key, item: item.id } })
           }
           let wrapper = h.div
             .key(item.id)
             .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
             .attr('data-ui-item', item.id)
-          if ('hideable' in item && item.hideable !== undefined) {
-            const open = (x: number, y: number) => ShellMessage.OpenedPartMenu({ slot: input.name, item: item.id, x, y })
+          if (('hideable' in item && item.hideable !== undefined) || source?.destinations || source?.viewModes) {
+            const open = (x: number, y: number) => ShellMessage.OpenedPartMenu({ slot, item: item.id, x, y })
             wrapper = wrapper
               .attr('data-press-menu', '')
               .on('contextmenu', ({ x, y }) => open(x, y), { preventDefault: true })

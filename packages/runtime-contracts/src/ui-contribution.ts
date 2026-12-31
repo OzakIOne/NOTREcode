@@ -885,6 +885,10 @@ export const UiContribution = Schema.Union([
      * Offered, not drawn, until a person adds it (the status bar's items popover writes `web.regions` › `shown`): for an item
      * that spends machine time while it draws, such as a host reading polled every few seconds. Default false.
      */
+    /** Alternate regions whose inputs this item understands. The source remains its stable identity. */
+    destinations: Schema.optionalKey(Schema.NonEmptyArray(Schema.Struct({ slot: SlotName, title: Schema.NonEmptyString }))),
+    /** Named presentations the item accepts as its viewMode input. Omitted input selects its original view. */
+    viewModes: Schema.optionalKey(Schema.NonEmptyArray(Schema.Struct({ id: Schema.NonEmptyString, title: Schema.NonEmptyString }))),
     /** Allow the local Hide action. A peer placement must opt in reciprocally in the same plugin. */
     hideable: Schema.optionalKey(Schema.Struct({ peer: Schema.optionalKey(Schema.Struct({ slot: Schema.String, id: Schema.String })) })),
     hiddenByDefault: Schema.optionalKey(Schema.Boolean),

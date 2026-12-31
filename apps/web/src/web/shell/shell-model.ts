@@ -574,6 +574,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   /** `page.status.hide`: a status bar item leaves the bar, or comes back (one offered hidden is added). */
   OpenedPartMenu: { slot: Schema.String, item: Schema.String, x: Schema.Number, y: Schema.Number },
   ClosedPartMenu: {},
+  MovedPart: { slot: Schema.String, item: Schema.String, destination: Schema.String },
   HidPart: { slot: Schema.String, item: Schema.String, hidden: Schema.Boolean, label: Schema.optionalKey(Schema.String) },
   HidStatusItem: { item: Schema.String, hidden: Schema.Boolean },
   /** `page.status.menu`: the status bar's items popover opens or closes. */

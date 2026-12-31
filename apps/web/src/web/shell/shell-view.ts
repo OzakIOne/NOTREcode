@@ -1462,16 +1462,37 @@ export const makeShellView = (options: ShellViewOptions) => {
                 const open = model.partMenu
                 if (!open) return null
                 const entries = Regions.parts(registry, open.slot)
-                const items = entries.flatMap(entry => {
+                const selected = entries.find(entry => entry.id === open.item)
+                if (!selected) return null
+                const actions = new Map<string, { label: string; run: (label: string) => ShellMessage }>()
+                const identity = { slot: open.slot, item: open.item }
+                for (const entry of entries) {
                   const hidden = StatusItems.isHidden(model.regionLayout[open.slot], entry)
-                  return entry.id === open.item || hidden ? [{ value: entry.id, label: (hidden ? 'Show ' : 'Hide ') + (model.regionLayout[open.slot]?.labels?.[entry.id] ?? entry.title ?? entry.id) }] : []
+                  if (!entry.hideable || (entry.id !== open.item && !hidden)) continue
+                  const title = model.regionLayout[open.slot]?.labels?.[entry.id] ?? entry.title ?? entry.id
+                  actions.set(hidden ? `show:${entry.id}` : 'hide', {
+                    label: hidden ? `Show ${title}` : `Hide ${title}`,
+                    run: label => ShellMessage.HidPart({ slot: open.slot, item: entry.id, hidden: !hidden, ...(label && !hidden ? { label } : {}) }),
+                  })
+                }
+                const current = Regions.destination(registry, model.regionLayout, selected)
+                for (const { slot, title } of Regions.destinations(registry, selected)) {
+                  if (slot !== current) actions.set(`move:${slot}`, {
+                    label: `Move to ${title}`,
+                    run: () => ShellMessage.MovedPart({ ...identity, destination: slot }),
+                  })
+                }
+                if (current !== open.slot) actions.set('move:reset', {
+                  label: 'Move back',
+                  run: () => ShellMessage.MovedPart({ ...identity, destination: open.slot }),
                 })
+                const items = Array.from(actions, ([value, action]) => ({ value, label: action.label }))
                 return PartMenu(h, {
                   key: 'part-menu',
-                  props: { items, ...open },
+                  props: { items, ...open, slot: current },
                   onEmit: event =>
                     event._tag === 'Picked'
-                      ? ShellMessage.HidPart({ slot: open.slot, item: event.value, hidden: event.value === open.item, ...(event.label ? { label: event.label } : {}) })
+                      ? actions.get(event.value)?.run(event.label) ?? ShellMessage.ClosedPartMenu()
                       : ShellMessage.ClosedPartMenu(),
                 })
               },

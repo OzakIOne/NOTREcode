@@ -708,3 +708,23 @@ it.effect('declared plugin parts can be restored while an undeclared sibling and
     assert.strictEqual(Regions.visibility(registry, layout, { slot, item, hidden: false }), layout)
   }).pipe(Effect.scoped),
 )
+
+it.effect('a declared destination moves the same plugin body and reset restores its original place', () =>
+  Effect.gen(function* () {
+    const registry = shellRegistry()
+    const slot = 'shell.notices'
+    const item = 'movable'
+    const destination = 'shell.overlays'
+    registry.registerSlotItem({ slot, id: item, plugin: 'example', body: () => Promise.resolve(demoBody('Moved')), destinations: [{ slot: destination, title: 'Overlays' }] })
+    const page = yield* bootShell({ registry })
+    const selector = (name: string) => `[data-ui-region="${name}"] > [data-ui-item="movable"] [data-demo]`
+    yield* appeared(page.element, selector(slot))
+    const initial = page.model().regionLayout
+    assert.strictEqual(Regions.move(registry, initial, { slot, item, destination: 'shell.drawer' }), initial)
+    const layout = Regions.move(registry, initial, { slot, item, destination })
+    page.root.send(ShellMessage.ReceivedRegionLayout({ layout }))
+    yield* appeared(page.element, selector(destination))
+    assert.isNull(page.element.querySelector(selector(slot)))
+    assert.deepStrictEqual(Regions.move(registry, layout, { slot, item, destination: slot }), initial)
+  }).pipe(Effect.scoped),
+)

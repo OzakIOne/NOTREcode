@@ -30,7 +30,9 @@ Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding thei
 - [x] Composer controls. Fleet run e9bd4a2e2d7949f0 verifies both enabled controls, hiding, and recovery in Settings. Desktop and phone pictures are in apps/web/artifacts/u5-*.webp.
 - [x] Declared parts. apps/web/test/shell-regions.effect.test.ts covers a plugin item, an undeclared sibling, unrelated ownership and removal. The page exposes page.ui.part.menu and page.ui.part.hide, with parts in page.state.
 
-Resume here with slice 3 after owner review. New product choices remain open pending megacook.
+DECIDED UC6. The original slot and item identify a moved contribution. A destination must be a named region declared by the plugin. When a destination disappears or has a conflicting id, use the original placement. Move back clears the override.
+
+Resume here with slice 4. New product choices remain open pending megacook.
 
 ### Review 76830dba
 

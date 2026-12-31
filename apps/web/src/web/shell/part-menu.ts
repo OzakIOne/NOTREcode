@@ -35,7 +35,7 @@ export const PartMenu = PartMenuDef.make({
   },
   view: (h, label) => {
     const open = h.props
-    const items = open.items.map(entry => label && entry.value === open.item ? { ...entry, label: `Hide ${label}` } : entry)
+    const items = open.items.map(entry => label && entry.value === 'hide' ? { ...entry, label: `Hide ${label}` } : entry)
     return Menu(h, {
       key: 'part-menu',
       props: { open: true, items, anchor: { x: open.x, y: open.y - 24, width: 0, height: 48 }, side: 'top', align: 'start' },
