@@ -24,8 +24,10 @@ const refOf = (author: CommentAuthor): ParticipantRef => ({ id: author.id, kind:
 
 const nameOf = (author: CommentAuthor) => author.name ?? author.id
 
-const anchorOf = (comment: Comment): RowAnchor | undefined =>
-  comment.anchor.kind === 'diffLine' ? undefined : { kind: comment.anchor.kind, id: comment.anchor.id }
+const anchorOf = ({ anchor }: Comment): RowAnchor | undefined => {
+  if (anchor.kind === 'message') return { kind: 'message', id: anchor.id }
+  return anchor.kind === 'toolCall' ? { kind: 'toolCall', id: anchor.id } : undefined
+}
 
 /** The `comments.list` narrowing to the comments on what a comment hangs on. */
 const onSameAnchor = (comment: Comment) => {

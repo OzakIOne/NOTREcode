@@ -61,7 +61,8 @@ export const makeLiveTerminals = Effect.fn('live terminals make')(function* (opt
         env: session.env,
         home: home === undefined ? '' : yield* canonical(home),
         profile: session.env['NOTRECODE_PROFILE'],
-      })
+        // A hash that fails here is a broken server, not a refusal the terminal can act on.
+      }).pipe(Effect.orDie)
       if (theirs !== mine)
         return yield* new SharedServerRefused({
           message: "this terminal's NOTRECODE_* variables differ from the ones this server started with",
