@@ -2,9 +2,11 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { local, type ProfileOptions, type Runtime } from '@notrecode/runtime'
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from 'effect'
-import { leftoversList } from '../src/contracts.ts'
+import { local, type ProfileOptions, type Runtime } from '../src/index.ts'
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Schema } from 'effect'
+
+/** What this test reads of `leftovers.list`, called by id: the runtime does not depend on the plugin, in its tests either. */
+const Report = Schema.Struct({ kinds: Schema.Array(Schema.Struct({ kind: Schema.String })) })
 
 /** A fresh installation home and project directory; `NOTRECODE_HOME` is the only environment the runtime sees. */
 const scratch = Effect.gen(function* () {
@@ -43,6 +45,9 @@ describe('the leftovers built-in', () => {
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
 
+            // Asked first: it is the operation that brings the plugin into this boot (`boot.gen.json`).
+            const report = yield* kernel.invokeEncoded('leftovers.list', {}).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Report)))
+
             // Its Settings section is the plugin's own Effect UI island (`./ui/settings`), contributed by the plugin
             // itself: the built-in serves no `ui/` folder for it any more.
             const sections = (yield* kernel.invoke(uiContributions, {})).filter(entry => entry._tag === 'SettingsSection')
@@ -61,7 +66,6 @@ describe('the leftovers built-in', () => {
 
             // The ownership ledger and the workspace, runs and artifacts built-ins are on by default: their kinds answer `ok` (the
             // ledger has no record of this run), the others `unavailable`.
-            const report = yield* kernel.invoke(leftoversList, {})
             assert.deepStrictEqual(
               report.kinds.map(kind => kind.kind),
               ['process', 'workspace', 'unlanded-thread', 'jj-workspace', 'git-lock', 'run', 'artifact', 'owned', 'pull-request-ref', 'trigger'],

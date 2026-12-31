@@ -6,7 +6,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { type HistoryEntry, pluginsHistory } from '@notrecode/plugin-host/contracts'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { exposureOf, local, type ProfileOptions, type Runtime } from '@notrecode/runtime'
+import { exposureOf, local, type ProfileOptions, type Runtime } from '../src/index.ts'
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Schema } from 'effect'
 
 /** A fresh installation home and project directory; `NOTRECODE_HOME` is the only environment the runtime sees. */

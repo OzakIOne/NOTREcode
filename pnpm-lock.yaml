@@ -2368,12 +2368,6 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
-      '@notrecode/plugin-host':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-host
-      '@notrecode/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
@@ -5505,9 +5499,6 @@ importers:
       '@notrecode/compute':
         specifier: workspace:*
         version: link:..
-      '@notrecode/compute-local':
-        specifier: workspace:*
-        version: link:../../compute-local
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
@@ -7920,9 +7911,6 @@ importers:
       '@notrecode/leftovers':
         specifier: workspace:*
         version: link:..
-      '@notrecode/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts

@@ -7,8 +7,6 @@ Compute provider `local` for [@notrecode/compute](../compute/README.md): each ma
    in its own process group, the one-time token in `NOTRECODE_ENROLLMENT_TOKEN`, stderr to `<machine>/worker.log`.
    Destroy kills the group and removes the directory. Options: `nodePath`, `workerMain`, `homeRoot`,
    `costMicrosPerHour` (0), `tools` (`node`). A relative `nodePath` makes the provider not configured, with a hint.
-2. `inProcessComputePlugin(options)` — the same provider with the worker as a fiber in this process: no Node boot per
-   machine, for tests and single-process setups.
 
 Config: `plugins.builtin.compute-local`, off by default: `enabled`, and in `config` `homeRoot`, `nodePath` and
 `costMicrosPerHour` (schema in `src/options.ts`). Honours `cpu` (slots), `labels`, `idleTtlMs`.
