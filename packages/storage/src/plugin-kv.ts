@@ -1,6 +1,6 @@
 import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { type Migration, migrate } from './index.ts'
+import { type Migration, migrate, PluginKvQuotaBytes } from './index.ts'
 
 /**
  * A small key-value store a plugin keeps its few values in (a last choice, a cache of names, a list of snippets), so a
@@ -9,8 +9,7 @@ import { type Migration, migrate } from './index.ts'
  * instead. Values are JSON; keys are strings; `scan` pages through one prefix in key order.
  *
  * `makePluginKv(plugin)` returns a handle bound to that plugin's id, so no call names another plugin's keys. Every value
- * is scoped to an owner: the installation (one value for the whole install) or a project, thread or person by id. Quota,
- * export and removal, and the read-only agent query come in later slices (plan 40 K2 to K4).
+ * is scoped to an owner: the installation (one value for the whole install) or a project, thread or person by id. Export and removal, and the read-only agent query come in later slices (plan 40 K3 to K4).
  */
 
 /** What a plugin's value is stored under: the installation as a whole, or one project, thread or person. */
@@ -36,6 +35,13 @@ class PluginKvFailure extends Schema.TaggedError<PluginKvFailure>()('PluginKvFai
   message: Schema.String,
   hint: Schema.String,
 }) {}
+
+export class PluginKvQuotaExceeded extends Schema.TaggedError<PluginKvQuotaExceeded>()('PluginKvQuotaExceeded', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+const decodeUsage = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Struct({ bytes: Schema.Int })]))
 
 const hint = 'Run the call again. If it keeps failing, run `notre doctor` to check the database.'
 
@@ -86,7 +92,7 @@ export interface PluginKvScanInput {
 
 interface PluginKv {
   readonly get: (input: PluginKvKeyInput) => Effect.Effect<Option.Option<Schema.Json>, PluginKvFailure>
-  readonly set: (input: PluginKvSetInput) => Effect.Effect<void, PluginKvFailure>
+  readonly set: (input: PluginKvSetInput) => Effect.Effect<void, PluginKvFailure | PluginKvQuotaExceeded>
   readonly delete: (input: PluginKvKeyInput) => Effect.Effect<void, PluginKvFailure>
   readonly scan: (input: PluginKvScanInput) => Effect.Effect<PluginKvPage, PluginKvFailure>
 }
@@ -100,6 +106,7 @@ const maxPageSize = 1000
  */
 export const makePluginKv = Effect.fn('plugin-kv open')(function* (plugin: string) {
   const sql = yield* SqlClient.SqlClient
+  const quota = yield* PluginKvQuotaBytes
   yield* migrate({ plugin: 'plugin-kv', migrations }).pipe(Effect.mapError(failed('open its table')))
 
   const kv: PluginKv = {
@@ -116,12 +123,24 @@ export const makePluginKv = Effect.fn('plugin-kv open')(function* (plugin: strin
       const where = yield* columnsOf(input.owner)
       const text = yield* encodeJson(input.value).pipe(Effect.mapError(failed('encode a value')))
       const updatedAt = yield* Clock.currentTimeMillis
-      yield* sql`INSERT INTO plugin_kv (plugin, scope, owner, key, value, updated_at)
-          VALUES (${plugin}, ${where.scope}, ${where.owner}, ${input.key}, ${text}, ${updatedAt})
-          ON CONFLICT (plugin, scope, owner, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`.pipe(
-        Effect.mapError(failed('write a value')),
-        Effect.asVoid,
-      )
+      // Measure after the upsert so a replacement counts once. Failing here rolls back the entire write.
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`INSERT INTO plugin_kv (plugin, scope, owner, key, value, updated_at)
+            VALUES (${plugin}, ${where.scope}, ${where.owner}, ${input.key}, ${text}, ${updatedAt})
+            ON CONFLICT (plugin, scope, owner, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+            const rows = yield* sql`SELECT SUM(length(CAST(key AS BLOB)) + length(CAST(value AS BLOB))) AS bytes
+            FROM plugin_kv WHERE plugin = ${plugin}`
+            const [usage] = yield* decodeUsage(rows)
+            if (usage.bytes > quota) {
+              const recovery = 'Raise the plugin storage limit (storage.pluginKvQuotaBytes) or delete stored values and try again.'
+
+              return yield* new PluginKvQuotaExceeded({ message: `${plugin} exceeds its ${quota}-byte storage limit. ${recovery}`, hint: recovery })
+            }
+          }),
+        )
+        .pipe(Effect.mapError(error => (error._tag === 'PluginKvQuotaExceeded' ? error : failed('write a value')(error))))
     }),
 
     delete: Effect.fn('plugin-kv delete')(function* (input: PluginKvKeyInput) {

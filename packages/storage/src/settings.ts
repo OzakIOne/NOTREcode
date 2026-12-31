@@ -56,6 +56,9 @@ export const StorageSettings = Schema.Struct({
    * setting: it is read once at boot, and a driver a profile does not load is rejected with the ids it does.
    */
   driver: Schema.optionalKey(Schema.NonEmptyString),
+  pluginKvQuotaBytes: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+    description: 'Plugin storage limit in bytes for keys and JSON values across all owners of each plugin. Default 5 MB per plugin.',
+  }),
   sqlite: Schema.optionalKey(
     Schema.Struct({
       synchronous: Schema.optionalKey(SqliteSynchronous),
