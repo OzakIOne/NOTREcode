@@ -39,6 +39,11 @@ describe('web: the notification center', () => {
           yield* Effect.promise(() => page.locator('[data-inbox-popover] [data-inbox-filter="agents"]').click())
           yield* Effect.promise(() => page.locator('[data-inbox-popover] [data-inbox-row]').first().waitFor({ state: 'visible', timeout: 15_000 }))
           yield* seeVisible(page, '[data-inbox-popover] [data-inbox-day="Today"]')
+          for (const selector of ['[data-inbox-read-all]', '[data-inbox-read-day="Today"]']) {
+            const button = page.locator(`[data-inbox-popover] ${selector}`)
+            const height = yield* Effect.promise(() => button.evaluate(element => element.getBoundingClientRect().height))
+            assert.isAtLeast(height, 28, selector)
+          }
           const rows = yield* Effect.promise(() => page.locator('[data-inbox-popover] [data-inbox-row]').count())
           assert.isAtLeast(rows, 2, 'each finished turn is a row')
           yield* paths.shoot(page, 'chrome/inbox-01-popover-desktop.png')

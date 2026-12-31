@@ -82,6 +82,7 @@ const glyphs = {
 const inboxRowClasses = {
   day: css.class({
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingInline: 1,
@@ -276,7 +277,7 @@ export class InboxRows {
             .attr('type', 'button')
             .attr('aria-label', `Mark ${options.label} read`)
             .attr('data-inbox-read-day', options.label)
-            .class(buttonClasses.ghostXs)
+            .class(buttonClasses.ghostSm)
             .on('click', options.read)
             .children('Mark read'),
       )

@@ -945,7 +945,7 @@ export const NotificationInboxNoDeps = Definition.make({
                         .attr('type', 'button')
                         .attr('data-part', 'expand')
                         .attr('aria-expanded', String(open))
-                        .class(buttonClasses.ghostXs, styles.expand)
+                        .class(buttonClasses.ghostSm, styles.expand)
                         .on('click', InboxMessage.Expanded({ item: item.id }))
                         .children(open ? 'Show less' : 'Show more'),
                   ],
@@ -1064,7 +1064,7 @@ export const NotificationInboxNoDeps = Definition.make({
                 h.button
                   .attr('type', 'button')
                   .attr('data-inbox-read-all', '')
-                  .class(buttonClasses.ghostXs)
+                  .class(buttonClasses.ghostSm)
                   .on('click', InboxMessage.PressedReadAll())
                   .children('Mark all read'),
               ]

@@ -190,7 +190,7 @@ const styles = {
     outline: 'none',
     overflow: 'hidden',
   }),
-  head: css.class({ display: 'flex', alignItems: 'center', gap: 1, paddingInline: 1.5, paddingTop: 1.25, paddingBottom: 0.75 }),
+  head: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, paddingInline: 1.5, paddingTop: 1.25, paddingBottom: 0.75 }),
   title: css.class({ flex: '1 1 auto', margin: 0, fontSize: 'md', fontWeight: 'semibold' }),
   tabs: css.class({ flex: 'none', paddingInline: 1 }),
   list: css.class({ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: 0.5 }),
@@ -418,7 +418,7 @@ const head = (h: BellH, model: Model) => [
       h.button
         .attr('type', 'button')
         .attr('data-inbox-read-all', '')
-        .class(buttonClasses.ghostXs)
+        .class(buttonClasses.ghostSm)
         .on('click', BellMessage.Picked({ value: 'read-all' }))
         .children('Mark all read'),
   ),
