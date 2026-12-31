@@ -1469,7 +1469,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                 })
                 return Menu(h, {
                   key: 'part-menu',
-                  props: { open: true, items, anchor: { x: open.x, y: open.y, width: 0, height: 0 }, side: 'bottom', align: 'start' },
+                  props: { open: true, items, anchor: { x: open.x, y: open.y - 24, width: 0, height: 48 }, side: 'top', align: 'start' },
                   onEmit: {
                     Picked: ({ value }) => ShellMessage.HidPart({ slot: open.slot, item: value, hidden: value === open.item }),
                     Highlighted: () => undefined,

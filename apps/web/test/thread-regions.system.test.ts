@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { ShellRegions } from '../src/web/shell/regions.ts'
 import { ThreadRegions } from '@notrecode/threads/web/thread-regions'
-import { openSession, platform, pressKey, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
+import { settingsTab, openSettings, openSession, platform, pressKey, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The thread panel's regions on the real page (`plans/work`, U5): a thread tab's header, body and composer are each a
@@ -132,8 +132,9 @@ describe('the thread panel’s regions on the real page', () => {
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-web-thread-regions-' })
           const home = path.join(scratch, 'home')
           yield* fs.makeDirectory(home, { recursive: true })
-          const { paths, open, pageErrors } = yield* openSession(script, {
+          const { paths, open, pageErrors, invoke } = yield* openSession(script, {
             env: {
+              NOTRECODE_WEB_OWNER: '1',
               HOME: home,
               CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
               CODEX_HOME: path.join(home, '.codex'),
@@ -141,6 +142,9 @@ describe('the thread panel’s regions on the real page', () => {
               XDG_DATA_HOME: path.join(home, '.local', 'share'),
             },
           })
+          // Auto-retry is readable only with its settings provider active in this scratch installation.
+          for (const id of ['ai-accounts', 'agent-runtimes']) yield* invoke('plugins.enable', { id })
+          yield* invoke('config.set', { key: 'approvals.mode', value: 'full-access' })
           for (const look of looks) {
             const page = yield* open(look.viewport)
             yield* waitStep({ page, step: 'the thread layout loaded', locator: page.locator('#thread-view [data-wb-root]:not([data-wb-loading])') })
@@ -195,12 +199,17 @@ describe('the thread panel’s regions on the real page', () => {
             if (!look.phone) assert.isNotNull(state.trail, 'the header ends with the trail')
             yield* paths.shoot(page, `${look.id}.png`)
             if (look.viewport.colorScheme === 'light') {
+              const enabled = page.locator('[data-quota-toggle][aria-checked="true"]').first()
+              yield* waitStep({ page, step: 'Auto-retry enabled', locator: enabled, state: 'attached' })
+              const mode = page.locator(look.phone ? '[data-more-entry="page:approval-mode"]' : '[data-approval-mode-chip="Full access"]').first()
+              yield* waitStep({ page, step: 'Full access loaded', locator: page.locator('[data-approval-mode-chip="Full access"]').first(), state: 'attached' })
               const more = page.locator('[data-ui-item="core:more"] button').first()
               const quota = page.locator(look.phone ? '[data-more-entry="page:quota"]' : '[data-quota-toggle]').first()
               const folder = page.locator(look.phone ? '[data-more-entry="page:folder"]' : '[data-ui-item="core:folder"] button').first()
               const menu = page.locator('[data-part="part-menu"]')
               if (look.phone) yield* Effect.promise(() => more.click())
               yield* waitStep({ page, step: 'Auto-retry is available', locator: quota })
+              yield* waitStep({ page, step: 'Full access visible', locator: mode })
               yield* paths.shoot(page, `${look.id}-before.png`)
               yield* Effect.promise(() => quota.click({ button: 'right' }))
               yield* waitStep({ page, step: 'Hide Auto-retry', locator: menu })
@@ -208,13 +217,40 @@ describe('the thread panel’s regions on the real page', () => {
               yield* Effect.promise(() => menu.getByText('Hide Auto-retry').click())
               yield* Effect.promise(() => page.locator('[data-ui-item="core:quota"]').first().waitFor({ state: 'detached', timeout: 5000 }))
               if (look.phone) yield* Effect.promise(() => more.click())
+              yield* Effect.promise(() => mode.click({ button: 'right' }))
+              yield* Effect.promise(() => menu.getByText('Hide Approval mode').click({ timeout: 5000 }))
+              yield* Effect.promise(() => page.locator('[data-approval-mode-chip]').first().waitFor({ state: 'detached', timeout: 5000 }))
+              if (look.phone) yield* Effect.promise(() => more.click())
               yield* waitStep({ page, step: 'Folder remains', locator: folder })
+              for (const control of [mode, quota]) yield* Effect.promise(() => control.waitFor({ state: 'detached', timeout: 5000 }))
               yield* paths.shoot(page, `${look.id}-after.png`)
-              yield* Effect.promise(() => folder.click({ button: 'right' }))
-              yield* Effect.promise(() => menu.getByText('Show Auto-retry').click({ timeout: 5000 }))
-              yield* waitStep({ page, step: 'Auto-retry restored', locator: page.locator('[data-ui-item="core:quota"]').first(), state: 'attached' })
+              if (look.phone) yield* pressKey(page, 'Escape')
+              yield* openSettings(page, look.viewport)
+              if (look.phone) yield* settingsTab(page, 'General')
+              const card = page.locator('[data-region-card="thread.composer.meter"]').first()
+              const restore = card.locator('[data-region-item-action="core:quota/add"]')
+              yield* waitStep({ page, step: 'Hidden composer items', locator: restore })
+              yield* Effect.promise(() => restore.evaluate(element => element.scrollIntoView({ block: 'center' })))
+              yield* paths.shoot(page, `${look.id}-settings.png`)
+              yield* Effect.promise(() => restore.click())
+              yield* waitStep({ page, step: 'Restored Auto-retry', locator: card.locator('[data-region-item-action="core:quota/hide"]') })
+              yield* waitStep({ page, step: 'Auto-retry is back in the composer', locator: enabled, state: 'attached' })
+              yield* paths.shoot(page, `${look.id}-restore.png`)
+              yield* Effect.promise(() => card.locator('[data-region-item-action="tools-core.approval-mode-meter/add"]').click({ timeout: 5000 }))
+              yield* waitStep({
+                page,
+                step: 'Restored approval mode',
+                locator: card.locator('[data-region-item-action="tools-core.approval-mode-meter/hide"]'),
+              })
+              yield* waitStep({
+                page,
+                step: 'Full access is back in the composer',
+                locator: page.locator('[data-approval-mode-chip="Full access"]').first(),
+                state: 'attached',
+              })
             }
             yield* Effect.promise(() => page.close())
+            if (look.viewport.colorScheme === 'light') yield* invoke('config.set', { key: 'web.regions', value: {} })
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),

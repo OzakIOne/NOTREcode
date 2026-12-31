@@ -391,7 +391,8 @@ const ComposerMoreNoDeps = MoreDef.make({
     ToggledUsage: ($, { meter }) => $.evolve({ meter }),
     ToggledQuota: ($, { quota }) => $.evolve({ quota }),
     Customize: ($, { item, x, y }) =>
-      $.evolve({ open: false }).run(
+      // The selected control may disappear before the next open reads its folded entries.
+      $.evolve({ open: false, mode: null, folder: null, quota: null }).run(
         RunEntry.make({
           run: { _tag: 'Page', command: 'page.ui.part.menu', input: { slot: 'thread.composer.start', item, x, y } },
           threadId: $.props.threadId,
