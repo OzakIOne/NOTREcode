@@ -1554,13 +1554,13 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const items = Regions.ordered(options.registry.slotItems(slot))
         const listed = StatusItems.listed(items, prefs).map(item => item.id)
         const layout = { ...model.regionLayout, [slot]: StatusItems.moved({ prefs, listed, item: message.item, before: message.before }) }
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       ResetStatusItems: (): ShellStep => {
         const slot = StatusItems.slot
         if (model.regionLayout[slot] === undefined) return step(model)
         const { [slot]: _previous, ...layout } = model.regionLayout
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       OpenedPartMenu: ({ slot, item, x, y }): ShellStep => {
         const part = Regions.parts(options.registry, slot).find(entry => entry.id === item)
@@ -1570,23 +1570,29 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       ChangedPartView: (message): ShellStep => {
         const layout = Regions.view(options.registry, model.regionLayout, message)
         const closed = { ...model, partMenu: null }
-        return layout === model.regionLayout ? step(closed) : step(closed, [StatusItems.save.make({ layout })])
+        return layout === model.regionLayout
+          ? step(closed)
+          : rememberPhoneBar(step({ ...closed, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })]))
       },
       MovedPart: (message): ShellStep => {
         const layout = Regions.move(options.registry, model.regionLayout, message)
         const closed = { ...model, partMenu: null }
-        return layout === model.regionLayout ? step(closed) : step(closed, [StatusItems.save.make({ layout })])
+        return layout === model.regionLayout
+          ? step(closed)
+          : rememberPhoneBar(step({ ...closed, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })]))
       },
       HidPart: (message): ShellStep => {
         const layout = Regions.visibility(options.registry, model.regionLayout, message)
         const closed = { ...model, partMenu: null }
-        return layout === model.regionLayout ? step(closed) : step(closed, [StatusItems.save.make({ layout })])
+        return layout === model.regionLayout
+          ? step(closed)
+          : rememberPhoneBar(step({ ...closed, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })]))
       },
       HidStatusItem: (message): ShellStep => {
         const slot = StatusItems.slot
         const entry = options.registry.slotItems(slot).find(item => item.id === message.item) ?? { id: message.item }
         const layout = { ...model.regionLayout, [slot]: StatusItems.toggled({ prefs: model.regionLayout[slot], entry, hidden: message.hidden }) }
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       ToggledStatusMenu: (message): ShellStep => step({ ...model, statusMenu: message.open }),
       ToggledContextColumn: (message): ShellStep => {
@@ -1603,7 +1609,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
           message.order.length === 0 && message.hidden.length === 0
             ? others
             : { ...others, [contextCardsRegion]: { ...previous, order: [...message.order], hidden: [...message.hidden] } }
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       ResizedContextColumn: (message): ShellStep => {
         const contextColumn = ContextColumnStore.resized(model.contextColumn, message.width)
