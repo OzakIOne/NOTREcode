@@ -24,6 +24,57 @@ const focusInSheet = (page: Page, scope: string) =>
 describe('web: the + sheet of views and the focus', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
+      'Notifications, Workstreams and Agents reopen on the left rail without duplicates after resize and reload',
+      () =>
+        Effect.gen(function* () {
+          const { open, pageErrors } = yield* openLiveSession('[]')
+          const page = yield* open(desktop)
+          const dock = '[data-wb-dock="left"]'
+          const rail = '[data-wb-rail="left"] [data-wb-rail-item]'
+          const views = [
+            { kind: 'notification-inbox', title: 'Notifications' },
+            { kind: 'workstream.work', title: 'Workstreams' },
+            { kind: 'agents', title: 'Agents' },
+          ]
+          const added = yield* Effect.forEach(views, ({ kind, title }) =>
+            Effect.gen(function* () {
+              yield* Effect.promise(() => page.locator('[data-wb-rail-add="left"]').first().click())
+              yield* Effect.promise(() => page.locator(`${sheet} [data-wb-rail-add-kind="${kind}"]`).click())
+              const tab = `${rail}[data-tip="${title}"]`
+              yield* seeVisible(page, `${tab}[aria-selected="true"]`)
+              const id = yield* Effect.promise(() => page.locator(tab).getAttribute('data-wb-rail-item'))
+              assert.isOk(id, title)
+              // A dock body carries its panel id, not its kind (only a centre group body carries data-wb-kind).
+              const body = `${dock} [data-wb-body="${id}"]`
+              yield* seeVisible(page, body)
+
+              return { tab, body, id, title }
+            }),
+          )
+
+          yield* Effect.promise(() => page.locator(`${rail}[aria-selected="true"]`).click())
+          yield* Effect.promise(() => page.locator(dock).waitFor({ state: 'detached' }))
+          yield* Effect.promise(() => page.setViewportSize({ width: 1024, height: 768 }))
+          for (const { tab } of added) yield* seeVisible(page, tab)
+          yield* Effect.promise(() => page.locator('[data-wb-root][data-wb-saved="true"]').waitFor({ state: 'attached' }))
+          yield* Effect.promise(() => page.reload())
+          yield* seeVisible(page, `${rail}[data-tip="Agents"]`, 30_000)
+          assert.strictEqual(yield* Effect.promise(() => page.locator(dock).count()), 0, 'the saved sidebar stays collapsed')
+          for (const { tab, body, id, title } of added) {
+            yield* seeVisible(page, tab)
+            assert.strictEqual(yield* Effect.promise(() => page.locator(tab).count()), 1, title)
+            yield* Effect.promise(() => page.locator(tab).click())
+            yield* seeVisible(page, `${tab}[aria-selected="true"]`)
+            yield* seeVisible(page, body)
+            assert.strictEqual(yield* Effect.promise(() => page.locator(body).getAttribute('data-wb-body')), id, title)
+            assert.strictEqual(yield* Effect.promise(() => page.locator(tab).count()), 1, title)
+          }
+          assert.deepStrictEqual(pageErrors, [])
+        }).pipe(Effect.scoped),
+      liveTimeout,
+    )
+
+    it.effect(
       'a phone focuses the sheet, not its search field; a desktop focuses the search',
       () =>
         Effect.gen(function* () {
