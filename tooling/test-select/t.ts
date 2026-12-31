@@ -239,6 +239,16 @@ const fullPlan = Effect.fn('t plan full')(function* (input: {
 const planEdit = Effect.fn('t plan')(function* (input: { readonly root: string; readonly request: Request; readonly hasMap: boolean }) {
   const answer = yield* select({ base: input.request.base, directory: input.root })
   if (Array.isReadonlyArrayEmpty(answer.changed)) return undefined
+  // No reachable map: the import graph answers, and the run says so (never a full pass on it).
+  const usable = input.hasMap || (answer.selection._tag === 'Selected' && answer.selection.unrecorded.length <= maxUnrecorded)
+  if (!usable)
+    return yield* planFrom({
+      root: input.root,
+      changed: answer.changed,
+      selection: asSelected(readersOf(yield* FanInGraph.tree(input.root), answer.changed)),
+      budgetSeconds: input.request.budgetSeconds,
+      unsure: 'selected from the import graph, without the test map',
+    })
   if (answer.selection._tag === 'Full')
     return yield* fullPlan({
       root: input.root,
@@ -246,20 +256,12 @@ const planEdit = Effect.fn('t plan')(function* (input: { readonly root: string; 
       changed: answer.changed,
       budgetSeconds: input.request.budgetSeconds,
     })
-  const usable = input.hasMap || answer.selection.unrecorded.length <= maxUnrecorded
-  let selection: Extract<Selection, { _tag: 'Selected' }>
-  let unsure: string | undefined
-  if (!usable) {
-    selection = asSelected(readersOf(yield* FanInGraph.tree(input.root), answer.changed))
-    unsure = 'selected from the import graph, without the test map'
-  } else selection = answer.selection
 
   return yield* planFrom({
     root: input.root,
     changed: answer.changed,
-    selection,
+    selection: answer.selection,
     budgetSeconds: input.request.budgetSeconds,
-    ...(unsure === undefined ? {} : { unsure }),
   })
 })
 
