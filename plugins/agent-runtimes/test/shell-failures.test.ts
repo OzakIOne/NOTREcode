@@ -30,6 +30,17 @@ describe('the kind of failure a shell call ends in', () => {
     }
   })
 
+  it('keeps missing workspace and relative file paths out of the failure record', () => {
+    const failures = new ShellFailures()
+    failures.noteCall('workspace', 'shell')
+    failures.noteCall('relative', 'Bash')
+    const workspace = failures.failureOf('workspace', 'zsh:cd:1: no such file or directory: /scratch/private-workspace', true)
+    const relative = failures.failureOf('relative', 'cat: private-file.ts: No such file or directory', true)
+    assert.strictEqual(workspace?.key, 'failure:shell:no-such-file')
+    assert.deepStrictEqual(relative, workspace)
+    assert.notInclude(JSON.stringify(workspace), 'private-')
+  })
+
   it('reads every shape a CLI answers in', () => {
     const line = '(eval):1: no matches found: *.md'
     assert.strictEqual(keyOf([{ type: 'text', text: line }]), 'failure:shell:no-matches-found')
