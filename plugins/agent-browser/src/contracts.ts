@@ -1,4 +1,4 @@
-import { defineOperation } from '@notrecode/kernel/operation'
+import { defineOperation, PlainOptIn } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
 import { BrowserConsoleEntry, BrowserFrame, BrowserInputEvent, BrowserNetworkEntry, BrowserNode, BrowserPlace, BrowserStep, VideoCodec } from './protocol.ts'
 
@@ -342,7 +342,7 @@ export const browserForget = defineOperation({
   idempotent: true,
   personOnly: 'choose “Forget visited pages…” in the Browser panel',
   description: 'Deletes the list of pages a person saw in the Browser panel, for good. Runs only when that person asked.',
-  input: Schema.Struct({ all: Schema.Literal(true).annotate({ description: 'Says that the whole list goes. There is no way back.' }) }),
+  input: Schema.Struct({ all: PlainOptIn.annotate({ description: 'Says that the whole list goes. There is no way back.' }) }),
   output: Schema.Struct({ forgotten: Schema.Boolean }),
   error: BrowserRefused,
 })

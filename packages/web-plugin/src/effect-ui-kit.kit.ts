@@ -1,6 +1,6 @@
 import { UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { AlertDialog, Collapsible, Combobox, Dialog, Input, Popover, PreviewCard, Tooltip, VirtualList } from '@effect/ui-kit'
+import { AlertDialog, Autocomplete, Collapsible, Combobox, Dialog, Input, Popover, PreviewCard, Tooltip, VirtualList } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
 import { Schema } from 'effect'
 import { anchoredPanel } from './anchored-panel.ts'
@@ -380,6 +380,59 @@ const ComboboxDemo = Html.component({ name: 'KitComboboxDemo', props: NoProps, m
   },
 })
 
+const AutocompleteMessage = UiSchema.TaggedEnum({ Toggled: { open: Schema.Boolean }, Typed: { value: Schema.String }, Picked: { value: Schema.String } })
+
+const AutocompleteDemo = Html.component({
+  name: 'KitAutocompleteDemo',
+  props: NoProps,
+  model: Schema.Struct({ open: Schema.Boolean, value: Schema.String }),
+  message: AutocompleteMessage,
+  events: KitAction,
+}).make({
+  init: () => ({ open: false, value: '' }),
+  update: {
+    Toggled: ($, { open }) => $.evolve({ open }),
+    Typed: ($, { value }) => $.evolve({ value }),
+    Picked: ($, { value }) => $.evolve({ value, open: false }).emit(acted(`Picked ${value}`)),
+  },
+  view: (h, model) => {
+    const shown = operations.filter(operation => operation.includes(model.value.toLowerCase()))
+    const items = shown.map(operation => ({ value: operation, label: operation }))
+    return Autocomplete(h, {
+      key: 'kit-autocomplete',
+      props: {
+        open: model.open && shown.length > 0,
+        value: model.value,
+        items,
+        filteredItems: items,
+        id: 'kit-autocomplete',
+        side: 'bottom',
+        align: 'start',
+        sideOffset: 4,
+      },
+      onEmit: {
+        Updated: ({ value, reason }) => (reason === 'item-press' ? AutocompleteMessage.Picked({ value }) : AutocompleteMessage.Typed({ value })),
+        RequestedOpen: () => AutocompleteMessage.Toggled({ open: true }),
+        RequestedClose: () => AutocompleteMessage.Toggled({ open: false }),
+        Highlighted: () => undefined,
+        Settled: () => undefined,
+      },
+      view: list =>
+        h.div.children(
+          list.input(h.input).attr('type', 'text').attr('aria-label', 'Operation').attr('placeholder', 'Type an operation…').class(styles.search),
+          list.positioner(h.div.class(styles.floating)).children(
+            list.popup(h.div.class(styles.popup)).children(
+              list
+                .list(h.div)
+                .attr('aria-label', 'Suggestions')
+                .children(...shown.map(operation => list.item({ element: h.div, value: operation }).class(styles.option).children(operation))),
+            ),
+          ),
+        ),
+    })
+  },
+})
+
 const PreviewCardDemo = Html.component({ name: 'KitPreviewCardDemo', props: NoProps, model: Open, message: OpenMessage, events: KitAction }).make({
   init: () => ({ open: false }),
   update: { Toggled: ($, { open }) => $.evolve({ open }).emit(acted(open ? 'Opened' : 'Closed')), Picked: $ => $.model },
@@ -581,6 +634,24 @@ export const effectUiKitKit: ReadonlyArray<KitEntry> = [
         states: ['default', 'open', 'empty'],
         code: "Combobox(h, { key: 'operation', props: { open: model.open, inputValue: model.query, items, filteredItems: items, value: model.value, inputInPopup: true, autoHighlight: true, id: 'operation' }, onEmit: { RequestedOpen: () => Message.Toggled({ open: true }), RequestedClose: () => Message.Toggled({ open: false }), Picked: ({ value }) => Message.Picked({ value }), RequestedInputValue: ({ inputValue }) => Message.Typed({ value: inputValue }), Highlighted: () => undefined, Settled: () => undefined }, view: combobox => … })",
         render: (h, act) => ComboboxDemo(h, { key: 'kit-combobox-demo', props: {}, onEmit: event => act(event.label) }),
+      },
+    ],
+  }),
+  overlay({
+    id: 'autocomplete',
+    title: 'Autocomplete',
+    covers: ['@effect/ui-kit#Autocomplete'],
+    description:
+      "A browser's address bar: a text field that keeps whatever is typed and suggests values under it. Use Combobox when only a listed value may be picked.",
+    keywords: ['suggestions', 'typeahead', 'address bar'],
+    usage: 'Autocomplete(h, { key, props: { open, value, items, filteredItems }, onEmit: { Updated, RequestedOpen, RequestedClose, … }, view: list => … })',
+    examples: [
+      {
+        id: 'suggestions',
+        label: 'Type, then pick or keep the text',
+        states: ['default', 'open'],
+        code: "Autocomplete(h, { key: 'operation', props: { open: model.open, value: model.value, items, filteredItems: items, id: 'operation' }, onEmit: { Updated: ({ value }) => Message.Typed({ value }), RequestedOpen: () => Message.Toggled({ open: true }), RequestedClose: () => Message.Toggled({ open: false }), Highlighted: () => undefined, Settled: () => undefined }, view: list => … })",
+        render: (h, act) => AutocompleteDemo(h, { key: 'kit-autocomplete-demo', props: {}, onEmit: event => act(event.label) }),
       },
     ],
   }),
