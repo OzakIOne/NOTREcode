@@ -485,6 +485,26 @@ describe.concurrent("a subagent's question goes to its parent agent first", () =
     ),
   )
 
+  it.live('a parent answer reaches the child once when the child asked without waiting', () =>
+    withQuestions({ pollMillis: 10, parentWindowSeconds: 60 }, kernel =>
+      Effect.gen(function* () {
+        const parent = yield* createThread(kernel, 'Plan')
+        const child = yield* delegated(kernel, parent.id, 'Choose region')
+        const asked = yield* kernel
+          .invoke(questionsAsk, { questions: [{ question: 'Which region?', options: [{ label: 'eu' }, { label: 'us' }] }], wait: false })
+          .pipe(withInvocation(agentIn(child.id, 'run-child')))
+        yield* kernel
+          .invoke(questionsAnswerSubagent, { id: asked.questionId, selected: ['eu'] })
+          .pipe(withInvocation(agentIn(parent.id, 'run-parent', 'agent:lead')))
+        const page = yield* kernel.invoke(messagesList, { thread: child.id }).pipe(withInvocation(alice))
+        const answers = page.messages.filter(message =>
+          message.parts.some(part => part._tag === 'Text' && part.text.includes(asked.questionId) && part.text.includes('eu')),
+        )
+        assert.lengthOf(answers, 1)
+      }),
+    ),
+  )
+
   it.live('a parent run by the same agent as its subagent has the question to answer, not a message of its own', () =>
     withQuestions({ pollMillis: 10, parentWindowSeconds: 60 }, (kernel, wakes) =>
       Effect.gen(function* () {

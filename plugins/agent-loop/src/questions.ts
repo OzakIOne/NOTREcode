@@ -2769,13 +2769,18 @@ export const questionContributions = Effect.fn('question contributions')(functio
         status: 'answered',
         answer: { selected, custom, by: held.by, at: yield* Clock.currentTimeMillis, via: 'parent' },
       }
-      if (!(yield* settle(answered, 'held')))
+      const send = yield* newSend
+      if (!(yield* settle(answered, 'held', undefined, send)))
         return yield* new QuestionRefused({
           message: `question ${question.id} was answered or passed up to the person meanwhile`,
           hint: 'Read it with `notre questions get`.',
         })
       const waiter = pending.get(question.id)
       if (waiter !== undefined) yield* Deferred.succeed(waiter, undefined)
+
+      // A waiting call clears the delivery mark when it reads the answer. Otherwise the thread needs a message.
+      const turn = yield* askingTurn(answered)
+      if (answered.detached === true || turn.state === 'stopped' || turn.state === 'ended') yield* deliver(send.id, [answered])
 
       return answered
     })
