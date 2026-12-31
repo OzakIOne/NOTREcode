@@ -1455,7 +1455,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       restartRequired: applied && restartRequired,
       hint: applied
         ? `Wrote ${TextKit.plural({ count: total, one: 'change' })}; a running runtime applies them now.${restartRequired ? ' Restart `notre serve` or the web app for the restart-only ones (`runtime.info.pendingRestart` lists them).' : ''}${missingSecrets.length === 0 ? '' : ` Provide ${missingSecrets.map(alias => `NOTRECODE_SECRET_${alias}`).join(', ')} before the settings that use them work.`}`
-        : `Nothing was written. ${TextKit.plural({ count: total, one: 'change' })} would apply: re-run with apply and confirm (\`notre config import <file>${input.install === true ? ' --install' : ''} --apply --yes\`).`,
+        : `Nothing was written. ${TextKit.plural({ count: total, one: 'change' })} would apply.`,
       live: appliedLive,
     }
     return result

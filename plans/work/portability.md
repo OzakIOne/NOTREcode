@@ -126,7 +126,7 @@ Resume here (2026-12-07, r66): R1, R2a, R2c, R4, R5, R8, R9, R10, R11, R17, S1�
 
 ## Open work from the December 7 list
 
-- [ ] **PARTIAL** Settings › Export and import copy: one primary Download file, a preview with section names and no CLI text, no search bar there, "always included" for Settings — `797b6c0e5c`, `plugins/config/src/ui/portable.ts:324`; the preview still prints a CLI command (`plugins/config/src/service.ts:1060`) ^g65ak0p8
+- [x] Settings › Export and import copy: one primary Download file, a preview with section names and no CLI text, no search bar there, "always included" for Settings — `797b6c0e5c`, `plugins/config/src/ui/portable.ts:324`; preview summary checked by plugins/config/test/config.test.ts ^g65ak0p8
 
 ### Earlier decisions
 
