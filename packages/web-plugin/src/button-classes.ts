@@ -4,7 +4,7 @@ import { css } from '@notrecode/design/css'
  * The button as YumCSS classes (DESIGN.md, "Components"): one plain class string per variant and size, which an Effect UI
  * component uses as its `class` (`class: buttonClasses.primarySm`).
  *
- * Sizes are the size tokens control-xs 24 / control-sm 28 / control-md 32 (DSH's one control height, `--dshx-control-h`, shared with the text field, the select
+ * Sizes are the size tokens control-sm 28 / control-md 32 (DSH's one control height, `--dshx-control-h`, shared with the text field, the select
  * trigger and the segmented track), and both a phone's width and a pointer that cannot hover lift every one to the 44 px
  * target: a finger presses a tablet or a touch laptop as it presses a phone. The press itself is the preset's fill shift on
  * every button (DESIGN.md, "Motion"), so the classes pull no framework into a component's chunk.
@@ -44,7 +44,6 @@ const base = {
   _disabled: { opacity: 0.5, cursor: 'not-allowed' },
 } as const
 
-const sizeXs = { minHeight: 'control-xs', paddingInline: 0.5, gap: 0.25, fontSize: '2xs' } as const
 const sizeSm = { minHeight: 'control-sm', paddingInline: 1.25, gap: 0.5, fontSize: 'sm' } as const
 const sizeMd = { minHeight: 'control-md', paddingInline: 1.5, gap: 1, fontSize: 'md' } as const
 
@@ -184,7 +183,6 @@ export const buttonClasses = {
     color: 'fg',
     _hover: { backgroundColor: 'bg-hover' },
   }),
-  ghostXs: css.class(base, press, sizeXs, { color: 'fg-muted', _hover: { backgroundColor: 'bg-hover', color: 'fg' } }),
   /** A destructive action states its tone at rest, not only under the pointer. */
   danger: css.class(base, press, sizeSm, { color: 'danger-ink', borderColor: 'danger', _hover: { backgroundColor: 'danger-subtle' } }),
   dangerGhost: css.class(base, press, sizeSm, { color: 'danger-ink', _hover: { backgroundColor: 'danger-subtle' } }),
