@@ -1,6 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { Host } from '@notrecode/host'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelHandleShape } from '@notrecode/kernel/kernel-service'
 import { inboxPlugin } from '@notrecode/inbox'
@@ -17,6 +18,34 @@ const esc = '\u001b'
 const bel = '\u0007'
 
 describe('process terminal notifications', () => {
+  it.live('a save recovers an abandoned lock but leaves a live owner alone', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const host = yield* Host
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: 'processes-attention-' })
+      const attention = yield* makeAttention({ home })
+      const directory = path.join(home, 'processes', 'attention.json.lock')
+      const log = path.join(home, 'app.log')
+      yield* fs.writeFileString(log, '')
+      yield* fs.makeDirectory(directory, { recursive: true })
+      yield* attention.track({ name: 'first', log })
+      assert.deepStrictEqual(yield* ledgers(home), ['first'])
+
+      yield* fs.makeDirectory(directory, { recursive: true })
+      const token = '12345678-1234-4123-8123-123456789abc'
+      const live = path.join(directory, `${host.pid}.${token}`)
+      yield* fs.writeFileString(live, '')
+      yield* attention.forget('first')
+      assert.isTrue(yield* fs.exists(live))
+      assert.deepStrictEqual(yield* ledgers(home), ['first'])
+
+      yield* fs.rename(live, path.join(directory, `2147483647.${token}`))
+      yield* attention.track({ name: 'second', log })
+      assert.deepStrictEqual(yield* ledgers(home), ['first', 'second'])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('the ledger drops a log that is gone, forgets a stopped process, and stays bounded', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

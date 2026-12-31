@@ -1,3 +1,4 @@
+import { Host } from '@notrecode/host'
 import { CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
 import { type KernelHandleShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
@@ -75,14 +76,33 @@ export const makeAttention = Effect.fn('attention make')(function* (options: { r
 
   // Only serialize the read-modify-rename. Log reads and inbox calls may overlap across servers.
   const directory = `${file}.lock`
-  const acquire = fs
-    .makeDirectory(directory)
-    .pipe(Effect.retry({ while: error => error.reason._tag === 'AlreadyExists', times: 100, schedule: Schedule.spaced('10 millis') }))
+  const host = yield* Host
+  // Rename publishes a nonempty directory atomically. It can replace an empty abandoned
+  // directory, but never another writer's nonempty one. Never reap by age or by PID alone.
+  const acquire = (candidate: string) =>
+    fs.rename(candidate, directory).pipe(
+      Effect.tapError(() =>
+        Effect.gen(function* () {
+          const owners = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []))
+          const owner = owners[0]
+          if (owners.length !== 1 || !owner || !host.isGone) return
+          const match = /^([1-9]\d{0,9})\.[a-f0-9-]{36}$/.exec(owner)
+          if (!match) return
+          const pid = Number(match[1])
+          if (pid > 2147483647 || !(yield* host.isGone(pid))) return
+          // A competing reaper may already have won. Only unlink this exact acquisition.
+          yield* fs.remove(path.join(directory, owner), { force: true })
+        }),
+      ),
+      Effect.retry({ times: 100, schedule: Schedule.spaced('10 millis') }),
+    )
   const update = (change: (entries: Record<string, Entry>) => boolean) =>
     Effect.gen(function* () {
       yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+      const candidate = yield* fs.makeTempDirectoryScoped({ directory: path.dirname(file), prefix: 'attention-' })
+      yield* fs.writeFileString(path.join(candidate, `${host.pid}.${WallClock.randomId()}`), '')
       yield* Effect.acquireUseRelease(
-        acquire,
+        acquire(candidate),
         () =>
           Effect.gen(function* () {
             const entries = { ...(yield* read).entries }
@@ -91,9 +111,10 @@ export const makeAttention = Effect.fn('attention make')(function* (options: { r
             yield* fs.writeFileString(temporary, yield* encodeState({ entries: bounded(entries) }))
             yield* fs.rename(temporary, file)
           }),
-        () => fs.remove(directory).pipe(Effect.orDie),
+        () => fs.rename(directory, candidate).pipe(Effect.orDie),
       )
     }).pipe(
+      Effect.scoped,
       Effect.catchCause(cause =>
         Effect.logWarning('processes: could not save notification positions. Check permissions and clear attention.json.lock only with all servers stopped.', {
           cause,
