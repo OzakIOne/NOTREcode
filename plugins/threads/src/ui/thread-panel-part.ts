@@ -1690,6 +1690,9 @@ const styles = {
     paneNarrow: { scrollPaddingBottom: '52px', $raw: { marginBottom: '-52px' } },
     phoneLayout: { scrollPaddingBottom: '52px', $raw: { marginBottom: '-52px' } },
     '[data-thread-empty="true"] &': { $raw: { marginBottom: '0' } },
+    // While Show less can scroll past Newest, stop the pane above the jump row.
+    // Keep the trailing spacer so reaching Show less still leaves room to jump to the end.
+    '&:has([data-part="message-lines"][aria-expanded="true"])': { scrollPaddingBottom: 0, $raw: { marginBottom: '0' } },
   }),
   /** The row's height after the last message, so the buttons cover no word of the newest one. */
   clearOfJumps: css.class({

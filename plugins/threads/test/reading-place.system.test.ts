@@ -33,7 +33,7 @@ const artifacts = `${import.meta.dirname}/../artifacts`
 const human = { id: 'local', kind: 'human', installation: null }
 const agent = { id: 'agent', kind: 'agent', installation: null }
 
-const viewports = [{ name: 'desktop', width: 1280, height: 800 } satisfies Viewport, { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport]
+const viewports = [{ name: 'desktop', width: 1440, height: 800 } satisfies Viewport, { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport]
 
 /**
  * A thread of `turns` short question-and-answer pairs `gap` ms apart. When `last` is given, the person's newest message is
@@ -286,6 +286,32 @@ describe('web: the reading place while a thread moves', () => {
                 1,
                 `A ${variant.name} ${viewport.name}: line 8 moved ${Math.abs((after.tops[1] ?? 0) - (before.tops[1] ?? 0))} px (folded ${before.tops[1]}, open ${after.tops[1]})`,
               )
+              if (!variant.noAnchoring) {
+                const fold = page.locator('[data-part="message-lines"][aria-expanded="true"]')
+                const newest = page.locator('[data-part="thread-edge"] button[aria-label$="back to the newest message"]:visible')
+                const place = () =>
+                  fold.evaluate(async button => {
+                    const pane = button.closest('[data-part="thread-scroll"]')
+                    if (pane === null) throw new Error('Missing thread scroller')
+                    pane.scrollTop += button.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom
+                    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+                  })
+                yield* Effect.promise(() => newest.waitFor({ timeout: 10_000 }))
+                yield* Effect.promise(place)
+                if (variant.middle) yield* paths.shoot(page, `reading-place/n7bnwbtn-${viewport.name}.png`)
+                yield* Effect.promise(async () => {
+                  const target = await fold.boundingBox()
+                  if (target === null) throw new Error('Missing Show less')
+                  const jump = await newest.boundingBox({ timeout: 5000 })
+                  if (jump === null) throw new Error('Missing Newest')
+                  assert.isAtMost(target.y + target.height, jump.y + 1, 'Show less stays above Newest')
+                  const x = target.x + target.width / 2
+                  const y = target.y + target.height / 2
+                  if (viewport.name === 'phone') await page.touchscreen.tap(x, y)
+                  else await page.mouse.click(x, y)
+                  await page.locator('[data-part="message-lines"][aria-expanded="false"]').waitFor()
+                })
+              }
             }),
           // Each case starts its own server and browser page; the waits inside stay bounded one by one (20 s each).
           120_000,
