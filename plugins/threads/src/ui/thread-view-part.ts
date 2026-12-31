@@ -336,7 +336,7 @@ const ResolvedProfiles = Schema.Struct({ profiles: Schema.Array(Schema.Struct({ 
 const decodeProfiles = Schema.decodeUnknownOption(ResolvedProfiles)
 const decodePicture = Schema.decodeUnknownOption(Schema.Struct({ mediaType: Schema.String, base64: Schema.String }))
 
-const StartMode = Schema.Literals(['folder', 'workspace'])
+const StartMode = Drafts.Where.fields.mode
 const StartVcs = Schema.NullOr(Schema.Literals(['jj', 'git', 'multi']))
 
 /**
@@ -689,6 +689,7 @@ export const ThreadViewModel = Schema.Struct({
    * starts with), by key: written on the thread when its first message creates it, before that message's turn.
    */
   drafted: Schema.Record(Schema.String, Schema.String),
+  localWhere: Schema.NullOr(Drafts.Where),
   /** The workspace a new thread was created to start in, until its first turn starts; null once it is made or for none. */
   setup: Schema.NullOr(WorkspaceSetup),
   creatingWorkspace: Schema.Boolean,
@@ -3253,6 +3254,7 @@ const withoutStart = (model: ThreadViewModel): ThreadViewStep =>
  * on one machine, and said on the page when it does not (`folderMissing`). Going back finds the folder left behind.
  */
 const onHost = (model: ThreadViewModel, host: string): ThreadViewStep => {
+  model = { ...model, localWhere: null }
   if (model.addProject) model = { ...model, addProject: 'folder', folderSet: model.folderSet + 1, reopenHost: false }
   const project = model.project === '' ? model.folderMissing : model.project
   const start = { mode: 'folder' as const, base: '', host, vcs: null }
@@ -4555,7 +4557,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
               // The folder a held press waited on is no longer the one asked about: the person presses Send again.
               checkingFolder: false,
               held: message.project === model.project && !model.checkingFolder ? model.held : '',
-              start: { ...model.start, vcs: null },
+              localWhere: message.project === model.project ? model.localWhere : null,
+              start: message.project === model.project ? { ...model.start, vcs: null } : { ...emptyModel.start, host: model.start.host },
             },
             commands: [KeepStart.make({ project: message.project, host: model.start.host })],
           }
@@ -4572,7 +4575,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     FolderSet: (message): ThreadViewStep =>
       only(message.error === '' ? { ...model, folderSet: model.folderSet + 1 } : { ...model, error: `The folder was not set: ${message.error}` }),
     ChoseWhere: (message): ThreadViewStep =>
-      only(model.threadId === '' ? { ...model, start: { ...model.start, mode: message.mode, base: message.base } } : model),
+      only(
+        model.threadId === ''
+          ? {
+              ...model,
+              localWhere: model.start.host === '' ? { mode: message.mode, base: message.base } : null,
+              start: { ...model.start, mode: message.mode, base: message.base },
+            }
+          : model,
+      ),
     // Picking any machine that is ready ends a start on another one, also "This machine" while the start had not moved it.
     ChoseHost: (message): ThreadViewStep => {
       if (model.threadId !== '') return only(model)
@@ -4680,7 +4691,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     LoadedStart: (message): ThreadViewStep =>
       only(
         model.threadId === '' && message.project === model.project && message.host === model.start.host
-          ? { ...model, start: { ...model.start, vcs: message.vcs, mode: message.vcs === null ? 'folder' : message.mode, base: message.base } }
+          ? {
+              ...model,
+              start: {
+                ...model.start,
+                vcs: message.vcs,
+                mode: message.vcs === null ? 'folder' : (model.localWhere?.mode ?? message.mode),
+                base: model.localWhere?.base ?? message.base,
+              },
+            }
           : model,
       ),
     StartedElsewhere: (message): ThreadViewStep =>
@@ -4757,7 +4776,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       if (message.notice) return only({ ...model, notice: message.notice })
       if (model.pending.length || !Drafts.current(message.key, message.id)) return only(model)
       const restored = Drafts.rebind({ draft: model.draft, pending: message.pending, place: model.queuePlace, sent: null })
-      return only({ ...model, draft: restored.draft, pending: restored.pending })
+      // The retry reads the same files as the composer, even when their bytes arrived after the words.
+      const sent = model.threadId === '' ? Drafts.read(message.key)?.sent : null
+      const returned = sent ? model.returned.map(entry => (entry.key === sent.key ? { ...entry, files: restored.pending } : entry)) : model.returned
+      return only({ ...model, draft: restored.draft, pending: restored.pending, returned })
     },
     AddedFiles: (message): ThreadViewStep => {
       const { read: id } = message
@@ -5742,19 +5764,30 @@ const keptDraft = (model: ThreadViewModel) => {
   const { draft, pending, queuePlace, returned } = makesThread(model) ? restoredFrom(model) : model
   const text = draft.trim()
   const before = returned.findLast(each => each.text === text)
-  return { draft, pending, place: queuePlace, sent: before === undefined ? null : { key: before.key, text, annotations: before.annotations } }
+  const { project, drafted, start } = model
+  const where = model.localWhere ?? (makesThread(model) ? { mode: start.mode, base: start.base } : null)
+  return {
+    draft,
+    pending,
+    place: queuePlace,
+    sent: before === undefined ? null : { key: before.key, text, annotations: before.annotations },
+    ...(model.threadId === '' && start.host === '' && (where !== null || Object.keys(drafted).length > 0) ? { picks: { project, where, drafted } } : {}),
+  }
 }
 
 const makesThread = (model: ThreadViewModel) => model.threadId === '' && model.sending !== null
 
 /** The composer as this browser kept it. */
-const draftFrom = (kept: ReturnType<typeof Drafts.read>): Partial<ThreadViewModel> =>
+const draftFrom = (kept: ReturnType<typeof Drafts.read>, localProject?: string): Partial<ThreadViewModel> =>
   kept === null
     ? {}
     : {
         draft: kept.draft,
         pending: kept.pending,
         queuePlace: kept.place,
+        ...(kept.picks !== undefined && kept.picks.project === localProject
+          ? { drafted: kept.picks.drafted, localWhere: kept.picks.where, start: { ...emptyModel.start, ...kept.picks.where } }
+          : {}),
         ...(kept.sent === null ? {} : { returned: [{ ...kept.sent, files: kept.pending }], notice: sentBefore }),
       }
 
@@ -5787,7 +5820,8 @@ const updateKeepingTag = (model: ThreadViewModel, message: ThreadViewMessage): T
   if (created) Drafts.save({ threadId: model.draftKey ?? '', draft: '', pending: [], place: null, sent: null })
   const redrafted = edited.draft !== model.draft || edited.pending !== model.pending || edited.queuePlace !== model.queuePlace
   const creates = edited.threadId === '' && (edited.sending !== model.sending || edited.queuing !== model.queuing)
-  if (created || (edited.threadId === model.threadId && (redrafted || creates)))
+  const repicked = edited.threadId === '' && (edited.localWhere !== model.localWhere || edited.drafted !== model.drafted)
+  if (created || (edited.threadId === model.threadId && (redrafted || creates || repicked)))
     Drafts.save({ threadId: edited.threadId || (edited.draftKey ?? ''), ...keptDraft(edited) })
   if (edited.pending !== model.pending) dropRemoved(model, edited)
   const drawn = edited === updated.model && queuing === edited.queuing ? updated : { ...updated, model: { ...edited, queuing } }
@@ -6432,6 +6466,7 @@ const emptyModel: ThreadViewModel = {
   held: '',
   sendable: [],
   drafted: {},
+  localWhere: null,
   setup: null,
   creatingWorkspace: false,
   agentFrom: null,
@@ -6556,7 +6591,8 @@ const init = (): ThreadViewStep => {
   // The folder and machine this device chose last, never the server's own folder.
   const remembered = readStart()
   const started = { ...emptyModel, me: meNow(), project: remembered.project, start: { ...emptyModel.start, host: remembered.host } }
-  return { model: { ...started, ...draftFrom(Drafts.read('')) }, commands: [LoadContext.make()] }
+  const localProject = remembered.host === '' ? remembered.project : undefined
+  return { model: { ...started, ...draftFrom(Drafts.read(''), localProject) }, commands: [LoadContext.make()] }
 }
 
 /**
@@ -6613,7 +6649,7 @@ export const openThread = (
     me: current.me === '' ? meNow() : current.me,
     start: { ...emptyModel.start, host: remembered.host },
     ...(threadId === '' && draftKey !== '' ? { draftKey } : {}),
-    ...draftFrom(Drafts.read(threadId || draftKey)),
+    ...draftFrom(Drafts.read(threadId || draftKey), threadId === '' && remembered.host === '' ? remembered.project : undefined),
     // A press still on its way when the same thread opens again keeps its row; another thread's are the browser's copies.
     // The one that starts a turn waits in the queue card from here on, where it is asked about.
     queuing:

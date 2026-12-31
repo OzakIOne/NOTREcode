@@ -74,6 +74,43 @@ describe('the first message, until the server has it', () => {
     assert.notStrictEqual(keyOf(pressed(reloaded, 'fix the login page')), keyOf(step), 'other words are another message')
   })
 
+  it('keeps local picks and files across reloads before creation, including edits under the same retry id', () => {
+    const project = '/work/app'
+    const reload = (folder = project, key = 'new:app') => openThread(page(), '', '', undefined, folder, key)
+    const defaults = (model: ThreadViewModel, vcs: 'git' | 'jj' | null) =>
+      send(model, ThreadViewMessage.LoadedStart({ project, host: '', mode: 'folder', base: 'main', vcs })).model
+    const pick = (model: ThreadViewModel, base: string, value: string) => {
+      const where = send(model, ThreadViewMessage.ChoseWhere({ mode: 'workspace', base })).model
+      return send(where, ThreadViewMessage.DraftedSetting({ key: 'demo.tools', value })).model
+    }
+    const first = pressed({ ...pick(defaults(reload(), 'git'), 'release', 'one'), pending: [picture] }, 'look at @Image1')
+    const key = keyOf(first)
+    assert.notStrictEqual(key, '')
+    const back = reload()
+    assert.isNull(back.start.vcs)
+    assert.deepStrictEqual(back.drafted, { 'demo.tools': 'one' })
+    assert.deepStrictEqual(defaults(back, 'git').start, { mode: 'workspace', base: 'release', host: '', vcs: 'git' })
+    pick(back, 'topic', 'two')
+    const again = reload()
+    assert.deepStrictEqual(again.pending, [picture])
+    assert.strictEqual(defaults(again, null).start.mode, 'folder')
+    const ready = defaults(again, 'jj')
+    const retry = send(ready, ThreadViewMessage.Submitted({}))
+    assert.strictEqual(keyOf(retry), key)
+    const create = sends(retry).find(command => command.name === 'CreateThread')
+    if (create === undefined || create._tag === 'Interrupt') return assert.fail('expected a local CreateThread')
+    assert.deepInclude(create.args, {
+      project,
+      start: { mode: 'workspace', base: 'topic', host: '', vcs: 'jj' },
+      settings: { 'demo.tools': 'two' },
+      textOnly: false,
+    })
+    for (const other of [reload('/work/other'), reload(project, 'new:second'), inThread()]) {
+      assert.deepStrictEqual(other.drafted, {})
+      assert.strictEqual(other.start.base, '')
+    }
+  })
+
   it('says it is not confirmed when its answer is late or the connection goes, and Send again keeps its id', () => {
     for (const start of [page(), inThread()]) {
       globalThis.localStorage.clear()
