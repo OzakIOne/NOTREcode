@@ -762,6 +762,37 @@ describe('packs schema 2', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
+  it.live('a trigger that skips missed times keeps that when it is exported, and when a pack update changes it', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session({
+        home: dirs.home,
+        profile,
+        use: Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const latest: PackDocument = {
+            format: 'notrecode.pack',
+            schema: 2,
+            name: 'ops',
+            description: 'Ops.',
+            version: '1.0.0',
+            triggers: [{ ...trigger, onMissed: 'latest' }],
+          }
+          const skip: PackDocument = { ...latest, version: '2.0.0', triggers: [{ ...trigger, onMissed: 'skip' }] }
+          yield* kernel.invoke(packsInstall, { pack: latest, confirm: true })
+          const updated = yield* kernel.invoke(packsUpdate, { name: 'ops', pack: skip, confirm: true })
+          assert.deepStrictEqual(actions(updated), ['change trigger pack.ops.nightly-digest'])
+          assert.strictEqual((yield* kernel.invoke(triggersGet, { id: 'pack.ops.nightly-digest' })).onMissed, 'skip')
+          const exported = yield* kernel.invoke(packsExport, { name: 'again', include: ['triggers'] })
+          assert.deepStrictEqual(
+            exported.triggers?.map(each => each.onMissed),
+            ['skip'],
+          )
+        }),
+      })
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
   it.live('a guard that refuses triggers.create stops a pack from adding its trigger, and the pack says why', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch

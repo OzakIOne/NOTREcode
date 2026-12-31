@@ -1951,6 +1951,7 @@ const sameTrigger = (stored: TriggerSpec, wanted: TriggerSpec) =>
         dedupKey: stored.dedupKey ?? null,
         // A field the pack leaves out is compared on the stored defaults, so it is left out here too.
         rateLimit: wanted.rateLimit === undefined ? undefined : stored.rateLimit,
+        onMissed: wanted.onMissed === undefined ? undefined : stored.onMissed,
         once: wanted.once === undefined ? undefined : stored.once,
         enabled: stored.enabled ?? true,
       }),
@@ -1963,6 +1964,7 @@ const sameTrigger = (stored: TriggerSpec, wanted: TriggerSpec) =>
         action: wanted.action,
         dedupKey: wanted.dedupKey ?? null,
         rateLimit: wanted.rateLimit,
+        onMissed: wanted.onMissed,
         once: wanted.once,
         enabled: wanted.enabled ?? true,
       }),

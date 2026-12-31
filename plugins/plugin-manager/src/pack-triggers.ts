@@ -1,5 +1,5 @@
 import type { Kernel } from '@notrecode/kernel/kernel-service'
-import { RateLimit, TriggerAction, TriggerName, TriggerSource, TriggerSpec, WhereClause } from '@notrecode/runtime-contracts/trigger-spec'
+import { MissedPolicy, RateLimit, TriggerAction, TriggerName, TriggerSource, TriggerSpec, WhereClause } from '@notrecode/runtime-contracts/trigger-spec'
 import { Effect, Option, Schema } from 'effect'
 import type { PluginOperationFailed } from './contracts.ts'
 import { Store } from './store.ts'
@@ -23,6 +23,7 @@ const StoredTrigger = Schema.Struct({
   action: TriggerAction,
   dedupKey: Schema.NullOr(Schema.String),
   rateLimit: RateLimit,
+  onMissed: MissedPolicy,
   once: Schema.Boolean,
   enabled: Schema.Boolean,
   origin: Schema.Literals(['api', 'file']),
@@ -39,6 +40,7 @@ const specOf = (trigger: StoredTrigger): TriggerSpec => {
     source: trigger.source,
     action: trigger.action,
     rateLimit: trigger.rateLimit,
+    onMissed: trigger.onMissed,
     once: trigger.once,
     enabled: trigger.enabled,
   }
@@ -90,6 +92,7 @@ const over = (call: CallById) => {
         action: trigger.action,
         dedupKey: trigger.dedupKey ?? null,
         ...(trigger.rateLimit === undefined ? {} : { rateLimit: trigger.rateLimit }),
+        ...(trigger.onMissed === undefined ? {} : { onMissed: trigger.onMissed }),
         ...(trigger.once === undefined ? {} : { once: trigger.once }),
       })
       yield* call(trigger.enabled === false ? operations.disable : operations.enable, { id })
