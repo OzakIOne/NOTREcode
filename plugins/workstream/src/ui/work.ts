@@ -505,6 +505,7 @@ const WorkModel = Schema.Struct({
   dayInView: Schema.Number,
   /** The sheet row whose history was asked for, `''` when none; its read's state and its changes, newest first. */
   historyKey: Schema.String,
+  historyWindow: Window,
   historyState: Schema.Literals(['loading', 'ready', 'failed']),
   history: Schema.Array(HistoryEntry),
   /** The queued row being dragged and the row half it would drop on. Transient. */
@@ -4596,14 +4597,19 @@ const cardMeasures = (model: WorkModel, stage: BoardStage, end: number) => {
 }
 
 /**
- * The open item's history read: when the sheet shows a row whose changes are not the ones held, the fields that say it
- * is loading and the read itself; nothing otherwise, so stepping back onto the same row reads nothing again.
+ * Refresh reads again while the same item's changes stay visible. A different item or time window starts empty.
  */
-const followHistory = (model: WorkModel) => {
+const followHistory = (model: WorkModel, refresh = false) => {
   const row = model.item === '' ? undefined : model.board?.rows.find(each => keyOf(each) === model.item)
-  if (row === undefined || model.historyKey === model.item) return { fields: {}, commands: [] }
+  const sameItem = model.historyKey === model.item
+  if (row === undefined || (sameItem && !refresh)) return { fields: {}, commands: [] }
   return {
-    fields: { historyKey: model.item, historyState: 'loading' as const, history: [] },
+    fields: {
+      historyKey: model.item,
+      historyWindow: model.window,
+      historyState: 'loading' as const,
+      history: sameItem && model.historyWindow === model.window ? model.history : [],
+    },
     commands: [LoadHistory.make({ root: row.project, item: row.id, key: model.item, window: model.window })],
   }
 }
@@ -4699,6 +4705,7 @@ export const WorkNoDeps = WorkDef.make({
       jumpedDay: 0,
       dayInView: 0,
       historyKey: '',
+      historyWindow: workUrl.defaults.window,
       historyState: 'loading',
       history: [],
       drag: DragPreviews.idle,
@@ -4743,7 +4750,7 @@ export const WorkNoDeps = WorkDef.make({
       const byId = $.model.item === '' || $.model.item.includes(':') ? undefined : board.rows.find(row => row.id === $.model.item)
       const item = byId === undefined ? $.model.item : keyOf(byId)
       // A fresh board (a refresh, another window, a close) reads the open item's history again.
-      const follow = followHistory({ ...$.model, item, board, historyKey: '' })
+      const follow = followHistory({ ...$.model, item, board }, true)
       // A project whose commits are behind gets one second read, which waits for them and says `settled`.
       const behind = board.projects.filter(project => project.commits !== 'current').map(project => project.name)
       // The first answer names the projects to read again; the second one says which are still behind, as the last known stages.
