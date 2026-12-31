@@ -1,3 +1,5 @@
+import { splitsPair, textPieces } from '@notrecode/runtime-contracts/text'
+
 /**
  * The one edit that turns `before` into `after`: a common prefix and suffix around one replaced span. A client diffs its
  * field against the document it holds and applies the result as a CRDT transaction, and a server-side text operation
@@ -7,13 +9,6 @@
  * surrogate pair: Yjs encodes text as UTF-8, and half a code point reaches the other replica as U+FFFD, leaving the two
  * replicas with different bodies that no later edit reconciles. So the scan stops on the code point it straddles.
  */
-
-const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff
-const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff
-
-/** `index` falls between the two units of one code point: an edit placed there would carry or remove half of it. */
-const splitsPair = (text: string, index: number) =>
-  index > 0 && index < text.length && isHighSurrogate(text.charCodeAt(index - 1)) && isLowSurrogate(text.charCodeAt(index))
 
 /** Characters compared at once: the engine compares two slices far faster than a loop reads them one by one. */
 const sliceLength = 4096
@@ -47,18 +42,6 @@ export const textDiff = (before: string, after: string) => {
   if (splitsPair(before, start)) start -= 1
   if (splitsPair(before, before.length - end) || splitsPair(after, after.length - end)) end -= 1
   return { index: start, remove: before.length - start - end, insert: after.slice(start, after.length - end) }
-}
-
-/** `text` in pieces of at most `limit` characters (two at least, so a pair always fits), none ending inside a surrogate pair. */
-const textPieces = (text: string, limit: number): ReadonlyArray<string> => {
-  const pieces: Array<string> = []
-  for (let from = 0; from < text.length;) {
-    const to = Math.min(text.length, from + Math.max(2, limit))
-    const end = splitsPair(text, to) ? to - 1 : to
-    pieces.push(text.slice(from, end))
-    from = end
-  }
-  return pieces
 }
 
 /** Characters of the sample that finds a stretch two texts share. */
