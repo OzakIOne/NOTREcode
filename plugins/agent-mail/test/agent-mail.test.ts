@@ -14,7 +14,6 @@ import { agent, human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedTurn } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { inboxList, inboxMarkAllRead, inboxMarkRead, inboxReadCommitted, inboxSnooze } from '@notrecode/inbox/contracts'
 import { runsList, runsStart } from '@notrecode/runs/contracts'
 import { drainGateContribution } from '@notrecode/runtime-contracts/serve-restart'
@@ -355,12 +354,12 @@ const session = <A, E>(
         ],
       }),
     ]
-    // What the cases call; the plugins under test and their stand-ins are added below.
-    const booted = onlyBuiltins(['threads', 'runs', 'inbox', 'usage', 'ui-host'])
+    // Handed to the runtime below with the settings of the case, or stood in for there.
+    const ownPlugins = new Set(['agent-mail', 'budgets', 'decide', 'delegation'])
     const runtime = local({
       project: null,
       pluginLoad: 'off',
-      builtins: distribution => withConfigBuiltin([...booted.entries(distribution), ...extra]),
+      builtins: distribution => withConfigBuiltin([...distribution.filter(entry => !ownPlugins.has(entry.id)), ...extra]),
       plugins: [
         agentMailPlugin(options.mail),
         ...(options.budgets === undefined ? [] : [budgetsPlugin(options.budgets)]),
@@ -375,7 +374,7 @@ const session = <A, E>(
       ],
     })
     const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
-    return yield* use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named)
+    return yield* use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provideService(CurrentInvocation, alice))
 
 const alice = human('alice', { correlationId: 'test' })

@@ -14,14 +14,16 @@ import { type ModelRequest, modelsInvoke } from '@notrecode/models/contracts'
 import { runKind } from '@notrecode/runs'
 import { runsGet, runsList, runsStart, RunStates, runsWatch } from '@notrecode/runs/contracts'
 import { builtin, local } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { type Message, messagesList, messagesSend, messagesWatch, threadsCreate } from '@notrecode/threads/contracts'
 import { triggersPlugin, triggersRun, wakeMe } from '@notrecode/triggers'
 import { triggersDisable, triggersList } from '@notrecode/triggers/contracts'
-import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Ref, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
+import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Path, Ref, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
 import { agentMailPlugin, agentsSend } from '../src/index.ts'
 import { agentChildren, delegationReport } from '@notrecode/delegation/contracts'
 import { delegationPlugin } from '@notrecode/delegation'
+
+/** This file hands these to the runtime itself, with settings of its own. */
+const ownPlugins = new Set(['agent-mail', 'delegation', 'triggers'])
 
 /**
  * A coordinator is told when a turn it started in its finished child ends, as it was for the first brief. Every case
@@ -237,11 +239,10 @@ const session = <A, E>(
       ],
     }),
   ]
-  const booted = onlyBuiltins(['threads', 'runs', 'usage', 'decide', 'inbox'])
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => withConfigBuiltin([...booted.entries(distribution), ...extra]),
+    builtins: distribution => withConfigBuiltin([...distribution.filter(entry => !ownPlugins.has(entry.id)), ...extra]),
     plugins: [
       triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' }),
       delegationPlugin(options.stalledMinutes === undefined ? {} : { stalledMinutes: options.stalledMinutes }),
@@ -256,7 +257,7 @@ const session = <A, E>(
     // The local profile supervises triggers while someone streams triggers.run.
     yield* Effect.forkScoped(Stream.runDrain((yield* Kernel).stream(triggersRun, {})))
     return yield* use
-  }).pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named)
+  }).pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 
 const textPart = (message: Message) => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n')
@@ -332,7 +333,10 @@ const fruitReported = (family: Family) =>
 
 const inScratch = <A, E>(use: (settled: Settled, home: string) => Effect.Effect<A, E, FileSystem.FileSystem | Scope.Scope>) =>
   Effect.gen(function* () {
-    const home = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({ prefix: 'notrecode-later-briefs-' })
+    const fs = yield* FileSystem.FileSystem
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-later-briefs-' })
+    // A coordinator behind the MCP server changes the child's thread, which any narrower mode asks a person about.
+    yield* fs.writeFileString((yield* Path.Path).join(home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
     return yield* use(yield* SubscriptionRef.make<ReadonlyArray<string>>([]), home)
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 

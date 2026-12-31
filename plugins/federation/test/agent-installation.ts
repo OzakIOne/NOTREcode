@@ -6,7 +6,6 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { modelsPlugin, scriptedModels, type ScriptedStep } from '@notrecode/models'
 import { builtin, type BuiltinPlugin, local, type RuntimeServices } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { approvalsPlugin, type ApprovalsOptions, ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
 import { ConfigProvider, Context, Deferred, Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import { identitiesEnsure } from '../src/contracts.ts'
@@ -34,11 +33,8 @@ export interface AgentInstallationOptions {
   readonly approvals?: ApprovalsOptions | undefined
   /** Loads the config built-in (`config.*`, thread-scope settings). */
   readonly withConfig?: boolean
-  /**
-   * The distribution's built-ins this installation has beside threads, runs and usage. One it does not name is missing here, as on
-   * a peer whose plugin is off or older.
-   */
-  readonly uses?: ReadonlyArray<string> | undefined
+  /** The distribution's built-ins this installation does not have, as on a peer whose plugin is off or older. */
+  readonly without?: ReadonlyArray<string> | undefined
   /**
    * More built-ins in this installation (members, for a guarded peer call). A test one carrying the id `members` *replaces*
    * the built-in of that id, since the profile loads one entry per id.
@@ -60,7 +56,7 @@ export interface AgentInstallationOptions {
 }
 
 /**
- * A real installation with the native agent loop: the runtime's local profile (threads, runs, usage and what `uses` names), a
+ * A real installation with the native agent loop: the runtime's local profile (the built-ins its test file uses), a
  * scripted model, tools-core in its own workspace, and federation on its own loopback port, as the runtime's server
  * profile hosts it. The peer app is served with the runtime's kernel once it is ready.
  */
@@ -95,8 +91,7 @@ export const startAgentInstallation = Effect.fn('federation test agent installat
     }),
   })
   const tools = withSetupServices(toolsCorePlugin(), Layer.mergeAll(NodeServices.layer, Workspace.layer(workspace), ShellJobs.layer))
-  const replaced = new Set(['models', 'tools', 'instructions', 'agent-loop', ...(options.builtins ?? []).map(entry => entry.id)])
-  const booted = onlyBuiltins(['threads', 'runs', 'usage', ...(options.uses ?? [])])
+  const leftOut = new Set([federation.id, ...(options.without ?? [])])
   const own = [
     builtin({
       id: 'models',
@@ -140,13 +135,13 @@ export const startAgentInstallation = Effect.fn('federation test agent installat
     ...(options.builtins ?? []),
   ]
   const builtins = (distribution: ReadonlyArray<BuiltinPlugin>) => {
-    const listed = [...booted.entries(distribution).filter(entry => !replaced.has(entry.id)), ...own]
+    const listed = [...distribution.filter(entry => !leftOut.has(entry.id)), ...own]
 
     return options.withConfig === true ? withConfigBuiltin(listed) : listed
   }
   const runtime = local({ project: workspace, pluginLoad: 'off', builtins, plugins: [federationBuiltin, ...(options.plugins ?? [])] })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
-  const context = yield* Layer.build(runtime.pipe(Layer.provide(environment))).pipe(booted.named)
+  const context = yield* Layer.build(runtime.pipe(Layer.provide(environment)))
   const kernel = Context.get(context, Kernel)
   const services = yield* Deferred.await(hosted)
   yield* server.serve({ kernel, ...services })
