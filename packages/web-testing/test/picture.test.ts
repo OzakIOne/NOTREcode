@@ -8,7 +8,13 @@ describe('a picture for the repository', () => {
     const names = ['build-box.local', 'build-box']
     assert.deepStrictEqual(namesIn({ text: 'Answered on build-box.local · scripted', names }), names)
     assert.deepStrictEqual(namesIn({ text: 'Build-box is up', names }), ['build-box'])
-    assert.deepStrictEqual(namesIn({ text: 'build-box-2 and rebuild-box, on my-machine', names }), [], 'another name that holds it is fine')
+    assert.deepStrictEqual(namesIn({ text: 'rebuild-box, on my-machine', names }), [], 'a name that only ends a word is another machine')
+  })
+
+  it('is refused for the name of the machine with a suffix, where a word starts with it', () => {
+    const names = ['build-box']
+    assert.deepStrictEqual(namesIn({ text: 'build-box-2 is up', names }), ['build-box'], 'a suffix with a hyphen')
+    assert.deepStrictEqual(namesIn({ text: 'Where: build-box2 · scripted', names }), ['build-box'], 'a suffix with digits')
   })
 
   it.effect('is taken where the machine is called `my-machine`, and the check still knows its true name', () =>
