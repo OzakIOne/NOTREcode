@@ -342,12 +342,7 @@ export const ImageGallery = GalleryDef.make({
                           .children(h.span.class(iconMasks.chevron).attr('aria-hidden', 'true')),
                       ]
                     : []),
-                  notice !== '' &&
-                    h.div
-                      .class(styles.notice)
-                      .attr('role', 'status')
-                      .attr('data-part', 'gallery-notice')
-                      .children(notice),
+                  notice !== '' && h.div.class(styles.notice).attr('role', 'status').attr('data-part', 'gallery-notice').children(notice),
                   h.div
                     .class(styles.caption)
                     .attr('data-part', 'gallery-caption')

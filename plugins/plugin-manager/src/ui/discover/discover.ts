@@ -1754,10 +1754,12 @@ const filterSheet = (h: Html.H<DiscoverMessage>, model: DiscoverModel) =>
       .class(styles.sheet)
       .on('keydown', ({ key }: Html.KeyPayload) => (key === 'Escape' ? DiscoverMessage.FiltersOpened({ open: false }) : undefined))
       .children(
-        h.div.class(styles.sheetHead).children(
-          h.span.children('Filters'),
-          closeButton(h, { onPress: DiscoverMessage.FiltersOpened({ open: false }) }).attr('data-part', 'discover-sheet-close'),
-        ),
+        h.div
+          .class(styles.sheetHead)
+          .children(
+            h.span.children('Filters'),
+            closeButton(h, { onPress: DiscoverMessage.FiltersOpened({ open: false }) }).attr('data-part', 'discover-sheet-close'),
+          ),
         h.div.class(styles.sheetBody).children(filterColumn(h, model, { id: 'discover-filters-sheet', className: styles.filters, head: false })),
         h.div.class(styles.sheetFoot).children(
           h.button

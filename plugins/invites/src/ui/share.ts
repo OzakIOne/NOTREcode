@@ -1438,9 +1438,7 @@ const sheetHeader = (h: Html.H<ShareMessage>, model: Model) =>
           marker: 'data-share-tab',
         })
       : h.span.attr('hidden', ''),
-    h.div
-      .class(styles.headActions)
-      .children(closeButton(h, { onPress: ShareMessage.Closed() }).attr('data-tip', 'Close').attr('data-share', 'close')),
+    h.div.class(styles.headActions).children(closeButton(h, { onPress: ShareMessage.Closed() }).attr('data-tip', 'Close').attr('data-share', 'close')),
   )
 
 /** Publish (M23): its own component, remounted when "Share from here" picks another message. */

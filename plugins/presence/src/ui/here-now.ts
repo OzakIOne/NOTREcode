@@ -762,10 +762,12 @@ const chipView = Def.fragment((h, model: Model, total: number) => {
                 .attr('data-here-now', 'sheet')
                 .attr('aria-labelledby', sheetTitle)
                 .children(
-                  h.div.class(anchoredPanel.header).children(
-                    h.h2.attr('id', sheetTitle).class(anchoredPanel.title).children('Here now'),
-                    closeButton(h, { onPress: HereNowMessage.SheetClosed() }).attr('data-part', 'here-sheet-close').attr('data-tip', 'Close'),
-                  ),
+                  h.div
+                    .class(anchoredPanel.header)
+                    .children(
+                      h.h2.attr('id', sheetTitle).class(anchoredPanel.title).children('Here now'),
+                      closeButton(h, { onPress: HereNowMessage.SheetClosed() }).attr('data-part', 'here-sheet-close').attr('data-tip', 'Close'),
+                    ),
                   h.div.class(classes(anchoredPanel.body, styles.sheetBody)).children(listOf(h, model)),
                 ),
             ),
