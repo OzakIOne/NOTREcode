@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
+import * as pako from 'pako'
 import { type Plugin, rolldown } from 'rolldown'
 
 /** The step our page is built with. A path, never a dependency: the SDK does not depend on the app. */
@@ -105,18 +106,21 @@ const pageStep = new URL('../../../apps/web/src/pure-contract-calls.ts', import.
 // leaves from (the line itself is `transport/read-line`, which this client does not import). On the M4 main is 84 158 and
 // this 84 379; the m1 gate read 84 468. No new module in the chunk, and the client decodes both frames, so no lazy split
 // applies: ~130 B headroom.
-// The host's zlib moves the result by 85 B for the same bundle: Node's own zlib gives more than the zlib 1.4 of Nix's Node.
+// Gzipped with pako at level 6 (see gzipBytes), not the host's zlib: each host's zlib gzipped the same bytes about 100 B
+// apart (for one tree, host A's zlib 84 741 B and host B's 84 841 B), while pako gives one number on every host. With
+// pako, main measures 84 585 B, and the trim revision on the older main 7340721139f3 measured 84 741 B.
 // This is the published client, bundled without the step of our page: a page of somebody else carries the help texts.
 const budgetGzipBytes = 84_600
 
 // The same client built the way our page is (`pureContractCalls`): the help texts of operations and their fields stay on
-// the server. Measured 73 713 B gz on 2026-12-27, with ~700 B of room for ordinary growth.
+// the server. Measured 73 713 B gz on 2026-12-27, with ~700 B of room for ordinary growth. With pako at level 6 (see
+// gzipBytes) it measures 74 068 B, the same bytes on every host.
 const pageBudgetGzipBytes = 74_400
 
-const gzipBytes = (text: string) =>
-  Effect.promise(() => new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).pipe(
-    Effect.map(buffer => buffer.byteLength),
-  )
+// pako (pinned in this package, level 6 = zlib's default) instead of the host's CompressionStream: the same bytes gzip
+// to 84 585 B with pako, and to 84 585 or 84 673 B with the zlib of two hosts, so the budget must not depend on the host.
+// The header is the same 10 bytes as CompressionStream's (1f 8b 08 00 00 00 00 00 00 03), so only the deflate differs.
+const gzipBytes = (text: string) => Effect.sync(() => pako.gzip(new TextEncoder().encode(text), { level: 6 }).byteLength)
 
 const bundleClient = (plugins: ReadonlyArray<Plugin>) =>
   Effect.acquireUseRelease(

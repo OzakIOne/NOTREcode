@@ -36,6 +36,7 @@
   },
   "devDependencies": {
     "@notrecode/kernel-test": "workspace:*",
+    "pako": "2.0.3",
     "rolldown": "catalog:"
   }
 }

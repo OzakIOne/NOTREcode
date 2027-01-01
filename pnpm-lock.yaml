@@ -2058,6 +2058,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../kernel/test
+      pako:
+        specifier: 2.0.3
+        version: 2.0.3
       rolldown:
         specifier: 'catalog:'
         version: 1.5.1
@@ -5608,9 +5611,6 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
-      '@notrecode/storage':
-        specifier: workspace:*
-        version: link:../../packages/storage
       '@notrecode/plugin-manager':
         specifier: workspace:*
         version: link:../plugin-manager
@@ -5620,6 +5620,9 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/runtime-contracts
+      '@notrecode/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@notrecode/themes':
         specifier: workspace:*
         version: link:../themes
@@ -9017,9 +9020,6 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
-      '@notrecode/storage':
-        specifier: workspace:*
-        version: link:../../packages/storage
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../mcp
@@ -9038,6 +9038,9 @@ importers:
       '@notrecode/skills':
         specifier: workspace:*
         version: link:../skills
+      '@notrecode/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@notrecode/themes':
         specifier: workspace:*
         version: link:../themes
