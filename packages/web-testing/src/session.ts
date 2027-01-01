@@ -182,6 +182,8 @@ interface DevServerOptions {
    * `~/…`. Default: beside it, so nothing passes by reading the wrong one of the two.
    */
   readonly homeInside?: boolean
+  /** The scratch folder that is the person's home (`HOME`) and a new thread's folder; default `user-home`. A picture that shows a folder names it here. */
+  readonly homeName?: string
   /** Where screenshots go (`paths.artifacts` and `paths.shoot`); absent means the app's own `apps/web/artifacts`. A plugin's test passes its `artifacts/`. */
   readonly artifacts?: string
 }
@@ -196,7 +198,7 @@ export const devServer = Effect.fn('dev server session')(function* (script: stri
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-web-' })
-  const userHome = path.join(scratch, 'user-home')
+  const userHome = path.join(scratch, options.homeName ?? 'user-home')
   const home = options.homeInside === true ? path.join(userHome, '.notrecode') : path.join(scratch, 'home')
   const scriptFile = path.join(scratch, 'turns.json')
   yield* fs.makeDirectory(home, { recursive: true })
@@ -204,6 +206,8 @@ export const devServer = Effect.fn('dev server session')(function* (script: stri
   yield* fs.writeFileString(scriptFile, script)
   if (screenshots) yield* fs.makeDirectory(paths.artifacts, { recursive: true })
   yield* fs.makeDirectory(userHome, { recursive: true })
+  // Only a session that names its home writes .hushlogin: a login shell on the runner otherwise prints its message of the day into its pictures.
+  if (options.homeName !== undefined) yield* fs.writeFileString(path.join(userHome, '.hushlogin'), '')
   const env = {
     ...sealedEnv(userHome),
     ...sessionEnv,
