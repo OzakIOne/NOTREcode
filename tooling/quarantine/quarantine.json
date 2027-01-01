@@ -199,6 +199,14 @@
       "since": "2027-01-01",
       "reason": "red on main in both runs on the fleet (7855f16498e67806 and its rerun 0e8c79571047e944, main 76880b7b0df5): #pair-status never shows \"Paired as Pixel 9.\" within 45 s, so the page never reaches its paired phase; the handshake's answer is not read from the page state in the log. Not a wording or rename miss: the test's words match main. Cause not found; the assertions stay",
       "issue": "plans/17-verification-debt.md Q54"
+    },
+    {
+      "file": "apps/web/test/question-card.system.test.ts",
+      "name": "web: the question card layout and the status fold > the short window keeps the first question of a batch in sight, under the header, with Submit whole",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "the case measures laid-out boxes, and the in-process page has no layout (NeedsBrowser), so it cannot pass where it stands. In a real browser it is green (run b77f75f222c490b7). apps/web/test takes no new browser session (G14), so it moves to the plugin that draws the card; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q55"
     }
   ]
 }
