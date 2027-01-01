@@ -50719,6 +50719,180 @@
         ]
       },
       {
+        "id": "threads-messages",
+        "label": "The Messages list over a thread, with a night of agents’ work",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "threads.turns",
+            "reply": {
+              "ok": true,
+              "output": {
+                "thread": "bookshop",
+                "turns": [
+                  {
+                    "seq": 2,
+                    "at": 1796465400000,
+                    "label": "Set up the bookshop site from the old export",
+                    "preview": "The export has 4,210 books. The ids are kept, so old links still work.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 9,
+                    "at": 1796467200000,
+                    "label": "The covers are blurry on my laptop",
+                    "preview": "They were scaled up from small thumbnails. The site asks for the larger ones now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 20,
+                    "at": 1796470200000,
+                    "label": "Can people search by author?",
+                    "preview": "Yes: the search box takes a title, an author or an ISBN.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 40,
+                    "at": 1796475600000,
+                    "label": "Prices are in, import them again",
+                    "preview": "All 12 are in the shop. Nothing else changed.",
+                    "state": "commands",
+                    "failed": false,
+                    "question": false,
+                    "work": {
+                      "seq": 118,
+                      "until": 1796488740000,
+                      "messages": 300,
+                      "failures": 5,
+                      "edits": 30,
+                      "last": "The night is done: mails and returns page finished, payments wait for the test key."
+                    }
+                  },
+                  {
+                    "seq": 130,
+                    "at": 1796488800000,
+                    "label": "Good morning, what is the state?",
+                    "preview": "The mails and the returns page are done. Payments wait for your test key.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 136,
+                    "at": 1796489760000,
+                    "label": "Shorten the subject line",
+                    "preview": "It reads “Your order is on its way” now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "picture": "message-list"
+      },
+      {
+        "id": "threads-messages-phone",
+        "label": "The Messages list on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "threads.turns",
+            "reply": {
+              "ok": true,
+              "output": {
+                "thread": "bookshop",
+                "turns": [
+                  {
+                    "seq": 2,
+                    "at": 1796465400000,
+                    "label": "Set up the bookshop site from the old export",
+                    "preview": "The export has 4,210 books. The ids are kept, so old links still work.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 9,
+                    "at": 1796467200000,
+                    "label": "The covers are blurry on my laptop",
+                    "preview": "They were scaled up from small thumbnails. The site asks for the larger ones now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 20,
+                    "at": 1796470200000,
+                    "label": "Can people search by author?",
+                    "preview": "Yes: the search box takes a title, an author or an ISBN.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 40,
+                    "at": 1796475600000,
+                    "label": "Prices are in, import them again",
+                    "preview": "All 12 are in the shop. Nothing else changed.",
+                    "state": "commands",
+                    "failed": false,
+                    "question": false,
+                    "work": {
+                      "seq": 118,
+                      "until": 1796488740000,
+                      "messages": 300,
+                      "failures": 5,
+                      "edits": 30,
+                      "last": "The night is done: mails and returns page finished, payments wait for the test key."
+                    }
+                  },
+                  {
+                    "seq": 130,
+                    "at": 1796488800000,
+                    "label": "Good morning, what is the state?",
+                    "preview": "The mails and the returns page are done. Payments wait for your test key.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 136,
+                    "at": 1796489760000,
+                    "label": "Shorten the subject line",
+                    "preview": "It reads “Your order is on its way” now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "picture": "message-list"
+      },
+      {
         "id": "threads-rail-none",
         "label": "Folded sidebar with nothing running and nothing waiting",
         "state": "empty",
