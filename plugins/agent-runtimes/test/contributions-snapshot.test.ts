@@ -75,6 +75,7 @@ describe('the registrations of agent-runtimes, unchanged by the split of plugin.
         'agent.external.cacheWarm.claim impl claude-code',
         'agent.external.sessions.wake impl claude-code',
         '(when loaded) finalize claude-code',
+        'agent.stopBackgroundCommand observe background-output-stop-row',
       ]),
     ),
   )
@@ -108,6 +109,7 @@ describe('the registrations of agent-runtimes, unchanged by the split of plugin.
         'agent.backgroundCommands around codex band=policy',
         'agent.stopBackgroundCommand around codex band=policy',
         '(when loaded) finalize codex',
+        'agent.stopBackgroundCommand observe background-output-stop-row',
         'agent.codex.guardHook admit person-only',
         'agent.codex.guardHook impl codex',
       ]),

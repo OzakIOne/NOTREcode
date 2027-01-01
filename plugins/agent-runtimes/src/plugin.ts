@@ -103,12 +103,14 @@ import { claudeCacheLifetimeMs, claudeCacheWarmDefaultMs, claudeCacheWarmMinProm
 import { agentExternalSessionsUnposted, agentExternalSessionsWake, WarmSpool } from './warm-unposted.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { agentRunDomain } from './contributions/agent-run.ts'
+import { backgroundOutputDomain } from './contributions/background-output.ts'
 import { agentsDomain } from './contributions/agents.ts'
 import { inventoryDomain } from './contributions/inventory.ts'
 import { activeStates } from './active-states.ts'
 import { runErrorTags, runsFailure } from './contributions/run-common.ts'
 import { backgroundStepFailed } from './background-step-failed.ts'
 import { EarlierHelper, type LostJobs } from './earlier-helper.ts'
+import { BackgroundOutputNotice } from './background-output-notice.ts'
 import { OutputGuard } from './output-guard.ts'
 import { SessionLines } from './session-lines.ts'
 import { profileOf } from './profile-accounts.ts'
@@ -141,6 +143,7 @@ export const runtimeContributionDomains: ReadonlyArray<ContributionDomain> = [
   runsControlDomain,
   warmDomain,
   writersDomain,
+  backgroundOutputDomain,
 ]
 
 const decodeTurnInput = Schema.decodeUnknownOption(ExternalTurnInput)
@@ -1825,6 +1828,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               quietMs: definition.claudeBackgroundPinMs ?? claudeBackgroundPinDefaultMs,
               freeBytes: freeDiskBytes,
               tell: OutputGuard.tell,
+              notices: BackgroundOutputNotice.on(definition) ? BackgroundOutputNotice.notices : undefined,
             })
             .pipe(Effect.provideService(Kernel, kernel), Effect.provideService(FileSystem.FileSystem, fileSystem), Effect.provideService(Path.Path, path)),
         ).pipe(

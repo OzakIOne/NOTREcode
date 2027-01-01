@@ -24596,6 +24596,1682 @@
             }
           }
         ]
+      },
+      {
+        "id": "inbox-background-off",
+        "label": "Notice off: the inbox has no background command row",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 5,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 3,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-writing",
+        "label": "A command writes a lot of output: its row offers Stop",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": true,
+                    "title": "A background command in \"Fix login\" is writing a lot of output",
+                    "body": "\"npm run watch\" has written 1.2 GiB. Stop ends that command; its output file stays until it is emptied.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [
+                        {
+                          "id": "stop",
+                          "label": "Stop",
+                          "operation": "agent.stopBackgroundCommand",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-writing-phone",
+        "label": "The row with Stop, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": true,
+                    "title": "A background command in \"Fix login\" is writing a lot of output",
+                    "body": "\"npm run watch\" has written 1.2 GiB. Stop ends that command; its output file stays until it is emptied.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [
+                        {
+                          "id": "stop",
+                          "label": "Stop",
+                          "operation": "agent.stopBackgroundCommand",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-stopped",
+        "label": "After Stop: Claude Code confirmed the command ended",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" was stopped",
+                    "body": "Claude Code confirmed that \"npm run watch\" ended. The turn and the other commands went on.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-stopped-phone",
+        "label": "Confirmed stopped, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" was stopped",
+                    "body": "Claude Code confirmed that \"npm run watch\" ended. The turn and the other commands went on.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-unstopped",
+        "label": "After Stop: the command could not be stopped, with the reason",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" could not be stopped",
+                    "body": "The command had already finished, so Stop found nothing to end.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-unstopped-phone",
+        "label": "Could not stop, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" could not be stopped",
+                    "body": "The command had already finished, so Stop found nothing to end.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
       }
     ]
   },

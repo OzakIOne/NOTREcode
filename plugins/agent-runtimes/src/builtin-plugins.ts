@@ -71,6 +71,7 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
   }
   const outputNotice = {
     ...(config.backgroundOutputNotice === undefined ? {} : { backgroundOutputNotice: config.backgroundOutputNotice }),
+    ...(config.backgroundOutputPersonNotice === undefined ? {} : { backgroundOutputPersonNotice: config.backgroundOutputPersonNotice }),
     ...(config.backgroundOutputLimitMb === undefined ? {} : { backgroundOutputLimitMb: config.backgroundOutputLimitMb }),
     ...(config.backgroundOutputLowDiskMb === undefined ? {} : { backgroundOutputLowDiskMb: config.backgroundOutputLowDiskMb }),
     ...(config.backgroundOutputLowDiskFileMb === undefined ? {} : { backgroundOutputLowDiskFileMb: config.backgroundOutputLowDiskFileMb }),

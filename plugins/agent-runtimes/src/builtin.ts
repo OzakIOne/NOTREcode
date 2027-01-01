@@ -121,6 +121,11 @@ export const AgentRuntimesConfig = Schema.Struct({
     description:
       'With claudeSessions: tell a thread once when the output file of a background command its Claude Code runs grows too large, before it fills the disk. Threads that delegated the work to it are told too. A subagent’s commands count; after a server restart one of those is known again from the thread’s next turn on. Commands still in the foreground, other agents and turns on a remote worker are not watched. Nothing is stopped or deleted. Default true.',
   }),
+  backgroundOutputPersonNotice: Schema.optionalKey(Schema.Boolean).annotate({
+    default: false,
+    description:
+      'With backgroundOutputNotice: also tell the person, once, in their inbox, that a background command’s output file grows too large, with a Stop that ends that command. The row then says whether the stop worked: Claude Code’s own end line confirms it. Default false.',
+  }),
   backgroundOutputLimitMb: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))).annotate({
     description: 'With backgroundOutputNotice: the size of an output file, in MB, past which it is told. Default 1024.',
   }),
@@ -252,7 +257,10 @@ export const agentRuntimesBuiltin = {
     requires: { plugins: ['agent-loop', 'runs'] },
     capabilities: { permissions: ['process' as const] },
   },
-  notificationKinds: async () => (await import('./notification.ts')).agentRuntimeNotificationKinds,
+  notificationKinds: async () => {
+    const [notification, output] = await Promise.all([import('./notification.ts'), import('./background-output-notice.ts')])
+    return [...notification.agentRuntimeNotificationKinds, ...output.backgroundOutputNotificationKinds]
+  },
   load: async (config: AgentRuntimesConfig) => {
     const { agentRuntimesEntryPlugins } = await import('./builtin-plugins.ts')
     return agentRuntimesEntryPlugins(config)

@@ -162,6 +162,53 @@ const counts = (items: ReadonlyArray<InboxItem>) => {
 const populated = [signIn, failedRun, mention, finished, processNotice]
 
 /**
+ * The background command row (`agent-runtimes.background-output`, plugins/agent-runtimes/src/background-output-notice.ts):
+ * the person's own notice that a command's output file grows too large, with Stop while the command writes, and the words
+ * of its end: stopped (Claude Code confirmed it) or not stopped, with the reason. The command, the thread and the sizes are
+ * invented. `off` is the inbox with the setting off: the same rows and no such row.
+ */
+type BackgroundState = 'writing' | 'stopped' | 'unstopped'
+const backgroundWords = {
+  writing: {
+    title: 'A background command in "Fix login" is writing a lot of output',
+    body: '"npm run watch" has written 1.2 GiB. Stop ends that command; its output file stays until it is emptied.',
+  },
+  stopped: {
+    title: 'The background command in "Fix login" was stopped',
+    body: 'Claude Code confirmed that "npm run watch" ended. The turn and the other commands went on.',
+  },
+  unstopped: {
+    title: 'The background command in "Fix login" could not be stopped',
+    body: 'The command had already finished, so Stop found nothing to end.',
+  },
+} satisfies Record<BackgroundState, { readonly title: string; readonly body: string }>
+const backgroundRow = (state: BackgroundState) => {
+  const eventId = 'agent-runtimes.background-output:t1:toolu-invented-1'
+  return item({
+    id: 'inbox-background-output',
+    title: backgroundWords[state].title,
+    body: backgroundWords[state].body,
+    kind: 'notification',
+    needsYou: state === 'writing',
+    createdAt: now - 2 * minute,
+    thread: 't1',
+    threadTitle: 'Fix login',
+    notification: {
+      producer: 'agent-runtimes',
+      kind: 'agent-runtimes.background-output',
+      kindVersion: 1,
+      eventId,
+      severity: 'info',
+      subject: { kind: 'background-command', id: 'toolu-invented-1', label: 'npm run watch', thread: 't1' },
+      actions: state === 'writing' ? [{ id: 'stop', label: 'Stop', operation: 'agent.stopBackgroundCommand', fields: [], style: 'danger' }] : [],
+      groupKey: eventId,
+    },
+  })
+}
+/** The populated inbox with the background row in its place after the access request, the row of one state. */
+const withBackground = (state: BackgroundState) => [signIn, backgroundRow(state), failedRun, mention, finished, processNotice]
+
+/**
  * Settings › Notifications › Email (`plugins/inbox/src/ui/email.ts`, M62), the owner's form once a relay is saved: the
  * relay, its secret password alias, the sender, a digest every 30 minutes, a member's address the form keeps without
  * showing it, the owner's own still empty, and one mail the relay refused for good. The island reaches every operation by id, so each read it makes is answered here: a scene that left
@@ -231,6 +278,64 @@ const emailFixtures = [
   },
 ]
 
+/**
+ * The four states at 1280 px and at 390 px, the same rows in each pair; pictures go to `artifacts/background-output/`.
+ * The notice-off phone picture is `inbox-phone`: the same populated inbox with no background row, so no scene repeats it.
+ */
+const backgroundScenes = (
+  [
+    {
+      id: 'inbox-background-off',
+      label: 'Notice off: the inbox has no background command row',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'inbox.list', reply: list(populated) }, counts(populated)],
+    },
+    {
+      id: 'inbox-background-writing',
+      label: 'A command writes a lot of output: its row offers Stop',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'inbox.list', reply: list(withBackground('writing')) }, counts(withBackground('writing'))],
+    },
+    {
+      id: 'inbox-background-writing-phone',
+      label: 'The row with Stop, on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'inbox.list', reply: list(withBackground('writing')) }, counts(withBackground('writing'))],
+    },
+    {
+      id: 'inbox-background-stopped',
+      label: 'After Stop: Claude Code confirmed the command ended',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'inbox.list', reply: list(withBackground('stopped')) }, counts(withBackground('stopped'))],
+    },
+    {
+      id: 'inbox-background-stopped-phone',
+      label: 'Confirmed stopped, on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'inbox.list', reply: list(withBackground('stopped')) }, counts(withBackground('stopped'))],
+    },
+    {
+      id: 'inbox-background-unstopped',
+      label: 'After Stop: the command could not be stopped, with the reason',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'inbox.list', reply: list(withBackground('unstopped')) }, counts(withBackground('unstopped'))],
+    },
+    {
+      id: 'inbox-background-unstopped-phone',
+      label: 'Could not stop, on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'inbox.list', reply: list(withBackground('unstopped')) }, counts(withBackground('unstopped'))],
+    },
+  ] as const
+).map(scene => ({ ...scene, picture: 'background-output' }))
+
 export default defineScenes({
   plugin: 'inbox',
   scenes: [
@@ -271,5 +376,6 @@ export default defineScenes({
       viewport: 'phone',
       fixtures: emailFixtures,
     },
+    ...backgroundScenes,
   ],
 })
