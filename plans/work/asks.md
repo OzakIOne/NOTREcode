@@ -181,7 +181,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Diffmap-style design reviews for agent changes ^ask00065 state:open owner:agent
 - [ ] Let agents send documents to an inbox for async review ^ask00066 state:open owner:agent
 - [x] Measure the cost of a parent thread that waits on subagents ^ask00067 state:landed rev:80ad21df80 owner:agent
-- [ ] Show what the agent understood before the prompt is sent ^ask00068 state:open owner:agent reason:"rev ddb7800bc344 never reached main (kept on keep/read-your-draft-reading-model); the draft-names plugin (dnm4k7q2) replaced its direction, and the owner dropped that plugin on 2027-01-01, so it was removed"
+- [x] Show what the agent understood before the prompt is sent (closed by owner) ^ask00068 state:closed-by-owner owner:person reason:"dropped by the owner: \"Drop it\", answer to question 3a2f5f03, 2 Jan 2027; the draft-names plugin that was to carry it was removed on 2027-01-01"
 - [ ] Make the Jujutsu source control view easier to read ^ask00069 state:open owner:agent
 - [ ] Graph view of agent memory ^ask00070 state:open owner:agent
 - [ ] Meeting-notes layout for thread summaries ^ask00071 state:landed rev:fa33f6784d owner:agent
