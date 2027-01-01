@@ -240,11 +240,7 @@ const elementRules: ReadonlyArray<ElementRule> = [
 const ghostCap = { measured: 106, day: '2027-01-01' } as const
 
 /** The three declarations that make a button the ghost one, each written out instead of drawn. */
-const ghostSignature: ReadonlyArray<RegExp> = [
-  /backgroundColor: 'transparent'/u,
-  /cursor: 'pointer'/u,
-  /_hover: \{ backgroundColor: 'bg-hover' \}/u,
-]
+const ghostSignature: ReadonlyArray<RegExp> = [/backgroundColor: 'transparent'/u, /cursor: 'pointer'/u, /_hover: \{ backgroundColor: 'bg-hover' \}/u]
 
 /** Every `css.class({ … })` object literal in a source, with the text just before it (its key). */
 const classBlocks = (source: string): ReadonlyArray<{ readonly before: string; readonly body: string }> => {
