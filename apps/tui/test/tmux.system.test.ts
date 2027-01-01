@@ -446,6 +446,9 @@ describe('notretui in tmux', () => {
         yield* tmux(mux, ['set-option', '-g', 'mouse', 'on'], 'set-option mouse')
 
         yield* booted(mux, 'term', 'the 80x24 pane before kill -TERM')
+        // The sidebar is drawn while the TUI still connects. A signal in that moment leaves a shared server that is only
+        // starting, which the stop in `installation` cannot find yet, and it then outlives the test.
+        yield* drawn(mux, 'term', '● idle', 'the 80x24 pane is connected before kill -TERM')
         assert.strictEqual(
           yield* shown(mux, 'term', '#{mouse_any_flag}'),
           '1',
