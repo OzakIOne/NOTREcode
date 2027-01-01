@@ -719,7 +719,7 @@ export default definePlugin({
           home: dirs.home,
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
-            // The row also names the file the check only flagged (the fixture's template with an expression in it).
+            // The row may also name a file the check only flagged; this fixture has none.
             assert.deepInclude((yield* kernel.invoke(pluginsSync, {}))[0] ?? {}, {
               id: 'greeter',
               integrity: installed.lock.integrity,

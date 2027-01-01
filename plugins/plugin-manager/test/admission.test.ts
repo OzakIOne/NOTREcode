@@ -187,6 +187,47 @@ describe('plugin source admission', () => {
     ),
   )
 
+  const insideTemplates = [
+    ['outside any template', "export default await import('./gone.ts')\n"],
+    ['inside an expression', "export default `${await import('./gone.ts')}`\n"],
+    ['with a space before the bracket', "export default `${await import ('./gone.ts')}`\n"],
+    ['with a line break before the bracket', "export default `${await import\n('./gone.ts')}`\n"],
+    ['with a comment before the bracket', "export default `${await import/* later */('./gone.ts')}`\n"],
+    ['after a nested template', "export default `${ok ? `a` : await import('./gone.ts')}`\n"],
+    ['inside a nested template', "export default `${`${await import('./gone.ts')}`}`\n"],
+    ['after a closing brace written in a string', "export default `${'}' + (await import('./gone.ts'))}`\n"],
+    ['through require', "export default `${require('./gone.ts')}`\n"],
+  ] as const
+
+  for (const [where, main] of insideTemplates)
+    it.effect(`follows an import written ${where}`, () =>
+      inspecting({ 'src/main.ts': main }, ({ root }) =>
+        Effect.gen(function* () {
+          const report = yield* admit({ root })
+          assert.isFalse(report.admitted, report.message)
+          assert.strictEqual(report.refusals[0]?.path, 'src/gone.ts')
+          assert.include(report.refusals[0]?.reason ?? '', 'is imported by src/main.ts and missing from the plugin')
+        }),
+      ),
+    )
+
+  it.effect('admits a template whose text mentions import, with no note', () =>
+    inspecting(
+      {
+        'src/main.ts': "import { hello } from './hello.ts'\nexport default hello\n",
+        'src/hello.ts':
+          'export const hello = (name: string) => [`hello ${name}, you have ${1 + 1} notes`, `${name} uses import (see docs)`, `${{ a: 1 }.a}`]\n',
+      },
+      ({ root }) =>
+        Effect.gen(function* () {
+          const report = yield* admit({ root })
+          assert.isTrue(report.admitted, report.message)
+          assert.deepStrictEqual(report.flagged, [])
+          assert.deepStrictEqual(report.refusals, [])
+        }),
+    ),
+  )
+
   it.effect('refuses output whose only source is an empty src folder and a type declaration', () =>
     inspecting(
       {

@@ -177,7 +177,8 @@ const flagsOf = (text: string): ReadonlyArray<string> => {
 /**
  * A file's text with its comments removed and its string contents blanked, plus each string's text by the offset of
  * its quote: an import a person commented out, or one written inside a string, is not an import the tree must carry.
- * `interpolated` says a template literal holds code this reads as text.
+ * A template's `${…}` is code, read by the same rules (its comments, strings, nested templates and braces), so an
+ * import written there is followed like any other.
  */
 const codeOnly = (text: string) => {
   const code = text.split('')
@@ -185,29 +186,8 @@ const codeOnly = (text: string) => {
   const blank = (from: number, to: number) => {
     for (let at = from; at < to; at += 1) if (code[at] !== '\n') code[at] = ' '
   }
-  let interpolated = false
-  let at = 0
-  while (at < text.length) {
-    const char = text[at]
-    const next = text[at + 1]
-    if (char === '/' && next === '/') {
-      const end = text.indexOf('\n', at)
-      const stop = end === -1 ? text.length : end
-      blank(at, stop)
-      at = stop
-      continue
-    }
-    if (char === '/' && next === '*') {
-      const end = text.indexOf('*/', at + 2)
-      const stop = end === -1 ? text.length : end + 2
-      blank(at, stop)
-      at = stop
-      continue
-    }
-    if (char !== '"' && char !== "'" && char !== '`') {
-      at += 1
-      continue
-    }
+  const readString = (at: number): number => {
+    const quote = text[at]
     let cursor = at + 1
     let value = ''
     while (cursor < text.length) {
@@ -217,18 +197,82 @@ const codeOnly = (text: string) => {
         cursor += 2
         continue
       }
-      if (inner === char) break
-      if (char !== '`' && inner === '\n') break
+      if (inner === quote || inner === '\n') break
       value += inner
       cursor += 1
     }
-    if (char === '`' && value.includes('${')) interpolated = true
     strings.set(at, value)
     blank(at + 1, cursor)
-    at = cursor + 1
+    return cursor + 1
   }
-
-  return { code: code.join(''), strings, interpolated }
+  // Reads code from `from`; inside a `${…}` it stops at the brace that closes it and answers that brace's offset.
+  const readCode = (from: number, inExpression: boolean): number => {
+    let at = from
+    let depth = 0
+    while (at < text.length) {
+      const char = text[at]
+      const next = text[at + 1]
+      if (char === '/' && next === '/') {
+        const end = text.indexOf('\n', at)
+        const stop = end === -1 ? text.length : end
+        blank(at, stop)
+        at = stop
+        continue
+      }
+      if (char === '/' && next === '*') {
+        const end = text.indexOf('*/', at + 2)
+        const stop = end === -1 ? text.length : end + 2
+        blank(at, stop)
+        at = stop
+        continue
+      }
+      if (char === '"' || char === "'") {
+        at = readString(at)
+        continue
+      }
+      if (char === '`') {
+        at = readTemplate(at)
+        continue
+      }
+      if (char === '{') depth += 1
+      if (char === '}') {
+        if (inExpression && depth === 0) return at
+        depth -= 1
+      }
+      at += 1
+    }
+    return text.length
+  }
+  // A template's text is blanked; only one with no `${…}` keeps its text, since only that one can name a module.
+  const readTemplate = (at: number): number => {
+    let cursor = at + 1
+    let textFrom = cursor
+    let value = ''
+    let plain = true
+    while (cursor < text.length) {
+      const inner = text[cursor]
+      if (inner === '\\') {
+        value += text[cursor + 1] ?? ''
+        cursor += 2
+        continue
+      }
+      if (inner === '`') break
+      if (inner === '$' && text[cursor + 1] === '{') {
+        blank(textFrom, cursor)
+        plain = false
+        cursor = readCode(cursor + 2, true) + 1
+        textFrom = cursor
+        continue
+      }
+      value += inner
+      cursor += 1
+    }
+    blank(textFrom, cursor)
+    if (plain) strings.set(at, value)
+    return cursor + 1
+  }
+  readCode(0, false)
+  return { code: code.join(''), strings }
 }
 
 /** One path the report refuses, with the recovery path the report's hint reads for the first of them. */
@@ -443,9 +487,7 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
       const file = queue.shift()
       if (file === undefined || read.has(file)) continue
       read.add(file)
-      const { code, strings, interpolated } = codeOnly(yield* fs.readFileString(path.join(root, file)).pipe(readFailure))
-      if (interpolated && !flagged.some(note => note.path === file))
-        flagged.push({ path: file, reason: 'has a template with an expression inside it, so an import written in it is read as text' })
+      const { code, strings } = codeOnly(yield* fs.readFileString(path.join(root, file)).pipe(readFailure))
       for (const match of code.matchAll(relativeImport)) {
         const quote = (match.index ?? 0) + match[0].length - 1
         const specifier = (strings.get(quote) ?? '').replace(/[?#].*$/u, '')
