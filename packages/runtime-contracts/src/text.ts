@@ -52,7 +52,10 @@ const hourMinute = formatter({ hour: 'numeric', minute: '2-digit' })
  * off: `9:05`, `21:40`, `12:05 AM`, and midnight as a 24-hour reader writes it, `0:05`. Every clock time a person reads goes
  * through here (owner council 2026-12-24, ask 848ec018), so the hour reads one way on every surface.
  */
-const clockTime = (date: Date): string => hourMinute().format(date).replace(/^0(?=\d:)/u, '')
+const clockTime = (date: Date): string =>
+  hourMinute()
+    .format(date)
+    .replace(/^0(?=\d:)/u, '')
 const monthDay = formatter({ month: 'short', day: 'numeric' })
 const monthDayYear = formatter({ month: 'short', day: 'numeric', year: 'numeric' })
 const dateTimeFull = formatter({ dateStyle: 'full', timeStyle: 'medium' })
