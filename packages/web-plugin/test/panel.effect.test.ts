@@ -105,6 +105,19 @@ describe('the shared panel parts', () => {
     }),
   )
 
+  it.effect('a waiting panel draws what it waits for above the rows that are coming, and is named with the same words', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Sample, {})
+      const waiting = Locator.attr('data-panel-loading')
+      // Golden rule 21: a first open that waits names what it waits for, and a person reads it, not only a screen reader.
+      s.expect(waiting).toHaveAttribute('role', 'status')
+      s.expect(waiting).toHaveAttribute('aria-busy', 'true')
+      s.expect(waiting).toHaveAttribute('aria-label', 'Reading samples')
+      s.expect(Locator.inside(waiting, Locator.tag('p'))).toHaveText('Reading samples')
+      s.expect(Locator.inside(waiting, Locator.tag('span'))).toHaveCount(3)
+    }),
+  )
+
   it.effect('a segmented filter marks the picked segment pressed and sends the value of the one pressed', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(Sample, {})

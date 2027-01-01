@@ -409,7 +409,7 @@ const details = (h: H, pinned: Pinned, node: SlotNode) => {
         item !== null && button({ action: 'settings', label: 'Plugin settings', message: PanelMessage.PressedSettings() }),
       ),
   )
-  if (pinned.loading) return [PanelParts.loading(h, { label: 'Reading…' })]
+  if (pinned.loading) return [PanelParts.loading(h, { label: 'Reading the pinned item…' })]
   if (item === null)
     return [
       section(h, 'Plugin', h.dl.class(styles.facts).children(...fact(h, 'Owner', h.span.class(styles.muted).children('the shell draws this itself')))),

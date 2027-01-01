@@ -1259,7 +1259,7 @@ const previewBody = DeliverablesDef.fragment((h, model: Model, preview: Artifact
           .class(buttonClasses.secondarySm)
           .children('Retry'),
       )
-  if (preview === null) return PanelParts.loading(h, { label: 'Reading…', rows: 6 })
+  if (preview === null) return PanelParts.loading(h, { label: 'Reading the preview…', rows: 6 })
   if (preview.kind === 'text')
     return h.div.class(styles.sheet).children(
       h.pre

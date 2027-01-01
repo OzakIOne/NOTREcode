@@ -201,8 +201,8 @@ describe('the Notifications panel', () => {
       // cursor without the end check, because the read this panel waits on is the whole point of the state.
       const loading = HtmlScene.start(inboxOn('inbox-loading'), {})
       loading
-        // The shared loading state: skeleton rows in a status named for screen readers.
-        .expect(Locator.attr('aria-label', 'Loading…'))
+        // The shared loading state: what it reads, in its own words, above skeleton rows in a status.
+        .expect(Locator.attr('aria-label', 'Reading the inbox…'))
         .toExist()
         .expect(Locator.attr('id', 'inbox-empty'))
         .toBeAbsent()

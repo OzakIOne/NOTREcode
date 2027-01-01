@@ -270,7 +270,7 @@ export const SideChatNoDeps = Definition.make({
         ),
         model.error === '' ? [] : h.p.attr('role', 'alert').class(inlineError).children(model.error),
         model.notice === '' ? [] : h.p.attr('role', 'status').class(settingsNote).children(model.notice),
-        !model.loaded ? PanelParts.loading(h, { label: 'Opening…' }) : [],
+        !model.loaded ? PanelParts.loading(h, { label: 'Opening the side chat…' }) : [],
         model.loaded && model.messages.length === 0 ? h.p.class(styles.empty).children('Ask anything about this thread: the answer stays here.') : [],
         h.ul
           .attr('id', 'side-chat-transcript')
