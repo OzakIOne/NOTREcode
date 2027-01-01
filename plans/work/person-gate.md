@@ -41,9 +41,13 @@ personOnly?: { readonly step: string; readonly undo: string; readonly stays?: 'a
 - Everyone else is `refused`: a guest, a peer, another member's turn, a service or a plan. A helper delegated from the
   owner's own full-access turn is refused until ^pgdchn42 follows the delegation chain to its root turn.
 
-`PersonGate.require({ operation, step, undo, stays? })` is for a check on one field (`force`, `deleteData`,
-`approveSecret`, spending switches). It gives the same answer but sends no notice: the notice comes from the mark's observer,
-once per step, for the outermost marked call (a cockpit write and the forge seam it calls are one step).
+`PersonGate.allows`, `PersonGate.refusal` and `PersonGate.require({ operation, step, undo, stays? })` are for a check on
+one field (`force`, `deleteData`, `approveSecret`, spending switches). They give the same answer; the site calls
+`PersonGate.tell(step)` once the step took effect (after the save, never inside a guard that may only be judged). A mark's
+own notice comes from its observer, once per step, for the outermost marked call (a cockpit write and the forge seam it
+calls are one step), and only for a change: a read, a preview (the mark's `optIn` field, such as `confirm` or `apply`,
+not `true`) and a `dryRun` tell nobody. Either way only the owner's agent in full access tells: a person's call does not,
+nor an agent's call a person approved when asked.
 
 The notice is kind `person-gate.acted`, declared beside the gate, registered by the tools-core catalog entry, which owns
 the approval mode. It goes to the `Owner` audience through `NotificationKinds.publish` after a success, and never waits.
@@ -55,7 +59,7 @@ the approval mode. It goes to the `Owner` audience through `NotificationKinds.pu
 | 1 | `PersonGate`, the mark as an object, the notice, mcp-server-asks on it, every `personOnly` mark migrated | planner + executor A | done |
 | 1b | Hardening apart from the gate | planner | waits on an owner decision |
 | 2 | The hand-written checks of audit §1b and §1c move to the mark or `PersonGate.require`, and their own checks are deleted. Force-stop keeps its own check, reworded to name `PersonGate` (orchestrator, 2027-01-01) | executors A and B, disjoint plugins | in handover |
-| 3 | A tree rule refuses a new hand-written `callerIsPerson`/`actsAsPerson` guard outside person-only.ts; AGENTS golden rule 12, baseline rule 15 and D48 reworded, naming the three exceptions that stay with a person | planner | waits on slice 2 |
+| 3 | A tree rule refuses a new hand-written `callerIsPerson`/`actsAsPerson` guard outside person-only.ts; AGENTS golden rule 12, baseline rule 15 and D48 reworded, naming the three exceptions that stay with a person; plan step approval and language-server trust open with a notice (orchestrator, 2027-01-01, mail d8f56216) | planner | waits on slice 2 |
 | 4 | D198 (`plugins.edit.apply` on a built-in) onto `PersonGate` | planner, after thread 737dd355 lands its reversal | waits |
 
 - [x] Slice 1: PersonGate, object mark, notice, all marks migrated ^pgatek7a (asks 788jpyyx, hadywn56)
@@ -74,12 +78,14 @@ the approval mode. It goes to the `Owner` audience through `NotificationKinds.pu
 - [ ] Later slice: device-cockpit page calls (person-guard.ts): decide which page calls the owner's agent in full access may make, then move them onto PersonGate ^f08tbxgf waits:pgchecks (orchestrator mail 5f14b59d)
 - [ ] Later slice: paired-servers thread routes: person decisions in a thread on a paired server; decide for the owner's agent in full access across servers, then move them onto PersonGate ^fe3vna23 waits:pgchecks (orchestrator mail 5f14b59d)
 - [ ] Later slice: tui-mcp terminal pairing: pairing grants a terminal access; decide whether it stays a person's, then move it onto PersonGate ^rvrydtqa waits:pgchecks (orchestrator mail 5f14b59d)
-- [ ] Later slice: workspace language-server trust (vcs-source.ts, vcsSource.trust): the head's build scripts run on this machine once trusted; decide whether the owner's agent in full access may trust a head, then move the check onto PersonGate ^vs7trq3k waits:pgchecks (thread ae2be877)
-- [ ] Later slice: plans step approval (rules.ts mayApprove): a plan's gate asks for a human answer, like a review; decide whether it stays a person's with the reviews or opens to the owner's agent in full access (never to the agent that did the step), then move it onto PersonGate ^pn4gapv2 waits:pgchecks (thread ae2be877)
+- [ ] Slice 3: workspace language-server trust (vcs-source.ts, vcsSource.trust) opens to the owner's agent in full access, with a notice that names the commit and says its build scripts will run (orchestrator's decision, mail d8f56216; the owner may veto) ^vs7trq3k waits:pgchecks
+- [ ] Slice 3: plans step approval (rules.ts mayApprove) opens to the owner's agent in full access, with a notice; the agent that did the step still never approves it (orchestrator's decision, mail d8f56216; the owner may veto) ^pn4gapv2 waits:pgchecks
 - [ ] Later slice: members.joinDecide, web.memberDecide and web.memberSignIn (#208) check their caller by hand; mark them `personOnly` with `stays: 'another-person'` (deciding who joins answers for another person) and drop them from the open list of apps/cli/test/person-only.test.ts ^mj8dcs4w waits:pgchecks (orchestrator mail fd709c2a)
+- [ ] Later slice: evals.ask, skillbench.run and skillbench.draft stay a person's also in full access (`stays: 'money'`), because a route may be billed per use; decide whether a run on a subscription route only opens to the owner's agent in full access, then tell on it ^pgevsb4k waits:pgchecks (landing lead's review b3e33178)
+- [ ] Later slice: descriptions of marked operations that still say only a person may (budgets, compositions, external-hooks, chat-bridge and others) name the owner's agent in full access and the notice, or the mark's `stays` reason; onboarding.run and memory.import are done ^pgdesc7w waits:pgchecks (landing lead's review b3e33178)
 - Reviews stay a person's also in full access (AGENTS rule 16, orchestrator mail 5f14b59d): `Humans.only` keeps its own check.
 
-**Resume here:** slice 1 landed (66a2f682a4f, batch 47). Slice 2 (^pgchecks) is in handover to the landing lead: the per-site decisions are in `.tmp/person-gate/2027-01-01/part2-brief.md` of thread ae2be877, and the table below once they settle. ^pgtkn7xs waits on an owner decision the orchestrator asks after slice 2 lands. The full-access question is `approvals.fullAccessAgent`, answered by tools-core: without it every agent is refused.
+**Resume here:** slice 1 landed (66a2f682a4f, batch 47). Slice 2 (^pgchecks) is in handover to the landing lead, with the fixes of its review b3e33178: the per-site decisions are in `.tmp/person-gate/2027-01-01/part2-brief.md` of thread ae2be877, and the table below once they settle. ^pgtkn7xs waits on an owner decision the orchestrator asks after slice 2 lands. The full-access question is `approvals.fullAccessAgent`, answered by tools-core: without it every agent is refused.
 
 ## Undo words
 
