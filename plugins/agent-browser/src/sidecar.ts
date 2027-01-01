@@ -423,7 +423,9 @@ const moveCast = async () => {
     onPicture: picture => {
       if (cast !== mine) return
       motion.came(performance.now())
-      flow.came({ ...picture, pixels })
+      // The size asked of the page, not Chromium's own word: on a Mac a resize moves the window first and the page
+      // after it, so a picture taken meanwhile says the size the page is leaving.
+      flow.came({ jpeg: picture.jpeg, width: mine.width, height: mine.height, pixels })
       void weigh()
     },
   })
