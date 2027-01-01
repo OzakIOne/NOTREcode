@@ -209,6 +209,7 @@ agents and web commands. Keep approval with the person. Use scratch installation
 - [x] Rebase shared work onto the landed work service and refresh public discovery (ask `ehmyszb2`). Fleet runs `5089ad85f27277e6` and `25fb3525fd618e63` regenerated the lists and verified the seven commands on `f15e9ed2cd81`. ^shwrkb29
 - [ ] Shared work plugin (`plugins/shared-work`): the plugin and its nine `sharedWork.*` operations are built and a person can switch it off alone. What remains is its item in the `workstream.item` slot, which calls `sharedWork.*` while `plugins/workstream` names none of its ids; it waits for the line that holds that slot. Proof: with shared-work off the sheet opens and works, with no empty row and no dead button. ^shwpkgn2
 - [x] With a task picked and no program answering, `sharedWork.preview` returns no review while the board waits for history. If the task is ticked during that wait, the fresh read refuses the selection before approval. Proven by the selected preview case in `packages/runtime/test/reads-without-programs.test.ts` (31 Dec). ^shprvwt1
+- [ ] Scene pictures for the Workstreams entry "Shared · N free" (`shfree38`), a task sheet's Share block (`shwpkgn2`) and the masked invite link after Invite (`shnvtf4k`): the web sandbox has no slot items and no press for the shared-work island (`apps/web/sandbox/islands.ts`), so these screens have no capture. Starts when someone gives the sandbox slot items and presses ^shscnpx7
 
 | Slice | Write this failing test first | Implement and stop when it passes |
 | --- | --- | --- |
