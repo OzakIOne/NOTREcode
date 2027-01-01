@@ -21,7 +21,7 @@ of thread `ae2be877`, ignored by version control.
 Order: the rule first, so a new copy fails while the old ones are worked off; then the S items, one revision each; then
 the M and L items, after the owner has looked at the S batch on screen.
 
-- [ ] Rule: `kit-reuse.test.ts` moves from copied CSS to element rules (9 patterns), adds a capped ghost-button signature, a kit-duplicate scan and `no-restricted-imports` for markdown and clipboard; M, not visible. (ask 0p97w6zs) ^v9tq2kx6
+- [x] Rule: `kit-reuse.test.ts` moves from copied CSS to element rules (9 patterns), adds a capped ghost-button signature, a kit-duplicate scan and `no-restricted-imports` for markdown and clipboard; M, not visible. Done: 8 element rules, the known sites listed (fleet run ddc47569d2ea718b). (ask 0p97w6zs) ^v9tq2kx6
 - [ ] Question large view: pass `onFile` to `QuestionAnswer.composer` and drop its own "Attach files" tray; built in thread `1972c4b6`'s question-card pass, not on main yet ^q7kx2m9b
 - [ ] One `PluginComposer.attach` control for the question, the annotations layer and the mockup, the paperclip becoming the `+`; built in thread `1972c4b6`'s question-card pass, not on main yet ^a8jd3wq5
 - [ ] Status box subagent list: `go`, `open` and `primary` become `buttonClasses.iconSm`/`secondarySm`/`primarySm` (turn-subagents.ts:710-835); S, visible. (ask 0p97w6zs) ^s9bw4kd2

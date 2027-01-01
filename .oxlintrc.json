@@ -138,6 +138,10 @@
           {
             "group": ["node:*"],
             "message": "Use Effect platform services instead (FileSystem, Path, effect/process ChildProcess, effect/http HttpServer + NodeHttpServer, effect/socket + NodeSocket/NodeWS, effect/crypto, @effect/sql-sqlite-node). Platform layers are provided once at the entry point."
+          },
+          {
+            "group": ["mdast-util-*", "micromark*", "hast-util-*"],
+            "message": "Draw markdown through the kit's one pipeline: `markdownNodes`/`markdownText` from '@notrecode/web-plugin/markdown', or `parseBlocks` from '@notrecode/runtime-contracts/markdown'. plugins/pr-cockpit/src/ui/components/markdown.ts carries today's own pipeline (to fix: p2dk7hx4)."
           }
         ]
       }
@@ -155,6 +159,33 @@
     {
       "files": ["packages/runtime-contracts/src/wall-clock.ts"],
       "rules": { "no-restricted-properties": "off" }
+    },
+    {
+      "files": [
+        "packages/web-plugin/src/markdown*.ts",
+        "packages/runtime-contracts/src/**",
+        "plugins/pr-cockpit/src/ui/components/markdown.ts",
+        "plugins/pr-cockpit-github/test/server/github/github-pull-request-images.test.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@effect/platform-node",
+                "message": "Import the module you use (`import * as NodeServices from '@effect/platform-node/NodeServices'`): the barrel also loads NodeRedis and the whole `redis` client (~650 modules, half of a CLI command's startup when run from source)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "Use Effect platform services instead (FileSystem, Path, effect/process ChildProcess, effect/http HttpServer + NodeHttpServer, effect/socket + NodeSocket/NodeWS, effect/crypto, @effect/sql-sqlite-node). Platform layers are provided once at the entry point."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [
