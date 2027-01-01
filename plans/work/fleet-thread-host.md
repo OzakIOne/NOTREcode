@@ -135,7 +135,7 @@ global install; the pin carries license/provenance.
    (the same pattern as the qualification page's publication boundary) refuses that, so a compromised thread host can
    only propose branches. Change ids stay in commits via the lander's existing `carry_change_ids`.
 3. **Landing elsewhere.** The landing queue ledger/consumer and the gate landers run on the fleet hosts that already
-   do this (`m1-prime` and `eve-wsl`; a lander host owns the queue files once moved off M4). The thread host's Landing
+   do this (a test host and `eve-wsl`; a lander host owns the queue files once moved off M4). The thread host's Landing
    action calls the queue host's `landing.enqueue { id, bookmark }` over the paired-installation operation transport; if
    that remote call is not available in a slice, the queue host's UI/CLI enqueues the pushed bookmark — never a copied
    ledger or a shared filesystem. The lander stacks, gates, returns the verified commit; the queue host CAS-pushes
@@ -173,7 +173,7 @@ Each slice is one revision (one bookmark, one Flash `executor` thread in its own
 files plus generated tables (`node --run regen` as the repo needs). Start each slice by writing its falsifier as a red
 test, then make it green. Checks run on the fleet (`node --run test:remote -- unit|system <file>` with file filters)
 and never on the M4; a live provider turn needs the owner's consent and records only the six qualification values plus
-the gateway version. **Schedule hold:** do not start build work on m1-prime before ~13:30 CET on 2026-12-21 (owner is
+the gateway version. **Schedule hold:** do not start build work on a test host before ~13:30 CET on 2026-12-21 (owner is
 on a call there); use another fleet worker or wait. Ops gates are owner/`fleet-machine-change` steps, not executor
 slices.
 

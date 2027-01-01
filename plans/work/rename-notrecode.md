@@ -63,7 +63,7 @@ alone. Slices 1–4 touch no live data and can land any day the queue is quiet; 
 8. **GitHub repository** (`gh repo rename notrecode`, run by the owner, never by an agent). GitHub redirects the old
    URL for git and web, so nothing breaks the same day; afterwards update every hardcoded place:
    1. git remotes: every checkout and jj workspace root (`~/dev/maocode`, `~/dev/maocode-main`, the lander's clone on
-      m1-prime, a fleet host `~/fleet` copies, eve);
+      a test host, a fleet host `~/fleet` copies, eve);
    2. code: `apps/cli/src/lkg/swap.ts` (`defaultReleaseRepository`), `releases.trust.repository` default,
       fork-sync, triggers, plugin-manager update checks, ai-accounts, web-tools fixtures, docs site `social`/`forgeUrl`,
       `package.json` repository field;

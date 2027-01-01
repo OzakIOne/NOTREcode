@@ -70,7 +70,7 @@ Tooltip row), its diff was correct, but main had fixed the same row in a review 
 ## 5. Recipe for the lead (a fleet host, one helper)
 
 ```sh
-ssh aurelien@cascade-x8664-alan
+ssh <host>
 S=~/fleet/scratch-<name>; mkdir -p $S && cd $S
 git clone -q git@github.com-notrecode:astahmer/NOTREcode.git cli && jj git clone git@github.com-notrecode:astahmer/NOTREcode.git proj
 (cd cli && pnpm install --frozen-lockfile --prefer-offline && node apps/cli/build.ts --no-binaries)

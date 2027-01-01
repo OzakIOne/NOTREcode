@@ -314,7 +314,7 @@ it names, inserts the four-line front matter (`work`, `id`, `workstream`, `phase
    implementation of an open item, so it is not dead and it is not proof either (it reads a model catalog), and a move
    under `verification/` would only break those two references.
 4. **The fleet tools** (`land-queue`, `land-line`, `land-shard`, `fleet-lead`, `gate-cache`, `cache`) stay in
-   `tooling/`, but the plan records that their deployed copies (`~/fleet/bin/land-git.sh` on a fleet host and m1-prime,
+   `tooling/`, but the plan records that their deployed copies (`~/fleet/bin/land-git.sh` on a fleet host and a test host,
    `classify.sh`, `set-budgets.sh`) hard-code four budget-file paths, one of which Slice 1 moves
    (`packages/docklayout/test/bundle-size.ts`). They are redeployed in the same window as the move, with a `.bak`.
 
@@ -346,7 +346,7 @@ the lander scripts ready:
    fix or a written reason). The `docklayout` move (§6) has hand edits, listed in its plan.
 5. Deploy the matching lander scripts (`.bak` beside each) in the same window; `tooling/land-queue/land-git.sh`,
    `tooling/land/gates.ts` and `tooling/land-line/{classify,set-budgets}.sh` already carry the new budget path when the
-   move is pushed, but the copies on a fleet host and m1-prime do not move by themselves.
+   move is pushed, but the copies on a fleet host and a test host do not move by themselves.
 6. Run the acceptance project once (it builds the bundle) and the moved bench README's first command for each experiment
    family (`verification/bench/boot`, `…/tti`, `…/web-open`), because their runtime path arithmetic is not typechecked.
 7. Push once, with the plan's §3 tree and §4 split in the same message, and tell helpers to rebase: their lines are

@@ -351,7 +351,7 @@ has no CLI to kill); `claudeStdin` as a per-spawn prompt (`protocols.ts:411-421`
 
 ## 5. Measured: warm session vs a CLI per turn (S8, 2026-12-11)
 
-One real run, cascade-x8664-alan (12 threads, shared with lander shards; load not sampled), `claude` 2.1.332 on its default login,
+One real run, a test host (12 threads, shared with lander shards; load not sampled), `claude` 2.1.332 on its default login,
 checked before the run to be Claude Work (org Najar, team plan); Claude A was not used. Bundled CLI, scratch
 `NOTRECODE_HOME`, a `notre serve` driven with `notre chat --remote`, one thread per mode, 5 turns of "Reply with exactly:
 ok N" (the default model). Script: `verification/results/d4/measure-real.sh` (gitignored; numbers copied here).

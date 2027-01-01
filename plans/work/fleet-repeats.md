@@ -60,6 +60,7 @@ next (diagnosis 31 Dec 2026): Find the 16 recorded 24 Dec detached.test.ts runs 
 - [x] Guard 2, a check that a view draws its main part before its slow parts, is not built (orchestrator, 24 Dec). Of the 33 places that wait for several reads, 8 need them all and 25 could draw the main part first, but only 6 wait for something slow; a check would be red mostly for places that cost nothing. Thread a5dae237 takes those 6 after rows 2 and 4 and measures each first (ask k440whh8) ^f7grdtw2
 - [ ] Keep across a restart what git said about each commit of the landing queue (ask k440whh8): the first look after a restart judges every branch again, 15.9 s of git for 47 on 24 Dec, while the server catches up with all agents. What an older main lacked stays true, so only main's newer commits need reading. Chosen over waiting for a calm server: a wait that asks at once would still pay. Starts once `landing-reads-main-once` is on main ^f7keep4r
 - [ ] Compare the two landing looks on the live server once `landing-reads-main-once` runs there (ask k440whh8). Before, 48 min to 22:00 on 24 Dec: `fleet landed among` 7 runs, 71 s, p50 4.3 s; `fleet change places` 42 runs, 272 s, p50 2.1 s ^f7vcmp3w
+- [ ] Files whose names still carry a test host's name (`cascade-keeper.sh`, `slow-m1.sh`, `hosts/cascade`, `research/lead-tools/triage-cascade-2026-12-11.md`, `m1-primes-links.patch`, `github-runner-cascade-…`) keep them for now; renaming them is a later change ^cwk3m7hq
 
 ## More on four of these
 

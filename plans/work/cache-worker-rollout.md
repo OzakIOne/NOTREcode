@@ -264,15 +264,15 @@ never quoted as a two-host proof.
 
 Coordinator: the R2 Worker `notrecode-cache` (`deploy/wrangler.cache.deploy.jsonc`, bucket `notrecode-cache`, both tokens
 as Worker secrets piped through stdin; the owner's copy sits in a 0600 `~/.config/notrecode/cache-coordinator.env` on
-mac-1). Enrolled: `mac-1` (M4, this Mac) and `m1-prime` (M1 Pro), both darwin-arm64, Node 24.11.1, the same
+mac-1). Enrolled: `mac-1` (M4, this Mac) and a test host (M1 Pro), both darwin-arm64, Node 24.11.1, the same
 `node_modules/.pnpm/lock.yaml` digest. Same commit, clean git checkout on each, `regen: true` gate list.
 
 | Run | Machine | Result |
 | --- | --- | --- |
-| static gates cold (typecheck:all 6.5 s, lint 16.2 s, fmt 0.9 s, regen 11.0 s, map 4.0 s, features 0.4 s, obvious 7.8 s) | m1-prime | 7/7 green, **54 s** wall, 7 signed passes written to R2 |
-| same gates warm, empty local store | mac-1 | 7/7 `cached … from m1-prime`, **3 s** wall |
-| `cache vitest --project unit --trust signed` cold | m1-prime | 1659 files, **990 s**, 1491 stored, 10 failed, 153 "imports a file git does not track or the graph lost it" |
-| same, warm, empty `NOTRECODE_CACHE_DIR` (same host: the cross-host path is the static row above) | m1-prime | 1491 hits, 168 ran, **41 s** |
+| static gates cold (typecheck:all 6.5 s, lint 16.2 s, fmt 0.9 s, regen 11.0 s, map 4.0 s, features 0.4 s, obvious 7.8 s) | a test host | 7/7 green, **54 s** wall, 7 signed passes written to R2 |
+| same gates warm, empty local store | mac-1 | 7/7 `cached … from a test host`, **3 s** wall |
+| `cache vitest --project unit --trust signed` cold | a test host | 1659 files, **990 s**, 1491 stored, 10 failed, 153 "imports a file git does not track or the graph lost it" |
+| same, warm, empty `NOTRECODE_CACHE_DIR` (same host: the cross-host path is the static row above) | a test host | 1491 hits, 168 ran, **41 s** |
 
 Verdict: the lane works across two machines and a hit is ~0.3 s per gate. It does **not** save minutes on a normal
 landing: a land gates a freshly rebased tree no trusted writer has gated before (agents never write, §9.1), so the first

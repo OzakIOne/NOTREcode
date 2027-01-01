@@ -175,7 +175,7 @@ other UI lines is the main cost. Announce a 2-hour UI freeze.
 ## Test strategy
 
 1. Typecheck: `node --run typecheck:all` on a fleet host after each sub-step (5, 6); target 0.
-2. Unit: `CI_HOST=cascade remote-test.sh <ws> node --run test:unit` — 243 files import `effect/ui/testing`, 233
+2. Unit: `CI_HOST=<host> remote-test.sh <ws> node --run test:unit` — 243 files import `effect/ui/testing`, 233
    `effect/ui/html/testing`: Scene and TestHost suites carry most of the proof.
 3. ui-kit coverage: `plugins/ui-kit/test/coverage.test.ts` must list every kit component a view imports under the new keys;
    the Dialog, Drawer, Popover, Menu, Tooltip, Select, Combobox scenes in `packages/web-plugin/src/effect-ui-kit.kit.ts`
