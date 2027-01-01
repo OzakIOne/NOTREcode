@@ -60,15 +60,14 @@ const styles = {
   icon: css.class({ flex: 'none' }),
   words: css.class({ whiteSpace: 'nowrap' }),
   dot: css.class({ color: 'fg-subtle' }),
-  // While DSH works on the turn, the line starts with DSH's working state: a pulsing accent dot and its words.
+  // While DSH works on the turn, the line starts with DSH's working state: a still accent dot and its words.
   working: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, color: 'fg', whiteSpace: 'nowrap' }),
-  pulse: css.class({
+  mark: css.class({
     flex: 'none',
     width: '6px',
     height: '6px',
     borderRadius: 'round',
     backgroundColor: 'accent',
-    animation: 'pulse 1.4s ease-in-out infinite',
   }),
   link: css.class({
     display: 'inline-flex',
@@ -104,7 +103,7 @@ export const dshReadOnlyComponent = Html.component({ name: 'DshReadOnly', model:
       .attr('role', 'status')
       .children(
         model.working
-          ? h.span.class(styles.working).children(h.span.class(styles.pulse).attr('aria-hidden', 'true'), 'DSH is working')
+          ? h.span.class(styles.working).children(h.span.class(styles.mark).attr('aria-hidden', 'true'), 'DSH is working')
           : h.span.class(`${iconMasks.eye} ${styles.icon}`).attr('aria-hidden', 'true'),
         model.working && h.span.class(styles.dot).attr('aria-hidden', 'true').children('·'),
         h.span.class(styles.words).children('DSH session that only reads'),
