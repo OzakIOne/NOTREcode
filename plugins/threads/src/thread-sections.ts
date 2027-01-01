@@ -19,6 +19,13 @@ export const reviewWait = 'review'
 export const reviewWaitWords = 'Ready for your review'
 
 /**
+ * What a row, its card and the status bar say while a thread's run only a person can go on with, in its own project
+ * (`waitingOn: 'held'`): its settings are not applied here. A hold only trust asks for is the whole wait, so it names
+ * trust instead (`threads.facts` `heldUntrusted`).
+ */
+export const heldWords = (untrusted: boolean | undefined): string => (untrusted ? 'Waits for you: project not trusted' : 'Waits for you: run it in its project')
+
+/**
  * A turn that works or waits with nothing written in its thread for the settle delay stopped moving: a tool call that
  * hung, a turn the loop guard parked (owner 2026-12-20, two such rows held Active for days). A thread parked on an armed
  * wake is not: nothing is meant to move until the wake fires. Nor is a turn in line for a slot: it moves once one is free.

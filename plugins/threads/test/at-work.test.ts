@@ -53,6 +53,16 @@ describe('the order of the failed threads a folded rail is told about', () => {
   })
 })
 
+// Work item trs4wd9q: the thread list row and the subagent list already say when only trust holds a turn back; this list follows.
+describe('a held thread the list of what needs a person draws', () => {
+  it('says the project is not trusted instead of asking the person to run it in its project', () => {
+    const views = new Map()
+    expect(AtWork.asksFor(facts({ state: 'waiting', waitingOn: 'held', heldUntrusted: true }), views)).toBe('Waits for you: project not trusted')
+    // A hold for any other reason keeps the words it had.
+    expect(AtWork.asksFor(facts({ state: 'waiting', waitingOn: 'held' }), views)).toBe('Waits for you: run it in its project')
+  })
+})
+
 describe('the order of the threads at work', () => {
   it('draws a thread a person started before the subagents that work under one', () => {
     const subagent = (at: number) => row(`sub-${String(at)}`, { parent: 'The parent' })

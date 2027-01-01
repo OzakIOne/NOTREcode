@@ -6,7 +6,7 @@ import { uiContributionsId } from '@notrecode/runtime-contracts/ui'
 import { Array, Effect, Schema } from 'effect'
 import { threadsTitles } from './contracts.ts'
 import { type ThreadFacts, threadsFacts, threadsPlacementFacts } from './facts-contracts.ts'
-import { reviewWait, reviewWaitWords } from './thread-sections.ts'
+import { heldWords, reviewWait, reviewWaitWords } from './thread-sections.ts'
 
 /**
  * `threads.atWork`: the rows behind the status bar's "N at work". The threads are the ones `threads.counts` counts, read
@@ -88,9 +88,14 @@ const stateOf = (facts: ThreadFacts): RowState => {
   return facts.inLine ? 'inLine' : 'waiting'
 }
 
-const asksFor = (waitingOn: string, views: Views): string => {
+/**
+ * What a thread that needs a person asks for. A hold reads as the thread list's row and its card read it, from the same
+ * helper: `heldWords` names trust as the whole wait when only it is missing.
+ */
+const asksFor = (facts: ThreadFacts, views: Views): string => {
+  const { waitingOn } = facts
   if (waitingOn === 'question') return 'Asks you a question'
-  if (waitingOn === 'held') return 'Run it in its project'
+  if (waitingOn === 'held') return heldWords(facts.heldUntrusted)
   if (waitingOn === 'approval') return 'Asks for your approval'
   if (waitingOn === reviewWait) return reviewWaitWords
   return `Asks to ${deedOf(waitingOn, views).ask}`
@@ -123,7 +128,7 @@ const detailOf = (options: {
   readonly views: Views
 }): Pick<StatusRow, 'detail' | 'at'> => {
   const { facts, state, views } = options
-  if (state === 'asks') return { detail: asksFor(facts.waitingOn, views), at: null }
+  if (state === 'asks') return { detail: asksFor(facts, views), at: null }
   if (state === 'waiting') return waitsFor(options)
   if (state === 'inLine') {
     // `SlotWords.shortened`, without the module: it would load the shared text helpers into every test that boots threads.
@@ -296,4 +301,4 @@ const read = (input: { readonly includeFailed: boolean }) =>
     return answer
   }).pipe(Effect.withSpan('threads at work read'))
 
-export const AtWork = { read, failedSince, startedFirst, orderedRows }
+export const AtWork = { read, asksFor, failedSince, startedFirst, orderedRows }
