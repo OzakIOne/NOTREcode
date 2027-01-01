@@ -47,7 +47,13 @@ const idle = (options: { readonly draft: string; readonly pending?: ThreadViewMo
   ]
   const loaded = history.reduce((model, posted) => send(model, arrived(posted)), known)
   // A finished turn leaves its last step's run id behind (`idleTurn`).
-  return { ...loaded, turnKnown: true, draft: options.draft, pending: options.pending ?? [], live: { runId: 'run-0', step: 1, text: '', reasoning: '', calls: [] } }
+  return {
+    ...loaded,
+    turnKnown: true,
+    draft: options.draft,
+    pending: options.pending ?? [],
+    live: { runId: 'run-0', step: 1, text: '', reasoning: '', calls: [] },
+  }
 }
 
 /** One frame as the reader sees it: each row's tag and key, and the text of each person's bubble. */
