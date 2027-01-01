@@ -1,0 +1,47 @@
+---
+work: plan
+id: cmpr4sze
+workstream: rcjhw814
+short: Component-reuse
+audience: internal
+---
+
+# Reuse the kit's components instead of new ones
+
+The owner asked (ask `0p97w6zs`) that we always reuse a component we already have rather than inventing a new one,
+since the ui kit and several plugins already hold the right one. The question came from the question card's large
+view, which drew its own "Attach files" button and text field beside a composer that exists for exactly that.
+
+A read-only audit on 2027-01-01 (Grep and Read over `apps/web/src` and `plugins/*/src/ui`, no tests, builds or
+servers) ranked 20 findings, named the kit component each one should use, and said what
+`tooling/tree-rules/test/kit-reuse.test.ts` catches today: a copied CSS class, never a new element, a private helper or
+a wrong call of the right component. The report is kept at `.tmp/component-reuse/2027-01-01/report.md` in the workspace
+of thread `ae2be877`, ignored by version control.
+
+Order: the rule first, so a new copy fails while the old ones are worked off; then the S items, one revision each; then
+the M and L items, after the owner has looked at the S batch on screen.
+
+- [ ] Rule: `kit-reuse.test.ts` moves from copied CSS to element rules (9 patterns), adds a capped ghost-button signature, a kit-duplicate scan and `no-restricted-imports` for markdown and clipboard; M, not visible. (ask 0p97w6zs) ^v9tq2kx6
+- [ ] Question large view: pass `onFile` to `QuestionAnswer.composer` and drop its own "Attach files" tray; built in thread `1972c4b6`'s question-card pass, not on main yet ^q7kx2m9b
+- [ ] One `PluginComposer.attach` control for the question, the annotations layer and the mockup, the paperclip becoming the `+`; built in thread `1972c4b6`'s question-card pass, not on main yet ^a8jd3wq5
+- [ ] Status box subagent list: `go`, `open` and `primary` become `buttonClasses.iconSm`/`secondarySm`/`primarySm` (turn-subagents.ts:710-835); S, visible. (ask 0p97w6zs) ^s9bw4kd2
+- [ ] Hand-made dialog closes on `closeButton`, after a look at which of the 33 `iconMasks.close` files are dialog closes (artifacts media, clone dialog, comments); S, visible. (ask 0p97w6zs) ^d6fx2jw9
+- [ ] pr-cockpit Write/Preview and plugin-manager steps tabs on `segmented`/`tabStrip`; memory, presence and sessions counts on `CountBadge.pill`; S, visible. (ask 0p97w6zs) ^b3mt6ys8
+- [ ] "Reading…" paragraphs on `PanelParts.loading` (projects overview, side chat, inspect-panel; 9 files); S, visible. (ask 0p97w6zs) ^y5rc8tb3
+- [ ] Side chat island: delete it if the side-thread column replaced it, otherwise `PluginComposer`, `markdownNodes` and `Identity`; S–M, visible. (ask 0p97w6zs) ^e7nc4vb9
+- [ ] Private empty paragraphs on `PanelParts.empty`, or one shared `emptyLine` class (17 files); S–M, visible. (ask 0p97w6zs) ^n7qh4gk2
+- [ ] pr-cockpit, artifacts and threads clipboard code on `copyText`/`copyRich`; S, not visible. (ask 0p97w6zs) ^k4vm9cz3
+- [ ] Comments on a thread message: `PluginComposer` fields, `anchoredPanel` or the ui-kit Popover, `closeButton` (comments message.ts:193-697); M, visible. (ask 0p97w6zs) ^c3vn8rt4
+- [ ] Mockup and visual-review comment fields on `PluginComposer`, and attachments in the visual review like the question and mockup; M, visible. (ask 0p97w6zs) ^m5gt9hc7
+- [ ] Delete `compactAge`, route its 8 users and the 11 private "… ago" helpers through `TextKit.age`; M, visible. (ask 0p97w6zs) ^w3yk8fm2
+- [ ] Context column: `iconButton`, `copy`, `factAction`, `rowAction` and `action` on `buttonClasses` (context-column-component.ts:532-983); M, visible. (ask 0p97w6zs) ^x2fr6ny8
+- [ ] Thread timeline: Retry on `buttonClasses.ghostSm`, the fold heads on `foldLine` or one shared fold-head class (timeline-component.ts:1475-2250); M, visible. (ask 0p97w6zs) ^t4hm7pz3
+- [ ] Review, code-viewer, file-line, annotation-list, team and plan comment fields on `PluginComposer`; M, visible. (ask 0p97w6zs) ^r6wp2ks8
+- [ ] One kit search class (merge `searchField` and `panelClasses.search`), every `type=search` input through it (about 20 private classes); M, visible. (ask 0p97w6zs) ^h8sb3nq7
+- [ ] device-cockpit menu and docklayout `menuPopover` on `@notrecode/web-plugin/menu`; M, low visibility. (ask 0p97w6zs) ^f8wk3pd5
+- [ ] Artifacts media viewer, plugin-manager shot gallery and the visual review's zoom on `ImageGallery`/`image-zoom`; L, visible. (ask 0p97w6zs) ^g9pz5rt6
+- [ ] PR cockpit markdown on `@notrecode/web-plugin/markdown`, with the PR's own needs as options; L, visible. (ask 0p97w6zs) ^p2dk7hx4
+- [ ] The ghost-button recipe in the remaining view files, on `buttonClasses`, file by file after s9bw4kd2, x2fr6ny8 and t4hm7pz3; L, visible. waits:v9tq2kx6 (ask 0p97w6zs) ^j2nz7cw4
+
+Unverified in the audit: whether the side chat island is still reachable, which of the 33 `iconMasks.close` files are
+dialog closes rather than a chip's remove, and the ui-kit adoption counts (a single-line import regex only).
