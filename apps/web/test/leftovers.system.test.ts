@@ -203,8 +203,8 @@ describe('web: the Leftovers panel', () => {
             const deleting = '[role="alertdialog"] [data-receipt-section="delete"]'
             yield* seeText(page, deleting, `Deletes its folder; its 5 files are saved in ~/.notrecode/leftovers/rescued/${save}`)
             yield* seeText(page, '[role="alertdialog"] [data-receipt-final]', 'with any build output and caches in it.')
-            yield* seeText(page, '[role="alertdialog"] [data-receipt-back]', '1 automation, by turning it on again; 5 files, from their copies.')
-            yield* seeText(page, '[role="alertdialog"] [data-receipt-run="remove"]', 'Turn off 1 automation, delete 1 folder')
+            yield* seeText(page, '[role="alertdialog"] [data-receipt-back]', '1 trigger, by enabling it again; 5 files, from their copies.')
+            yield* seeText(page, '[role="alertdialog"] [data-receipt-run="remove"]', 'Disable 1 trigger, delete 1 folder')
             yield* paths.shoot(page, `leftovers-${viewport.name}-07-delete-saved.png`)
             // Edited while the question is open: the press on the button looks again, and nothing happens.
             yield* fs.writeFileString(path.join(folder, '.tmp/report.md'), 'edited after the save')
@@ -212,8 +212,8 @@ describe('web: the Leftovers panel', () => {
             yield* seeGone(page, '[role="alertdialog"]')
             yield* seeText(page, '[data-leftovers-notice]', 'now holds 1 unsaved file: report.md (no longer matches its saved copy). Save it, then try again.')
             for (const file of reading) assert.isTrue(yield* fs.exists(path.join(folder, file)), `${file} was deleted`)
-            // The whole clean-up was refused, the automation too, and the list says why without another press.
-            yield* seeText(page, '[data-leftovers-panel]', 'Turn off')
+            // The whole clean-up was refused, the trigger too, and the list says why without another press.
+            yield* seeText(page, '[data-leftovers-panel]', 'Disable')
             yield* seeText(page, '[data-leftovers-panel]', '1 unsaved file: report.md (no longer matches its saved copy). The other 4 are saved in')
             yield* seeVisible(page, '[data-leftovers-panel] [data-leftover] [data-row-action="rescue"]')
             yield* paths.shoot(page, `leftovers-${viewport.name}-08-edited.png`)
