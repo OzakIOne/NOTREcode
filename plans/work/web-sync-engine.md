@@ -126,6 +126,7 @@ Counted with `verification/bench/web-traffic/compare.ts repeats` on a scratch se
 - [ ] Check the thread list and an open thread between two real paired machines: one sleeps, loses its network and comes back while both write. So far this is proved only by two servers inside one test process (ask n31anv3z) ^r7wdtwmc
 - [x] A kept link to a purged thread opened an empty thread with a CLI hint and a composer; it says that the thread is not found and offers the thread list or a new thread (ask n31anv3z) ^r7wdgkbn
 - [x] Compressed answers wait in line on a busy server (once measured at 537 ms). Compression stays as it is. With 60 answers on a simulated line (150 ms round trip, 10 Mbit/s) today's setting took 227 ms and 52 kB; smaller windows and size limits took 177 to 182 ms and 68 to 122 kB, no compression 377 ms and 321 kB (run 514edbede41a623b). Noise is about 40 ms, and the 537 ms did not come back. Not measured on a real network ^z4pdqf7k
+- [ ] The page traffic budgets hold the page to what it sends now, and a red run names every scenario over its budget, not only the first: main still allows 4,952,064 bytes received on a cold load (`verification/bench/web-traffic/budgets.json`, read 2027-01-01). Adapt `872104bf19e5` with new recordings on main: its numbers predate the page traffic line (c8210b0d3243). Asked by the landing lead, 27 Dec ^n7bcap52
 
 ## Open work from the December 7 list
 
