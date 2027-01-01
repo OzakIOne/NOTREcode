@@ -5,11 +5,14 @@ import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { human } from '@notrecode/kernel-test/invocation'
 import { temporaryDatabase } from '@notrecode/storage-test/database'
+import { contribute } from '@notrecode/kernel/contribution'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { type HealthEntry, healthList, healthReport, type HealthReportInput } from '@notrecode/runtime-contracts/health'
 import { threadsRetitle, threadsSuggestTitle } from '@notrecode/thread-titles/contracts'
 import { threadTitlesPlugin } from '@notrecode/thread-titles'
 import { threadsPlugin } from '@notrecode/threads'
 import { messagesSend, threadsCreate, threadsGet, ThreadTitles } from '@notrecode/threads/contracts'
-import { Effect } from 'effect'
+import { Effect, FileSystem } from 'effect'
 import { beams, type TitleSession } from '../src/beam.ts'
 import { TitleModelUnavailable } from '../src/onnx-session.ts'
 import { type OpenTitleModel, titleLocalPlugin } from '../src/plugin.ts'
@@ -48,9 +51,13 @@ const scriptedModel = (read: Array<ReadonlyArray<number>>): TitleSession<never> 
   }
 }
 
-const withKernel = <A, E>(plugin: ReturnType<typeof titleLocalPlugin>, use: (kernel: KernelShape) => Effect.Effect<A, E>) =>
+const withKernel = <A, E>(
+  plugin: ReturnType<typeof titleLocalPlugin>,
+  use: (kernel: KernelShape) => Effect.Effect<A, E>,
+  others: ReadonlyArray<ReturnType<typeof titleLocalPlugin>> = [],
+) =>
   Effect.gen(function* () {
-    const kernel = yield* makeKernelWithBus([threadsPlugin, threadTitlesPlugin(), plugin])
+    const kernel = yield* makeKernelWithBus([threadsPlugin, threadTitlesPlugin(), plugin, ...others])
     return yield* use(kernel)
   }).pipe(Effect.provide(temporaryDatabase('threads.db')), Effect.provide(NodeServices.layer))
 
@@ -102,10 +109,86 @@ describe('title-local', () => {
         const thread = yield* started(kernel, 'the login page redirect loops')
         const error = yield* Effect.flip(kernel.invoke(threadsSuggestTitle, { thread: thread.id }).pipe(withInvocation(alice)))
         assert.strictEqual(error._tag, 'ThreadTitleUnavailable')
-        assert.include(error._tag === 'ThreadTitleUnavailable' ? error.hint : '', 'Model folder')
+        assert.include(error._tag === 'ThreadTitleUnavailable' ? error.hint : '', 'config.folder')
       }),
     )
   })
+
+  it.effect('opens the large model by default and the small one when the setting says so', () => {
+    const opened: Array<string> = []
+    const open: OpenTitleModel = (folder, size) => Effect.sync(() => (opened.push(`${folder} ${size}`), { session: scriptedModel([]), tokenizer }))
+    const named = (config: Parameters<typeof titleLocalPlugin>[0]) =>
+      withKernel(titleLocalPlugin(config, open), kernel =>
+        Effect.gen(function* () {
+          const thread = yield* started(kernel, 'the login page redirect loops')
+          yield* kernel.invoke(threadsSuggestTitle, { thread: thread.id }).pipe(withInvocation(alice))
+        }),
+      )
+    return Effect.gen(function* () {
+      yield* named({ folder: '/models' })
+      yield* named({ folder: '/models', size: 'small' })
+      assert.deepStrictEqual(opened, ['/models large', '/models small'])
+    })
+  })
+
+  it.effect('names the missing model and the setting that uses the other one, and reports it to Health until a model loads', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const folder = yield* fs.makeTempDirectoryScoped()
+      const reports: Array<HealthReportInput> = []
+      const entryOf = (input: HealthReportInput): HealthEntry => ({
+        key: `${input.source}|${input.problem}`,
+        source: input.source,
+        problem: input.problem,
+        hint: input.hint,
+        state: input.status === 'recovered' ? 'recovered' : 'failing',
+        count: 1,
+        firstAt: 0,
+        lastAt: 0,
+        lastError: input.error ?? null,
+        notifiedAt: null,
+      })
+      const health = definePlugin({
+        id: 'health-recorder',
+        version: '0.0.0',
+        operations: [healthReport, healthList],
+        setup: Effect.succeed([
+          contribute(healthReport).impl({
+            name: 'recorder',
+            run: input => Effect.sync(() => (reports.push(input), { entry: entryOf(input), notified: false })),
+          }),
+          contribute(healthList).impl({
+            name: 'recorder',
+            run: () =>
+              Effect.sync(() => ({
+                entries: reports
+                  .slice(-1)
+                  .map(entryOf)
+                  .filter(entry => entry.state === 'failing'),
+              })),
+          }),
+        ]),
+      })
+      const suggested = (kernel: KernelShape) =>
+        Effect.gen(function* () {
+          const thread = yield* started(kernel, 'the login page redirect loops')
+          return yield* kernel.invoke(threadsSuggestTitle, { thread: thread.id }).pipe(withInvocation(alice))
+        })
+
+      const error = yield* withKernel(titleLocalPlugin({ folder }), kernel => Effect.flip(suggested(kernel)), [health])
+      assert.strictEqual(error._tag, 'ThreadTitleUnavailable')
+      if (error._tag !== 'ThreadTitleUnavailable') return
+      assert.strictEqual(error.message, `the large title model is not in ${folder}/large`)
+      assert.include(error.hint, 'notre config set plugins.builtin.title-local.config.size small')
+      assert.strictEqual(reports.length, 1)
+      assert.deepInclude(reports[0], { source: 'title-local.model', hint: error.hint, error: error.message })
+      assert.isDefined(reports[0]?.notifyEveryMillis, 'the first report reaches the inbox at once')
+
+      const open: OpenTitleModel = () => Effect.succeed({ session: scriptedModel([]), tokenizer })
+      yield* withKernel(titleLocalPlugin({ folder, size: 'small' }, open), suggested, [health])
+      assert.deepInclude(reports[1], { source: 'title-local.model', problem: reports[0]?.problem, status: 'recovered' })
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
 
   it.effect('tries the load again after it failed, so installing the runtime needs no restart', () => {
     let attempts = 0

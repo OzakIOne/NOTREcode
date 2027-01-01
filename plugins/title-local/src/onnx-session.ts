@@ -52,7 +52,7 @@ const missingRuntime = (cause: unknown) =>
 const failedRun = (folder: string) => (cause: unknown) =>
   new TitleModelUnavailable({
     message: `the title model in ${folder} could not run: ${String(cause)}`,
-    hint: 'Point Settings › Plugins › Local titles › Model folder at a folder holding encoder_model.onnx, decoder_model_merged.onnx, spiece.model and config.json, as the notre-title export writes them.',
+    hint: 'Copy the files of the notre-title export into that folder again (encoder_model.onnx, decoder_model_merged.onnx, weights.bin, spiece.model and config.json), then ask for a title again.',
   })
 
 /**

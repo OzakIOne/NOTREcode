@@ -1154,7 +1154,7 @@ Found while a gate learned to name the tests a host skipped (`tooling/land-shard
 
 | ID   | Claim                                                                                                    | Where                 | Status                                                                                                                                                                                                    |
 | ---- | -------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TTM1 | The local title plugin's beam search and picker give the same titles in onnxruntime-node as in the tests | `plugins/title-local` | OPEN 2027-01-01: unit tests use a fake session; proof is one periodic check on a fleet Mac that installs onnxruntime-node 1.31.1 into a scratch folder, never the workspace (orchestrator, mail 18a762b8) |
+| TTM1 | The local title plugin's beam search and picker give the same titles in onnxruntime-node as in the tests | `plugins/title-local` | OPEN 2027-01-01: unit tests use a fake session; proof is one periodic check on a fleet Mac that installs onnxruntime-node 1.31.1 into a scratch folder, never the workspace (orchestrator, mail 18a762b8). Run once by hand 2027-01-01 on an Apple M4, 1.31.1 in a scratch folder: the large and the small model each give the reference's title for 30 of 30 invented messages. Left: a script that repeats it |
 
 ## QL — The docked question form's one "To answer" line (2027-01-01)
 

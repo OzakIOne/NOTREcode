@@ -3,10 +3,11 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { ThreadTitleUnavailable, type ThreadTitleSuggestion, threadsSuggestTitle } from '@notrecode/thread-titles/contracts'
 import { firstExchangeMessages, firstExchangeOf, textOf } from '@notrecode/thread-titles/exchange'
+import { openHealth, reportHealth } from '@notrecode/runtime-contracts/health'
 import { messagesList } from '@notrecode/threads/contracts'
 import { Effect, FileSystem, Option, Path, Schema, Semaphore } from 'effect'
 import { type TitleSession, titleCandidates } from './beam.ts'
-import { defaultThreads, type TitleLocalConfig } from './config.ts'
+import { defaultSize, defaultThreads, type TitleLocalConfig, type TitleModelSize } from './config.ts'
 import { openOnnxTitleSession, TitleModelUnavailable } from './onnx-session.ts'
 import { pickTitle } from './picker.ts'
 import { SentencePiece, type Tokenizer } from './tokenizer.ts'
@@ -17,18 +18,34 @@ export interface TitleModel {
   readonly tokenizer: Tokenizer
 }
 
-export type OpenTitleModel = (folder: string, threads: number) => Effect.Effect<TitleModel, TitleModelUnavailable, FileSystem.FileSystem | Path.Path>
+/** Opens the model `size` from its subfolder of the model folder. */
+export type OpenTitleModel = (
+  folder: string,
+  size: TitleModelSize,
+  threads: number,
+) => Effect.Effect<TitleModel, TitleModelUnavailable, FileSystem.FileSystem | Path.Path>
 
 const ModelShape = Schema.Struct({ num_heads: Schema.Int, d_kv: Schema.Int, vocab_size: Schema.Int })
 
-/** The model folder the notre-title export writes, run by onnxruntime-node. */
-const openFolderModel: OpenTitleModel = Effect.fn('title model folder open')(function* (folder: string, threads: number) {
+const otherSize = { large: 'small', small: 'large' } as const satisfies Record<TitleModelSize, TitleModelSize>
+
+const missingModel = (folder: string, size: TitleModelSize) =>
+  new TitleModelUnavailable({
+    message: `the ${size} title model is not in ${folder}`,
+    hint: `Put its files in that folder, or use the ${otherSize[size]} model instead: Settings › Plugins › Local titles › Size (\`notre config set plugins.builtin.title-local.config.size ${otherSize[size]}\`).`,
+  })
+
+/** One model's subfolder, as the notre-title export writes it, run by onnxruntime-node. */
+const openFolderModel: OpenTitleModel = Effect.fn('title model folder open')(function* (root: string, size: TitleModelSize, threads: number) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
+  const folder = path.join(root, size)
+  const there = yield* fs.exists(path.join(folder, 'config.json')).pipe(Effect.orElseSucceed(() => false))
+  if (!there) return yield* missingModel(folder, size)
   const unreadable = (what: string) => (cause: unknown) =>
     new TitleModelUnavailable({
       message: `${what} in ${folder} could not be read: ${String(cause)}`,
-      hint: 'Point Settings › Plugins › Local titles › Model folder at the folder the notre-title export wrote.',
+      hint: 'Copy the files of the notre-title export into that folder again, then ask for a title again.',
     })
   const shape = yield* fs
     .readFileString(path.join(folder, 'config.json'))
@@ -49,9 +66,26 @@ const openFolderModel: OpenTitleModel = Effect.fn('title model folder open')(fun
   return { session, tokenizer }
 })
 
+/** An automatic title fails with nobody watching, so a model that does not load goes to Health, which tells the inbox. */
+const healthSource = 'title-local.model'
+const healthProblem = 'Local titles cannot load its title model, so new threads keep their first message as title'
+const dayMillis = 86_400_000
+
+const reportUnloaded = (error: { readonly message: string; readonly hint: string }) =>
+  reportHealth({ source: healthSource, problem: healthProblem, hint: error.hint, error: error.message, notifyEveryMillis: dayMillis })
+
+/** Answers the report of an earlier load, also one from before a settings change or a restart. */
+const reportLoaded = openHealth(source => source === healthSource).pipe(
+  Effect.flatMap(
+    Effect.forEach(({ source, problem }) => reportHealth({ source, problem, hint: 'Nothing to do: the title model loaded.', status: 'recovered' }), {
+      discard: true,
+    }),
+  ),
+)
+
 const noFolder = new ThreadTitleUnavailable({
-  message: 'no folder holds the local title model',
-  hint: 'Set Settings › Plugins › Local titles › Model folder (`notre config set plugins.builtin.title-local.config.folder <folder>`), or turn Local titles off.',
+  message: 'no folder holds the local title models',
+  hint: 'Set Settings › Plugins › Local titles › Folder (`notre config set plugins.builtin.title-local.config.folder <folder>`), or turn Local titles off.',
 })
 
 /**
@@ -73,14 +107,18 @@ export const titleLocalPlugin = (config: TitleLocalConfig = {}, open: OpenTitleM
           Effect.suspend(() =>
             Option.isSome(loaded)
               ? Effect.succeed(loaded.value)
-              : open(folder, config.threads ?? defaultThreads).pipe(Effect.tap(opened => Effect.sync(() => (loaded = Option.some(opened))))),
+              : open(folder, config.size ?? defaultSize, config.threads ?? defaultThreads).pipe(
+                  Effect.tap(opened => Effect.sync(() => (loaded = Option.some(opened)))),
+                  Effect.tap(() => reportLoaded),
+                  Effect.tapError(reportUnloaded),
+                ),
           ),
         )
 
       const suggest = (input: typeof threadsSuggestTitle.input.Type) =>
         Effect.gen(function* () {
           const folder = config.folder
-          if (folder === undefined) return yield* noFolder
+          if (folder === undefined) return yield* reportUnloaded(noFolder).pipe(Effect.andThen(Effect.fail(noFolder)))
           const kernel = yield* Kernel
           const page = yield* kernel.invoke(messagesList, { thread: input.thread, order: 'asc', limit: firstExchangeMessages })
           const exchange = firstExchangeOf(page.messages)
