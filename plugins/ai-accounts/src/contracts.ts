@@ -794,8 +794,9 @@ export const accountsDeclare = defineOperation({
 
 /**
  * Which threads each account is working for right now (DSH's "N threads working"): the thread runs still going, each
- * under the account the thread was last routed to (`accounts.select` records it per thread and kind). An account with
- * none is left out.
+ * under the account its going turn ran as — the one routing recorded per thread and kind (`accounts.select`), or the one
+ * that answered in place of it, as a spent Vibe subscription hands its CLI to a Mistral API key. An account with none is
+ * left out.
  */
 export const accountsWorking = defineOperation({
   id: 'accounts.working',

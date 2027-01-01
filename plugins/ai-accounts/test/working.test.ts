@@ -54,6 +54,21 @@ const namedCliTurnsPlugin = definePlugin({
   ),
 })
 
+/** Vibe's turns that say which account they run as: a spent subscription hands the same CLI to a Mistral API key. */
+const vibeTurnsPlugin = definePlugin({
+  id: 'fixture-vibe-turns',
+  version: '1.0.0',
+  setup: Effect.succeed(
+    runKind({
+      kind: 'agent.external.vibe',
+      description: 'Waits for the done event.',
+      input: Schema.Struct({ agent: Schema.String, account: Schema.String }),
+      output: WaitOutcome,
+      run: () => awaitEvent('done', { key: 'signal' }),
+    }),
+  ),
+})
+
 /** NOTREcode's own agent's turns: the input names the agent and its model, as `agent.turn` does. */
 const ownTurnsPlugin = definePlugin({
   id: 'fixture-own-turns',
@@ -150,6 +165,36 @@ describe('accounts.working', () => {
       yield* TestClock.adjust('1 minute')
       yield* choose
       assert.deepStrictEqual(yield* thread, [chosen], 'the last turn is older than the new choice')
+    }),
+  )
+
+  // Owner, 2027-01-01: the Mistral chip showed no count while five Vibe threads ran on its credit, since a spent Vibe
+  // login hands its turn to that key without routing the thread to it (`vibeCredit.afterSubscription` selects no thread).
+  it.effect('counts a Vibe thread under the key that pays its turn, not the login routing left there', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel({ plugins: [runsPlugin(), vibeTurnsPlugin] })
+      yield* kernel.invoke(accountsAdd, { id: 'vibe-login', kind: 'vibe' })
+      yield* kernel.invoke(accountsAdd, { id: 'mistral-key', kind: 'api', provider: 'mistral', secret: 'secret:MISTRAL_KEY' })
+      yield* kernel.invoke(accountsUpdate, { account: 'mistral-key', spendCredit: true })
+      yield* kernel.invoke(accountsSelect, { kind: 'vibe', thread: 'works' })
+      // A thread this key serves for the thread's API turns, while its Vibe turn also ran on the key.
+      yield* kernel.invoke(accountsSelect, { kind: 'api', provider: 'mistral', thread: 'on-key' }).pipe(withEnv({ MISTRAL_KEY: 'unused' }))
+      const start = (threadId: string) =>
+        kernel.invoke(runsStart, {
+          kind: 'agent.external.vibe',
+          input: { agent: 'vibe', account: 'mistral-key' },
+          threadId,
+          runId: `turn-${threadId}`,
+        })
+      yield* start('works')
+      yield* start('on-key')
+      // Nobody routed this one at all: its turn still ran on the key.
+      yield* start('unrouted')
+
+      const working = yield* kernel.invoke(accountsWorking, {})
+      assert.deepStrictEqual(Object.fromEntries(working.map(entry => [entry.account, [...entry.threads].sort()])), {
+        'mistral-key': ['on-key', 'unrouted', 'works'],
+      })
     }),
   )
 
