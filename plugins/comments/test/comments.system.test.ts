@@ -156,6 +156,10 @@ describe('web: people’s comments on a message', () => {
             'the comment names Lee, never her id',
           )
           const resolveButton = samPopover.locator('[data-discussion-resolve="resolve"]')
+          // The popover grows a little as it opens: it is measured once that has ended.
+          yield* Effect.promise(() =>
+            samPopover.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished))),
+          )
           assert.isAtLeast((yield* Effect.promise(() => resolveButton.boundingBox()))?.height ?? 0, 28, 'Resolve has a 28 px target in the popover')
           yield* Effect.promise(() => resolveButton.click())
           yield* Effect.promise(() =>

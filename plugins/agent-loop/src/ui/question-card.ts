@@ -1357,7 +1357,8 @@ export const QuestionCardNoDeps = Def.make({
         .children(
           // The first question's head is the batch head's line above (its count, Skip and expand); the others keep their own.
           ...(index === 0 ? [] : head(each, `${String(index + 1)} of ${String(open.length)}`, true)),
-          ...(untitled(each) ? [] : [prompt(each)]),
+          // A head with no label holds its question's text; the first question has no head of its own, so its text stands here.
+          ...(index > 0 && untitled(each) ? [] : [prompt(each)]),
           ...(each.preview === null
             ? []
             : [QuestionAnswer.preview(h, { html: each.preview, label: 'Preview', choice: false, picture: pictureOf(each)(each.preview) })]),

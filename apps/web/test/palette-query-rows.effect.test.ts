@@ -225,7 +225,7 @@ describe('the Fleet switch (dogfood 2026-12-05 evening #8)', () => {
   const turnOn = pageCommandOf(fleetSwitchCommand)
   const fleet = (enabled: boolean) => PaletteMessage.RowsRead({ name: 'config.fleeton', answer: { settings: [{ key: 'fleet.enabled', value: enabled }] } })
 
-  it.effect('"fleet" lists Turn on Fleet while the coordinator is off, which runs page.config.fleeton', () =>
+  it.effect('"fleet" lists Enable Fleet while the coordinator is off, which runs page.config.fleeton', () =>
     withCommand(
       turnOn,
       Effect.gen(function* () {
@@ -233,7 +233,7 @@ describe('the Fleet switch (dogfood 2026-12-05 evening #8)', () => {
         s.type(Locator.attr('id', 'palette-input'), 'fleet')
         s.expectHas(ReadRows.make({ name: 'config.fleeton', operation: 'config.get', input: { key: 'fleet.enabled' } }))
         s.resolve(ReadRows, fleet(false))
-        s.expect(Locator.attr('data-value', 'action:config.fleeton:row:{}')).toHaveText('Turn on FleetCommand')
+        s.expect(Locator.attr('data-value', 'action:config.fleeton:row:{}')).toHaveText('Enable FleetCommand')
         s.click(Locator.attr('data-value', 'action:config.fleeton:row:{}')).emitted(PaletteEvents.Ran({ command: { id: 'page.config.fleeton', input: {} } }))
         s.resolve(ReadScopes, noHits(''))
       }),

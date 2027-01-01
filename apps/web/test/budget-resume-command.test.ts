@@ -64,7 +64,7 @@ describe('the budgets plugin owns its resume commands', () => {
     for (const command of budgetPageCommands) {
       assert.doesNotThrow(() => decodeContribution(command), `${command.id} is a valid PageCommand`)
       assert.equal(command.authority, 'human', `${command.id}: resuming spends, so a person answers the confirm`)
-      assert.match(command.description, /Run only when the user asked/u)
+      assert.match(command.description, /Run only when the person asked/u)
     }
     assert.deepEqual(commands.get('page.budgets.resume')?.run, { _tag: 'Operation', operation: 'budgets.resume', input: { id: '{input.budgetId}' } })
     // A paused run resumes and a refused one retries its call: two commands, so neither takes a mode it could mistype.

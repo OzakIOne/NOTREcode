@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { type Command, Subscription } from '@effect/ui'
-import { assert, describe, it } from '@effect/vitest'
+import { assert, beforeEach, describe, it } from '@effect/vitest'
 import type { Message as ThreadMessage } from '@notrecode/threads/contracts'
 import { Schema } from 'effect'
 import { ComposerBar } from '@notrecode/threads/web/composer-bar'
@@ -39,6 +40,9 @@ const fromLee = (seq: number, at: number): ThreadMessage => ({
 })
 
 const arrived = (message: ThreadMessage) => decode({ _tag: 'ReceivedMessages', event: { _tag: 'Delta', message, cursor: message.seq } })
+
+// A steer is kept in the browser's storage before it leaves, so these models need one, empty for each test.
+beforeEach(() => globalThis.localStorage.clear())
 
 describe('one send per shared draft revision', () => {
   it('claims the revision it sends on every path, and claims nothing for a local composer', () => {

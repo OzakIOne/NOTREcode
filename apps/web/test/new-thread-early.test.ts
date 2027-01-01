@@ -131,7 +131,7 @@ describe('New pressed right after a reload', () => {
       const booted = shell.init('').model
       const action = 'page.backlog.compose'
       const bound: ShellModel = { ...booted, quickActions: { ...booted.quickActions, bound: [action], last: action } }
-      const pressed = send(shell, bound, ShellMessage.RanQuickAction({ action }))
+      const pressed = send(shell, bound, ShellMessage.RanQuickAction({ action, repeat: true }))
       yield* shellActions.load
       const actionsIn = send(shell, pressed, ShellMessage.LoadedShellActions())
       assert.isFalse(actionsIn.palette.open, 'not here yet is not unknown')

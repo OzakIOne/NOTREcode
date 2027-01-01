@@ -280,7 +280,9 @@ describe('the question card', () => {
       s.expect(Locator.attr('data-question-batch'))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-1'), Locator.attr('data-question-progress')))
-        .toHaveText('1 of 2')
+        .toBeAbsent()
+        .expect(Locator.attr('data-question-short'))
+        .toHaveText('1 of 2 · Which database?')
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-2'), Locator.attr('data-question-progress')))
         .toHaveText('2 of 2')
         .expect(Locator.attr('data-question-next'))
@@ -290,7 +292,7 @@ describe('the question card', () => {
         .expect(Locator.attr('data-question-prompt', 'q-2'))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-1'), Locator.attr('data-question-header')))
-        .toHaveText('Database')
+        .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-2'), Locator.attr('data-question-header')))
         .toHaveText('Runtime')
         .expect(Locator.attr('data-question-choice', 'SQLite'))
@@ -775,7 +777,7 @@ describe('a question rendered rich, recommended and gathered', () => {
   )
 
   // The picture of 2026-12-25: on a phone "2 of 3" stood alone on a line, right under the Skip of the question before it.
-  it.effect('scene: on the composer a question of a form with no header shares its line with its place in the form', () =>
+  it.effect('scene: on the composer the first question of a form with no header stands under the one head of the form', () =>
     Effect.gen(function* () {
       const plain = { question: 'Which database?', allowCustom: false, options: [{ label: 'Postgres' }, { label: 'SQLite' }] } as const
       const first = question({ ...plain, id: 'q-p1', batch: { id: 'q-p1', index: 0, total: 2 } })
@@ -787,12 +789,12 @@ describe('a question rendered rich, recommended and gathered', () => {
       form
         .expect(Locator.attr('data-question-prompt', 'q-p1'))
         .toHaveCount(1)
-        .expect(Locator.inside(lead, Locator.attr('data-question-prompt', 'q-p1')))
-        .toExist()
-        .expect(Locator.inside(lead, Locator.attr('data-question-progress')))
-        .toHaveText('1 of 2')
-        .expect(Locator.inside(lead, Locator.attr('data-question-prompt', 'q-p2')))
+        .expect(lead)
         .toBeAbsent()
+        .expect(Locator.attr('data-question-short'))
+        .toHaveText('1 of 2 · Which database?')
+        .expect(Locator.attr('data-question-prompt', 'q-p2'))
+        .toHaveCount(1)
     }),
   )
 

@@ -240,7 +240,7 @@ const recordInterruption = Effect.gen(function* () {
   yield* term.resize(90, 30)
   yield* frames.until(seen => seen.model.width === 90 && seen.model.notice === 'stopping')
   yield* Deferred.succeed(release, undefined)
-  yield* frames.until(seen => seen.model.notice === 'interrupted')
+  yield* frames.until(seen => seen.model.notice === 'stopped')
   // A running tool finishes before its turn ends (`agent.interrupt`), so the gate opens once the answer is on screen.
   yield* Deferred.succeed(gate, undefined)
   yield* frames.until(seen => seen.model.run === null)

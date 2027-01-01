@@ -416,7 +416,7 @@ describe('a command the agent started in the background on purpose', () => {
           assert.strictEqual(yield* state, 'running', 'the turn ended with the command')
           assert.deepStrictEqual(yield* press('job-1'), { stopped: false, text: 'This background command had already ended.' })
           assert.include((yield* Effect.flip(press('job-9'))).message, 'could not be stopped')
-          assert.strictEqual((yield* said).split(`The user stopped a background command: ${name}.`).length - 1, 1)
+          assert.strictEqual((yield* said).split(`The person stopped a background command: ${name}.`).length - 1, 1)
 
           yield* stop(true)
           yield* reaches('cancelled')
