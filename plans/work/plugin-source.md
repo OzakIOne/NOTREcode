@@ -364,6 +364,10 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       `ui.regions`). The rest came with change `mqzwxrmo`: `plugins.anatomy` and `plugins.conformance`, and from the lead's review (mail 0bf28a32):
       `notre ui regions` prints "1 items", and a failed `ui.contributions` read becomes an empty list, so the CLI says no
       plugin fills a region when it does not know waits:pse2edt7 ^pse3dsc4
+  - [x] The limits an agent's draft check sets run on macOS as on Linux: `plugins/plugin-manager/test/conformance.test.ts`
+        on change `mqzwxrmo` ran green on the macOS fleet host, each program, network, secret and write case started
+        the child and was denied, and the three link cases were refused before it started (run `d5c211e7b122b1df`,
+        landing lead, 1 January 2027) ^psgd6mc2
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
       builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
       `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
@@ -374,8 +378,10 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       structured conflicts) and `plugins.edit.integrate` bound to the agreed version, the reading agent with limited tools,
       built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`). Both names approved by the lead
       (1 January 2027): `incoming` for `@default` but no guest, fetching only from the plugin's recorded source;
-      `integrate` for `@admin`, an agent's call asked each time, refused when the fetched version is not the one agreed to
-      or when it adds rights and the caller is not a person, full access included. A test for each refusal. On screen it
+      `integrate` for `@admin`, bound to the fetched version the person agreed to (another one is
+      refused in every mode); in full access an agent takes the update without a yes, new rights included, and the person
+      gets a notice naming the plugin, the version, each new right and the undo command; in the other modes an agent's
+      call asks a person (owner, 1 January 2027). A test for each refusal. On screen it
       is "the author's update", never "incoming" or "integrate" ^pse5mrg2
 - [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
@@ -389,8 +395,8 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       `./View` for `View.jsx` are reported missing; (7) a hand-written `lib/main.js` is called built output; (8) with the
       source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit.
       The 8 fixes and the check at install, update, sync and restore landed (change `lmwzlrkw`, preflight
-      `fad2c3239dabdf49`). The publish gate, pack members and the flagged files at update and sync are built (change
-      `pkznllnt`, preflight `921e1f919bed9cbc`). Still left: legacy entries quarantined ^pse6adm9
+      `fad2c3239dabdf49`). The publish gate, pack members and the flagged files at update and sync landed (f2ef8eb89b76
+      in main e5b04e766ecd, preflight `921e1f919bed9cbc`). Still left: legacy entries quarantined ^pse6adm9
 - [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
       `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
 - [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
@@ -402,8 +408,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         on the same home, record `artifacts/plugins-anatomy-impact.txt` again now that `plugins.anatomy` answers `source`
         and `guide` (change `mqzwxrmo`), and `artifacts/plugins-publish.txt` with its `source` row (change `pkznllnt`)
         (orchestrator, 1 January 2027, asks `vdj2nm0v`, `qp815fhz`) waits:pse2edt7 ^psgd2cv7
-  - [ ] A test for change `uxzxysln`: `plugins.edit.apply` refuses a draft whose own `test/` folder is red and leaves
-        the running version (test in change `otmqmuqm`, red `cfc3d32038d5c138`, handover `96ea4339b13a6285`) ^psgd3tf8
+  - [x] A test for change `uxzxysln`: `plugins.edit.apply` refuses a draft whose own `test/` folder is red and leaves
+        the running version (landed as 37c87f8ae683 in main e5b04e766ecd; red `cfc3d32038d5c138`, handover
+        `96ea4339b13a6285`) ^psgd3tf8
   - [ ] The refusal of a draft whose tests fail names the failing tests, whatever the test's shape: `plugins.edit.apply`
         quotes only the last 1200 characters of the run, so a failure inside `it.effect` shows stack frames instead of
         the test's name; read the failing names from the runner's summary (found while writing `psgd3tf8`) ^psgd4nm7
