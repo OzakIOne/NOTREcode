@@ -114,7 +114,9 @@ export const serveSandbox = Effect.fn('sandbox serve')(function* () {
     Effect.flatMap(HttpServerRequest.HttpServerRequest, request => {
       const found = fileFor(files, request.url)
       if (found === undefined) return Effect.succeed(HttpServerResponse.text('the viewer built no index.html', { status: 500 }))
-      return Effect.succeed(fileResponse(found.body, { headers: { 'content-type': contentType(found.fileName), 'cache-control': cacheControl(found.fileName) } }))
+      return Effect.succeed(
+        fileResponse(found.body, { headers: { 'content-type': contentType(found.fileName), 'cache-control': cacheControl(found.fileName) } }),
+      )
     }),
   )
 
