@@ -84,7 +84,7 @@ describe('workstream thread links', () => {
         assert.strictEqual(card?.summary, '0 of 1 landed', "the card counts the items of the thread's plans, read from where they were linked")
         assert.deepStrictEqual(
           card?.rows.map(row => [row.label, row.detail, row.open?.input]),
-          [['Highlight', 'In progress', { kind: 'workstream.work', params: { thread: 't1', item: `${scratch.root}:aaaa0001` } }]],
+          [['Highlight', 'Queued', { kind: 'workstream.work', params: { thread: 't1', item: `${scratch.root}:aaaa0001` } }]],
         )
         assert.isNull(card?.needs, 'nothing waits for the person')
 
@@ -191,10 +191,10 @@ describe('workstream thread links', () => {
           board.rows.map(row => [row.project, row.id, row.stage, row.threads.map(thread => thread.id)]),
           [
             [one.root, 'aaaa0001', 'queued', []],
-            [two.root, 'aaaa0001', 'in-progress', ['t1']],
+            [two.root, 'aaaa0001', 'queued', ['t1']],
           ],
         )
-        assert.deepStrictEqual(board.counts, { queued: 1, inProgress: 1, built: 0, landed: 0, closed: 0, needsYou: 0 })
+        assert.deepStrictEqual(board.counts, { queued: 2, inProgress: 0, built: 0, landed: 0, closed: 0, needsYou: 0 })
         const unlinked = yield* kernel.invoke(workstreamBoard, { threadId: 't9' })
         assert.deepStrictEqual([unlinked.projects, unlinked.rows], [[], []])
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: one.database })))

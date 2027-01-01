@@ -10,7 +10,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
  * address that opens the same page when pasted into a new tab. A link that leads out of the
  * thread's folder is refused in one line; its path can be copied, and the setting it names opens its folder.
  * A page's pictures and styles in its own folder are drawn; a link out of it is not, and one line counts what is missing.
- * A picture that is not there says so in one line, and Try again draws it.
+ * A picture that is not there says so in one line, and Retry draws it.
  * `NOTRECODE_SCREENSHOTS=1` writes `plugins/tools-core/artifacts/file-tab/{desktop,phone}-0….webp`.
  */
 
@@ -339,11 +339,11 @@ describe('web: a named page in a browser tab', () => {
             })
             assert.deepStrictEqual([...(yield* fs.readFile(saved))], [...raw], 'the bytes of the file')
 
-            // A picture that is not there says so in one line; once it is, Try again draws it where the box was.
+            // A picture that is not there says so in one line; once it is, Retry draws it where the box was.
             const box = page.locator('[data-part="embed-problem"]').filter({ hasText: chart })
             yield* waitStep({ page, step: 'why the picture is not shown', locator: box, state: 'visible' })
             assert.include(yield* Effect.promise(() => box.innerText()), 'This file is gone.')
-            const again = box.getByRole('button', { name: 'Try again' })
+            const again = box.getByRole('button', { name: 'Retry' })
             if (viewport.touch === true) assert.isAtLeast((yield* Effect.promise(() => again.boundingBox()))?.height ?? 0, 44, 'a 44 px button')
             // The next message can sit below a phone's fold: the picture shows the box, not the message above it.
             yield* Effect.promise(() => again.scrollIntoViewIfNeeded())
@@ -351,7 +351,7 @@ describe('web: a named page in a browser tab', () => {
             yield* fs.writeFile(path.join(project, chart), yield* Effect.promise(() => tab.screenshot({ type: 'png' })))
             yield* Effect.promise(() => again.click())
             const shown = page.locator(`[data-part="embed-image"][data-embed="${chart}"] img`)
-            yield* waitStep({ page, step: 'the picture after Try again', locator: shown, state: 'visible' })
+            yield* waitStep({ page, step: 'the picture after Retry', locator: shown, state: 'visible' })
             const width = yield* Effect.promise(() => shown.evaluate(async (image: HTMLImageElement) => (await image.decode(), image.naturalWidth)))
             assert.isAbove(width, 0, 'the picture is drawn, not its empty box')
             yield* shoot(page, `${name}-05-tried-again.png`)

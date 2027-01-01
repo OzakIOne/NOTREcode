@@ -107,7 +107,7 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'threads.draft',
         'threads.search-messages',
         'runs',
-        'elsewhere',
+        'runs.elsewhere',
         // Its panel of rights and changes: what a person allowed agents to do.
         'rights',
         // The runs plugin's row kind, for run rows.

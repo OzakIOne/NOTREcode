@@ -65,6 +65,7 @@ it.live(
           )
           const goal = yield* Schema.decodeUnknownEffect(Goal)(yield* client.invokeById('goals.create', { threadId, objective, maxRounds: 1, start: false }))
           assert.deepStrictEqual([goal.threadId, goal.phase, goal.rounds], [threadId, 'active', 0])
+
           return goal
         })
 

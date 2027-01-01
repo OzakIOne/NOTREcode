@@ -7,31 +7,28 @@ import { goalCommands, goalCreateCommand, goalCreateEvent, goalCreatePageCommand
  * own goal row, because a composer command carries no typed objective while `goals.create` needs one.
  */
 
-const composer = goalCreateCommand
-const page = goalCreatePageCommand
-
 describe('the goal commands of the composer', () => {
   it.effect('/goal sits beside pause, resume and complete in the thread section', () =>
     Effect.sync(() => {
-      assert.strictEqual(composer._tag, 'ComposerCommand')
-      assert.strictEqual(composer.plugin, 'goals')
-      assert.strictEqual(composer.slash, 'goal')
-      assert.strictEqual(composer.section, 'thread')
-      assert.isTrue(composer.needsThread)
+      assert.strictEqual(goalCreateCommand._tag, 'ComposerCommand')
+      assert.strictEqual(goalCreateCommand.plugin, 'goals')
+      assert.strictEqual(goalCreateCommand.slash, 'goal')
+      assert.strictEqual(goalCreateCommand.section, 'thread')
+      assert.isTrue(goalCreateCommand.needsThread)
       // It opens the row that creates the goal, and creates nothing on its own.
-      assert.deepStrictEqual(composer.run, { _tag: 'Page', command: 'page.goals.create', input: {} })
+      assert.deepStrictEqual(goalCreateCommand.run, { _tag: 'Page', command: 'page.goals.create', input: {} })
       assert.strictEqual(goalCommands.length, 3)
     }),
   )
 
   it.effect("the page command behind it tells the open thread's row to open its field, and takes no input", () =>
     Effect.sync(() => {
-      assert.strictEqual(page._tag, 'PageCommand')
-      assert.strictEqual(page.id, 'page.goals.create')
-      assert.strictEqual(page.plugin, 'goals')
-      assert.strictEqual(page.authority, 'human')
-      assert.isTrue(page.needsThread)
-      assert.deepStrictEqual(page.run, { _tag: 'PageEvent', event: goalCreateEvent, input: { threadId: '{threadId}' } })
+      assert.strictEqual(goalCreatePageCommand._tag, 'PageCommand')
+      assert.strictEqual(goalCreatePageCommand.id, 'page.goals.create')
+      assert.strictEqual(goalCreatePageCommand.plugin, 'goals')
+      assert.strictEqual(goalCreatePageCommand.authority, 'human')
+      assert.isTrue(goalCreatePageCommand.needsThread)
+      assert.deepStrictEqual(goalCreatePageCommand.run, { _tag: 'PageEvent', event: goalCreateEvent, input: { threadId: '{threadId}' } })
       assert.strictEqual(goalCreateEvent, 'notre:goal-create')
     }),
   )

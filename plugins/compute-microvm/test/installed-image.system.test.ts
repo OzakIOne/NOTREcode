@@ -60,6 +60,7 @@ describe('the installed microVM image builder', () => {
               [Stream.mkString(Stream.decodeText(child.stdout)), Stream.mkString(Stream.decodeText(child.stderr)), child.exitCode],
               { concurrency: 'unbounded' },
             )
+
             return { stdout, stderr, code: Number(code) }
           }).pipe(Effect.scoped)
 
@@ -85,6 +86,7 @@ describe('the installed microVM image builder', () => {
           Effect.gen(function* () {
             const result = yield* invoke(extra)
             assert.strictEqual(result.code, 0, result.stderr + result.stdout)
+
             return imageResult(result.stdout)
           })
 
@@ -97,6 +99,7 @@ describe('the installed microVM image builder', () => {
           Effect.gen(function* () {
             const result = yield* run(debugfs, ['-R', `cat ${file}`, first.path])
             assert.strictEqual(result.code, 0, result.stderr)
+
             return result.stdout
           })
         const expectedInit = yield* fs.readFileString(path.resolve(import.meta.dirname, '../guest/notrecode-guest-init.sh'))

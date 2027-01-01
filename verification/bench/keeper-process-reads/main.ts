@@ -1,4 +1,4 @@
-import { ToolProcesses } from '../../plugins/agent-runtimes/src/keeper/tool-groups.ts'
+import { ToolProcesses } from '../../../plugins/agent-runtimes/src/keeper/tool-groups.ts'
 
 // f7kpr3wf. One synthetic burst of follow() reads, with one active tool per CLI.
 // Excludes spawning ps, formatting lstart, pipe traffic and scheduling across keepers.

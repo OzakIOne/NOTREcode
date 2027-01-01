@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { densityNames, densitySizes, sizeTokens } from '@notrecode/design/tokens'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { bothViewports, openSession, platform } from '@notrecode/web-testing'
+import { desktop, openSession, phone, platform } from '@notrecode/web-plugin/testing'
 import { Effect } from 'effect'
 
 // RED8: measure the shared class even when a panel hides its actions until a row opens.
@@ -15,7 +15,7 @@ describe('web: button geometry in narrow panes', () => {
         Effect.gen(function* () {
           const { open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Ready'] }]))
           const failures: string[] = []
-          for (const viewport of bothViewports) {
+          for (const viewport of [desktop, phone]) {
             const page = yield* open(viewport)
             for (const density of densityNames) {
               const measurements = yield* Effect.promise(() =>

@@ -98,7 +98,7 @@ describe('leaving the thin REPL', () => {
             'the thread prompt never returned after Ctrl-C',
           )
         }).pipe(Effect.timeout('10 seconds'))
-        assert.include((yield* session.text()).slice(before.length), 'interrupting the turn')
+        assert.include((yield* session.text()).slice(before.length), 'stopping the turn')
         yield* session.type('/help\n')
         yield* session.waitFor('Run a shell command in the project', 'the recovered prompt did not accept /help')
         yield* session.type('\u0003')

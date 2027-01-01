@@ -124,6 +124,7 @@ describe('Running elsewhere on Effect UI', () => {
         .resolve(LoadElsewhere, ElsewhereMessage.Failed({ message: 'Disconnected' }))
         .click(Locator.inside(Locator.attr('data-elsewhere-error'), Locator.tag('button')))
         .expectExact(LoadElsewhere.make({ probe: false }))
+        .resolve(LoadElsewhere, ElsewhereMessage.Failed({ message: 'Disconnected' }))
     }),
   )
 

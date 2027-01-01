@@ -29,6 +29,7 @@ describe('the same build on disk and embedded in a binary', () => {
           yield* fs.makeDirectory(path.join(root, 'assets'))
           yield* fs.writeFile(path.join(root, 'index.html'), page)
           yield* fs.writeFile(path.join(root, asset.slice(1)), binary)
+
           return Option.getOrThrow(yield* loadAssetsFrom(root))
         })
         const assets = source === 'disk' ? yield* disk : embeddedWebAssets({ '/index.html': yield* pack(page), [asset]: yield* pack(binary) })
