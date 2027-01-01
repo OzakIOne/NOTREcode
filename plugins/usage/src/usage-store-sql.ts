@@ -470,7 +470,9 @@ export const sqlUsageStore: Layer.Layer<UsageStore, SqlError, SqlClient.SqlClien
       return UsageHours.laterOf(yield* UsageHours.lastPruned({ from, to, thread, where }), yield* UsageHours.lastUnnamed({ from, to, where }))
     })
     const insertEntry = (entry: UsageEntry) =>
-      sql<{ readonly id: number }>`INSERT INTO usage_entries (provider, model, participant, thread, account, project, input_tokens, output_tokens, cached_tokens, cache_write_tokens, reasoning_tokens, model_calls, cost_micros, measured,
+      sql<{
+        readonly id: number
+      }>`INSERT INTO usage_entries (provider, model, participant, thread, account, project, input_tokens, output_tokens, cached_tokens, cache_write_tokens, reasoning_tokens, model_calls, cost_micros, measured,
           purpose, outcome, duration_ms, ttft_ms, reason, at, run_id, cache_misses, output_ms)
         VALUES (${entry.provider}, ${entry.model}, ${entry.participant}, ${entry.thread ?? null}, ${entry.account}, ${entry.project}, ${entry.inputTokens}, ${entry.outputTokens},
           ${entry.cachedTokens}, ${entry.cacheWriteTokens}, ${entry.reasoningTokens}, ${entry.modelCalls ?? 1}, ${entry.costMicros}, ${entry.measured ? 1 : 0}, ${entry.purpose}, ${entry.outcome}, ${entry.durationMs},
