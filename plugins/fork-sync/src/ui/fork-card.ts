@@ -265,10 +265,7 @@ export const ForkCardNoDeps = ForkCardDef.make({
         .class(settingsPanel)
         .attr('id', 'fork-sync')
         .attr('aria-busy', String(model.busy === 'read'))
-        .children(
-          error,
-          model.busy === 'read' ? PanelParts.loading(h, { label: 'Reading the checkout…', rows: 2, marker: 'data-fork-sync-loading' }) : [],
-        )
+        .children(error, model.busy === 'read' ? PanelParts.loading(h, { label: 'Reading the checkout…', rows: 2, marker: 'data-fork-sync-loading' }) : [])
     const changelog = sections.flatMap(([kind, title]) => {
       const rows = status.changes.filter(change => change.kind === kind)
       if (rows.length === 0) return []

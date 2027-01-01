@@ -1020,8 +1020,7 @@ const recentLimit = 12
 
 const logPanel = (h: Html.H<Msg>, input: { readonly bookmark: string; readonly log: LandingLogResult | undefined; readonly error: string }) => {
   if (input.error !== '') return h.p.class(panelClasses.error).attr('data-fleet-log-error', input.bookmark).children(input.error)
-  if (input.log === undefined)
-    return PanelParts.loading(h, { label: 'Reading the landing log…', rows: 3 }).attr('data-fleet-log-loading', input.bookmark)
+  if (input.log === undefined) return PanelParts.loading(h, { label: 'Reading the landing log…', rows: 3 }).attr('data-fleet-log-loading', input.bookmark)
   const log = input.log
   const file = log.files[0]
   const body = file === undefined ? '' : log.truncated ? `…\n${prettyLog(file.text)}` : prettyLog(file.text)

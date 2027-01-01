@@ -442,8 +442,7 @@ const planView = OperationsDef.fragment((h, model: OperationsModel, row: NamedRo
   const seam = unprovided(row)
   const graphed = state._tag === 'Read' && state.plan.steps.length > 0 && model.view === 'graph'
   const box = h.div.attr('data-plan', row.id).class(styles.plan)
-  if (state._tag === 'Reading')
-    return box.children(PanelParts.loading(h, { label: 'Reading the plan…', rows: 2, marker: 'data-plan-loading' }))
+  if (state._tag === 'Reading') return box.children(PanelParts.loading(h, { label: 'Reading the plan…', rows: 2, marker: 'data-plan-loading' }))
   if (state._tag === 'Unread')
     return box.children(
       h.p.class(seam ? styles.muted : styles.unresolved).children(state.message),

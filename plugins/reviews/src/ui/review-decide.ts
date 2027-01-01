@@ -156,8 +156,7 @@ export const ReviewDecideNoDeps = Def.make({
     },
   },
   view: (h, model) => {
-    if (!model.loaded)
-      return PanelParts.loading(h, { label: 'Reading the review…', rows: 4 }).attr('data-review-decide', 'loading')
+    if (!model.loaded) return PanelParts.loading(h, { label: 'Reading the review…', rows: 4 }).attr('data-review-decide', 'loading')
     if (model.error !== '')
       return h.div
         .attr('data-review-decide', 'failed')

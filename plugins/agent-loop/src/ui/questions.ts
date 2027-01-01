@@ -1603,9 +1603,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       // The tally is the scrolling list's last line, under every body state: an empty or loading state scrolls too, so it
       // is drawn in the frame after its notice.
       if (!model.loaded)
-        return h.div
-          .class(styles.frame)
-          .children(PanelParts.loading(h, { label: 'Reading the questions…', rows: 4, marker: 'data-questions-loading' }), tally)
+        return h.div.class(styles.frame).children(PanelParts.loading(h, { label: 'Reading the questions…', rows: 4, marker: 'data-questions-loading' }), tally)
       const filtered = model.url.q !== '' || model.url.direction !== 'all' || projectOf(model) !== ''
       // "Nothing asked yet" only when the server counts nothing at all and no filter is set.
       if (rows.length === 0 && !filtered && counts.open + counts.answered + counts.history === 0)

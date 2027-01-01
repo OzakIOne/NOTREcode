@@ -226,8 +226,7 @@ export const FilePageNoDeps = FilePageDef.make({
         .children(model.copied === part ? 'Copied' : `Copy ${part}`)
     return Match.valueTags(model.shown, {
       Loading: () => PanelParts.loading(h, { label: `Opening ${name}…`, rows: 4, marker: 'data-file-page-loading' }),
-      Gathering: () =>
-        PanelParts.loading(h, { label: `Opening ${name} with the files beside it…`, rows: 4, marker: 'data-file-page-gathering' }),
+      Gathering: () => PanelParts.loading(h, { label: `Opening ${name} with the files beside it…`, rows: 4, marker: 'data-file-page-gathering' }),
       Page: ({ source, missing }) =>
         h.div.class(styles.page).children(
           missing.length > 0 &&

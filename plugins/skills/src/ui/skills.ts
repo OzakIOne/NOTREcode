@@ -662,8 +662,7 @@ const pageTopRef = Html.ref('SkillPageTop', 'span')
 const fileView = SkillsDef.fragment((h, model: SkillsModel, detail: SkillDetailValue) => {
   const file = model.file
   if (model.filesError !== '') return h.p.attr('role', 'alert').class(inlineError).children(model.filesError)
-  if (file !== 'SKILL.md' && model.contents === null)
-    return PanelParts.loading(h, { label: `Reading ${file}…`, rows: 4, marker: 'data-skill-file-loading' })
+  if (file !== 'SKILL.md' && model.contents === null) return PanelParts.loading(h, { label: `Reading ${file}…`, rows: 4, marker: 'data-skill-file-loading' })
   const text = file === 'SKILL.md' ? detail.instructions : (model.contents?.[file] ?? '')
   if (text === '') return h.p.class(settingsNote).children(file === 'SKILL.md' ? 'Its SKILL.md has no instructions.' : `${file} is empty or is not text.`)
   return file.endsWith('.md')

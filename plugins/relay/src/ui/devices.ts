@@ -461,8 +461,7 @@ export const DevicesNoDeps = DevicesDef.make({
   },
   view: (h, model) => {
     const content = (() => {
-      if (model.loading)
-        return PanelParts.loading(h, { label: 'Reading the paired devices…' }).attr('id', 'devices-loading').attr('data-devices-loading', '')
+      if (model.loading) return PanelParts.loading(h, { label: 'Reading the paired devices…' }).attr('id', 'devices-loading').attr('data-devices-loading', '')
       if (model.error !== '') return []
       if (model.devices.length === 0)
         return h.div.attr('id', 'devices-empty').children(

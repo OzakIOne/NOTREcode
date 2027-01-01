@@ -484,8 +484,7 @@ const fieldBlock = (history: History, entry: Activity, change: FieldChange, opti
           .on('click', () => HistoryMessage.Retried({ key }))
           .children('Retry'),
       ]
-    if (read === undefined)
-      return [PanelParts.loading(h, { label: 'Reading the change’s text…', rows: 2, marker: 'data-history-text-loading' })]
+    if (read === undefined) return [PanelParts.loading(h, { label: 'Reading the change’s text…', rows: 2, marker: 'data-history-text-loading' })]
     if (isText(change.field)) return [textNodes(history, key, read.before ?? '', read.after ?? '')]
     // Inline, the row above already reads the one short value it changed.
     return options.named ? [h.p.class(styles.value).children(...beforeAfter(history, change))] : []
