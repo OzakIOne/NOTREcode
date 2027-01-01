@@ -123,10 +123,10 @@ Shared generated files (`distribution.json`, `apps/web/package.json`, `pnpm-lock
 
 ## Open work from the December 7 list
 
-- [ ] **NOT STARTED** Compare dshfiles' always-visible tools — queue C ^y7rbe45y
+- [x] Compare dshfiles' always-visible tools — queue C Proof: settled by plans/23-dshfiles-review.md, which answers ask00011 ^y7rbe45y
 - [ ] **NOT STARTED** The where/branch combobox: existing workspaces, local vs remote filter, last change date, author, description (r17.4) — no revision found; no plan row (§4) ⚠ ^v0qga43j
 - [ ] **NOT STARTED** Real provider logos everywhere a logo appears (r18.7) — no revision titled so; ⚠ maker marks exist (r3-C3); no plan row (§4) ^b6pk297c
-- [ ] **NOT STARTED** Launcher "Choose a view" tiles draggable onto the layout (r14.2) — ⚠ no revision found ^5bpm5tjc
+- [x] Launcher "Choose a view" tiles draggable onto the layout (r14.2) — ⚠ no revision found Proof: PressedSource in plugins/launcher/src/ui/launcher.ts, launcher.effect.test.ts ^5bpm5tjc
 - [ ] **NOT STARTED** Settings › General: too much space around About (r36.6) — ⚠ no revision found ^1nqvtpn2
 - [x] Settings search shows a disabled plugin's settings collapsed with Enable; a filter atop the section nav (r36.7, r36.8) — decided in `research/settings-r35-2026-12-06.md:55-57`; a section pick keeps the query (`stusxkpn`). Checked by `apps/web/test/config.effect.test.ts:579`, `plugins/config/test/settings-sections-component.effect.test.ts:55` and `apps/web/test/settings-controls-pp3.system.test.ts:26`. Read at `aa5a25fc`, tests not rerun. ^g76qqbzt
 - [ ] **NOT STARTED** A person can hide one band of the thread's line for good (Quiet), and a new failure or need of it still shows (VISION item 67, RM-8 of web-thread-ux.md): built once with tests on the unlanded bookmark `keep/bands-quiet`, left out because its row of checks made the opened box busier than the design the owner chose ^qy3tb4nd
