@@ -37,9 +37,7 @@ const pair = Effect.gen(function* () {
       return { _tag: 'Http' as const, status: 204, headers: {}, body: Stream.empty }
     })
   const receive = Queue.take(toOwner).pipe(
-    Effect.tap(record =>
-      record[0] === recordKind.body || record[0] === recordKind.wsBinary ? Queue.offer(accepted, record.length) : Effect.void,
-    ),
+    Effect.tap(record => (record[0] === recordKind.body || record[0] === recordKind.wsBinary ? Queue.offer(accepted, record.length) : Effect.void)),
   )
   yield* serveMux({ open, duplex: { receive, send: record => Effect.asVoid(Queue.offer(toViewer, record)) } }).pipe(Effect.forkScoped)
   const client = yield* clientMux({

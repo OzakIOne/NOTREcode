@@ -98,7 +98,11 @@ const commitOf = Effect.fn('fleet change commit')(function* (input: {
     const branch = input.refs.get(`refs/remotes/origin/${name}`) ?? input.refs.get(`refs/heads/${name}`)
     if (branch !== undefined) return branch
     if (/^[0-9a-f]{7,40}$/u.test(name)) {
-      const ran = yield* run({ spawner: input.spawner, command: 'git', args: ['--git-dir', input.gitDir, 'rev-parse', '-q', '--verify', `${name}^{commit}`] }).pipe(Effect.catchTag('OutputCut', error => CheckoutUnread.of({ stderr: error.message, repo: input.gitDir })))
+      const ran = yield* run({
+        spawner: input.spawner,
+        command: 'git',
+        args: ['--git-dir', input.gitDir, 'rev-parse', '-q', '--verify', `${name}^{commit}`],
+      }).pipe(Effect.catchTag('OutputCut', error => CheckoutUnread.of({ stderr: error.message, repo: input.gitDir })))
       if (ran.exitCode === 0) return ran.stdout.trim()
     }
     // A change id follows its rewrites, so it is asked before the commit it had when the wait was armed.

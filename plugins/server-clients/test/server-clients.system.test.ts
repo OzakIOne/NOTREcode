@@ -241,7 +241,11 @@ describe('web: server clients', () => {
           const remoteEnv = { NOTRECODE_SECRET_REMOTE: remoteToken }
           // Chromium 159's local-network check refuses the page's own loopback WebSocket; this suite drives a real server
           // on this machine, so the check is off for the browser (the app itself is unchanged).
-          const { openAt, pageErrors, home: serveHome } = yield* openSession(script, {
+          const {
+            openAt,
+            pageErrors,
+            home: serveHome,
+          } = yield* openSession(script, {
             browserArgs: [...webmcpBrowser, '--disable-features=LocalNetworkAccessChecks'],
             devArgs: ['--token', webToken, '--host', '0.0.0.0'],
             env: { NOTRECODE_WEB_SECOND_PARTICIPANT: 'remote-cli', NOTRECODE_WEB_SECOND_TOKEN: remoteToken },

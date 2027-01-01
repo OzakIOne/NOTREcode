@@ -72,20 +72,21 @@ const steering = (sources: RuntimeSources): ReadonlyArray<Contribution> => [
           // Only the named drive can accept a steer. Never offer a late reply to its successor.
           const steer = sources.kills.get(input.runId)?.steer
           const clientId = input.once ?? input.idempotencyKey
-          const accepted = steer && detail.state === 'running' && !input.attachments?.length && !input.annotations?.length
-            ? yield* steer(input.text, clientId)
-            : false
+          const accepted =
+            steer && detail.state === 'running' && !input.attachments?.length && !input.annotations?.length ? yield* steer(input.text, clientId) : false
           if (accepted === 'unknown')
             return yield* new AgentLoopFailure({
               message: 'Codex did not confirm whether it accepted the message. It was not queued again.',
               hint: 'Check the running turn and its answer before sending the message again.',
             })
           if (accepted) {
-            const message = yield* kernel.invoke(messagesSend, {
-              thread: threadId,
-              parts: [...parts, { _tag: 'Extension', kind: steeredPartKind, data: { runId: input.runId } }],
-              ...(clientId === undefined ? {} : { once: clientId }),
-            }).pipe(AskedAddress.partOf(messagesSend.id, threadId))
+            const message = yield* kernel
+              .invoke(messagesSend, {
+                thread: threadId,
+                parts: [...parts, { _tag: 'Extension', kind: steeredPartKind, data: { runId: input.runId } }],
+                ...(clientId === undefined ? {} : { once: clientId }),
+              })
+              .pipe(AskedAddress.partOf(messagesSend.id, threadId))
             return { runId: input.runId, messageSeq: message.seq, messageId: message.id, mode, delivered: 'next-step' as const }
           }
           // The row names the turn when its CLI can still read it: another server holds that CLI, or this one has yet to

@@ -505,7 +505,10 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
 
           for (const machine of [...copies, base]) yield* kernel.invoke(computeRelease, { machineId: machine.id, confirm: true })
           const homes = yield* fs.readDirectory(dir.homes)
-          assertEmptyAfterRelease('Firecracker homes', homes.filter(entry => entry !== 'slots'))
+          assertEmptyAfterRelease(
+            'Firecracker homes',
+            homes.filter(entry => entry !== 'slots'),
+          )
           assertEmptyAfterRelease('Firecracker slots', yield* fs.readDirectory(path.join(dir.homes, 'slots')))
         }),
       ),

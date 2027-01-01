@@ -29,8 +29,7 @@ export const makeSteerOutbox = (input: typeof SteerInput) => {
     const steer = entry.input
     const id = steer.correlationId || Intent.fresh()
     const saved = { ...entry, input: { ...steer, correlationId: id } }
-    const kept =
-      person !== '' && steer.threadId !== '' && store.put(scope({ ...steer, person }), { id: key(steer.runId, id), person, at, body: saved })
+    const kept = person !== '' && steer.threadId !== '' && store.put(scope({ ...steer, person }), { id: key(steer.runId, id), person, at, body: saved })
     return { ...saved, kept }
   }
 
@@ -39,10 +38,7 @@ export const makeSteerOutbox = (input: typeof SteerInput) => {
     store
       .read(scope(owner))
       .filter(
-        row =>
-          row.person === owner.person &&
-          row.body.input.threadId === owner.threadId &&
-          row.id === key(row.body.input.runId, row.body.input.correlationId),
+        row => row.person === owner.person && row.body.input.threadId === owner.threadId && row.id === key(row.body.input.runId, row.body.input.correlationId),
       )
       .map(row => ({ ...row.body, at: row.at }))
       .sort((a, b) => a.order - b.order || a.at - b.at)

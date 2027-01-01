@@ -373,7 +373,11 @@ describe.concurrent('codex app-server: one process per thread', () => {
       assert.isTrue(yield* session.steer('late'))
       const exit = yield* Fiber.join(turn)
       assert.isTrue(Exit.isSuccess(exit))
-      if (Exit.isSuccess(exit)) assert.lengthOf(textsOf(exit.value).filter(text => text.includes('prompt:late')), 1)
+      if (Exit.isSuccess(exit))
+        assert.lengthOf(
+          textsOf(exit.value).filter(text => text.includes('prompt:late')),
+          1,
+        )
       assert.isFalse(yield* session.steer('after completion'))
     }),
   )
@@ -385,7 +389,11 @@ describe.concurrent('codex app-server: one process per thread', () => {
       assert.strictEqual(yield* session.steer('lost reply', 'same'), 'unknown')
       const result = yield* Fiber.join(turn)
       assert.isTrue(Exit.isSuccess(result))
-      if (Exit.isSuccess(result)) assert.lengthOf(textsOf(result.value).filter(text => text.includes('prompt:lost reply')), 1)
+      if (Exit.isSuccess(result))
+        assert.lengthOf(
+          textsOf(result.value).filter(text => text.includes('prompt:lost reply')),
+          1,
+        )
     }),
   )
 
@@ -1263,7 +1271,10 @@ describe('codex app-server: a runtime that names the protocol', () => {
             const first = yield* accepted
             assert.strictEqual(first.delivered, 'next-step')
             assert.strictEqual((yield* accepted).messageId, first.messageId)
-            assert.lengthOf((yield* messagesOf(threadId)).filter(message => textOf([message]) === 'keep running'), 1)
+            assert.lengthOf(
+              (yield* messagesOf(threadId)).filter(message => textOf([message]) === 'keep running'),
+              1,
+            )
             const followUp = 'reject'
             const send = kernel.invoke(agentSteer, { runId: started.runId, text: followUp, mode: 'now', once: 'same-follow-up' })
             const steered = yield* send.pipe(Effect.result)

@@ -3311,8 +3311,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               yield* scope.record(reportStep, { path: deps.path.join(exportDir, report.file), account: leased.account })
             // The report proved the turn answered before this drive was lost: the CLI is not started a second time.
             if (fence.proved !== null) return fence.proved
-            if (request.keeper !== undefined && run === runCodexAppServerTurn)
-              yield* scope.record('external-codex-app-server', { account: leased.account })
+            if (request.keeper !== undefined && run === runCodexAppServerTurn) yield* scope.record('external-codex-app-server', { account: leased.account })
             const codexHome = local && run === runExternalProcess && deps.protocol.id === codexProtocolId ? request.environment['CODEX_HOME'] : undefined
             codexSizes = codexHome == null ? null : CodexRollout.sizes(codexHome)
             if (codexHome != null) yield* scope.record(codexHomeStep, { path: codexHome })

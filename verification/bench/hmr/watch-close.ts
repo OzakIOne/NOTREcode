@@ -23,15 +23,21 @@ const sample = (directories: number) =>
       const counted: FileSystem.FileSystem = {
         ...fs,
         watch: (directory, options) =>
-          fs.watch(directory, {
-            ...options,
-            onReady: () => {
-              active.add(directory)
-              options?.onReady?.()
-            },
-          }).pipe(Stream.ensuring(Effect.sync(() => {
-            active.delete(directory)
-          }))),
+          fs
+            .watch(directory, {
+              ...options,
+              onReady: () => {
+                active.add(directory)
+                options?.onReady?.()
+              },
+            })
+            .pipe(
+              Stream.ensuring(
+                Effect.sync(() => {
+                  active.delete(directory)
+                }),
+              ),
+            ),
       }
       const tree = watchTree({ root, recursive: true, onReady: () => Deferred.doneUnsafe(ready, Effect.void) })
       const fiber = yield* tree.pipe(Stream.runDrain, Effect.provideService(FileSystem.FileSystem, counted), Effect.forkScoped)

@@ -92,9 +92,7 @@ const resolve = (root: JsonObject, node: JsonObject): JsonObject => {
 
 /** `anyOf: [X, {type: null}]` is an optional X on the command line: the flag is simply left out. */
 const withoutNull = (root: JsonObject, node: JsonObject): JsonObject => {
-  const branches = (branchesOf(node) ?? [])
-    .map(branch => resolve(root, branch))
-    .filter(branch => branch['type'] !== 'null')
+  const branches = (branchesOf(node) ?? []).map(branch => resolve(root, branch)).filter(branch => branch['type'] !== 'null')
   if (branches.length === 1 && branches[0] !== undefined) {
     const description = node['description'] ?? branches[0]['description']
     return description === undefined ? branches[0] : { ...branches[0], description }
@@ -102,8 +100,7 @@ const withoutNull = (root: JsonObject, node: JsonObject): JsonObject => {
   return node
 }
 
-const stringLiterals = (node: JsonObject) =>
-  asStrings('const' in node && typeof node['const'] !== 'string' ? node['enum'] : literalsOf(node))
+const stringLiterals = (node: JsonObject) => asStrings('const' in node && typeof node['const'] !== 'string' ? node['enum'] : literalsOf(node))
 
 type Scalar = Pick<FieldSpec, 'type' | 'choices' | 'forms'>
 

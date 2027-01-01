@@ -309,10 +309,9 @@ export const ElsewhereNoDeps = ElsewhereDef.make({
       .attr('aria-busy', String(model.busy))
       .class(panelClasses.section)
       .children(
-        h.div.class(panelClasses.sectionHead).children(
-          h.h2.class(panelClasses.sectionTitle).children('Running elsewhere', model.answered ? ` (${String(model.rows.length)})` : ''),
-          check,
-        ),
+        h.div
+          .class(panelClasses.sectionHead)
+          .children(h.h2.class(panelClasses.sectionTitle).children('Running elsewhere', model.answered ? ` (${String(model.rows.length)})` : ''), check),
         model.busy && !model.answered ? h.p.attr('role', 'status').class(panelClasses.note).children('Reading background work…') : [],
         model.error === ''
           ? h.p.attr('id', 'elsewhere-error').attr('data-elsewhere-error', '')

@@ -566,7 +566,11 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
       connected && model.panels.phone && phoneBarSetting !== undefined
         ? PhonePlaces.badgeSources(
             phoneBarSetting,
-            resolvePhonePlaces(phoneBarSetting, { inbox: PhonePlaces.inbox(options.registry.kinds(), model.pluginsLoaded), known: kind => options.registry.kind(kind) !== undefined, guest: viewer.guest() }),
+            resolvePhonePlaces(phoneBarSetting, {
+              inbox: PhonePlaces.inbox(options.registry.kinds(), model.pluginsLoaded),
+              known: kind => options.registry.kind(kind) !== undefined,
+              guest: viewer.guest(),
+            }),
           )
         : []
     const badgeSources = connected ? [...PanelBadgeCounts.sourcesOf(options.registry.kinds()), ...phoneBadgeSourcesHere] : []

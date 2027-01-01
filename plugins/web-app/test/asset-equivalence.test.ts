@@ -41,10 +41,13 @@ describe('the same build on disk and embedded in a binary', () => {
           assert.strictEqual(response.headers.get('vary'), 'accept-encoding')
           assert.strictEqual(response.headers.get('content-encoding'), coding)
           const body = yield* Effect.promise(() => response.arrayBuffer())
-          const decoded = coding === null ? body : yield* Effect.promise(() => {
-            const stream = new Blob([body]).stream().pipeThrough(new DecompressionStream(coding === 'br' ? 'brotli' : 'gzip'))
-            return new Response(stream).arrayBuffer()
-          })
+          const decoded =
+            coding === null
+              ? body
+              : yield* Effect.promise(() => {
+                  const stream = new Blob([body]).stream().pipeThrough(new DecompressionStream(coding === 'br' ? 'brotli' : 'gzip'))
+                  return new Response(stream).arrayBuffer()
+                })
           assert.deepStrictEqual(new Uint8Array(decoded), expected, `${key} with ${offer}`)
         })
 

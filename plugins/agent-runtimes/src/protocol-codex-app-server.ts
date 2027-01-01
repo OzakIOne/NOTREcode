@@ -511,11 +511,7 @@ export interface CodexAppServerSession {
  */
 export const codexAppServerThread = (
   options: CodexAppServerOptions,
-): Effect.Effect<
-  CodexAppServerSession,
-  ExternalAgentFailure,
-  Scope.Scope | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
-> =>
+): Effect.Effect<CodexAppServerSession, ExternalAgentFailure, Scope.Scope | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.acquireRelease(
     Effect.gen(function* () {
       const spawner = options.spawner
@@ -690,8 +686,10 @@ export const codexAppServerThread = (
             Effect.andThen(
               // Its last words can still be in the pipe; a process it started may hold that open, so the wait has an end.
               Effect.andThen(Ref.set(exitCode, code), Effect.timeoutOption(Fiber.await(stderrRead), stderrWait)),
-              Effect.andThen(kept ? Fiber.await(stdoutRead) : Effect.void,
-                Effect.flatMap(failure('stopped before it completed the turn'), error => Queue.fail(messages, error))),
+              Effect.andThen(
+                kept ? Fiber.await(stdoutRead) : Effect.void,
+                Effect.flatMap(failure('stopped before it completed the turn'), error => Queue.fail(messages, error)),
+              ),
             ),
           ),
           Effect.asVoid,
@@ -738,10 +736,13 @@ export const codexAppServerThread = (
           ? replyTo(id, method).pipe(
               Effect.timeoutOrElse({
                 duration: options.keeper?.attachTimeoutMs ?? 120_000,
-                orElse: () => Effect.fail(new ExternalAgentFailure({
-                  message: `The Codex keeper did not confirm ${method}. The original prompt was not sent again.`,
-                  hint: 'Inspect the original Codex turn before deciding whether to submit another prompt.',
-                })),
+                orElse: () =>
+                  Effect.fail(
+                    new ExternalAgentFailure({
+                      message: `The Codex keeper did not confirm ${method}. The original prompt was not sent again.`,
+                      hint: 'Inspect the original Codex turn before deciding whether to submit another prompt.',
+                    }),
+                  ),
               }),
             )
           : Effect.andThen(write(params === undefined ? { id, method } : { id, method, params }), replyTo(id, method))
@@ -823,10 +824,14 @@ export const codexAppServerThread = (
           }
           yield* write({ id, method: 'turn/steer', params: { threadId, expectedTurnId: current.turnId, input: [{ type: 'text', text }] } })
           return yield* Deferred.await(reply)
-        }).pipe(Effect.ensuring(Effect.sync(() => {
-          pending.delete(id)
-          Deferred.doneUnsafe(reply, Effect.succeed('unknown' as const))
-        })))
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              pending.delete(id)
+              Deferred.doneUnsafe(reply, Effect.succeed('unknown' as const))
+            }),
+          ),
+        )
       })
       const closeTurn = Effect.gen(function* () {
         yield* Ref.set(running, null)
@@ -902,9 +907,10 @@ export const codexAppServerThread = (
               Stream.filter(message => message.method === 'item/started' || message.method === 'item/completed' || !onOtherThread(message, threadId)),
               Stream.filter(message => {
                 if (turnId === null || onOtherThread(message, threadId) || message.method === 'thread/tokenUsage/updated') return true
-                const reported = message.method === 'turn/completed'
-                  ? Option.map(decodeTurnStarted(message.params), result => result.turn.id)
-                  : Option.map(decodeTurnId(message.params), result => result.turnId)
+                const reported =
+                  message.method === 'turn/completed'
+                    ? Option.map(decodeTurnStarted(message.params), result => result.turn.id)
+                    : Option.map(decodeTurnId(message.params), result => result.turnId)
                 return !Option.exists(reported, value => value !== turnId)
               }),
               Stream.tap(message =>
@@ -942,7 +948,10 @@ export const codexAppServerThread = (
         yield* write({ id, method: 'turn/interrupt', params: { threadId, turnId: current.turnId } })
         yield* Deferred.await(current.ended).pipe(Effect.timeout(interruptGraceMs), Effect.ignore)
       })
-      const stop = Effect.andThen(Effect.sync(() => options.unregister?.()), kill)
+      const stop = Effect.andThen(
+        Effect.sync(() => options.unregister?.()),
+        kill,
+      )
       options.register?.({ kill: Effect.andThen(interrupt, kill), pid: transport.pid, kept, steer })
       return { threadId, turn, steer, stop, unhandledLines: Ref.get(unhandled) } satisfies CodexAppServerSession
     }),
@@ -991,17 +1000,18 @@ export const runCodexAppServerTurn = Effect.fn('codex app server turn run')(func
   const turn = Effect.scoped(
     Effect.gen(function* () {
       if (request.askCall !== undefined) yield* request.askCall.listen
-      if (!request.keeper?.existing && !request.keeper?.spooled) yield* ensureCodexHookTrust({
-        spawner,
-        binary: request.binary,
-        extraArgs: request.extraArgs,
-        gateway: request.mcpGateway,
-        onlyReads: held,
-        cwd: request.cwd,
-        environment: Record.map(request.environment, value => value ?? undefined),
-        extendEnv: true,
-        ownsHome: request.ownsHome === true,
-      })
+      if (!request.keeper?.existing && !request.keeper?.spooled)
+        yield* ensureCodexHookTrust({
+          spawner,
+          binary: request.binary,
+          extraArgs: request.extraArgs,
+          gateway: request.mcpGateway,
+          onlyReads: held,
+          cwd: request.cwd,
+          environment: Record.map(request.environment, value => value ?? undefined),
+          extendEnv: true,
+          ownsHome: request.ownsHome === true,
+        })
       const server = yield* codexAppServerThread({
         spawner,
         keeper: request.keeper,
@@ -1038,8 +1048,10 @@ export const runCodexAppServerTurn = Effect.fn('codex app server turn run')(func
       yield* Stream.runForEach(server.turn(request.prompt, request.images ?? []), event =>
         Effect.andThen(
           Ref.update(events, count => count + 1),
-          Effect.andThen(Effect.flatMap(Ref.get(events), index => request.onEvents([event], request.keeper ? `codex.${index}` : undefined)),
-            event._tag === 'ToolCall' ? Deferred.succeed(rowOf(event.callId), undefined) : Effect.void),
+          Effect.andThen(
+            Effect.flatMap(Ref.get(events), index => request.onEvents([event], request.keeper ? `codex.${index}` : undefined)),
+            event._tag === 'ToolCall' ? Deferred.succeed(rowOf(event.callId), undefined) : Effect.void,
+          ),
         ),
       ).pipe(Effect.ensuring(Effect.flatMap(server.unhandledLines, count => Ref.set(unhandled, count))))
     }),

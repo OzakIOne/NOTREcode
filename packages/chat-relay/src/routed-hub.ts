@@ -269,7 +269,12 @@ export const makeRoutedHub = Effect.fn('chat-bridge hub make')(function* (input:
           const body = encodeRelayEvent(tag(platform, Router.moved(sql, place) ? moved(platform, event) : event))
           const dropped = Router.enqueue(sql, { server: route.server, key: Router.keyOf(platform, inbound.id), body })
           if (route.server === self) return { _tag: 'Own' as const, server: route.server, dropped }
-          return { _tag: 'Held' as const, server: route.server, dropped, waiting: !route.online && Router.waiting(sql, { place, server: route.server, now: at }) }
+          return {
+            _tag: 'Held' as const,
+            server: route.server,
+            dropped,
+            waiting: !route.online && Router.waiting(sql, { place, server: route.server, now: at }),
+          }
         })
         if (routed._tag !== 'Local' && routed.dropped > 0)
           yield* Effect.logWarning(`the routed relay held more than its limit for server ${routed.server}; it dropped the ${routed.dropped} oldest held events`)
@@ -310,8 +315,7 @@ export const makeRoutedHub = Effect.fn('chat-bridge hub make')(function* (input:
         waiting.set(id, { reply: interaction.reply, expiresAt: at + interaction.lifetimeMs })
         const body = encodeRelayEvent(tag(platform, route.moved ? moved(platform, event) : event))
         const dropped = yield* store(() => Router.enqueue(sql, { server: owner, key: Router.keyOf(platform, id), body }))
-        if (dropped > 0)
-          yield* Effect.logWarning(`the routed relay held more than its limit for server ${owner}; it dropped the ${dropped} oldest held events`)
+        if (dropped > 0) yield* Effect.logWarning(`the routed relay held more than its limit for server ${owner}; it dropped the ${dropped} oldest held events`)
       }).pipe(Effect.catchTag('HubStoreFailed', error => Effect.andThen(Effect.logWarning(`${error.message}; handled here`), interaction.local(false)))),
 
     /** One relay request from another server, answered as the Worker answers it (`relay-serve.ts`). */

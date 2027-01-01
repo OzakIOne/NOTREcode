@@ -45,10 +45,13 @@ const wire = (link: Link, sample: Sample, prompt: string, reply: string) => {
         to.send(message)
       }
       if (rate === 0) return deliver()
-      const timer = setTimeout(() => {
-        timers.delete(timer)
-        deliver()
-      }, Math.ceil(due - start))
+      const timer = setTimeout(
+        () => {
+          timers.delete(timer)
+          deliver()
+        },
+        Math.ceil(due - start),
+      )
       timers.add(timer)
     })
   }
@@ -58,7 +61,9 @@ const wire = (link: Link, sample: Sample, prompt: string, reply: string) => {
       forward(client, server, 'upstream')
       forward(server, client, 'downstream')
     },
-    start: () => { active = true },
+    start: () => {
+      active = true
+    },
     close: () => {
       for (const timer of timers) clearTimeout(timer)
     },
@@ -82,33 +87,42 @@ const visit = async (url: string, device: Device, link: Link, sample: Sample, pr
     await page.locator('#message-draft').fill(prompt)
     const send = page.locator('#send')
     await send.waitFor()
-    await send.evaluate((button, markers) => {
-      button.addEventListener('pointerdown', () => {
-        const start = performance.now()
-        const visible = (turn: string, text: string) =>
-          [...document.querySelectorAll<HTMLElement>('#messages [data-turn="' + turn + '"]')].some(row => {
-            const box = row.getBoundingClientRect()
-            return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && row.innerText.includes(text)
-          })
-        const frame = () => {
-          if (!performance.getEntriesByName('ptr-user').length && visible('user', markers.prompt)) performance.mark('ptr-user')
-          if (visible('agent', markers.reply)) performance.mark('ptr-reply')
-          else if (performance.now() - start < 30000) requestAnimationFrame(frame)
-        }
-        performance.mark('ptr-press')
-        requestAnimationFrame(frame)
-      }, { once: true, capture: true })
-    }, { prompt, reply })
+    await send.evaluate(
+      (button, markers) => {
+        button.addEventListener(
+          'pointerdown',
+          () => {
+            const start = performance.now()
+            const visible = (turn: string, text: string) =>
+              [...document.querySelectorAll<HTMLElement>('#messages [data-turn="' + turn + '"]')].some(row => {
+                const box = row.getBoundingClientRect()
+                return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && row.innerText.includes(text)
+              })
+            const frame = () => {
+              if (!performance.getEntriesByName('ptr-user').length && visible('user', markers.prompt)) performance.mark('ptr-user')
+              if (visible('agent', markers.reply)) performance.mark('ptr-reply')
+              else if (performance.now() - start < 30000) requestAnimationFrame(frame)
+            }
+            performance.mark('ptr-press')
+            requestAnimationFrame(frame)
+          },
+          { once: true, capture: true },
+        )
+      },
+      { prompt, reply },
+    )
     route.start()
     if (device.mobile) await send.tap()
     else await send.click()
-    await page.waitForFunction(() => performance.getEntriesByName('ptr-reply').length > 0, undefined, { timeout: 31000 }).catch(() => {
-      sample.failure = 'reply not observed'
-    })
+    await page
+      .waitForFunction(() => performance.getEntriesByName('ptr-reply').length > 0, undefined, { timeout: 31000 })
+      .catch(() => {
+        sample.failure = 'reply not observed'
+      })
     const times = await page.evaluate(() => {
       const at = (name: string) => performance.getEntriesByName(name)[0]?.startTime
       const start = at('ptr-press')
-      const elapsed = (end: number | undefined) => start === undefined || end === undefined ? null : end - start
+      const elapsed = (end: number | undefined) => (start === undefined || end === undefined ? null : end - start)
       return { paint: elapsed(at('ptr-user')), confirmed: elapsed(at('ptr-reply')) }
     })
     Object.assign(sample, times)
@@ -121,10 +135,12 @@ const visit = async (url: string, device: Device, link: Link, sample: Sample, pr
 }
 
 const summary = (samples: Sample[], key: 'paint' | 'confirmed') => {
-  const values = samples.flatMap(sample => {
-    const value = sample[key]
-    return sample.failure === null && value !== null ? [value] : []
-  }).sort((a, b) => a - b)
+  const values = samples
+    .flatMap(sample => {
+      const value = sample[key]
+      return sample.failure === null && value !== null ? [value] : []
+    })
+    .sort((a, b) => a - b)
   const percentile = (fraction: number) => values[Math.ceil(values.length * fraction) - 1] ?? null
   return { n: values.length, p50: percentile(0.5), p95: percentile(0.95) }
 }
@@ -140,10 +156,12 @@ const main = Effect.gen(function* () {
         const sample: Sample = { paint: null, confirmed: null, upstream: null, downstream: null, failure: null }
         const prompt = 'ptr-question-' + index
         const reply = 'ptr-answer-' + index
-        const result = yield* Effect.scoped(Effect.gen(function* () {
-          const state = yield* productionServer(entry, reply)
-          yield* Effect.tryPromise(() => visit(state.url, device, group.link, sample, prompt, reply))
-        })).pipe(Effect.exit)
+        const result = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const state = yield* productionServer(entry, reply)
+            yield* Effect.tryPromise(() => visit(state.url, device, group.link, sample, prompt, reply))
+          }),
+        ).pipe(Effect.exit)
         if (result._tag === 'Failure') sample.failure = 'scratch server or browser failed'
         group.samples.push(sample)
       }

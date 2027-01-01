@@ -398,9 +398,7 @@ describe('notretui in tmux', () => {
           yield* drawn(mux, 'tui', slash, `the composer offers ${slash}`)
           yield* send(mux, 'tui', 'Enter')
           const frame = yield* eventually(
-            paneText(mux, 'tui').pipe(
-              Effect.map(text => (text.includes(heading) && !text.includes('loading…') && content.test(text) ? text : undefined)),
-            ),
+            paneText(mux, 'tui').pipe(Effect.map(text => (text.includes(heading) && !text.includes('loading…') && content.test(text) ? text : undefined))),
             `${slash} never drew its rows or empty state`,
             '60 seconds',
           )

@@ -269,7 +269,11 @@ export const makeShellView = (options: ShellViewOptions) => {
     if (!model.panels.phone) return undefined
     const bar = Option.getOrUndefined(model.phoneBar)
     if (bar === undefined) return undefined
-    const places = resolvePhonePlaces(bar, { inbox: PhonePlaces.inbox(registry.kinds(), model.pluginsLoaded), known: kind => registry.kind(kind) !== undefined, guest: viewer.guest() })
+    const places = resolvePhonePlaces(bar, {
+      inbox: PhonePlaces.inbox(registry.kinds(), model.pluginsLoaded),
+      known: kind => registry.kind(kind) !== undefined,
+      guest: viewer.guest(),
+    })
     const found = PhonePlaces.badgeSources(bar, places).find(source => source.kind === id)
     return found === undefined ? undefined : { id: found.kind, badge: found.badge }
   }

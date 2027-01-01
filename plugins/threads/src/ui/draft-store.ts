@@ -14,9 +14,7 @@ const prefix = 'notrecode.draft.'
 const Where = Schema.Struct({ mode: Schema.Literals(['folder', 'workspace']), base: Schema.String })
 
 const Saved = Schema.Struct({
-  picks: Schema.optionalKey(
-    Schema.Struct({ project: Schema.String, where: Schema.NullOr(Where), drafted: Schema.Record(Schema.String, Schema.String) }),
-  ),
+  picks: Schema.optionalKey(Schema.Struct({ project: Schema.String, where: Schema.NullOr(Where), drafted: Schema.Record(Schema.String, Schema.String) })),
   files: Schema.optionalKey(Schema.String),
   draft: Schema.String,
   pending: Schema.Array(Pending),

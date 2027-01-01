@@ -310,7 +310,11 @@ describe('web: a named page in a browser tab', () => {
             const label = (yield* Effect.promise(() => openSetting.innerText())).trim().replace(/^Open /u, '')
             assert.isNotEmpty(label)
             assert.notInclude(label, 'tools.readRoots', 'the link names the setting in words')
-            assert.include(yield* Effect.promise(() => notice.innerText()), `folder to ${label} in Settings`, 'the instructions name the same setting as the link')
+            assert.include(
+              yield* Effect.promise(() => notice.innerText()),
+              `folder to ${label} in Settings`,
+              'the instructions name the same setting as the link',
+            )
             yield* Effect.promise(() => openSetting.click())
             const setting = refused.locator('[data-key="tools.readRoots"]').first()
             yield* waitStep({ page: refused, step: 'the setting', locator: setting, state: 'visible', timeout: 60_000 })

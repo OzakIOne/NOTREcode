@@ -377,7 +377,8 @@ const program = Effect.gen(function* () {
         for (const method of ['Performance.enable', 'Profiler.enable', 'HeapProfiler.enable', 'Network.enable'] as const) await session.send(method)
         const asked = new Map<string, string>()
         session.on('Network.webSocketFrameSent', ({ response }) => {
-          for (const { id, operation } of callsOf(response.payloadData).flatMap(framesIn)) if (id !== undefined && operation !== undefined) asked.set(id, operation)
+          for (const { id, operation } of callsOf(response.payloadData).flatMap(framesIn))
+            if (id !== undefined && operation !== undefined) asked.set(id, operation)
         })
         session.on('Network.webSocketFrameReceived', ({ response }) => {
           received(response.payloadData.length)

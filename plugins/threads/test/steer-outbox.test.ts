@@ -40,11 +40,21 @@ describe('steers kept across reloads', () => {
 
   it('isolates identical keys across people, threads and turns and ignores unrelated messages', () => {
     const box = makeSteerOutbox(SteerInput)
-    const others = [{ ...owner, person: 'lee' }, { ...owner, threadId: 'elsewhere' }, { ...owner, runId: 'next' }]
+    const others = [
+      { ...owner, person: 'lee' },
+      { ...owner, threadId: 'elsewhere' },
+      { ...owner, runId: 'next' },
+    ]
     for (const { person, threadId, runId } of [owner, ...others]) {
       box.keep(person, { ...immediate, input: { ...input, threadId, runId } }, 1)
     }
-    assert.deepStrictEqual(box.reconcile(owner, [{ ...receipt, author: { id: 'lee' } }, { ...receipt, thread: 'elsewhere' }]), [])
+    assert.deepStrictEqual(
+      box.reconcile(owner, [
+        { ...receipt, author: { id: 'lee' } },
+        { ...receipt, thread: 'elsewhere' },
+      ]),
+      [],
+    )
     assert.lengthOf(box.reconcile(owner, [receipt]), 1)
     for (const other of others) assert.lengthOf(box.read(other), 1)
   })

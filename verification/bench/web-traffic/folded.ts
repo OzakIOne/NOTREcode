@@ -5,8 +5,7 @@ import { Option, Schema } from 'effect'
 // Same mail format as plugins/threads/test/folded-thread.system.test.ts.
 const turns = 240
 const mailId = (turn: number) => 'a' + String(turn).padStart(7, '0')
-const lines = (turn: number) =>
-  Array.from({ length: 40 }, (_, line) => `Finding ${turn}.${line}: this file reads its settings twice and can read them once.`)
+const lines = (turn: number) => Array.from({ length: 40 }, (_, line) => `Finding ${turn}.${line}: this file reads its settings twice and can read them once.`)
 
 export const foldedDocument = () => {
   const human = { id: 'local', kind: 'human', installation: null }
@@ -18,8 +17,15 @@ export const foldedDocument = () => {
     version: 1,
     exportedAt: createdAt + turns * 2000,
     thread: {
-      id, title: 'Folded history', createdBy: human, createdAt, updatedAt: createdAt + turns * 2000,
-      project: null, archivedAt: null, forkedFrom: null, importedFrom: null,
+      id,
+      title: 'Folded history',
+      createdBy: human,
+      createdAt,
+      updatedAt: createdAt + turns * 2000,
+      project: null,
+      archivedAt: null,
+      forkedFrom: null,
+      importedFrom: null,
     },
     messages: Array.from({ length: turns * 2 }, (_, index) => {
       const turn = Math.floor(index / 2) + 1
@@ -29,17 +35,27 @@ export const foldedDocument = () => {
         ? `Question ${turn}: what did the reviewer find?`
         : `Message ${key} from reviewer:\n\n${lines(turn).join('\n')}\n\nAnswer it with agents_send { "replyTo": "${key}" }.`
       return {
-        id: 'folded-' + index, thread: id, seq: index + 1, parts: [{ _tag: 'Text', text }],
-        author: question ? human : agent, onBehalfOf: null, correlationId: 'turn-' + turn, at: createdAt + index * 1000,
+        id: 'folded-' + index,
+        thread: id,
+        seq: index + 1,
+        parts: [{ _tag: 'Text', text }],
+        author: question ? human : agent,
+        onBehalfOf: null,
+        correlationId: 'turn-' + turn,
+        at: createdAt + index * 1000,
       }
     }),
   }
 }
 
-const readPage = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({
-  operation: Schema.Literal('messages.list'),
-  input: Schema.Struct({ thread: Schema.String, order: Schema.Literal('desc'), cursor: Schema.Number, limit: Schema.Number }),
-})))
+const readPage = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      operation: Schema.Literal('messages.list'),
+      input: Schema.Struct({ thread: Schema.String, order: Schema.Literal('desc'), cursor: Schema.Number, limit: Schema.Number }),
+    }),
+  ),
+)
 
 export const foldedWalk = async (page: Page, thread: string) => {
   const report = (turn: number) => page.locator(`#messages [data-mail="${mailId(turn)}"]`)
@@ -58,12 +74,16 @@ export const foldedWalk = async (page: Page, thread: string) => {
   return {
     scroll: async () => {
       // Listen through CDP in the collector, where the already open socket is visible.
-      await page.waitForFunction(() => {
-        const pane = document.querySelector<HTMLElement>('[id^="thread-scroll"]')
-        if (!pane) return false
-        pane.scrollTop = -(pane.scrollHeight - pane.clientHeight)
-        return document.querySelector('#messages [data-mail="a0000001"]') !== null
-      }, undefined, { polling: 'raf', timeout: 60000 })
+      await page.waitForFunction(
+        () => {
+          const pane = document.querySelector<HTMLElement>('[id^="thread-scroll"]')
+          if (!pane) return false
+          pane.scrollTop = -(pane.scrollHeight - pane.clientHeight)
+          return document.querySelector('#messages [data-mail="a0000001"]') !== null
+        },
+        undefined,
+        { polling: 'raf', timeout: 60000 },
+      )
       await first.locator('[data-part="message-lines"]').waitFor()
       if ((await first.innerText()).includes('Finding 1.39:')) throw new Error('The oldest report was already expanded')
     },

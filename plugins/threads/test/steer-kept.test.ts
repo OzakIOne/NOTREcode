@@ -47,7 +47,10 @@ describe('steering a running turn across a reload', () => {
     assert.isEmpty(open('bob').recoveredSteers)
     assert.isEmpty(open('alice', 't2').recoveredSteers)
     const page = open()
-    assert.deepStrictEqual(page.recoveredSteers.map(entry => entry.input), [...commands(first), ...waiting.model.waitingSteers])
+    assert.deepStrictEqual(
+      page.recoveredSteers.map(entry => entry.input),
+      [...commands(first), ...waiting.model.waitingSteers],
+    )
     assert.deepStrictEqual(page.recoveredSteers[0]?.input.files, [picture])
     assert.deepStrictEqual(page.recoveredSteers[0]?.input.annotations, ['a2', 'a1'])
     assert.isEmpty(page.waitingSteers)
@@ -56,7 +59,10 @@ describe('steering a running turn across a reload', () => {
     const arrived = received(changed.model, 'original')
     assert.isEmpty(commands(arrived))
     assert.strictEqual(arrived.model.draft, 'Newer draft')
-    assert.deepStrictEqual(arrived.model.recoveredSteers.map(entry => entry.input.correlationId), [key])
+    assert.deepStrictEqual(
+      arrived.model.recoveredSteers.map(entry => entry.input.correlationId),
+      [key],
+    )
     assert.deepStrictEqual(received(arrived.model, 'original').model.recoveredSteers, open().recoveredSteers)
   })
 
@@ -79,7 +85,10 @@ describe('steering a running turn across a reload', () => {
     const ack = ThreadViewMessage.Steered({ runId: 'turn', delivered: 'next-step', messageId: 'm1', mode: 'now' })
     const second = update(held.model, ack)
     assert.deepStrictEqual(commands(second), held.model.waitingSteers)
-    assert.deepStrictEqual(open().recoveredSteers.map(entry => entry.state), ['sending'])
+    assert.deepStrictEqual(
+      open().recoveredSteers.map(entry => entry.state),
+      ['sending'],
+    )
     update(second.model, ThreadViewMessage.Steered({ runId: 'turn', delivered: 'queued', messageId: '', mode: 'now' }))
     assert.isEmpty(open().recoveredSteers)
   })

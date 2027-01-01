@@ -31,5 +31,7 @@ export const quickActionChoices = (actions: ReadonlyArray<CommandSource>, hasInb
   // A command that repeats a built-in (`thread.new` is New thread) is offered once, as the built-in.
   const pageIds = commands.map(command => `page.${command.name}`).filter(id => canonicalQuickAction(id) === id)
   const ids: ReadonlyArray<QuickAction> = [...quickActionIds, ...pageIds]
-  return quickActionItems(ids, commands, hasInbox).filter(item => item.enabled).map(({ id, label, icon, monogram }) => ({ id, label, icon, monogram }))
+  return quickActionItems(ids, commands, hasInbox)
+    .filter(item => item.enabled)
+    .map(({ id, label, icon, monogram }) => ({ id, label, icon, monogram }))
 }

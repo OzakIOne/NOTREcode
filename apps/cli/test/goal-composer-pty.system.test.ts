@@ -90,7 +90,10 @@ it.live(
         'the resumed goal did not run its one scripted round',
         '60 seconds',
       )
-      assert.include(resumed.events.map(event => event.kind), 'resumed')
+      assert.include(
+        resumed.events.map(event => event.kind),
+        'resumed',
+      )
       yield* close
       yield* press('/goal-complete\r', 'enter runs · esc closes')
       assert.deepStrictEqual((yield* read(second.id)).goal, resumed.goal)

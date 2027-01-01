@@ -18,7 +18,14 @@ const bootPhone = (participant: string | undefined) =>
     yield* Effect.addFinalizer(() => Effect.sync(() => (viewer.participant = previous)))
     viewer.participant = Option.fromUndefinedOr(participant)
     const registry = shellRegistry()
-    registry.registerKind({ id: 'notification-inbox', inbox: true, title: 'Notifications', plugin: 'inbox', multiple: false, body: () => new Promise(() => undefined) })
+    registry.registerKind({
+      id: 'notification-inbox',
+      inbox: true,
+      title: 'Notifications',
+      plugin: 'inbox',
+      multiple: false,
+      body: () => new Promise(() => undefined),
+    })
     const page = yield* bootShell({ registry })
     page.root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.ChangedViewport({ phone: true }) }))
     yield* appeared(page.element, '#phone-nav')

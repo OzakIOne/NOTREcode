@@ -50991,7 +50991,7 @@
                       },
                       {
                         "id": "sizes",
-                        "label": "Sizes: default, Sm, Xs",
+                        "label": "Sizes: default, Sm and ghost Sm",
                         "states": ["size"],
                         "code": ""
                       },
@@ -54637,7 +54637,7 @@
                       {
                         "name": "class",
                         "type": "keyof typeof buttonClasses",
-                        "description": "primary, secondary, accent, ghost, danger; Sm and Xs sizes; icon, iconSm, iconHeader, iconSquare."
+                        "description": "primary, secondary, accent, ghost, danger, Sm sizes, icon, iconSm, iconHeader, iconSquare."
                       }
                     ],
                     "usage": "Button(h, { props: { type: 'button' }, onPress: Message.Saved() }).class(buttonClasses.primary).children('Save')",
@@ -54674,7 +54674,7 @@
                       },
                       {
                         "id": "sizes",
-                        "label": "Sizes: default, Sm, Xs",
+                        "label": "Sizes: default, Sm and ghost Sm",
                         "states": ["size"],
                         "code": "Button(h, { onPress }).class(buttonClasses.secondarySm).children('Small')"
                       },
@@ -58334,7 +58334,7 @@
                       },
                       {
                         "id": "sizes",
-                        "label": "Sizes: default, Sm, Xs",
+                        "label": "Sizes: default, Sm and ghost Sm",
                         "states": ["size"],
                         "code": ""
                       },
@@ -63258,7 +63258,7 @@
                       },
                       {
                         "id": "sizes",
-                        "label": "Sizes: default, Sm, Xs",
+                        "label": "Sizes: default, Sm and ghost Sm",
                         "states": ["size"],
                         "code": ""
                       },

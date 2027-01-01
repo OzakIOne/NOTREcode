@@ -41,7 +41,10 @@ it('lists a contributed thread screen lazily and requires both reads on a chosen
   try {
     assert.deepStrictEqual(listed({ ...daemon, selected: null }), [])
     const entries = ScreenRegistry.entries(daemon)
-    assert.deepStrictEqual(entries.map(entry => entry.id), [...bundled.map(entry => entry.id), screen.screen])
+    assert.deepStrictEqual(
+      entries.map(entry => entry.id),
+      [...bundled.map(entry => entry.id), screen.screen],
+    )
     assert.deepStrictEqual(listed(remote), [])
     for (const tool of tools) assert.deepStrictEqual(listed({ ...remote, tools: [tool] }), [])
     assert.deepStrictEqual(listed({ ...remote, tools, selected: null }), [])
