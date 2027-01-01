@@ -48,8 +48,9 @@ describe('an installed plugin that imports what is missing', () => {
       'ERR_PACKAGE_PATH_NOT_EXPORTED',
     ],
     ['a package nobody lends', 'left-pad-nowhere', 'imports left-pad-nowhere, which the host does not provide', 'ERR_MODULE_NOT_FOUND'],
-    // Node names the plugin's own missing file by its absolute path: the person fixes the plugin, not the host.
-    ['a file of its own that is not there', './typo.ts', 'typo.ts, which is not in the plugin', 'ERR_MODULE_NOT_FOUND'],
+    // Its own missing file never reaches the loader: the source check refuses the install first and names it
+    // (plans/work/plugin-source.md, step 5; `admission.test.ts` holds the check's own cases).
+    ['a file of its own that is not there', './typo.ts', 'src/typo.ts is imported by src/lost.ts and missing from the plugin', 'was refused'],
   ] as const) {
     it.live(
       `is refused with what it imports named: ${what}`,

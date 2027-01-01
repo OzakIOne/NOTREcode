@@ -187,6 +187,177 @@ describe('plugin source admission', () => {
     ),
   )
 
+  it.effect('refuses output whose only source is an empty src folder and a type declaration', () =>
+    inspecting(
+      {
+        'notrecode.plugin.json': JSON.stringify({ id: 'greeter', entry: 'dist/src/main.js' }),
+        'dist/src/main.js': 'export default 1\n',
+        'index.d.ts': 'export declare const note: string\n',
+        'vite.config.ts': 'export default { build: {} }\n',
+      },
+      ({ root }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          yield* fs.makeDirectory(path.join(root, 'src'), { recursive: true })
+          const report = yield* admit({ root, manifest: { id: 'greeter', entry: 'dist/src/main.js' } })
+          assert.isFalse(report.admitted, report.message)
+          assert.strictEqual(report.refusals[0]?.path, 'dist/src/main.js')
+          assert.include(report.refusals[0]?.reason ?? '', 'is built output')
+        }),
+    ),
+  )
+
+  it.effect('refuses output whose only .ts files are a declaration and a build config', () =>
+    inspecting(
+      {
+        'notrecode.plugin.json': JSON.stringify({ id: 'greeter', entry: 'dist/main.js' }),
+        'dist/main.js': 'export default 1\n',
+        'index.d.ts': 'export declare const note: string\n',
+        'vite.config.ts': 'export default { build: {} }\n',
+      },
+      ({ root }) =>
+        Effect.gen(function* () {
+          const report = yield* admit({ root, manifest: { id: 'greeter', entry: 'dist/main.js' } })
+          assert.isFalse(report.admitted, report.message)
+          assert.strictEqual(report.message, 'Only dist/main.js was supplied.')
+        }),
+    ),
+  )
+
+  it.effect('refuses an import of a stylesheet that a TypeScript file with the same name stands in for', () =>
+    inspecting({ 'src/main.ts': "import './panel.css'\nexport default 1\n", 'src/panel.ts': 'export const panel = 1\n' }, ({ root }) =>
+      Effect.gen(function* () {
+        const report = yield* admit({ root })
+        assert.isFalse(report.admitted, report.message)
+        assert.strictEqual(report.refusals[0]?.path, 'src/panel.css')
+        assert.include(report.refusals[0]?.reason ?? '', 'is imported by src/main.ts and missing from the plugin')
+      }),
+    ),
+  )
+
+  it.effect('refuses a symbolic link named node_modules, before it is skipped', () =>
+    inspecting({ 'src/main.ts': 'export default 1\n' }, ({ base, root }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        yield* fs.makeDirectory(path.join(base, 'packages'), { recursive: true })
+        yield* fs.symlink(path.join(base, 'packages'), path.join(root, 'node_modules'))
+        const report = yield* admit({ root })
+        assert.isFalse(report.admitted, report.message)
+        assert.strictEqual(report.refusals[0]?.path, 'node_modules')
+        assert.include(report.refusals[0]?.reason ?? '', 'symbolic link')
+      }),
+    ),
+  )
+
+  it.effect('reads every file the entry imports, past the two hundredth', () => {
+    // A chain longer than the cut the scan used to take in silence: the last link names a file the plugin never carries.
+    const chain = (length: number) =>
+      Object.fromEntries([
+        ['main.ts', "import './f1.ts'\nexport default 1\n"],
+        ...Array.from({ length: length - 1 }, (_, index) => [`f${index + 1}.ts`, `import './f${index + 2}.ts'\nexport default ${index + 1}\n`] as const),
+        [`f${length}.ts`, "import './gone.ts'\nexport default 0\n"],
+      ])
+
+    return inspecting(chain(205), ({ root }) =>
+      Effect.gen(function* () {
+        const report = yield* admit({ root, manifest: { id: 'greeter', entry: 'main.ts' } })
+        assert.isFalse(report.admitted, report.message)
+        assert.strictEqual(report.refusals[0]?.path, 'gone.ts')
+        assert.include(report.refusals[0]?.reason ?? '', 'is imported by f205.ts and missing from the plugin')
+      }),
+    )
+  })
+
+  it.effect('admits a plugin whose stale imports are commented out or written inside a string', () =>
+    inspecting(
+      {
+        'src/main.ts':
+          "// import { old } from './gone.ts'\n/* import { older } from './also-gone.ts' */\nconst note = \"import { quoted } from './quoted.ts'\"\nexport default note\n",
+      },
+      ({ root }) =>
+        Effect.gen(function* () {
+          const report = yield* admit({ root })
+          assert.isTrue(report.admitted, report.message)
+          assert.deepStrictEqual(report.unresolved, [])
+        }),
+    ),
+  )
+
+  it.effect('resolves a query suffix and a jsx file beside the entry', () =>
+    inspecting(
+      {
+        'src/main.ts': "import icon from './icon.svg?url'\nimport View from './View'\nexport default { icon, View }\n",
+        'src/icon.svg': '<svg></svg>\n',
+        'src/View.jsx': 'export default () => null\n',
+      },
+      ({ root }) =>
+        Effect.gen(function* () {
+          const report = yield* admit({ root })
+          assert.isTrue(report.admitted, report.message)
+          assert.deepStrictEqual(report.unresolved, [])
+        }),
+    ),
+  )
+
+  it.effect('admits types imported from a declaration file, named with and without an extension', () =>
+    inspecting(
+      {
+        'notrecode.plugin.json': '{}',
+        'src/main.ts': "import type { A } from './a'\nimport type { B } from './b.js'\nexport default (a: A, b: B) => [a, b]\n",
+        'src/a.d.ts': 'export type A = string\n',
+        'src/b.d.ts': 'export type B = string\n',
+      },
+      ({ root }) =>
+        Effect.gen(function* () {
+          const report = yield* admit({ root })
+          assert.isTrue(report.admitted, report.message)
+          assert.deepStrictEqual(report.unresolved, [])
+        }),
+    ),
+  )
+
+  it.effect('admits a hand-written lib/main.js, with no bundle and no source map in it', () =>
+    inspecting({ 'lib/main.js': "export const note = 'hi'\nexport default note\n" }, ({ root }) =>
+      Effect.gen(function* () {
+        const report = yield* admit({ root, manifest: { id: 'greeter', entry: 'lib/main.js' } })
+        assert.isTrue(report.admitted, report.message)
+        assert.include(report.message, 'lib/main.js is the file to edit')
+        assert.deepStrictEqual(report.unresolved, [])
+      }),
+    ),
+  )
+
+  it.effect('refuses a lib/main.js that a bundler wrote', () =>
+    inspecting({ 'lib/main.js': 'var __webpack_require__ = function () {}\n' }, ({ root }) =>
+      Effect.gen(function* () {
+        const report = yield* admit({ root, manifest: { id: 'greeter', entry: 'lib/main.js' } })
+        assert.isFalse(report.admitted, report.message)
+        assert.strictEqual(report.message, 'Only lib/main.js was supplied.')
+        assert.deepStrictEqual(report.unresolved, ['src/main.ts'])
+      }),
+    ),
+  )
+
+  it.effect('names the source entry when the manifest runs built output', () =>
+    inspecting(
+      {
+        'notrecode.plugin.json': JSON.stringify({ id: 'greeter', entry: 'dist/main.js' }),
+        'dist/main.js': 'export default 1\n',
+        'src/main.ts': 'export default 2\n',
+      },
+      ({ root }) =>
+        Effect.gen(function* () {
+          const report = yield* admit({ root, manifest: yield* Sources.readManifest(root) })
+          assert.isTrue(report.admitted, report.message)
+          assert.include(report.message, 'src/main.ts is the file to edit')
+          assert.notInclude(report.message, 'dist/main.js is the file to edit')
+          assert.include(report.hint, 'Point "entry" at src/main.ts in notrecode.plugin.json')
+        }),
+    ),
+  )
+
   it.effect('works from a package.json manifest like from a notrecode.plugin.json one', () =>
     Effect.gen(function* () {
       const manifestOf = ({ root }: { readonly root: string }) =>

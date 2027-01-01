@@ -1056,3 +1056,104 @@ describe.concurrent('an installed plugin whose manifest declares notification ki
     60_000,
   )
 })
+
+/**
+ * A plugin that does not carry the source a person edits is refused where it is staged, so install, update and sync
+ * refuse it alike (plans/work/plugin-source.md, step 5): nothing goes live, and the words say what to include and the
+ * command to retry. A file the check only flags never refuses, and the install names it.
+ */
+describe.concurrent('the source check where a plugin is staged', () => {
+  it.live(
+    'refuses an install of built output alone, and writes no lock entry, no shim and no plugin',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const source = path.join(dirs.sources, 'bundled')
+        yield* fs.makeDirectory(path.join(source, 'dist'), { recursive: true })
+        yield* fs.writeFileString(
+          path.join(source, 'notrecode.plugin.json'),
+          JSON.stringify({ id: 'bundled', version: '1.0.0', entry: 'dist/main.js', capabilities: { operations: [], permissions: [] } }),
+        )
+        yield* fs.writeFileString(path.join(source, 'dist', 'main.js'), 'export default 1\n')
+        yield* session({
+          home: dirs.home,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const refused = yield* Effect.flip(kernel.invoke(pluginsInstall, { source, grant: ['trusted'] }))
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            assert.strictEqual(refused.message, 'Only dist/main.js was supplied.')
+            assert.include(refused.hint, 'Include the editable entry such as src/main.ts, its imports and view sources')
+            assert.include(refused.hint, `Retry with \`notre plugins install ${source}\``)
+            const lockFile = path.join(dirs.home, 'plugins.lock.json')
+            const lock = (yield* fs.exists(lockFile))
+              ? Schema.decodeUnknownSync(Lockfile)(yield* readJson(lockFile))
+              : { lockfileVersion: 1 as const, plugins: {} }
+            assert.deepStrictEqual(lock.plugins, {}, 'nothing is locked')
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'bundled', 'bundled.plugin.ts')), 'no shim is written')
+            assert.deepStrictEqual(
+              (yield* kernel.invoke(pluginsList, {})).filter(plugin => plugin.id === 'bundled'),
+              [],
+              'nothing is loaded',
+            )
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'installs a plugin whose source is there beside a build, and names the file to look at',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const source = path.join(dirs.sources, 'flagged')
+        yield* writeFixture({ directory: source, id: 'flagged' })
+        yield* fs.writeFileString(path.join(source, 'src', 'bundle.js'), `${'const a = 1;'.repeat(120)}\nexport { a }\n`)
+        yield* session({
+          home: dirs.home,
+          use: Effect.gen(function* () {
+            const installed = yield* installFixture(source)
+            assert.strictEqual(installed.id, 'flagged', 'a flag never refuses')
+            const named = installed.files.find(file => file.file === 'src/bundle.js')
+            assert.isDefined(named)
+            assert.include(named.change, '1 000 characters')
+            assert.include(named.change, 'look at it before you rely on it')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'refuses an update whose source lost a file it imports, and the version that runs keeps serving',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const source = path.join(dirs.sources, 'greeter')
+        yield* writeGreeter({ directory: source })
+        yield* session({ home: dirs.home, use: installFixture(source) })
+        const entry = path.join(source, 'src', 'greeter.ts')
+        yield* fs.writeFileString(entry, `import { gone } from './gone.ts'\n${yield* fs.readFileString(entry)}`)
+        yield* session({
+          home: dirs.home,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const refused = yield* Effect.flip(kernel.invoke(pluginsUpdate, { id: 'greeter' }))
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            assert.include(refused.message, 'greeter was refused: src/gone.ts is imported by src/greeter.ts and missing from the plugin')
+            assert.include(refused.hint, 'Retry with `notre plugins update greeter`')
+            assert.strictEqual(yield* greet('ada'), 'hello ada', 'the version that ran before the update still serves')
+            const lock = Schema.decodeUnknownSync(Lockfile)(yield* readJson(path.join(dirs.home, 'plugins.lock.json')))
+            assert.isDefined(lock.plugins['greeter'], 'its lock entry is untouched')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+})

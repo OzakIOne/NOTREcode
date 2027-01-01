@@ -22,7 +22,7 @@ const defaultLimits: AdmissionLimits = { files: 20_000, bytes: 100 * 1024 * 1024
 
 /** One path the report names: a refusal says what may not come in, a flag what a person should look at. */
 const AdmissionNote = Schema.Struct({ path: Schema.String, reason: Schema.String })
-type AdmissionNote = typeof AdmissionNote.Type
+export type AdmissionNote = typeof AdmissionNote.Type
 
 export const AdmissionReport = Schema.Struct({
   /** `true`: the tree holds the source a person edits. Reading it never ran it. */
@@ -43,20 +43,41 @@ export type AdmissionReport = typeof AdmissionReport.Type
 /** Never part of a plugin's source: version control metadata and installed dependencies, as `contentHash` skips them. */
 const skipped = new Set(['.git', 'node_modules', '.DS_Store'])
 
-/** Folders a build writes into: an entry under one of them is output until the source it came from is in the tree too. */
+/** Folders a build writes into, read to name the file an entry came from: `dist/main.js` reads as `src/main.ts`. */
 const buildFolders = new Set(['dist', 'build', 'out', 'lib'])
 
-const outputFile = /\.(?:js|mjs|cjs)$/u
-const authoredFile = /\.(?:ts|tsx|mts|cts)$/u
-const builtPath = /(?:^|\/)(?:dist|build|out|lib)\//u
-const scriptFile = /\.(?:ts|tsx|mts|cts|js|mjs|cjs|jsx)$/u
+/**
+ * The folders whose name is itself evidence of a build. `lib` is not one: a hand-written `lib/main.js` is ordinary
+ * source. A file's own text saying it is a bundle, a source map comment or a minified line is the other evidence.
+ */
+const outputFolders = new Set(['dist', 'build', 'out'])
+
+const builtFile = /\.(?:js|mjs|cjs)$/u
+/**
+ * What a person edits: TypeScript, TSX and JSX. A `.d.ts` is generated from the code beside it and a `vite.config.ts`
+ * configures a build, so neither is the source of an entry.
+ */
+const editableFile = /(?<!\.d)\.(?:ts|tsx|mts|cts|jsx)$/u
+const configFile = /(?:^|\/)[^/]*\.config\.[a-z]+$/u
+const scriptFile = /\.(?:ts|tsx|mts|cts|jsx|js|mjs|cjs)$/u
 const plainScript = /\.(?:js|mjs|cjs)$/u
 
 /** What a relative import may name, in the order a reader looks: the file as written, then its extensions, then its index. */
-const extensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.json']
+const extensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx', '.json', '.d.ts']
 
-/** Every form a relative import takes: `import … from './x'`, `export … from`, `import './x'`, `import('./x')`, `require('./x')`. */
-const relativeImport = /(?:^|[^\w$.'"])(?:from|import|require)\s*(?:\(\s*)?['"](\.[^'"\s]*)['"]/gu
+/**
+ * The TypeScript names a written `.js` import may stand for, and only those: `./panel.css` is missing when `panel.ts`
+ * is the only file there, because a stylesheet is not a TypeScript module with another extension. A declaration counts:
+ * an `import type` may name one, and it is gone before the plugin runs.
+ */
+const typescriptNames = new Map<string, ReadonlyArray<string>>([
+  ['.js', ['.ts', '.tsx', '.d.ts']],
+  ['.mjs', ['.mts', '.d.mts']],
+  ['.cjs', ['.cts', '.d.cts']],
+])
+
+/** Every form a relative import takes: `from './x'`, `import './x'`, `import('./x')`, `require('./x')`, matched on code with comments and string contents taken out. */
+const relativeImport = /(?:^|[^\w$.])(?:from|import|require)\s*\(?\s*['"]/gu
 
 /** Patterns a bundle leaves behind, by bundler: a match flags the file for inspection and refuses nothing. */
 const wrappers: ReadonlyArray<{ readonly pattern: RegExp; readonly reason: string }> = [
@@ -66,7 +87,6 @@ const wrappers: ReadonlyArray<{ readonly pattern: RegExp; readonly reason: strin
 ]
 
 const maxUnresolved = 10
-const maxScannedFiles = 200
 const longLine = 1_000
 
 const describeBytes = (bytes: number): string => {
@@ -74,6 +94,10 @@ const describeBytes = (bytes: number): string => {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} kB`
   return `${Math.round(bytes / (1024 * 1024))} MB`
 }
+
+/** What the manifest is called in this tree, so a hint names the file a person opens. */
+const manifestName = (files: ReadonlySet<string>): string =>
+  files.has('notrecode.plugin.json') ? 'notrecode.plugin.json' : files.has('package.json') ? 'the "notrecode" block of package.json' : 'its manifest'
 
 /** Where one relative import leads inside the folder, or `null` when it steps out of it. */
 const joinedPath = (fromFile: string, specifier: string): string | null => {
@@ -90,12 +114,14 @@ const joinedPath = (fromFile: string, specifier: string): string | null => {
   return segments.join('/')
 }
 
-/** The first file one import target names: itself, itself with an extension, or its index file. */
+/** The first file one import target names: the file as written, its TypeScript name, or its index file. */
 const firstExisting = (target: string, files: ReadonlySet<string>): string | undefined => {
   if (files.has(target)) return target
-  const stem = target.replace(/\.[a-z0-9]+$/iu, '')
-  const candidates = [...extensions.map(extension => `${stem}${extension}`), ...extensions.map(extension => `${target}/index${extension}`)]
-  return candidates.find(candidate => files.has(candidate))
+  const extension = /\.(?:[a-z0-9]+)$/iu.exec(target)?.[0] ?? ''
+  const stem = target.slice(0, target.length - extension.length)
+  const named = typescriptNames.get(extension.toLowerCase())
+  const candidates = named !== undefined ? named.map(name => `${stem}${name}`) : extension === '' ? extensions.map(name => `${target}${name}`) : []
+  return [...candidates, ...extensions.map(name => `${target}/index${name}`)].find(candidate => files.has(candidate))
 }
 
 /** The file a person would edit beside a build folder: `dist/main.js` needs `src/main.ts`. */
@@ -105,8 +131,34 @@ const editablePath = (built: string): string => {
     segments.findIndex(segment => buildFolders.has(segment)),
     0,
   )
-  const base = (segments[segments.length - 1] ?? 'main.js').replace(outputFile, '')
+  const base = (segments[segments.length - 1] ?? 'main.js').replace(builtFile, '')
   return [...segments.slice(0, folder), 'src', `${base}.ts`].join('/')
+}
+
+/** Whether what imports may point at is source a person edits: not a declaration, not a config file. */
+const isEditable = (file: string): boolean => editableFile.test(file) && !configFile.test(file)
+
+/** A file in a `src` folder that is not itself inside a build folder: output written under `dist/src/` is not source. */
+const inSourceFolder = (file: string): boolean => {
+  const segments = file.split('/').slice(0, -1)
+  const source = segments.lastIndexOf('src')
+  return source !== -1 && !segments.slice(0, source).some(segment => buildFolders.has(segment))
+}
+
+/** The names a built entry came from: the same file under the `src` folder beside its build folder. */
+const mirroredSource = (built: string): ReadonlyArray<string> => {
+  const segments = built.split('/')
+  const folder = segments.findIndex(segment => buildFolders.has(segment))
+  const prefix = folder <= 0 ? [] : segments.slice(0, folder)
+  const base = (segments[segments.length - 1] ?? 'main.js').replace(builtFile, '')
+  return ['.ts', '.tsx', '.mts', '.cts', '.jsx'].map(extension => [...prefix, 'src', `${base}${extension}`].join('/'))
+}
+
+/** The source a built entry came from: its own name under the `src` folder, or else an editable file in a source folder. */
+const sourceOf = (built: string, files: ReadonlySet<string>): string | undefined => {
+  const mirrored = mirroredSource(built).find(candidate => files.has(candidate))
+  if (mirrored !== undefined) return mirrored
+  return [...files].sort((left, right) => left.localeCompare(right)).find(file => isEditable(file) && inSourceFolder(file))
 }
 
 /** What one file's text looks like enough of a build to be worth a look, in plain words. */
@@ -120,6 +172,63 @@ const flagsOf = (text: string): ReadonlyArray<string> => {
     break
   }
   return reasons
+}
+
+/**
+ * A file's text with its comments removed and its string contents blanked, plus each string's text by the offset of
+ * its quote: an import a person commented out, or one written inside a string, is not an import the tree must carry.
+ * `interpolated` says a template literal holds code this reads as text.
+ */
+const codeOnly = (text: string) => {
+  const code = text.split('')
+  const strings = new Map<number, string>()
+  const blank = (from: number, to: number) => {
+    for (let at = from; at < to; at += 1) if (code[at] !== '\n') code[at] = ' '
+  }
+  let interpolated = false
+  let at = 0
+  while (at < text.length) {
+    const char = text[at]
+    const next = text[at + 1]
+    if (char === '/' && next === '/') {
+      const end = text.indexOf('\n', at)
+      const stop = end === -1 ? text.length : end
+      blank(at, stop)
+      at = stop
+      continue
+    }
+    if (char === '/' && next === '*') {
+      const end = text.indexOf('*/', at + 2)
+      const stop = end === -1 ? text.length : end + 2
+      blank(at, stop)
+      at = stop
+      continue
+    }
+    if (char !== '"' && char !== "'" && char !== '`') {
+      at += 1
+      continue
+    }
+    let cursor = at + 1
+    let value = ''
+    while (cursor < text.length) {
+      const inner = text[cursor]
+      if (inner === '\\') {
+        value += text[cursor + 1] ?? ''
+        cursor += 2
+        continue
+      }
+      if (inner === char) break
+      if (char !== '`' && inner === '\n') break
+      value += inner
+      cursor += 1
+    }
+    if (char === '`' && value.includes('${')) interpolated = true
+    strings.set(at, value)
+    blank(at + 1, cursor)
+    at = cursor + 1
+  }
+
+  return { code: code.join(''), strings, interpolated }
 }
 
 /** One path the report refuses, with the recovery path the report's hint reads for the first of them. */
@@ -165,7 +274,6 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
       if (files.length > limits.files) return
       const entries = yield* fs.readDirectoryEntries(path.join(root, relative)).pipe(readFailure)
       for (const entry of [...entries].sort((left, right) => left.name.localeCompare(right.name))) {
-        if (skipped.has(entry.name)) continue
         const child = relative === '' ? entry.name : `${relative}/${entry.name}`
         if (inside(child) === null) {
           problems.push({
@@ -175,10 +283,12 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
           })
           continue
         }
+        // A link is refused whatever it is called: `.git` or `node_modules` may not stand in for the files they point at.
         if (entry.type === 'SymbolicLink') {
-          problems.push({ path: child, reason: 'is a symbolic link', hint: `Replace ${child} with the file it points at, then install it again.` })
+          problems.push({ path: child, reason: 'is a symbolic link', hint: `Replace ${child} with the file it points at.` })
           continue
         }
+        if (skipped.has(entry.name)) continue
         if (entry.type === 'Directory') {
           folders.push(child)
           yield* walk(child)
@@ -215,13 +325,13 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
     problems.push({
       path: crossing,
       reason: `is past the ${limits.files}-file limit a plugin may bring`,
-      hint: 'Ship the source a person edits without build output, tests or sample data, then install it again.',
+      hint: 'Ship the source a person edits without build output, tests or sample data.',
     })
   if (bytes > limits.bytes)
     problems.push({
       path: largest?.path ?? '.',
       reason: `takes the plugin over the ${describeBytes(limits.bytes)} it may bring`,
-      hint: 'Ship the source a person edits without build output, tests or sample data, then install it again.',
+      hint: 'Ship the source a person edits without build output, tests or sample data.',
     })
   const deepest = sizes.find(file => file.path.split('/').length > limits.depth)
   if (deepest !== undefined)
@@ -252,6 +362,21 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
     })
   }
 
+  const opened = yield* Effect.forEach(
+    files.filter(file => plainScript.test(file)),
+    file =>
+      fs.readFileString(path.join(root, file)).pipe(
+        readFailure,
+        Effect.map(text => ({ path: file, text })),
+      ),
+    { concurrency: 8 },
+  )
+  const reasons = new Map(opened.map(file => [file.path, flagsOf(file.text)] as const))
+  for (const file of opened) {
+    const found = reasons.get(file.path) ?? []
+    if (found.length > 0) flagged.push({ path: file.path, reason: found.join(' and ') })
+  }
+
   const entry = input.manifest.entry
   const entryPath = entry === undefined ? null : inside(entry)
   if (entry === undefined)
@@ -265,7 +390,7 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
     problems.push({
       path: entryPath,
       reason: 'is the entry its manifest names, and the plugin does not include it',
-      hint: `Include ${entryPath}, then install it again.`,
+      hint: `Include ${entryPath}.`,
     })
 
   if (input.manifest.kind === 'stdio') {
@@ -278,18 +403,23 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
         problems.push({
           path: named,
           reason: 'is the file its manifest runs as the command, and the plugin does not include it',
-          hint: `Include ${named}, then install it again.`,
+          hint: `Include ${named}.`,
         })
     }
   }
 
-  const authored =
-    sizes.some(file => authoredFile.test(file.path) && !builtPath.test(file.path)) || folders.some(folder => folder === 'src' || folder.endsWith('/src'))
-  const outputOnly = entryPath !== null && outputFile.test(entryPath) && builtPath.test(entryPath) && !authored ? entryPath : null
-  if (outputOnly !== null) {
-    const editable = editablePath(outputOnly)
+  /** The entry when the manifest runs a JavaScript file: it may be source a person edits, or what a build wrote. */
+  const outputEntry = entryPath !== null && known.has(entryPath) && plainScript.test(entryPath) ? entryPath : null
+  const sourceEntry = outputEntry === null ? undefined : sourceOf(outputEntry, known)
+  // Built output is a claim about one file, and only evidence makes it: its own text, or a build folder with no source beside it.
+  const built =
+    outputEntry !== null &&
+    sourceEntry === undefined &&
+    ((reasons.get(outputEntry)?.length ?? 0) > 0 || outputEntry.split('/').some(segment => outputFolders.has(segment)))
+  if (built && outputEntry !== null) {
+    const editable = editablePath(outputEntry)
     problems.push({
-      path: outputOnly,
+      path: outputEntry,
       reason: 'is built output, and the source it was built from is not in the plugin',
       hint: `Include the editable entry such as ${editable}, its imports and view sources, then point the manifest at that entry.`,
     })
@@ -303,18 +433,23 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
       problems.push({
         path: target,
         reason: outside ? `is imported by ${importer} and steps outside the plugin folder` : `is imported by ${importer} and missing from the plugin`,
-        hint: outside ? `Move what ${importer} imports into the plugin folder, or drop the import.` : `Include ${target}, then install it again.`,
+        hint: outside ? `Move what ${importer} imports into the plugin folder, or drop the import.` : `Include ${target}.`,
       })
     }
+    // Every file the entry imports is read: the limits bound how many a plugin may bring, so nothing is skipped in silence.
     const queue = [entryPath]
     const read = new Set<string>()
-    while (queue.length > 0 && read.size < maxScannedFiles) {
+    while (queue.length > 0) {
       const file = queue.shift()
       if (file === undefined || read.has(file)) continue
       read.add(file)
-      const text = yield* fs.readFileString(path.join(root, file)).pipe(readFailure)
-      for (const match of text.matchAll(relativeImport)) {
-        const specifier = match[1] ?? ''
+      const { code, strings, interpolated } = codeOnly(yield* fs.readFileString(path.join(root, file)).pipe(readFailure))
+      if (interpolated && !flagged.some(note => note.path === file))
+        flagged.push({ path: file, reason: 'has a template with an expression inside it, so an import written in it is read as text' })
+      for (const match of code.matchAll(relativeImport)) {
+        const quote = (match.index ?? 0) + match[0].length - 1
+        const specifier = (strings.get(quote) ?? '').replace(/[?#].*$/u, '')
+        if (!specifier.startsWith('.')) continue
         const target = joinedPath(file, specifier)
         if (target === null) {
           noteMissing(file, specifier, true)
@@ -330,35 +465,26 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
     }
   }
 
-  const opened = yield* Effect.forEach(
-    files.filter(file => plainScript.test(file)),
-    file =>
-      fs.readFileString(path.join(root, file)).pipe(
-        readFailure,
-        Effect.map(text => ({ path: file, text })),
-      ),
-    { concurrency: 8 },
-  )
-  for (const file of opened) {
-    const reasons = flagsOf(file.text)
-    if (reasons.length > 0) flagged.push({ path: file.path, reason: reasons.join(' and ') })
-  }
-
   const admitted = problems.length === 0
-  let message = `Source present: ${files.length} files, ${describeBytes(bytes)}, and ${entryPath ?? entry} is the file to edit.`
-  let hint = `Edit ${entryPath ?? entry} to change what ${input.manifest.id} does, or run notre plugins update ${input.manifest.id}.`
+  const named = sourceEntry ?? entryPath ?? entry
+  const points = sourceEntry !== undefined && outputEntry !== null
+  let message = `Source present: ${files.length} files, ${describeBytes(bytes)}, and ${named} is the file to edit.`
+  let hint = points
+    ? `Point "entry" at ${sourceEntry} in ${manifestName(known)}, so a change starts from the source and not from ${outputEntry}.`
+    : `Edit ${named} to change what ${input.manifest.id} does, or run notre plugins update ${input.manifest.id}.`
   if (flagged.length > 0) {
-    message = `Source present, with ${flagged.length} ${flagged.length === 1 ? 'file' : 'files'} to look at: ${files.length} files, ${describeBytes(bytes)}.`
-    hint = `Look at ${flagged[0]?.path ?? 'the flagged file'} before you install it: it reads like built output, and the source beside it is what a person edits.`
+    message = `Source present, with ${flagged.length} ${flagged.length === 1 ? 'file' : 'files'} to look at: ${files.length} files, ${describeBytes(bytes)}, and ${named} is the file to edit.`
+    if (!points)
+      hint = `Look at ${flagged[0]?.path ?? 'the flagged file'} before you rely on it: it reads like built output, and the source beside it is what a person edits.`
   }
   if (problems.length > 0) {
     const first = problems[0]
-    message = `${input.manifest.id} was not installed: ${first?.path ?? 'its files'} ${first?.reason ?? 'cannot be used'}.`
+    message = `${input.manifest.id} was refused: ${first?.path ?? 'its files'} ${first?.reason ?? 'cannot be used'}.`
     hint = first?.hint ?? 'Install a plugin folder that carries the source a person edits.'
   }
-  if (outputOnly !== null) {
-    message = `Only ${outputOnly} was supplied.`
-    hint = `Include the editable entry such as ${editablePath(outputOnly)}, its imports and view sources, then point the manifest at that entry.`
+  if (built && outputEntry !== null) {
+    message = `Only ${outputEntry} was supplied.`
+    hint = `Include the editable entry such as ${editablePath(outputEntry)}, its imports and view sources, then point the manifest at that entry.`
   }
 
   const report: AdmissionReport = {

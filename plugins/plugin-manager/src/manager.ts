@@ -62,6 +62,7 @@ import {
   terminalFollowId,
   terminalOpenId,
 } from './contracts.ts'
+import { admitSource, type AdmissionNote } from './admission.ts'
 import { Anatomy } from './anatomy.ts'
 import { personRequest } from './edit-request.ts'
 import { appendEdit, readEdits } from './edits.ts'
@@ -1656,7 +1657,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       Effect.map(Store.readLock(lockFile), lock => Object.hasOwn(lock.plugins, id)),
     )
 
-  const stage = (request: { readonly source: PluginSource; readonly pin?: LockEntry | undefined }) =>
+  const fetchSource = (request: { readonly source: PluginSource; readonly pin?: LockEntry | undefined }) =>
     Effect.gen(function* () {
       yield* fs.makeDirectory(stagingDirectory, { recursive: true })
       const staging = yield* fs.makeTempDirectoryScoped({ directory: stagingDirectory })
@@ -1693,8 +1694,30 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     }).pipe(
       Store.orFail('Check the source and the permissions of the NOTREcode home folder.'),
       Effect.mapError(error => Store.failed(`Installed files are unchanged. ${error.message}`, error.hint)),
-      Effect.withSpan('plugin stage', { attributes: { source: request.source._tag } }),
+      Effect.withSpan('plugin source fetch', { attributes: { source: request.source._tag } }),
     )
+
+  /** The files the source check only flagged, named beside what an install wrote, so a person can look at them. */
+  const flaggedChanges = (notes: ReadonlyArray<AdmissionNote>) =>
+    notes.map(note => Store.describeChange(note.path, `${note.reason}; look at it before you rely on it`))
+
+  /**
+   * The tree install, update, sync and a restore put live: a plugin that does not carry the source a person edits is
+   * refused here, before anything is written (plans/work/plugin-source.md, step 5). A flag never refuses.
+   */
+  const stage = (request: {
+    readonly source: PluginSource
+    readonly pin?: LockEntry | undefined
+    /** What a person runs to try again; `plugins.sync` refetches every locked plugin, so it retries any of them. */
+    readonly retry?: string | undefined
+  }) =>
+    Effect.gen(function* () {
+      const staged = yield* fetchSource(request)
+      const report = yield* admitSource({ root: staged.ready, manifest: staged.manifest })
+      if (!report.admitted) return yield* Store.failed(report.message, `${report.hint} Retry with \`${request.retry ?? 'notre plugins sync'}\`.`)
+
+      return { ...staged, flagged: report.flagged }
+    }).pipe(Effect.withSpan('plugin stage', { attributes: { source: request.source._tag } }))
 
   const shimFile = (id: string) => path.join(pluginsDirectory, id, `${id}.plugin.ts`)
 
@@ -1956,7 +1979,10 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     readonly expectedIntegrity?: string | undefined
   }) =>
     Effect.gen(function* () {
-      const staged = yield* stage({ source: yield* parse({ source: input.source, path: input.path, installedHint: installedIdHint }) })
+      const staged = yield* stage({
+        source: yield* parse({ source: input.source, path: input.path, installedHint: installedIdHint }),
+        retry: `notre plugins install ${input.source}`,
+      })
       const id = staged.manifest.id
       // The hash a registry published binds the install (registries.md R5): a tree that hashes differently is not what
       // the person read in Discover, and nothing below this line runs when it does not match.
@@ -2021,6 +2047,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           ...kept,
           Store.describeChange(shimFile(id), 'written'),
           ...result.files,
+          ...flaggedChanges(staged.flagged),
         ],
         generation: changeOf(result.info),
         onboarding,
@@ -2056,7 +2083,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         entries.filter(([, entry]) => entry.edited === undefined),
         ([id, entry]) =>
           Effect.gen(function* () {
-            const staged = yield* stage({ source: entry.source })
+            const staged = yield* stage({ source: entry.source, retry: `notre plugins update ${id}` })
             if (staged.manifest.id !== id) return yield* Store.failed(`Expected ${id}, found ${staged.manifest.id}.`, 'Check the plugin source and retry.')
             const before = entry.resolved.commit
             const after = staged.entry.resolved.commit
@@ -2165,7 +2192,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         const target = contentRoot(id, entry)
         const present = yield* matches(target, entry.integrity)
         const edited = old ?? (!present && (yield* fs.exists(target)) ? target : undefined)
-        const ready = present ? undefined : (yield* stage({ source: entry.source, pin: entry })).ready
+        const ready = present ? undefined : (yield* stage({ source: entry.source, pin: entry, retry: 'notre plugins sync' })).ready
 
         return { id, entry, ready, edited, settled: false }
       }),
@@ -2382,7 +2409,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           `\`notre plugins edit start ${input.plugin}\` copies the version that runs into ${directory} and moves the files you changed beside it (\`${path.basename(directory)}.<old base>\`, named in \`kept\`), so nothing is lost: apply the change again against what runs now.`,
         )
       const record = yield* readEdits(editsFile(input.plugin))
-      const staged = yield* stage({ source: { _tag: 'Local', path: files } })
+      const staged = yield* stage({ source: { _tag: 'Local', path: files }, retry: `notre plugins edit apply ${input.plugin}` })
       if (staged.manifest.id !== input.plugin)
         return yield* Store.failed(
           `the draft is ${staged.manifest.id}, not ${input.plugin}`,
