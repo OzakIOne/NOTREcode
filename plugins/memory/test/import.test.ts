@@ -5,6 +5,7 @@ import { SqlitePlatform, temporaryDatabaseFile } from '@notrecode/storage-test/d
 import { agent } from '@notrecode/kernel-test/invocation'
 import { Effect } from 'effect'
 import { SqlClient } from 'effect/sql'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { memoryHistory, memoryImport, memoryList, memorySearch } from '../src/contracts.ts'
 import { memoryPlugin } from '../src/index.ts'
 import { alice, database } from './harness.ts'
@@ -304,14 +305,14 @@ describe('memory.import from DSH', () => {
   it.live('an agent caller is refused and nothing is imported', () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const kernel = yield* makeKernel([memoryPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, memoryPlugin()])
         const filename = yield* makeFixture('dsh-agent.db', [
           { id: 1, project: '/src/app', scope: 'global', category: 'user', text: 'A note only a person may import.', hash: 'h1', createdAt: 1000 },
         ])
         const refused = yield* Effect.flip(
           kernel.invoke(memoryImport, { source: 'dsh', path: filename, projects }).pipe(withInvocation(agent('agent:importer'))),
         )
-        assert.strictEqual(refused._tag, 'MemoryApplyRefused', 'only a person imports notes')
+        assert.strictEqual(refused._tag, 'OperationDenied', 'only a person imports notes')
         assert.deepStrictEqual(yield* kernel.invoke(memoryList, { limit: 200 }), [])
       }),
     ).pipe(Effect.provide(database)),

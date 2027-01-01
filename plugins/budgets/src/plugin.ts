@@ -1,10 +1,11 @@
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { ApprovedChanges } from '@notrecode/runtime-contracts/approved-changes'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { usageCorrectCopies, usageRecord, UsageStoreError } from '@notrecode/runtime-contracts/usage'
 import { runsStart } from '@notrecode/runs/contracts'
@@ -57,14 +58,13 @@ const defaultGuardedOperations = ['models.invoke', 'agent.run', 'codemode.run', 
 const quotaReadings = new Set(['accounts.quota', 'accounts.observeRateLimits'])
 const quotaLists = new Set(['accounts.list', 'accounts.refresh'])
 
-const humansOnly = Effect.fn('humans only')(function* (what: string) {
-  const invocation = yield* CurrentInvocation
-  if (Participants.actsAsPerson(invocation.participant)) return
-  return yield* new BudgetsRefused({
-    message: `only a person can ${what}; ${invocation.participant.id} is a ${invocation.participant.kind}`,
-    hint: 'Ask the person to run `notre budgets …` or change it in the Budgets panel.',
-  })
-})
+/** A budget change spends money: the person makes it, and the owner's own agent in full access does not (`stays`). */
+const budgetStep = {
+  operation: budgetsSet.id,
+  step: 'set it in the Budgets panel, or with `notre budgets set`',
+  undo: 'set the previous limit again in the Budgets panel',
+  stays: 'money',
+} as const
 
 const notFound = (id: string) => new BudgetNotFound({ id, hint: 'List budgets with `notre budgets list` (budgets.list), or create it with budgets.set.' })
 
@@ -129,8 +129,8 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
        */
       const setBudget = (input: typeof budgetsSet.input.Type) =>
         Effect.gen(function* () {
+          if (yield* PersonGate.allows(budgetStep)) return Verdict.allow
           const invocation = yield* CurrentInvocation
-          if (Participants.actsAsPerson(invocation.participant)) return Verdict.allow
           const who = `${invocation.participant.kind} ${invocation.participant.id}`
           if (!BudgetRaise.byProgram(invocation)) return Verdict.deny(`only a person can change a budget; ${who} is not one`)
           yield* engine.invalidateDefinitions
@@ -275,7 +275,6 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
           name: 'store',
           run: input =>
             Effect.gen(function* () {
-              yield* humansOnly('remove a budget')
               const entry = yield* entryOf(input.id)
               if (entry.source === 'config')
                 return yield* new BudgetsRefused({
@@ -294,7 +293,6 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
           name: 'store',
           run: input =>
             Effect.gen(function* () {
-              yield* humansOnly('override a budget')
               yield* entryOf(input.id)
               const scope = input.scope ?? 'call'
               const granted = scope === 'call' ? yield* grantCalls(input) : yield* grantRuns(input)
@@ -308,7 +306,6 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
           name: 'store',
           run: input =>
             Effect.gen(function* () {
-              yield* humansOnly('resume held runs')
               // A removed budget (`budgets.remove --resume false`) still releases what it held.
               const holds = yield* store.holds({ budgetId: input.id, subject: input.subject })
               if (holds.length === 0) yield* entryOf(input.id)

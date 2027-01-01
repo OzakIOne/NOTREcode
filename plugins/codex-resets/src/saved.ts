@@ -15,6 +15,14 @@ export const savedReset = defineOperation({
   output: Schema.String,
   error: Schema.Never,
 })
+/** Using or cancelling a saved reset spends the account's plan: the person does it, never an agent, not even in full access. */
+export const savedUseStep = {
+  operation: 'codexResets.saved',
+  step: 'use or cancel it in account Usage',
+  undo: 'a used reset cannot be given back; a cancelled request can be asked for again',
+  stays: 'money',
+  guests: 'refused',
+} as const
 export const savedOptions = defineOperation({
   id: 'codexResets.available',
   kind: 'query',
@@ -23,14 +31,18 @@ export const savedOptions = defineOperation({
   output: Schema.NullOr(SavedResetCard),
   error: Schema.Never,
 })
+/** Automatic use spends saved resets on the account's plan: a person sets it, never an agent, not even in full access. */
+export const automaticStep = {
+  operation: 'codexResets.automatic',
+  step: 'change automatic use of saved resets in account Usage',
+  undo: 'turn automatic use off again in account Usage',
+  stays: 'money',
+  guests: 'refused',
+} as const
 export const automaticResets = defineOperation({
   id: 'codexResets.automatic',
   kind: 'mutation',
-  personOnly: {
-    step: 'change automatic use of saved resets in account Usage',
-    undo: 'turn automatic use off again in account Usage',
-    stays: 'money',
-  },
+  personOnly: automaticStep,
   description:
     "Use this account's saved resets by itself while NOTREcode runs: when the week, or the account's own maximum, is used up and no free reset is near, or shortly before a reset expires, whatever the usage. Runs only when the person asked.",
   input: AutomaticResets,

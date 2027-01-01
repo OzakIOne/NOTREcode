@@ -227,6 +227,7 @@ export const removeSetup = defineOperation({
   id: 'approvedCommand.remove',
   kind: 'mutation',
   personOnly: {
+    optIn: 'confirm',
     step: 'run it yourself: `notre approved-command remove --machine <name> --yes` takes the machine out and answers the one command that removes the helper there',
     undo: '`notre approved-command add-machine <name> --public-key <line>`',
   },

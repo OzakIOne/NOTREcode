@@ -229,12 +229,12 @@ describe('a change to a thread needs the right to make it there', () => {
       Effect.gen(function* () {
         const made = yield* scene
         const secret = on(made, 'secret')
-        // An answer to a review stays a person's, and a new workspace first reads the thread as whoever makes it.
+        // An answer to a review and the end of an ask stay a person's; a new workspace first reads the thread as whoever makes it.
         yield* refused(
           made,
           job,
           [
-            ...steering(secret).filter(([operation]) => !['triggers.remove', 'workspaces.create'].includes(operation)),
+            ...steering(secret).filter(([operation]) => !['triggers.remove', 'workspaces.create', 'workstream.asks.close'].includes(operation)),
             ...approving(secret).filter(([operation]) => !operation.startsWith('reviews.')),
           ],
           false,

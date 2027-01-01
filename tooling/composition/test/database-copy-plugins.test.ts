@@ -11,6 +11,7 @@ const migrateInEachHome = [
   'cli-contracts',
   'conformance-exposure-base',
   'live-terminals',
+  'person-gate-stand-in',
   'person-only',
   'plugin-host',
   'serve-access-announcer',

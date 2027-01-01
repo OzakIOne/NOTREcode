@@ -2,6 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, Exit, FileSystem, Path } from 'effect'
 import { workstreamAsksClose, workstreamAsksDecide, workstreamAsksGet } from '../src/contracts.ts'
@@ -45,7 +46,7 @@ describe('workstream.asks.decide', () => {
     Effect.gen(function* () {
       const scratch = yield* scratchRepository
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const fs = yield* FileSystem.FileSystem
         const refused = yield* Effect.exit(
           kernel
@@ -53,7 +54,7 @@ describe('workstream.asks.decide', () => {
             .pipe(withInvocation(asAgent('t1'))),
         )
         assert.isTrue(Exit.isFailure(refused), 'an agent may not decide for the person')
-        assert.match(JSON.stringify(refused), /only the person/u)
+        assert.match(JSON.stringify(refused), /Ask the person to/u)
 
         const preview = yield* kernel.invoke(workstreamAsksDecide, {
           root: scratch.root,
@@ -106,7 +107,7 @@ describe('workstream.asks.decide', () => {
     Effect.gen(function* () {
       const scratch = yield* scratchRepository
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const unknown = yield* Effect.exit(kernel.invoke(workstreamAsksDecide, { root: scratch.root, id: 'aaaa0001', option: 'C', by: 'owner', apply: true }))
         assert.isTrue(Exit.isFailure(unknown), 'C is not one of the ask options')
         assert.match(JSON.stringify(unknown), /A, B/u)

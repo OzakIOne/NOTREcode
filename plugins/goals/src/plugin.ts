@@ -14,7 +14,7 @@ import { runsGet, type RunState } from '@notrecode/runs/contracts'
 import { migrate } from '@notrecode/storage'
 import { messagesList, threadsArchiveHolds, threadsGet } from '@notrecode/threads/contracts'
 import { triggersAdmit, triggersCreate, triggersDisable, triggersEnable, triggersRunNow, triggersList } from '@notrecode/triggers/contracts'
-import { Clock, Duration, Effect, Option, PubSub, Schema, Semaphore, Stream } from 'effect'
+import { Clock, Duration, Effect, Option, PubSub, Ref, Schema, Semaphore, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { publishStoppedGoal } from './notification.ts'
 import {
@@ -54,6 +54,7 @@ import { goalTurnsSource, latestTurn } from './source.ts'
 import { makeStore, migrations, type StoredGoal } from './store.ts'
 import { goalBand, goalCard, goalCommands, goalCreateCommand, goalCreatePageCommand, goalRowItem, goalStatusItem } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 
 /** The plugin configuration (`plugins.builtin.goals.config`). Every field is optional; the defaults follow DSH. */
 export const GoalsOptions = Schema.Struct({
@@ -884,50 +885,70 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
         })
 
       const complete = (input: typeof goalsComplete.input.Type) =>
-        lock.withPermit(
-          Effect.gen(function* () {
-            const invocation = yield* CurrentInvocation
-            const stored = yield* resolve(input)
-            if (stored.goal.phase === 'complete') return yield* refused(`goal ${stored.goal.id} is already complete`, 'Nothing to do.')
-            if (!Participants.actsAsPerson(invocation.participant) && !GoalRules.agentMayComplete(stored.goal))
-              return yield* refused(
-                `goal ${stored.goal.id} is ${stored.goal.phase} (${stored.goal.reason?.code ?? 'user'}): a person decides what happens to it`,
-                'Tell the person what you verified and ask them to complete or resume the goal (notre goals complete / resume).',
-              )
-            // No structured conditions, but the objective may still list them in prose: an agent then cites every one.
-            if (!Participants.actsAsPerson(invocation.participant) && stored.goal.doneWhen === undefined) {
-              const items = GoalRules.doneWhenItems(stored.goal.objective)
-              const missing = GoalRules.missingItems({ items, evidence: input.evidence })
-              if (missing.length > 0)
+        Effect.gen(function* () {
+          // A paused goal and a claim without evidence are a person's decision: the owner's own agent in full access takes it, and the owner is told.
+          const completeStep: PersonGateStep = {
+            operation: goalsComplete.id,
+            step: 'complete it: `notre goals complete <id>`, or resume it first with `notre goals resume <id>`',
+            undo: 'resume the goal: `notre goals resume <id>`',
+          }
+          const personDecides = yield* PersonGate.allows(completeStep)
+          // Whether this completion needed the gate at all: only then is the owner told about their agent's step.
+          const gated = yield* Ref.make(false)
+          const done = yield* lock.withPermit(
+            Effect.gen(function* () {
+              const invocation = yield* CurrentInvocation
+              const stored = yield* resolve(input)
+              if (stored.goal.phase === 'complete') return yield* refused(`goal ${stored.goal.id} is already complete`, 'Nothing to do.')
+              const unlisted =
+                stored.goal.doneWhen === undefined &&
+                GoalRules.missingItems({ items: GoalRules.doneWhenItems(stored.goal.objective), evidence: input.evidence }).length > 0
+              yield* Ref.set(gated, !GoalRules.agentMayComplete(stored.goal) || unlisted)
+              if (!personDecides && !GoalRules.agentMayComplete(stored.goal))
                 return yield* refused(
-                  `the evidence does not address done-when items ${missing.map(item => `(${item})`).join(', ')}`,
-                  'Give the evidence for each numbered done-when item, citing it as (k), then call goals_complete again.',
+                  `goal ${stored.goal.id} is ${stored.goal.phase} (${stored.goal.reason?.code ?? 'user'}): a person decides what happens to it`,
+                  'Tell the person what you verified and ask them to complete or resume the goal (notre goals complete / resume).',
                 )
-            }
-            if (Participants.actsAsPerson(invocation.participant) || stored.goal.doneWhen === undefined) {
-              const finished = yield* finish(stored, { evidence: input.evidence, by: invocation.participant.id })
-              yield* releaseWaits(finished.goal, `goal ${finished.goal.id} was completed by ${invocation.participant.id}`)
+              // No structured conditions, but the objective may still list them in prose: an agent then cites every one.
+              if (!personDecides && stored.goal.doneWhen === undefined) {
+                const items = GoalRules.doneWhenItems(stored.goal.objective)
+                const missing = GoalRules.missingItems({ items, evidence: input.evidence })
+                if (missing.length > 0)
+                  return yield* refused(
+                    `the evidence does not address done-when items ${missing.map(item => `(${item})`).join(', ')}`,
+                    'Give the evidence for each numbered done-when item, citing it as (k), then call goals_complete again.',
+                  )
+              }
+              if (Participants.actsAsPerson(invocation.participant) || stored.goal.doneWhen === undefined) {
+                const finished = yield* finish(stored, { evidence: input.evidence, by: invocation.participant.id })
+                yield* releaseWaits(finished.goal, `goal ${finished.goal.id} was completed by ${invocation.participant.id}`)
 
-              return finished.goal
-            }
-            // An agent's word does not complete a goal with conditions: the engine checks them, and a refusal counts as idle.
-            const probed = yield* probeDoneWhen({ goal: stored.goal, memo: stored.judgeMemo, ...probeSettings })
-            const checked: StoredGoal = { ...stored, judgeMemo: probed.memo, goal: { ...stored.goal, verdict: probed.verdict } }
-            if (probed.verdict.status === 'met')
-              return (yield* finish(checked, { evidence: `${input.evidence}\n\ndone-when met: ${probeDetail(probed.verdict)}`, by: invocation.participant.id }))
-                .goal
-            yield* commit(
-              { ...checked, claimRound: stored.goal.rounds },
-              { kind: 'claim-refused', by: invocation.participant.id, detail: probeDetail(probed.verdict) },
-            )
-            return yield* refused(
-              `goal ${stored.goal.id} is not done: its done-when conditions are ${probed.verdict.status}: ${probed.verdict.residual.slice(0, 1_500)}`,
-              probed.verdict.status === 'unmet'
-                ? 'Fix what is still failing; the goal completes on its own once its conditions pass, checked before every round.'
-                : 'The conditions could not be checked; tell the person what blocks them (goals_block) instead of claiming done.',
-            )
-          }),
-        )
+                return finished.goal
+              }
+              // An agent's word does not complete a goal with conditions: the engine checks them, and a refusal counts as idle.
+              const probed = yield* probeDoneWhen({ goal: stored.goal, memo: stored.judgeMemo, ...probeSettings })
+              const checked: StoredGoal = { ...stored, judgeMemo: probed.memo, goal: { ...stored.goal, verdict: probed.verdict } }
+              if (probed.verdict.status === 'met')
+                return (yield* finish(checked, {
+                  evidence: `${input.evidence}\n\ndone-when met: ${probeDetail(probed.verdict)}`,
+                  by: invocation.participant.id,
+                })).goal
+              yield* commit(
+                { ...checked, claimRound: stored.goal.rounds },
+                { kind: 'claim-refused', by: invocation.participant.id, detail: probeDetail(probed.verdict) },
+              )
+              return yield* refused(
+                `goal ${stored.goal.id} is not done: its done-when conditions are ${probed.verdict.status}: ${probed.verdict.residual.slice(0, 1_500)}`,
+                probed.verdict.status === 'unmet'
+                  ? 'Fix what is still failing; the goal completes on its own once its conditions pass, checked before every round.'
+                  : 'The conditions could not be checked; tell the person what blocks them (goals_block) instead of claiming done.',
+              )
+            }),
+          )
+          if (personDecides && (yield* Ref.get(gated))) yield* PersonGate.tell(completeStep)
+
+          return done
+        })
 
       const block = (input: typeof goalsBlock.input.Type) =>
         lock.withPermit(

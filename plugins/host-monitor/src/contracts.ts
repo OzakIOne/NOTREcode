@@ -159,14 +159,14 @@ export class HostMonitorFailure extends Schema.TaggedError<HostMonitorFailure>()
 
 export class KillRefused extends Schema.TaggedError<KillRefused>()('KillRefused', {
   pid: Schema.Int,
-  reason: Schema.Literals(['not-found', 'not-owned', 'protected', 'not-a-person', 'remote', 'failed']),
+  reason: Schema.Literals(['not-found', 'not-owned', 'protected', 'remote', 'failed']),
   message: Schema.String,
   hint: Schema.String,
 }) {}
 
 /** Ending the surplus of a spawn limit was refused or had nothing to end. */
 export class SurplusRefused extends Schema.TaggedError<SurplusRefused>()('SurplusRefused', {
-  reason: Schema.Literals(['not-a-person', 'nothing', 'failed']),
+  reason: Schema.Literals(['nothing', 'failed']),
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -280,8 +280,13 @@ export const hostWatch = defineOperation({
 export const hostKill = defineOperation({
   id: 'machine.kill',
   kind: 'mutation',
+  personOnly: {
+    optIn: 'confirm',
+    step: 'stop it from the Machine panel or with `notre machine kill`',
+    undo: 'start the process again: notrecode restarts what it runs',
+  },
   description:
-    'Stops one process that notrecode owns on this machine (SIGTERM), after checking it again: never the server, the supervisor or a process notrecode did not start. Only a person may run it, with `confirm: true` (`--yes` on the CLI). Runs only when the person asked.',
+    'Stops one process that notrecode owns on this machine (SIGTERM), after checking it again: never the server, the supervisor or a process notrecode did not start. Only a person may run it, or the owner’s own agent in full access (the owner is told), with `confirm: true` (`--yes` on the CLI). Runs only when the person asked.',
   input: Schema.Struct({
     pid: Schema.Int.annotate({ description: 'The process id `machine.processes` lists with `killable: true`.' }),
     confirm: Schema.Literal(true).annotate({ description: 'Must be true: ending a process cannot be undone.' }),
@@ -337,8 +342,13 @@ export const hostQueue = defineOperation({
 export const hostEndSurplus = defineOperation({
   id: 'machine.endSurplus',
   kind: 'mutation',
+  personOnly: {
+    optIn: 'confirm',
+    step: 'stop them from the Machine panel or with `notre machine end-surplus --yes`',
+    undo: 'start them again: notrecode restarts what it runs',
+  },
   description:
-    'Stops every process past a configured spawn limit on this machine (SIGTERM), re-reading ownership first: never the server, the supervisor, an agent (it may be working; `machine.kill` stops one), or a process notrecode did not start. One `command` limits it to that limit; omitted, every limit with surplus. Only a person may run it, with `confirm: true` (`--yes` on the CLI). Runs only when the person asked.',
+    'Stops every process past a configured spawn limit on this machine (SIGTERM), re-reading ownership first: never the server, the supervisor, an agent (it may be working; `machine.kill` stops one), or a process notrecode did not start. One `command` limits it to that limit; omitted, every limit with surplus. Only a person may run it, or the owner’s own agent in full access (the owner is told), with `confirm: true` (`--yes` on the CLI). Runs only when the person asked.',
   input: Schema.Struct({
     command: Schema.optionalKey(Schema.String).annotate({
       description: 'The limit command to clean up, as `machine.limits` names it; every limit when omitted.',

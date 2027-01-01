@@ -175,8 +175,12 @@ export const prStewardStop = defineOperation({
 export const prStewardMerge = defineOperation({
   id: 'prSteward.merge',
   kind: 'mutation',
+  personOnly: {
+    step: 'merge it: `prSteward.merge` with `approved: true`',
+    undo: 'revert the merge commit on the forge',
+  },
   description:
-    'Merges the pull request with gh, as a person’s explicit decision: requires `approved: true`, refuses any caller that is not a human (agents and triggers never merge) and a pull request that is not open. Runs only when a person asked.',
+    'Merges the pull request with gh, as a person’s explicit decision: requires `approved: true`, refuses any caller that is not a person (triggers and other agents never merge; the owner’s own agent in full access merges and the owner is told) and a pull request that is not open. Runs only when a person asked.',
   input: Schema.Struct({
     ...Id.fields,
     approved: ConfirmOptIn.annotate({ description: 'Required: the person merging confirms it.' }),

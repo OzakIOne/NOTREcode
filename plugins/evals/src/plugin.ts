@@ -1,7 +1,7 @@
 import { Host } from '@notrecode/host'
-import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { callerIsPerson } from '@notrecode/kernel/invocation'
+import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { Secrets } from '@notrecode/runtime-contracts/secrets'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
@@ -34,6 +34,14 @@ import { evalsPanel } from './ui-metadata.ts'
  * cost, tokens and time stored per run. Inspect AI's task / solver / scorer split on NOTREcode's own CLI
  * (plans/work/agent-profiles-and-evals.md §5).
  */
+/** An eval spends an account or a paid model: only a person starts it, also in full access. */
+const askStep = {
+  operation: evalsAsk.id,
+  step: 'run it with `notre evals ask`',
+  undo: 'stop the run from the Evals panel and delete its results',
+  stays: 'money',
+} as const
+
 export const evalsPlugin = (options: EvalsOptions = {}) =>
   definePlugin({
     id: 'evals',
@@ -62,10 +70,7 @@ export const evalsPlugin = (options: EvalsOptions = {}) =>
         contribute(evalsResults).impl({ name: 'sqlite', strength: 'default', run: runner.read }),
         contribute(evalsAsk).admit({
           name: 'person-only',
-          guard: () =>
-            Effect.map(callerIsPerson, person =>
-              person ? Verdict.allow : Verdict.deny('evals.ask spends an account or a paid model, so only a person may start it: ask the person to run it'),
-            ),
+          guard: () => PersonGate.require(askStep),
         }),
         contribute(evalsAsk).impl({ name: 'judge', strength: 'default', run: runner.ask }),
         contribute(evalsRoutes).impl({ name: 'accounts', strength: 'default', run: () => runner.routes }),

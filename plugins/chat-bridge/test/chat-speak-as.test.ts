@@ -106,9 +106,8 @@ describe('a guard that belongs to a person refuses a chat speaker', () => {
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const error = yield* kernel.invoke(budgetsOverride, { id: 'chat.x' }).pipe(withInvocation(chatTurn(guestAtDirect().participant)), Effect.flip)
-          assert.strictEqual(error._tag, 'BudgetsRefused')
-          assert.strictEqual(error.message, `only a person can override a budget; ${guestSubject} is a bot`)
-          assert.include(error.hint, 'notre budgets', 'the refusal tells the person what to run instead')
+          assert.strictEqual(error._tag, 'OperationDenied')
+          assert.include(JSON.stringify(error), 'notre budgets override', 'the refusal tells the person what to run instead')
         }),
       ),
     20_000,
@@ -123,9 +122,8 @@ describe('a guard that belongs to a person refuses a chat speaker', () => {
           const kernel = yield* Kernel
           const speaker = admitted(admission(facts())).participant
           const error = yield* kernel.invoke(budgetsOverride, { id: 'chat.x' }).pipe(withInvocation(chatTurn(speaker)), Effect.flip)
-          assert.strictEqual(error._tag, 'BudgetsRefused')
-          assert.include(error.message, 'only a person can override a budget')
-          assert.include(error.message, 'chat:discord:42 is a bot')
+          assert.strictEqual(error._tag, 'OperationDenied')
+          assert.include(JSON.stringify(error), 'Ask the person to grant it in the Budgets panel')
         }),
       ),
     20_000,

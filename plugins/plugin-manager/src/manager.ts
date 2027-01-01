@@ -2968,11 +2968,6 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    */
   const runStep = (input: { readonly plugin: string; readonly step: string; readonly manager?: SetupManager | undefined }) =>
     Effect.gen(function* () {
-      if (!(yield* callerIsPerson))
-        return yield* Store.failed(
-          'only a person at this installation may run a setup step',
-          'Press Run on the step’s card yourself, or copy the command it prints into your own terminal.',
-        )
       const report = yield* onboarding({ plugin: input.plugin })
       const step = report.steps.find(each => each.plugin === input.plugin && each.id === input.step)
       if (step === undefined)
@@ -3035,11 +3030,6 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   const runEnd = (input: { readonly plugin: string; readonly step: string; readonly name: string }) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        if (!(yield* callerIsPerson))
-          return yield* Store.failed(
-            'only a person at this installation may follow a setup step',
-            'Open the step’s terminal yourself, or press Check again on the card once the command ends.',
-          )
         const kernel = yield* Kernel
         const passed = Effect.map(onboarding({ plugin: input.plugin }), report =>
           report.steps.some(step => step.plugin === input.plugin && step.id === input.step && step.status === 'done'),

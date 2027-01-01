@@ -124,9 +124,11 @@ export const personGateFullAccess = defineOperation({
 /** Who is deciding: a person themselves, the owner's own agent in full access, or neither. */
 type PersonGateAnswer = 'person' | 'full-access' | 'refused'
 
-/** What `approvals.fullAccessAgent` answers; no answerer, or a failed one, is no. */
+/** What `approvals.fullAccessAgent` answers; no kernel, no answerer, or a failed one, is no. */
 const askFullAccess = Effect.gen(function* () {
-  const kernel = yield* Kernel
+  const found = yield* Effect.serviceOption(Kernel)
+  if (Option.isNone(found)) return false
+  const kernel = found.value
   const registered = yield* Effect.option(kernel.operation(personGateFullAccess.id))
   if (Option.isNone(registered)) return false
 
@@ -168,6 +170,8 @@ const gateProducer: Participant = { id: 'tools-core', kind: 'service' }
 
 /** Tells the owner that `participant` ran `operation` in full access, and how to undo it. Never the call's input. */
 const tellOwner = Effect.fn('person gate notice publish')(function* (participant: Participant, operation: string, mark: PersonOnlyMark) {
+  const kernel = yield* Effect.serviceOption(Kernel)
+  if (Option.isNone(kernel)) return
   const { correlationId, scope } = yield* CurrentInvocation
   const subject = { kind: 'operation', id: operation.slice(0, 200), ...(scope.thread === undefined ? {} : { thread: scope.thread }) }
   yield* NotificationKinds.publish({
@@ -179,7 +183,11 @@ const tellOwner = Effect.fn('person gate notice publish')(function* (participant
     title: `Your agent ran ${operation} in full access`,
     body: `It did what you would: ${mark.step}. To undo it: ${mark.undo}.`,
     occurredAt: yield* Clock.currentTimeMillis,
-  }).pipe(withInvocation({ participant: gateProducer, scope, correlationId: `person-gate:${correlationId}` }), Effect.provideService(CallerGrant, undefined))
+  }).pipe(
+    withInvocation({ participant: gateProducer, scope, correlationId: `person-gate:${correlationId}` }),
+    Effect.provideService(CallerGrant, undefined),
+    Effect.provideService(Kernel, kernel.value),
+  )
 })
 
 /** Set while a marked operation runs: a marked call it makes in turn (a cockpit write through its forge seam) is the same step. */
@@ -191,6 +199,13 @@ export interface PersonGateStep extends PersonOnlyMark {
 }
 
 const isGuestCaller = Effect.map(CurrentInvocation, ({ participant }) => isGuestSubject(participant.id))
+
+/** Whether a step that just succeeded was the owner's agent in full access taking it, outside a marked operation. */
+const tellsOwner = Effect.gen(function* () {
+  if (yield* InsideMarked) return false
+
+  return (yield* PersonGate.decides) === 'full-access'
+})
 
 /** Whether the caller may take `step`: a person (not a guest when the step refuses guests), or the owner's agent in full access unless it `stays`. */
 const allows = Effect.fn('person gate allows')(function* (step: PersonGateStep) {
@@ -218,7 +233,7 @@ export class PersonGate {
   /** Whether the owner's own agent in full access makes this call, read through `turn`: what `approvals.fullAccessAgent` answers. */
   static readonly fullAccess = fullAccess
 
-  static readonly decides: Effect.Effect<PersonGateAnswer, never, Kernel> = Effect.gen(function* () {
+  static readonly decides: Effect.Effect<PersonGateAnswer> = Effect.gen(function* () {
     const { participant } = yield* CurrentInvocation
     if (Participants.actsAsPerson(participant)) return 'person'
     const agent = yield* askFullAccess
@@ -235,13 +250,13 @@ export class PersonGate {
   })
 
   /**
-   * Tells the owner that their agent took `step`, after it succeeded; nothing for a person, nor inside a marked operation,
-   * whose own notice covers it. Publishing never fails the step.
+   * Tells the owner that their agent took `step` in full access, after it succeeded. Nobody else's call tells: not a
+   * person's, not an agent's call a person approved, and not one inside a marked operation, whose own notice covers it.
+   * Publishing never fails the step.
    */
   static readonly tell = Effect.fn('person gate tell')(function* (step: PersonGateStep) {
-    const { participant } = yield* CurrentInvocation
-    if (Participants.actsAsPerson(participant) || (yield* InsideMarked)) return
-    yield* tellOwner(participant, step.operation, step)
+    if (!(yield* tellsOwner)) return
+    yield* tellOwner((yield* CurrentInvocation).participant, step.operation, step)
   })
 }
 
@@ -275,13 +290,27 @@ const personOnlyOuter = contributeEach({
   }),
 })
 
+/** The fields of a marked call's input the notice reads: `dryRun` and the mark's opt-in field. */
+const CallFields = Schema.Record(Schema.String, Schema.Unknown)
+type CallFields = typeof CallFields.Type
+const decodeCallFields = Schema.decodeUnknownOption(CallFields)
+
 /**
- * Tells the owner after a marked operation succeeded for a caller who is not a person: the guard above let it through
- * only as the owner's agent in full access, so no second check is needed here. A marked call inside another marked
- * one is the same step: only the outer one tells.
+ * Whether a call's input opted in to the change its mark names: a `dryRun: true` call never does, and a mark with no
+ * opt-in field otherwise always changes.
+ */
+const optedIn = (mark: PersonOnlyMark, fields: CallFields): boolean => {
+  if (fields['dryRun'] === true) return false
+
+  return mark.optIn === undefined || fields[mark.optIn] === true
+}
+
+/**
+ * Tells the owner after a marked operation changed something for their agent in full access. A read, a preview (the
+ * mark's opt-in field not set) and a marked call inside another marked one tell nobody: only the outer one tells.
  */
 const personOnlyNotice = contributeEach({
-  select: operation => operation.personOnly !== undefined,
+  select: operation => operation.personOnly !== undefined && operation.kind !== 'query' && operation.kind !== 'subscription',
   build: operation => ({
     phase: 'observe',
     name: 'person-only-notice',
@@ -289,11 +318,11 @@ const personOnlyNotice = contributeEach({
       event._tag !== 'Succeeded'
         ? Effect.void
         : Effect.gen(function* () {
-            const { participant } = yield* CurrentInvocation
-            if (Participants.actsAsPerson(participant) || (yield* InsideMarked)) return
             // SAFETY: `select` accepts only operations whose `personOnly` mark is set.
             const mark = operation.personOnly as PersonOnlyMark
-            yield* tellOwner(participant, operation.id, mark)
+            const fields = Option.getOrElse(decodeCallFields(event.input), () => ({}))
+            if (!optedIn(mark, fields) || !(yield* tellsOwner)) return
+            yield* tellOwner((yield* CurrentInvocation).participant, operation.id, mark)
           }),
   }),
 })

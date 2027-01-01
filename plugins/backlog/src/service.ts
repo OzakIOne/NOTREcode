@@ -54,10 +54,18 @@ import { ItemRefs } from './refs.ts'
 import { type BacklogSettings, defaultColumns, defaultPrompt } from './settings.ts'
 import type { Store } from './store.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
+import { callerDecides, PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
 
 const backlogService: Principal = { id: 'service:backlog', kind: 'service' }
+
+/** Marking an item done without an accepted review is a person's step; the owner's own agent in full access takes it too. */
+const doneStep = {
+  operation: 'backlog.move',
+  step: 'move it to a done column with `notre backlog move <id> --status <done column>`, or accept its review first',
+  undo: 'move it back to its column before done on the board',
+  guests: 'refused',
+} as const
 
 /** Who created an imported item: the other app's backlog, as a service, never a made-up person. */
 const dshImportActor: Principal = { id: 'dshfiles', kind: 'service' }
@@ -897,10 +905,11 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
         yield* checkRevision(item, input.expectedRevision)
         yield* checkColumn(input.status)
         const category = board.categoryOf(input.status)
-        if (category === 'done' && !(yield* callerDecides) && !(yield* reviewAccepted(item)))
+        const gated = category === 'done' && !(yield* reviewAccepted(item))
+        if (gated && !(yield* PersonGate.allows(doneStep)))
           return yield* new TransitionRefused({
             id: item.id,
-            message: `${actor.kind} ${actor.id} cannot mark b:${item.id} done without an accepted review`,
+            message: `b:${item.id} cannot be marked done without an accepted review: ${yield* PersonGate.refusal(doneStep)}`,
             hint: 'move it to the review column (or start it with backlog.start, which ends in review) and let a person accept it; for a move by hand, ask the person with a question',
           })
         const closing = category === 'done' || category === 'dropped'
@@ -908,7 +917,10 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
           ? { ...item, status: input.status, claim: null, attention: 'none', attentionNote: null }
           : // Moving the item is the person's answer to a tracker disagreement: the next sync pushes its column.
             { ...item, status: input.status, ...(item.attention === 'tracker' ? { attention: 'none' as const, attentionNote: null } : {}) }
-        return yield* commit(next, { actor, kind: 'moved', text: note ?? `${item.status} → ${input.status}` })
+        const moved = yield* commit(next, { actor, kind: 'moved', text: note ?? `${item.status} → ${input.status}` })
+        if (gated) yield* PersonGate.tell(doneStep)
+
+        return moved
       }),
     )
 

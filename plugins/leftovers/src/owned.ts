@@ -1,10 +1,11 @@
 import { type HostShape, ParsedCommand } from '@notrecode/host'
 import { type InvokeError } from '@notrecode/kernel/errors'
-import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import type { ChildProcessSpawner } from 'effect/process'
 import { Clock, Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { type Leftover, leftoverFailure, type LeftoverOwner, type Outcome, type OwnedRecord, type OwnerState } from './contracts.ts'
+import { leftoverStep } from './actions.ts'
 import { isReleasedThroughOwner, leftoversOwnerGone, leftoversRelease, leftoversReleaseCheck, releasedByOwnerKinds } from './contracts.ts'
 import type { Owners } from './owners.ts'
 import { ReadingFiles } from './pictures.ts'
@@ -436,15 +437,14 @@ export const ownedReap = (deps: OwnedDeps) => (input: { readonly ids: ReadonlyAr
       return record === undefined ? 0 : releaseRank[record.kind]
     }
     const ranks = [...new Set(input.ids.map(rankOf))].toSorted((left, right) => left - right)
-    const caller = (yield* CurrentInvocation).participant
     const held: Array<string> = []
 
     const reapOne = (id: string) =>
       Effect.gen(function* () {
         if (held.length > 0)
           return { id, removed: false, message: `Not released: ${held.join(', ')} could not be released first, and it runs before this. Nothing was removed.` }
-        if (isReleasedThroughOwner(id) && !Participants.actsAsPerson(caller))
-          return { id, removed: false, message: 'Only a person’s leftovers.remove releases a thread’s declared resource: nothing was removed.' }
+        if (isReleasedThroughOwner(id) && !(yield* PersonGate.allows(leftoverStep('remove'))))
+          return { id, removed: false, message: yield* PersonGate.refusal(leftoverStep('remove')) }
         if (!listed.has(id))
           return {
             id,

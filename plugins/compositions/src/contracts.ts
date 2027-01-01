@@ -198,6 +198,7 @@ export const compositionsApprove = defineOperation({
   id: 'compositions.approve',
   kind: 'mutation',
   personOnly: {
+    optIn: 'confirm',
     step: 'run `notre compositions approve <id>`',
     undo: 'run `notre compositions reject <id>`',
   },

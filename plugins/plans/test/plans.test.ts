@@ -211,14 +211,14 @@ describe('plans', () => {
 
       const byAgent = yield* Effect.flip(kernel.invoke(plansResume, { id: started.id }).pipe(withInvocation(agentIn(thread.id))))
       assert.strictEqual(byAgent._tag, 'PlansRefused')
-      assert.include(byAgent.message, 'only a person may resume')
+      assert.include(byAgent.message, 'Ask the person to resume it')
       const relayed = yield* Effect.flip(
         kernel
           .invoke(plansResume, { id: started.id })
           .pipe(withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' })),
       )
       assert.strictEqual(relayed._tag, 'PlansRefused')
-      assert.include(relayed.message, 'only a person may resume', 'someone acting for a person is not that person')
+      assert.include(relayed.message, 'Ask the person to resume it', 'someone acting for a person is not that person')
     }),
   )
 

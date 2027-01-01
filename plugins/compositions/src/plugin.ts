@@ -1,10 +1,11 @@
 import { arrangeContributions, type ArrangementSpec } from '@notrecode/kernel/arrangement'
 import { contribute, contributeEach, type EachContribution, type Contribution, Verdict } from '@notrecode/kernel/contribution'
 import { type PlanExplanation } from '@notrecode/kernel/explain'
-import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { migrate } from '@notrecode/storage'
@@ -494,15 +495,25 @@ export const compositionsPlugin = <R = never>(options: CompositionsPluginOptions
           )
           .pipe(Effect.withSpan('compositions commit'))
 
-      const humanOnly = (what: string) => () =>
-        Effect.map(Effect.service(CurrentInvocation), invocation =>
-          Participants.actsAsPerson(invocation.participant)
-            ? Verdict.allow
-            : Verdict.deny(`only a person may ${what}; ask the person to run it (notre compositions …)`),
-        )
+      const configureStep = {
+        operation: operationsConfigure.id,
+        step: 'apply the change with `notre operations configure`',
+        undo: 'configure the previous rules again, or roll the composition back with `notre compositions rollback`',
+      } as const
+      const rollbackStep = {
+        operation: compositionsRollback.id,
+        step: 'roll it back with `notre compositions rollback`',
+        undo: 'roll forward again to the version it had before, with `notre compositions rollback`',
+      } as const
+      const rejectStep = {
+        operation: compositionsReject.id,
+        step: 'reject it with `notre compositions reject`',
+        undo: 'propose the change again with `notre compositions propose`',
+      } as const
 
-      const personFirst = (reason: string) =>
-        Effect.map(Effect.service(CurrentInvocation), invocation => (Participants.actsAsPerson(invocation.participant) ? Verdict.allow : Verdict.ask(reason)))
+      /** Asks the person before an agent changes the composition; the owner's own agent in full access skips the ask and the owner is told. */
+      const personFirst = (step: PersonGateStep, reason: string) =>
+        Effect.map(PersonGate.allows(step), allowed => (allowed ? Verdict.allow : Verdict.ask(reason)))
 
       const resolveOutput = (resolved: ResolvedComposition, version: number | null) => ({
         version,
@@ -529,10 +540,10 @@ export const compositionsPlugin = <R = never>(options: CompositionsPluginOptions
           guard: input =>
             input.dryRun === true
               ? Effect.succeed(Verdict.allow)
-              : personFirst('an agent wants to change how operations compose; approve to apply it, or ask it to use compositions.propose'),
+              : personFirst(configureStep, 'an agent wants to change how operations compose; approve to apply it, or ask it to use compositions.propose'),
         }),
-        contribute(compositionsRollback).admit({ name: 'person-first', guard: () => personFirst('an agent wants to roll the composition back') }),
-        contribute(compositionsReject).admit({ name: 'person-only', guard: humanOnly('reject a composition proposal') }),
+        contribute(compositionsRollback).admit({ name: 'person-first', guard: () => personFirst(rollbackStep, 'an agent wants to roll the composition back') }),
+        contribute(compositionsReject).admit({ name: 'person-only', guard: () => PersonGate.require(rejectStep) }),
 
         contribute(operationsConfigure).impl({
           name: 'store',
@@ -549,6 +560,7 @@ export const compositionsPlugin = <R = never>(options: CompositionsPluginOptions
                 document: next,
                 message: input.message ?? `configure ${checked.diff.map(change => change.path).join(', ')}`.slice(0, 200),
               })
+              yield* PersonGate.tell(configureStep)
               const registry = yield* registryOf(kernel)
               const after = yield* Effect.forEach(checked.preview, preview =>
                 Effect.gen(function* () {
@@ -647,6 +659,7 @@ export const compositionsPlugin = <R = never>(options: CompositionsPluginOptions
               if (target === undefined) return yield* failure(`no composition version ${input.to}`, 'notre compositions history lists the stored versions.')
               const checked = yield* check(kernel, current.document, target)
               const committed = yield* commit(kernel, { document: target, message: `rollback to v${input.to}` })
+              yield* PersonGate.tell(rollbackStep)
 
               return { version: committed.version, restored: input.to, generation: committed.generation, changes: checked.diff }
             }).pipe(Effect.catchTag(['SqlError', 'SchemaError'], storeFailure('rolling back'))),
@@ -735,6 +748,7 @@ export const compositionsPlugin = <R = never>(options: CompositionsPluginOptions
                 ...(input.reason === undefined ? {} : { decision: input.reason }),
               }
               yield* proposals.put({ id: decided.id, status: decided.status, createdAt: decided.createdAt, value: decided })
+              yield* PersonGate.tell(rejectStep)
 
               return decided
             }).pipe(Effect.catchTag(['SqlError', 'SchemaError'], storeFailure('rejecting the proposal'))),

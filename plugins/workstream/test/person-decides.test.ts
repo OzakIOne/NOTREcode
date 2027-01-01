@@ -7,6 +7,7 @@ import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, FileSystem, Path } from 'effect'
 import { workstreamAsksClose, workstreamAsksDecide, workstreamRestore } from '../src/contracts.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
 const asks = [
   '---',
@@ -23,7 +24,10 @@ const answered = <A, E extends { readonly _tag: string }, R>(call: Effect.Effect
   call.pipe(
     Effect.as({ message: 'allowed', hint: '' }),
     Effect.catch(error =>
-      Effect.succeed({ message: 'message' in error ? String(error.message) : String(error._tag), hint: 'hint' in error ? String(error.hint) : '' }),
+      Effect.succeed({
+        message: 'reason' in error ? String(error.reason) : 'message' in error ? String(error.message) : String(error._tag),
+        hint: 'hint' in error ? String(error.hint) : '',
+      }),
     ),
   )
 
@@ -37,7 +41,7 @@ describe('an ask is decided, closed and restored by a person', () => {
       yield* fs.makeDirectory(path.dirname(file), { recursive: true })
       yield* fs.writeFileString(file, asks)
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         for (const participant of callersBesides('local')) {
           const calls = {
             close: answered(kernel.invoke(workstreamAsksClose, { root, id: 'aaaa0001', state: 'closed-by-owner', words: 'done', by: 'owner', apply: true })),
@@ -47,8 +51,7 @@ describe('an ask is decided, closed and restored by a person', () => {
           }
           for (const [name, call] of Object.entries(calls)) {
             const refused = yield* call.pipe(withInvocation({ participant, scope: {}, correlationId: 'not-a-person' }))
-            assert.match(refused.message, /only the person/u, `${participant.id} ${name}`)
-            assert.match(refused.hint, /ask the (owner|person)/iu)
+            assert.match(refused.message, /only a person|Ask the person to/u, `${participant.id} ${name}`)
           }
         }
         assert.strictEqual(yield* fs.readFileString(file), asks, 'a refused call changed nothing')

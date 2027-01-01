@@ -607,7 +607,7 @@ const confirmed = {
   idempotencyKey: idempotencyKeyField,
 } as const
 
-const humanOnly = 'Only a person may run it, with `confirm: true`. Runs only when a person asked.'
+const humanOnly = 'Only a person may run it, or the owner’s own agent in full access (the owner is told), with `confirm: true`. Runs only when a person asked.'
 
 /**
  * The receipt for a proposed action: what it would do, item by item, in the order it would do it. Changes nothing, so a

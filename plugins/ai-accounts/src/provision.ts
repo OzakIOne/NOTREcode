@@ -1,6 +1,6 @@
 import { CallerGrant, CallerOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import type { Secrets } from '@notrecode/runtime-contracts/secrets'
 import { type Context, Effect, Option, Redacted, Schema } from 'effect'
 import { Digest, SecureRandom } from 'effect/crypto'
@@ -263,8 +263,40 @@ export const makeProvision = (deps: ProvisionDeps) => {
       )
     })
 
-  /** Only a person acting for themselves approves, sends or revokes a credential, whatever the exposure. */
-  const requirePerson = (what: string) => Effect.flatMap(callerDecides, person => (person ? Effect.void : refused(what)))
+  /**
+   * Only a person acting for themselves approves, sends or revokes a credential, whatever the exposure; the owner's own
+   * agent in full access may revoke, and never approves or sends (the mark `stays` a person's).
+   */
+  const requirePerson = (step: PersonGateStep) =>
+    Effect.gen(function* () {
+      if (yield* PersonGate.allows(step)) return
+      return yield* failure(
+        'agent-refused',
+        yield* PersonGate.refusal(step),
+        'Ask the person who owns this installation, with a question, to run it themselves: a credential leaves a machine only through their decision.',
+      )
+    })
+
+  const approveStep: PersonGateStep = {
+    operation: 'accounts.provision.approve',
+    step: 'approve it: `notre accounts provision approve <receipt> --digest <digest>`',
+    undo: 'revoke the receipt before it is sent: `accounts.provision.revoke`',
+    stays: 'leaves-machine',
+    guests: 'refused',
+  }
+  const sendStep: PersonGateStep = {
+    operation: 'accounts.provision.send',
+    step: 'send it: `accounts.provision.send` on the machine that holds the credential',
+    undo: 'revoke the receipt before it arrives: `accounts.provision.revoke`',
+    stays: 'leaves-machine',
+    guests: 'refused',
+  }
+  const revokeStep: PersonGateStep = {
+    operation: 'accounts.provision.revoke',
+    step: 'revoke it: `accounts.provision.revoke`',
+    undo: 'plan and approve the credential again: `accounts.provision.plan`',
+    guests: 'refused',
+  }
 
   /** An arrival is called by the other installation, whose grant the transport checked; no agent calls it. */
   const refuseAgent = (what: string) =>
@@ -377,7 +409,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
 
   const approve = (input: { readonly receipt: string; readonly digest: string }) =>
     Effect.gen(function* () {
-      yield* requirePerson('approve a provisioning')
+      yield* requirePerson(approveStep)
       yield* requireOwner
       const invocation = yield* CurrentInvocation
       const receipt = yield* fresh(yield* byReceipt(input.receipt))
@@ -403,6 +435,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
         )
       const approved: ProvisionReceipt = { ...receipt, state: 'approved', approvedAt: yield* deps.now, approvedBy: invocation.participant.id }
       yield* deps.store.save(approved).pipe(Effect.mapError(storage))
+      yield* PersonGate.tell(approveStep)
 
       return approved
     })
@@ -612,7 +645,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
 
   const send = (input: { readonly receipt: string }) =>
     Effect.gen(function* () {
-      yield* requirePerson('send a credential to another machine')
+      yield* requirePerson(sendStep)
       yield* requireOwner
       const receipt = yield* fresh(yield* byReceipt(input.receipt))
       if (receipt.state === 'expired')
@@ -657,7 +690,10 @@ export const makeProvision = (deps: ProvisionDeps) => {
         )
       const sealed = yield* seal(receipt, alias)
       return yield* carry(receipt, sealed, carrier.value)
-    }).pipe(Effect.withSpan('accounts provision send'))
+    }).pipe(
+      Effect.tap(() => PersonGate.tell(sendStep)),
+      Effect.withSpan('accounts provision send'),
+    )
 
   const receive = (input: { readonly receipt: string; readonly delivery?: ProvisionDelivery | undefined }) =>
     Effect.gen(function* () {
@@ -686,7 +722,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
 
   const revoke = (input: { readonly receipt: string; readonly reason?: string | undefined }) =>
     Effect.gen(function* () {
-      yield* requirePerson('revoke a provisioning')
+      yield* requirePerson(revokeStep)
       yield* requireOwner
       const receipt = yield* byReceipt(input.receipt)
       if (receipt.state === 'received')
@@ -700,6 +736,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
       if (provisionStep(receipt.state, 'revoke') === null) return receipt
       const revoked: ProvisionReceipt = { ...receipt, state: 'revoked', revokedAt: yield* deps.now, revokedReason: input.reason ?? null }
       yield* deps.store.save(revoked).pipe(Effect.mapError(storage))
+      yield* PersonGate.tell(revokeStep)
 
       return revoked
     })

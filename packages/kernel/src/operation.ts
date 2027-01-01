@@ -30,6 +30,11 @@ export interface PersonOnlyMark {
   readonly stays?: PersonOnlyStays
   /** `refused` where a guest decides nothing for the installation (what `callerDecides` said); a guest passes otherwise. */
   readonly guests?: 'refused'
+  /**
+   * The input field that opts in to the change (`confirm`, `apply`): a call without it set to `true` only previews, so the
+   * owner is told nothing. A mark on a read (a query or a subscription) never tells.
+   */
+  readonly optIn?: string
 }
 
 export interface OperationDef<I, O, E, K extends Kind> {

@@ -416,7 +416,7 @@ describe('secrets.reveal', () => {
             )
             for (const other of others) {
               assert.strictEqual(other._tag, 'OperationDenied')
-              assert.include(JSON.stringify(other), 'ask them with a question')
+              assert.include(JSON.stringify(other), 'Ask the person to reveal it in Settings')
               assert.notInclude(JSON.stringify(other), value)
             }
             // A paired device or a guest holds a grant: even one naming the operation is not the owner.

@@ -153,6 +153,7 @@ export const vcsPullRequestMerge = defineOperation({
   id: 'vcs.pullRequest.merge',
   kind: 'mutation',
   personOnly: {
+    optIn: 'confirm',
     step: 'press Merge on the pull request’s page',
     undo: 'revert the merge commit on the forge',
   },

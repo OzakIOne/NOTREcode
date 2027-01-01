@@ -12,6 +12,7 @@ import { SqlClient } from 'effect/sql'
 import { secretsAudit, secretsGrantsApprove, secretsGrantsList, secretsGrantsPropose, secretsGrantsRevoke, secretsRun } from '../src/contracts.ts'
 import { makeSecretSharingPlugin, type SecretSharingPluginOptions } from '../src/index.ts'
 import { untilOwnerAnswers } from '../src/run.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
 /**
  * Two real installations: the owner holds the key and the grants, the worker runs a program with it. The request is a
@@ -39,7 +40,7 @@ const start = (name: string, options: SecretSharingPluginOptions = {}, env: Reco
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: `notre-secret-sharing-${name}-` })
-    return yield* startInstallation({ databasePath: path.join(directory, `${name}.sqlite`), plugins: [withSecrets(options, env)] })
+    return yield* startInstallation({ databasePath: path.join(directory, `${name}.sqlite`), plugins: [personOnlyPlugin, withSecrets(options, env)] })
   })
 
 const pair = Effect.gen(function* () {
@@ -89,7 +90,7 @@ describe('secret sharing between two machines', () => {
             .pipe(withInvocation(agent))
           assert.strictEqual(again.grant.id, proposed.grant.id)
           const refused = yield* store.kernel.invoke(secretsGrantsApprove, { id: proposed.grant.id }).pipe(withInvocation(agent), Effect.flip)
-          assert.strictEqual(reasonOf(refused), 'agent-refused')
+          assert.strictEqual(reasonOf(refused), 'OperationDenied')
           const done = yield* store.kernel.invoke(secretsGrantsApprove, { id: proposed.grant.id }).pipe(withInvocation(owner))
           assert.strictEqual(done.grant.state, 'active')
           assert.strictEqual(done.grant.approvedBy, 'local')
@@ -110,7 +111,7 @@ describe('secret sharing between two machines', () => {
             const as = withInvocation({ participant, scope: {}, correlationId: 'not-a-person' })
             const approve = yield* store.kernel.invoke(secretsGrantsApprove, { id: grant.id }).pipe(as, Effect.flip)
             const revoke = yield* store.kernel.invoke(secretsGrantsRevoke, { id: grant.id, confirm: true }).pipe(as, Effect.flip)
-            assert.deepStrictEqual([reasonOf(approve), reasonOf(revoke)], ['agent-refused', 'agent-refused'], participant.id)
+            assert.deepStrictEqual([reasonOf(approve), reasonOf(revoke)], ['OperationDenied', 'OperationDenied'], participant.id)
           }
           const done = yield* store.kernel.invoke(secretsGrantsApprove, { id: grant.id }).pipe(withInvocation(owner))
           assert.strictEqual(done.grant.state, 'active')

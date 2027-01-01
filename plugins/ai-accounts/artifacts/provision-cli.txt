@@ -5,7 +5,7 @@ transfer copy → secret:MISTRAL_API_KEY
 target   Work laptop (device-laptop)
 expires  in 15 min
 digest   0000000000000000000000000000000000000000000000000000000000000000
-policy   a Mistral API key, the one a Vibe subscription uses, may be copied: it is a key bound to the person's plan, not a CLI login
+policy   an explicit Mistral API key the person pasted may be copied to another machine of theirs
 approve it with `notre accounts provision approve prv_0000000000000000 --digest 0000000000000000000000000000000000000000000000000000000000000000`; nothing has left this machine until you do, and `notre accounts provision revoke prv_0000000000000000 --confirm` withdraws it.
 
 $ notre accounts provision list
@@ -13,8 +13,8 @@ RECEIPT               STATE     ACCOUNT  TRANSFER  LANDS                   TARGE
 prv_0000000000000000  proposed  api-1    copy      secret:MISTRAL_API_KEY  Work laptop  in 15 min
 
 $ notre accounts provision approve prv_0000000000000000 --digest 0000000000000000000000000000000000000000000000000000000000000000
-error: an agent may not approve a provisioning
-hint: Ask the person who owns this installation to run it themselves: a credential leaves a machine only through their decision. The command is the person’s to run: `notre accounts provision approve prv_0000000000000000 --digest 0000000000000000000000000000000000000000000000000000000000000000`.
+error: agent "claude" cannot call accounts.provision.approve: only a person may. Ask the person to approve it: `notre accounts provision approve <receipt> --digest <digest>`.
+hint: Ask the person who owns this installation, with a question, to run it themselves: a credential leaves a machine only through their decision. The command is the person’s to run: `notre accounts provision approve prv_0000000000000000 --digest 0000000000000000000000000000000000000000000000000000000000000000`.
 
 $ notre accounts provision revoke prv_0000000000000000 --confirm
 revoked prv_0000000000000000

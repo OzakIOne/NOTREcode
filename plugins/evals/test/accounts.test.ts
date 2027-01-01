@@ -2,7 +2,10 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { evalsAsk, evalsEstimate, evalsRoutes, evalsRun, type EvalTask } from '@notrecode/evals/contracts'
 import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
-import { Effect, type Schema } from 'effect'
+import type { NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
+import { Effect, Ref, type Schema } from 'effect'
 import { evalsBuiltin } from '../src/builtin.ts'
 import { accountInstallation, accountView, loginMarker, meeting, profileAndRuns, quotaAt } from './account-installation.ts'
 
@@ -395,9 +398,28 @@ describe('who may ask a judge', () => {
         { id: 'nightly', kind: 'automation' },
         { ...person, onBehalfOf: { id: 'bot', kind: 'agent' } },
       ] satisfies ReadonlyArray<Participant>)
-        assert.include(JSON.stringify(yield* as(caller).pipe(Effect.flip)), 'only a person may start it')
+        assert.include(JSON.stringify(yield* as(caller).pipe(Effect.flip)), 'Ask the person to run it with `notre evals ask`')
       assert.deepStrictEqual(asked, [])
       assert.strictEqual((yield* as(person)).text, 'Done.')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('the owner’s agent in full access is refused too: an eval may spend beyond the plan, and nobody is told', () =>
+    Effect.gen(function* () {
+      const at = yield* profileAndRuns
+      const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+      const { kernel, asked } = yield* accountInstallation({
+        accounts: [accountView('mine', { kind: 'claude' })],
+        evals: { scratchRoot: at.runs, accounts: ['mine'] },
+        plugins: [personOnlyPlugin, personGateStandIn(true, event => Ref.update(kept, notices => [...notices, event]))],
+      })
+      const ownersAgent: Participant = { id: 'bot', kind: 'agent', onBehalfOf: { id: 'ada', kind: 'human' } }
+      const refused = yield* kernel
+        .invoke(evalsAsk, { judge: { model: 'opus', account: 'mine' }, system: 's', content: 'c' })
+        .pipe(withInvocation({ participant: ownersAgent, scope: {}, correlationId: 'test' }), Effect.flip)
+      assert.include(JSON.stringify(refused), 'also in full access, because it spends money. Ask the person to run it with `notre evals ask`')
+      assert.deepStrictEqual(asked, [])
+      assert.deepStrictEqual(yield* Ref.get(kept), [])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

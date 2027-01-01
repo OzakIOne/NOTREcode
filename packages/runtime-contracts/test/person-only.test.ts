@@ -320,3 +320,83 @@ it.effect('a mark that refuses guests refuses one, and still lets the person and
     }),
   ),
 )
+
+/** A step a person approved when asked: the call runs for an agent in any mode, and its impl tells the gate. */
+const configure = defineOperation({
+  id: 'fixture.configure',
+  kind: 'mutation',
+  input: Schema.Struct({}),
+  output: Schema.String,
+  description: 'Fixture for a step an agent takes once a person said yes',
+})
+const configureStep = { operation: configure.id, step: 'run `fixture configure`', undo: 'configure it back' } as const
+/** A marked change that only previews without `confirm` or with `dryRun`, and a marked read. */
+const revoke = defineOperation({
+  id: 'fixture.revoke',
+  kind: 'mutation',
+  personOnly: { step: 'run `fixture revoke --confirm`', undo: 'grant it again', optIn: 'confirm' },
+  input: Schema.Struct({ confirm: Schema.optionalKey(Schema.Boolean), dryRun: Schema.optionalKey(Schema.Boolean) }),
+  output: Schema.String,
+  description: 'Fixture for a marked change with a preview',
+})
+const peek = defineOperation({
+  id: 'fixture.peek',
+  kind: 'query',
+  personOnly: { step: 'run `fixture peek`', undo: 'nothing to undo' },
+  input: Schema.Struct({}),
+  output: Schema.String,
+  description: 'Fixture for a marked read',
+})
+const settings = definePlugin({
+  id: 'settings',
+  version: '1.0.0',
+  operations: [configure, revoke, peek],
+  setup: Effect.succeed([
+    contribute(configure).impl({ name: 'impl', run: () => Effect.as(PersonGate.tell(configureStep), 'configured') }),
+    contribute(revoke).impl({ name: 'impl', run: ({ confirm }) => Effect.succeed(confirm === true ? 'revoked' : 'preview') }),
+    contribute(peek).impl({ name: 'impl', run: () => Effect.succeed('peeked') }),
+  ]),
+})
+
+describe('the owner is told only of what their agent did in full access', () => {
+  const noticesOf = (mode: string, calls: (kernel: Kernel['Service']) => Effect.Effect<unknown, unknown>) =>
+    Effect.gen(function* () {
+      const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+      const kernel = yield* makeKernel([personOnlyPlugin, settings, installation(mode, event => Ref.update(kept, notices => [...notices, event]))]).pipe(
+        Effect.provideService(ObserverStart, { start: (_event, observers) => observers }),
+      )
+      yield* calls(kernel).pipe(withInvocation(ownersAgent('T1')))
+
+      return (yield* Ref.get(kept)).map(notice => notice.body)
+    })
+
+  it.effect('an agent outside full access whose step a person approved tells nobody; in full access it does', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* noticesOf('ask', kernel => kernel.invoke(configure, {})), [])
+        assert.deepStrictEqual(yield* noticesOf('full-access', kernel => kernel.invoke(configure, {})), [
+          'It did what you would: run `fixture configure`. To undo it: configure it back.',
+        ])
+      }),
+    ),
+  )
+
+  it.effect('a preview, a dry run and a read tell nobody; the change itself does', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const quiet = yield* noticesOf('full-access', kernel =>
+          Effect.all([
+            kernel.invoke(revoke, {}),
+            kernel.invoke(revoke, { confirm: false }),
+            kernel.invoke(revoke, { confirm: true, dryRun: true }),
+            kernel.invoke(peek, {}),
+          ]),
+        )
+        assert.deepStrictEqual(quiet, [])
+        assert.deepStrictEqual(yield* noticesOf('full-access', kernel => kernel.invoke(revoke, { confirm: true })), [
+          'It did what you would: run `fixture revoke --confirm`. To undo it: grant it again.',
+        ])
+      }),
+    ),
+  )
+})

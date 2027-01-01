@@ -184,7 +184,7 @@ export class DiskFailure extends Schema.TaggedError<DiskFailure>()('DiskFailure'
 }) {}
 
 export class DiskReclaimRefused extends Schema.TaggedError<DiskReclaimRefused>()('DiskReclaimRefused', {
-  reason: Schema.Literals(['not-a-person', 'no-confirm', 'stale-preview', 'expected-bytes', 'live', 'not-found', 'outside-root', 'failed']),
+  reason: Schema.Literals(['no-confirm', 'stale-preview', 'expected-bytes', 'live', 'not-found', 'outside-root', 'failed']),
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -308,8 +308,13 @@ export const diskPreview = defineOperation({
 export const diskReclaim = defineOperation({
   id: 'disk.reclaim',
   kind: 'mutation',
+  personOnly: {
+    optIn: 'confirm',
+    step: 'prune it: `notre disk reclaim --id <store> --yes`, or press Reclaim in the Storage panel',
+    undo: 'the packages a project needs are fetched again by its next install',
+  },
   description:
-    'Prunes the shared package store that a fresh `disk.preview` listed, through pnpm’s own prune: never more than the receipt named, never a workspace (Leftovers owns removing those). Needs `confirm: true` and the preview’s `expectedFreeBytes`; refusal returns a new preview and changes nothing. Only a person may run it. Runs only when the person asked.',
+    'Prunes the shared package store that a fresh `disk.preview` listed, through pnpm’s own prune: never more than the receipt named, never a workspace (Leftovers owns removing those). Needs `confirm: true` and the preview’s `expectedFreeBytes`; refusal returns a new preview and changes nothing. Only a person may run it, or the owner’s own agent in full access (the owner is told). Runs only when the person asked.',
   input: Schema.Struct({
     kind: ReclaimKind,
     ids: Schema.Array(Schema.NonEmptyString).annotate({

@@ -1825,8 +1825,12 @@ export const onboardingRun = defineOperation({
   id: 'onboarding.run',
   kind: 'mutation',
   exposure: ['admin'],
+  personOnly: {
+    step: 'press Run on the step’s card, or copy the command it prints into a terminal',
+    undo: 'stop the terminal the step opened, then press Check again on the card',
+  },
   description:
-    'Runs one setup step’s command in a terminal the person can see and type in, once they press Run on its card: `plugin` and `step` name the step, `manager` the package manager whose command (its own when the step names no package), and the command is read from the loaded manifest at that step, never from the caller. Refuses a step that is done, unknown, still to be filled in, or whose command this computer cannot install. Answers the terminal it started, which the page opens. A person at this installation runs it: agents, guests and remote callers are refused. Runs only when a person asked.',
+    'Runs one setup step’s command in a terminal the person can see and type in, once they press Run on its card: `plugin` and `step` name the step, `manager` the package manager whose command (its own when the step names no package), and the command is read from the loaded manifest at that step, never from the caller. Refuses a step that is done, unknown, still to be filled in, or whose command this computer cannot install. Answers the terminal it started, which the page opens. A person at this installation runs it, or the owner’s own agent in full access, and the owner is told; other agents and guests are refused. Runs only when a person asked.',
   input: Schema.Struct({
     plugin: Schema.NonEmptyString.annotate({ description: 'The plugin whose step runs, as `onboarding.status` names it.' }),
     step: Schema.NonEmptyString.annotate({ description: 'The step id within that plugin.' }),
@@ -1863,6 +1867,10 @@ export const onboardingRunEnd = defineOperation({
   id: 'onboarding.runEnd',
   onGenerationChange: 'restart',
   kind: 'subscription',
+  personOnly: {
+    step: 'follow the step’s terminal, or press Check again on the card once the command ends',
+    undo: 'nothing to undo: following a step changes nothing',
+  },
   exposure: ['admin'],
   description:
     'Follows the terminal `onboarding.run` started for one setup step and answers once when its command ends: its exit code (null: it was stopped), and whether it succeeded and that step’s check passes now. The command is the terminal’s own process, so its end is the terminal’s; nothing is guessed from a clock or from what it printed. Owner only. Reads only.',

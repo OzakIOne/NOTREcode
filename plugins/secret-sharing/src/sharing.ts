@@ -1,8 +1,7 @@
 import { seal } from '@notrecode/drop/seal'
-import { CallerGrant, CallerOwner, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
+import { CallerGrant, CallerOwner, CurrentInvocation, Participants, type Participant } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { Secrets } from '@notrecode/runtime-contracts/secrets'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 import { type Context, Effect, Option, Redacted, Schema } from 'effect'
 import type { Aead, Kdf, KeyAgreement, SecureRandom } from 'effect/crypto'
 import type { Grant, GrantState } from './contracts.ts'
@@ -47,18 +46,17 @@ const isUnknownOperation = (error: unknown) => {
 const utf8 = new TextEncoder()
 
 export const makeSharing = (deps: SharingDeps) => {
-  /** A person, never somebody acting for them: a secret leaves this machine only through their decision. */
-  const requirePerson = (what: string, command: string) =>
+  /**
+   * The owner check behind the person gate: the `personOnly` mark on approve and revoke already refused every caller the
+   * gate does not admit (approve stays a person's; revoke also opens to the owner's own agent in full access). A person
+   * acting for themselves must also be the installation's owner.
+   */
+  const requireOwner = (what: string, command: string) =>
     Effect.gen(function* () {
       const invocation = yield* CurrentInvocation
-      if (!(yield* callerDecides))
-        return yield* failure(
-          'agent-refused',
-          `${invocation.participant.kind} ${invocation.participant.id} may not ${what}: only a person may`,
-          `Ask the person who owns this installation with a question; they run \`${command}\` themselves.`,
-        )
       if ((yield* CallerGrant) !== undefined && !(yield* CallerOwner))
         return yield* failure('not-owner', `only the installation owner may ${what}`, `Run \`${command}\` from the owner's own session.`)
+      if (!Participants.actsAsPerson(invocation.participant)) return invocation.participant.id
       const me = yield* (yield* Kernel).invokeEncoded('members.me', {}).pipe(
         Effect.map(Me),
         Effect.catch(error =>
@@ -116,7 +114,7 @@ export const makeSharing = (deps: SharingDeps) => {
 
   const approve = (input: { readonly id: string }) =>
     Effect.gen(function* () {
-      const person = yield* requirePerson('approve a secret grant', `notre secrets grants approve ${input.id}`)
+      const person = yield* requireOwner('approve a secret grant', `notre secrets grants approve ${input.id}`)
       const grant = yield* byId(input.id)
       if (grant.state === 'active') return { grant }
       if (grant.state === 'revoked')
@@ -135,7 +133,7 @@ export const makeSharing = (deps: SharingDeps) => {
 
   const revoke = (input: { readonly id: string; readonly confirm?: boolean }) =>
     Effect.gen(function* () {
-      yield* requirePerson('revoke a secret grant', `notre secrets grants revoke ${input.id} --confirm`)
+      yield* requireOwner('revoke a secret grant', `notre secrets grants revoke ${input.id} --confirm`)
       const grant = yield* byId(input.id)
       if (input.confirm !== true) return { grant, leases: yield* deps.store.countLiveLeases(grant.id), applied: false }
       const now = yield* deps.now

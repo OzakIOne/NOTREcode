@@ -32,14 +32,14 @@ describe('chat bridge takeover', () => {
           const refused = yield* kernel
             .invoke(chatBridgeTakeover, { confirm: true })
             .pipe(withInvocation({ participant: { id: 'agent:helper', kind: 'agent' }, scope: {}, correlationId: 'takeover-test' }), Effect.flip)
-          assert.include(JSON.stringify(refused), 'only a person moves the chat bot')
+          assert.include(JSON.stringify(refused), 'Ask the person to move the chat bot to another server')
           const relayed = yield* kernel
             .invoke(chatBridgeTakeover, { confirm: true })
             .pipe(
               withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' }),
               Effect.flip,
             )
-          assert.include(JSON.stringify(relayed), 'only a person moves the chat bot')
+          assert.include(JSON.stringify(relayed), 'Ask the person to move the chat bot to another server')
           assert.strictEqual(chat.takeovers(), 0)
         }),
       ),

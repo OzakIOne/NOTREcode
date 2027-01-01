@@ -1,4 +1,5 @@
-import { CallerGrant, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerRootedAtOwner } from '@notrecode/kernel/invocation'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { Effect, Option } from 'effect'
 import type { ChildProcessSpawner } from 'effect/process'
 import { type ToolchainPlan, type ToolchainUpdate, ToolchainUpdateRefused, toolchainUpdate } from './contracts.ts'
@@ -30,20 +31,24 @@ const spawnerOf = (spawner: Option.Option<ProcessSpawner>) =>
     onSome: Effect.succeed,
   })
 
+/** The step a caller who is not a person is refused: the tools on this machine belong to the person at its keyboard. */
+const upgradeStep = {
+  operation: toolchainUpdate.id,
+  step: 'upgrade it with `notre toolchain update <tool> --apply`',
+  undo: 'reinstall the previous version with the same package manager',
+} as const
+
 /**
  * The tools on this machine belong to the person at its keyboard: an agent, a remote caller or a guest is refused before
  * a manager is asked anything, unless a person's credential was granted this operation by name.
  */
 const personOnly = Effect.gen(function* () {
-  const participant = (yield* CurrentInvocation).participant
-  const refusal = refused(
-    `only a person at this installation may upgrade its tools (${participant.kind} ${participant.id} asked)`,
-    'Run `notre toolchain update <tool>` yourself; `notre toolchain plan` shows what it would run.',
-  )
-  if (!Participants.actsAsPerson(participant)) return yield* refusal
+  const hint = 'Run `notre toolchain update <tool>` yourself; `notre toolchain plan` shows what it would run.'
+  if (!(yield* PersonGate.allows(upgradeStep))) return yield* refused(yield* PersonGate.refusal(upgradeStep), hint)
   if (yield* callerRootedAtOwner) return
   if ((yield* CallerGrant)?.has(toolchainUpdate.id) === true) return
-  return yield* refusal
+
+  return yield* refused('only a person at this machine, or one whose sign-in was granted toolchain.update, may upgrade its tools', hint)
 })
 
 const readHost = Effect.fn('toolchain read host')(function* (deps: { readonly spawner: ProcessSpawner; readonly project: string | null }) {
@@ -177,6 +182,8 @@ export class ToolchainOperations {
       if (outcome.exitCode !== 0) return `${step.manager} exited ${outcome.exitCode}: its output says why. Fix that, then run \`${apply}\` again.`
       return `${step.manager} finished, yet \`${plan.value.recheck.join(' ')}\` prints ${after ?? 'no version'}: an older ${row.tool} stands earlier on PATH. Remove it or put ${step.manager}'s first, then run \`notre doctor\`.`
     }
+    yield* PersonGate.tell(upgradeStep)
+
     return {
       tool: row.tool,
       minimum: row.minimum,

@@ -432,8 +432,13 @@ export const memoryImport = defineOperation({
   id: 'memory.import',
   kind: 'mutation',
   exposure: ['admin'],
+  personOnly: {
+    step: 'run `notre memory import --source dsh --projects <json mapping>`',
+    undo: 'forget each imported note in the Memory panel',
+    guests: 'refused',
+  },
   description:
-    'Import notes from a DSH memory database, read only, into this installation’s store: each admitted note is redacted before storage and stores straight away. `projects` maps each DSH project to this installation’s project; rows of unmapped projects, archived or forgotten rows and rows with `valid = 0` are skipped. DSH `category` becomes `kind`, `global` scope becomes `personal`, `repo` and `path:<dir>` become `project`, `agent:<name>` becomes `role:<name>`, and `superseded_by` chains import as `replaces`. A rerun skips an unchanged row (same id and hash) and reports a row whose hash changed upstream in `changedUpstream` without overwriting its note; `dryRun` returns the same report and writes nothing. Only a person imports. Runs only when a person asked.',
+    'Import notes from a DSH memory database, read only, into this installation’s store: each admitted note is redacted before storage and stores straight away. `projects` maps each DSH project to this installation’s project; rows of unmapped projects, archived or forgotten rows and rows with `valid = 0` are skipped. DSH `category` becomes `kind`, `global` scope becomes `personal`, `repo` and `path:<dir>` become `project`, `agent:<name>` becomes `role:<name>`, and `superseded_by` chains import as `replaces`. A rerun skips an unchanged row (same id and hash) and reports a row whose hash changed upstream in `changedUpstream` without overwriting its note; `dryRun` returns the same report and writes nothing. Only a person imports, or the owner’s own agent in full access, and the owner is told. Runs only when a person asked.',
   input: Schema.Struct({
     source: Schema.Literal('dsh').annotate({ description: 'The store to import from: dsh, a DSH memory database.' }),
     path: Schema.optionalKey(

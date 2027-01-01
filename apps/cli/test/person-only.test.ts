@@ -70,15 +70,10 @@ const open = {
     'vcs.source.trust',
     'reviews.accept',
     'threads.approvals.set',
-    'budgets.override',
-    'policies.save',
-    'policies.remove',
     'accounts.guardHook.trust',
     'accounts.guardHook.revoke',
     'agent.codex.guardHook',
-    'secrets.grants.approve',
     'accounts.provision.approve',
-    'prSteward.merge',
   ],
   'can only make the asking stricter': ['mcp.approvals.revoke'],
   // It says "untrusted data" of the page, not "trust": a download changes nothing about what a person is asked.
@@ -97,7 +92,6 @@ const open = {
     'federation.agents.remote.run',
   ],
   'lets someone in under their own name; who counts as a person is plans/work/unproven-caller.md': [
-    'web.guestDecide',
     'web.memberSignIn',
     'web.memberDecide',
     'web.denyAccess',

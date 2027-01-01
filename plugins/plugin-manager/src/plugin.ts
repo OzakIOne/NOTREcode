@@ -9,7 +9,8 @@ import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Context, Duration, Effect, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, Stream, SubscriptionRef } from 'effect'
-import { callerIsPerson, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { processState } from '@notrecode/kernel/process-state'
@@ -147,6 +148,13 @@ import {
   zenModeSettingsSection,
 } from './ui-metadata.ts'
 import { makeWhatsNew } from './whats-new.ts'
+
+/** Deleting a plugin's stored data is a person's step, and the owner's own agent in full access takes it too. */
+const removeDataStep = {
+  operation: 'plugins.remove',
+  step: 'remove it with its stored data deleted: `notre plugins remove <id> --yes`',
+  undo: 'the deleted data is gone: reinstall the plugin, then restore its data from a backup if one exists',
+} as const
 
 const isManagerError = Schema.is(PluginManagerError)
 
@@ -1072,8 +1080,8 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsRemove).admit({
           name: 'delete-storage',
           guard: input =>
-            Effect.map(callerIsPerson, person =>
-              !person && input.confirm === true && input.deleteData === true ? Verdict.ask('Ask the user before deleting stored plugin data.') : Verdict.allow,
+            Effect.map(PersonGate.allows(removeDataStep), allowed =>
+              !allowed && input.confirm === true && input.deleteData === true ? Verdict.ask('Ask the user before deleting stored plugin data.') : Verdict.allow,
             ),
         }),
         contribute(pluginsRemove).impl({
@@ -1093,6 +1101,7 @@ export const makePluginManagerPlugin = (options: {
                 if (input.deleteData === true && storage.count === null)
                   return yield* new PluginOperationFailed({ message: 'Plugin storage is unavailable.', hint: 'Retry with storage enabled.' })
                 const change = yield* manager.remove(input)
+                if (input.deleteData === true) yield* PersonGate.tell(removeDataStep)
 
                 return { ...change, preview: false, storage: input.deleteData === true ? yield* transfer.remove(input) : storage }
               }),

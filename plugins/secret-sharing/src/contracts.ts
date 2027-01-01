@@ -18,7 +18,6 @@ const Millis = Schema.Int
 
 const sharingFailureReasons = [
   'not-owner',
-  'agent-refused',
   'unknown-grant',
   'no-grant',
   'not-owner-rooted',
@@ -121,6 +120,12 @@ export const secretsGrantsApprove = defineOperation({
   id: 'secrets.grants.approve',
   kind: 'mutation',
   exposure: ['admin'],
+  personOnly: {
+    step: 'approve it with `notre secrets grants approve <id>`',
+    undo: 'revoke the grant with `notre secrets grants revoke <id> --confirm`',
+    stays: 'leaves-machine',
+    guests: 'refused',
+  },
   description:
     'Approve a proposed secret grant, so that machine may resolve that secret for runs of that kind. Human-only: the installation owner decides, and an agent is refused with the command the person runs. Runs only when a person asked.',
   input: Schema.Struct({ id: Id }),
@@ -132,6 +137,12 @@ export const secretsGrantsRevoke = defineOperation({
   id: 'secrets.grants.revoke',
   kind: 'mutation',
   exposure: ['admin'],
+  personOnly: {
+    optIn: 'confirm',
+    step: 'revoke it with `notre secrets grants revoke <id> --confirm`',
+    undo: 'propose the grant again, then approve it',
+    guests: 'refused',
+  },
   description:
     'Revoke a secret grant: the machine can no longer resolve the secret, and the leases its running processes hold end, so those processes stop at their next lease check. Without `confirm: true` it answers what it would revoke and changes nothing. Human-only. Runs only when a person asked.',
   input: Schema.Struct({

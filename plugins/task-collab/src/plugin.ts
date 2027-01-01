@@ -39,7 +39,7 @@ import { makeStore, type ReceiptRow } from './store.ts'
 import { tasksPanel } from './ui-metadata.ts'
 import { tasksWorkSource } from './work-source.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 
 export interface TaskCollabOptions {
   /** A contributor's claim length when tasks.claim names none. Default 120 minutes. */
@@ -184,10 +184,18 @@ export const taskCollabPlugin = (options: TaskCollabOptions = {}) =>
               message: `b:${id} is already a ${existing.value.state} task`,
               hint: 'Read it with tasks.get.',
             })
-          if (input.doneWhen === 'verified' && !(yield* callerDecides))
+          // Letting a verification mark the task done is a person's step; the owner's own agent in full access takes it too.
+          const verifiedStep = {
+            operation: 'tasks.publish',
+            step: 'publish it with `doneWhen: verified`',
+            undo: 'the person publishes it again with doneWhen: review, so a person marks it done after the review',
+            guests: 'refused',
+          } as const
+          const verified = input.doneWhen === 'verified'
+          if (verified && !(yield* PersonGate.allows(verifiedStep)))
             return yield* new TaskRefused({
               reason: 'notAPerson',
-              message: `${invocation.participant.id} cannot let a verification mark b:${id} done`,
+              message: yield* PersonGate.refusal(verifiedStep),
               hint: 'Publish with doneWhen: review (a person marks it done after the review), or ask a person with a question to publish it with doneWhen: verified.',
             })
           const detail = yield* kernel
@@ -211,6 +219,7 @@ export const taskCollabPlugin = (options: TaskCollabOptions = {}) =>
             publishedBy: { id: invocation.participant.id, kind: invocation.participant.kind },
             at,
           })
+          if (verified) yield* PersonGate.tell(verifiedStep)
           if (input.notify === true)
             yield* Effect.forEach(
               input.pool ?? [],

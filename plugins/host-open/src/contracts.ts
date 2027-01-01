@@ -21,7 +21,7 @@ export class EditorNotFound extends Schema.TaggedError<EditorNotFound>()('Editor
 
 /** Opening an editor or a link cannot run: the caller is not this machine's own user, or the program did not start. */
 export class OpenRefused extends Schema.TaggedError<OpenRefused>()('OpenRefused', {
-  reason: Schema.Literals(['remote-caller', 'not-a-person', 'not-a-web-address', 'launch-failed']),
+  reason: Schema.Literals(['remote-caller', 'not-a-web-address', 'launch-failed']),
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -67,8 +67,12 @@ export const hostOpen = defineOperation({
 export const hostOpenUrl = defineOperation({
   id: 'machine.openUrl',
   kind: 'mutation',
+  personOnly: {
+    step: 'press the link in the web app',
+    undo: 'close that browser window',
+  },
   description:
-    "Opens one http(s) address in the default browser of the machine notrecode runs on, as a link pressed in the installed web app does. Only a person on this installation may run it, never an agent: the address opens in the browser the person is signed in with, on the machine's screen. Runs only when that person pressed a link.",
+    "Opens one http(s) address in the default browser of the machine notrecode runs on, as a link pressed in the installed web app does. Only a person on this installation may run it, or the owner’s own agent in full access (the owner is told): the address opens in the browser the person is signed in with, on the machine's screen. Runs only when that person pressed a link.",
   input: Schema.Struct({
     url: Schema.String.check(Schema.isMaxLength(8_192)).annotate({ description: 'The http or https address to open.' }),
   }),

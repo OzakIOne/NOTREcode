@@ -1278,6 +1278,16 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
                 : verdict
             }),
         }),
+        // After the save, never in the guard: a guard that is only judged, or a save that fails, arms nothing.
+        contribute(triggersCreate).finalize({
+          name: 'armed-calls-told',
+          map: (output, input) => Effect.as(ArmingGuard.tellSaved(ArmedCalls.ofTrigger(input)), output),
+        }),
+        contribute(triggersUpdate).finalize({
+          name: 'armed-calls-told',
+          map: (output, input) => Effect.as(ArmingGuard.tellSaved(ArmedCalls.ofTrigger(input)), output),
+        }),
+        contribute(wakeMe).finalize({ name: 'armed-calls-told', map: (output, input) => Effect.as(ArmingGuard.tellSaved(ArmedCalls.ofWake(input)), output) }),
         // Before the guards decide: they read the whole id, never the short one.
         contribute(wakeMe).prepare({ name: 'whole-ids', map: wakeWithWholeThreads }),
         contribute(wakeMe).impl({

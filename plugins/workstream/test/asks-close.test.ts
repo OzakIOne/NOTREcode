@@ -2,6 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, Exit, FileSystem, Path } from 'effect'
 import { workstreamAsksClose } from '../src/contracts.ts'
@@ -41,14 +42,14 @@ describe('workstream.asks.close', () => {
     Effect.gen(function* () {
       const scratch = yield* scratchRepository
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const refused = yield* Effect.exit(
           kernel
             .invoke(workstreamAsksClose, { root: scratch.root, id: 'aaaa0001', state: 'closed-by-owner', words: 'done', by: 'owner' })
             .pipe(withInvocation(asAgent('t1'))),
         )
         assert.isTrue(Exit.isFailure(refused), 'an agent may not close an ask')
-        assert.match(JSON.stringify(refused), /only the person/u)
+        assert.match(JSON.stringify(refused), /Ask the person to/u)
 
         const fs = yield* FileSystem.FileSystem
         const preview = yield* kernel.invoke(workstreamAsksClose, {

@@ -1,5 +1,5 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { Participants, CallerGrant, CurrentInvocation, withInvocation, callerIsPerson } from '@notrecode/kernel/invocation'
+import { Participants, CallerGrant, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -7,6 +7,7 @@ import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { publishFromCommand, publishFromMessage, shareButton } from './ui-metadata.ts'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { NotificationKinds } from '@notrecode/runtime-contracts/notifications'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { threadsShare } from '@notrecode/members/contracts'
 import { shareLinksList } from '@notrecode/share-links/contracts'
 import { Clock, Context, Effect, Layer, Option, Schema } from 'effect'
@@ -1024,12 +1025,15 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
           const immediate = input.immediate === true
           if (immediate && (input.target !== 'anyone' || role !== 'member'))
             return yield* invalid('immediate access is for shared prompt links only', 'Drop --immediate or use --target anyone --role member.')
-          if (immediate && !(yield* callerIsPerson))
-            return yield* failure(
-              'forbidden',
-              'only a person can allow immediate prompting',
-              'Ask the person sharing the thread to choose Right away in Share.',
-            )
+          // Stays a person's: an immediate prompt link lets strangers in on the person’s word, so the owner’s agent never takes it.
+          const immediateStep: PersonGateStep = {
+            operation: invitesCreate.id,
+            step: 'choose Right away in Share',
+            undo: 'revoke the link',
+            stays: 'another-person',
+          }
+          if (immediate && !(yield* PersonGate.allows(immediateStep)))
+            return yield* failure('forbidden', yield* PersonGate.refusal(immediateStep), 'Ask the person sharing the thread to choose Right away in Share.')
           const refuseWith = (cause: InviteFailure) => refuse({ thread: input.thread, participant: invocation.participant.id, at, cause })
           yield* requireManage(input.thread).pipe(Effect.catch(error => refuseWith(error)))
           const origin = yield* originOf(input.origin).pipe(Effect.catch(error => refuseWith(error)))
@@ -1414,8 +1418,14 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
           const row = yield* store.byId(input.id)
           if (row === null) return yield* notFoundInvite(input.id)
           yield* requireManage(row.thread)
-          if (row.immediate && !(yield* callerIsPerson))
-            return yield* failure('forbidden', 'only a person can allow immediate prompting', 'Ask the person sharing the thread to reset this link in Share.')
+          const immediateStep: PersonGateStep = {
+            operation: invitesReset.id,
+            step: 'reset this link in Share',
+            undo: 'revoke the new link',
+            stays: 'another-person',
+          }
+          if (row.immediate && !(yield* PersonGate.allows(immediateStep)))
+            return yield* failure('forbidden', yield* PersonGate.refusal(immediateStep), 'Ask the person sharing the thread to reset this link in Share.')
           const kept = yield* store.linkOf(row.id)
           yield* revoke({ id: row.id, confirm: true })
           const keptOrigin = kept === null ? undefined : urlOf(kept)?.origin
@@ -1840,8 +1850,15 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
       const decide = (decision: 'approve' | 'deny') => (input: { readonly code: string }) =>
         Effect.gen(function* () {
           const at = yield* now
-          if (!(yield* callerIsPerson))
-            return yield* failure('forbidden', 'only a person may decide a guest request', 'Ask the person sharing the thread to compare the words in Share.')
+          // Stays a person's: a guest is let in or kept out on the person’s word, never on an agent’s.
+          const decideStep: PersonGateStep = {
+            operation: decision === 'approve' ? invitesApprove.id : invitesDeny.id,
+            step: `${decision} the guest request in Share, after comparing the words`,
+            undo: decision === 'approve' ? 'remove the guest from the thread' : 'ask the guest to request again',
+            stays: 'another-person',
+          }
+          if (!(yield* PersonGate.allows(decideStep)))
+            return yield* failure('forbidden', yield* PersonGate.refusal(decideStep), 'Ask the person sharing the thread to compare the words in Share.')
           const code = input.code.trim()
           const waiting = yield* waitingFor(code, at)
           const only = waiting[0]

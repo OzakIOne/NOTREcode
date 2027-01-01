@@ -1,23 +1,13 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { migrate } from '@notrecode/storage'
 import { Clock, Effect, Ref, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import {
-  type ListedRule,
-  operations,
-  PolicyChangeDenied,
-  PolicyPatternInvalid,
-  policiesCheck,
-  policiesList,
-  policiesRemove,
-  policiesSave,
-  PoliciesOptions,
-} from './contracts.ts'
+import { type ListedRule, operations, PolicyPatternInvalid, policiesCheck, policiesList, policiesRemove, policiesSave, PoliciesOptions } from './contracts.ts'
 import { PolicyMatch } from './rules.ts'
 import { makeRuleStore, migrations } from './store.ts'
 import { policiesPanel } from './ui-metadata.ts'
@@ -117,15 +107,6 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
       const allRules = Effect.map(savedRules, saved => [...configured, ...saved])
       yield* reload
 
-      const humanOnly = Effect.gen(function* () {
-        const invocation = yield* CurrentInvocation
-        if (Participants.actsAsPerson(invocation.participant)) return
-        return yield* new PolicyChangeDenied({
-          message: `${invocation.participant.id} may not change policies`,
-          hint: 'Only a person can change policies. Ask a person to run `notre policies save` or `notre policies remove` themselves.',
-        })
-      })
-
       const guard = contributeEach({
         select: operation => !ownReads.has(operation.id),
         build: operation => ({
@@ -173,7 +154,6 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              yield* humanOnly
               const match = input.match ?? ''
               const problem = yield* PolicyMatch.patternProblem(match)
               if (problem !== undefined)
@@ -194,7 +174,6 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              yield* humanOnly
               const removed = yield* store.remove(input.name)
               yield* reload
 

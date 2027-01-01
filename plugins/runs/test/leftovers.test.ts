@@ -1,10 +1,14 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { leftoversPlugin } from '@notrecode/leftovers'
 import { leftoversList, leftoversRemove } from '@notrecode/leftovers/contracts'
+import type { NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
 import { temporaryDatabase } from '@notrecode/storage-test/database'
-import { Effect, Layer } from 'effect'
+import { Effect, Layer, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
 import { runsGet, runsPlugin, runsStart } from '../src/index.ts'
 import { approvalPlugin } from './fixtures.ts'
@@ -47,6 +51,40 @@ describe('leftovers kind run', () => {
         assert.deepInclude(again.outcomes, { id: 'run:parked-1', removed: false, message: 'Not a current leftover: run leftovers.list again.' })
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, database))),
     // It boots a SQLite journal and drives the test clock 8 days forward.
+    15_000,
+  )
+
+  it.effect(
+    'the owner is told of a removal by their agent in full access only when a row was removed',
+    () =>
+      Effect.gen(function* () {
+        const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+        const kernel = yield* makeKernel([
+          personOnlyPlugin,
+          ...plugins,
+          leftoversPlugin({ kinds: ['run'] }),
+          personGateStandIn(true, event => Ref.update(kept, notices => [...notices, event])),
+        ])
+        const asAgent = withInvocation({
+          participant: { id: 'helper', kind: 'agent', onBehalfOf: { id: 'local', kind: 'human' } },
+          scope: {},
+          correlationId: 'leftovers',
+        })
+        yield* kernel.invoke(runsStart, { kind: 'fixture.approval', input: {}, runId: 'parked-2' })
+        yield* TestClock.adjust('8 days')
+
+        const stale = yield* kernel.invoke(leftoversRemove, { ids: ['run:gone'], confirm: true }).pipe(asAgent)
+        assert.isFalse(stale.outcomes.some(outcome => outcome.removed))
+        assert.deepStrictEqual(yield* Ref.get(kept), [], 'nothing removed, nobody told')
+
+        const removed = yield* kernel.invoke(leftoversRemove, { ids: ['run:parked-2'], confirm: true }).pipe(asAgent)
+        assert.deepStrictEqual(removed.outcomes, [{ id: 'run:parked-2', removed: true, message: 'Stopped.' }])
+        assert.deepStrictEqual(
+          (yield* Ref.get(kept)).map(notice => notice.kind),
+          ['person-gate.acted'],
+        )
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, database))),
+    // As above: a SQLite journal and 8 days of test clock.
     15_000,
   )
 })

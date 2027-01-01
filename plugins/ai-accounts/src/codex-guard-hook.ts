@@ -1,8 +1,9 @@
 import { agentCodexGuardHook } from '@notrecode/agent-runtime-contracts/accounts'
-import { guardHookCaller } from '@notrecode/agent-runtime-contracts/guard-hook-caller'
+import { guardHookCaller, guardHookStep } from '@notrecode/agent-runtime-contracts/guard-hook-caller'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { Effect, Option } from 'effect'
 import { AccountNotFound, InvalidAccount, localHost } from './contracts.ts'
 import { accountsGuardHook, accountsGuardHookRevoke, accountsGuardHookTrust } from './panel-contracts.ts'
@@ -55,8 +56,14 @@ export const guardHookContributions = (store: Pick<Store, 'get'>) => {
   return [
     contribute(accountsGuardHook).impl({ name: 'codex', run: input => run(input.account, 'status') }),
     contribute(accountsGuardHookTrust).admit({ name: 'person-only', guard: () => guardHookCaller('trust') }),
-    contribute(accountsGuardHookTrust).impl({ name: 'codex', run: input => run(input.account, 'trust') }),
+    contribute(accountsGuardHookTrust).impl({
+      name: 'codex',
+      run: input => run(input.account, 'trust').pipe(Effect.tap(() => PersonGate.tell(guardHookStep('trust')))),
+    }),
     contribute(accountsGuardHookRevoke).admit({ name: 'person-only', guard: () => guardHookCaller('revoke') }),
-    contribute(accountsGuardHookRevoke).impl({ name: 'codex', run: input => run(input.account, 'revoke') }),
+    contribute(accountsGuardHookRevoke).impl({
+      name: 'codex',
+      run: input => run(input.account, 'revoke').pipe(Effect.tap(() => PersonGate.tell(guardHookStep('revoke')))),
+    }),
   ]
 }

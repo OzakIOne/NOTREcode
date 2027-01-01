@@ -1,10 +1,10 @@
 import { ConfigStore, type ConfigStoreShape, type ConfigTarget, LiveConfig, PluginControl, RuntimeConfig } from '@notrecode/runtime-contracts/services'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { callerRootedAtOwner } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { secretBackends, secretsBackendNames, secretsLookup, secretsRemove, secretsReveal, secretsSet } from '@notrecode/runtime-contracts/secret-backends'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { Effect, Option, Schema } from 'effect'
@@ -157,13 +157,19 @@ const storeOf = (kernel: KernelShape, alias: string) =>
     Effect.catchTag('SecretBackendFailure', () => Effect.succeed(null)),
   )
 
+/** A revealed secret leaves this machine on a person's decision: the owner's own agent in full access never reveals one. */
+const revealStep = {
+  operation: secretsReveal.id,
+  step: 'reveal it in Settings › Secrets on the owner’s own page (`notre web`)',
+  undo: 'rotate the secret in Settings › Secrets if someone else may have seen it',
+  stays: 'leaves-machine',
+  guests: 'refused',
+} as const
+
 /** Reveal's guard: a person, and the installation's owner (their own credential, or the person at this machine). */
 const ownerPersonOnly = Effect.gen(function* () {
-  const participant = (yield* CurrentInvocation).participant
-  if (!(yield* callerDecides))
-    return Verdict.deny(
-      `${participant.kind} ${participant.id} cannot reveal a secret; only the installation's owner can, from Settings › Secrets: ask them with a question`,
-    )
+  const person = yield* PersonGate.require(revealStep)
+  if (person._tag !== 'Allow') return person
   if (!(yield* callerRootedAtOwner))
     return Verdict.deny("only the installation's owner can reveal a secret; open Settings › Secrets on the owner's own page (`notre web`)")
 

@@ -210,7 +210,7 @@ describe('toolchain.update', () => {
               ),
             ),
         })
-        assert.include(refusalOf(exit), 'only a person at this installation')
+        assert.include(refusalOf(exit), 'Ask the person to upgrade it')
         assert.strictEqual(yield* host.gitVersion, '2.43.0')
       }).pipe(Effect.scoped, Effect.provide(platform)),
     bootTimeout,

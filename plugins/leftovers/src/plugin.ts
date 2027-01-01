@@ -1,7 +1,7 @@
 import { Host } from '@notrecode/host'
 import { Reveal } from '@notrecode/host/reveal'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, localParticipant, Participants, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, localParticipant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -48,7 +48,8 @@ import {
   type OverBudget,
   type OwnerState,
 } from './contracts.ts'
-import { Actions, refusedToAgent } from './actions.ts'
+import { Actions, leftoverStep, tellLeftoverWrite } from './actions.ts'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { leftoversExposureEntries } from './exposures.ts'
 import { branchReleaser, remotesOverBudget } from './branch-release.ts'
 import { makeKnownLooks } from './known.ts'
@@ -598,13 +599,11 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         action: LeftoverAction,
       ) =>
         Effect.gen(function* () {
-          const caller = (yield* CurrentInvocation).participant
-          if (!Participants.actsAsPerson(caller))
-            return {
-              ready: new Map<string, string>(),
-              refused: new Map(input.ids.map(id => [id, refusedToAgent.message])),
-              skipped: [],
-            } satisfies Gated
+          const step = leftoverStep(action)
+          if (!(yield* PersonGate.allows(step))) {
+            const message = yield* PersonGate.refusal(step)
+            return { ready: new Map<string, string>(), refused: new Map(input.ids.map(id => [id, message])), skipped: [] } satisfies Gated
+          }
           const criteria = criteriaOf(input)
           const { items, kinds } = yield* list({
             ...wire(criteria),
@@ -1017,11 +1016,60 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         contribute(leftoversInspect).impl({ name: 'fan-out', strength: 'default', run: inspect }),
         contribute(leftoversKnown).impl({ name: 'last look', strength: 'default', run: known }),
         contribute(leftoversLastCleanup).impl({ name: 'kept result', strength: 'default', run: () => readLastCleanup }),
-        contribute(leftoversLand).impl({ name: 'fan-out', strength: 'default', run: input => changing(land(input)) }),
-        contribute(leftoversAbandon).impl({ name: 'fan-out', strength: 'default', run: input => changing(abandon(input)) }),
-        contribute(leftoversKeepCopy).impl({ name: 'fan-out', strength: 'default', run: input => changing(rescue(input)) }),
+        // Each write tells the owner after it changed a row for an agent in full access; a person is not told, nor is anyone when every row was refused or stale.
+        contribute(leftoversLand).impl({
+          name: 'fan-out',
+          strength: 'default',
+          run: input =>
+            changing(land(input)).pipe(
+              Effect.tap(output =>
+                tellLeftoverWrite(
+                  'land',
+                  output.results.some(result => result.done),
+                ),
+              ),
+            ),
+        }),
+        contribute(leftoversAbandon).impl({
+          name: 'fan-out',
+          strength: 'default',
+          run: input =>
+            changing(abandon(input)).pipe(
+              Effect.tap(output =>
+                tellLeftoverWrite(
+                  'abandon',
+                  output.results.some(result => result.done),
+                ),
+              ),
+            ),
+        }),
+        contribute(leftoversKeepCopy).impl({
+          name: 'fan-out',
+          strength: 'default',
+          run: input =>
+            changing(rescue(input)).pipe(
+              Effect.tap(output =>
+                tellLeftoverWrite(
+                  'rescue',
+                  output.results.some(result => result.done),
+                ),
+              ),
+            ),
+        }),
         contribute(leftoversOpenSaved).impl({ name: 'file-manager', strength: 'default', run: openSaved }),
-        contribute(leftoversRemove).impl({ name: 'fan-out', strength: 'default', run: remove }),
+        contribute(leftoversRemove).impl({
+          name: 'fan-out',
+          strength: 'default',
+          run: input =>
+            remove(input).pipe(
+              Effect.tap(output =>
+                tellLeftoverWrite(
+                  'remove',
+                  output.outcomes.some(outcome => outcome.removed),
+                ),
+              ),
+            ),
+        }),
         contribute(leftoversOwn).impl({ name: 'ledger', strength: 'default', run: own }),
         contribute(leftoversDeclare).impl({ name: 'ledger', strength: 'default', run: declare }),
         contribute(leftoversDisown).impl({ name: 'ledger', strength: 'default', run: disown }),

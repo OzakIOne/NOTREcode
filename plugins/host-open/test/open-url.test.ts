@@ -5,6 +5,7 @@ import { CallerGrant, CallerOwner, withInvocation } from '@notrecode/kernel/invo
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from 'effect'
 import { hostOpenUrl } from '../src/contracts.ts'
@@ -30,6 +31,7 @@ const scratch = (exit = 0) =>
 const kernelWith = (options: { readonly home: string; readonly browser: string; readonly linksInDefaultBrowser?: boolean | undefined }) =>
   makeKernel(
     [
+      personOnlyPlugin,
       page,
       makeHostOpenPlugin({
         home: options.home,
@@ -74,14 +76,14 @@ describe('machine.openUrl', () => {
       const phone = yield* as({ id: 'phone', kind: 'human' }).pipe(Effect.provideService(CallerGrant, new Set(['machine.openUrl'])), Effect.flip)
       assert.deepInclude(phone, { _tag: 'OpenRefused', reason: 'remote-caller' })
       const agent = yield* as({ id: 'default', kind: 'agent' }).pipe(Effect.flip)
-      assert.deepInclude(agent, { _tag: 'OpenRefused', reason: 'not-a-person' })
+      assert.deepInclude(agent, { _tag: 'OperationDenied' })
       const relayed = yield* kernel
         .invoke(hostOpenUrl, { url: 'https://x.dev/' })
         .pipe(
           withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' }),
           Effect.flip,
         )
-      assert.deepInclude(relayed, { _tag: 'OpenRefused', reason: 'not-a-person' })
+      assert.deepInclude(relayed, { _tag: 'OperationDenied' })
       for (const url of ['file:///etc/passwd', 'javascript:alert(1)', '--help', 'x.dev']) {
         const refused = yield* kernel.invoke(hostOpenUrl, { url }).pipe(Effect.flip)
         assert.deepInclude(refused, { _tag: 'OpenRefused', reason: 'not-a-web-address' }, url)

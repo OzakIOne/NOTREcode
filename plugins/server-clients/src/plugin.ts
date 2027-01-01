@@ -1,6 +1,6 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelHandleShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -296,18 +296,6 @@ const makeWriter = (options: {
 
 const DeviceRevokeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String, hint: Schema.optionalKey(Schema.String) }))
 
-/** Ending or revoking someone's access is a person's decision: an agent or a service asking is refused, never queued. */
-const personOnly = Effect.fn('clients caller check')(function* (options: { readonly session: string; readonly action: string }) {
-  const caller = (yield* CurrentInvocation).participant
-  if (Participants.actsAsPerson(caller)) return
-  return yield* new ClientActionRefused({
-    session: options.session,
-    reason: 'not-a-person',
-    message: `${caller.kind} "${caller.id}" cannot ${options.action} a client of this server`,
-    hint: 'Only a person ends or revokes a connection: ask a person to do it from the Clients panel or with notre clients.',
-  })
-})
-
 /**
  * The names sessions gave themselves, read from SQLite with the first view rather than at boot (a server nobody asks
  * keeps no table), then held in memory: every view reads it, a rename writes through.
@@ -360,7 +348,6 @@ const clientActions = (options: {
 
   const disconnect = (input: typeof clientsDisconnect.input.Type) =>
     Effect.gen(function* () {
-      yield* personOnly({ session: input.session, action: 'disconnect' })
       const open = yield* openSession(input.session)
       if (open.registry.disconnect(input.session)) return { session: input.session, disconnected: true }
       return yield* new ClientActionRefused({
@@ -406,7 +393,6 @@ const clientActions = (options: {
 
   const revoke = (input: typeof clientsRevoke.input.Type) =>
     Effect.gen(function* () {
-      yield* personOnly({ session: input.session, action: 'revoke' })
       const open = yield* openSession(input.session)
       const found = targetOf(open.record)
       if (found === undefined)

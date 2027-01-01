@@ -11,8 +11,8 @@ import { ChildProcessSpawner } from 'effect/process'
 import { FetchHttpClient } from 'effect/http'
 import { resetStatus } from './contracts.ts'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
-import { automaticResets, makeSaved, savedOptions, savedReset } from './saved.ts'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
+import { automaticResets, automaticStep, makeSaved, savedOptions, savedReset, savedUseStep } from './saved.ts'
 import { AccountHold } from './hold.ts'
 import { ResetNotice } from './notice.ts'
 import { openSession } from './session.ts'
@@ -123,7 +123,9 @@ export const codexResetsPlugin = (pollMinutes: number, windowHours: number, enab
         contribute(automaticResets).impl({
           name: 'automatic',
           run: t =>
-            store ? Effect.flatMap(callerDecides, person => store.configure(t, person)).pipe(Effect.orElseSucceed(() => false)) : Effect.succeed(false),
+            store
+              ? Effect.flatMap(PersonGate.allows(automaticStep), person => store.configure(t, person)).pipe(Effect.orElseSucceed(() => false))
+              : Effect.succeed(false),
         }),
         contribute(savedOptions).impl({
           name: 'available',
@@ -155,7 +157,7 @@ export const codexResetsPlugin = (pollMinutes: number, windowHours: number, enab
               if (!store || !spawner) return 'Saved resets are off. Ask a person to enable saved resets.'
               if (action === 'request') return yield* store.request(t)
               if (action === 'status') return yield* store.status(t)
-              if (!(yield* callerDecides)) return 'Only a person can do this, in AI accounts, Usage.'
+              if (!(yield* PersonGate.allows(savedUseStep))) return yield* PersonGate.refusal(savedUseStep)
               if (action === 'cancel') return yield* store.cancel(t)
               const local = yield* profile(t.account)
               if (!local) return 'Not used: this account is off or on another machine. Enable it, then try again.'

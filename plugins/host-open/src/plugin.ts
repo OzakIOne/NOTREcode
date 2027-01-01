@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { callerRootedAtOwner, CurrentInvocation, Participants, withInvocation } from '@notrecode/kernel/invocation'
+import { callerRootedAtOwner, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { makeResolver } from '@notrecode/tools-core/workspace'
@@ -204,13 +204,6 @@ export const makeHostOpenPlugin = (options: HostOpenPluginOptions = {}) =>
                   reason: 'remote-caller',
                   message: `${caller.kind} caller ${caller.id} is not a person of this installation, so no browser opens for it`,
                   hint: 'Open the address in the browser of the machine you are reading this on.',
-                })
-              // An address can carry data out, and this browser holds the person's sessions: an agent has its own (`browser.*`).
-              if (!Participants.actsAsPerson(caller))
-                return yield* new OpenRefused({
-                  reason: 'not-a-person',
-                  message: `${caller.kind} caller ${caller.id} may not open an address in the person's own browser`,
-                  hint: 'Give the person the address as a link, or open it in the thread browser (`browser.navigate`).',
                 })
               const url = yield* launchBrowser({ spawner, url: input.url, platform, browser, timeoutMillis: launchTimeoutMillis })
 
