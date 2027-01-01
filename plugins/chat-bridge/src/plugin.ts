@@ -368,6 +368,16 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             return true
           }
           const on = adapterOf(current.platform)
+          // A post that was started and never settled: the server stopped after the platform may have taken it. No platform
+          // here can tell whether it did, so it is settled as unknown and never posted a second time.
+          if (entry.sendingAt !== null) {
+            yield* store.settleOutbox({ messageId: entry.messageId, at: now })
+            yield* Effect.logWarning(
+              `a message to ${whereOf(on.platform)} was being posted when notrecode stopped, so it may already be there; it is not posted again. Check the notrecode thread ${entry.thread} in ${whereOf(on.platform)} and copy the message by hand if it is missing.`,
+            )
+            return true
+          }
+          yield* store.markOutboxSending({ messageId: entry.messageId, at: now })
           const posted = yield* on.post({ place: entry.place, text: entry.text }).pipe(Effect.result)
           if (posted._tag === 'Success') {
             yield* store.settleOutbox({ messageId: entry.messageId, at: now })

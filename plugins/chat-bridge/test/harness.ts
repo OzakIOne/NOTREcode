@@ -43,6 +43,8 @@ const recordingAdapter = (owners: ReadonlyArray<string>, failPosts = 0, platform
     const opened: Array<{ readonly name: string; readonly channel: string | undefined; readonly guild: string | undefined; readonly fromMessage?: string }> = []
     let failedPosts = 0
     let remainingFailures = failPosts
+    /** Posts the platform takes and records, then never answers: the server stops before it hears back. */
+    let remainingStalls = 0
     let listenedGuilds: ReadonlyArray<string> = []
     let watched: ChatHandlers['places'] = Effect.succeed([])
     const posts: Array<Post> = []
@@ -98,6 +100,10 @@ const recordingAdapter = (owners: ReadonlyArray<string>, failPosts = 0, platform
           const post = input.buttons === undefined ? { place: input.place, text: input.text } : { place: input.place, text: input.text, buttons: input.buttons }
           posts.push(post)
           yield* Queue.offer(posted, post)
+          if (remainingStalls > 0) {
+            remainingStalls--
+            return yield* Effect.never
+          }
 
           return { id: `post-${posts.length}` }
         }),
@@ -175,6 +181,11 @@ const recordingAdapter = (owners: ReadonlyArray<string>, failPosts = 0, platform
           remainingFailures = count
         }),
       failedPosts: () => failedPosts,
+      /** The next `count` posts reach the platform and are recorded, but never answer (the server stops mid-post). */
+      stallNextPosts: (count: number) =>
+        Effect.sync(() => {
+          remainingStalls = count
+        }),
       historyReads,
       earlierReads,
       pictures,

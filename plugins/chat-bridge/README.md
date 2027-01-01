@@ -68,6 +68,10 @@ Mirror one notrecode thread into one Discord thread, both ways. Off by default.
 
 Each relayed message is claimed once in `chat_relays`, so a Gateway replay or a second observer relays it once.
 
+A message notrecode writes is queued in `chat_outbox` and posted in order; a post is marked as started before it is sent. If the server
+stops while a post is marked, it is not sent again on the next start (neither platform can tell whether chat already holds it):
+the log names the thread to check, and the message is copied by hand if it is missing.
+
 The platform sits behind `ChatAdapter` (`src/contracts.ts`); [`@notrecode/chat-discord`](../chat-discord) is the Discord one
 (Gateway over `effect/socket`, REST over `effect/http`, intents: guilds, guild messages, message content). The pure
 `identity`, `policy`, `budget` and `approvals` modules are the CB2/CB3 drafts for turns from linked chat accounts

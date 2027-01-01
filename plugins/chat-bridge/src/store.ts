@@ -216,6 +216,15 @@ export const migrations: ReadonlyArray<Migration> = [
       )`.pipe(Effect.asVoid),
     ),
   },
+  {
+    /**
+     * A queued message is marked as being posted before the post and unmarked when a post fails, so a row still marked
+     * when the server starts again is one whose post may have reached chat: it is settled as unknown, never posted twice.
+     * Additive: one nullable column.
+     */
+    id: '013-chat-bridge-outbox-sending',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE chat_outbox ADD COLUMN sending_at INTEGER`.pipe(Effect.asVoid)),
+  },
 ]
 
 const GuestSettingRow = Schema.Struct({ rights: ChatGuestRights, set_by: Schema.String })
@@ -269,6 +278,7 @@ const OutboxRow = Schema.Struct({
   created_at: Schema.Int,
   attempts: Schema.Int,
   next_at: Schema.Int,
+  sending_at: Schema.NullOr(Schema.Int),
 })
 const decodeOutbox = Schema.decodeUnknownEffect(Schema.Array(OutboxRow))
 
@@ -281,6 +291,8 @@ export interface OutboxEntry {
   readonly at: number
   readonly attempts: number
   readonly nextAt: number
+  /** Set when a post was started and not yet known to have failed: the server stopped, or settled, in between. */
+  readonly sendingAt: number | null
 }
 
 const BindingRow = Schema.Struct({
@@ -668,7 +680,7 @@ export const makeBridgeStore = (sql: SqlClient.SqlClient, platform: string | Rea
       ),
     /** The queued messages not settled yet, in the order notrecode wrote them; the one retried next is the oldest. */
     pendingOutbox: (limit: number) =>
-      sql`SELECT message_id, thread, place, text, created_at, attempts, next_at FROM chat_outbox
+      sql`SELECT message_id, thread, place, text, created_at, attempts, next_at, sending_at FROM chat_outbox
           WHERE settled_at IS NULL ORDER BY created_at, rowid LIMIT ${limit}`.pipe(
         Effect.flatMap(decodeOutbox),
         Effect.map(rows =>
@@ -680,6 +692,7 @@ export const makeBridgeStore = (sql: SqlClient.SqlClient, platform: string | Rea
             at: row.created_at,
             attempts: row.attempts,
             nextAt: row.next_at,
+            sendingAt: row.sending_at,
           })),
         ),
         Effect.mapError(failure('read the queued messages')),
@@ -690,9 +703,15 @@ export const makeBridgeStore = (sql: SqlClient.SqlClient, platform: string | Rea
         Effect.asVoid,
         Effect.mapError(failure('mark a message posted to chat')),
       ),
+    /** Marks a queued message as being posted, before the post: a row still marked when the server starts again is not posted again. */
+    markOutboxSending: (input: { readonly messageId: string; readonly at: number }) =>
+      sql`UPDATE chat_outbox SET sending_at = ${input.at} WHERE message_id = ${input.messageId} AND settled_at IS NULL`.pipe(
+        Effect.asVoid,
+        Effect.mapError(failure('mark a message as being posted to chat')),
+      ),
     /** Keeps a queued message for another attempt after a failed post, with the attempt count and the next due time. */
     retryOutbox: (input: { readonly messageId: string; readonly attempts: number; readonly nextAt: number }) =>
-      sql`UPDATE chat_outbox SET attempts = ${input.attempts}, next_at = ${input.nextAt} WHERE message_id = ${input.messageId} AND settled_at IS NULL`.pipe(
+      sql`UPDATE chat_outbox SET attempts = ${input.attempts}, next_at = ${input.nextAt}, sending_at = NULL WHERE message_id = ${input.messageId} AND settled_at IS NULL`.pipe(
         Effect.asVoid,
         Effect.mapError(failure('reschedule a message for chat')),
       ),
