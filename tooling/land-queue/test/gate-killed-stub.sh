@@ -2,7 +2,8 @@
 # gate-killed-stub.sh: the queue's budget kill (TERM) keeps the gate's logs (2026-12-22: three gates killed that night left
 # none, so where their time went was lost). The real trap runs in a bash that sources land-git.sh: a gate mid-step keeps a
 # `<time>-<line>-host` folder whose steps.tsv names each step's seconds and rc or `running`, exits 143 and frees the lock;
-# a kill before the members or the gates folder exist exits the same way with nothing to keep.
+# a kill before the members or the gates folder exist exits the same way with nothing to keep. A gate the queue stopped
+# twice in a row keeps them too: the second TERM lands while the trap copies and must not end it.
 set -u
 LG=$(cd "$(dirname "$0")/.." && pwd)/land-git.sh
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -49,6 +50,31 @@ check "steps.tsv names an ended step with its seconds and rc" 'grep -qx "typeche
 check "steps.tsv names a red step with its seconds and rc" 'grep -qx "system	468	1" "$d/steps.tsv"'
 check "steps.tsv names the step still running with its seconds so far" 'grep -Eqx "tests	[0-9]+	running" "$d/steps.tsv"'
 check "steps.tsv names a triage still running" 'grep -Eqx "triage-system	[0-9]+	running" "$d/steps.tsv"'
+# The queue's stop sends its TERM again while the trap works (2026-12-25: a gate stopped twice in a row kept no logs).
+# The trap has to ignore every later TERM while it copies.
+kill_gate_again() { # the same gate, a second and a third TERM while the trap is inside its handler
+  rm -rf "$T/lock" "$T/holding"
+  LAND_SOURCE_ONLY=1 bash -c '
+    . "$1"
+    G=$2 LANDER_GATE_LOGS=$3 KR=$2/../kr.txt hold=$5
+    gate_traps "$4"; mkdir "$4"
+    MEMBERS=(one)
+    stop_steps() { : >"$hold"; sleep 5; }  # the trap holds here, as it does over its own steps
+    : >"$4/ready"
+    sleep 30 & wait $!
+    echo CARRIED-ON' _ "$LG" "$T/g" "$L" "$T/lock" "$T/holding" >"$T/out2" 2>&1 &
+  local pid=$! i
+  for i in $(seq 100); do [ -f "$T/lock/ready" ] && break; sleep 0.1; done
+  kill -TERM "$pid"
+  for i in $(seq 100); do [ -f "$T/holding" ] && break; sleep 0.1; done
+  kill -TERM "$pid"; kill -TERM "$pid"
+  wait "$pid"; RC=$?
+}
+rm -rf "${L:?}"/*
+kill_gate_again
+d=$(ls -d "$L"/*-one-host 2>/dev/null | head -1)
+check "a second TERM inside the trap still keeps the logs and the steps" '[ -n "$d" ] && [ -s "$d/tests.log" ] && grep -qx "typecheck	61	0" "$d/steps.tsv"'
+check "a gate stopped twice still ends with 143 and never carries on" '[ "$RC" = 143 ] && ! grep -q CARRIED-ON "$T/out2"'
 rm -rf "${L:?}"/*
 kill_gate none
 check "a TERM before the members are named exits 143" '[ "$RC" = 143 ] && ! grep -q "unbound variable" "$T/out"'

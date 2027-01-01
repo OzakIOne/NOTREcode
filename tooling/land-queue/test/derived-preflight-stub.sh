@@ -66,6 +66,9 @@ run_gate() { # run_gate → GATERV, GATETIME
   [ "${STUB_DEBUG:-0}" = 1 ] && cat "$T/rc"
 }
 typechecks() { grep -c . "$T/typechecks" 2>/dev/null; }
+# What a gate's step files say: gate_steps writes steps.tsv from the `.cmd`/`.rc`/`.secs` of every step it started.
+steps_tsv() { LAND_SOURCE_ONLY=1 LAND_G=$G bash -c '. "$1"; gate_steps; cat "$G/steps.tsv"' _ "$LG"; }
+repair_steps() { steps_tsv | awk -F'\t' '$1 ~ /^derived-(regen|map|fmt)$/ && NF == 3 { n++ } END { print n + 0 }'; }
 
 if want repair; then
 printf '// stale\n' >"$W/stale.gen.ts" && git add -A && git commit -qm "a line that forgot to regenerate" -q
@@ -75,6 +78,8 @@ check "the repair is one commit on the staged tree" '[ "$(git log --format=%s -1
 check "the verdict says what was regenerated" 'echo "$GATETIME" | grep -q "; derived 1 file(s) regenerated and committed in "'
 check "the repaired tree is clean" '[ -z "$(git status --porcelain)" ]'
 check "a repair that commits a .ts file is typechecked again, and the note says so" '[ "$(typechecks)" = 2 ] && echo "$GATETIME" | grep -q "; typecheck ran again in [0-9]*s, the regenerated stale.gen.ts is code"'
+# A gate stopped while it repairs names what it paid: each command the repair runs is a step file like any other step's.
+check "the repair writes a step file per command it runs, with its rc" '[ "$(repair_steps)" = 3 ] && [ "$(cat "$G/derived-regen.rc")" = 0 ]'
 fi
 
 if want types; then

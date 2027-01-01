@@ -1476,9 +1476,11 @@ derived_typecheck_end() { # after its wait: a run the host killed gets its one r
 }
 derived_fix() { # regenerate, format, write the map's registry columns, commit what changed, re-check the three and the types
   local t before; t=$(date +%s); before=$(git rev-parse HEAD)
-  ( timeout 900 node --run regen >"$G/derived-regen.log" 2>&1
-    timeout 600 node verification/src/scratch/main.ts map --fix >"$G/derived-map.log" 2>&1
-    timeout 600 node --run fmt >"$G/derived-fmt.log" 2>&1 ) || true
+  # Each command is a step file like any other step's (`.cmd`, `.rc`, `.secs` beside its log): a gate the queue stops while
+  # it repairs then names what the repair had cost, and a retry reads the same command back.
+  STEP_NICE=0 g_now derived-regen timeout 900 node --run regen
+  STEP_NICE=0 g_now derived-map timeout 600 node verification/src/scratch/main.ts map --fix
+  STEP_NICE=0 g_now derived-fmt timeout 600 node --run fmt
   DERIVEDNOTE=$(ask fmt derived-commit "$t") || return 0  # an uncommitted repair would pass here and be missing from the push
   derived_typecheck "$before"
   g fmt cached fmt-check run_script fmt:check
@@ -2260,8 +2262,10 @@ stop_steps() { # stop_steps: ends every step this gate started, writes $G/stop.l
 # A tests step writes its log when it ends: stopped before that, it gets the one a deadline writes, from what its runs had
 # printed (2026-12-25, seq 3896: five unit tests named as red beside an empty tests.log).
 # It may fire before stage() named the members or before the gates folder exists: then there is nothing to keep.
+# The queue's stop can send its TERM again (two stops in a row), and with bash's own handler back the trap died there:
+# every later TERM is ignored here, so the copy below always ends (2026-12-25: such a gate kept no logs).
 gate_killed() {
-  trap - TERM
+  trap '' TERM
   trap '' PIPE
   span_end killed  # first: the steps may take longer to stop than the queue waits before its KILL
   [ -n "${G:-}" ] && [ -d "$G" ] && stop_steps
