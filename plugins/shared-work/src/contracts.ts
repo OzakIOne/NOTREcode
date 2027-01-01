@@ -70,6 +70,8 @@ export const Preview = Schema.Struct({
 export const sharedPreview = defineOperation({
   id: 'sharedWork.preview',
   kind: 'query',
+  // The tasks come from the board of the project notrecode runs in: a boot narrowed to this command loads both readers too.
+  callsOthersById: ['runtime.info', 'workstream.board'],
   description: 'Review exact public text for selected open work without publishing.',
   input: Schema.Struct({ ids: Schema.Array(WorkId).annotate({ description: 'Open task ids to review.' }) }),
   output: Preview,
@@ -89,6 +91,7 @@ const OpenTask = Schema.Struct({
 export const sharedOpenTasks = defineOperation({
   id: 'sharedWork.openTasks',
   kind: 'query',
+  callsOthersById: ['runtime.info', 'workstream.board'],
   description: 'List the open tasks of this project a maintainer may choose to share, by id and title. Read-only.',
   input: Schema.Struct({}),
   output: Schema.Struct({ items: Schema.Array(OpenTask) }),
@@ -97,6 +100,7 @@ export const sharedOpenTasks = defineOperation({
 export const sharedShare = defineOperation({
   id: 'sharedWork.share',
   kind: 'mutation',
+  callsOthersById: ['runtime.info', 'workstream.board'],
   personOnly: 'approve the exact public task preview',
   description: 'Publish the reviewed tasks. Runs only when the person asked. Review again if anything changed.',
   input: Preview,
