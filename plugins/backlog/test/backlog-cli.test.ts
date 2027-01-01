@@ -226,7 +226,7 @@ describe('notre backlog: generated commands with the exposure render specs', () 
         assert.match(started.stdout, new RegExp(`^b:${docs} review: run [0-9a-f-]{36} on thread [0-9a-f-]{36}$`, 'mu'))
         assert.match(
           started.output,
-          /^next: `notre runs show [0-9a-f-]{36}` \(a parked run: `notre runs approve [0-9a-f-]{36}`\), then `notre review list` \(review gate: human\)$/mu,
+          /^next: `notre runs show [0-9a-f-]{36}` \(a parked run: `notre runs approve [0-9a-f-]{36}`\), then `notre review list` \(review: human\)$/mu,
         )
         yield* record('backlog-start', ['backlog', 'start', docs, '--model', 'scripted/default', '--wait'], started.output, ids)
 
