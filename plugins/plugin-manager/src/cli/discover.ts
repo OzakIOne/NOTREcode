@@ -1,6 +1,8 @@
 import { Caller, cellWidth, defineCliCommand, Output, padToWidth, render, truncateToWidth } from '@notrecode/cli-plugin'
+import { shellWord } from '@notrecode/runtime-contracts/notre-command'
 import { Array, Effect, Schema, Terminal } from 'effect'
 import { type MarketEntry, MarketSignature, type MarketSourceStatus, pluginsCatalog } from '../contracts.ts'
+import { installCommand } from '../install-command.ts'
 import { matchesMarketQuery } from '../market-match.ts'
 
 /**
@@ -76,16 +78,14 @@ const nextOf = (entry: MarketEntry) => {
   if (entry.install !== null) {
     // A plugin kept in a subfolder of its source (a repository holding several) installs from that folder, and only
     // `plugins add --path` says so: without it the line fetches the repository's root, or nothing the plugin needs.
-    const folder = entry.path === null || entry.path === '' ? '' : ` --path ${entry.path}`
     // A registry that published a hash binds the install: the command carries it, so the CLI and Discover agree.
-    const integrity = entry.integrity === null ? '' : ` --expected-integrity ${entry.integrity}`
     return {
-      command: `notre plugins add ${entry.install}${folder}${integrity}`,
+      command: installCommand({ source: entry.install, path: entry.path, integrity: entry.integrity }),
       why: `the catalog ${entry.listedBy ?? ''} lists it and this installation does not have it`,
     }
   }
-  if (stateOf(entry) === 'off') return { command: `notre plugins enable ${entry.id}`, why: 'this installation has it off' }
-  return { command: `notre plugins info ${entry.id}`, why: 'it is on: its settings, requirements and onboarding steps' }
+  if (stateOf(entry) === 'off') return { command: `notre plugins enable ${shellWord(entry.id)}`, why: 'this installation has it off' }
+  return { command: `notre plugins info ${shellWord(entry.id)}`, why: 'it is on: its settings, requirements and onboarding steps' }
 }
 
 const detailOf = (entry: MarketEntry): DiscoverDetail => ({

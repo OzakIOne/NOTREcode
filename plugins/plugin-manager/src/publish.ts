@@ -2,6 +2,7 @@ import type { PluginManifest } from '@notrecode/runtime'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { admitSource } from './admission.ts'
 import type { PublishIndexEntry, PublishPlan } from './contracts.ts'
+import { installCommand } from './install-command.ts'
 import { Sources } from './sources.ts'
 import { Store } from './store.ts'
 
@@ -174,7 +175,7 @@ const plan = Effect.fn('plugin publish plan')(function* (options: {
     )
   const report = head === null || toplevel === null ? null : yield* admitRelease({ top: toplevel, commit: head, subdirectory, manifest, retry })
   const source = repository === null ? null : `github:${repository}#${tag}`
-  const install = source === null ? null : `notre plugins add ${source}${subdirectory === '' ? '' : ` --path ${subdirectory}`}`
+  const install = source === null ? null : installCommand({ source, path: subdirectory })
   const checks: ReadonlyArray<Check> = [
     check({ check: 'manifest', ok: true, detail: `${manifest.id} ${version}, entry ${manifest.entry}`, fix: '' }),
     check({
