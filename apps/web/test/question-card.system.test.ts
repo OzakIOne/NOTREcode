@@ -100,6 +100,76 @@ describe('web: the question card layout and the status fold', () => {
               yield* capture(page, `${size}-${colorScheme}.png`)
             }
           })
+          /**
+           * A batch as agents really ask it (a paragraph with described choices, a very long question, a short one): each
+           * question reads whole, its text and every choice, inside the card's visible room, with no scroll inside the card to
+           * reach them (owner, ask 4p8hfqrx). A very long question stops under a fade with Show more, its choices still in view.
+           */
+          const longBatch = Effect.fnUntraced(function* (page: Page, size: string, threadId: string) {
+            yield* show(page, threadId)
+            yield* seeVisible(page, form, 45_000)
+            yield* waitText(page, `${form} [data-question-status]`, '0 of 3 answered')
+            yield* seeText(page, form, 'The review folder still holds')
+            yield* Effect.promise(() => page.locator(form).evaluate(element => element.scrollIntoView({ block: 'end' })))
+            yield* longShot(page, `${size}-open.png`)
+            if (!inBrowser) return
+            const fit = yield* Effect.promise(() =>
+              page.evaluate(() => {
+                const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+                const body = card?.querySelector<HTMLElement>('[data-question-body]')
+                if (!card || !body) return null
+                body.scrollTop = 0
+                const room = body.getBoundingClientRect()
+                const items = [...body.querySelectorAll<HTMLElement>('[data-question-item]')]
+                const cardRect = card.getBoundingClientRect()
+                const messages = document.querySelector<HTMLElement>('#messages')?.getBoundingClientRect()
+                const waiting = document.querySelector<HTMLElement>('#approval-waiting')?.getBoundingClientRect()
+                return {
+                  waitingBottom: Math.round(waiting === undefined || waiting.height === 0 ? 0 : waiting.bottom),
+                  messages: Math.round(messages === undefined ? 0 : Math.max(0, Math.min(messages.bottom, cardRect.top) - Math.max(messages.top, 0))),
+                  room: Math.round(room.height),
+                  items: items.map(item => Math.round(item.getBoundingClientRect().height)),
+                  toChoices: items.map(item => {
+                    const choices = [...item.querySelectorAll<HTMLElement>('[data-question-choice]')]
+                    const last = choices.at(-1)
+                    return last === undefined ? 0 : Math.round(last.getBoundingClientRect().bottom - item.getBoundingClientRect().top)
+                  }),
+                  firstBottom: Math.round(
+                    Math.max(0, ...[...(items[0]?.querySelectorAll<HTMLElement>('[data-question-choice]') ?? [])].map(choice => choice.getBoundingClientRect().bottom)),
+                  ),
+                  roomBottom: Math.round(room.bottom),
+                  cardTop: Math.round(cardRect.top),
+                  cardBottom: Math.round(cardRect.bottom),
+                  viewport: window.innerHeight,
+                }
+              }),
+            )
+            // Told at the end of the test, with the other size's: one run measures both.
+            if (fit === null) return void misfits.push(`${size}: no batch card`)
+            yield* Effect.logInfo(`question fit ${size}: ${JSON.stringify(fit)}`)
+            // Its text and every choice; the own-answer box under them may wait below the fold.
+            for (const [index, height] of fit.toChoices.entries())
+              if (height > fit.room + 1)
+                misfits.push(`${size}: question ${String(index + 1)} is ${String(height)} px to its last choice in ${String(fit.room)} px of room (${JSON.stringify(fit)})`)
+            if (fit.firstBottom > fit.roomBottom + 1) misfits.push(`${size}: the first question is cut at rest (${JSON.stringify(fit)})`)
+            // The messages keep a strip above the form: the thread's line and the question's own row stay reachable.
+            if (fit.messages < 48) misfits.push(`${size}: the messages keep ${String(fit.messages)} px (${JSON.stringify(fit)})`)
+            // The run's line ("Waiting for your answers") stays whole above the card, not under its head.
+            if (fit.waitingBottom > fit.cardTop + 1) misfits.push(`${size}: the card covers the run's line (${JSON.stringify(fit)})`)
+            if (fit.cardTop < 0 || fit.cardBottom > fit.viewport) misfits.push(`${size}: the card leaves the screen (${JSON.stringify(fit)})`)
+            // The very long question: its text stops under a fade, its choices in view; Show more reads it all.
+            const long = page.locator('[data-question-item]').nth(1)
+            yield* Effect.promise(() => long.evaluate(node => node.scrollIntoView({ block: 'nearest' })))
+            yield* seeVisible(page, '[data-question-item] [data-question-choice="Run it weekly"]', 10_000)
+            yield* longShot(page, `${size}-long.png`)
+            const more = long.locator('[data-question-more]')
+            if ((yield* Effect.promise(() => more.count())) !== 1) return void misfits.push(`${size}: the very long question offers no Show more`)
+            yield* Effect.promise(() => more.click())
+            yield* seeText(page, '[data-question-item] [data-question-more]', 'Show less')
+            yield* seeText(page, '[data-question-item]', 'Step 14:')
+          })
+          const misfits: Array<string> = []
+          const longShot = shootInto({ directory: path.resolve(import.meta.dirname, '../../../plugins/agent-loop/artifacts/question-fit') })
           const first = yield* open(desktop)
           const server = yield* meta(first, 'notrecode-server')
           const token = yield* meta(first, 'notrecode-token')
@@ -124,7 +194,8 @@ describe('web: the question card layout and the status fold', () => {
           yield* seeText(first, form, 'Which database?')
           yield* seeText(first, form, 'Which runtime?')
           yield* seeText(first, form, 'Which cache?')
-          yield* waitText(first, `${form} [data-question-count]`, '3 questions')
+          // Over the message box the thread's line says who asks and how many; the form's foot counts the answers.
+          yield* waitText(first, `${form} [data-question-status]`, '0 of 3 answered')
           yield* waitText(first, `${form} [data-question-skip-form]`, 'Skip all')
           assert.strictEqual(yield* Effect.promise(() => first.locator(form).count()), 1, 'one form holds the batch')
           assert.strictEqual(
@@ -233,6 +304,8 @@ describe('web: the question card layout and the status fold', () => {
           // The chat composer, once the question is answered: the look the own-answer box must match.
           yield* shoot(first, 'chat-composer-desktop.png')
 
+          yield* longBatch(first, 'desktop', (yield* startTurn('ask long batch')).threadId)
+
           const narrowSingle = yield* open(phone, { navigationTimeout: 120_000 })
           const singlePhone = yield* startTurn('ask single')
           yield* show(narrowSingle, singlePhone.threadId)
@@ -253,7 +326,7 @@ describe('web: the question card layout and the status fold', () => {
           yield* seeVisible(narrow, form, 45_000)
           yield* seeText(narrow, form, 'Which database?')
           yield* seeText(narrow, form, 'Which cache?')
-          yield* waitText(narrow, `${form} [data-question-count]`, '3 questions')
+          yield* waitText(narrow, `${form} [data-question-status]`, '0 of 3 answered')
           yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(narrow, 'batch-phone-01-open.png')
@@ -331,6 +404,8 @@ describe('web: the question card layout and the status fold', () => {
             [],
             'no page errors',
           )
+          yield* longBatch(narrow, 'phone', (yield* startTurn('ask long batch')).threadId)
+          assert.deepStrictEqual(misfits, [], 'each question of a real batch reads whole in the card, desktop and phone')
           yield* Effect.promise(() => narrow.close())
         }).pipe(Effect.scoped),
       liveTimeout,

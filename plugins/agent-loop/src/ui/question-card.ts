@@ -174,6 +174,8 @@ export const QuestionCardMessage = UiSchema.TaggedEnum({
   Skipped: {},
   UseReply: { id: Schema.String, messageId: Schema.String },
   Folded: {},
+  /** "Show more" or "Show less" under a very long question's text. */
+  ToggledWhole: { id: Schema.String },
   /** "Look" on a visual review: the card draws the review itself, over the whole window, and names it in the address bar. */
   Looked: { id: Schema.String },
   /** The line of several waiting reviews, opened or folded: this device keeps it for the thread. */
@@ -412,11 +414,6 @@ const styles = {
     color: 'fg',
     // A preview reads at a glance here and leaves the choices on screen; the timeline card draws it at full height.
     '& iframe': { height: '160px' },
-    // A batch fits the dock's approval room (40 dvh, `thread-panel-part.ts` `dock`) whole: its questions scroll inside
-    // it (`batchBody`), and its head and its Skip/Submit row stay in view, so no row of the card sits under the box.
-    // Desktop: the current question with its own-answer box and attach row shows at rest, and the timeline keeps at least
-    // 360 px above the dock (the jump row sits over the timeline, not over the card). The dock's own padding is 24 px.
-    // A phone keeps a little of the list above the footer, so its body scrolls under a fade.
     '&[data-question-batch]': {
       display: 'flex',
       flexDirection: 'column',
@@ -430,8 +427,10 @@ const styles = {
     },
   }),
   /**
-   * The questions of a batch: the card's body, capped at 40 % of the window or 320 px, so the questions scroll inside it
-   * and never collapse to 0 px (ask hzxabq1v, 2026-12-31).
+   * The questions of a batch: the card's body, so the questions scroll inside it and never collapse to 0 px (ask hzxabq1v,
+   * 2026-12-31). It holds the first question whole, its text and every choice, without a scroll (owner, ask 4p8hfqrx:
+   * "having to scroll in there is horrible"): the dock's room (`thread-panel-part.ts` `dock`) less the card's head, its
+   * Skip/Submit row and the dock's padding, never less than 40 % of the window or 320 px.
    */
   batchBody: css.class({
     display: 'flex',
@@ -439,7 +438,8 @@ const styles = {
     gap: 1,
     flex: '1 1 auto',
     minHeight: 0,
-    maxHeight: 'min(40dvh, 320px)',
+    maxHeight: 'max(min(40dvh, 320px), min(calc(50dvh - 76px), calc(100dvh - 436px)))',
+    phone: { maxHeight: 'max(min(40dvh, 320px), calc(60dvh - 120px))' },
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     // A container for its own scroll state: the fade below shows only while the questions run past the bottom.
@@ -490,6 +490,32 @@ const styles = {
   origin: css.class({ fontSize: 'xs', color: 'fg-muted', minWidth: 0, overflowWrap: 'anywhere' }),
   progress: css.class({ flex: 'none', fontSize: 'xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   prompt: css.class({ margin: 0, fontWeight: 'medium', overflowWrap: 'anywhere' }),
+  longPrompt: css.class({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5 }),
+  /** A very long question's text, about nine lines of it: the rest under a fade until Show more. */
+  clamped: css.class({ position: 'relative', maxHeight: '180px', overflow: 'hidden' }),
+  clampFade: css.class({
+    position: 'absolute',
+    insetInline: 0,
+    bottom: 0,
+    height: '48px',
+    backgroundColor: 'bg-raised',
+    pointerEvents: 'none',
+    $raw: { maskImage: 'linear-gradient(to bottom, transparent, black)' },
+  }),
+  /** A quiet text button under the clamped text, as GitHub's "Show more" under a long comment. */
+  more: css.class({
+    minHeight: '28px',
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    font: 'inherit',
+    fontSize: 'xs',
+    cursor: 'pointer',
+    _hover: { color: 'fg' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
+    phone: { minHeight: 'tap', fontSize: 'sm' },
+  }),
   settled: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', overflowWrap: 'anywhere' }),
   settledList: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
   /** One question of an inline batch: its head, prompt and fields, then its own Skip toggle. */
@@ -538,6 +564,12 @@ const styles = {
     phone: { minHeight: 'tap', minWidth: 'tap', fontSize: 'sm' },
   }),
 }
+
+/**
+ * A question whose text alone would push its choices out of the card: past about nine lines at the card's width. GitHub's
+ * and Linear's long comments stop the same way, under a fade with Show more.
+ */
+const veryLong = (question: Question) => question.question.length > 900 || question.question.split('\n').length > 12
 
 const labelOf = (question: Question) => (question.header === undefined || question.header === '' ? question.question : question.header)
 
@@ -591,6 +623,8 @@ const QuestionCardModel = Schema.Struct({
   /** Above the composer (no call) it holds only what waits, and folds to one line. */
   place: Place,
   folded: Schema.Boolean,
+  /** The very long questions the person opened whole with Show more, by id. */
+  whole: Schema.Array(Schema.String),
   /** The tab whose composer takes this card's typed answers; `''` where none does, and the card has its own field. */
   panel: Schema.String,
   /** That composer's field holds words: a send answers with them, so the choices step back. */
@@ -742,6 +776,7 @@ export const QuestionCardNoDeps = Def.make({
       opened: false,
       place: 'timeline',
       folded: false,
+      whole: [],
       panel: '',
       typing: false,
       callId: '',
@@ -870,6 +905,7 @@ export const QuestionCardNoDeps = Def.make({
       return $.evolve({ busy: true, error: null }).run(AnswerQuestion.make({ id, draft, fromMessageId: messageId }))
     },
     Folded: $ => $.evolve({ folded: !$.model.folded }),
+    ToggledWhole: ($, { id }) => $.evolve({ whole: $.model.whole.includes(id) ? $.model.whole.filter(each => each !== id) : [...$.model.whole, id] }),
     Looked: ($, { id }) => {
       const question = findQuestion($.model, id)
       // A review the person sent from this thread opens too, from its line in the messages, as it was sent.
@@ -1187,11 +1223,28 @@ export const QuestionCardNoDeps = Def.make({
               .children(...alert),
       )
     const settled = questions.filter(question => question.status !== 'open')
-    const prompt = (question: Question) =>
-      h.div
+    const prompt = (question: Question) => {
+      const text = QuestionAnswer.rich(h, { text: question.question, label: 'Preview', pictureOf: pictureOf(question) })
+      if (!veryLong(question)) return h.div.attr('data-question-prompt', question.id).class(styles.prompt).children(...text)
+      // A very long question stops under a fade, its choices in sight below it; Show more reads it whole, maximize reads it large.
+      const whole = model.whole.includes(question.id)
+      return h.div
         .attr('data-question-prompt', question.id)
-        .class(styles.prompt)
-        .children(...QuestionAnswer.rich(h, { text: question.question, label: 'Preview', pictureOf: pictureOf(question) }))
+        .class(styles.longPrompt)
+        .children(
+          h.div
+            .class(classes(styles.prompt, !whole && styles.clamped))
+            .attr('data-question-clamped', whole ? undefined : '')
+            .children(...text, ...(whole ? [] : [h.div.class(styles.clampFade).attr('aria-hidden', 'true')])),
+          h.button
+            .attr('type', 'button')
+            .class(styles.more)
+            .attr('data-question-more', question.id)
+            .attr('aria-expanded', whole ? 'true' : 'false')
+            .on('click', () => QuestionCardMessage.ToggledWhole({ id: question.id }))
+            .children(whole ? 'Show less' : 'Show more'),
+        )
+    }
     /** Where a question came from when a subagent asked it in another thread: the eyebrow names that thread. */
     const origin = (question: Question) =>
       !relayed(question, model.thread)

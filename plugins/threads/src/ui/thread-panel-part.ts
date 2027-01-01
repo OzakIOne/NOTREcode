@@ -1345,6 +1345,9 @@ const styles = {
     flexDirection: 'column',
     minWidth: 0,
     minHeight: 0,
+    // A docked batch hides the jump row (`jumps`), so the list keeps no clearance under it: with the -32 px the card rode up
+    // over the run's line ("Waiting for your answers") once the batch took its room (ask 4p8hfqrx).
+    '&:has([data-question-batch]) [data-part="thread-scroll"]': { marginBottom: 0 },
     // On a short window the open batch takes the room of the run line ("Waiting for your answers"), which hides while the batch
     // is open: the card already says the turn waits on answers (owner, 2026-12-31).
     '@media (max-height: 520px)': {
@@ -2016,9 +2019,10 @@ const styles = {
     // A form's answers stay at the foot of this box: what takes the focus scrolls clear of them. A field scrolls to its
     // caret, not to its edge, so this is the answers' 62 px and the field's own room under the line.
     '&:has([data-dock-approval])': { scrollPaddingBottom: '80px' },
-    // A batch of questions: the dock takes up to half the window and scrolls the rows it holds (the batch card does not
-    // shrink, `question-card.ts`, `batch`). No floor: a floor of 200 px pushed the composer out of a 440 px window.
-    '&:has([data-question-batch])': { maxHeight: 'min(50dvh, calc(100dvh - 360px))' },
+    // A batch of questions: the dock takes the room the first whole question needs, a little over half the window, while
+    // the messages keep a strip above it (owner, ask 4p8hfqrx; `question-card.ts`, `batchBody`). No floor: a floor of
+    // 200 px pushed the composer out of a 440 px window.
+    '&:has([data-question-batch])': { maxHeight: 'min(calc(50dvh + 32px), calc(100dvh - 328px))' },
     // On a short window (under 520 px) the batch takes half the window: its questions scroll inside it, and the card keeps its
     // head and Skip/Submit row (`question-card.ts`). The run line above it hides there (`conversation`), so the room goes to
     // the card (owner, 2026-12-31: the card says the turn waits on answers; the line comes back when the batch is answered).
@@ -2028,10 +2032,10 @@ const styles = {
       '&:has([data-question-batch])': { maxHeight: 'none', flex: '1 1 0', minHeight: 0 },
     },
     // A phone keeps the context strip below the banner rows instead of letting it cover the last row; a phone's batch of
-    // questions takes 58dvh (`question-card.ts`, `batch`).
+    // questions takes 60dvh (`question-card.ts`, `batchBody`).
     phone: {
       '&:has([data-part="context-strip"] button)': { maxHeight: '40dvh' },
-      '&:has([data-question-batch])': { maxHeight: '58dvh' },
+      '&:has([data-question-batch])': { maxHeight: '60dvh' },
       '@media (max-height: 520px)': {
         '&:has([data-question-batch])': { maxHeight: 'none', flex: '1 1 0', minHeight: 0 },
       },
