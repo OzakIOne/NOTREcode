@@ -317,9 +317,10 @@ puts changes made by an agent first and leaves the reader independently optional
 ## Delivery order and proof
 
 Build on plugin-manager operations, Discover and host generation selection. Expose typed queries and commands through the
-existing registry on all channels. Steps 2–6 wait for the owner's go. Each one is useful without the next.
+existing registry on all channels. The owner gave the go for steps 2–6 on 1 January 2027 ("finish it to 100%", asks
+`vdj2nm0v`, `h1pwavw0`, `qp815fhz`); the work lines below track them. Each one is useful without the next.
 
-1. **Protect edits.** Built in 824634f75131, not landed when this was written. A replacement is fetched and verified before
+1. **Protect edits.** Landed in a93eb12678d and 01edb7775d5. A replacement is fetched and verified before
    anything moves. A failed replacement puts the edited version back. An edited older version stays in its folder, and removal keeps a
    copy under `plugin-edits`. Unproven: full disk, a crash during the move, someone else editing at that moment.
 2. **An agent changes one installed plugin. This is the smallest slice that proves the main path.** Three operations,
@@ -344,6 +345,36 @@ existing registry on all channels. Steps 2–6 wait for the owner's go. Each one
 
 For steps 2–4 also race two requests on one plugin and two plugins at once, interrupt each durable step and swap a file after
 verification. Require zero lost edits and zero unapproved runs. Capture desktop and 390 px, keyboard and touch, for every step with a screen.
+
+## Work
+
+Owner, 1 January 2027: "by making every plugin sourced we can easily apply local patches/updates … finish it to 100%.
+then explain how it works & show me how anyone can locally update any plugin (while keeping updates easy)" (asks
+`vdj2nm0v`, `h1pwavw0`, `qp815fhz`). Lines in delivery order; the first open one starts next.
+
+- [x] Step 1, protect edits: an update, reinstall, sync or removal never loses a local edit (a93eb12678d, 01edb7775d5) ^pse1prt0
+- [ ] Step 2, an agent changes one installed plugin: `plugins.edit.start`, `plugins.edit.apply`, `plugins.edit.undo` in
+      `plugins/plugin-manager` (contracts, manager, an edit store; the lock names the original tree and the edited tree
+      that runs), and `plugins.update` / `plugins.sync` leave an edited plugin running and say so. Proof on a scratch home
+      with `docs/guide/hello-panel`, as step 2 above says (asks `vdj2nm0v`, `h1pwavw0`) ^pse2edt7
+- [ ] An agent finds what to change: `ui.provenance` exposed to agents (`plugins/inspect/src/contracts.ts`),
+      `plugins.anatomy` names the source folder and author guide, `plugins.conformance` exposed and able to check a draft.
+      Starts after `pse2edt7` (ask `h1pwavw0`) waits:pse2edt7 ^pse3dsc4
+- [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
+      builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
+      `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
+- [ ] Step 4, an agent brings an update in: `plugins.edit.incoming` (inert fetch, automatic and three-way merge,
+      structured conflicts) and `plugins.edit.integrate` bound to the agreed version, the reading agent with limited tools,
+      built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`) waits:pse2edt7 ^pse5mrg2
+- [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
+      (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
+      a fetch (asks `vdj2nm0v`, `h1pwavw0`) ^pse6adm9
+- [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
+      `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
+- [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
+      (ask `h1pwavw0`) waits:pse2edt7 ^pse8xpt5
+- [ ] A short guide, with command output recorded on a scratch home: how a plugin runs from its source, how anyone
+      patches any plugin locally and how updates stay easy (ask `qp815fhz`) waits:pse2edt7 ^pse9gd6k
 
 ## Still open
 
