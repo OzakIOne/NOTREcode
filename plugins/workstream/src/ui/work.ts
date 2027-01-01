@@ -1818,6 +1818,11 @@ const styles = {
   noDescription: css.class({ margin: 0, fontSize: 'sm', color: 'fg-subtle' }),
   showAll: css.class({ alignSelf: 'flex-start', fontSize: 'xs' }),
   changed: css.class({ margin: 0, color: 'fg-subtle', fontSize: 'xs' }),
+  /**
+   * The line Activity keeps while its read runs: a row's size, quieter than a row, and still (DESIGN.md Motion). Its words
+   * sit where an event's do, past the glyph the row will carry, so the answer lands without a sideways step either.
+   */
+  activityWaiting: css.class({ color: 'fg-subtle', paddingInlineStart: '22px' }),
   /** A foldable section's head (Related 3, Activity 2): its chevron, its name and its count, the whole line a button. */
   sectionToggle: css.class({
     display: 'flex',
@@ -3510,7 +3515,10 @@ const changelogView = WorkDef.fragment((h, model: WorkModel) => {
     )
 })
 
-/** A foldable sheet section's head: chevron, name and count, one button (council round 16: Related 3, Activity 2). */
+/**
+ * A foldable sheet section's head: chevron, name and count, one button (council round 16: Related 3, Activity 2). A head
+ * with nothing counted yet names itself alone: `0` would claim an empty list while the read is still on its way.
+ */
 const sectionHead = (
   h: Html.H<typeof WorkMessage.Type>,
   model: WorkModel,
@@ -3527,7 +3535,9 @@ const sectionHead = (
       .children(
         h.span.attr('aria-hidden', 'true').attr('data-work-chevron', '').class(`${iconMasks.chevronDown} ${styles.groupChevron}`),
         input.label,
-        h.span.attr('data-work-section-count', String(input.count)).class(styles.sectionCount).children(String(input.count)),
+        input.count === 0
+          ? []
+          : h.span.attr('data-work-section-count', String(input.count)).class(styles.sectionCount).children(String(input.count)),
       ),
   )
 }
@@ -3632,7 +3642,9 @@ const changeWords = (entry: HistoryEntry, threadTitle: (id: string) => string): 
  * change read from a commit carries that commit's short id, so it reads apart from one an operation recorded.
  */
 const activityView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
-  const changes = model.historyKey === keyOf(row) ? model.history : []
+  const key = keyOf(row)
+  const loading = model.historyKey === key && model.historyState === 'loading'
+  const changes = model.historyKey === key ? model.history : []
   const changeCommits = new Set(changes.flatMap(entry => (entry.commit === null ? [] : [entry.commit.id])))
   const linkedThreads = new Set(changes.flatMap(entry => (entry.field === 'thread' && entry.after !== null ? [entry.after] : [])))
   const threadTitle = (id: string) => row.threads.find(thread => thread.id === id)?.title ?? id
@@ -3645,8 +3657,10 @@ const activityView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
       .filter(commit => !changeCommits.has(commit.id))
       .map(commit => ({ _tag: 'commit' as const, at: commit.at, key: `commit-${commit.id}`, commit })),
   ].toSorted((left, right) => (right.at ?? 0) - (left.at ?? 0))
-  const failed = model.historyKey === keyOf(row) && model.historyState === 'failed'
-  if (timeline.length === 0 && !failed) return []
+  const failed = model.historyKey === key && model.historyState === 'failed'
+  // A first open reads the item's history: its head and one row tall line hold the room meanwhile, so the sections under
+  // it never jump down when the answer lands. Nothing to show and nothing on its way: no section, as on a loaded item.
+  if (timeline.length === 0 && !failed && !loading) return []
   const glyphOf = (mask: string) =>
     h.span
       .attr('aria-hidden', 'true')
@@ -3673,7 +3687,7 @@ const activityView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
     .key('activity')
     .attr('data-work-activity-section', '')
     .attr('data-work-section', 'activity')
-    .attr('aria-busy', String(model.historyKey === keyOf(row) && model.historyState === 'loading'))
+    .attr('aria-busy', String(loading))
     .class(styles.peekSection)
     .children(
       sectionHead(h, model, { section: 'activity', label: 'Activity', count: timeline.length }),
@@ -3769,6 +3783,12 @@ const activityView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
                 )
             }),
             failed ? h.li.children(h.p.attr('role', 'status').class(styles.changed).children('Its changes could not be read; Refresh tries again.')) : [],
+            loading && timeline.length === 0
+              ? h.li
+                  .attr('data-work-activity-waiting', '')
+                  .class(styles.eventItem)
+                  .children(h.div.attr('role', 'status').class(`${styles.eventRow} ${styles.activityWaiting}`).children('Reading activity…'))
+              : [],
           ),
     )
 })

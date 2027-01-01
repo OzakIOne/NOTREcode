@@ -93,7 +93,7 @@ const until = (element: Element, selector: string, ready: (node: Element | null)
   })
 
 describe("the sections of an item's sheet", () => {
-  it.effect('a press aimed at Details still folds Details when Activity arrives above it', () =>
+  it.effect('a press aimed at Details still folds Details as Activity fills in above it', () =>
     Effect.gen(function* () {
       const element = document.createElement('div')
       document.body.append(element)
@@ -111,7 +111,7 @@ describe("the sections of an item's sheet", () => {
           KernelClient,
           KernelClient.of({
             ...client,
-            // The history answers only when the test says so: the sheet is open and pressed on before its Activity exists.
+            // The history answers only when the test says so: the sheet is open and pressed on before Activity has rows.
             invoke: (operation, input) =>
               operation.id === 'workstream.history'
                 ? Effect.andThen(Deferred.await(historyRead), client.invoke(operation, input))
@@ -125,12 +125,13 @@ describe("the sections of an item's sheet", () => {
       const toggle = yield* until(element, '[data-work-section-toggle="details"]', node => node !== null)
       assert.isTrue(toggle instanceof HTMLElement)
       if (!(toggle instanceof HTMLElement)) return
-      assert.isNull(element.querySelector('[data-work-section-toggle="activity"]'))
+      // The sheet keeps Activity's room while its read runs: the section is there already, one quiet line and busy.
+      assert.strictEqual(element.querySelector('[data-work-activity-section]')?.getAttribute('aria-busy'), 'true')
       toggle.click()
       yield* until(element, '[data-work-details]', node => node !== null)
 
       yield* Deferred.succeed(historyRead, undefined)
-      yield* until(element, '[data-work-section-toggle="activity"]', node => node !== null)
+      yield* until(element, '[data-work-activity-section][aria-busy="false"]', node => node !== null)
 
       // The very button the person aimed at is still the one of Details, so the press folds Details and leaves Activity.
       assert.strictEqual(toggle.getAttribute('data-work-section-toggle'), 'details')
