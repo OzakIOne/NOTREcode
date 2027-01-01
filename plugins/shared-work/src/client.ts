@@ -75,13 +75,18 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
     if (kept.role !== undefined) return { connection: { ...kept, role: kept.role }, service, result }
     // SAFETY: `maintainer` and `contributor` are `SharedRole`'s own members, and `People` is the one answer the
     // contract gives a maintainer, so the tag below decides the role.
-    const role = yield* service.send({ _tag: 'People' }).pipe(
+    const asked = yield* service.send({ _tag: 'People' }).pipe(
       Effect.match({
-        onSuccess: answer => (answer._tag === 'People' ? ('maintainer' as SharedRole) : ('contributor' as SharedRole)),
-        onFailure: () => 'contributor' as SharedRole,
+        onSuccess: answer => ({ role: answer._tag === 'People' ? ('maintainer' as SharedRole) : ('contributor' as SharedRole), answered: true }),
+        // Only the refusal a contributor gets (403, the service's maintainer-only answer) says who this person is. The
+        // client sets a status on every reply but 200, so an outage (500, 502, 503, 429) or no reply at all is no answer:
+        // that read says contributor and writes nothing down, so the next read asks again. A guess kept for the life of the
+        // file would hide a maintainer's `Choose tasks` and `Invite` after one outage.
+        onFailure: (error: { readonly status?: number | undefined }) => ({ role: 'contributor' as SharedRole, answered: error.status === 403 }),
       }),
     )
-    const remembered = { ...kept, role }
+    if (!asked.answered) return { connection: { ...kept, role: asked.role }, service, result }
+    const remembered = { ...kept, role: asked.role }
     yield* save(remembered).pipe(Effect.ignore)
 
     return { connection: remembered, service, result }
