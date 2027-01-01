@@ -23,8 +23,11 @@ import { Preview, sharedList, sharedPreview, sharedShare } from '../contracts.ts
 const Phase = Schema.Literals(['reading', 'open', 'shared', 'nothing'])
 
 export const SharedItemMessage = UiSchema.TaggedEnum({
-  /** The sheet this item sits in, read with its maintainer check and the exact public text: one answer for both. */
-  Read: { phase: Phase, preview: Schema.NullOr(Preview), id: Schema.String },
+  /**
+   * The sheet this item sits in, read with its exact public text: `maintainer` is whether this installation may share at
+   * all, since a contributor's list publishes nothing and a Share there would refuse.
+   */
+  Read: { phase: Phase, preview: Schema.NullOr(Preview), id: Schema.String, maintainer: Schema.Boolean },
   PressedShare: {},
   Shared: { notice: Schema.String },
   ShareFailed: { message: Schema.String },
@@ -46,16 +49,21 @@ export class ReadSharedItem extends Command.Service<ReadSharedItem>()('shared-wo
       return () =>
         // `sharedWork.list` answers with every shared task; a refusal means no connection, which is nothing to say here.
         id === ''
-          ? Effect.succeed(SharedItemMessage.Read({ phase: 'nothing', preview: null, id }))
+          ? Effect.succeed(SharedItemMessage.Read({ phase: 'nothing', preview: null, id, maintainer: false }))
           : client.invoke(sharedList, {}).pipe(
               Effect.matchEffect({
-                onFailure: () => Effect.succeed(SharedItemMessage.Read({ phase: 'nothing', preview: null, id })),
+                onFailure: () => Effect.succeed(SharedItemMessage.Read({ phase: 'nothing', preview: null, id, maintainer: false })),
                 onSuccess: list =>
                   client.invoke(sharedPreview, { ids: [id] }).pipe(
                     Effect.match({
                       onSuccess: preview =>
-                        SharedItemMessage.Read({ phase: list.items.some(item => item.id === id) ? 'shared' : 'open', preview, id }),
-                      onFailure: () => SharedItemMessage.Read({ phase: 'nothing', preview: null, id }),
+                        SharedItemMessage.Read({
+                          phase: list.items.some(item => item.id === id) ? 'shared' : 'open',
+                          preview,
+                          id,
+                          maintainer: list.me.role === 'maintainer',
+                        }),
+                      onFailure: () => SharedItemMessage.Read({ phase: 'nothing', preview: null, id, maintainer: false }),
                     }),
                   ),
               }),
@@ -88,6 +96,8 @@ const SharedItemModel = Schema.Struct({
   phase: Phase,
   preview: Schema.NullOr(Preview),
   id: Schema.String,
+  /** Whether this installation may share at all: a contributor's sheet draws nothing of this plugin. */
+  maintainer: Schema.Boolean,
   busy: Schema.Boolean,
   error: Schema.String,
   notice: Schema.String,
@@ -108,9 +118,9 @@ const Def = Html.component({ name: 'SharedWorkItem', model: SharedItemModel, mes
 const previewed = (preview: Preview, id: string) => preview.publicItems.find(item => item.id === id)
 
 export const SharedItemNoDeps = Def.make({
-  init: $ => $.set({ phase: 'reading', preview: null, id: '', busy: false, error: '', notice: '' }).run(ReadSharedItem.make({})),
+  init: $ => $.set({ phase: 'reading', preview: null, id: '', maintainer: false, busy: false, error: '', notice: '' }).run(ReadSharedItem.make({})),
   update: {
-    Read: ($, { phase, preview, id }) => $.evolve({ phase, preview, id, busy: false, error: '' }),
+    Read: ($, { phase, preview, id, maintainer }) => $.evolve({ phase, preview, id, maintainer, busy: false, error: '' }),
     PressedShare: $ => {
       const preview = $.model.preview
       if (preview === null) return $
@@ -120,9 +130,9 @@ export const SharedItemNoDeps = Def.make({
     ShareFailed: ($, { message }) => $.evolve({ busy: false, error: message }),
   },
   view: (h, model) => {
-    // Nothing to say: an installation without a joined list, a contributor, or a task the review refuses. The sheet
-    // draws its own sections exactly as it did before this plugin contributed an item.
-    if (model.phase === 'reading' || model.phase === 'nothing') return h.span
+    // Nothing to say: an installation without a joined list, a contributor (who shares nothing), or a task the review
+    // refuses. The sheet draws its own sections exactly as it did before this plugin contributed an item.
+    if (!model.maintainer || model.phase === 'reading' || model.phase === 'nothing') return h.span
 
     const error = model.error === '' ? null : h.p.attr('role', 'alert').attr('data-shared-item-error', '').class(inlineError).children(model.error)
     const notice = model.notice === '' ? null : h.p.attr('role', 'status').attr('data-shared-item-notice', '').class(styles.notice).children(model.notice)

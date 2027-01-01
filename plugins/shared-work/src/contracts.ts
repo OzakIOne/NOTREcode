@@ -76,6 +76,25 @@ export const sharedPreview = defineOperation({
   output: Preview,
   error: SharedWorkFailure,
 })
+/** A task a maintainer may offer: its id and the title the board draws, never its body. */
+export const OpenTask = Schema.Struct({
+  id: WorkId,
+  title: Schema.String.annotate({ description: 'The task as its work file writes it.' }),
+})
+
+/**
+ * The open tasks of this project, for the chooser a maintainer picks from: a finished task, a task advanced on trunk and
+ * an ask are left out. A task already on the shared list is the page's own to leave out, since the list is beside the
+ * chooser; whether a chosen task's public lines may leave is `sharedWork.preview`'s answer.
+ */
+export const sharedOpenTasks = defineOperation({
+  id: 'sharedWork.openTasks',
+  kind: 'query',
+  description: 'List the open tasks of this project a maintainer may choose to share, by id and title. Read-only.',
+  input: Schema.Struct({}),
+  output: Schema.Struct({ items: Schema.Array(OpenTask) }),
+  error: SharedWorkFailure,
+})
 export const sharedShare = defineOperation({
   id: 'sharedWork.share',
   kind: 'mutation',
@@ -124,4 +143,15 @@ export const sharedHandIn = defineOperation({
   output: results.HandIn,
   error: SharedWorkFailure,
 })
-export const operations = [sharedTake, sharedHandIn, sharedInvite, sharedJoin, sharedShare, sharedPreview, sharedConnect, sharedDisconnect, sharedList] as const
+export const operations = [
+  sharedTake,
+  sharedHandIn,
+  sharedInvite,
+  sharedJoin,
+  sharedShare,
+  sharedPreview,
+  sharedConnect,
+  sharedDisconnect,
+  sharedList,
+  sharedOpenTasks,
+] as const

@@ -8,7 +8,17 @@ import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design
 import { describeError } from '@notrecode/web-plugin/errors'
 import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Redacted, Schema } from 'effect'
-import { sharedConnect, sharedDisconnect, sharedHandIn, sharedJoin, sharedList, sharedTake } from '../contracts.ts'
+import {
+  sharedConnect,
+  sharedDisconnect,
+  sharedHandIn,
+  sharedJoin,
+  sharedList,
+  sharedOpenTasks,
+  sharedPreview,
+  sharedShare,
+  sharedTake,
+} from '../contracts.ts'
 
 /**
  * Shared, one step inside Workstreams (`workstream.pages`): the tasks a maintainer shared, who holds which and until
@@ -21,6 +31,14 @@ import { sharedConnect, sharedDisconnect, sharedHandIn, sharedJoin, sharedList, 
 const Listed = sharedList.output
 type Listed = typeof Listed.Type
 type Row = Listed['items'][number]
+
+const OpenTasks = sharedOpenTasks.output
+type OpenTasks = typeof OpenTasks.Type
+type Choice = OpenTasks['items'][number]
+
+/** The reviewed text of the chosen tasks: what Share sends, bound to the exact lines the person read. */
+const Reviewed = sharedPreview.output
+type Reviewed = typeof Reviewed.Type
 
 /** A claim this page took, so its row offers Hand in: the service names the holder, not who is asking. */
 const Taken = Schema.Struct({ item: Schema.String, epoch: Schema.String, number: Schema.Int })
@@ -56,6 +74,15 @@ export const SharedMessage = UiSchema.TaggedEnum({
   PressedRefresh: {},
   PressedDisconnect: {},
   Disconnected: {},
+  /** The maintainer's chooser: the open tasks of this project, the ones picked, and their reviewed public text. */
+  GotChoices: { items: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })) },
+  ChoicesFailed: { message: Schema.String },
+  ToggledChoice: { item: Schema.String },
+  Reviewed: { review: Reviewed },
+  ReviewRefused: { message: Schema.String },
+  PressedShareChoices: {},
+  SharedChoices: { notice: Schema.String },
+  ShareChoicesFailed: { message: Schema.String },
 })
 type SharedMessage = typeof SharedMessage.Type
 
@@ -180,6 +207,60 @@ export class DisconnectShared extends Command.Service<DisconnectShared>()('share
   )
 }
 
+/** The open tasks a maintainer picks from (`sharedWork.openTasks`): read once, when a maintainer's list answers. */
+export class ReadChoices extends Command.Service<ReadChoices>()('shared-work/ReadChoices', { args: {}, success: SharedMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return () =>
+        client.invoke(sharedOpenTasks, {}).pipe(
+          Effect.match({
+            onSuccess: answer => SharedMessage.GotChoices({ items: answer.items }),
+            onFailure: error => SharedMessage.ChoicesFailed({ message: describeError(error) }),
+          }),
+        )
+    }),
+  )
+}
+
+/** The exact public text of what is picked: every press on a choice reviews the whole selection again. */
+export class ReviewChoices extends Command.Service<ReviewChoices>()('shared-work/ReviewChoices', {
+  args: { ids: Schema.Array(Schema.String) },
+  success: SharedMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ ids }) =>
+        client.invoke(sharedPreview, { ids }).pipe(
+          Effect.match({
+            onSuccess: review => SharedMessage.Reviewed({ review }),
+            onFailure: error => SharedMessage.ReviewRefused({ message: describeError(error) }),
+          }),
+        )
+    }),
+  )
+}
+
+/** Publishes the reviewed selection, bound to the exact lines the person read. */
+export class ShareChoices extends Command.Service<ShareChoices>()('shared-work/ShareChoices', { args: { review: Reviewed }, success: SharedMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ review }) =>
+        client.invoke(sharedShare, review).pipe(
+          Effect.match({
+            onSuccess: answer => SharedMessage.SharedChoices({ notice: `Shared ${plural(review.publicItems.length, 'task')} · version ${String(answer.version)}` }),
+            onFailure: error => SharedMessage.ShareChoicesFailed({ message: describeError(error) }),
+          }),
+        )
+    }),
+  )
+}
+
 const SharedModel = Schema.Struct({
   /**
    * `reading` until the first answer; `away` with nothing joined (the invite field); `failed` when a kept connection did
@@ -204,6 +285,15 @@ const SharedModel = Schema.Struct({
   intent: Schema.String,
   taken: Schema.Array(Taken),
   pullRequests: Schema.Record(Schema.String, Schema.String),
+  /** The maintainer's chooser: the open tasks, the ones picked, and their exact public text once reviewed. */
+  candidates: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
+  candidatesRead: Schema.Boolean,
+  choices: Schema.Array(Schema.String),
+  review: Schema.NullOr(Reviewed),
+  reviewing: Schema.Boolean,
+  sharingChoices: Schema.Boolean,
+  choicesError: Schema.String,
+  choicesNotice: Schema.String,
 })
 type SharedModel = typeof SharedModel.Type
 
@@ -297,7 +387,67 @@ const styles = {
   command: css.class({ fontFamily: 'mono', fontSize: 'sm' }),
   notice: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' }),
   actions: css.class({ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }),
+  /** The maintainer's chooser: a heading, a checkbox per open task, the reviewed text, then one Share. */
+  choose: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingBlock: 1.5, borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' }),
+  chooseTitle: css.class({ margin: 0, color: 'fg', fontSize: 'md', fontWeight: 'semibold' }),
+  choice: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '44px', color: 'fg', fontSize: 'md', phone: { minHeight: 'tap' } }),
+  reviewed: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25 }),
 }
+
+/**
+ * The maintainer's own verb (`Choose tasks`): the open tasks of this project as checkboxes, the exact text others will
+ * see of what is picked, and one Share bound to that text. A contributor never draws it, and a task already on the list
+ * is not offered again — its row in the list above says who holds it.
+ */
+const chooser = (h: Html.H<typeof SharedMessage.Type>, model: SharedModel) =>
+  h.section.class(styles.choose).attr('data-shared-choose', '').children(
+    h.h2.class(styles.chooseTitle).children('Choose tasks'),
+    model.candidates.length === 0
+      ? h.p
+          .class(styles.hint)
+          .attr('data-shared-choose-empty', '')
+          .children(model.candidatesRead ? 'No open task of this repository is left to share.' : 'Reading the open tasks of this repository…')
+      : h.div.class(styles.list).children(
+          ...model.candidates.map(candidate =>
+            h.label
+              .key(candidate.id)
+              .class(styles.choice)
+              .attr('data-shared-choice', candidate.id)
+              .children(
+                h.input
+                  .attr('type', 'checkbox')
+                  .checked(model.choices.includes(candidate.id))
+                  .on('change', SharedMessage.ToggledChoice({ item: candidate.id })),
+                candidate.title,
+              ),
+          ),
+        ),
+    model.review === null
+      ? null
+      : h.div.attr('data-shared-review', '').class(styles.reviewed).children(
+          h.p.class(styles.summary).children(model.reviewing ? 'Reading what others will see…' : 'Others will see'),
+          ...model.review.publicItems.map(item =>
+            h.div.key(item.id).class(styles.reviewed).children(h.span.class(styles.title).children(item.title), h.span.class(styles.text).children(item.text)),
+          ),
+        ),
+    model.choicesError === '' ? null : h.p.attr('role', 'alert').attr('data-shared-choices-error', '').class(inlineError).children(model.choicesError),
+    model.choicesNotice === '' ? null : h.p.attr('role', 'status').attr('data-shared-choices-notice', '').class(styles.notice).children(model.choicesNotice),
+    h.div.class(styles.actions).children(
+      h.button
+        .attr('type', 'button')
+        .attr('data-shared-share-choices', '')
+        .attr('disabled', model.review === null || model.sharingChoices || model.reviewing ? '' : undefined)
+        .class(classes(buttonClasses.primarySm, phoneTargets))
+        .on('click', SharedMessage.PressedShareChoices())
+        .children(
+          model.sharingChoices
+            ? 'Sharing…'
+            : model.review === null
+              ? 'Choose a task to share'
+              : `Share ${plural(model.review.publicItems.length, 'task')}`,
+        ),
+    ),
+  )
 
 const SharedDef = Html.component({ name: 'SharedWork', model: SharedModel, message: SharedMessage, events: IslandEvents })
 
@@ -321,9 +471,23 @@ export const SharedWorkNoDeps = SharedDef.make({
       intent: Intent.fresh(),
       taken: [],
       pullRequests: {},
+      candidates: [],
+      candidatesRead: false,
+      choices: [],
+      review: null,
+      reviewing: false,
+      sharingChoices: false,
+      choicesError: '',
+      choicesNotice: '',
     }).run(ReadShared.make({})),
   update: {
-    GotList: ($, { list, place }) => $.evolve({ phase: 'listed', place: place ?? $.model.place, list, busy: false, error: '' }),
+    GotList: ($, { list, place }) => {
+      const listed = $.evolve({ phase: 'listed', place: place ?? $.model.place, list, busy: false, error: '' })
+      // Only a maintainer picks tasks to share, and only the page asks: the entry beside the title reads the count alone.
+      const choosing = (place ?? $.model.place) === 'page' && list.me.role === 'maintainer'
+
+      return choosing && !$.model.candidatesRead ? listed.run(ReadChoices.make({})) : listed
+    },
     // The service did not answer: a list on screen stays with the reason above it; with none, the reason and Retry.
     ListFailed: ($, { message, place }) =>
       $.model.list === null
@@ -371,6 +535,30 @@ export const SharedWorkNoDeps = SharedDef.make({
     },
     HandedIn: ($, { item, notice }) =>
       $.evolve({ taking: '', notice, taken: notice === '' ? $.model.taken.filter(each => each.item !== item) : $.model.taken }).run(ReadShared.make({})),
+    GotChoices: ($, { items }) =>
+      // A task already on the list is the list's own row, so the chooser leaves it out.
+      $.evolve({
+        candidatesRead: true,
+        candidates: items.filter(item => !($.model.list?.items ?? []).some(row => row.id === item.id)),
+        choicesError: '',
+      }),
+    ChoicesFailed: ($, { message }) => $.evolve({ candidatesRead: true, candidates: [], choicesError: message }),
+    ToggledChoice: ($, { item }) => {
+      const picked = $.model.choices.includes(item) ? $.model.choices.filter(each => each !== item) : [...$.model.choices, item]
+      const toggled = $.evolve({ choices: picked, choicesNotice: '', review: picked.length === 0 ? null : $.model.review })
+
+      return picked.length === 0 ? toggled.evolve({ reviewing: false }) : toggled.evolve({ reviewing: true }).run(ReviewChoices.make({ ids: picked }))
+    },
+    Reviewed: ($, { review }) => $.evolve({ review, reviewing: false, choicesError: '', choicesNotice: '' }),
+    ReviewRefused: ($, { message }) => $.evolve({ review: null, reviewing: false, choicesError: message }),
+    PressedShareChoices: $ => {
+      const review = $.model.review
+      if (review === null) return $
+      return $.evolve({ sharingChoices: true, choicesError: '', choicesNotice: '' }).run(ShareChoices.make({ review }))
+    },
+    SharedChoices: ($, { notice }) =>
+      $.evolve({ sharingChoices: false, choices: [], review: null, candidatesRead: false, candidates: [], choicesNotice: notice }).run(ReadShared.make({})),
+    ShareChoicesFailed: ($, { message }) => $.evolve({ sharingChoices: false, choicesError: message }),
     PressedRefresh: $ => $.evolve({ busy: true, notice: '', error: '' }).run(ReadShared.make({})),
     PressedDisconnect: $ => $.evolve({ busy: true }).run(DisconnectShared.make({})),
     Disconnected: $ => $.evolve({ phase: 'away', list: null, busy: false, taken: [], error: '', notice: '' }),
@@ -588,6 +776,7 @@ export const SharedWorkNoDeps = SharedDef.make({
         list.items.length === 0
           ? h.p.class(styles.summary).attr('data-shared-empty', '').children('Nothing is shared yet. A maintainer shares tasks from their Workstreams.')
           : h.ul.class(styles.list).children(...list.items.map(rowView)),
+        list.me.role === 'maintainer' ? chooser(h, model) : null,
         h.div
           .class(styles.actions)
           .children(
@@ -603,7 +792,20 @@ export const SharedWorkNoDeps = SharedDef.make({
 })
 
 export const SharedWork = SharedWorkNoDeps.pipe(
-  Component.provide([ReadShared.layer, ConnectShared.layer, JoinShared.layer, TakeShared.layer, HandInShared.layer, DisconnectShared.layer], { local: true }),
+  Component.provide(
+    [
+      ReadShared.layer,
+      ConnectShared.layer,
+      JoinShared.layer,
+      TakeShared.layer,
+      HandInShared.layer,
+      DisconnectShared.layer,
+      ReadChoices.layer,
+      ReviewChoices.layer,
+      ShareChoices.layer,
+    ],
+    { local: true },
+  ),
 )
 
 export default { component: SharedWork, events: IslandEvents } satisfies IslandModule

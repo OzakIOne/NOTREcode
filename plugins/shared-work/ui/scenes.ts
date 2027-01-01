@@ -21,7 +21,8 @@ const list = {
   epoch: 'epoch-1',
   now,
   workspace: 'acme-docs',
-  me: { name: 'sam', role: 'maintainer' as const },
+  // The contributor's list: the chooser is the maintainer's alone, so these pictures show the rows anybody sees.
+  me: { name: 'sam', role: 'contributor' as const },
   items: [
     row('ab12cd34', 'Fix the broken links on the install page', 'Three links point at the old docs host.'),
     row('ef56ab78', 'Add a phone screenshot to the quick start', 'The quick start shows only the desktop layout.'),
@@ -45,7 +46,21 @@ const list = {
 type Listed = typeof list
 const nothing: Listed['items'] = []
 
-const listed = (output: Listed) => [{ operation: 'sharedWork.list', reply: { ok: true as const, output } }]
+/** The same list on the maintainer's installation, whose page also picks tasks to share. */
+const maintained = { ...list, me: { name: 'sam', role: 'maintainer' as const } }
+
+/** The open tasks the maintainer picks from: a task already on the list is not offered a second time. */
+const openTasks = {
+  items: [
+    { id: 'mn12pq34', title: 'Rewrite the install steps' },
+    { id: 'rs34tv56', title: 'Add a search box to the docs' },
+  ],
+}
+
+const listed = (output: Listed) => [
+  { operation: 'sharedWork.list', reply: { ok: true as const, output } },
+  { operation: 'sharedWork.openTasks', reply: { ok: true as const, output: openTasks } },
+]
 const unanswered = [
   {
     operation: 'sharedWork.list',
@@ -68,10 +83,23 @@ export default defineScenes({
       label: 'Joined, nothing shared yet',
       state: 'empty',
       viewport: 'desktop',
-      fixtures: listed({ ...list, items: nothing }),
+      fixtures: listed({ ...maintained, items: nothing }),
     },
     { id: 'shared-work-loading', label: 'Reading shared work', state: 'loading', viewport: 'desktop', fixtures: [] },
-    { id: 'shared-work-populated', label: 'Free, held, handed in and done', state: 'populated', viewport: 'desktop', fixtures: listed(list) },
-    { id: 'shared-work-phone', label: 'The shared list on a phone', state: 'phone', viewport: 'phone', fixtures: listed(list) },
+    {
+      id: 'shared-work-populated',
+      label: 'Free, held, handed in and done, and Choose tasks on a maintainer’s page',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: listed(maintained),
+    },
+    { id: 'shared-work-phone', label: 'The shared list on a phone', state: 'phone', viewport: 'phone', fixtures: listed(maintained) },
+    {
+      id: 'shared-work-contributor',
+      label: 'A contributor’s page: the same rows, and no Choose tasks',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'sharedWork.list', reply: { ok: true as const, output: list } }],
+    },
   ],
 })

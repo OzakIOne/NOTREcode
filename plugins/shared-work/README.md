@@ -22,6 +22,13 @@ A maintainer shares a task from the task itself: open it in Workstreams and its 
 exact public title and text, then **Share this task**. An installation without a joined list, or a task the review
 refuses, leaves the sheet exactly as it was: no row and no button that would refuse.
 
+## Choosing tasks, for a maintainer
+
+A maintainer's Shared page ends with **Choose tasks**: this project's open tasks as checkboxes, the tasks already on the
+list left out, and, as each one is picked, the exact text others will see. **Share** publishes that text and nothing else,
+and the list reads again with the new tasks in it. A contributor's page never offers it: a share needs the maintainer's
+token, so the verb belongs to whoever holds it.
+
 ## The entry in the Workstreams header
 
 Beside Refresh, **Shared →** carries the number of free tasks once this installation joined (`Shared · 3 free`), and its
@@ -48,6 +55,7 @@ their name stays unknown, so their own held tasks stay on the Shared page until 
 | `sharedWork.join`       | person only     | Join a workspace from an invite link; the token it gives is kept in the secret store.  |
 | `sharedWork.list`       | person or agent | List the shared tasks, their holders and pull requests.                                |
 | `sharedWork.disconnect` | person only     | Remove the connection.                                                                 |
+| `sharedWork.openTasks`  | person or agent | The open tasks of this project a maintainer may pick from, by id and title.             |
 | `sharedWork.preview`    | person or agent | The exact public title and text of the open tasks named by id, read from the board.    |
 | `sharedWork.share`      | person only     | Publish the reviewed tasks. Review again if anything changed.                          |
 | `sharedWork.take`       | person or agent | Take one task for a claim. Reuse the same operation id when retrying.                  |
@@ -78,6 +86,8 @@ hint is `notre plugins enable workstream`, then review the tasks again. The othe
   the item sheet with shared work off (no empty row, no dead button), and Workstreams naming none of these operations.
 - `test/shared-source.test.ts`: the Shared source — this person's tasks only, free and other people's left out, gone
   with its plugin, and a connection that answers no name holding nothing.
+- `test/shared-page.effect.test.ts` also holds the chooser: a maintainer is offered it, a contributor never is, the
+  tasks already shared are left out, a refused pick says why, and Share sends exactly the reviewed text.
 - `test/shared-item.effect.test.ts`: the sheet's item — the public text, Share sending exactly the review, a task already
   shared, a refused share, and nothing at all when there is nothing to say.
 - `apps/work-service/test/worker.system.test.ts`: the take, hand-in and share paths against the Worker fixture.

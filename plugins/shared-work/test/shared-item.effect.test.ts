@@ -36,9 +36,9 @@ describe('the shared item of a work sheet', () => {
   it.effect('scene: reading the sheet\u2019s item draws nothing yet, and a task the review answers shows what others will see', () =>
     Effect.gen(function* () {
       const reading = yield* HtmlScene.make(SharedItemNoDeps, {})
-      reading.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'reading', preview: null, id: '' })).expect(box).toBeAbsent()
+      reading.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'reading', preview: null, id: '', maintainer: false })).expect(box).toBeAbsent()
       const s = yield* HtmlScene.make(SharedItemNoDeps, {})
-      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'open', preview, id }))
+      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'open', preview, id, maintainer: true }))
         .expect(Locator.attr('data-shared-item', 'open'))
         .toExist()
         .expect(Locator.inside(box, Locator.attr('data-shared-item-title')))
@@ -58,7 +58,7 @@ describe('the shared item of a work sheet', () => {
   it.effect('scene: a task already on the shared list says so, and offers no share', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedItemNoDeps, {})
-      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'shared', preview, id }))
+      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'shared', preview, id, maintainer: true }))
         .expect(Locator.attr('data-shared-item', 'shared'))
         .toHaveText(/^On the shared list\.$/u)
         .expect(share)
@@ -71,7 +71,7 @@ describe('the shared item of a work sheet', () => {
   it.effect('scene: nothing to say draws nothing at all, neither a row nor a button', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedItemNoDeps, {})
-      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'nothing', preview: null, id }))
+      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'nothing', preview: null, id, maintainer: false }))
         .expect(box)
         .toBeAbsent()
         .expect(share)
@@ -81,10 +81,22 @@ describe('the shared item of a work sheet', () => {
     }),
   )
 
+  // Planted fault: draw the share for a contributor, and their sheet offers a verb the service refuses.
+  it.effect('scene: a contributor’s sheet draws nothing of this plugin, even for a task it could share', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedItemNoDeps, {})
+      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'open', preview, id, maintainer: false }))
+        .expect(box)
+        .toBeAbsent()
+        .expect(share)
+        .toBeAbsent()
+    }),
+  )
+
   it.effect('story: a refused share keeps the text on screen and says why', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedItemNoDeps, {})
-      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'open', preview, id }))
+      s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'open', preview, id, maintainer: true }))
         .click(share)
         .resolve(ShareSharedItem, SharedItemMessage.ShareFailed({ message: 'This review no longer matches the shared work.' }))
         .expect(Locator.attr('data-shared-item-error'))

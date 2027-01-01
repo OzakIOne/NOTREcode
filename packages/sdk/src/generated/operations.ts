@@ -527,6 +527,7 @@ export const exposedOperationIds: ReadonlyArray<string> = [
   "sharedWork.disconnect",
   "sharedWork.handIn",
   "sharedWork.list",
+  "sharedWork.openTasks",
   "sharedWork.preview",
   "sharedWork.share",
   "sharedWork.take",
@@ -1767,6 +1768,7 @@ export interface ExposedOperations {
   readonly "sharedWork.disconnect": { readonly kind: "mutation"; readonly input: unknown; readonly output: { readonly connected: false } }
   readonly "sharedWork.handIn": { readonly kind: "mutation"; readonly input: { readonly item: string; readonly epoch: string; readonly number: number; readonly pullRequest: number }; readonly output: Granted | Refused }
   readonly "sharedWork.list": { readonly kind: "query"; readonly input: unknown; readonly output: { readonly _tag: "List"; readonly tag: string; readonly version: number; readonly epoch: string; readonly now: number; readonly items: ReadonlyArray<{ readonly id: string; readonly title: string; readonly text: string; readonly done: boolean; readonly claim: Claim | null; readonly pullRequest: number | null; readonly canTake: boolean; readonly avatarInitial: string | null }>; readonly workspace: string; readonly me: { readonly name: string | null; readonly role: "maintainer" | "contributor" } } }
+  readonly "sharedWork.openTasks": { readonly kind: "query"; readonly input: unknown; readonly output: { readonly items: ReadonlyArray<{ readonly id: string; readonly title: string }> } }
   readonly "sharedWork.preview": { readonly kind: "query"; readonly input: { readonly ids: ReadonlyArray<string> }; readonly output: SharedWorkPreviewOutput }
   readonly "sharedWork.share": { readonly kind: "mutation"; readonly input: SharedWorkPreviewOutput; readonly output: { readonly version: number } }
   readonly "sharedWork.take": { readonly kind: "mutation"; readonly input: { readonly item: string; readonly operation: string }; readonly output: Granted | { readonly _tag: "Held"; readonly claim: Claim } | Refused }

@@ -6,7 +6,10 @@ import SharedIsland, {
   ConnectShared,
   JoinShared,
   HandInShared,
+  ReadChoices,
   ReadShared,
+  ReviewChoices,
+  ShareChoices,
   SharedMessage,
   SharedWork,
   SharedWorkNoDeps,
@@ -32,7 +35,8 @@ const list = {
   epoch: 'e1',
   now,
   workspace: 'my-project',
-  me: { name: 'me', role: 'maintainer' as const },
+  // The person who joined: a contributor, so the chooser is not offered here (the maintainer's page is `maintained`).
+  me: { name: 'me', role: 'contributor' as const },
   items: [
     { id: 'a', title: 'Fix the parser', text: 'It drops a comment.', done: false, claim: null, pullRequest: null, canTake: true, avatarInitial: null },
     {
@@ -57,6 +61,21 @@ const list = {
     },
     { id: 'd', title: 'Old task', text: '', done: true, claim: null, pullRequest: 7, canTake: false, avatarInitial: null },
   ],
+} as const
+
+/** The same list on the maintainer's installation: the chooser is offered, next to the rows a contributor sees. */
+const maintained = { ...list, me: { name: 'main', role: 'maintainer' as const } } as const
+
+/** The open tasks of the project the maintainer picks from. */
+const openTasks = { items: [{ id: 'e', title: 'Tidy the headers' }] } as const
+
+/** The review of one task, as `sharedWork.preview` answers it. */
+const review = {
+  address: 'https://work.example.com',
+  workspace: 'my-project',
+  version: 1,
+  epoch: 'e1',
+  publicItems: [{ id: 'e', title: 'Tidy the headers', text: 'Every heading says what the section holds.' }],
 } as const
 
 describe('Shared page', () => {
@@ -203,6 +222,77 @@ describe('Shared page', () => {
         .toHaveText('my-project · 0 tasks · 0 free')
         .expect(Locator.attr('data-shared-empty'))
         .toHaveText(/A maintainer shares tasks/u)
+    }),
+  )
+
+  // Choosing tasks to share is the maintainer's own verb. Planted fault: draw the chooser for whoever reads the page,
+  // and a contributor is offered a Share the service refuses.
+  it.effect('scene: a maintainer is offered Choose tasks, and a contributor is never offered it', () =>
+    Effect.gen(function* () {
+      const mine = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      mine
+        .resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .expect(Locator.attr('data-shared-choose'))
+        .toExist()
+        .expect(Locator.attr('data-shared-row', 'b'))
+        .toExist()
+        .expectExact(ReadChoices.make({}))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: openTasks.items }))
+      const theirs = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      theirs
+        .resolve(ReadShared, SharedMessage.GotList({ list }))
+        .expect(Locator.attr('data-shared-choose'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-row', 'b'))
+        .toExist()
+    }),
+  )
+
+  it.effect('scene: the chooser offers this project\u2019s open tasks, leaves the ones already shared out, and says why a pick is refused', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: [{ id: 'e', title: 'Tidy the headers' }, { id: 'b', title: 'Write the guide' }] }))
+        .expect(Locator.attr('data-shared-choice', 'e'))
+        .toHaveText('Tidy the headers')
+        // `b` is on the list above, so the chooser never offers it a second time.
+        .expect(Locator.attr('data-shared-choice', 'b'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-share-choices'))
+        .toHaveText('Choose a task to share')
+        // A checkbox fires `change` with `checked` flipped, so the press lands on the field itself.
+        .click(Locator.inside(Locator.attr('data-shared-choice', 'e'), Locator.tag('input')))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .resolve(ReviewChoices, SharedMessage.ReviewRefused({ message: 'This selection cannot be shared.' }))
+        .expect(Locator.attr('data-shared-choices-error'))
+        .toHaveText('This selection cannot be shared.')
+        .expect(Locator.attr('data-shared-review'))
+        .toBeAbsent()
+    }),
+  )
+
+  // Planted fault: share without the review, and the service publishes text nobody read.
+  it.effect('story: a pick shows what others will see, Share sends exactly that text, and the list reads again', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: openTasks.items }))
+        .click(Locator.inside(Locator.attr('data-shared-choice', 'e'), Locator.tag('input')))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .resolve(ReviewChoices, SharedMessage.Reviewed({ review }))
+        .expect(Locator.attr('data-shared-review'))
+        .toHaveText(/Others will seeTidy the headersEvery heading says what the section holds\./u)
+        .expect(Locator.attr('data-shared-share-choices'))
+        .toHaveText('Share 1 task')
+        .click(Locator.attr('data-shared-share-choices'))
+        .expectExact(ShareChoices.make({ review }))
+        .resolve(ShareChoices, SharedMessage.SharedChoices({ notice: 'Shared 1 task · version 2' }))
+        .expect(Locator.attr('data-shared-choices-notice'))
+        .toHaveText('Shared 1 task · version 2')
+        // The list is read again, so the shared task turns up in it, and the chooser is read again for the rest.
+        .expectExact(ReadShared.make({}))
+        .resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: [] }))
     }),
   )
 

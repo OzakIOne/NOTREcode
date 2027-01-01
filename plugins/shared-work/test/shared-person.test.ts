@@ -11,7 +11,7 @@ import { Effect, FileSystem, Path, Redacted } from 'effect'
 import { sharedInvite, sharedJoin, sharedDisconnect, sharedShare, sharedConnect } from '../src/contracts.ts'
 import { sharedWorkPlugin } from '../src/plugin.ts'
 
-it.effect('every public channel gets the seven shared work tools without Invite or Join', () =>
+it.effect('every public channel gets the shared work tools without Invite or Join', () =>
   Effect.gen(function* () {
     const base = definePlugin({
       id: 'shared-work-exposure-base',
@@ -27,6 +27,7 @@ it.effect('every public channel gets the seven shared work tools without Invite 
       'sharedWork.disconnect',
       'sharedWork.handIn',
       'sharedWork.list',
+      'sharedWork.openTasks',
       'sharedWork.preview',
       'sharedWork.share',
       'sharedWork.take',
