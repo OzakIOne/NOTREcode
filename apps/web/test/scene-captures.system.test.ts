@@ -275,9 +275,7 @@ describe('the scene captures', () => {
               if (found instanceof HTMLElement) found.scrollTop = found.scrollHeight
             }),
           )
-          const lee = yield* Effect.promise(() =>
-            page.locator('[data-share="sheet"]').getByText('Lee', { exact: true }).first().boundingBox(),
-          )
+          const lee = yield* Effect.promise(() => page.locator('[data-share="sheet"]').getByText('Lee', { exact: true }).first().boundingBox())
           const after = yield* Effect.promise(measure)
           assert.isNotNull(lee, `${scene.id}: Lee's row is in the list`)
           assert.isNotNull(after, `${scene.id}: the list is still there after scrolling`)
