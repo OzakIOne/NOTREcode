@@ -228,9 +228,9 @@ const elementRules: ReadonlyArray<ElementRule> = [
     mark: /\bcopyText\b|\bcopyRich\b/u,
     where: 'nearby',
     known: [
-      'clipboard copy: plugins/pr-cockpit/src/ui/components/copy-to-clipboard.ts', // to fix: k4vm9cz3
-      'clipboard copy: plugins/threads/src/ui/image-actions.ts', // to fix: k4vm9cz3
-      'clipboard copy: plugins/threads/src/ui/timeline-component.ts', // to fix: k4vm9cz3
+      // Writes the picture alone, with ClipboardItem inside the click, which Safari's permission needs: copyRich awaits
+      // the picture first and always writes the plain text beside it.
+      'clipboard copy: plugins/threads/src/ui/image-actions.ts',
     ],
   },
 ]

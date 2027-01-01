@@ -97,6 +97,22 @@ export class CopyShapes {
 }
 
 /**
+ * The clipboard when a copy may carry a picture: `ClipboardItem` and `clipboard.write` exist in a secure context only,
+ * so a page served over plain HTTP from a phone or LAN address has the text path and nothing here.
+ */
+const richClipboard = (): Clipboard | undefined => {
+  // SAFETY: `navigator.clipboard` is missing outside a secure context, which the `undefined` check below handles.
+  // oxlint-disable-next-line notrecode/no-secure-context-api -- guarded: a page without a secure context gets the text path
+  const clipboard = navigator.clipboard as Clipboard | undefined
+  return clipboard !== undefined && 'ClipboardItem' in globalThis && typeof clipboard.write === 'function' ? clipboard : undefined
+}
+
+/** Whether a copy here can carry a picture: what a view asks before it offers one, `copyRich` writing the text when not. */
+export class RichCopy {
+  static readonly available = (): boolean => richClipboard() !== undefined
+}
+
+/**
  * A message on the clipboard as rich content: its Markdown as the text (`text/plain`, and `text/markdown` where the
  * browser keeps it), its machine-readable copy where the browser keeps one, plus its first image as a picture, where
  * `ClipboardItem` allows one. A browser without a rich clipboard, or one that refuses the image, still gets the Markdown
@@ -104,10 +120,8 @@ export class CopyShapes {
  */
 export const copyRich = (input: { readonly text: string; readonly image: string; readonly message?: string }): Effect.Effect<boolean> =>
   Effect.suspend((): Effect.Effect<boolean> => {
-    // SAFETY: `navigator.clipboard` is missing outside a secure context, which the guarded branch below handles.
-    // oxlint-disable-next-line notrecode/no-secure-context-api -- guarded: a page without a secure context copies the text
-    const clipboard = navigator.clipboard as Clipboard | undefined
-    if (clipboard === undefined || typeof ClipboardItem !== 'function' || typeof clipboard.write !== 'function') return copyText(input.text)
+    const clipboard = richClipboard()
+    if (clipboard === undefined) return copyText(input.text)
     const attempt = async (): Promise<boolean> => {
       const png = input.image === '' ? undefined : await pngOf(input.image).catch(() => undefined)
       const variants = richShapes({ text: input.text, image: png, message: input.message ?? '' })

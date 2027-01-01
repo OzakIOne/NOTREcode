@@ -3,6 +3,7 @@ import { Html } from '@effect/ui/html'
 import { IslandEvents, IslandParams } from '@notrecode/web-plugin'
 import type { IslandModule } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { copyText } from '@notrecode/web-plugin/clipboard'
 import { explainError } from '@notrecode/web-plugin/errors'
 import { panelClasses } from '@notrecode/web-plugin/panel'
 import { Effect, Match, Option, Schema, Stream } from 'effect'
@@ -15,7 +16,6 @@ import { PullRequestAction } from '../../domain/pull-request-action.ts'
 import { parsePullRequestLinkText } from '../../domain/pull-request-link-text.ts'
 import { PullRequestTarget, pullRequestTargetKey } from '../../domain/pull-request-target.ts'
 import { ThreadId } from '../../domain/thread-pull-request-link.ts'
-import { copyTextToClipboard } from '../components/copy-to-clipboard.ts'
 import {
   failedPullRequestAction,
   idlePullRequestActionState,
@@ -162,17 +162,21 @@ export class ReadFailingChecks extends Command.Service<ReadFailingChecks>()('pr-
   )
 }
 
+/** What a copy the browser refused says: the link is still on the panel, to select and copy by hand. */
+const copyRefused = 'Clipboard unavailable here: select the link and copy it by hand.'
+
 export class CopyThreadPullRequestLink extends Command.Service<CopyThreadPullRequestLink>()('pr-cockpit/CopyThreadPullRequestLink', {
   args: { key: Schema.String, url: Schema.String },
   success: ThreadPullRequestsPanelMessage,
   mode: 'switch',
 }) {
   static readonly layer = this.toLayer(({ key, url }) =>
-    copyTextToClipboard(url).pipe(
-      Effect.match({
-        onSuccess: () => ThreadPullRequestsPanelMessage.SucceededCopyThreadPullRequestLink({ key }),
-        onFailure: error => ThreadPullRequestsPanelMessage.FailedCopyThreadPullRequestLink({ message: error.message }),
-      }),
+    copyText(url).pipe(
+      Effect.map(copied =>
+        copied
+          ? ThreadPullRequestsPanelMessage.SucceededCopyThreadPullRequestLink({ key })
+          : ThreadPullRequestsPanelMessage.FailedCopyThreadPullRequestLink({ message: copyRefused }),
+      ),
     ),
   )
 }

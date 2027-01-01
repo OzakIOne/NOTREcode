@@ -43,7 +43,7 @@ import {
 } from '@notrecode/threads/timeline'
 import { CompactedSummary } from '@notrecode/threads/contracts/compacted-summary'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { copyRich, copyText } from '@notrecode/web-plugin/clipboard'
+import { copyRich, copyText, RichCopy } from '@notrecode/web-plugin/clipboard'
 import { CommandLines } from '@notrecode/web-plugin/command-line'
 import { messageCopyPayload, messageCopyTip } from '@notrecode/threads/web/message-copy'
 import type { IslandEvents } from '@notrecode/web-plugin'
@@ -203,15 +203,6 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   /** The thread's one line was pressed, or left with Escape (`close`). */
   ToldLine: { told: Schema.Literals(['Pressed', 'Left', 'Emptied']) },
 })
-
-/** Whether `copyRich` can put a picture on this page's clipboard: plain HTTP has no `navigator.clipboard`. */
-const canCopyImages = (): boolean => {
-  if (!('navigator' in globalThis)) return false
-  // SAFETY: `navigator.clipboard` is missing outside a secure context, which the `undefined` check handles.
-  // oxlint-disable-next-line notrecode/no-secure-context-api -- guarded: only reads whether the API exists
-  const clipboard = navigator.clipboard as Clipboard | undefined
-  return clipboard !== undefined && 'ClipboardItem' in globalThis && 'write' in clipboard
-}
 
 /** The clipboard write behind a message's Copy: typed, so a replay or a test reads which message it copied. */
 export const CopyMessage = Command.make(
@@ -3827,7 +3818,7 @@ export const Timeline = TimelineDef.make({
         .attr('data-copy', item.key)
         .attr('aria-label', copied ? 'Copied' : 'Copy message')
         .attr('aria-busy', copying ? 'true' : undefined)
-        .attr('data-tip', copied ? 'Copied' : messageCopyTip({ imagesCopy: canCopyImages() }))
+        .attr('data-tip', copied ? 'Copied' : messageCopyTip({ imagesCopy: RichCopy.available() }))
         .on(
           'click',
           cut
