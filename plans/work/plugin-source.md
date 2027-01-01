@@ -367,9 +367,16 @@ then explain how it works & show me how anyone can locally update any plugin (wh
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
       builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
       `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
+  - [ ] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
+        `plugins.info` says so, with the next step (landing lead's review of change `lmkktstm`, 1 January 2027; starts
+        once step 3 lands) waits:pse4bt8n ^psgd5kw3
 - [ ] Step 4, an agent brings an update in: `plugins.edit.incoming` (inert fetch, automatic and three-way merge,
       structured conflicts) and `plugins.edit.integrate` bound to the agreed version, the reading agent with limited tools,
-      built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`) waits:pse2edt7 ^pse5mrg2
+      built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`). Both names approved by the lead
+      (1 January 2027): `incoming` for `@default` but no guest, fetching only from the plugin's recorded source;
+      `integrate` for `@admin`, an agent's call asked each time, refused when the fetched version is not the one agreed to
+      or when it adds rights and the caller is not a person, full access included. A test for each refusal. On screen it
+      is "the author's update", never "incoming" or "integrate" ^pse5mrg2
 - [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
       a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).
@@ -382,8 +389,8 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       `./View` for `View.jsx` are reported missing; (7) a hand-written `lib/main.js` is called built output; (8) with the
       source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit.
       The 8 fixes and the check at install, update, sync and restore landed (change `lmwzlrkw`, preflight
-      `fad2c3239dabdf49`). Still left: the publish gate, pack members, legacy
-      entries quarantined, and the flagged files shown at update and sync as they are at install ^pse6adm9
+      `fad2c3239dabdf49`). The publish gate, pack members and the flagged files at update and sync are built (change
+      `pkznllnt`, preflight `921e1f919bed9cbc`). Still left: legacy entries quarantined ^pse6adm9
 - [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
       `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
 - [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
@@ -393,9 +400,13 @@ then explain how it works & show me how anyone can locally update any plugin (wh
   - [ ] The step 2 proof for change `uxzxysln` (`plugins.edit.*`): start, apply and undo `docs/guide/hello-panel` on a
         scratch home with the CLI, the session recorded next to the plugin, then `features.json` names the `cli` surface;
         on the same home, record `artifacts/plugins-anatomy-impact.txt` again now that `plugins.anatomy` answers `source`
-        and `guide` (change `mqzwxrmo`) (orchestrator, 1 January 2027, asks `vdj2nm0v`, `qp815fhz`) waits:pse2edt7 ^psgd2cv7
+        and `guide` (change `mqzwxrmo`), and `artifacts/plugins-publish.txt` with its `source` row (change `pkznllnt`)
+        (orchestrator, 1 January 2027, asks `vdj2nm0v`, `qp815fhz`) waits:pse2edt7 ^psgd2cv7
   - [ ] A test for change `uxzxysln`: `plugins.edit.apply` refuses a draft whose own `test/` folder is red and leaves
-        the running version (implemented, untested) waits:pse2edt7 ^psgd3tf8
+        the running version (test in change `otmqmuqm`, red `cfc3d32038d5c138`, handover `96ea4339b13a6285`) ^psgd3tf8
+  - [ ] The refusal of a draft whose tests fail names the failing tests, whatever the test's shape: `plugins.edit.apply`
+        quotes only the last 1200 characters of the run, so a failure inside `it.effect` shows stack frames instead of
+        the test's name; read the failing names from the runner's summary (found while writing `psgd3tf8`) ^psgd4nm7
 
 ## Still open
 
