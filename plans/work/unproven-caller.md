@@ -82,9 +82,9 @@ it off. The first run on the fleet gives the real list.
 
 ## Order
 
-- [ ] 1. The rule and the red tests for a command in its own process, with the setting and the test helper (from 76kk9r3v) ^npxvc2d4 #internal
-- [ ] 2. The same on the server: HTTP, socket and MCP (from 76kk9r3v) ^npxvs3e5 #internal
-- [ ] 3. The run token of `keep/l-agent-cli-identity-3`, without its change to how the chat draws mail, which gets its own line. It conflicted with main in 12 files on 24 December (from 76kk9r3v) ^npxvt4f6 #internal
+- [ ] 1. The rule and the red tests for a command in its own process, with the setting and the test helper (from 76kk9r3v) waits:wndw7rgt ^npxvc2d4 #internal
+- [ ] 2. The same on the server: HTTP, socket and MCP (from 76kk9r3v) waits:wndw7rgt ^npxvs3e5 #internal
+- [ ] 3. The run token of `keep/l-agent-cli-identity-3`, without its change to how the chat draws mail, which gets its own line. It conflicted with main in 12 files on 24 December (from 76kk9r3v) waits:wndw7rgt ^npxvt4f6 #internal
 
 - [ ] Decide who may send a drop to a chat channel or to another installation. It stays as it is and waits for the owner's word (orchestrator, mail 5e2602de) ^drpsndwh
 
