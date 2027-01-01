@@ -1069,7 +1069,7 @@ These were there before the pull request (probe on main `234f285d`, run `6ef9d76
 ## Left by the islands tap check (2026-12-30)
 
 - [x] The checkpoint Diff button (`[data-checkpoint-action="diff"]`) and Find importable (`[data-action="find-importable"]`) miss all four taps 21.5 px from their centre in the islands walk (run `14d2ab5d020cc759`, before the test checked the box first). Proof: run `52886e2faea1aa93`: the checkpoint probe (`islands.system.test.ts:313`) runs before the failing check (`:342`) and throws nothing; the Find importable test (`:612`) passes; only `toggle-project` (44×24 px) fails. ^tapcvr4k
-- [ ] The islands walk misses the phone taps on Workspaces `toggle-project` (44x24 px, covered by another element; run 52886e2faea1aa93). ^kd7wr3cx
+- [x] The islands walk misses the phone taps on Workspaces `toggle-project` (44x24 px, covered by another element; run 52886e2faea1aa93). Proof: on `main@origin` dcc0e4fc0db (this revision, no code change) `islands.system.test.ts` is green, 4 of 4 tests, run `664cd4ce5ab720fc`; the toggle probe passes there. The red was on an older main; which later change made it pass is not verified (7635e58692c7 reworked the name's reach, not the toggle). Not reproduced red on main, so no fix commit. ^kd7wr3cx
 
 ## Left by the threads that vanished from the list (2026-12-28, ask `1y3z1e98`)
 
