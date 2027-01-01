@@ -59,7 +59,8 @@ describe('a new thread in a new workspace switches before the workspace exists',
     assert.strictEqual(failed.model.error, 'jj failed')
     assert.strictEqual(failed.model.draft, 'Work')
     assert.deepStrictEqual(failed.model.setup, { project: '/p', base: 'release' })
-    const retried = ThreadViewPart.update(failed.model, ThreadViewMessage.Submitted({}))
+    // By then the page read the new thread's last run: there is none.
+    const retried = ThreadViewPart.update({ ...failed.model, turnKnown: true }, ThreadViewMessage.Submitted({}))
     // The press sends again, and lands on the message it will carry (`afterPress`).
     assert.deepStrictEqual(
       retried.commands.map(command => command.name),

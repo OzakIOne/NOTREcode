@@ -45,7 +45,7 @@ class Reader {
   constructor(total: number) {
     this.total = total
     this.at = total
-    this.model = openThread(ThreadViewPart.init().model, 't1', 't1', undefined)
+    this.model = { ...openThread(ThreadViewPart.init().model, 't1', 't1', undefined), turnKnown: true }
     this.send(
       ThreadViewMessage.ReceivedMessages({
         event: { _tag: 'Snapshot', thread: 't1', messages: range(total - timelinePage + 1, total), cursor: total, earlier: total - timelinePage + 1 },

@@ -195,7 +195,7 @@ describe('thread view messages', () => {
   const expectedSteer = { text: 'Also name the authors', mode: 'now', runId: 'run-1', threadId: 't1', files: [], correlationId: '' }
 
   it('delivers an early steer to the run the first send starts', () => {
-    const start = { ...threadViewInitial('t1', 'Fix login'), draft: 'First' }
+    const start = { ...threadViewInitial('t1', 'Fix login'), turnKnown: true, draft: 'First' }
     const waiting = send(start, ThreadViewMessage.Submitted({})).model
     const held = send({ ...waiting, draft: 'Also name the authors' }, ThreadViewMessage.SubmittedNow())
     assert.isFalse(held.commands.some(command => command.name === 'QueueTurn' || command.name === 'SteerTurn'))
@@ -256,7 +256,7 @@ describe('thread view messages', () => {
   })
 
   it('keeps what was typed after Send as the next draft once the send is acknowledged (qs-2026-12-11b D)', () => {
-    const model = { ...threadViewInitial('t1', 'Fix login'), draft: 'Fix the login. No tools.' }
+    const model = { ...threadViewInitial('t1', 'Fix login'), turnKnown: true, draft: 'Fix the login. No tools.' }
     const sent = send(model, { _tag: 'Submitted' }).model
     assert.strictEqual(sent.draft, '', 'the field empties at the press')
     const typed = send({ ...sent, draft: 'Then the logout' }, ThreadViewMessage.StartedRun({ runId: 'run-1' })).model
@@ -409,6 +409,7 @@ describe('thread view messages', () => {
   it('the next run uses the model and the effort the picker set for the thread', () => {
     const model = {
       ...threadViewInitial('t1', 'Fix login'),
+      turnKnown: true,
       draft: 'Say hi',
       agent: { id: 'reviewer', model: 'scripted/alt' },
       effort: 'high',
@@ -435,7 +436,7 @@ describe('thread view messages', () => {
   // Owner 2026-12-11: a confirm pressed again must act once. A send that failed may still have reached the server, so the
   // same words go under the same id again; the server would answer edited words with the first message.
   it('a failed send keeps its id for the same words and files, and only for those', () => {
-    const sent = send({ ...threadViewInitial('t1', 'Fix login'), draft: 'Say hi' }, { _tag: 'Submitted' })
+    const sent = send({ ...threadViewInitial('t1', 'Fix login'), turnKnown: true, draft: 'Say hi' }, { _tag: 'Submitted' })
     const key = sent.model.ownSend?.key ?? ''
     assert.notStrictEqual(key, '')
     const failed = send(sent.model, ThreadViewMessage.SendFailed({ message: 'refused', tag: '', posted: false })).model
@@ -449,7 +450,7 @@ describe('thread view messages', () => {
   })
 
   it('a press while the last send is unanswered queues the new words behind it instead of dropping them', () => {
-    const model = { ...threadViewInitial('t1', 'Fix login'), draft: 'Fix the login' }
+    const model = { ...threadViewInitial('t1', 'Fix login'), turnKnown: true, draft: 'Fix the login' }
     const sent = send(model, { _tag: 'Submitted' })
     assert.strictEqual(sent.commands[0]?.name, 'SendMessage')
     const pressed = send({ ...sent.model, draft: 'and the logout' }, { _tag: 'Submitted' })
@@ -471,7 +472,7 @@ describe('thread view messages', () => {
   })
 
   it('an empty draft sends what the attachment row holds alone, for its own thread only, and nothing once it is gone', () => {
-    const model = threadViewInitial('t1', 'Fix login')
+    const model = { ...threadViewInitial('t1', 'Fix login'), turnKnown: true }
     assert.lengthOf(send(model, { _tag: 'Submitted' }).commands, 0, 'nothing to send')
     const other = send(model, ThreadViewMessage.ChangedSendable({ threadId: 't2', item: 'annotations.chip', ids: ['b1', 'b2'] })).model
     assert.isFalse(ThreadViewPart.sendsAlone(other), "another thread's drafts do not ride here")
@@ -617,10 +618,13 @@ describe('thread view messages', () => {
     const created = send(fresh, { _tag: 'Submitted' })
     const sent = send(created.model, ThreadViewMessage.CreatedThread({ threadId: 't9', title: 'Hi', text: 'Hi', correlationId: '', posted: false }))
     assert.deepInclude(argsOf(sent.commands[0]), { threadId: 't9', agentId: '', model: '', route: null })
-    const existing = send({ ...threadViewInitial('t1', 'Fix login'), draft: 'Again' }, context).model
+    const existing = send({ ...threadViewInitial('t1', 'Fix login'), turnKnown: true, draft: 'Again' }, context).model
     assert.deepInclude(argsOf(send(existing, { _tag: 'Submitted' }).commands[0]), { agentId: '', model: '', route: null })
     const picked = openThread(fresh, 't2', 'Picked', { id: 'codex', model: 'codex/gpt-6-sol' })
-    assert.deepInclude(argsOf(send({ ...picked, draft: 'Go' }, { _tag: 'Submitted' }).commands[0]), { agentId: 'codex', model: 'codex/gpt-6-sol' })
+    assert.deepInclude(argsOf(send({ ...picked, turnKnown: true, draft: 'Go' }, { _tag: 'Submitted' }).commands[0]), {
+      agentId: 'codex',
+      model: 'codex/gpt-6-sol',
+    })
   })
 
   it('a page that created its thread watches the turn from where agent.run says it began, not from when the watch opens', () => {
@@ -739,7 +743,7 @@ describe('thread view messages', () => {
   })
 
   it('a warm turn can finish before its start reply or opening snapshot arrives without restoring Working', () => {
-    const sent = send({ ...threadViewInitial('t1', 'Landing'), draft: 'wait for verdict' }, { _tag: 'Submitted' }).model
+    const sent = send({ ...threadViewInitial('t1', 'Landing'), turnKnown: true, draft: 'wait for verdict' }, { _tag: 'Submitted' }).model
     const started = send(sent, { _tag: 'ReceivedAgentEvent', event: { _tag: 'StepStarted', threadId: 't1', runId: 'r1', step: 1 } }).model
     assert.isTrue(started.busy)
     const settled = send(started, { _tag: 'RunSettled', runId: 'r1' }).model
@@ -892,6 +896,104 @@ describe('thread view messages', () => {
     assert.deepStrictEqual([arrived.error, arrived.errorTag, arrived.messages.length], ['no model is connected yet', 'AgentModelMissing', 1])
     const appended = send(arrived, received({ _tag: 'Delta', message: message(2), cursor: 2 })).model
     assert.strictEqual(appended.errorTag, 'AgentModelMissing')
+  })
+})
+
+// Owner: a message pressed right after a reload joined the turn that was already running instead of waiting for it
+// (plans/work/web-thread-ux.md, plan line dk8ry5wc).
+describe('a press before the page has read whether a turn runs', () => {
+  // A reload: the thread and its messages are drawn, but its last run was not read yet, so `busy: false` says only that
+  // nobody knows whether a turn runs.
+  const reloaded = () => ({ ...threadViewInitial('t1', 'Fix login'), turnKnown: false, draft: 'Also check the tests' })
+  const readTurn = (model: ThreadViewModel, active: boolean) =>
+    send(model, { _tag: 'ReceivedLastRun', runId: active ? 'run-1' : '', active, agent: '', model: '' })
+  const named = (step: ReturnType<typeof send>, name: string) => step.commands.filter(command => command.name === name)
+
+  it('waits on the page instead of starting a turn or queueing one', () => {
+    const pressed = send(reloaded(), { _tag: 'Submitted' })
+    assert.deepStrictEqual(pressed.commands, [], 'nothing goes before the page knows whether a turn runs')
+    assert.strictEqual(pressed.model.held, 'send', 'the press waits where a file read holds one')
+    assert.deepStrictEqual(
+      [pressed.model.draft, pressed.model.queuing.length],
+      ['Also check the tests', 0],
+      'the words stay where the person pressed them, in no queue',
+    )
+    // A new thread has no turn to wait for: its first message still starts it.
+    const fresh = send({ ...threadViewInitial('', ''), draft: 'Say hi' }, { _tag: 'Submitted' })
+    assert.strictEqual(fresh.commands[0]?.name, 'CreateThread')
+  })
+
+  it('is sent once, as the ordinary start, when the page reads that no turn runs', () => {
+    // Pressed twice while it waits: the field still holds the words, so the one message goes.
+    const pressed = send(send(reloaded(), { _tag: 'Submitted' }).model, { _tag: 'Submitted' })
+    assert.deepStrictEqual(pressed.commands, [])
+    const idle = readTurn(pressed.model, false)
+    assert.isTrue(idle.model.turnKnown)
+    assert.isTrue(idle.model.busy, 'the start it goes as shows Working until its turn answers')
+    const sends = named(idle, 'SendMessage')
+    assert.strictEqual(sends.length, 1, 'the start it was pressed as, not a queued turn')
+    assert.deepInclude(argsOf(sends[0]), { threadId: 't1', text: 'Also check the tests' })
+    assert.lengthOf(named(idle, 'QueueTurn'), 0)
+    assert.strictEqual(idle.model.held, '', 'nothing waits any more')
+    assert.strictEqual(idle.model.draft, '', 'the field empties when it goes')
+  })
+
+  it('goes into the queue when the page reads that a turn runs, exactly once', () => {
+    const pressed = send(reloaded(), { _tag: 'Submitted' }).model
+    const running = readTurn(pressed, true)
+    assert.isTrue(running.model.turnKnown)
+    assert.isTrue(running.model.busy)
+    assert.lengthOf(named(running, 'SendMessage'), 0, 'it joins no turn this page only just saw')
+    assert.deepStrictEqual(running.model.steers, {}, 'it is not steered into the turn')
+    const queued = named(running, 'QueueTurn')
+    assert.strictEqual(queued.length, 1)
+    assert.deepInclude(argsOf(queued[0]), { threadId: 't1', text: 'Also check the tests', files: [], annotations: [], place: null })
+    assert.strictEqual(running.model.queuing.length, 1, 'it waits behind the turn')
+    assert.strictEqual(running.model.held, '')
+    assert.deepStrictEqual(readTurn(running.model, true).commands, [], 'nothing goes a second time')
+    assert.strictEqual(running.model.queuing.length, 1)
+  })
+
+  // `agent.queue.add` carries the words, the files and the annotations only: the start also carries what the press named.
+  it('keeps the agent of another installation the press mentions', () => {
+    const did = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+    const pressed = send({ ...reloaded(), draft: `@agent:scout@${did} find the config` }, { _tag: 'Submitted' }).model
+    const sends = named(readTurn(pressed, false), 'SendMessage')
+    assert.strictEqual(sends.length, 1)
+    assert.deepInclude(argsOf(sends[0]), { agentId: `scout@${did}`, model: '', route: null }, 'the message goes to that agent, there')
+  })
+
+  it('keeps the folder and the route of a thread this page just made', () => {
+    const setup = { project: '/work/login', base: 'main' }
+    const made = { ...reloaded(), agentFrom: 'run' as const, setup }
+    const sends = named(readTurn(send(made, { _tag: 'Submitted' }).model, false), 'SendMessage')
+    assert.strictEqual(sends.length, 1)
+    assert.deepInclude(argsOf(sends[0]), { workspace: setup, keepRoute: true }, 'the turn starts in the folder the person chose')
+  })
+
+  it('keeps the runtime picked on the page', () => {
+    const picked = send(
+      reloaded(),
+      ThreadViewMessage.RoutePicked({ agent: 'claude-code', model: 'claude-code/opus', account: 'team-key', accountName: 'Team', effort: 'high' }),
+    ).model
+    const pressed = send({ ...picked, draft: 'Also check the tests' }, { _tag: 'Submitted' }).model
+    const sends = named(readTurn(pressed, false), 'SendMessage')
+    assert.strictEqual(sends.length, 1)
+    assert.deepInclude(argsOf(sends[0]), {
+      agentId: 'claude-code',
+      model: 'claude-code/opus',
+      effort: 'high',
+      route: { model: 'claude-code/opus', effort: 'high', account: 'team-key', pickedBy: 'person' },
+    })
+  })
+
+  it('is still sent when the read of the last run fails', () => {
+    const pressed = send(reloaded(), { _tag: 'Submitted' }).model
+    const failed = send(pressed, { _tag: 'Failed', message: 'Could not read the last run', tag: '' })
+    assert.isTrue(failed.model.turnKnown)
+    const sends = named(failed, 'SendMessage')
+    assert.strictEqual(sends.length, 1)
+    assert.deepInclude(argsOf(sends[0]), { text: 'Also check the tests' })
   })
 })
 
@@ -1200,7 +1302,7 @@ describe('thread view author names', () => {
 
 describe('thread view attachments', () => {
   it('pending files are sent with the message, even without text, and leave the tray once the message is saved', () => {
-    const model = { ...threadViewInitial('t1', 'Fix login'), pending: [dot] }
+    const model = { ...threadViewInitial('t1', 'Fix login'), turnKnown: true, pending: [dot] }
     const next = send(model, { _tag: 'Submitted' })
     assert.strictEqual(next.commands[0]?.name, 'SendMessage')
     assert.deepInclude(argsOf(next.commands[0]), { text: '', files: [dot] })
@@ -1212,7 +1314,7 @@ describe('thread view attachments', () => {
   })
 
   it('a refused send keeps the files in the tray, and a saved retry clears it', () => {
-    const model = { ...threadViewInitial('t1', 'Fix login'), pending: [dot] }
+    const model = { ...threadViewInitial('t1', 'Fix login'), turnKnown: true, pending: [dot] }
     const refused = send(send(model, { _tag: 'Submitted' }).model, { _tag: 'SendFailed', message: 'The folder is gone', tag: '', posted: false })
     assert.deepStrictEqual(refused.model.pending, [dot])
     assert.strictEqual(refused.model.error, 'The folder is gone')
@@ -1490,7 +1592,7 @@ describe('thread view attachments', () => {
     }
     const first = early('up-1')
     const second = early('up-2')
-    const drafting = { ...threadViewInitial('t1', 'x'), draft: 'look', pending: [first, second] }
+    const drafting = { ...threadViewInitial('t1', 'x'), turnKnown: true, draft: 'look', pending: [first, second] }
     const sent = send(drafting, { _tag: 'Submitted' }).model
     assert.deepStrictEqual(sent.pending, [])
     assert.deepStrictEqual(dropped, [], 'the send takes both')
@@ -1507,7 +1609,7 @@ describe('thread view attachments', () => {
     const image = (number: number) => ({ ...dot, name: `${number}.png`, imageRef: `@Image${number}` })
     const names = (model: ThreadViewModel) => model.pending.map(file => file.name)
     const words = 'a @Image1 b @Image2 c @Image3 '
-    const start = { ...threadViewInitial('t1', 'x'), draft: words, pending: [image(1), image(2), image(3)] }
+    const start = { ...threadViewInitial('t1', 'x'), turnKnown: true, draft: words, pending: [image(1), image(2), image(3)] }
     const removed = send(start, { _tag: 'RemovedFile', index: 1 }).model
     assert.deepStrictEqual([removed.draft, names(removed)], ['a @Image1 b c @Image3 ', ['1.png', '3.png']])
     assert.deepStrictEqual(removed.draftEdits, [{ from: words, value: removed.draft }], 'the field takes it as one Undo step')
@@ -1528,7 +1630,7 @@ describe('thread view attachments', () => {
     const dropped: Array<string> = []
     earlyDrops.set('up-1', () => dropped.push('up-1'))
     const picture = { ...dot, name: '1.png', imageRef: '@Image1', upload: 'up-1' }
-    const start = { ...threadViewInitial('t1', 'x'), draft: 'look @Image1 ', pending: [picture] }
+    const start = { ...threadViewInitial('t1', 'x'), turnKnown: true, draft: 'look @Image1 ', pending: [picture] }
     const removed = send(start, { _tag: 'RemovedFile', index: 0 }).model
     assert.deepStrictEqual([removed.pending, dropped], [[], ['up-1']])
     const undone = send(removed, { _tag: 'ComposerTyped', value: start.draft }).model
@@ -3522,7 +3624,7 @@ describe('a picture whose address broke', () => {
 
 it('a refused device save leaves the draft and its attachment sendable', () => {
   const file = { name: 'a.txt', dataUrl: 'data:text/plain;base64,YQ==', mediaType: 'text/plain', size: 1 }
-  const model = { ...threadViewInitial('device-test', 'Files'), draft: 'Read this', pending: [file] }
+  const model = { ...threadViewInitial('device-test', 'Files'), turnKnown: true, draft: 'Read this', pending: [file] }
   const notice = 'Device storage is full. You can still send now.'
   const refused = send(model, ThreadViewMessage.DeviceDraft({ key: 'device-test', id: '', pending: [], notice })).model
   assert.strictEqual(refused.notice, notice)

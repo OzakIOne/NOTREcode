@@ -23,7 +23,7 @@ const keyOf = (step: Step) =>
 
 const picture = { name: 'shot.png', mediaType: 'image/png', size: 70, dataUrl: 'data:image/png;base64,AAAA', imageRef: '@Image1' }
 const page = () => ThreadViewPart.init().model
-const inThread = () => openThread(page(), 't1', 'Login', undefined)
+const inThread = () => ({ ...openThread(page(), 't1', 'Login', undefined), turnKnown: true })
 const pressed = (model: ThreadViewModel, draft = 'fix the login') => send({ ...model, draft }, ThreadViewMessage.Submitted({}))
 const late = (step: Step) => send(step.model, ThreadViewMessage.SendLate({ key: step.model.ownSend?.key ?? '' })).model
 const rows = (model: ThreadViewModel) => ThreadViewPart.ownQueuing(model).map(entry => [entry.text, entry.state])

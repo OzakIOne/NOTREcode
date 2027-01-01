@@ -4,7 +4,7 @@ import { openThread, ThreadViewMessage, ThreadViewPart } from '../src/ui/thread-
 
 it('a second tab does not offer Send again while the first is still uploading files', () => {
   const threadId = 'ry4cn8vb'
-  const open = () => openThread(ThreadViewPart.init().model, threadId, 'Login', undefined)
+  const open = () => ({ ...openThread(ThreadViewPart.init().model, threadId, 'Login', undefined), turnKnown: true })
   const first = open()
   const second = open()
   const picture = { name: 'shot.png', mediaType: 'image/png', size: 70, dataUrl: 'data:image/png;base64,AAAA', imageRef: '@Image1' }

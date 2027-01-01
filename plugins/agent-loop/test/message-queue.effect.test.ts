@@ -706,7 +706,7 @@ describe('the queue in the composer stack', () => {
   it.effect('messages behind a first one the server is silent about say so on their rows, and go once each, in order, at its turn', () =>
     Effect.gen(function* () {
       const press = (model: ThreadViewModel, draft: string, message: ThreadViewMessage) => ThreadViewPart.update({ ...model, draft }, message)
-      const first = press(openThread(ThreadViewPart.init().model, 't1', 'Silent', undefined), 'first', ThreadViewMessage.Submitted({}))
+      const first = press({ ...openThread(ThreadViewPart.init().model, 't1', 'Silent', undefined), turnKnown: true }, 'first', ThreadViewMessage.Submitted({}))
       const second = press(first.model, 'second', ThreadViewMessage.SubmittedQueue())
       const third = press(second.model, 'third', ThreadViewMessage.SubmittedQueue())
       assert.deepStrictEqual([...second.commands, ...third.commands], [], 'neither may overtake the first')

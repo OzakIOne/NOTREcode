@@ -47,7 +47,7 @@ const idle = (options: { readonly draft: string; readonly pending?: ThreadViewMo
   ]
   const loaded = history.reduce((model, posted) => send(model, arrived(posted)), known)
   // A finished turn leaves its last step's run id behind (`idleTurn`).
-  return { ...loaded, draft: options.draft, pending: options.pending ?? [], live: { runId: 'run-0', step: 1, text: '', reasoning: '', calls: [] } }
+  return { ...loaded, turnKnown: true, draft: options.draft, pending: options.pending ?? [], live: { runId: 'run-0', step: 1, text: '', reasoning: '', calls: [] } }
 }
 
 /** One frame as the reader sees it: each row's tag and key, and the text of each person's bubble. */
@@ -245,7 +245,8 @@ describe("a message sent in another installation's thread settles on its own cop
   const peered = (draft: string): ThreadViewModel => {
     const opened = openThread(ThreadViewPart.init().model, thread, 'Banner', undefined)
     const known = send(opened, ThreadViewMessage.ReceivedContext({ me: 'bob', agentId: 'default', model: 'scripted/default', agents: {}, profiles: [] }))
-    return { ...send(known, arrived(posted(1, { id: 'josselin', kind: 'human', installation: null }, 'Retries?', 'c1'))), draft }
+    // The page read the thread's last run on open: it presses into a thread it knows the turn of.
+    return { ...send(known, arrived(posted(1, { id: 'josselin', kind: 'human', installation: null }, 'Retries?', 'c1'))), turnKnown: true, draft }
   }
   const pendingOf = (model: ThreadViewModel) =>
     Recording.timeline(model).items.flatMap((item: Item) => (item._tag === 'User' ? [`${item.text}:${item.pending === true}`] : []))

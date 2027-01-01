@@ -20,7 +20,7 @@ const decode = Schema.decodeUnknownSync(ThreadViewMessage)
 
 /** Sam's page on thread t1, its composer bound to the shared draft `d1` at revision 7. */
 const shared = (): ThreadViewModel => {
-  const opened = openThread(ThreadViewPart.init().model, 't1', 'Pairing', undefined)
+  const opened = { ...openThread(ThreadViewPart.init().model, 't1', 'Pairing', undefined), turnKnown: true }
   const known = send(
     opened,
     ThreadViewMessage.ReceivedContext({ me: 'sam', agentId: 'builder', model: 'scripted/default', agents: { builder: 'Builder' }, profiles: [] }),
@@ -58,7 +58,7 @@ describe('one send per shared draft revision', () => {
     const now = send(running, ThreadViewMessage.SubmittedNow())
     assert.deepInclude(argsOf(now.commands[0]), { claim: { draftId: 'd1', seq: 7, text: 'ship it' } })
 
-    const local = { ...openThread(ThreadViewPart.init().model, 't1', 'Solo', undefined), draft: 'ship it' }
+    const local = { ...openThread(ThreadViewPart.init().model, 't1', 'Solo', undefined), turnKnown: true, draft: 'ship it' }
     assert.notProperty(argsOf(send(local, ThreadViewMessage.Submitted({})).commands[0]), 'claim')
   })
 
@@ -96,7 +96,7 @@ describe('Queue for the agent while anyone’s turn runs', () => {
     assert.strictEqual(ComposerBar.queueLabel(elsewhere), 'Queue for the agent (Enter)', 'another thread’s answer draws nothing')
     const named = send(busy, ThreadViewMessage.ReceivedThreadAgent({ thread: 't1', id: 'builder', name: 'Builder' })).model
     assert.strictEqual(ComposerBar.queueLabel(named), 'Queue for Builder (Enter)')
-    const idle = { ...named, busy: false, runId: '' }
+    const idle = { ...named, busy: false, runId: '', turnKnown: true }
     const sent = send(idle, ThreadViewMessage.Submitted({}))
     assert.deepInclude(argsOf(sent.commands[0]), { agentId: '' }, 'the server runs the thread’s own agent')
   })
