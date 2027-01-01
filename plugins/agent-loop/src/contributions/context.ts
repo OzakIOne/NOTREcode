@@ -2,9 +2,10 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { memorySearch } from '@notrecode/memory/contracts'
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import { contextInjectionContributions } from '../context-injection.ts'
 import { AgentPresets } from '../presets.ts'
+import { ThreadSettings } from '../thread-settings.ts'
 import type { ContributionDomain } from './sources.ts'
 
 /**
@@ -14,7 +15,7 @@ import type { ContributionDomain } from './sources.ts'
 export const contextDomain: ContributionDomain = {
   file: 'context.ts',
   order: 10,
-  build: () =>
+  build: sources =>
     Effect.succeed([
       ...contextInjectionContributions,
       // An agent running an `own`-memory preset recalls its own role's notes first when it did not name a role itself.
@@ -28,8 +29,14 @@ export const contextDomain: ContributionDomain = {
               const threadId = invocation.scope.thread
               // A person searching memory names the role themselves; only the agent's own recall is scoped by its preset.
               if (threadId === undefined || invocation.participant.kind !== 'agent') return input
-              // A broken preset must not break a search: the ranking falls back to every note.
-              const preset = yield* AgentPresets.presetFor(threadId).pipe(Effect.orElseSucceed(() => undefined))
+              // The preset the thread's next turn runs under, the one its saved agent names. A broken preset or a saved
+              // agent that is gone must not break a search: the ranking then falls back to every note.
+              const preset = yield* Effect.gen(function* () {
+                const overrides = yield* ThreadSettings.overrides(threadId, ['agent'])
+                const named = yield* sources.settings.agent(Option.getOrUndefined(overrides.agent))
+
+                return (yield* AgentPresets.threadAgent({ agent: named, threadId })).preset
+              }).pipe(Effect.orElseSucceed(() => undefined))
 
               return preset?.memory === 'own' ? { ...input, role: preset.id } : input
             }),
