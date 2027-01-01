@@ -1,6 +1,7 @@
 import { fileInput } from '@notrecode/threads/web/answer-files'
 import { AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
+import { RevealListRow } from '@notrecode/web-plugin/keyboard-list'
 import { Component, Subscription } from '@effect/ui'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
@@ -302,6 +303,8 @@ describe('the question card', () => {
         .expect(Locator.attr('data-question-submit'))
         .toHaveAttribute('disabled', '')
         .childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'SQLite' }))
+        // Answering q-1 brings q-2 into view: a scroll that sends nothing back, settled with no value as the palette tests do.
+        .resolve(RevealListRow, undefined)
         .childEmit(Checkbox, 'choice:q-2:Node', CheckboxEvents.Toggled({ checked: true }))
         .childEmit(Checkbox, 'choice:q-2:Bun', CheckboxEvents.Toggled({ checked: true }))
         .expect(Locator.attr('data-question-choice', 'Bun'))
@@ -338,6 +341,47 @@ describe('the question card', () => {
         .toBeAbsent()
         .expect(Locator.attr('data-chosen', 'true'))
         .toHaveCount(3)
+    }),
+  )
+
+  it.effect('scene: typing in a question of a form and ticking a multi-select scroll nothing', () =>
+    Effect.gen(function* () {
+      const first = question({ id: 'q-1', header: 'Name', question: 'Name the release?', options: [{ label: 'Yes' }], allowCustom: true })
+      const second = question({
+        id: 'q-2',
+        header: 'Runtime',
+        question: 'Which runtimes?',
+        options: [{ label: 'Node' }, { label: 'Bun' }],
+        multiSelect: true,
+        allowCustom: false,
+        batch: { id: 'q-1', index: 1, total: 2 },
+      })
+      const s = yield* loadedMany([first, second])
+      // The field being typed in stays where it is: no reveal is issued while the person types or ticks a second choice.
+      s.fireElement(PluginComposer.Editor, Locator.attr('data-question-own-answer', 'q-1'), 'draft-input', { value: 'v' })
+        .expectNone()
+        .childEmit(Checkbox, 'choice:q-2:Node', CheckboxEvents.Toggled({ checked: true }))
+        .expectNone()
+        .childEmit(Checkbox, 'choice:q-2:Bun', CheckboxEvents.Toggled({ checked: true }))
+        .expectNone()
+    }),
+  )
+
+  it.effect('scene: answering a single choice of a form brings the question still to answer into view', () =>
+    Effect.gen(function* () {
+      const first = question({ id: 'q-1', header: 'Database', question: 'Which database?', options: [{ label: 'SQLite' }], allowCustom: false })
+      const second = question({
+        id: 'q-2',
+        header: 'Runtime',
+        question: 'Which runtime?',
+        options: [{ label: 'Node' }],
+        allowCustom: false,
+        batch: { id: 'q-1', index: 1, total: 2 },
+      })
+      const s = yield* loadedMany([first, second])
+      s.childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'SQLite' }))
+        .expectHas(RevealListRow)
+        .resolve(RevealListRow, undefined)
     }),
   )
 
@@ -386,6 +430,8 @@ describe('the question card', () => {
       })
       const s = yield* loadedMany([first, second])
       s.click(Locator.attr('data-question-skip', 'q-1'))
+        // Skipping q-1 brings q-2 into view: a scroll that sends nothing back, settled with no value as the palette tests do.
+        .resolve(RevealListRow, undefined)
         .expect(Locator.attr('data-question-skipped', 'q-1'))
         .toHaveText('Skipped')
         .expectMount(fileInput({ id: 'q-2' }))
@@ -821,9 +867,18 @@ describe('a question rendered rich, recommended and gathered', () => {
   it.effect('scene: a form of several docked over the box draws its one To answer line, which folds it', () =>
     Effect.gen(function* () {
       const first = question({ id: 'q-l1', header: 'Database', question: 'Which database?', allowCustom: false, batch: { id: 'q-l1', index: 0, total: 2 } })
-      const second = question({ id: 'q-l2', header: 'Runtime', question: 'Which runtime?', options: [{ label: 'Node' }], batch: { id: 'q-l1', index: 1, total: 2 } })
+      const second = question({
+        id: 'q-l2',
+        header: 'Runtime',
+        question: 'Which runtime?',
+        options: [{ label: 'Node' }],
+        batch: { id: 'q-l1', index: 1, total: 2 },
+      })
       const batch = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
-        composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [first, second], thread: 't-1', place: 'composer', panel: 'panel-line' })), [first, second]),
+        composing(
+          scene.subscription(reading, QuestionCardMessage.Read({ questions: [first, second], thread: 't-1', place: 'composer', panel: 'panel-line' })),
+          [first, second],
+        ),
       )
       batch
         .expect(Locator.attr('data-question-waiting', 'row'))

@@ -46,10 +46,17 @@ describe('web: the To answer line over an ordinary form of three', () => {
 
             // Status is closed: exactly one line over the box, the form's own.
             yield* seeVisible(page, `${box} ${row}`)
+            // This thread's own line: the one in its docked box. Other threads' questions are listed beside it (see below).
             const rows = yield* Effect.promise(() =>
-              page.locator(row).evaluateAll(nodes => nodes.map(node => `${node.closest('[data-part]')?.getAttribute('data-part') ?? 'none'}: ${(node.textContent ?? '').trim().slice(0, 80)}`)),
+              page.locator(`${box} ${row}`).evaluateAll(nodes => nodes.map(node => `${node.closest('[data-part]')?.getAttribute('data-part') ?? 'none'}: ${(node.textContent ?? '').trim().slice(0, 80)}`)),
             )
-            assert.strictEqual(rows.length, 1, `${size.name}: one To answer line in the page, found ${JSON.stringify(rows)}`)
+            assert.strictEqual(rows.length, 1, `${size.name}: one To answer line in the docked box, found ${JSON.stringify(rows)}`)
+            // A form docked here with questions in another thread: the other thread's count stays listed, in its own part.
+            // The desktop pass leaves its form of three unanswered, so the phone pass has one.
+            if (size.name === 'phone') {
+              const elsewhere = yield* Effect.promise(() => page.getByText(/in another thread/).count())
+              assert.isAtLeast(elsewhere, 1, 'phone: a form docked here keeps the other threads questions listed beside it')
+            }
             yield* seeVisible(page, `${box} ${fold}`)
             yield* seeVisible(page, `${box} ${large}`)
             assert.strictEqual(yield* Effect.promise(() => page.locator(folded).count()), 0, `${size.name}: the form opens unfolded`)

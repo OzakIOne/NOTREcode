@@ -8,6 +8,7 @@ import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-pl
 import { addressMoves } from '@notrecode/web-plugin/address-changes'
 import { AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { RevealListRow } from '@notrecode/web-plugin/keyboard-list'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
 import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
@@ -743,7 +744,8 @@ const relayed = (question: Question, thread: string) => question.relayThreadId !
 const publishDocked = ([panel, id]: readonly [string, string]) => holdLine({ panel, key: id })
 
 /** The fold the form reads from the thread line, as the channel holds it. */
-const followLine = (panel: string) => composerAnswers.of(panel).changes.pipe(Stream.map(answer => QuestionCardMessage.FoldedFromLine({ folded: answer.folded })))
+const followLine = (panel: string) =>
+  composerAnswers.of(panel).changes.pipe(Stream.map(answer => QuestionCardMessage.FoldedFromLine({ folded: answer.folded })))
 
 /** Sets the thread line's fold of the docked form: the card and its "To answer" row read the one fact. */
 const foldLine = (panel: string, folded: boolean) => {
@@ -762,6 +764,21 @@ const addressed = () =>
     }),
   )
 
+/**
+ * The command that brings the question still to answer into view inside the batch's body, returned by the update that made
+ * the previous one answered: the current one is never cut under the body's edge on a short window (owner, 2027-01-01).
+ * A command, not a Mount, so the harness settles it at once. Empty when every question is answered.
+ */
+const revealCurrent = (model: {
+  readonly questions: ReadonlyArray<Question>
+  readonly thread: string
+  readonly place: typeof Place.Type
+  readonly drafts: Readonly<Record<string, Draft>>
+  readonly skipped: Readonly<Record<string, boolean>>
+}) => {
+  const current = formOf(model).find(question => !resolvedOf(model, question))
+  return current === undefined ? [] : [RevealListRow.make({ id: `question-item-${current.id}` }).pipe(Command.asNoop)]
+}
 const Def = Html.component({ name: 'QuestionCard', model: QuestionCardModel, message: QuestionCardMessage, events: IslandEvents })
 
 export const QuestionCardNoDeps = Def.make({
@@ -843,7 +860,12 @@ export const QuestionCardNoDeps = Def.make({
       }
       saveDraft(id, draft)
       saveSkip(id, false)
-      return $.evolve({ shown: label, drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } })
+      const after = { ...$.model, drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } }
+      const changed = $.evolve({ shown: label, drafts: after.drafts, skipped: after.skipped })
+      // Only a single choice that goes from unanswered to answered moves the form on. A tick of a multi-select, or a change of an
+      // answer already given, scrolls nothing: the person may be about to tick another (owner, 2027-01-01).
+      const answeredNow = !question.multiSelect && !resolvedOf($.model, question) && resolvedOf(after, question)
+      return answeredNow ? changed.run(...revealCurrent(after)) : changed
     },
     Files: ($, event) => {
       const { id } = event
@@ -855,6 +877,7 @@ export const QuestionCardNoDeps = Def.make({
       const draft = { ...draftOf($.model, id), custom: text }
       saveDraft(id, draft)
       saveSkip(id, false)
+      // A typed answer never scrolls: the field being typed in stays in view while the person types (owner, 2027-01-01).
       return $.evolve({ drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } })
     },
     SkippedQuestion: ($, { id }) => {
@@ -863,7 +886,10 @@ export const QuestionCardNoDeps = Def.make({
       if (!open.some(question => question.id === id)) return $
       const next = $.model.skipped[id] !== true
       saveSkip(id, next)
-      return $.evolve({ skipped: { ...$.model.skipped, [id]: next } })
+      const after = { ...$.model, skipped: { ...$.model.skipped, [id]: next } }
+      const changed = $.evolve({ skipped: after.skipped })
+      // Only skipping moves the form on; "Answer instead" on a skipped question keeps the person where they are.
+      return next ? changed.run(...revealCurrent(after)) : changed
     },
     Submitted: $ => {
       if ($.model.busy) return $
@@ -1355,9 +1381,7 @@ export const QuestionCardNoDeps = Def.make({
           .class(styles.head)
           .children(
             h.span.class(classes(styles.eyebrow, docked && model.folded && styles.foldedEyebrow)).children(...eyebrow),
-            h.span
-              .class(styles.trail)
-              .children(...place, ...(inForm ? [] : [!(docked && model.folded) && expand(question), ...(docked ? [fold()] : [])])),
+            h.span.class(styles.trail).children(...place, ...(inForm ? [] : [!(docked && model.folded) && expand(question), ...(docked ? [fold()] : [])])),
           ),
       ]
     }
@@ -1450,6 +1474,7 @@ export const QuestionCardNoDeps = Def.make({
       const skip = { message: QuestionCardMessage.SkippedQuestion({ id: each.id }), skipped }
       return h.div
         .key(`question:${each.id}`)
+        .attr('id', `question-item-${each.id}`)
         .attr('data-question-item', each.id)
         .class(styles.batchItem)
         .children(

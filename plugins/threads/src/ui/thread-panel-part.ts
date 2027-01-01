@@ -1778,6 +1778,9 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     // On a short window an open batch takes the column's room under the header (`dock`): the column grows with it.
+    // A question waiting is the card's room, not the Status sheet's: while a batch is docked the open sheet takes a fifth of the
+    // window and scrolls inside it, so the card keeps its current question whole (owner, 2027-01-01).
+    '&:has([data-question-batch]) [data-part="thread-status"][data-open]': { maxHeight: '20dvh', overflowY: 'auto' },
     '@media (max-height: 520px)': {
       // The column takes what the header leaves (the header is `flex: none`) and clips what the dock draws past it, so the
       // batch card never runs up over the thread header (owner, 2026-12-31).

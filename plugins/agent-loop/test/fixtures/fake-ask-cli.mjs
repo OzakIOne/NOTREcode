@@ -9,6 +9,16 @@ const questions = {
     { question: 'Which runtime?', header: 'Runtime', multiSelect: false, options: [{ label: 'Node' }, { label: 'Bun' }] },
     { question: 'Which cache?', header: 'Cache', multiSelect: false, options: [{ label: 'Memory' }, { label: 'Disk' }] },
   ],
+  // A long first question with four options, and a second with three: the card of two that the fit test measures.
+  'ask long': [
+    {
+      question: 'Which pipeline should the release use to build the fleet images and publish them to every host once the gate is green and the notes are written?',
+      header: 'Pipeline',
+      multiSelect: false,
+      options: [{ label: 'Alpha' }, { label: 'Beta' }, { label: 'Gamma' }, { label: 'Delta' }],
+    },
+    { question: 'Which cache should the release use?', header: 'Cache', multiSelect: false, options: [{ label: 'Memory' }, { label: 'Disk' }, { label: 'Remote' }] },
+  ],
   'ask single': [{ question: 'Ship the release?', header: 'Release', multiSelect: false, allowCustom: true, options: [{ label: 'Yes' }, { label: 'No' }] }],
 }
 
