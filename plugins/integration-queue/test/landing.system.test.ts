@@ -74,7 +74,7 @@ describe('workspaces.landing and workspaces.landAll', () => {
           ['delta', 'failed'],
         ])
         for (const outcome of queued.outcomes)
-          assert.strictEqual(outcome.note, 'The landing queue is off. Turn on integration-queue in Settings to land.', outcome.thread)
+          assert.strictEqual(outcome.note, 'The landing queue is off. Enable integration-queue in Settings to land.', outcome.thread)
         const after = (yield* kernel.invoke(workspacesLanding, {})).projects[0]
         assert.deepStrictEqual(after?.counts, { needsYou: 1, ready: 2, blocked: 0, stale: 0, clean: 1 }, 'nothing landed')
         assert.strictEqual(after?.rows.find(row => row.thread === 'bravo')?.behind, 0, 'main stayed where it was')
