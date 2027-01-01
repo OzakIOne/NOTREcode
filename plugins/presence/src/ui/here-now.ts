@@ -4,10 +4,10 @@ import { MenuTrigger, Popover } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
-import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, phoneTargets, truncate } from '@notrecode/web-plugin/design'
 import { deviceStore } from '@notrecode/web-plugin/device-store'
+import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { headerChip } from '@notrecode/web-plugin/header-chip'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
 import { Link } from '@notrecode/web-plugin/link'
@@ -764,14 +764,7 @@ const chipView = Def.fragment((h, model: Model, total: number) => {
                 .children(
                   h.div.class(anchoredPanel.header).children(
                     h.h2.attr('id', sheetTitle).class(anchoredPanel.title).children('Here now'),
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-part', 'here-sheet-close')
-                      .attr('aria-label', 'Close')
-                      .attr('data-tip', 'Close')
-                      .class(buttonClasses.iconSm)
-                      .on('click', () => HereNowMessage.SheetClosed())
-                      .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
+                    closeButton(h, { onPress: HereNowMessage.SheetClosed() }).attr('data-part', 'here-sheet-close').attr('data-tip', 'Close'),
                   ),
                   h.div.class(classes(anchoredPanel.body, styles.sheetBody)).children(listOf(h, model)),
                 ),

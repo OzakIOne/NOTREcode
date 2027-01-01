@@ -25,6 +25,7 @@ import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { copyText } from '@notrecode/web-plugin/clipboard'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
+import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { QrCode, qrView as kitQr } from '@notrecode/web-plugin/qr'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { headerChip } from '@notrecode/web-plugin/header-chip'
@@ -1439,16 +1440,7 @@ const sheetHeader = (h: Html.H<ShareMessage>, model: Model) =>
       : h.span.attr('hidden', ''),
     h.div
       .class(styles.headActions)
-      .children(
-        h.button
-          .attr('type', 'button')
-          .attr('aria-label', 'Close')
-          .attr('data-tip', 'Close')
-          .attr('data-share', 'close')
-          .class(buttonClasses.iconSm)
-          .on('click', ShareMessage.Closed())
-          .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
-      ),
+      .children(closeButton(h, { onPress: ShareMessage.Closed() }).attr('data-tip', 'Close').attr('data-share', 'close')),
   )
 
 /** Publish (M23): its own component, remounted when "Share from here" picks another message. */

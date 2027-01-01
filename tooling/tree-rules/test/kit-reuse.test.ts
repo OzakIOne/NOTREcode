@@ -186,24 +186,29 @@ const elementRules: ReadonlyArray<ElementRule> = [
     only: [/\baria-label\b[^\n]*['"`]Close/u, /iconMasks\.close/u],
     mark: /\bcloseButton\b/u,
     known: [
-      'close button: apps/web/src/web/shell/settings-dialog.ts', // to fix: d6fx2jw9
-      'close button: apps/web/src/web/views/context-column-component.ts', // to fix: d6fx2jw9
-      'close button: apps/web/src/web/views/palette-component.ts', // to fix: d6fx2jw9
-      'close button: plugins/artifacts/src/ui/deliverables.ts', // to fix: d6fx2jw9
-      'close button: plugins/artifacts/src/ui/media.ts', // to fix: d6fx2jw9
-      'close button: plugins/backlog/src/ui/board.ts', // to fix: d6fx2jw9
-      'close button: plugins/code-viewer/src/ui/viewer.ts', // to fix: d6fx2jw9
-      'close button: plugins/comments/src/ui/message.ts', // to fix: d6fx2jw9
-      'close button: plugins/device-cockpit/src/ui/device-floating.ts', // to fix: d6fx2jw9
-      'close button: plugins/device-cockpit/src/ui/device/device-setup-view.ts', // to fix: d6fx2jw9
-      'close button: plugins/invites/src/ui/share.ts', // to fix: d6fx2jw9
-      'close button: plugins/paired-servers/src/ui/add-machine.ts', // to fix: d6fx2jw9
-      'close button: plugins/plugin-manager/src/ui/discover/discover.ts', // to fix: d6fx2jw9
-      'close button: plugins/presence/src/ui/here-now.ts', // to fix: d6fx2jw9
-      'close button: plugins/threads/src/ui/find-bar-component.ts', // to fix: d6fx2jw9
-      'close button: plugins/threads/src/ui/message-list-component.ts', // to fix: d6fx2jw9
-      'close button: plugins/tools-core/src/ui/files.ts', // to fix: d6fx2jw9
-      'close button: plugins/workspace/src/ui/clone-dialog.ts', // to fix: d6fx2jw9
+      // The kit Dialog's own `.close(...)` slot holds a square sized as `buttonClasses.icon` to match Expand and Open as tab beside it.
+      'close button: apps/web/src/web/shell/settings-dialog.ts',
+      // The sheet's × holds a ref (`SheetCloseButton`) for its focus return, a slot closeButton has none for.
+      'close button: apps/web/src/web/views/context-column-component.ts',
+      // One × for the search field: it clears the query or closes the screen, whichever the field holds (`#search-screen-close`).
+      'close button: apps/web/src/web/views/palette-component.ts',
+      // A full-screen viewer's × sits on the inverted backdrop, where the ghost's fg-muted reaches 2.3:1: it keeps its 36 px square in fg-inverse, as the image gallery's close does.
+      'close button: plugins/artifacts/src/ui/deliverables.ts',
+      'close button: plugins/artifacts/src/ui/media.ts',
+      // The item sheet's close and the picks' cancel ×; a second pass over the closes this one did not reach (ask 0p97w6zs).
+      'close button: plugins/backlog/src/ui/board.ts',
+      // Its sheets' × comes from a helper of the file's own (ghostSm in the viewer's icon square), and a filter chip's × removes a token.
+      'close button: plugins/code-viewer/src/ui/viewer.ts',
+      // A pill beside the floating preview's open-in-panel pill, a class closeButton has no slot for.
+      'close button: plugins/device-cockpit/src/ui/device-floating.ts',
+      // Its × disables while setup is busy, a slot closeButton lacks.
+      'close button: plugins/device-cockpit/src/ui/device/device-setup-view.ts',
+      // The find bar's × keeps `styles.button`, its seat in the bar's row.
+      'close button: plugins/threads/src/ui/find-bar-component.ts',
+      // Its × tells a finger from a key (`pointerType`); closeButton's onPress takes a message, not the event.
+      'close button: plugins/threads/src/ui/message-list-component.ts',
+      // The peek, browse and find closes, and a draft comment's remove ×; a second pass over the closes this one did not reach (ask 0p97w6zs).
+      'close button: plugins/tools-core/src/ui/files.ts',
     ],
   },
   {

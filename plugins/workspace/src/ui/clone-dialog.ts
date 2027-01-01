@@ -7,6 +7,7 @@ import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets, truncate } from '@notrecode/web-plugin/design'
+import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { describeError, explainError } from '@notrecode/web-plugin/errors'
 import { projectsBrowse } from '@notrecode/threads/projects'
 import { HostCall } from '@notrecode/web-plugin/host-call'
@@ -368,14 +369,7 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
                       .on('click', CloneDialogMessage.PressedBack())
                       .children(h.span.class(iconMasks.arrowLeft).attr('aria-hidden', 'true')),
                     h.h2.attr('id', id('title')).class(classes(anchoredPanel.title, styles.titleText)).children(title),
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-clone-cancel', '')
-                      .attr('aria-label', 'Close')
-                      .attr('data-tip', 'Close')
-                      .class(buttonClasses.iconSm)
-                      .on('click', CloneDialogMessage.PressedClose())
-                      .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
+                    closeButton(h, { onPress: CloneDialogMessage.PressedClose() }).attr('data-clone-cancel', '').attr('data-tip', 'Close'),
                   ),
                   h.div.class(anchoredPanel.body).children(
                     h.label.class(styles.field).children(

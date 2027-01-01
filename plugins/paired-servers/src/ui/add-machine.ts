@@ -7,6 +7,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { copyText } from '@notrecode/web-plugin/clipboard'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
+import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Effect, Schema } from 'effect'
@@ -478,14 +479,7 @@ export const AddMachineDialogNoDeps = AddMachineDef.make({
                       .on('click', AddMachineMessage.PressedBack())
                       .children(h.span.class(iconMasks.arrowLeft).attr('aria-hidden', 'true')),
                     h.h2.attr('id', id('title')).class(classes(anchoredPanel.title, styles.titleText)).children('Add a machine'),
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-machine-cancel', '')
-                      .attr('aria-label', 'Close')
-                      .attr('data-tip', 'Close')
-                      .class(buttonClasses.iconSm)
-                      .on('click', AddMachineMessage.PressedClose())
-                      .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
+                    closeButton(h, { onPress: AddMachineMessage.PressedClose() }).attr('data-machine-cancel', '').attr('data-tip', 'Close'),
                   ),
                   h.div.class(anchoredPanel.body).children(
                     paired.length !== 0 && group('paired').children(heading('paired', 'Your machines'), ...paired),
