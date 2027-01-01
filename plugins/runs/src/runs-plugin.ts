@@ -4616,6 +4616,7 @@ export const runsPlugin = (options: RunsOptions = {}) => {
                 const generation = yield* (yield* Kernel).generation
                 const hasHost = generation.plugins.some(plugin => plugin.id === 'host-monitor')
                 const { command: _openHost, ...statusOnly } = elsewhereStatusItem
+
                 return [
                   ...entries,
                   hasHost ? runsPanel : { ...runsPanel, actions: [] },
