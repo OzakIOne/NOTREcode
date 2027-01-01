@@ -45,7 +45,14 @@ const formatter = (options: Intl.DateTimeFormatOptions) => {
   return () => (made ??= new Intl.DateTimeFormat(undefined, options))
 }
 const weekday = formatter({ weekday: 'short' })
-const hourMinute = formatter({ hour: '2-digit', minute: '2-digit' })
+const hourMinute = formatter({ hour: 'numeric', minute: '2-digit' })
+
+/**
+ * A clock time in the reader's own form (12 or 24 hours, the locale's AM/PM placement), with the hour's leading zero taken
+ * off: `9:05`, `21:40`, `12:05 AM`, and midnight as a 24-hour reader writes it, `0:05`. Every clock time a person reads goes
+ * through here (owner council 2026-12-24, ask 848ec018), so the hour reads one way on every surface.
+ */
+const clockTime = (date: Date): string => hourMinute().format(date).replace(/^0(?=\d:)/u, '')
 const monthDay = formatter({ month: 'short', day: 'numeric' })
 const monthDayYear = formatter({ month: 'short', day: 'numeric', year: 'numeric' })
 const dateTimeFull = formatter({ dateStyle: 'full', timeStyle: 'medium' })
@@ -135,7 +142,7 @@ export class TextKit {
    */
   static readonly moment = (options: { readonly at: number; readonly now: number }): string => {
     const date = new Date(options.at)
-    const time = hourMinute().format(date)
+    const time = clockTime(date)
     if (date.toDateString() === new Date(options.now).toDateString()) return `today ${time}`
     if (options.now - options.at < 6 * 86_400_000) return `${weekday().format(date)} ${time}`
     return TextKit.date({ at: options.at, now: options.now })
@@ -147,7 +154,7 @@ export class TextKit {
    */
   static readonly shortMoment = (options: { readonly at: number; readonly now: number }): string => {
     const date = new Date(options.at)
-    if (date.toDateString() === new Date(options.now).toDateString()) return hourMinute().format(date)
+    if (date.toDateString() === new Date(options.now).toDateString()) return clockTime(date)
     if (options.now - options.at < 6 * 86_400_000) return weekday().format(date)
     return TextKit.date({ at: options.at, now: options.now })
   }
@@ -162,7 +169,7 @@ export class TextKit {
    */
   static readonly clock = (options: { readonly at: number; readonly now: number }): string => {
     const date = new Date(options.at)
-    const time = hourMinute().format(date)
+    const time = clockTime(date)
     const today = new Date(options.now)
     if (date.toDateString() === today.toDateString()) return time
     if (date.toDateString() === new Date(options.now - 86_400_000).toDateString()) return `Yesterday ${time}`
@@ -171,7 +178,7 @@ export class TextKit {
   }
 
   /** The time alone, as `clock` writes today's, where the day stands beside it: `21:40`. */
-  static readonly time = (options: { readonly at: number }): string => hourMinute().format(options.at)
+  static readonly time = (options: { readonly at: number }): string => clockTime(new Date(options.at))
 
   /** The whole date and the time to the second, in the reader's locale: a row clock's tooltip. */
   static readonly fullDate = (options: { readonly at: number }): string => dateTimeFull().format(options.at)

@@ -9,6 +9,7 @@ import { hoverCard } from '@notrecode/web-plugin/hover-card'
 import { hoverIntent, HoverIntent, LeftAt } from '@notrecode/web-plugin/hover-intent'
 import { PhoneLook } from '@notrecode/web-plugin/phone-look'
 import { css } from '@notrecode/design/css'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { HostCall } from '@notrecode/web-plugin/host-call'
@@ -86,7 +87,7 @@ const offlineSince = (at: number, now: number): string => {
   if (at === 0) return 'Offline'
   const seen = new Date(at)
   const sameDay = seen.toDateString() === new Date(now).toDateString()
-  const time = seen.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const time = TextKit.time({ at })
   return `Offline since ${sameDay ? time : `${seen.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`}`
 }
 

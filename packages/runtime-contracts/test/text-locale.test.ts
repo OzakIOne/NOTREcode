@@ -26,7 +26,7 @@ describe('date words in the reader’s language', () => {
           Effect.map(run => (run.exitCode === 0 ? run.stdout.trim().split('\n') : [run.stderr])),
         )
       const [french, english] = yield* Effect.all([said('fr_FR.UTF-8'), said('en_US.UTF-8')], { concurrency: 2 })
-      assert.deepStrictEqual(french, ['9 déc.', '9 déc., 08:05', 'mercredi 9 décembre 2026 à 08:05:00'])
+      assert.deepStrictEqual(french, ['9 déc.', '9 déc., 8:05', 'mercredi 9 décembre 2026 à 08:05:00'])
       assert.strictEqual(english[0], 'Dec 9')
     }).pipe(Effect.provide(NodeServices.layer)),
   )

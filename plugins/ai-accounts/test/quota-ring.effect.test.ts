@@ -330,7 +330,7 @@ describe('the quota panel', () => {
       s.expect(Locator.attr('data-ai-accounts-quota', '')).toExist()
       s.expect(Locator.attr('data-quota-next', 'claude-work')).toHaveText('Next turn uses Claude Work')
       s.expect(Locator.attr('data-quota-summary', '')).toHaveText(/64% of this session is used\./)
-      s.expect(Locator.attr('data-quota-summary', '')).toHaveText(/It resets at \d\d:\d\d\./)
+      s.expect(Locator.attr('data-quota-summary', '')).toHaveText(/It resets at \d{1,2}:\d\d(?:[\s\u202F]?[AP]M)?\./)
       s.expect(Locator.attr('data-account-card', 'claude-work')).toExist()
       s.expect(Locator.attr('data-account-card', 'codex-1')).toExist()
       s.expect(Locator.inside(Locator.attr('data-account-card', 'claude-work'), Locator.attr('data-account-window', 'five_hour'))).toExist()

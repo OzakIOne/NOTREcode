@@ -1,3 +1,4 @@
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import type { Record } from 'effect'
 import type { Priority } from '../contracts.ts'
 
@@ -16,10 +17,7 @@ const date = (at: number) => {
   return `${months[when.getMonth()]} ${when.getDate()}`
 }
 
-const clock = (at: number) => {
-  const when = new Date(at)
-  return `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
-}
+const clock = (at: number) => TextKit.time({ at })
 
 /** The day a moment falls on, as a history heads it: `Today`, `Yesterday`, `Dec 25`, and the year once it is another one. */
 const dayOf = (at: number, now: number) => {

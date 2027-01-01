@@ -134,7 +134,7 @@ describe("the status bar's quota summary (DSH's UsageOverviewModel)", () => {
     // A window still running keeps binding while the spent one is over.
     const running = window('weekly', 60, now + day)
     assert.deepInclude(QuotaSummary.segment({ ...fresh, windows: [overSession, running] }, now), { words: '40%', tone: 'ok', metered: true })
-    assert.match(QuotaSummary.windowLine(overSession, now), /^session: reset \S+ \d{2}:\d{2}$/u)
+    assert.match(QuotaSummary.windowLine(overSession, now), /^session: reset \S+ \d{1,2}:\d{2}(?:[\s\u202F]?[AP]M)?$/u)
   })
 
   it('folds the chips a one-line bar has no room for, keeping room for the "+N" chip that names them', () => {
@@ -168,9 +168,9 @@ describe("the status bar's quota summary (DSH's UsageOverviewModel)", () => {
   it('lists one window as the hover card says it', () => {
     assert.match(
       QuotaSummary.windowLine(window('Weekly limit', 9, now + 6 * day + 7 * hour), now),
-      /^Weekly limit: 91% left · resets in 6d 7h · \S+ \d{2}:\d{2}$/u,
+      /^Weekly limit: 91% left · resets in 6d 7h · \S+ \d{1,2}:\d{2}(?:[\s\u202F]?[AP]M)?$/u,
     )
     assert.strictEqual(QuotaSummary.windowLine(window('Monthly limit', 100, null, 'monthly'), now), 'Monthly limit: limit reached')
-    assert.match(QuotaSummary.windowLine(window('Session', 20, now), now), /^Session: reset \S+ \d{2}:\d{2}$/u)
+    assert.match(QuotaSummary.windowLine(window('Session', 20, now), now), /^Session: reset \S+ \d{1,2}:\d{2}(?:[\s\u202F]?[AP]M)?$/u)
   })
 })

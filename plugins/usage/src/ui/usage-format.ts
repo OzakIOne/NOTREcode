@@ -52,7 +52,7 @@ const delta = (current: number, previous: number): { readonly direction: 'up' | 
 }
 
 const dayLabel = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
-const hourLabel = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+const hourLabel = (at: number) => TextKit.time({ at })
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' })
 const fullDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
@@ -64,7 +64,7 @@ const fullDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'num
  */
 const bucketLabels = (buckets: ReadonlyArray<{ readonly start: number }>, grain: UsageGrain): ReadonlyArray<string> =>
   buckets.map(({ start }, index) => {
-    if (grain === 'hour') return hourLabel.format(start)
+    if (grain === 'hour') return hourLabel(start)
     if (grain === 'month') return monthLabel.format(start)
     const date = new Date(start)
     const withMonth = grain === 'week' || buckets.length > 8 || index === 0 || date.getDate() === 1
@@ -77,8 +77,8 @@ const windowLabel = (from: number, to: number): string => `${dayLabel.format(fro
 /** `19 Dec 14:57 – 15:04`, and both days named when the span crosses midnight. */
 const spanLabel = (from: number, to: number): string =>
   dayLabel.format(from) === dayLabel.format(to)
-    ? `${dayLabel.format(from)} ${hourLabel.format(from)} – ${hourLabel.format(to)}`
-    : `${dayLabel.format(from)} ${hourLabel.format(from)} – ${dayLabel.format(to)} ${hourLabel.format(to)}`
+    ? `${dayLabel.format(from)} ${hourLabel(from)} – ${hourLabel(to)}`
+    : `${dayLabel.format(from)} ${hourLabel(from)} – ${dayLabel.format(to)} ${hourLabel(to)}`
 
 /** `24 Nov`, the day in UTC: archived days are UTC days. */
 const utcDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })

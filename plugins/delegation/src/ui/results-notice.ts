@@ -31,7 +31,7 @@ const unreadableResults = 'This report of the subagents could not be read: open 
 /** "22:04" today, "Dec 1, 22:04" another day: DSH's notice clock. */
 const clockOf = (at: number, now: number): string => {
   const date = new Date(at)
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const time = TextKit.time({ at })
   if (date.toDateString() === new Date(now).toDateString()) return time
   return `${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`
 }

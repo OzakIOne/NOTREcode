@@ -7,6 +7,7 @@ import type { AgentInfo } from '@notrecode/agent-loop/contracts'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { DragRows } from '@notrecode/web-plugin/row-drag'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Effect } from 'effect'
 import {
   AgentsForm,
@@ -954,7 +955,8 @@ describe('the Agents panel', () => {
       s.expectExact(LoadUsage.make({ handle: 'limited' }), PlanRoutes.make({ routes: [{ model: 'deepseek/flash' }, { model: 'scripted/fast' }] }))
         .resolve(LoadUsage, idleUsage('limited'))
         .resolve(PlanRoutes, AgentsMessage.RoutesPlanned({ plan }))
-      const time = new Date(earlier).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      const time = TextKit.time({ at: earlier })
+      assert.notMatch(time, /^0\d:/u, 'the hour has no leading zero')
       s.expect(routeState(0)).toHaveText(`Limit reached until ${time}`)
       s.expect(routeState(1)).toHaveText('Runs next')
     }),
@@ -1037,9 +1039,9 @@ describe('the Agents panel', () => {
       // Tomorrow but within a day (the page reads the clock at 1_000_000): the hour alone, so a phone row keeps one line.
       const back = 1_000_000 + 24 * 3_600_000 - 60_000
       s.resolve(PlanRoutes, planned([skip('ds-home', 'spent', back)]))
-      s.expect(Locator.attr('data-route-state', '0')).toHaveText(
-        `Limit reached until ${new Date(back).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-      )
+      const backClock = TextKit.time({ at: back })
+      assert.notMatch(backClock, /^0\d:/u, 'the hour has no leading zero')
+      s.expect(Locator.attr('data-route-state', '0')).toHaveText(`Limit reached until ${backClock}`)
       s.expect(Locator.attr('data-agent-plan')).toHaveText('Nothing can run now.')
       s.expect(Locator.attr('data-agent-plan-sign-in')).toBeAbsent()
     }),

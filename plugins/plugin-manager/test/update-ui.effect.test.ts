@@ -609,7 +609,7 @@ describe('Update NOTREcode', () => {
         .expect(Locator.text('and 1 more'))
         .toExist()
         .expect(Locator.attr('id', 'update-restart-needed'))
-        .toHaveText(/restarts by itself by 00:29/)
+        .toHaveText(new RegExp(`restarts by itself by ${TextKit.time({ at: at.getTime() })}`))
         .expect(Locator.inside(Locator.attr('id', 'update-restart-needed'), HtmlLocator.role('button', { name: 'Restart server' })))
         .toExist()
         .expect(Locator.text('The checkout is at'))

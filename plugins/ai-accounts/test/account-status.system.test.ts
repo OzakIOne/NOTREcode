@@ -222,7 +222,7 @@ describe('web: the account chips in the status bar', () => {
           yield* Effect.promise(() => page.locator('[data-account-tip="claude-mine"]').waitFor({ state: 'visible', timeout: 5_000 }))
           const tip = yield* Effect.promise(() => page.locator('[data-account-tip="claude-mine"]').innerText())
           assert.match(tip, /^Claude Mine$/mu)
-          assert.match(tip, /: 28% left · resets in \d+d \d+h · \S+ \d{2}:\d{2}$/mu)
+          assert.match(tip, /: 28% left · resets in \d+d \d+h · \S+ \d{1,2}:\d{2}(?:[\s\u202F]?[AP]M)?$/mu)
           assert.match(tip, /: 70% left · resets in /u)
           assert.include(tip, 'In use by this thread')
           assert.include(tip, '1 thread running')

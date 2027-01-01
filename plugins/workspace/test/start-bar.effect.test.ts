@@ -5,6 +5,7 @@ import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { hoverIntent } from '@notrecode/web-plugin/hover-intent'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Effect, Stream } from 'effect'
 import {
   hostChoices,
@@ -24,6 +25,10 @@ import {
  */
 
 const now = 1_700_000_000_000
+// The reader's clock form of 00:05 on the day of `now`: one place writes it, so the test asks the same words.
+const offlineClock = TextKit.time({
+  at: new Date(new Date(now).getFullYear(), new Date(now).getMonth(), new Date(now).getDate(), 0, 5).getTime(),
+})
 const hour = 3_600_000
 const ref = (name: string) => ({ base: name, name, remote: null, date: now - 3 * hour, author: 'Ada', description: `${name} tip` })
 const options = { project: '/srv/app', vcs: 'git' as const, bases: [ref('main'), ref('release')], workspaces: [], base: 'main', mode: 'folder' as const }
@@ -318,14 +323,14 @@ describe('the new-thread start bar', () => {
         startHost('evening', { details: 'Outside agent hours' }),
         startHost('fresh', { label: 'Fresh box', details: startsWhenPicked, starts: 'fresh' }),
         startHost('light', { details: `Light work only · ${startsWhenPicked}`, starts: 'light' }),
-        startHost('gone', { state: 'Offline', details: 'Offline since 00:05', disabled: true }),
+        startHost('gone', { state: 'Offline', details: `Offline since ${offlineClock}`, disabled: true }),
         // The hours keep agents off it, not the person who picks.
         startHost('night', { details: `Outside agent hours · ${startsWhenPicked}`, starts: 'night' }),
         startHost('day', { details: startsWhenPicked, starts: 'day' }),
         startHost('slow', { state: 'Paused', disabled: true }),
         startHost('leaving', { state: 'Draining', disabled: true }),
         startHost('never', {
-          details: 'Not for threads · set on the Fleet page · Offline since 00:05',
+          details: `Not for threads · set on the Fleet page · Offline since ${offlineClock}`,
           noThreads: true,
         }),
       ])
@@ -344,7 +349,7 @@ describe('the new-thread start bar', () => {
       s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
       s.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(noFolder)
       s.expect(Locator.attr('data-host-option', 'host:gone')).toHaveAttribute('data-disabled')
-      s.expect(Locator.attr('data-host-option', 'host:gone')).toHaveText(/gone.*Offline since 00:05.*Offline/u)
+      s.expect(Locator.attr('data-host-option', 'host:gone')).toHaveText(new RegExp(`gone.*Offline since ${offlineClock}.*Offline`, 'u'))
       s.expect(Locator.attr('data-host-option', 'host:fresh')).toHaveAttribute('data-disabled', false)
       s.expect(Locator.attr('data-host-option', 'host:fresh')).toHaveText(/Fresh box.*Starts NOTREcode when picked/u)
       // The row's own words are its description, so a screen reader hears what the hover card shows.
@@ -379,7 +384,7 @@ describe('the new-thread start bar', () => {
       yield* hoverIntent.loadPreviewCard
       const s = yield* HtmlScene.make(StartBarNoDeps, { ...bar, host: '', openHost: true })
       const hosts = [
-        startHost('gone', { state: 'Offline', details: 'Offline since 00:05 · Light work only', disabled: true }),
+        startHost('gone', { state: 'Offline', details: `Offline since ${offlineClock} · Light work only`, disabled: true }),
         startHost('fresh', { details: 'Starts NOTREcode when picked' }),
       ]
       s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts }))
@@ -395,7 +400,7 @@ describe('the new-thread start bar', () => {
       // The next row takes the open card with it at once, and the row left behind keeps nothing.
       s.fire(Locator.attr('data-host-option', 'host:gone'), 'mouseenter')
       s.expect(Locator.attr('data-start-host-card', 'host:fresh')).toBeAbsent()
-      s.expect(Locator.attr('data-start-host-card', 'host:gone')).toHaveText(/gone.*Offline since 00:05 · Light work only/u)
+      s.expect(Locator.attr('data-start-host-card', 'host:gone')).toHaveText(new RegExp(`gone.*Offline since ${offlineClock} · Light work only`, 'u'))
       // The pointer leaves: the card lingers for a moment, then closes.
       s.fire(Locator.attr('data-host-option', 'host:gone'), 'mouseleave')
       s.subscription(Subscription.keyOf('start-host-linger', 'host:gone'), StartBarMessage.ClosedHostCard())

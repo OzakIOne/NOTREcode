@@ -130,9 +130,19 @@ describe('TextKit', () => {
     assert.strictEqual(TextKit.initials(' -- '), '')
   })
 
+  it('writes the hour of a clock time without a leading zero: 9:05, 23:59, and midnight in the reader’s 12 or 24 hour form', () => {
+    // The reader's own locale form with its hour padded (`09:05 AM`, `00:05`), the leading zero of the hour taken off.
+    const unpadded = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }).replace(/^0(?=\d:)/, '')
+    const moments = [new Date(2026, 1, 4, 9, 5), new Date(2026, 1, 4, 23, 59), new Date(2026, 1, 4, 0, 5)].map(date => date.getTime())
+    for (const at of moments) {
+      assert.strictEqual(TextKit.time({ at }), unpadded(at))
+      assert.strictEqual(TextKit.clock({ at, now: at }), unpadded(at))
+    }
+  })
+
   it("reads a row's clock and its full date in the reader's locale, without building a locale formatter per row", () => {
     const at = new Date(2026, 1, 4, 21, 40).getTime()
-    const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }).replace(/^0(?=\d:)/, '')
     const expected = {
       today: time,
       yesterday: `Yesterday ${time}`,

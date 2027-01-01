@@ -453,7 +453,7 @@ const railLabel = (at: number) => {
   const label = dayLabel(at)
   return label === 'Today' || label === 'Yesterday' ? label : new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
-const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
+const clock = (at: number) => TextKit.time({ at })
 
 /** Who sent it, in the person's words: `You` for this page's own participant, else the participant id. */
 const senderName = (item: MediaItem) => (Option.exists(viewer.participant, id => id === item.sender.id) ? 'You' : item.sender.id)
@@ -490,7 +490,7 @@ const daysOf = (items: ReadonlyArray<MediaItem>): ReadonlyArray<Day> => {
     if (dayItems.length <= busyDay) return { key, at: dayItems[0]?.at ?? 0, hours: [{ hour: '', items: dayItems }] }
     const byHour = new Map<string, Array<MediaItem>>()
     for (const item of dayItems) {
-      const hour = `${two(new Date(item.at).getHours())}:00`
+      const hour = TextKit.time({ at: new Date(item.at).setMinutes(0, 0, 0) })
       byHour.set(hour, [...(byHour.get(hour) ?? []), item])
     }
     return { key, at: dayItems[0]?.at ?? 0, hours: [...byHour].map(([hour, hourItems]) => ({ hour, items: hourItems })) }
