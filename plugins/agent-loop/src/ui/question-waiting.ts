@@ -4,7 +4,7 @@ import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
-import { classes, phoneTargets } from '@notrecode/web-plugin/design'
+import { classes } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { stackBanner, stackCard } from '@notrecode/web-plugin/stack-card'
@@ -32,21 +32,16 @@ export const WaitingMessage = UiSchema.TaggedEnum({
   Loaded: { counts: Counts },
   Failed: {},
   Opened: { panel: Schema.Literals(['questions', 'reviews', 'elsewhere']) },
-  /** The docked form of this tab, as the composer channel holds it: the card's fold and its first question's Open large. */
-  LineChanged: { docked: Schema.Boolean, folded: Schema.Boolean, large: Schema.String },
-  /** The chevron: folds or opens the docked form of several above the composer. */
-  FoldPressed: {},
-  /** Open large: the docked form's first question, opened over the window by the card. */
-  LargePressed: {},
+  /** Whether a form of several is docked above the box: the card then draws its own questions part. */
+  LineChanged: { docked: Schema.Boolean },
 })
 
 const Model = Schema.Struct({
   threadId: Schema.String,
   panel: Schema.String,
   counts: Schema.NullOr(Counts),
-  docked: Schema.Boolean,
-  folded: Schema.Boolean,
-  large: Schema.String,
+  /** `null` until the composer channel says whether a form of several is docked: the questions part waits for that answer. */
+  docked: Schema.NullOr(Schema.Boolean),
 })
 
 export class StartWaiting extends Command.Service<StartWaiting>()('question-waiting/Start', { args: {}, success: WaitingMessage }) {
@@ -61,11 +56,9 @@ export class StartWaiting extends Command.Service<StartWaiting>()('question-wait
   )
 }
 
-/** The docked form of this tab as the composer channel holds it: the card's fold and Open large are read here, not in the card. */
+/** Whether a form of several is docked over this tab's box, as the composer channel holds it. */
 const followLine = (panel: string) =>
-  composerAnswers.of(panel).changes.pipe(
-    Stream.map(answer => WaitingMessage.LineChanged({ docked: answer.docked !== '', folded: answer.folded, large: answer.large })),
-  )
+  composerAnswers.of(panel).changes.pipe(Stream.map(answer => WaitingMessage.LineChanged({ docked: answer.docked !== '' })))
 
 /** The counts, read again after each burst of question writes; a server without the operation leaves the row away. */
 const readWaiting = (threadId: string) =>
@@ -138,48 +131,12 @@ const styles = {
     phone: { '&::after': { content: '""', position: 'absolute', inset: 'min(0px, calc((100% - 44px) / 2))' } },
   }),
   elsewhere: css.class({ color: 'fg-muted' }),
-  // The chevron at the row's left and the Open large button at its right: quiet, 24 px on a pointer and 44 on touch.
-  fold: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 'none',
-    width: '24px',
-    height: '24px',
-    padding: 0,
-    border: 0,
-    borderRadius: 'sm',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    cursor: 'pointer',
-    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: 'tap', height: 'tap' },
-  }),
-  maximize: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 'none',
-    width: '24px',
-    height: '24px',
-    padding: 0,
-    border: 0,
-    borderRadius: 'sm',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    cursor: 'pointer',
-    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: 'tap', height: 'tap' },
-  }),
-  maximizeIcon: css.class({ width: '14px', height: '14px' }),
 }
 
 const Def = Html.component({ name: 'QuestionWaiting', model: Model, message: WaitingMessage, events: IslandEvents })
 
 export const QuestionWaitingNoDeps = Def.make({
-  init: $ => $.set({ threadId: '', panel: '', counts: null, docked: false, folded: false, large: '' }).run(StartWaiting.make()),
+  init: $ => $.set({ threadId: '', panel: '', counts: null, docked: null }).run(StartWaiting.make()),
   subscriptions: ({ model }) => [
     model.threadId !== '' && Subscription.make('waiting', model.threadId, readWaiting),
     model.panel !== '' && Subscription.make('line', model.panel, followLine),
@@ -190,21 +147,12 @@ export const QuestionWaitingNoDeps = Def.make({
     // A count that cannot be read keeps the one drawn; with none, the row stays away.
     Failed: $ => $,
     Opened: ($, { panel }) => $.emit(panelOf(panel, $.model.threadId)),
-    LineChanged: ($, { docked, folded, large }) => $.evolve({ docked, folded, large }),
-    // The fold is the composer channel's fact: the card reads it there, so the row only writes it.
-    FoldPressed: $ => {
-      const channel = composerAnswers.of($.model.panel)
-      channel.publish({ ...channel.current(), folded: !channel.current().folded })
-      return $
-    },
-    LargePressed: $ => {
-      const channel = composerAnswers.of($.model.panel)
-      if (channel.current().large !== '') channel.publish({ ...channel.current(), largePressed: channel.current().largePressed + 1 })
-      return $
-    },
+    LineChanged: ($, { docked }) => $.evolve({ docked }),
   },
   view: (h, model) => {
-    const parts = model.counts === null ? [] : waitingParts(model.counts)
+    // A docked form of several draws its own questions part above the box (`question-card.ts`): the row keeps the rest. Until the
+    // channel has answered, the questions part stays away, so a form docked at mount never shows twice.
+    const parts = (model.counts === null ? [] : waitingParts(model.counts)).filter(part => model.docked === false || part.panel !== 'questions')
     const row =
       parts.length === 0
         ? null
@@ -213,24 +161,14 @@ export const QuestionWaitingNoDeps = Def.make({
             .class(classes(stackCard, stackBanner.bar))
             .attr('data-question-waiting', 'row')
             .children(
-              // Docked, the row folds the form it names: its chevron is the first thing on the line, as a sibling row's is.
-              model.docked
-                ? h.button
-                    .attr('type', 'button')
-                    .class(classes(styles.fold, phoneTargets))
-                    .attr('data-question-waiting', 'fold')
-                    .attr('aria-expanded', model.folded ? 'false' : 'true')
-                    .attr('aria-label', model.folded ? 'Show the questions' : 'Fold the questions')
-                    .on('click', WaitingMessage.FoldPressed())
-                    .children(h.span.class(model.folded ? iconMasks.chevron : iconMasks.chevronDown).attr('aria-hidden', 'true'))
-                : h.span.class(stackBanner.lead).attr('aria-hidden', 'true').children(h.span.class(iconMasks.chat)),
+              h.span.class(stackBanner.lead).attr('aria-hidden', 'true').children(h.span.class(iconMasks.chat)),
               h.span
                 .class(styles.text)
                 .attr('data-question-waiting', 'text')
                 .children(
-                  h.span.class(styles.label).attr('data-banner-title', '').children('To answer'),
+                  ...(model.docked === true ? [] : [h.span.class(styles.label).attr('data-banner-title', '').children('To answer')]),
                   ...parts.flatMap((part, index) => [
-                    index === 0 ? ' ' : ' · ',
+                    index === 0 ? (model.docked === true ? '' : ' ') : ' · ',
                     h.button
                       .key(part.panel)
                       .attr('type', 'button')
@@ -240,17 +178,6 @@ export const QuestionWaitingNoDeps = Def.make({
                       .children(part.text),
                   ]),
                 ),
-              // Open large: the last thing on the line, at the far right, for a docked form's first question when it opens large.
-              model.docked &&
-                model.large !== '' &&
-                h.button
-                  .attr('type', 'button')
-                  .class(classes(styles.maximize, phoneTargets))
-                  .attr('data-question-waiting', 'large')
-                  .attr('aria-label', 'Open the question large')
-                  .attr('data-tip', 'Open large')
-                  .on('click', WaitingMessage.LargePressed())
-                  .children(h.span.class(classes(iconMasks.expand, styles.maximizeIcon)).attr('aria-hidden', 'true')),
             )
     return h.div.class(styles.host).attr('data-question-waiting', 'host').children(row)
   },

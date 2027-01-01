@@ -1,5 +1,6 @@
 import { fileInput } from '@notrecode/threads/web/answer-files'
 import { AskNumbers } from '@notrecode/web-plugin/ask-card'
+import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
 import { Component, Subscription } from '@effect/ui'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
@@ -9,11 +10,12 @@ import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { composerEditorTag, PluginComposer } from '@notrecode/web-plugin/composer'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
-import { Effect } from 'effect'
+import { Effect, Fiber, Stream } from 'effect'
 import type { Question, ReviewChange } from '../src/question-contracts.ts'
 import { askToolView, askUserQuestionView, questionTimelineCard } from '../src/ui-metadata.ts'
 import { QuestionCall } from '../src/ui/question-call.ts'
 import { QuestionAnswer } from '../src/ui/question-answer.ts'
+import { holdLine } from '../src/ui/question-hold.ts'
 import questionCardIsland, {
   AnswerQuestion,
   AnswerQuestions,
@@ -788,6 +790,50 @@ describe('a question rendered rich, recommended and gathered', () => {
         composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [parked], thread: 't-1', place: 'composer', panel: 'panel-1' })), [parked]),
       )
       single.expect(Locator.attr('data-question-own-answer', 'q-panel')).toExist().expect(Locator.attr('data-question-answer', 'q-panel')).toExist()
+    }),
+  )
+
+  // A fold is made on the form docked over the box: the form that takes its place next opens unfolded, never folded with it.
+  it.effect('a fold ends with its form, and the next form of several opens unfolded', () =>
+    Effect.gen(function* () {
+      const panel = 'panel-fold'
+      const channel = composerAnswers.of(panel)
+      const hold = (id: string) => Effect.forkChild(Stream.runDrain(holdLine({ panel, key: id })))
+      const first = yield* hold('q-f1')
+      yield* Effect.yieldNow
+      assert.strictEqual(channel.current().docked, 'q-f1', 'the first form is docked over the box')
+      channel.publish({ ...channel.current(), folded: true })
+      // The next form takes the place while the first is still held: it starts unfolded.
+      const second = yield* hold('q-g1')
+      yield* Effect.yieldNow
+      assert.strictEqual(channel.current().docked, 'q-g1', 'the next form is docked over the box')
+      assert.isFalse(channel.current().folded, 'the next form opens unfolded')
+      // Ending the form clears its fold too.
+      channel.publish({ ...channel.current(), folded: true })
+      yield* Fiber.interrupt(second)
+      assert.strictEqual(channel.current().docked, '', 'the form is gone from the box')
+      assert.isFalse(channel.current().folded, 'a fold does not outlive its form')
+      yield* Fiber.interrupt(first)
+    }),
+  )
+
+  // A form of several docked over the box draws its own "To answer" line: the one line there, with its chevron and Open large.
+  it.effect('scene: a form of several docked over the box draws its one To answer line, which folds it', () =>
+    Effect.gen(function* () {
+      const first = question({ id: 'q-l1', header: 'Database', question: 'Which database?', allowCustom: false, batch: { id: 'q-l1', index: 0, total: 2 } })
+      const second = question({ id: 'q-l2', header: 'Runtime', question: 'Which runtime?', options: [{ label: 'Node' }], batch: { id: 'q-l1', index: 1, total: 2 } })
+      const batch = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
+        composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [first, second], thread: 't-1', place: 'composer', panel: 'panel-line' })), [first, second]),
+      )
+      batch
+        .expect(Locator.attr('data-question-waiting', 'row'))
+        .toHaveCount(1)
+        .expect(Locator.attr('data-question-waiting', 'text'))
+        .toHaveText('To answer 2 questions')
+        .expect(Locator.attr('data-question-waiting', 'large'))
+        .toExist()
+      batch.click(Locator.attr('data-question-waiting', 'fold'))
+      batch.expect(Locator.attr('data-question-dock', 'folded')).toExist()
     }),
   )
 

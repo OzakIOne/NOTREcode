@@ -24,12 +24,8 @@ interface ComposerAnswer {
   readonly question: string
   /** The form of several docked above the composer, by its first question's id; `''` while none is (the thread line says so). */
   readonly docked: string
-  /** Whether the docked form is folded to its one line: the thread line's "To answer" chevron and the form's own fold both set it. */
+  /** Whether the docked form is folded to its one line: the form's own fold sets it, and the thread line reads it. */
   readonly folded: boolean
-  /** The docked form's first question, when it opens large; `''` while the form is not docked or has nothing to open large. */
-  readonly large: string
-  /** Counts the thread line's press of its Open large button, which the form answers by opening `large`. */
-  readonly largePressed: number
 }
 
 export const composerAnswers = makePanelChannels<ComposerAnswer>({
@@ -46,8 +42,6 @@ export const composerAnswers = makePanelChannels<ComposerAnswer>({
     question: '',
     docked: '',
     folded: false,
-    large: '',
-    largePressed: 0,
   },
   same: (left, right) =>
     left.as === right.as &&
@@ -59,9 +53,7 @@ export const composerAnswers = makePanelChannels<ComposerAnswer>({
     left.handed === right.handed &&
     left.question === right.question &&
     left.docked === right.docked &&
-    left.folded === right.folded &&
-    left.large === right.large &&
-    left.largePressed === right.largePressed,
+    left.folded === right.folded,
 })
 
 /**

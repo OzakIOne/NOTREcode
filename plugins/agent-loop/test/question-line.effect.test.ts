@@ -1,25 +1,24 @@
 import { Subscription } from '@effect/ui'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
-import { assert, describe, it } from '@effect/vitest'
-import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
+import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { QuestionWaitingNoDeps, StartWaiting, WaitingMessage } from '../src/ui/question-waiting.ts'
 
 /**
- * The "To answer" row above the composer is the fold and the Open large of a form of several docked there (owner ask
- * tptqjkse): the row's chevron folds the form, its last button opens the first question large. Both are written to the
- * tab's composer channel, where the card reads them, so the row and the card never hold a copy of each other's state.
+ * The "To answer" row of the thread line (owner, 29 December: the questions to answer stay among Status's rows). While a
+ * form of several is docked above the box, the form draws its own questions part (`question-card.effect.test.ts`), so
+ * this row keeps the visual reviews and the other threads and never shows the questions twice.
  */
 
 const panel = 'panel-line-1'
 const none = { questions: 0, reviews: 0, total: 0, threads: 0 }
-const counts = (questions: number) => ({ here: { questions, reviews: 0 }, elsewhere: none })
+const counts = (questions: number, reviews = 0) => ({ here: { questions, reviews }, elsewhere: none })
 
 const row = Locator.attr('data-question-waiting', 'row')
 const text = Locator.attr('data-question-waiting', 'text')
-const fold = Locator.attr('data-question-waiting', 'fold')
-const large = Locator.attr('data-question-waiting', 'large')
+const questions = Locator.attr('data-question-waiting', 'questions')
+const reviewsPart = Locator.attr('data-question-waiting', 'reviews')
 
 const started = () =>
   Effect.map(HtmlScene.make(QuestionWaitingNoDeps, {}), s => {
@@ -27,7 +26,7 @@ const started = () =>
     return s
   })
 
-describe('the To answer row over the composer', () => {
+describe('the To answer row of the thread line', () => {
   it.effect('draws nothing while no question waits on the person', () =>
     Effect.gen(function* () {
       const s = yield* started()
@@ -35,40 +34,44 @@ describe('the To answer row over the composer', () => {
     }),
   )
 
-  it.effect('says how many wait, and draws the fold and Open large only while a form of several is docked', () =>
-    Effect.gen(function* () {
-      const s = yield* started()
-      s.subscription(Subscription.keyOf('waiting', 't-1'), WaitingMessage.Loaded({ counts: counts(3) }))
-        .expect(text)
-        .toHaveText('To answer 3 questions')
-        .expect(fold)
-        .toBeAbsent()
-        .expect(large)
-        .toBeAbsent()
-        .subscription(
-          Subscription.keyOf('line', panel),
-          WaitingMessage.LineChanged({ docked: true, folded: false, large: 'q-1' }),
-        )
-        .expect(fold)
-        .toHaveAttribute('aria-expanded', 'true')
-        .expect(large)
-        .toHaveAttribute('aria-label', 'Open the question large')
-    }),
-  )
-
-  it.effect('the chevron folds the docked form through the channel, and Open large counts a press there', () =>
+  it.effect('says how many wait, with its label and no fold or Open large', () =>
     Effect.gen(function* () {
       const s = yield* started()
       s.subscription(Subscription.keyOf('waiting', 't-1'), WaitingMessage.Loaded({ counts: counts(3) })).subscription(
         Subscription.keyOf('line', panel),
-        WaitingMessage.LineChanged({ docked: true, folded: false, large: 'q-1' }),
+        WaitingMessage.LineChanged({ docked: false }),
       )
-      s.click(fold)
-      assert.isTrue(composerAnswers.of(panel).current().folded, 'the fold is written to the composer channel')
-      // The card publishes the first question it opens large; the row's press counts on the same channel.
-      composerAnswers.of(panel).publish({ ...composerAnswers.of(panel).current(), large: 'q-1' })
-      s.click(large)
-      assert.strictEqual(composerAnswers.of(panel).current().largePressed, 1, 'Open large is counted on the channel')
+      s.expect(text).toHaveText('To answer 3 questions')
+    }),
+  )
+
+  it.effect('draws no questions part before the composer channel has said whether a form is docked', () =>
+    Effect.gen(function* () {
+      const s = yield* started()
+      s.subscription(Subscription.keyOf('waiting', 't-1'), WaitingMessage.Loaded({ counts: counts(3) }))
+      s.expect(row).toBeAbsent()
+    }),
+  )
+
+  it.effect('steps aside while a form of questions is docked over the box: the card draws that line itself', () =>
+    Effect.gen(function* () {
+      const s = yield* started()
+      s.subscription(Subscription.keyOf('waiting', 't-1'), WaitingMessage.Loaded({ counts: counts(3) })).subscription(
+        Subscription.keyOf('line', panel),
+        WaitingMessage.LineChanged({ docked: true }),
+      )
+      s.expect(row).toBeAbsent()
+    }),
+  )
+
+  it.effect('keeps the visual reviews while a form is docked, without the questions part or the label', () =>
+    Effect.gen(function* () {
+      const s = yield* started()
+      s.subscription(Subscription.keyOf('waiting', 't-1'), WaitingMessage.Loaded({ counts: counts(3, 1) })).subscription(
+        Subscription.keyOf('line', panel),
+        WaitingMessage.LineChanged({ docked: true }),
+      )
+      s.expect(row).toExist().expect(reviewsPart).toHaveText('1 visual review').expect(questions).toBeAbsent()
     }),
   )
 })

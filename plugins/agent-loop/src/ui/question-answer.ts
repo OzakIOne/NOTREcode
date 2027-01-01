@@ -274,7 +274,8 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     _focusVisible: { outline: 'none' },
-    phone: { fontSize: 'field' },
+    // A phone's batch keeps its first question whole in the room the dock gives it: the box gives back 8 px of its padding.
+    phone: { fontSize: 'field', paddingBlock: 0.5 },
   }),
   /** The box's bar under the text: the attach control on its left, nothing else. */
   // The same bar padding as the thread composer's (`composer-bar`): the round + sits whole inside the card's bottom edge.
@@ -284,6 +285,7 @@ const styles = {
     paddingTop: 0.5,
     paddingBottom: 1,
     paddingInline: 1,
+    phone: { paddingTop: 0, paddingBottom: 0.5 },
   }),
   /** The count of answered questions, beside a Submit that waits for the others. */
   status: css.class({ marginInlineEnd: 'auto', fontSize: 'xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),

@@ -9,18 +9,19 @@ import { addressMoves } from '@notrecode/web-plugin/address-changes'
 import { AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
-import { classes } from '@notrecode/web-plugin/design'
+import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { InlineMarkdown } from '@notrecode/web-plugin/markdown'
-import { stackIcons } from '@notrecode/web-plugin/stack-card'
+import { stackBanner, stackCard, stackIcons } from '@notrecode/web-plugin/stack-card'
 import { Context, Effect, Option, Predicate, Result, Schema, Stream } from 'effect'
 import { QuestionLine } from '../question-board.ts'
 import { Question, QuestionRefused, questionsAnswer, questionsAnswerMany, questionsBatch, questionsPending } from '../question-contracts.ts'
 import { QuestionPictures } from '../question-pictures.ts'
 import { type PictureOf, QuestionAnswer } from './question-answer.ts'
 import { questionLarge } from './question-large.ts'
+import { holdLine } from './question-hold.ts'
 import { AnswerOverlay, type PressedAnswer } from './answer-overlay.ts'
 import { reviewsPanel } from '../ui-metadata.ts'
 import { QuestionCall } from './question-call.ts'
@@ -460,6 +461,27 @@ const styles = {
     '@container scroll-state(scrollable: bottom)': { display: 'block' },
   }),
   expandIcon: css.class({ width: '14px', height: '14px' }),
+  /** The docked form's "To answer" line: the chevron and Open large, quiet, 24 px on a pointer and 44 on touch. */
+  lineControl: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 'none',
+    width: '24px',
+    height: '24px',
+    padding: 0,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    cursor: 'pointer',
+    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { width: 'tap', height: 'tap' },
+  }),
+  lineText: css.class({ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'sm', color: 'fg' }),
+  lineLabel: css.class({ fontWeight: 'semibold' }),
+  lineIcon: css.class({ width: '14px', height: '14px' }),
   /** Level with the first words of the ask card's question, as its mark is. */
   expandAsked: css.class({ $raw: { marginBlock: '-4px', marginInlineEnd: '-6px' }, phone: { $raw: { marginBlock: '-10px' } } }),
   trail: css.class({ display: 'flex', flex: 'none', alignItems: 'center', gap: 1 }),
@@ -521,7 +543,8 @@ const styles = {
   settled: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', overflowWrap: 'anywhere' }),
   settledList: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
   /** One question of an inline batch: its head, prompt and fields, then its own Skip toggle. */
-  batchItem: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
+  // A phone's batch gives each question's parts 2 px less between them, so the first question fits its room whole.
+  batchItem: css.class({ display: 'flex', flexDirection: 'column', gap: 1, phone: { gap: 0.5 } }),
   skipped: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   /** One line per visual review: what it shows, then the button that opens it. */
   review: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
@@ -716,46 +739,11 @@ const watchForm = ([thread, place]: readonly [string, typeof Place.Type]) =>
 /** A subagent's question, passed up from its own thread. */
 const relayed = (question: Question, thread: string) => question.relayThreadId !== undefined && question.threadId !== thread
 
-/**
- * Holds one fact of the thread line's channel while a form of several is docked above its message box: the fact is
- * `key` until the form goes, and the next form may have taken the place already, so it is cleared only if still `key`.
- */
-const holdLine = (options: { readonly panel: string; readonly read: 'docked' | 'large'; readonly key: string }) => {
-  const channel = composerAnswers.of(options.panel)
-  const withKey = (value: string) => (options.read === 'docked' ? { docked: value } : { large: value })
-  return Stream.unwrap(
-    Effect.acquireRelease(
-      Effect.sync(() => channel.publish({ ...channel.current(), ...withKey(options.key) })),
-      () =>
-        Effect.sync(() => {
-          if (channel.current()[options.read] === options.key) channel.publish({ ...channel.current(), ...withKey('') })
-        }),
-    ).pipe(Effect.as(Stream.never)),
-  )
-}
-
 /** Tells the thread line that a form of several is docked above its message box, for as long as it is. */
-const publishDocked = ([panel, id]: readonly [string, string]) => holdLine({ panel, read: 'docked', key: id })
+const publishDocked = ([panel, id]: readonly [string, string]) => holdLine({ panel, key: id })
 
-/** The docked form's first question, for the thread line's Open large button, when that question opens large. */
-const publishLarge = ([panel, id]: readonly [string, string]) => holdLine({ panel, read: 'large', key: id })
-
-/**
- * The thread line's fold and its Open large press, read as the form holds them. A press opens the question it names, but
- * not on the first read, which only learns the count the line stands at.
- */
-const followLine = (panel: string) =>
-  Stream.suspend(() => {
-    let seen = -1
-    return composerAnswers.of(panel).changes.pipe(
-      Stream.flatMap(answer => {
-        const out: Array<typeof QuestionCardMessage.Type> = [QuestionCardMessage.FoldedFromLine({ folded: answer.folded })]
-        if (seen >= 0 && answer.largePressed !== seen && answer.large !== '') out.push(QuestionCardMessage.OpenedLarge({ id: answer.large }))
-        seen = answer.largePressed
-        return Stream.fromIterable(out)
-      }),
-    )
-  })
+/** The fold the form reads from the thread line, as the channel holds it. */
+const followLine = (panel: string) => composerAnswers.of(panel).changes.pipe(Stream.map(answer => QuestionCardMessage.FoldedFromLine({ folded: answer.folded })))
 
 /** Sets the thread line's fold of the docked form: the card and its "To answer" row read the one fact. */
 const foldLine = (panel: string, folded: boolean) => {
@@ -809,10 +797,6 @@ export const QuestionCardNoDeps = Def.make({
     const several = $.model.place === 'composer' && formOf($.model).length > 1 ? formOf($.model)[0] : undefined
     return [
       several !== undefined && $.model.panel !== '' && Subscription.make('docked', [$.model.panel, several.id] as const, publishDocked),
-      // The "To answer" row's Open large reaches the first question of a docked form, when that one opens large.
-      several !== undefined &&
-        $.model.panel !== '' &&
-        Subscription.make('large', [$.model.panel, opensLarge(several) ? several.id : ''] as const, publishLarge),
       $.model.panel !== '' && $.model.place === 'composer' && Subscription.make('line', $.model.panel, followLine),
       // An answer on its way settles the form itself: a read must not redraw it under the person's press. Once it is back,
       // the questions are read again, with what changed meanwhile. A call whose questions are all settled reads no more.
@@ -1295,6 +1279,46 @@ export const QuestionCardNoDeps = Def.make({
         .attr('aria-label', model.folded ? 'Show the question' : 'Fold the question')
         .on('click', () => QuestionCardMessage.Folded())
         .children(h.span.class(model.folded ? stackIcons.chevron : stackIcons.chevronUp).attr('aria-hidden', 'true'))
+    /**
+     * The "To answer" line of a form of several docked above the box: drawn here, not by the thread line's row, which steps
+     * aside while the form is docked (one line, whether Status is open or closed). Its chevron folds or opens the form, and
+     * Open large opens the first question, Next moving on to the others.
+     */
+    const waitingLine = (count: number) => {
+      // Open large is drawn only when the first question of the form can open large, as the question's own card does.
+      const first = formOf(model)[0]
+      return h.div
+        .key('waiting-line')
+        .class(classes(stackCard, stackBanner.bar))
+        .attr('data-question-waiting', 'row')
+        .children(
+          h.button
+            .attr('type', 'button')
+            .class(classes(styles.lineControl, phoneTargets))
+            .attr('data-question-waiting', 'fold')
+            .attr('aria-expanded', model.folded ? 'false' : 'true')
+            .attr('aria-label', model.folded ? 'Show the questions' : 'Fold the questions')
+            .on('click', () => QuestionCardMessage.Folded())
+            .children(h.span.class(model.folded ? iconMasks.chevron : iconMasks.chevronDown).attr('aria-hidden', 'true')),
+          h.span
+            .class(styles.lineText)
+            .attr('data-question-waiting', 'text')
+            .children(
+              h.span.class(styles.lineLabel).attr('data-banner-title', '').children('To answer'),
+              ` ${String(count)} ${count === 1 ? 'question' : 'questions'}`,
+            ),
+          first !== undefined &&
+            opensLarge(first) &&
+            h.button
+              .attr('type', 'button')
+              .class(classes(styles.lineControl, phoneTargets))
+              .attr('data-question-waiting', 'large')
+              .attr('aria-label', 'Open the question large')
+              .attr('data-tip', 'Open large')
+              .on('click', () => QuestionCardMessage.OpenedLarge({ id: first.id }))
+              .children(h.span.class(classes(iconMasks.expand, styles.lineIcon)).attr('aria-hidden', 'true')),
+        )
+    }
     /** Nothing to say over the prompt: a row for the fold alone would be an empty line. */
     const untitled = (question: Question) => docked && !model.folded && question.header === undefined && origin(question).length === 0
     // A docked question with a header: the thread line above already states its text ("<agent> asks: …"), so the form shows the header and the choices only.
@@ -1370,7 +1394,11 @@ export const QuestionCardNoDeps = Def.make({
             .attr('data-question-dock', 'folded')
             .attr('aria-label', open.length === 1 ? 'Question from the agent' : 'Questions from the agent')
             .class(cardClass)
-            .children(...head(active, open.length === 1 ? null : `${String(open.length)} waiting`, open.length > 1), ...looks),
+            .children(
+              ...(model.place === 'composer' && open.length > 1 ? [waitingLine(open.length)] : []),
+              ...head(active, open.length === 1 ? null : `${String(open.length)} waiting`, open.length > 1),
+              ...looks,
+            ),
         )
     }
     const question = questions.length === 1 && open.length === 1 ? open[0] : undefined
@@ -1470,7 +1498,8 @@ export const QuestionCardNoDeps = Def.make({
         .class(cardClass)
         .children(
           ...settledView(settled),
-          // No head of its own: the thread line's "To answer" row above names the count, and its fold and Open large.
+          // Over the box the form draws its own "To answer" line; in Status there is no box line, so the form keeps none.
+          ...(model.place === 'composer' && open.length > 1 ? [waitingLine(open.length)] : []),
           h.div
             .class(styles.batchBody)
             .attr('data-question-body', '')
