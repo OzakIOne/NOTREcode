@@ -73,7 +73,11 @@ const drive = (size: { readonly columns: number; readonly rows: number }) =>
     yield* term.press('return')
     const opened = yield* frameMatching(frames, seen => inScreen(seen) && keysOf(seen).length > 2, 'the rule rows')
     const keys = keysOf(opened)
-    assert.deepStrictEqual(keys.slice(0, 3), ['quiet', 'cell:*/desktop', 'cell:agent-runtimes.background-output/desktop'], 'quiet hours, then every kind under desktop')
+    assert.deepStrictEqual(
+      keys.slice(0, 3),
+      ['quiet', 'cell:*/desktop', 'cell:agent-runtimes.background-output/desktop'],
+      'quiet hours, then every kind under desktop',
+    )
     assert.include(keys, 'cell:web.access-request/desktop', 'a kind the runtime’s own web-auth entry declares')
     assert.include(keys, 'cell:disk.lowSpace/desktop', 'a kind a plugin package declares on its own entry')
     assert.include(keys, 'cell:accounts.device-login-waiting/desktop', 'a blocking kind the accounts entry declares beside its update notice')
