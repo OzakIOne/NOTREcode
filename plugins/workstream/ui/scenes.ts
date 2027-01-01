@@ -7,7 +7,8 @@ import type { SourceRow, WorkRows, WorkSource } from '../src/sources.ts'
 /**
  * The Workstreams panel (`plugins/workstream/src/ui/work.ts`): no work file yet, the read in flight, a repository jj cannot read,
  * and two projects' items and asks across the five stages with one ask waiting for the person's close and one for a
- * decision, on a desktop and on a phone; then the same rows joined with the backlog's, whose shared tasks could not be read.
+ * decision, on a desktop and on a phone; then the same rows joined with the backlog's and with the tasks this person holds
+ * from a shared list (`Shared`), whose older shared tasks could not be read.
  */
 
 const at = 1_796_490_000_000
@@ -184,15 +185,42 @@ const unread: WorkRows = {
   unplaced: [],
 }
 
+/** One task this person holds, as the shared list joins it (`plugins/shared-work/src/work-source.ts`): the claim's end is its date. */
+const held = (over: Pick<SourceRow, 'id' | 'title' | 'word' | 'at'>): SourceRow => ({
+  ref: `s:${over.id}`,
+  id: over.id,
+  title: over.title,
+  state: 'active',
+  word: over.word,
+  attention: null,
+  owner: 'sam',
+  at: over.at,
+  open: null,
+})
+
+const heldTasks: WorkRows = {
+  sources: [{ id: 'shared', title: 'Shared', state: 'complete', reason: '' }],
+  rows: [
+    { ...held({ id: 'pq56rs78', title: 'Write the plugin guide intro', word: 'Taken', at: at + 50 * hour }), source: 'shared', lines: [] },
+    { ...held({ id: 'tk90vw12', title: 'Speed up the search index', word: 'Handed in', at: at + hour }), source: 'shared', lines: [] },
+  ],
+  unplaced: [],
+}
+
+/** Which plugins add rows here: the backlog, the older shared tasks (which could not be read), and the shared list. */
+const joinedSources = [
+  { id: 'backlog', title: 'Backlog', icon: 'kanban', watch: null },
+  { id: 'task-collab', title: 'Shared tasks', icon: 'users', watch: null },
+  { id: 'shared', title: 'Shared', icon: 'users', watch: null },
+]
+
 const rowsOf = (source: string, output: WorkRows) => ({ operation: 'workstream.rows', input: { source }, reply: { ok: true as const, output } })
 
 const joined = [
-  sourcesAre([
-    { id: 'backlog', title: 'Backlog', icon: 'kanban', watch: null },
-    { id: 'task-collab', title: 'Shared tasks', icon: 'users', watch: null },
-  ]),
+  sourcesAre(joinedSources),
   rowsOf('backlog', cards),
   rowsOf('task-collab', unread),
+  rowsOf('shared', heldTasks),
   ...board(populated).slice(1),
 ]
 
@@ -218,11 +246,11 @@ export default defineScenes({
     { id: 'workstream-work-phone', label: 'The same work on a phone', state: 'phone', viewport: 'phone', fixtures: board(populated) },
     {
       id: 'workstream-work-joined',
-      label: 'The backlog’s items among the work files’ and asks, by state; shared tasks could not be read',
+      label: 'The tasks you hold, under Shared, beside the backlog’s rows and work files; the older shared tasks could not be read',
       state: 'populated',
       viewport: 'desktop',
       fixtures: joined,
     },
-    { id: 'workstream-work-joined-phone', label: 'The joined list on a phone', state: 'phone', viewport: 'phone', fixtures: joined },
+    { id: 'workstream-work-joined-phone', label: 'The same joined list on a phone, the tasks you hold from Shared included', state: 'phone', viewport: 'phone', fixtures: joined },
   ],
 })

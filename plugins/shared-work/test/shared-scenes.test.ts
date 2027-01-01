@@ -25,4 +25,28 @@ describe('the shared-work scenes', () => {
       decode(each.output)
     }
   })
+
+  /**
+   * The maintainer's sections (Choose tasks, Invite a contributor) are drawn from the list answer alone, so a picture of
+   * them stands or falls with that answer saying who the installation is: a scene that answers a maintainer without the
+   * open tasks would photograph a page whose chooser waits for a read nobody answered, and a contributor's answer must
+   * never carry them.
+   */
+  it('a maintainer’s page answers the tasks it may pick, and a contributor’s page answers none', () => {
+    const listAnswers = scenes.scenes.flatMap(scene =>
+      scene.fixtures.flatMap(fixture =>
+        fixture.reply.ok && fixture.operation === 'sharedWork.list'
+          ? [{ scene: scene.id, output: answers['sharedWork.list'](fixture.reply.output), picks: scene.fixtures.some(other => other.operation === 'sharedWork.openTasks') }]
+          : [],
+      ),
+    )
+    const maintainers = listAnswers.filter(answer => answer.output.me.role === 'maintainer')
+    const contributors = listAnswers.filter(answer => answer.output.me.role === 'contributor')
+    assert.isAbove(maintainers.length, 0, 'a maintainer’s page is one of the pictures')
+    assert.isAbove(contributors.length, 0, 'a contributor’s page is one of the pictures')
+    for (const answer of maintainers)
+      assert.isTrue(answer.picks, `${answer.scene} draws a maintainer’s page without answering sharedWork.openTasks, so its chooser waits for a read nobody answers`)
+    for (const answer of contributors)
+      assert.isFalse(answer.picks, `${answer.scene} answers the maintainer’s open tasks on a contributor’s page, which never draws the chooser`)
+  })
 })
