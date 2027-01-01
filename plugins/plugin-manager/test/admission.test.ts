@@ -197,6 +197,19 @@ describe('plugin source admission', () => {
     ['inside a nested template', "export default `${`${await import('./gone.ts')}`}`\n"],
     ['after a closing brace written in a string', "export default `${'}' + (await import('./gone.ts'))}`\n"],
     ['through require', "export default `${require('./gone.ts')}`\n"],
+    ['after a regular expression holding a brace', "export default `${/}/.test(name) ? await import('./gone.ts') : 0}`\n"],
+    ['after a regular expression holding a backtick', "export default `${/`/.test(name) ? await import('./gone.ts') : 0}`\n"],
+    ['after a regular expression holding a quote', "const quote = /'/; export default [quote, await import('./gone.ts')]\n"],
+    ['after a regular expression holding a slash in a class', "const slash = /[/'\"]/; export default [slash, await import('./gone.ts')]\n"],
+    ['after a division by a counter it raises', "let i = 0; const a = i++ / 2; export default [a, await import('./gone.ts')]\n"],
+    ['after a division by a counter it lowers', "let i = 0; const a = i-- / 2; export default [a, await import('./gone.ts')]\n"],
+    ['after a division of a property named like a word of the language', "const a = x.of / 2; export default [a, await import('./gone.ts')]\n"],
+    ['after a division of a value asserted present', "const a = x! / 2; export default [a, await import('./gone.ts')]\n"],
+    ['after a self-closing tag', "const a = <F {...p} />; export default [a, await import('./gone.ts')]\n"],
+    ['after a closing tag', "const a = <b>x</b>; export default [a, await import('./gone.ts')]\n"],
+    ['after a regular expression that follows a condition', "if (x) /'/.test(y); export default await import('./gone.ts')\n"],
+    ['after a negated regular expression', "const check = (s: string) => { return !/'/.test(s) }; export default [check, await import('./gone.ts')]\n"],
+    ['after a division on the same line', "const half = 4 / 2; const quarter = half / 2; export default [quarter, await import('./gone.ts')]\n"],
   ] as const
 
   for (const [where, main] of insideTemplates)
@@ -216,7 +229,7 @@ describe('plugin source admission', () => {
       {
         'src/main.ts': "import { hello } from './hello.ts'\nexport default hello\n",
         'src/hello.ts':
-          'export const hello = (name: string) => [`hello ${name}, you have ${1 + 1} notes`, `${name} uses import (see docs)`, `${{ a: 1 }.a}`]\n',
+          'export const hello = (name: string) => [`hello ${name}, you have ${1 + 1} notes`, `${name} uses import (see docs)`, `${{ a: 1 }.a}`, `${name.length / 2} of ${/x/.source}`]\n',
       },
       ({ root }) =>
         Effect.gen(function* () {

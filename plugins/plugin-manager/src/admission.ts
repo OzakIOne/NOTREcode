@@ -174,11 +174,17 @@ const flagsOf = (text: string): ReadonlyArray<string> => {
   return reasons
 }
 
+/** Words whose bracketed condition a regular expression may follow: `if (x) /re/`. */
+const conditionKeywords = new Set(['if', 'while', 'for', 'with'])
+
+/** Words after which a `/` starts a regular expression rather than dividing. */
+const regexKeywords = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'])
+
 /**
  * A file's text with its comments removed and its string contents blanked, plus each string's text by the offset of
  * its quote: an import a person commented out, or one written inside a string, is not an import the tree must carry.
- * A template's `${…}` is code, read by the same rules (its comments, strings, nested templates and braces), so an
- * import written there is followed like any other.
+ * A template's `${…}` is code, read by the same rules (its comments, strings, regular expressions, nested templates and
+ * braces), so an import written there is followed like any other.
  */
 const codeOnly = (text: string) => {
   const code = text.split('')
@@ -205,6 +211,70 @@ const codeOnly = (text: string) => {
     blank(at + 1, cursor)
     return cursor + 1
   }
+  // A `/` starts a regular expression where a value is expected and divides after a value, as the language reads it.
+  // The character before the slash is not always enough: `i++ /`, `x! /` and `x.of /` end a value, `if (x) /` does not,
+  // and `</b>` and `<F {...p} />` are tags. A slash with no closing slash on its line divides.
+  const previous = (at: number): number => {
+    let before = at - 1
+    while (before >= 0 && /\s/u.test(code[before] ?? '')) before -= 1
+    return before
+  }
+  const wordBefore = (end: number) => {
+    let start = end
+    while (start > 0 && /[\w$]/u.test(code[start - 1] ?? '')) start -= 1
+    return { word: code.slice(start, end + 1).join(''), start }
+  }
+  const endsValue = (at: number): boolean => {
+    const last = code[at]
+    if (last === undefined) return false
+    if (last === ')' || last === ']') return true
+    return /[\w$]/u.test(last) && !regexKeywords.has(wordBefore(at).word)
+  }
+  const regexCanStart = (at: number): boolean => {
+    const before = previous(at)
+    const last = code[before]
+    if (last === undefined) return true
+    if (last === '<') return false
+    if (text[at + 1] === '>' && !/[(,=:[!&|?;+\-*%~^]/u.test(last)) return false
+    if ((last === '+' || last === '-') && code[before - 1] === last) return false
+    if (last === '!') return !endsValue(previous(before))
+    if (last === ')') {
+      let depth = 0
+      let open = before
+      for (; open >= 0; open -= 1) {
+        if (code[open] === ')') depth += 1
+        if (code[open] === '(') depth -= 1
+        if (depth === 0) break
+      }
+      const keyword = previous(open)
+      return /[\w$]/u.test(code[keyword] ?? '') && conditionKeywords.has(wordBefore(keyword).word)
+    }
+    if (/[(,=:[&|?{};+\-*%>~^}]/u.test(last)) return true
+    if (!/[\w$]/u.test(last)) return false
+    const { word, start } = wordBefore(before)
+    if (code[previous(start)] === '.') return false
+    return regexKeywords.has(word)
+  }
+  // The offset after a regular expression's closing slash, or -1 when its line has none: then the slash divides.
+  const readRegex = (at: number): number => {
+    let cursor = at + 1
+    let inClass = false
+    while (cursor < text.length) {
+      const inner = text[cursor]
+      if (inner === '\\') {
+        cursor += 2
+        continue
+      }
+      if (inner === '\n') return -1
+      if (inner === '[') inClass = true
+      else if (inner === ']') inClass = false
+      else if (inner === '/' && !inClass) break
+      cursor += 1
+    }
+    if (cursor >= text.length) return -1
+    blank(at + 1, cursor)
+    return cursor + 1
+  }
   // Reads code from `from`; inside a `${…}` it stops at the brace that closes it and answers that brace's offset.
   const readCode = (from: number, inExpression: boolean): number => {
     let at = from
@@ -225,6 +295,13 @@ const codeOnly = (text: string) => {
         blank(at, stop)
         at = stop
         continue
+      }
+      if (char === '/' && regexCanStart(at)) {
+        const after = readRegex(at)
+        if (after !== -1) {
+          at = after
+          continue
+        }
       }
       if (char === '"' || char === "'") {
         at = readString(at)

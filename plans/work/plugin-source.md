@@ -406,6 +406,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       The 8 fixes and the check at install, update, sync and restore landed (change `lmwzlrkw`, preflight
       `fad2c3239dabdf49`). The publish gate, pack members and the flagged files at update and sync landed (f2ef8eb89b76
       in main e5b04e766ecd, preflight `921e1f919bed9cbc`). Still left: legacy entries quarantined ^pse6adm9
+  - [x] The import scan reads regular expressions as the language does (the case the landing lead named in mail
+        e1e2e36b and its review 58dd1c1f); red `38d9a1fefbe09127` and `4d2e6de0f519fb11`, green `3666fced76e88744`
+        ^psgk7rx3
 - [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
       `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
 - [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
