@@ -233,6 +233,7 @@ const drawn = {
             props: {
               open: true,
               panel: 'scene-messages',
+              clockStyle: 'none',
               // The list opens at the newest message's time: a fixed instant, so the day names never read the real clock.
               at: turns.at(-1)?.at ?? 0,
               turns,

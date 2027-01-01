@@ -61,7 +61,7 @@ import { type Embed, InlineRefs } from '@notrecode/web-plugin/inline-refs'
 import { type LinkedFile, PageEdge, TimelineFacts, timelineChannels } from './timeline-facts.ts'
 import { OwnCount, ThreadLine } from './thread-line.ts'
 import { uploadingWords } from './uploading.ts'
-import { TextKit, wallSeconds } from '@notrecode/runtime-contracts/text'
+import { ClockStyle, TextKit, wallSeconds } from '@notrecode/runtime-contracts/text'
 import { type MessageAnchor, Quotes } from '@notrecode/threads/contracts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { sinceFactsChannels } from '@notrecode/web-plugin/since-facts'
@@ -84,6 +84,8 @@ const SlotWait = pagePart('SlotWait', () => import('@notrecode/runs/web/slot-wai
 const TimelineProps = Schema.Struct({
   /** The layout's panel id: the channel the thread view publishes this tab's rows on. */
   panel: Schema.String,
+  /** `web.clockStyle`: a change reaches the rows as a new prop, so each time they print is drawn again in that form. */
+  clockStyle: Schema.optionalKey(ClockStyle),
   /** The thread's one line at the end of the rows (`thread-line.ts`); a page with no composer (a replay) draws none. */
   line: Schema.optionalKey(
     Schema.Struct({
@@ -3493,7 +3495,14 @@ export const Timeline = TimelineDef.make({
       // Plugin details beside the row's head (`timeline.tool.meta`, or the tool's own), outside its button.
       const meta = slotItems(h, {
         slot: metaSlot,
-        params: { threadId: facts.threadId, callId: row.callId, tool: row.tool, at: String(row.at), status: row.status },
+        params: {
+          threadId: facts.threadId,
+          callId: row.callId,
+          tool: row.tool,
+          at: String(row.at),
+          status: row.status,
+          clockStyle: h.props.clockStyle ?? 'none',
+        },
         key: `meta:${row.key}`,
         onEmit: openedPanel,
       })
@@ -3632,7 +3641,15 @@ export const Timeline = TimelineDef.make({
         const failedError = unmet ? TimelineRead.shortError(call.result?.output) : ''
         const meta = slotItems(h, {
           slot: metaSlot,
-          params: { threadId: facts.threadId, callId: call.callId, tool: call.tool, at: String(call.at), status: call.status, place: 'line' },
+          params: {
+            threadId: facts.threadId,
+            callId: call.callId,
+            tool: call.tool,
+            at: String(call.at),
+            status: call.status,
+            place: 'line',
+            clockStyle: h.props.clockStyle ?? 'none',
+          },
           key: `meta:${call.key}`,
         })
         return h.li.key(call.key).children(
@@ -3794,6 +3811,7 @@ export const Timeline = TimelineDef.make({
                 threadId: facts.threadId,
                 messageId: item.messageId,
                 at: String(item.at),
+                clockStyle: h.props.clockStyle ?? 'none',
                 // Its first words, for a plugin quoting the message (the comments popover): sliced first, since it runs per draw.
                 excerpt: TextKit.clip({ text: item.text.slice(0, 400).replaceAll(/\s+/gu, ' ').trim(), max: 280 }),
               },

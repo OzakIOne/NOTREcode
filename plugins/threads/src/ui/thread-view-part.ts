@@ -1,5 +1,6 @@
 import { Command, Subscription, UiSchema } from '@effect/ui'
 import { type Html, HtmlFiles } from '@effect/ui/html'
+import type { ClockStyle } from '@notrecode/runtime-contracts/text'
 import { pageCode, pagePart } from '@notrecode/web-plugin/page-part'
 import { WaitingLine } from '@notrecode/web-plugin/waiting-line'
 import { AgentEvent, agentEventsOperation, agentReads, type AccountRow, type AgentRow, ThreadModelRoute } from '@notrecode/web-plugin/agent-reads'
@@ -7249,6 +7250,8 @@ interface ThreadViewInputs<M> {
   readonly panel: string
   /** The rail's "User/Agent messages": the person's messages and the agent's final answers only. */
   readonly conversationOnly?: boolean
+  /** `web.clockStyle` as the panel holds it: the timeline's rows draw their times in it. */
+  readonly clockStyle?: ClockStyle
   /** The thread's one line, which the timeline draws last (`thread-line.ts`); the panel keeps whether its bands show. */
   readonly line?: {
     readonly open: boolean
@@ -7280,6 +7283,7 @@ const timelineView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadVie
         key: `timeline:${inputs.panel}`,
         props: {
           panel: inputs.panel,
+          clockStyle: inputs.clockStyle ?? 'none',
           ...(line === undefined
             ? {}
             : {

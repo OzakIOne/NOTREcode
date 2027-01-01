@@ -1,4 +1,4 @@
-import { Clock, Effect, Stream } from 'effect'
+import { Clock, Effect, Schema, Stream } from 'effect'
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff
@@ -46,16 +46,32 @@ const formatter = (options: Intl.DateTimeFormatOptions) => {
 }
 const weekday = formatter({ weekday: 'short' })
 const hourMinute = formatter({ hour: 'numeric', minute: '2-digit' })
+const hourMinuteZero = formatter({ hour: '2-digit', minute: '2-digit' })
 
 /**
- * A clock time in the reader's own form (12 or 24 hours, the locale's AM/PM placement), with the hour's leading zero taken
- * off: `9:05`, `21:40`, `12:05 AM`, and midnight as a 24-hour reader writes it, `0:05`. Every clock time a person reads goes
- * through here (owner council 2026-12-24, ask 848ec018), so the hour reads one way on every surface.
+ * How a clock time writes its hour: `none` as `9:05`, `leading-zero` as `09:05` (the `web.clockStyle` setting). The default
+ * is `none`; the web page applies the installation's value with `TextKit.setClockStyle`.
+ */
+export const ClockStyle = Schema.Literals(['none', 'leading-zero'])
+export type ClockStyle = typeof ClockStyle.Type
+
+// The style every clock time reads, one value per page: set once by the page that follows `web.clockStyle`, read by every
+// formatter below. Module state on purpose: the formatters are pure static functions that many surfaces call.
+// oxlint-disable-next-line notrecode/no-module-state -- one page-wide display choice; the setting is its only writer
+let clockStyle: ClockStyle = 'none'
+
+/**
+ * A clock time in the reader's own form (12 or 24 hours, the locale's AM/PM placement). In the `none` style the hour's
+ * leading zero is taken off: `9:05`, `21:40`, `12:05 AM`, and midnight as a 24-hour reader writes it, `0:05`; in
+ * `leading-zero` it stays (`09:05`). Every clock time a person reads goes through here (owner council 2026-12-24, ask
+ * 848ec018), so the hour reads one way on every surface.
  */
 const clockTime = (date: Date): string =>
-  hourMinute()
-    .format(date)
-    .replace(/^0(?=\d:)/u, '')
+  clockStyle === 'leading-zero'
+    ? hourMinuteZero().format(date)
+    : hourMinute()
+        .format(date)
+        .replace(/^0(?=\d:)/u, '')
 const monthDay = formatter({ month: 'short', day: 'numeric' })
 const monthDayYear = formatter({ month: 'short', day: 'numeric', year: 'numeric' })
 const dateTimeFull = formatter({ dateStyle: 'full', timeStyle: 'medium' })
@@ -182,6 +198,14 @@ export class TextKit {
 
   /** The time alone, as `clock` writes today's, where the day stands beside it: `21:40`. */
   static readonly time = (options: { readonly at: number }): string => clockTime(new Date(options.at))
+
+  /** How every clock time writes its hour from now on (`web.clockStyle`): `9:05` or `09:05`. */
+  static readonly setClockStyle = (style: ClockStyle): void => {
+    clockStyle = style
+  }
+
+  /** The style a `web.clockStyle` value names; anything else, unset included, is `none`, which is today's form. */
+  static readonly clockStyleOf = (value: Schema.Json | undefined): ClockStyle => (value === 'leading-zero' ? 'leading-zero' : 'none')
 
   /** The whole date and the time to the second, in the reader's locale: a row clock's tooltip. */
   static readonly fullDate = (options: { readonly at: number }): string => dateTimeFull().format(options.at)

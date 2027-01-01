@@ -6,6 +6,7 @@ export const pluginWebApi = {
   '@notrecode/kernel/operation': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/kernel/operation']),
   '@notrecode/runtime-contracts/page-commands': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/runtime-contracts/page-commands']),
   '@notrecode/runtime-contracts/redacted-string': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/runtime-contracts/redacted-string']),
+  '@notrecode/runtime-contracts/text': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/runtime-contracts/text']),
   '@notrecode/threads/contracts': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/threads/contracts']),
   '@notrecode/threads/facts': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/threads/facts']),
   '@notrecode/threads/list-url': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/threads/list-url']),

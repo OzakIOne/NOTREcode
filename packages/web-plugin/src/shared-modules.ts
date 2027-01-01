@@ -31,6 +31,8 @@ const lent = {
   '@notrecode/kernel/operation': { defineOperation: 'all' },
   '@notrecode/runtime-contracts/page-commands': { PageCommands: 'all' },
   '@notrecode/runtime-contracts/redacted-string': { RedactedString: 'all' },
+  // One clock style per page: an island's clock times read the page's `TextKit.setClockStyle`, not its own copy at 9:05.
+  '@notrecode/runtime-contracts/text': { TextKit: 'all' },
   // The thread list's own reads and helpers, for a view that redraws the list (a layout plugin's channels).
   '@notrecode/threads/contracts': { threadsWatch: 'all' },
   '@notrecode/threads/facts': { ThreadCounts: 'all', threadsCounts: 'all' },

@@ -181,6 +181,13 @@ const WebConfig = Schema.Struct({
       default: 'comfortable',
     }),
   ),
+  clockStyle: Schema.optionalKey(
+    Schema.Literals(['none', 'leading-zero']).annotate({
+      description:
+        'How clock times read in an open thread: message times, tool and turn-rail stamps and day dividers. `none` writes the hour without a leading zero (9:05, 21:40), `leading-zero` with one (09:05, 21:40). Clock, time, hour, leading zero, 24 hour. An open thread follows a change; the thread list and other pages read it the next time they draw.',
+      default: 'none',
+    }),
+  ),
   floatingPhoneLook: Schema.optionalKey(
     Schema.Boolean.annotate({
       description: 'A phone gets a floating bar, bottom sheets and calmer rows; Quota shows provider colors. Zen mode keeps its own bar.',
@@ -307,6 +314,7 @@ export const webBuiltin = {
     'phoneBar',
     'newestAtBottom',
     'density',
+    'clockStyle',
     'floatingPhoneLook',
     'searchOpensIn',
     'quickActions',

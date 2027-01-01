@@ -5,7 +5,7 @@ import { Option, Schema } from 'effect'
 import { viewer } from '@notrecode/web-plugin/viewer'
 import { css } from '@notrecode/design/css'
 import { TurnSummary } from '../contracts.ts'
-import { TextKit } from '@notrecode/runtime-contracts/text'
+import { ClockStyle, TextKit } from '@notrecode/runtime-contracts/text'
 import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
 import { PhoneLook } from '@notrecode/web-plugin/phone-look'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
@@ -45,6 +45,8 @@ const MessageListDef = Html.component({
     panel: Schema.String,
     /** When it was opened (ms since the epoch): what its days are named from, and which opening a moved row belongs to. */
     at: Schema.Number,
+    /** `web.clockStyle`: a change reaches this list as a new prop, so every time it draws is redrawn in that form. */
+    clockStyle: ClockStyle,
     /** The thread's turns, oldest first; none while the list is closed. */
     turns: Schema.Array(TurnSummary),
     /** Only profiles already resolved for this reader's timeline. */

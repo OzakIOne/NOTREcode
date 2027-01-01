@@ -2,7 +2,7 @@ import { Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { MenuTrigger } from '@effect/ui-kit'
 import { Menu } from '@notrecode/web-plugin/menu'
-import { TextKit } from '@notrecode/runtime-contracts/text'
+import { ClockStyle, TextKit } from '@notrecode/runtime-contracts/text'
 import { TurnScope, turnScopeLabels } from './turn-scope.ts'
 import { Duration, Effect, Queue, Schema, Stream } from 'effect'
 import { classes } from '@notrecode/web-plugin/design'
@@ -35,6 +35,8 @@ const TurnRailProps = Schema.Struct({
   failedLatest: Schema.Boolean,
   /** What the panel adds to its rows' ids: this part draws again on its own, outside the panel's `withIdScope`. */
   rowSuffix: Schema.String,
+  /** `web.clockStyle`: a change reaches the rail as a new prop, so its marks' times draw again in that form. */
+  clockStyle: Schema.optionalKey(ClockStyle),
 })
 
 /** What a rail drew its marks from (`rail-marks.ts`). */
@@ -585,7 +587,7 @@ export const TurnRail = TurnRailDef.make({
                             h.span.children(scope === 'users' || mark.work?.own === true ? 'User message' : mark.kind),
                             ...slotItems(h, {
                               slot: 'timeline.rail.meta',
-                              params: { threadId: h.props.threadId, at: String(mark.at) },
+                              params: { threadId: h.props.threadId, at: String(mark.at), clockStyle: h.props.clockStyle ?? 'none' },
                               key: `rail-meta:${mark.key}`,
                               inline: true,
                             }),

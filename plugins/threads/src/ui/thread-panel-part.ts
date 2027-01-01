@@ -12,6 +12,8 @@ import { turnKind } from './turn-kind.ts'
 import { ProjectMark } from './project-mark.ts'
 import { projectName } from './project-names.ts'
 import { Clock, Effect, Layer, Match, Option, Queue, Record, Schema, Stream } from 'effect'
+import { ClockStyle, TextKit } from '@notrecode/runtime-contracts/text'
+import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { ContextShown, FitHeader } from '@notrecode/threads/header-measures'
 import { classes, phoneTargets, srOnly, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
@@ -241,6 +243,8 @@ export const ThreadPanelModel = Schema.Struct({
   newPageHeading: Schema.Boolean,
   /** `threads.newPageTint`: the new page wears a static radial gradient of its project's hue behind it. */
   newPageTint: Schema.Boolean,
+  /** `web.clockStyle`: how every clock time of this page reads; a change redraws the page's times in place. */
+  clockStyle: ClockStyle,
   /** The projects' pictures by folder (`projects.list`), read for the heading; a folder it does not name draws its badge. */
   newPagePictures: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   /** `threads.phoneHeader`: whether a phone header shows the project's mark and a Back button before the title. */
@@ -309,6 +313,8 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   },
   /** `threads.newPageHeading` and `threads.newPageTint` answered for the new page (`config.get`). */
   LoadedNewPageSettings: { heading: Schema.Boolean, tint: Schema.Boolean },
+  /** `web.clockStyle` as the page follows it now (and after each change). */
+  LoadedClockStyle: { style: ClockStyle },
   /** The projects' pictures answered for the new page's heading (`projects.list`). */
   LoadedNewPagePictures: { pictures: Schema.Record(Schema.String, Schema.NullOr(Schema.String)) },
   /** `threads.phoneHeader` answered for a phone header (`config.get`). */
@@ -705,6 +711,7 @@ const init = (): ThreadPanelStep => {
       status: { open: false, opener: '' },
       newPageHeading: false,
       newPageTint: false,
+      clockStyle: 'none',
       newPagePictures: {},
       phoneHeader: 'title',
       edgeBands: [],
@@ -787,6 +794,8 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
         ? { model, commands: [] }
         : { model: { ...model, newPageHeading: message.heading, newPageTint: message.tint }, commands: [] },
     LoadedNewPagePictures: (message): ThreadPanelStep => ({ model: { ...model, newPagePictures: message.pictures }, commands: [] }),
+    LoadedClockStyle: (message): ThreadPanelStep =>
+      model.clockStyle === message.style ? { model, commands: [] } : { model: { ...model, clockStyle: message.style }, commands: [] },
     LoadedPhoneHeader: (message): ThreadPanelStep =>
       model.phoneHeader === message.phoneHeader ? { model, commands: [] } : { model: { ...model, phoneHeader: message.phoneHeader }, commands: [] },
     LoadedEdgeBands: (message): ThreadPanelStep =>
@@ -1068,6 +1077,20 @@ const subscriptions = <M>(
   onScreen = true,
 ): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => [
   ...RunControlPart.subscriptions(model.runControl, message => wrap(fromRunControl(message)), `${panel}/`),
+  // The page's clock style, now and after each change: set on the formatter before the message goes out, so the redrawn
+  // times read the new form (the shell sets the same value for its own views).
+  Subscription.make(
+    `${panel}/clock-style`,
+    Stream.suspend(() => pageSettings.of().follow(['web.clockStyle'])).pipe(
+      Stream.mapEffect(([value]) =>
+        Effect.sync(() => {
+          const style = TextKit.clockStyleOf(value)
+          TextKit.setClockStyle(style)
+          return wrap(ThreadPanelMessage.LoadedClockStyle({ style }))
+        }),
+      ),
+    ),
+  ),
   ...ThreadViewPart.subscriptions(model.threadView, message => wrap(fromThreadView(message)), panel, onScreen),
   ...(model.threadView.threadId === ''
     ? [
@@ -3056,6 +3079,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                 panel: inputs.panel,
                                 wrap: toThreadView,
                                 conversationOnly: model.turnScope === 'users',
+                                clockStyle: model.clockStyle,
                                 ...(scrub === null ? { line: lineOf(model, inputs.wrap, inputs.phone && model.phoneHeader === 'project') } : {}),
                               }),
                             // The card is the run's state now (a failure and its Retry, an approval): a replay shows the thread
@@ -3420,6 +3444,7 @@ const jumpsView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadP
             open,
             panel: inputs.panel,
             at,
+            clockStyle: model.clockStyle,
             // Made into rows only for a list on screen: a long thread draws on every stream event.
             turns: open && (model.threadView.turnsWords || model.threadView.replay) ? turns : [],
             names: model.threadView.names,
@@ -3497,6 +3522,7 @@ const railView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPa
             turns: turnsOf(model),
             failedLatest: model.runControl.state === 'failed',
             rowSuffix: scopedId(''),
+            clockStyle: model.clockStyle,
           },
           onEmit: event => {
             if (event._tag === 'Pressed') return inputs.wrap(ThreadPanelMessage.PressedTurn({ seq: event.seq }))
