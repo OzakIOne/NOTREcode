@@ -7,6 +7,7 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { markdownNodes } from '@notrecode/web-plugin/markdown'
 import { prose } from '@notrecode/web-plugin/markdown-blocks'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Record, Schema, Stream } from 'effect'
 import { projectName, projectNames } from '@notrecode/threads/project-picker'
 import { ItemVersions } from '../changes.ts'
@@ -483,7 +484,8 @@ const fieldBlock = (history: History, entry: Activity, change: FieldChange, opti
           .on('click', () => HistoryMessage.Retried({ key }))
           .children('Retry'),
       ]
-    if (read === undefined) return [h.p.class(styles.only).attr('role', 'status').children('Reading…')]
+    if (read === undefined)
+      return [PanelParts.loading(h, { label: 'Reading the change’s text…', rows: 2, marker: 'data-history-text-loading' })]
     if (isText(change.field)) return [textNodes(history, key, read.before ?? '', read.after ?? '')]
     // Inline, the row above already reads the one short value it changed.
     return options.named ? [h.p.class(styles.value).children(...beforeAfter(history, change))] : []

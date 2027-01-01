@@ -357,8 +357,8 @@ describe('the visual review window', () => {
         .expect(Locator.attr('data-review-stage'))
         .toHaveText(/could not be read: offline/u)
         .click(Locator.attr('data-review-retry'))
-        .expect(Locator.attr('data-review-stage'))
-        .toHaveText('Reading the pictures…')
+        .expect(Locator.attr('data-pictures-loading'))
+        .toHaveAttribute('aria-label', 'Reading the pictures…')
     }),
   )
 

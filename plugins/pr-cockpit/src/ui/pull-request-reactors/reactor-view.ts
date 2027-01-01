@@ -1,6 +1,7 @@
 import { Component, Mount } from '@effect/ui'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { phoneTargets } from '@notrecode/web-plugin/design'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect } from 'effect'
 import { ReactionContent } from '../../domain/pull-request-activity.ts'
 import type { Reaction } from '../../domain/pull-request-activity.ts'
@@ -333,7 +334,7 @@ const ListBubble = (
                 .on('click', gotReactorMessage(ReactorMessage.Retried({ subjectId, signature })))
                 .children('Retry'),
             ]
-          : h.p.class(styles.bubbleText).children('Reading who reacted…'),
+          : PanelParts.loading(h, { label: 'Reading who reacted…', rows: 2, marker: 'data-pr-reactors-loading' }),
     )
 }
 

@@ -10,6 +10,7 @@ import { classes, inlineError, phoneTargets, settingsNote, settingsPanel } from 
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { admitCommand, guestStanding } from '../standing.ts'
@@ -460,7 +461,8 @@ export const DevicesNoDeps = DevicesDef.make({
   },
   view: (h, model) => {
     const content = (() => {
-      if (model.loading) return h.p.attr('id', 'devices-loading').attr('role', 'status').class(settingsNote).children('Reading the paired devices…')
+      if (model.loading)
+        return PanelParts.loading(h, { label: 'Reading the paired devices…' }).attr('id', 'devices-loading').attr('data-devices-loading', '')
       if (model.error !== '') return []
       if (model.devices.length === 0)
         return h.div.attr('id', 'devices-empty').children(

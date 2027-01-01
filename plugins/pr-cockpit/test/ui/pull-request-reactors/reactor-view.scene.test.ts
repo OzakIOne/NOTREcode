@@ -228,7 +228,7 @@ describe('ReactorRow', () => {
       s.click(Locator.inside(bubble('list'), button('Retry'))).expectExact(
         ReadPullRequestReactors.make({ pullRequest: target, subjectId: 'comment-1', signature }),
       )
-      s.expect(Locator.inside(bubble('list'), Locator.text('Reading who reacted…'))).toExist()
+      s.expect(Locator.inside(bubble('list'), Locator.attr('data-pr-reactors-loading'))).toHaveAttribute('aria-label', 'Reading who reacted…')
       s.resolve(
         ReadPullRequestReactors,
         loaded('comment-1', [

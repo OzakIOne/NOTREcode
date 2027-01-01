@@ -404,7 +404,7 @@ export const RepositoryPullRequestsNoDeps = RepositoryPullRequestsDef.make({
             ? h.p.attr('role', 'alert').attr('data-pr-failure', '').class(classes(inlineError, styles.notice)).children(model.problem.message)
             : h.div.class(styles.notice).children(Refusal.view(h, model.problem)),
         model.loading && rows.length === 0 && model.root !== ''
-          ? h.p.attr('role', 'status').attr('data-pr-loading', '').class(classes(panelClasses.note, styles.notice)).children('Reading pull requests…')
+          ? PanelParts.loading(h, { label: 'Reading pull requests…', marker: 'data-pr-loading' })
           : [],
         ...sectionsOf(rows).map(section =>
           h.div

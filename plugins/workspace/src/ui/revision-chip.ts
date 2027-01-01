@@ -7,6 +7,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, idText, truncate } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { codeSpan } from '@notrecode/web-plugin/markdown-blocks'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Schema } from 'effect'
 import { VcsKind, VcsRevision, vcsLog, vcsShow } from '../vcs-contracts.ts'
 import { RevisionRow } from './revision-rows.ts'
@@ -231,7 +232,9 @@ const cardBody = <M>(h: Html.H<M>, model: Model) => {
     ]
   const graph = () => {
     if (model.graphProblem !== '') return h.p.class(styles.note).attr('role', 'alert').children(model.graphProblem)
-    return model.rows === null ? h.p.class(styles.note).attr('aria-busy', 'true').children('Reading the graph…') : graphRows(h, found, model.rows)
+    return model.rows === null
+      ? PanelParts.loading(h, { label: 'Reading the graph…', rows: 4, marker: 'data-revision-graph-loading' })
+      : graphRows(h, found, model.rows)
   }
   return [
     h.p.class(styles.title).children(`Revision graph · ${found.commitId.slice(0, 9)}`),

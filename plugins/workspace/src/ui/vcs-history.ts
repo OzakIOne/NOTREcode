@@ -9,6 +9,7 @@ import { FocusedThread } from '@notrecode/web-plugin/focused-thread'
 import { ScopedProject, pageScope } from '@notrecode/web-plugin/scoped-project'
 import { ReachEdge } from '@notrecode/web-plugin/reach-edge'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { runtimeInfo } from '@notrecode/web-plugin/runtime-info'
@@ -1285,7 +1286,7 @@ const patchOf = (model: VcsHistoryModel, changeId: string, path: string) => mode
 
 const openPatch = VcsHistoryDef.fragment((h, _model: VcsHistoryModel, patch: Patch, label: string) => {
   if (patch.problem !== null) return h.p.attr('role', 'alert').class(inlineError).children(patch.problem.message)
-  if (patch.patch === null) return h.p.attr('aria-busy', 'true').class(settingsNote).children('Reading the patch…')
+  if (patch.patch === null) return PanelParts.loading(h, { label: 'Reading the patch…', rows: 4, marker: 'data-vcs-patch-loading' })
   return patchView(h, { patch: patch.patch, truncated: patch.truncated, label })
 })
 
@@ -2927,7 +2928,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
         rowMenu(h, model),
         log === null
           ? model.loading
-            ? h.p.class(styles.status).children('Reading the history…')
+            ? PanelParts.loading(h, { label: 'Reading the history…', marker: 'data-vcs-loading' })
             : targetOf(model) === null && model.opened
               ? h.p.attr('data-vcs-empty', 'no-thread').class(styles.status).children('No thread focused: open a thread or pick a repository')
               : null

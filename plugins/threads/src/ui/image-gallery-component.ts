@@ -5,6 +5,7 @@ import { Match, Schema } from 'effect'
 import { classes, phoneTargets, srOnly, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { closeGlyph } from '@notrecode/web-plugin/dialog-chrome'
 import { ImageAction, inlineImageMenu } from './image-menu-component.ts'
 import { GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
@@ -297,7 +298,10 @@ export const ImageGallery = GalleryDef.make({
                   current === undefined
                     ? []
                     : current.src === ''
-                      ? h.div.class(styles.pending).attr('aria-busy', 'true').attr('data-gallery-image', current.uri).children('Reading the image…')
+                      ? PanelParts.loading(h, { label: 'Reading the image…', rows: 4 })
+                          // The picture's own box, so the popup keeps its size until the image is drawn.
+                          .class(styles.pending)
+                          .attr('data-gallery-image', current.uri)
                       : h.div
                           // A stage per picture: the one before is never left on screen under the next one's name.
                           .key(`stage:${current.uri}`)

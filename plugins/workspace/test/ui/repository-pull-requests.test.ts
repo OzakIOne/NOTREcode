@@ -538,7 +538,7 @@ describe('Pull request detail panel', () => {
     Effect.gen(function* () {
       const s = yield* openedDetail()
       s.expect(Locator.attr('data-pull-request-loading')).toHaveCount(1)
-      s.expect(Locator.text('Reading the pull request…')).toHaveCount(1)
+      s.expect(Locator.attr('data-pull-request-loading')).toHaveAttribute('aria-label', 'Reading the pull request…')
       s.resolve(LoadPullRequestDetail, detailOf({ number: 42, state: 'open', title: 'Count tax once in the cart' }))
       s.expect(Locator.attr('data-pull-request-loading')).toBeAbsent()
     }),

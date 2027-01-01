@@ -126,12 +126,12 @@ describe('Publish', () => {
   it.effect('a failed first read says why, and nothing still says the thread is being read', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(publishComponent, { threadId: 't1', from: null })
-      s.expect(Locator.text('Reading the thread…')).toExist()
+      s.expect(Locator.attr('data-publish-loading')).toHaveAttribute('aria-label', 'Reading the thread…')
       s.resolve(LoadPublish, PublishMessage.Failed({ message: 'boom' }))
       s.expect(HtmlLocator.role('alert')).toHaveText(/^Couldn’t read the thread\. Nothing was published\.\s*Boom\.\s*Retry$/u)
-      s.expect(Locator.text('Reading the thread…')).toBeAbsent()
+      s.expect(Locator.attr('data-publish-loading')).toBeAbsent()
       s.click(HtmlLocator.role('button', { name: 'Retry' })).expectExact(LoadPublish.make({ thread: 't1', from: null }))
-      s.expect(Locator.text('Reading the thread…')).toExist()
+      s.expect(Locator.attr('data-publish-loading')).toHaveAttribute('aria-label', 'Reading the thread…')
       s.resolve(LoadPublish, PublishMessage.Failed({ message: 'boom' }))
     }),
   )

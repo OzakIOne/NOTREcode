@@ -65,7 +65,7 @@ describe('the image gallery’s strip', () => {
     Effect.gen(function* () {
       const reading = yield* HtmlScene.make(ImageGallery, { images, index: 2, menu: null })
       reading.expectMount(GalleryKeys({}))
-      reading.expect(Locator.attr('data-gallery-image', 'shots/third.png')).toHaveText('Reading the image…')
+      reading.expect(Locator.attr('data-gallery-image', 'shots/third.png')).toHaveAttribute('aria-label', 'Reading the image…')
       const one = yield* HtmlScene.make(ImageGallery, { images: images.slice(0, 1), index: 0, menu: null })
       one.expectMount(GalleryKeys({}))
       one.expectMount(ZoomImage({ uri: 'artifact:first' }))

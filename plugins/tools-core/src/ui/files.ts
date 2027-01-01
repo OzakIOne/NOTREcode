@@ -2047,7 +2047,14 @@ const folderRows = (h: H, model: FilesModel, folder: string, depth: number, curs
   const state = model.dirs[folder]
   const indent = `${indentOf(depth)}px`
   if (state === undefined || state.status === 'loading')
-    return [h.li.attr('role', 'none').class(styles.note).style({ paddingInlineStart: indent }).children('Loading…')]
+    return [
+      h.li
+        .attr('role', 'none')
+        .attr('data-files-folder-loading', folder)
+        .class(styles.note)
+        .style({ paddingInlineStart: indent })
+        .children(PanelParts.loading(h, { label: 'Reading this folder…', rows: 2 })),
+    ]
   if (state.status === 'failed') return [h.li.attr('role', 'none').attr('data-files-list-error', folder).class(styles.failed).children(state.error)]
   const rows = state.entries.flatMap(entry => {
     const path = joinPath(folder, entry.name)
@@ -2805,7 +2812,15 @@ const browseRow = (h: H, model: FilesModel, entry: AnyEntry) => {
 
 /** The browsed folder's one level of rows, with `..` for the folder above it (Finder's column view, File Browser). */
 const browseRows = (h: H, model: FilesModel) => {
-  if (model.browse.status === 'loading') return [h.li.key('loading').attr('role', 'none').class(styles.note).children('Reading…')]
+  if (model.browse.status === 'loading')
+    return [
+      h.li
+        .key('loading')
+        .attr('role', 'none')
+        .attr('data-files-browse-loading', '')
+        .class(styles.note)
+        .children(PanelParts.loading(h, { label: 'Reading this folder…', rows: 3 })),
+    ]
   if (model.browse.status === 'failed') return [h.li.key('failed').attr('role', 'none').class(styles.failed).children(model.browse.error)]
   return [
     ...(model.browseParent === null
