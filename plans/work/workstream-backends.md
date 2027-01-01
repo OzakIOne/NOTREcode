@@ -316,6 +316,7 @@ unwanted flood in practice, and that the custom domain leaves the zone's wildcar
 - [ ] **NOT STARTED** The asks captured before a thread was recorded are linked to the thread they were written in, without looking started (mail 71a2ae41). A link moves an ask to In progress (`askStage`) and stamps it as `Work-Item:` on that thread's commits (`work-stamp.ts`). Proposed: a link says whether the ask was written there or is worked on there, and only the second does both; starts with the lead's choice ^k7askfrm
 - [ ] Old asks get their subject in the title, by hand and only where the entry before surely names it (asks `qa85njzd`); the owner's words stay as written and each change can be undone. Waits so that all titles are made one way; starts once `l-ask-subjects` is landed and live. ^as7kttea
 - [ ] A thread can undo a wrong capture it made itself, as long as nobody has touched those asks since; today only a person can close them, so eight false asks wait for the owner (ask `rf8h94p3`; the orchestrator asked for this line on 2026-12-26). Recorded, not started; starts when the orchestrator says so. ^as7kvndw
+- [ ] A subagent's capture takes the words of its brief as asks: `workstream.asks.capture` in a delegated thread read the planner's brief, its first message, as a person's message, wrote three asks from it and marked one built (2027-01-01). The brief an agent posts is not a person's message: capture should skip it, and refuse in a thread no person wrote in. Fix the cause, then the undo above takes the three away ^cpbr7fk2
 
 ### Earlier decisions
 
