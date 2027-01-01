@@ -54,6 +54,7 @@ export const builtinPlacements: ReadonlyArray<BuiltinPlacement> = [
   {"id":"agent-mail","enabled":true,"conditional":false,"people":false,"operations":["agents.send","agents.read","agents.mail","agents.mail.watch"],"requires":["threads","runs"]},
   {"id":"thread-notify","enabled":true,"conditional":false,"people":false,"operations":["threads.subscribe","threads.unsubscribe"],"requires":["threads","runs","agent-loop"]},
   {"id":"thread-titles","enabled":true,"conditional":false,"people":false,"operations":["threads.suggestTitle","threads.generateTitle"],"requires":["threads","models"]},
+  {"id":"title-local","enabled":false,"conditional":false,"people":false,"operations":["threads.suggestTitle"],"requires":["threads","thread-titles"]},
   {"id":"artifacts","enabled":true,"conditional":false,"people":false,"operations":["artifacts.*"],"requires":["threads"]},
   {"id":"vision","enabled":false,"conditional":false,"people":false,"operations":["vision.look"],"requires":["models","artifacts"]},
   {"id":"bubblify","enabled":false,"conditional":false,"people":false,"operations":[],"requires":["threads"]},

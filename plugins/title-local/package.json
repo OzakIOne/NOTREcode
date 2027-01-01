@@ -1,0 +1,35 @@
+{
+  "name": "@notrecode/title-local",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./builtin": "./src/builtin.ts"
+  },
+  "dependencies": {
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/thread-titles": "workspace:*",
+    "@notrecode/threads": "workspace:*",
+    "effect": "catalog:"
+  },
+  "notrecode": {
+    "id": "title-local",
+    "name": "Local titles",
+    "description": "A small model on this machine names threads, with no account and no cost per title. Off by default: it needs a model folder and onnxruntime-node.",
+    "capabilities": {
+      "operations": [
+        "threads.suggestTitle"
+      ]
+    },
+    "requires": {
+      "packages": [
+        {
+          "name": "onnxruntime-node",
+          "version": "1.31.1",
+          "why": "it runs the title model"
+        }
+      ]
+    }
+  }
+}

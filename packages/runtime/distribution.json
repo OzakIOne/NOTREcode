@@ -137,6 +137,7 @@
     "@notrecode/thread-titles",
     "@notrecode/threads",
     "@notrecode/timestamps",
+    "@notrecode/title-local",
     "@notrecode/toolchain",
     "@notrecode/tools-core",
     "@notrecode/tracing",

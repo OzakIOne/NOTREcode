@@ -1,0 +1,112 @@
+import { contribute } from '@notrecode/kernel/contribution'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { ThreadTitleUnavailable, type ThreadTitleSuggestion, threadsSuggestTitle } from '@notrecode/thread-titles/contracts'
+import { firstExchangeMessages, firstExchangeOf, textOf } from '@notrecode/thread-titles/exchange'
+import { messagesList } from '@notrecode/threads/contracts'
+import { Effect, FileSystem, Option, Path, Schema, Semaphore } from 'effect'
+import { type TitleSession, titleCandidates } from './beam.ts'
+import { defaultThreads, type TitleLocalConfig } from './config.ts'
+import { openOnnxTitleSession, TitleModelUnavailable } from './onnx-session.ts'
+import { pickTitle } from './picker.ts'
+import { SentencePiece, type Tokenizer } from './tokenizer.ts'
+
+/** What answers titles: a session over the model and the tokenizer of the same folder. */
+export interface TitleModel {
+  readonly session: TitleSession<TitleModelUnavailable>
+  readonly tokenizer: Tokenizer
+}
+
+export type OpenTitleModel = (folder: string, threads: number) => Effect.Effect<TitleModel, TitleModelUnavailable, FileSystem.FileSystem | Path.Path>
+
+const ModelShape = Schema.Struct({ num_heads: Schema.Int, d_kv: Schema.Int, vocab_size: Schema.Int })
+
+/** The model folder the notre-title export writes, run by onnxruntime-node. */
+const openFolderModel: OpenTitleModel = Effect.fn('title model folder open')(function* (folder: string, threads: number) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const unreadable = (what: string) => (cause: unknown) =>
+    new TitleModelUnavailable({
+      message: `${what} in ${folder} could not be read: ${String(cause)}`,
+      hint: 'Point Settings › Plugins › Local titles › Model folder at the folder the notre-title export wrote.',
+    })
+  const shape = yield* fs
+    .readFileString(path.join(folder, 'config.json'))
+    .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(ModelShape))), Effect.mapError(unreadable('config.json')))
+  const tokenizer = yield* fs.readFile(path.join(folder, 'spiece.model')).pipe(
+    Effect.mapError(unreadable('spiece.model')),
+    Effect.flatMap(bytes => Effect.try({ try: () => SentencePiece.make(SentencePiece.readPieces(bytes)), catch: unreadable('spiece.model') })),
+  )
+  const session = yield* openOnnxTitleSession({
+    folder,
+    fileIn: name => path.join(folder, name),
+    heads: shape.num_heads,
+    keySize: shape.d_kv,
+    vocabulary: shape.vocab_size,
+    threads,
+  })
+
+  return { session, tokenizer }
+})
+
+const noFolder = new ThreadTitleUnavailable({
+  message: 'no folder holds the local title model',
+  hint: 'Set Settings › Plugins › Local titles › Model folder (`notre config set plugins.builtin.title-local.config.folder <folder>`), or turn Local titles off.',
+})
+
+/**
+ * Local titles: replaces the title source of `thread-titles` with a small T5 model run on this machine, its beam titles
+ * checked by the picker. It names a thread from the first message a person wrote, the text it was trained on, for an
+ * automatic title and for one asked for alike. Off by default; the model loads on the first title and stays loaded.
+ */
+export const titleLocalPlugin = (config: TitleLocalConfig = {}, open: OpenTitleModel = openFolderModel) =>
+  definePlugin({
+    id: 'title-local',
+    version: '0.1.0',
+    setup: Effect.gen(function* () {
+      const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>()
+      const loading = yield* Semaphore.make(1)
+      /** Kept once it loaded; a failed load is not kept, so installing the runtime or fixing the folder needs no restart. */
+      let loaded = Option.none<TitleModel>()
+      const model = (folder: string) =>
+        loading.withPermit(
+          Effect.suspend(() =>
+            Option.isSome(loaded)
+              ? Effect.succeed(loaded.value)
+              : open(folder, config.threads ?? defaultThreads).pipe(Effect.tap(opened => Effect.sync(() => (loaded = Option.some(opened))))),
+          ),
+        )
+
+      const suggest = (input: typeof threadsSuggestTitle.input.Type) =>
+        Effect.gen(function* () {
+          const folder = config.folder
+          if (folder === undefined) return yield* noFolder
+          const kernel = yield* Kernel
+          const page = yield* kernel.invoke(messagesList, { thread: input.thread, order: 'asc', limit: firstExchangeMessages })
+          const exchange = firstExchangeOf(page.messages)
+          if (exchange === undefined)
+            return yield* new ThreadTitleUnavailable({
+              message: 'the thread has no message from a person to name it from',
+              hint: 'Send the thread its first message, then ask for a title again.',
+            })
+          const message = textOf(exchange.prompt)
+          const { session, tokenizer } = yield* model(folder)
+          const candidates = yield* titleCandidates(session, tokenizer, message)
+          const picked = pickTitle(candidates, message)
+          yield* Effect.annotateCurrentSpan({ 'title.candidates': candidates.length, 'title.passed': picked.passed })
+          if (picked.title === '')
+            return yield* new ThreadTitleUnavailable({
+              message: 'the local title model wrote no title for this thread',
+              hint: 'Rename the thread from the thread list, or turn Local titles off to use the title model of Generated titles.',
+            })
+
+          return { title: picked.title, suggestedBy: 'title-local/model', model: null, costMicros: 0 } satisfies ThreadTitleSuggestion
+        }).pipe(
+          Effect.catchTag('TitleModelUnavailable', error => Effect.fail(new ThreadTitleUnavailable({ message: error.message, hint: error.hint }))),
+          Effect.provide(services),
+          Effect.withSpan('thread title local', { attributes: { source: input.source ?? 'first-exchange' } }),
+        )
+
+      return [contribute(threadsSuggestTitle).impl({ name: 'model', strength: 'default', overrides: ['thread-titles/model'], run: suggest })]
+    }),
+  })

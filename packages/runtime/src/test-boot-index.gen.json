@@ -1,5 +1,5 @@
 {
-  "entries": ["acp","activity","advisor","agent-browser","agent-loop","agent-mail","agent-plan","agent-presets","agent-runtimes","agent-toolkit","agents","ai-accounts","annotations","approved-command","artifacts","assist","backlog","backup","best-of","branch-map","browser-cdp","browser-use","bubblify","budgets","carrier-iroh","carrier-lan","catch-up","chat-bridge","chat-discord","chat-slack","checkpoints","cli-chat","cli-headless","cli-repl","cloud-sessions","code-intel","code-viewer","codemode","codex-resets","comments","compositions","decide","decisions","delegation","device-cockpit","diagrams","disk","docklayout","doctor","draft-names","drafts","drop","evals","external-hooks","fabric","federation","federation-discovery","fork-sync","goals","guards","handoff","health","host-monitor","host-open","inbox","inspect","instructions","integration-queue","invites","keep-awake","launcher","leftovers","mcp","members","memory","models","multiplayer","notification-os","notification-routing","notreui","paired-servers","pairing","participants","plans","policies","pools","portals","pr-cockpit","pr-cockpit-github","pr-steward","presence","processes","processes-supervisor","project-checks","project-scripts","projects","prompt-stash","pull-requests-github","references","relay","replay","reviews","runs","secret-sharing","secret-stores","secret-vaults","secrets","self-improve","server-clients","sessions","share-links","shared-panels","shared-work","side-chat","skill-bench","skills","spaces","starters","swarm","tailscale","task-collab","team","terminal","themes","thread-notify","thread-titles","threads","timestamps","toolchain","tools","tracing","triggers","tui-mcp","tunnel","tweet-context","ui-host","ui-kit","usage","vision","watchtower","web","web-app","web-auth","web-tools","webmcp","whiteboard","workflows","workspace","workstream","workstream-github"],
+  "entries": ["acp","activity","advisor","agent-browser","agent-loop","agent-mail","agent-plan","agent-presets","agent-runtimes","agent-toolkit","agents","ai-accounts","annotations","approved-command","artifacts","assist","backlog","backup","best-of","branch-map","browser-cdp","browser-use","bubblify","budgets","carrier-iroh","carrier-lan","catch-up","chat-bridge","chat-discord","chat-slack","checkpoints","cli-chat","cli-headless","cli-repl","cloud-sessions","code-intel","code-viewer","codemode","codex-resets","comments","compositions","decide","decisions","delegation","device-cockpit","diagrams","disk","docklayout","doctor","draft-names","drafts","drop","evals","external-hooks","fabric","federation","federation-discovery","fork-sync","goals","guards","handoff","health","host-monitor","host-open","inbox","inspect","instructions","integration-queue","invites","keep-awake","launcher","leftovers","mcp","members","memory","models","multiplayer","notification-os","notification-routing","notreui","paired-servers","pairing","participants","plans","policies","pools","portals","pr-cockpit","pr-cockpit-github","pr-steward","presence","processes","processes-supervisor","project-checks","project-scripts","projects","prompt-stash","pull-requests-github","references","relay","replay","reviews","runs","secret-sharing","secret-stores","secret-vaults","secrets","self-improve","server-clients","sessions","share-links","shared-panels","shared-work","side-chat","skill-bench","skills","spaces","starters","swarm","tailscale","task-collab","team","terminal","themes","thread-notify","thread-titles","threads","timestamps","title-local","toolchain","tools","tracing","triggers","tui-mcp","tunnel","tweet-context","ui-host","ui-kit","usage","vision","watchtower","web","web-app","web-auth","web-tools","webmcp","whiteboard","workflows","workspace","workstream","workstream-github"],
   "owners": {
     "accounts.add": "ai-accounts",
     "accounts.adopt": "ai-accounts",
@@ -2968,7 +2968,7 @@
     "threads.subscribe": ["mcp","members","policies","self-improve","tools","tracing"],
     "threads.subscriptions": ["members","policies","tracing"],
     "threads.subscriptionsWatch": ["members","policies","tracing"],
-    "threads.suggestTitle": ["mcp","members","policies","self-improve","tools","tracing"],
+    "threads.suggestTitle": ["mcp","members","policies","self-improve","title-local","tools","tracing"],
     "threads.titles": ["members","policies","relay","tracing"],
     "threads.tree": ["members","policies","relay","tracing"],
     "threads.turns": ["agent-loop","members","policies","relay","tracing"],
@@ -3254,6 +3254,7 @@
     "starters": ["mcp"],
     "swarm": ["runs"],
     "thread-titles": ["threads"],
+    "title-local": ["thread-titles"],
     "toolchain": ["mcp"],
     "workstream-github": ["workstream"]
   },

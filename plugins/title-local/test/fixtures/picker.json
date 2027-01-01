@@ -1,0 +1,366 @@
+{
+  "source": "picker.py of the notre-title repository, over beam titles of its invented test messages and hand cases",
+  "cases": [
+    {
+      "candidates": ["Fix n ⁇ o login", "other"],
+      "message": "Por que não funciona o login",
+      "title": "Fix não login",
+      "passed": true
+    },
+    {
+      "candidates": ["Autentica ⁇ o falha", "x"],
+      "message": "A autenticação falha no servidor",
+      "title": "Autenticação falha",
+      "passed": true
+    },
+    {
+      "candidates": ["The ⁇  ⁇ test", "ok title"],
+      "message": "the ÿ test",
+      "title": "ok title",
+      "passed": true
+    },
+    {
+      "candidates": ["deploy deploy again", "Deploy once"],
+      "message": "please deploy the app",
+      "title": "Deploy once",
+      "passed": true
+    },
+    {
+      "candidates": ["Le build échoue pour le projet", "Build fails"],
+      "message": "Why does the build fail for this project and the next one",
+      "title": "Build fails",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+      ],
+      "message": "short message",
+      "title": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "passed": false
+    },
+    {
+      "candidates": ["  spaced title  "],
+      "message": "a message",
+      "title": "spaced title",
+      "passed": true
+    },
+    {
+      "candidates": ["Über ⁇ berprüfung", "y"],
+      "message": "Die Überprüfung der Überprüfung",
+      "title": "y",
+      "passed": true
+    },
+    {
+      "candidates": ["C ⁇ mo hacer", "z"],
+      "message": "¿Cómo hacer esto?",
+      "title": "z",
+      "passed": true
+    },
+    {
+      "candidates": ["x(y ⁇ z", "w"],
+      "message": "x(y.z) and x(yaz",
+      "title": "w",
+      "passed": true
+    },
+    {
+      "candidates": ["Fix the thing", "Fix it"],
+      "message": "",
+      "title": "Fix the thing",
+      "passed": true
+    },
+    {
+      "candidates": [""],
+      "message": "nothing",
+      "title": "",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Sending messages offline stays on sending",
+        "Sending messages while offline stays on sending",
+        "Sending messages offline keeps on sending",
+        "Sending messages while offline stays on"
+      ],
+      "message": "when I send a message while offline it stays on sending forever, even after the wifi comes back",
+      "title": "Sending messages while offline stays on",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Equivalence point should be on the wrong titration point",
+        "Equivalence point should be where the slope is",
+        "Equivalence point should be the right place",
+        "Equivalence point should be where the slope is steepest"
+      ],
+      "message": "i have 40 titration points and the equivalence point should be where the slope is steepest, but a polynomial fit puts it in the wrong place. which fit do people use",
+      "title": "Equivalence point should be where the slope is",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Subtests parallel te draaien met t.Parallel",
+        "Subtests delen variabele uit de buitenste loop",
+        "Tests delen variabele uit de buitenste loop",
+        "Subtests parallel delen variabele uit de buitenste loop"
+      ],
+      "message": "ik probeer subtests parallel te draaien met t.Parallel(), maar de tests delen een variabele uit de buitenste loop en de resultaten zijn willekeurig. wat is hier de juiste gewoonte?",
+      "title": "Subtests delen variabele uit de buitenste loop",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Timeout naar de database op de timeout",
+        "Timeout naar de database afmaken",
+        "Api timeout naar de database",
+        "Timeout naar de database op de api"
+      ],
+      "message": "onze api krijgt af en toe een timeout naar de database, maar de database zelf is rustig op dat moment. geen hoge cpu, geen lange queries. kan het de verbindingspool zijn of iets met het netwerk ertussen",
+      "title": "Timeout naar de database afmaken",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Base de dados n ⁇ o abriu após faltar a lu",
+        "Base de dados n ⁇ o abriu depois de faltar a lu",
+        "Base de dados n ⁇ o abriu depois da faltar a lu",
+        "Base de dados n ⁇ o abriu após faltar luz"
+      ],
+      "message": "a base de dados não abriu depois de faltar a luz, ficou em recovery e já passaram 40 minutos. o disco está a trabalhar. espero mais ou preciso de intervir? e como é que sei se vai conseguir recuperar sozinha",
+      "title": "Base de dados não abriu após faltar a lu",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Recherche lente et lente sur cinq colonnes",
+        "Trouver un moteur pour la recherche lente",
+        "Recherche lente et lente sur les OR",
+        "Recherche lente et lente sur les colonnes"
+      ],
+      "message": "la recherche met huit secondes, on fait un LIKE '%terme%' sur cinq colonnes avec des OR. je sais que c'est le pire cas mais je ne sais pas quoi mettre à la place : index trigram, recherche plein texte, ou un vrai moteur à côté",
+      "title": "Trouver un moteur pour la recherche lente",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Ssl api p99 slows down with ssl",
+        "Ssl connection latency drops to 2s on ssl",
+        "SSL api p99 slows down with ssl",
+        "SSL api p99 slows down with ssl session"
+      ],
+      "message": "we turned on ssl for the database connection and the api p99 went from 200ms to 2s. this is a small instance with plenty of cpu. is this encryption overhead realistic, or is it something about session setup per connection in the pool",
+      "title": "Ssl api p99 slows down with ssl",
+      "passed": false
+    },
+    {
+      "candidates": [
+        "SQLite database locked when importer and API run at the same time",
+        "SQLite is locked when importer and API run at the same time",
+        "SQLite database locked on importer and API",
+        "SQLite database locked when importer runs at the same time"
+      ],
+      "message": "sqlite3.OperationalError: database is locked\n\nit only happens when the importer and the api run at the same time, both in the same process, different threads. WAL is enabled. what am i doing wrong, do i have to serialise writes myself",
+      "title": "SQLite is locked when importer and API run at the same time",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Definition opens compiled when crossing into a sibling package",
+        "Go to definition opens a compiled declaration",
+        "Go to definition opens compiled declaration",
+        "Go to definition opens compiled statement"
+      ],
+      "message": "in the editor, go to definition works inside a package and does nothing when it crosses into a sibling package of the monorepo. it opens a compiled declaration instead of the source. is that a project reference setting or a path mapping thing",
+      "title": "Go to definition opens a compiled declaration",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Revis ⁇ o de segurança do webhook de pagamentos",
+        "Revisar segurança do webhook de pagamentos",
+        "Revisao de segurança do webhook de pagamentos",
+        "Revis ⁇ o de segurança do webhook de pagamento"
+      ],
+      "message": "o nosso webhook de pagamentos aceita qualquer pedido que chegue desde que traga a assinatura certa. queria uma revisao de seguranca disso antes de abrir para mais clientes: o que pode correr mal, o que e barato corrigir ja, e o que pode esperar",
+      "title": "Revisao de segurança do webhook de pagamentos",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Tsc fails to emit declarations for a class with a private field",
+        "Tsc fails to emit declarations for class with private field",
+        "Tsc fails to emit declarations with a private field",
+        "Tsc fails to emit declarations for a private field"
+      ],
+      "message": "tsc fails to emit declarations for a class with a private field used in a public signature. it works locally with incremental builds, and the clean build in CI refuses. i am on typescript 5, is this a known shape problem or am i holding it wrong",
+      "title": "Tsc fails to emit declarations for class with private field",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Préparer un audit externe et préparer les entretiens",
+        "Préparer un audit externe en trois semaines",
+        "Réduire l'ordre de l'audit externe",
+        "Préparer un audit externe et finir les entretiens"
+      ],
+      "message": "un audit externe arrive dans trois semaines et on n'a rien préparé. par quoi on commence : les preuves, les entretiens, ou la liste des sujets qu'on préfère ne pas aborder ? je veux un ordre réaliste pour une équipe de quatre personnes déjà occupée",
+      "title": "Préparer un audit externe en trois semaines",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Trier les findings du test pen",
+        "Trier les findings du test et l'étape",
+        "Trier les findings du test et le lancement",
+        "Trier les findings de la test pen"
+      ],
+      "message": "the pen test came back with 22 findings and we launch in three weeks. someone has to decide which ones block the launch, which ones we accept in writing, and which ones are the tester being thorough. i need that triage with the reasoning visible, because i am the one defending it to whoever signs",
+      "title": "Trier les findings de la test pen",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Compiler échoue sur la durée anonyme du cache",
+        "Compiler échoue sur la durée anonyme de cache",
+        "Compiler échoue sur le cache anonyme",
+        "Compiler échoue sur l'anonyme de cache"
+      ],
+      "message": "cannot get this to compile, the compiler asks for a lifetime i thought was already there:\nerror[E0597]: `cache` does not live long enough\n  --> src/store.rs:88:22\nnote: borrowed value must be valid for the anonymous lifetime defined here\nwhat am i actually telling the compiler to do with this line",
+      "title": "Compiler échoue sur la durée anonyme de cache",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Invalider le cache après l'écriture ne passe pas par la même instance",
+        "Invalider le cache après l'écriture ne passe pas",
+        "Invalider le cache après l'écriture absente",
+        "Invalider le cache après l'écriture ne marche pas par la même instance"
+      ],
+      "message": "depuis qu'on cache les résultats, on affiche parfois pendant dix minutes des prix qui ne sont plus bons. le cache est invalidé sur l'écriture mais il y a plusieurs instances. comment on invalide correctement quand l'écriture ne passe pas par la même instance, et comment on voit qu'on sert du périmé",
+      "title": "Invalider le cache après l'écriture ne passe pas",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Vite plugin that exposes build information and resolves in dev",
+        "Vite plugin that exposes build data and resolves in dev",
+        "Vite plugin that exposes build informations and resolves in dev",
+        "Vite plugin that exposes build information without a restart"
+      ],
+      "message": "Vite plugin task, small surface. Need a virtual module that exposes build information (commit, build time, feature flags) and resolves in dev without a restart when a flag file changes. Task: write the plugin, keep types for the module so the editor stops complaining, and handle the dev invalidation. Rules: own branch, no push, no new dependency, do not touch app code beyond one import. Deliverable: the plugin file, the type declaration, and a note on when the dev server still needs a restart.",
+      "title": "Vite plugin that exposes build data and resolves in dev",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Extension slows down startup on startup",
+        "Extension slows down startup for everyone",
+        "Editor extension slows down startup",
+        "Extension slows down startup with extensions"
+      ],
+      "message": "Editor extension task. Context: our extension slows down startup for everyone even when they never use it, because it activates on startup. Task: move to activation on the commands and file types it really handles, measure startup with and without it, and keep the status bar item appearing at the right moment. Rules: own branch, no push, do not bump the manifest version, keep support for the two oldest versions we claim. Deliverable: the manifest diff, the timing table, and a sentence on what now only appears after the first command.",
+      "title": "Extension slows down startup for everyone",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Valider le fichier de config avec un schéma et message d'erreur",
+        "Valider le fichier de config avec schéma et message d'erreur",
+        "Valider le fichier de config avec schéma et erreur",
+        "Valider le fichier de config avec un schéma et messages d'erreur"
+      ],
+      "message": "Contexte: notre plugin lit un fichier de config écrit à la main et plante avec un message incompréhensible quand une clé manque. Demande: ajouter une validation avec un schéma, un message d'erreur qui nomme la clé et le fichier, et une valeur par défaut documentée pour chaque champ optionnel. Règles: ta branche, pas de push, pas de bibliothèque de validation lourde, la validation passe avant tout accès au reste du système. Livrable: le schéma, trois exemples d'erreur, et la liste des champs dont tu as dû inventer la valeur par défaut.",
+      "title": "Valider le fichier de config avec schéma et message d'erreur",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Fix esbuild class fields after switching to esbuild",
+        "Fix esbuild class fields after esbuild switch",
+        "Find the setting that restores the old output shape",
+        "Fix esbuild class fields after esbuild change"
+      ],
+      "message": "Build helper job. Our bundle targets an older runtime, and after switching to esbuild the class fields come out differently from the previous compiler, which breaks a subclass that reads a property in its constructor. Task: find the setting that restores the old output shape, prove it with a small fixture compiled both ways, and write the finding into a comment above the build call. Rules: own branch, no push, no runtime change, do not touch the test suite. Deliverable: the config line, the two compiled outputs side by side, and one paragraph on the cost in bundle size.",
+      "title": "Find the setting that restores the old output shape",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Comparing two pricing rivals for the pricing discussion",
+        "Analyse des tarifs de deux Rives",
+        "Comparing two pricing rivals",
+        "Comparing two pricing rivals for the pricing conversation"
+      ],
+      "message": "Competitive analysis of two rivals, for the pricing discussion next week. Not a feature grid: what each one is obviously optimising for, how their public pricing page walks a customer toward a tier, where they are weak in a way we could exploit honestly, and what we should not copy even though it works for them. Use only their public pages and say the date you looked. Rules: no speculation presented as fact, no naming of individuals, nothing we would be embarrassed to show a customer. Deliver research/rivals-pricing.md, two pages, ending with the three questions this analysis cannot answer.",
+      "title": "Analyse des tarifs de deux Rives",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Snapshot a fully seeded and seeded database in under two seconds",
+        "Snapshot a fully migrated and seeded database in under two seconds",
+        "Snapshot a fully seeded and seeded database in two seconds",
+        "Snapshot a fully migrated and seeded database"
+      ],
+      "message": "Our database tests take 20 minutes because every test file reseeds from scratch.\n\nBuild a golden snapshot mechanism in db/ci: a script that builds a fully migrated and seeded database once, produces a template, and lets each test clone from that template in under two seconds. No new dependency, no docker-in-docker, and no change to the test files themselves apart from a setup call.\n\nDeliver the builder, the clone helper, the cleanup, and the numbers before and after on a full run. Handle the two traps: a test that mutates the template, and a template that is stale after a new migration, with a check that fails loudly when the migration version does not match.\n\nSay what this makes impossible that we currently rely on.",
+      "title": "Snapshot a fully migrated and seeded database",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Purger les sessions expirées sans supprimer les sessions",
+        "Purger les sessions expirées et réduire le temps",
+        "Purger les sessions expirées et réduire la table",
+        "Purger les sessions expirées sans supprimer"
+      ],
+      "message": "Les sessions expirées ne sont jamais supprimées et la table fait 40Go pour 200 utilisateurs actifs.\n\nFichier : deploy/jobs/purge-sessions.sh, plus les métriques associées. Tu ne lances pas la purge en dehors de ta base locale, et tu ne changes pas le code qui écrit les sessions.\n\nIl faut : une purge par lots de 5000 avec pause, une limite de durée par exécution, un compteur de lignes supprimées et du temps passé, une métrique exportée pour un tableau, et un garde-fou qui arrête tout si la suppression dépasse 200 000 lignes en une fois. Le script doit être sûr en cas de double exécution.\n\nLivre aussi le contrôle qui prouve qu'aucune session encore valide n'a été supprimée, et la requête à lancer pour estimer le temps de la première purge.",
+      "title": "Purger les sessions expirées et réduire le temps",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Compter les citations de file et ouvrir les fichiers",
+        "Compter les citations de file et l'ouverture",
+        "Clicking a file at the quoted line",
+        "Compter les citations de file et ouvrir le fichier"
+      ],
+      "message": "Citations in the assistant answers.\n\nWhen it says a file does something, I want a line under the answer listing the files it read, a click that opens the file at the line it quoted, and nothing at all when it read nothing.\n\nRules: services/assistant and apps/chat, branch answer-citations, never push, no new dependency, do not change how files are read.\n\nWhat I need: the tool result already carries path and range, so collect them per turn, dedupe by path and range, cap at 12 with a +N, and mark the ones the model actually quoted in the answer differently from the ones it merely opened.\n\nDeliver: collection, the list, click-through, tests for duplicates and for a file deleted before the click, and a note on how you decide quoted versus opened.",
+      "title": "Clicking a file at the quoted line",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Choisir le synchro des conversations choisis",
+        "Selective chat sync for a small phone",
+        "Choisir le synchro des conversations choisies",
+        "Choisir le synchro des conversations choisie"
+      ],
+      "message": "Selective sync: only the conversations I care about.\n\nA phone with 400 channels downloads 2 GB of history on first login, and 90 percent of it is channels nobody wrote in for a year.\n\nRules: apps/mobile and services/sync, branch selective-sync, never push, no new dependency, no server-side filter that hides a channel from search results.\n\nWhat to build: a first-login picker with the 20 most active conversations pre-selected, everything else listed and searchable but not stored locally until opened, a per-conversation download control, and a disk budget per device that evicts the least recently opened.\n\nDeliver: the picker, the lazy path, the budget with eviction, a test for opening a channel never downloaded, and a note on size per 1,000 messages.",
+      "title": "Selective chat sync for a small phone",
+      "passed": true
+    },
+    {
+      "candidates": [
+        "Calculer les marks tardifs et les resubmissions",
+        "Calculer les marks tardifs et resubmission",
+        "Calculer les marks tardifs et resubmissions",
+        "Calculer le mark tardif et resubmission"
+      ],
+      "message": "Scope: edu/homework, late handling only.\n\nOur policy: one day late is minus 10 percent, up to five days, after which it is zero but still marked as received. The sheet applies the penalty twice when a student resubmits, and never applies it at all when the upload is at 23:58.\n\nDo:\n- a single function that computes the mark from submission time and the deadline, in the school's time zone\n- the resubmission keeps the earlier on time mark if there was one, and never penalises twice\n- a column showing the applied multiplier, so a parent can see why\n\nDeliver the function, a table of 12 cases (on time, per day late, exactly at midnight, weekend, resubmission), and the recalculated marks for samples/submissions.csv compared with the current sheet. Report the number of marks that change.",
+      "title": "Calculer les marks tardifs et les resubmissions",
+      "passed": false
+    },
+    {
+      "candidates": [
+        "Garder-fou .env .env .a ne doit plus arriver",
+        "Garder-fou .env pour les secrets .env",
+        "Garder-fou .env .env à l'assistant",
+        "Garder-fou .env .env en lecture seule"
+      ],
+      "message": "Arrêter net quand il y a un secret dans ce qu il lit.\n\nL assistant a lu un fichier .env dans un dépôt et l a recopié en partie dans sa réponse. Ça ne doit plus arriver.\n\nRègles : services/assistant, branche secret-guard, tu ne pousses pas, pas de nouvelle dépendance, et pas de détection parfaite non plus : on veut un garde-fou simple et rapide.\n\nCe qu il faut : refuser la lecture des fichiers qui ressemblent à des secrets (.env, *.pem, id_rsa, credentials), remplacer toute valeur qui ressemble à une clé dans un résultat d outil par un marqueur, et prévenir la personne dans le fil quand un refus a eu lieu, sans répéter la valeur.\n\nPièges : un secret collé par la personne dans un message (on ne peut pas l empêcher, on ne le recopie pas), un faux positif dans un fichier de documentation, et des logs qui ne contiennent jamais la valeur.\n\nLivrable : le garde-fou, le remplacement, trois tests, et une note sur les cas que tu ne couvres pas.",
+      "title": "Garder-fou .env .env .a ne doit plus arriver",
+      "passed": false
+    }
+  ]
+}
