@@ -176,10 +176,7 @@ describe('the scene captures', () => {
         assert.include(names, 'scene-health-phone-390-dark.webp')
         assert.strictEqual(new Set(names).size, names.length, 'two scenes never share a capture')
         for (const [at, file] of files.entries())
-          assert.strictEqual(
-            path.dirname(file),
-            yield* captureDirectory({ root: appRoot(path), plugin: scenes[at]!.plugin, picture: scenes[at]!.picture }),
-          )
+          assert.strictEqual(path.dirname(file), yield* captureDirectory({ root: appRoot(path), plugin: scenes[at]!.plugin, picture: scenes[at]!.picture }))
       }),
     )
 

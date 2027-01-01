@@ -50,11 +50,7 @@ const listedInputs = Effect.fn('web build inputs list')(function* (root: string)
   const path = yield* Path.Path
   const plugins = yield* fs.readDirectory(path.join(root, 'plugins')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   const packages = yield* fs.readDirectory(path.join(root, 'packages')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-  const directories = [
-    ...scannedDirectories,
-    ...plugins.map(plugin => `plugins/${plugin}/src`),
-    ...packages.map(pkg => `packages/${pkg}/src`),
-  ]
+  const directories = [...scannedDirectories, ...plugins.map(plugin => `plugins/${plugin}/src`), ...packages.map(pkg => `packages/${pkg}/src`)]
   const listed = yield* Effect.forEach(directories, directory => walk(root, directory), { concurrency: 8 })
 
   return [...rootFiles, ...listed.flat()]

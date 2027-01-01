@@ -104,11 +104,14 @@ const load = (client: KernelClient['Service'], threadId: string) =>
   Effect.all(
     {
       context: client.invoke(agentContext, { threadId, summary: true }),
-      quotaResume: pageSettings.of().thread({ key: quotaResumeKey, thread: threadId }).pipe(
-        Effect.provideService(KernelClient, client),
-        Effect.map(value => (typeof value === 'boolean' ? value : null)),
-        Effect.catch(() => Effect.succeed(null)),
-      ),
+      quotaResume: pageSettings
+        .of()
+        .thread({ key: quotaResumeKey, thread: threadId })
+        .pipe(
+          Effect.provideService(KernelClient, client),
+          Effect.map(value => (typeof value === 'boolean' ? value : null)),
+          Effect.catch(() => Effect.succeed(null)),
+        ),
     },
     { concurrency: 'unbounded' },
   ).pipe(

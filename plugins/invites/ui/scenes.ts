@@ -263,7 +263,21 @@ export default defineScenes({
       viewport: 'desktop',
       fixtures: requests(null),
     },
-    { id: 'invites-requests-open-phone', label: 'The same open phone requests row on a phone', state: 'phone', viewport: 'phone', picture: 'phone-requests', fixtures: requests(REQUESTS_LINK) },
-    { id: 'invites-requests-closed-phone', label: 'The same closed phone requests row on a phone', state: 'phone', viewport: 'phone', picture: 'phone-requests', fixtures: requests(null) },
+    {
+      id: 'invites-requests-open-phone',
+      label: 'The same open phone requests row on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      picture: 'phone-requests',
+      fixtures: requests(REQUESTS_LINK),
+    },
+    {
+      id: 'invites-requests-closed-phone',
+      label: 'The same closed phone requests row on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      picture: 'phone-requests',
+      fixtures: requests(null),
+    },
   ],
 })
