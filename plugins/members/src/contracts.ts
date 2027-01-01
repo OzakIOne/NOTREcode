@@ -438,7 +438,7 @@ export const membersAdmit = defineOperation({
   id: 'members.admit',
   kind: 'mutation',
   description:
-    'Makes the person a web invitation link just signed in a member, as members.accept would, and spends one use. Only the web sign-in plugin calls it, as the installation; never a tool.',
+    'Makes the person a web invitation link just signed in a member, as members.accept would, and spends one use. Only the web sign-in plugin calls it, as the installation; never a tool. Runs only when a person joins through such a link.',
   input: Schema.Struct({
     invitation: Schema.NonEmptyString,
     participant: Schema.String.check(Schema.isPattern(/^person:[a-z0-9_-]{8,64}$/)),

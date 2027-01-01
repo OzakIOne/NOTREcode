@@ -342,7 +342,7 @@ const styles = {
 const kinds = { threads: 'threads', inbox: PhonePlaces.pendingInbox } as const
 const threadKind = 'thread'
 /** Settings, as a tab or over the page, is a form: the floating New would cover its fields and buttons, as Gmail's compose leaves its settings. */
-const settingsKinds: ReadonlySet<string | undefined> = new Set(['settings', 'settings-section'])
+const isSettingsKind = (kind: string | undefined): boolean => kind === 'settings' || kind === 'settings-section'
 
 /**
  * Whether the bar draws a place. Threads and Inbox come from plugins, and on the first frame their kinds are not
@@ -729,7 +729,7 @@ const view = (
       // only. A bar that holds New itself draws it as an ordinary item and no corner button.
       !guest &&
         options.active !== threadKind &&
-        !settingsKinds.has(options.active) &&
+        !isSettingsKind(options.active) &&
         !model.settings.isOpen &&
         !holdsNew &&
         quick(h, model, options.shellActions, options.inbox, 'fab', false, bar?.icons?.new),

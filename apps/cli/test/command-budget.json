@@ -409,6 +409,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "members joins": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "members me": {
       "spawns": 0,
       "bytes": 0

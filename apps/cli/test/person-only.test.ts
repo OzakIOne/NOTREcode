@@ -98,6 +98,8 @@ const open = {
   ],
   'lets someone in under their own name; who counts as a person is plans/work/unproven-caller.md': [
     'web.guestDecide',
+    'web.memberSignIn',
+    'web.memberDecide',
     'web.denyAccess',
     'pairing.decide',
     'devices.pair',
@@ -110,6 +112,7 @@ const open = {
     'orgs.hiring.set',
     'members.request',
     'members.decide',
+    'members.joinDecide',
     'members.hire',
     'threads.share',
     'team.create',
