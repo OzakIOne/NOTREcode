@@ -414,6 +414,8 @@
     "browser.view",
     "browser.viewport",
     "catchUp.recap",
+    "chatBridge.approveGuest",
+    "chatBridge.denyGuest",
     "checkpoints.diff",
     "checkpoints.list",
     "checks.get",

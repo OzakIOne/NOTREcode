@@ -76,12 +76,15 @@ const toggled = (input: { readonly prefs: RegionPrefs | undefined; readonly entr
  * Writes `web.regions` (`config.set`); every open page follows the change back (`shell-subscriptions.ts`). A failure is a
  * toast saying what to do.
  */
-class SaveRegionLayout extends Command.Service<SaveRegionLayout>()('shell/SaveRegionLayout', { args: { layout: RegionLayout }, success: ShellMessage }) {
+class SaveRegionLayout extends Command.Service<SaveRegionLayout>()('shell/SaveRegionLayout', {
+  args: { layout: RegionLayout, previous: Schema.optionalKey(RegionLayout) },
+  success: ShellMessage,
+}) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      return ({ layout }) =>
+      return ({ layout, previous }) =>
         pageCode(() => import('./save-setting.ts')).pipe(
           Effect.flatMap(({ saveSetting }) =>
             saveSetting({
@@ -92,7 +95,7 @@ class SaveRegionLayout extends Command.Service<SaveRegionLayout>()('shell/SaveRe
               next: 'Arrange it again',
             }),
           ),
-          Effect.as(ShellMessage.MovedFocus()),
+          Effect.map(saved => (!saved && previous !== undefined ? ShellMessage.ReceivedRegionLayout({ layout: previous }) : ShellMessage.MovedFocus())),
         )
     }),
   )

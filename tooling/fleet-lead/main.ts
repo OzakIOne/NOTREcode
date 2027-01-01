@@ -3,7 +3,6 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Host } from '@notrecode/host'
 import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { Cause, Clock, Config, Console, Effect, Exit, FileSystem, Option, Path, Schema, Stdio } from 'effect'
-import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { FleetConfig, FleetConfigInvalid, type Fleet } from './config.ts'
 import { FleetQueue } from './queue.ts'
 import { place } from './placement.ts'
@@ -11,14 +10,12 @@ import { parseActiveCounts, placeWithQuota, QuotaEvidence, QuotaEvidenceInvalid 
 import { relayPlan } from './relay.ts'
 import { bookmarkGlobArgument } from './import.ts'
 import { decideSweep } from './sweep.ts'
-import { drain, DrainRefused, renderVerdict } from './drain.ts'
-import { pidIsAlive } from './lock.ts'
 
 /**
  * `node --run fleet -- <command>` is the fleet half of a multi-host landing pipeline: it reads the owner's config, then
  * answers the four questions the shell scripts hardcoded — which hosts exist and what they may run (`hosts`), what is
  * waiting to land (`queue`), where the next sessions fit (`place`), and which argv beams a read-only host's branch home
- * (`relay`). It never lands, never starts an agent and never prints a secret: landing is `node --run land`, sessions are
+ * (`relay`). It never lands, never starts an agent and never prints a secret: landing is `notre landing enqueue`, sessions are
  * the owner's agent launch command, and credentials stay in the environment the owner sets.
  */
 
@@ -29,24 +26,16 @@ Usage:
   node --run fleet -- queue list [--queue <file>]
   node --run fleet -- queue add <workspace> [test paths…] [--queue <file>]
   node --run fleet -- place [--need <n>] [--role <role>] [--active <host>=<n>…]
-  node --run fleet -- drain [--batch 6] [--dry-run] [--repo <dir>] [--land <argv>]
   node --run fleet -- relay <host> <branch…>
   node --run fleet -- bookmark-glob <glob>
   node --run fleet -- sweep <owner> <alive|dead|unknown> <now-ms> <last-activity-ms>
   place also accepts repeated --free-disk <host>=<bytes> readings, and --quota-file <file> --route <id> together to
   gate placement on recorded account quota (a preview: nothing is started or marked dispatched).
 
-\`drain\` is the queue's one verb and the only one that mutates anything: it locks the queue, stacks up to --batch lines,
-lands that stack once with \`node --run land\`, bisects a red stack member by member (\`bisectLanding\`), prints one verdict
-per member — PUSHED <workspace> <tip>, NOT_PUSHED <workspace> <step>, CONFLICTS <workspace> <change ids>, NO_WORKSPACE
-<workspace> — and rewrites the queue with the lines that did not land, keeping its comments. --dry-run prints the stack
-it would land and touches neither the queue nor the repository. --land, --head and --conflicts override the argv drain
-reads the verdicts from; they run in --repo (default: the current directory).
-
 The config comes from --config, then NOTRECODE_FLEET_CONFIG, then the platform config directory's
 notrecode-fleet/fleet.json ($XDG_CONFIG_HOME, %APPDATA% or ~/.config). Exit codes: 1
-unexpected, 2 usage, 3 config, 4 queue. Landing is not this tool: run \`node --run land -- <workspace> <tests…>\` for each
-queue line it prints, and let your scheduler own the cadence.`
+unexpected, 2 usage, 3 config, 4 queue. Landing is not this tool: enqueue each
+queue line it prints with \`notre landing enqueue\`, and let the landing queue own the cadence.`
 
 class FleetUsage extends Schema.TaggedError<FleetUsage>()('FleetUsage', {
   message: Schema.String,
@@ -56,21 +45,7 @@ class FleetUsage extends Schema.TaggedError<FleetUsage>()('FleetUsage', {
 
 const usageError = (message: string, hint: string) => new FleetUsage({ message, hint, code: 2 })
 
-const valueFlags = new Set([
-  '--config',
-  '--queue',
-  '--need',
-  '--role',
-  '--active',
-  '--free-disk',
-  '--quota-file',
-  '--route',
-  '--batch',
-  '--repo',
-  '--land',
-  '--head',
-  '--conflicts',
-])
+const valueFlags = new Set(['--config', '--queue', '--need', '--role', '--active', '--free-disk', '--quota-file', '--route'])
 
 /** Positional words, skipping the value of a known `--flag value` pair and every `--flag=value`. */
 const positional = (args: ReadonlyArray<string>) => {
@@ -328,58 +303,6 @@ const placeCommand = Effect.fn('place command')(function* (args: ReadonlyArray<s
   for (const host of fleet.hosts) yield* Console.log(`  ${host.name}: ${usedBy(active, host.name)}/${host.sessions}`)
 })
 
-/** A caller's argv as one command: the flags take a space-separated string so a queue file stays the only file to edit. */
-const commandOf = (raw: string, fallback: Command): Command => {
-  const [first = '', ...rest] = raw.split(/\s+/).filter(word => word !== '')
-  return first === '' ? fallback : [first, ...rest]
-}
-
-type Command = readonly [string, ...string[]]
-
-const landCommand: Command = ['node', '--run', 'land']
-const headCommand: Command = ['git', 'rev-parse', 'origin/main']
-const conflictCommand: Command = ['jj', 'log', '--no-graph', '-r', 'conflicts()', '-T', 'change_id.short() ++ "\\n"']
-
-/** This process's pid, read from a child: `ps` needs one to tell a live lock holder from a stale one. */
-const ownPid = Effect.gen(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const printed = yield* spawner.string(ChildProcess.make('sh', ['-c', 'echo $PPID'], { stdin: 'ignore' }))
-
-  return Number.parseInt(printed.trim(), 10)
-})
-
-const drainCommand = Effect.fn('command drain')(function* (args: ReadonlyArray<string>) {
-  const { fleet } = yield* loadFleet(args)
-  const file = yield* queueFile(fleet, args)
-  const rawBatch = flagValue(args, '--batch') ?? '6'
-  const batch = Number.parseInt(rawBatch, 10)
-  const token = String(yield* Clock.currentTimeMillis)
-  const result = yield* drain({
-    queue: file,
-    lock: `${file}.drain-lock`,
-    cwd: flagValue(args, '--repo') ?? '.',
-    batch,
-    dryRun: args.includes('--dry-run'),
-    land: commandOf(flagValue(args, '--land') ?? '', landCommand),
-    head: commandOf(flagValue(args, '--head') ?? '', headCommand),
-    conflicts: commandOf(flagValue(args, '--conflicts') ?? '', conflictCommand),
-    pid: yield* ownPid,
-    token,
-    isAlive: pidIsAlive,
-  })
-  for (const member of result.members) yield* Console.log(renderVerdict(member))
-  if (result.planned.length > 0) {
-    yield* Console.log(`dry-run: would land ${result.planned.length} member(s): ${result.planned.join(' ')}`)
-    return
-  }
-  if (result.members.length === 0) {
-    yield* Console.log(`queue: empty — ${file}`)
-    return
-  }
-  const pushed = result.members.filter(member => member.verdict === 'pushed').length
-  yield* Console.log(`drain: ${pushed} pushed, ${result.remaining.length} kept — ${file}${result.written ? '' : ' (queue unchanged)'}`)
-})
-
 const relayCommand = Effect.fn('relay command')(function* (words: ReadonlyArray<string>, args: ReadonlyArray<string>) {
   const { fleet } = yield* loadFleet(args)
   const name = words[0]
@@ -428,8 +351,6 @@ const program = Effect.gen(function* () {
       return yield* queueCommand(rest, args)
     case 'place':
       return yield* placeCommand(args)
-    case 'drain':
-      return yield* drainCommand(args)
     case 'relay':
       return yield* relayCommand(rest, args)
     default:
@@ -440,14 +361,12 @@ const program = Effect.gen(function* () {
 const codeOf = (error: unknown) => {
   if (error instanceof FleetConfigInvalid) return 3
   if (error instanceof QuotaEvidenceInvalid) return 2
-  if (error instanceof DrainRefused) return error.code
   if (error instanceof FleetUsage) return error.code
   return 1
 }
 
 const explain = (error: unknown) => {
   if (error instanceof FleetConfigInvalid) return `\nfleet-lead: ${error.message}\nhint: ${error.hint}\n`
-  if (error instanceof DrainRefused) return `\nfleet-lead: ${error.message}\nhint: ${error.hint}\n`
   if (error instanceof FleetUsage) return `\nfleet-lead: ${error.message}\nhint: ${error.hint}\n`
   if (error instanceof QuotaEvidenceInvalid) return `\nfleet-lead: ${error.message}\nhint: ${error.hint}\n`
   return `\nfleet-lead: ${String(error)}\n`

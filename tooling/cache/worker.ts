@@ -7,8 +7,8 @@ import { Digest, SecureRandom, Signature } from 'effect/crypto'
 import { FetchHttpClient } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import type { CacheContext } from './cache.ts'
-import { type Gate, Gates } from '../land/gates.ts'
-import { openCache } from '../land/cache.ts'
+import { type Gate, Gates } from '../gates/gates.ts'
+import { openCache } from '../gates/cache.ts'
 
 /**
  * One trusted worker's lane: a provisioned Linux account runs `node tooling/cache/worker.ts <sha> <typecheck|fmt|unit>`

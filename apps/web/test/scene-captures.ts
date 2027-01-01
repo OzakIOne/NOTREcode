@@ -35,9 +35,32 @@ export const captureScheme: Scheme = 'dark'
  */
 export const sceneClock = 1_796_490_000_000
 
-/** Where a scene's capture lives: `apps/web/artifacts`, next to the app's other pictures. */
-export const captureFile = (options: { readonly root: string; readonly scene: string; readonly viewport: '1280' | '390'; readonly scheme: Scheme }) =>
-  Effect.map(Path.Path, path => path.join(options.root, 'artifacts', `scene-${options.scene}-${options.viewport}-${options.scheme}.webp`))
+/**
+ * The folder a scene's capture lives in: `apps/web/artifacts` next to the app's other pictures, unless the scene names a
+ * `picture` folder, then that folder under its own plugin's `artifacts/` (`plugins/<plugin>/artifacts/<picture>`).
+ * `root` is `apps/web`, two levels below the repository root.
+ */
+export const captureDirectory = (options: { readonly root: string; readonly plugin: string; readonly picture?: string | undefined }) =>
+  Effect.map(Path.Path, path =>
+    options.picture === undefined
+      ? path.join(options.root, 'artifacts')
+      : path.join(options.root, '..', '..', 'plugins', options.plugin, 'artifacts', options.picture),
+  )
+
+/** Where a scene's capture file lives: its folder from `captureDirectory`, named after the scene id, viewport and scheme. */
+export const captureFile = (options: {
+  readonly root: string
+  readonly plugin: string
+  readonly scene: { readonly id: string; readonly picture?: string | undefined }
+  readonly viewport: '1280' | '390'
+  readonly scheme: Scheme
+}) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path
+    const directory = yield* captureDirectory({ root: options.root, plugin: options.plugin, picture: options.scene.picture })
+
+    return path.join(directory, `scene-${options.scene.id}-${options.viewport}-${options.scheme}.webp`)
+  })
 
 /**
  * The link a capture loads for one scene: the same deep link a person copies, at the capture's viewport and scheme. The

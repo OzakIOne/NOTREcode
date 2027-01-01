@@ -1,5 +1,5 @@
 import { Changelog } from '@notrecode/runtime-contracts/changelog'
-import { captureProcess } from '@notrecode/kernel/bounded-output'
+import { captureProcess, captureProcessTail } from '@notrecode/kernel/bounded-output'
 import { checkoutOf } from '@notrecode/kernel/checkout'
 import { ToCompletion } from '@notrecode/kernel/command-to-completion'
 import { processState } from '@notrecode/kernel/process-state'
@@ -80,8 +80,10 @@ const run = Effect.fn('checkout command')(function* (options: {
   /** It moves refs or the checkout: past `timeout` it is left to finish (`captureProcess`). */
   readonly writes?: boolean
   readonly maxBytes?: number
+  /** `tail` for a command run for what it does: its output only explains a failure. */
+  readonly whenCut?: 'tail'
 }) {
-  const result = yield* captureProcess({
+  const result = yield* (options.whenCut === 'tail' ? captureProcessTail : captureProcess)({
     command: options.command,
     args: options.args,
     cwd: options.cwd,
@@ -89,7 +91,7 @@ const run = Effect.fn('checkout command')(function* (options: {
     timeout: options.timeout ?? '30 seconds',
     maxBytes: options.maxBytes ?? maxOutputBytes,
     writes: options.writes,
-  }).pipe(Effect.mapError(error => Store.failed(`${options.command} could not run: ${error.message}`, gitHint)))
+  }).pipe(Effect.mapError(error => Store.failed(error._tag === 'OutputCut' ? error.message : `${options.command} could not run: ${error.message}`, gitHint)))
   if (result.timedOut)
     return yield* options.writes === true
       ? Store.failed(`${options.command} ${options.args[0] ?? ''} did not finish in time and is left to finish`, stillRunning)
@@ -258,7 +260,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
 
   /** A command that writes refs, run again while another process holds one of the repository's locks. */
   const writeRefs = (step: { readonly command: string; readonly args: ReadonlyArray<string>; readonly cwd: string; readonly timeout?: Duration.Input }) =>
-    provide(run({ ...step, writes: true })).pipe(
+    provide(run({ ...step, writes: true, whenCut: 'tail' })).pipe(
       Effect.flatMap(output => {
         const busy = lockBusy(output)
         if (output.exitCode === 0 && !busy) return Effect.void
@@ -702,7 +704,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
         const failure =
           buildLater && step === build && bundle !== null
             ? yield* bundle.buildNow({ yielding: false })
-            : yield* provide(run({ command, args, cwd: directory, timeout: '10 minutes' })).pipe(
+            : yield* provide(run({ command, args, cwd: directory, timeout: '10 minutes', whenCut: 'tail' })).pipe(
                 Effect.match({
                   onFailure: error => error.message,
                   onSuccess: output =>
@@ -803,7 +805,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
     // A move an earlier process did not finish is finished first, install included, by the script it left.
     const { marker, script: cut } = yield* cutMoveOf(directory)
     if (cut !== null) {
-      const repaired = yield* provide(run({ command: 'sh', args: [marker], cwd: directory, timeout: '10 minutes', writes: true }))
+      const repaired = yield* provide(run({ command: 'sh', args: [marker], cwd: directory, timeout: '10 minutes', writes: true, whenCut: 'tail' }))
       if (repaired.exitCode !== 0)
         return yield* Store.failed(
           `An earlier update was cut short and could not be finished: ${repaired.stderr || repaired.stdout}`,

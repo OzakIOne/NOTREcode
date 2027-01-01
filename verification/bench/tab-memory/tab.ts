@@ -3,7 +3,7 @@
  * and what a streaming turn then costs it.
  *
  *   node verification/bench/tab-memory/tab.ts [--messages 6000] [--width 1280] [--runs 1] [--dist <dir>]
- *     [--profile <dir>] [--snapshot <dir>] [--shots <dir>] [--reading 20] [--speed 2000]
+ *     [--profile <dir>] [--snapshot <dir>] [--shots <dir>] [--reading 20] [--speed 2000] [--covered 4]
  *
  * Builds the page (unminified, so a profile and a heap snapshot name their functions), imports a generated thread of agent
  * work into a scratch home (turns of 40 steps with prose, tool calls and a picture every 25 messages), starts `notre serve`
@@ -17,6 +17,11 @@
  *
  * `--reading <agents>` measures a tab that is read, not filled, instead: that many other threads answer without a pause.
  *
+ * `--covered <n>` measures the tabs behind the one on screen: n thread tabs are opened, each brought to the front once so it is
+ * loaded, then the tab on screen is an idle thread. Stage `covered-idle` is 10 s nobody answers; `covered-streaming` is 20 s in
+ * which every covered thread answers in turn. `covered-return` brings the first covered tab to the front and reports whether it
+ * shows every send and every finished answer (`newest`). Frames, kB, CPU, heap and nodes are summed over all the tabs.
+ *
  * - `idle`: 10 s nobody touches the page. `up`: 20 s scrolling up at `--speed` px a second (2,000; a fling is 8,000 and
  *   more). `holeMs` is how long the pane showed any of the space kept for messages not read yet, `holeMaxMs` the longest
  *   stretch of it, `scrolled` the distance made.
@@ -29,7 +34,7 @@
  */
 import { Host, testOwnerEnv } from '@notrecode/host'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { Console, Effect, FileSystem, Option, Path, Schema, Stdio, Stream } from 'effect'
+import { Console, Effect, Fiber, FileSystem, Option, Path, Schema, Stdio, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { callsOf } from '@notrecode/web-testing'
@@ -81,6 +86,7 @@ interface PageLike {
   readonly waitForSelector: (selector: string, options: { readonly state: 'attached' | 'visible'; readonly timeout: number }) => Promise<void>
   readonly evaluate: <A, I>(fn: (input: I) => A | Promise<A>, input: I) => Promise<A>
   readonly screenshot: (options: { readonly path: string }) => Promise<void>
+  readonly bringToFront: () => Promise<void>
   readonly mouse: { readonly wheel: (deltaX: number, deltaY: number) => Promise<void>; readonly move: (x: number, y: number) => Promise<void> }
   readonly context: () => { readonly newCDPSession: (page: PageLike) => Promise<CdpSession> }
 }
@@ -227,6 +233,7 @@ const program = Effect.gen(function* () {
   const width = Number(flag('width') ?? '1280')
   const runs = Number(flag('runs') ?? '1')
   const writers = flag('reading')
+  const covered = flag('covered')
   const speed = Number(flag('speed') ?? '2000')
   const profileDir = flag('profile')
   const snapshotDir = flag('snapshot')
@@ -356,34 +363,41 @@ const program = Effect.gen(function* () {
     const page = yield* Effect.promise(() => browser.newPage({ viewport: { width, height: 800 } }))
     const cdp = yield* Effect.promise(() => page.context().newCDPSession(page))
     const system = yield* Effect.promise(() => browser.newBrowserCDPSession())
-    for (const method of ['Performance.enable', 'Profiler.enable', 'HeapProfiler.enable', 'Network.enable'] as const)
-      yield* Effect.promise(() => cdp.send(method))
-    yield* Effect.promise(() => page.goto(link))
-    yield* Effect.promise(() => page.waitForSelector('#messages, [id^="select-"]', { state: 'attached', timeout: 60_000 }))
-    yield* Effect.promise(() => page.goto(`${url}/?panel=p1&view=thread&thread=${encodeURIComponent(threadId)}`))
-    yield* Effect.promise(() => page.waitForSelector('#messages [data-turn]', { state: 'visible', timeout: 60_000 }))
-
     const sent = { frames: 0, bytes: 0 }
     const received = (bytes: number) => {
       sent.frames += 1
       sent.bytes += bytes
     }
-    /** What each request on the socket asked for, and what its answers cost: a frame names its request by id. */
-    const asked = new Map<string, string>()
+    /** What each answer on the socket cost, by the operation that asked for it, summed over every tab. */
     let answers = new Map<string, { frames: number; bytes: number }>()
     const framesIn = (payload: string) => Option.toArray(Option.map(decodeFrame(payload), frame => ({ ...frame, bytes: payload.length })))
-    cdp.on('Network.webSocketFrameSent', ({ response }) => {
-      for (const { id, operation } of callsOf(response.payloadData).flatMap(framesIn)) if (id !== undefined && operation !== undefined) asked.set(id, operation)
-    })
-    cdp.on('Network.webSocketFrameReceived', ({ response }) => {
-      received(response.payloadData.length)
-      for (const { id, _tag, bytes } of framesIn(response.payloadData)) {
-        const operation = asked.get(id ?? '') ?? _tag
-        const sum = answers.get(operation) ?? { frames: 0, bytes: 0 }
-        answers.set(operation, { frames: sum.frames + 1, bytes: sum.bytes + bytes })
-      }
-    })
-    cdp.on('Network.dataReceived', ({ dataLength }) => received(dataLength))
+    /** Counts one tab's socket frames. A frame names its request by id, so each tab keeps its own requests. */
+    const attach = (session: CdpSession) =>
+      Effect.promise(async () => {
+        for (const method of ['Performance.enable', 'Profiler.enable', 'HeapProfiler.enable', 'Network.enable'] as const) await session.send(method)
+        const asked = new Map<string, string>()
+        session.on('Network.webSocketFrameSent', ({ response }) => {
+          for (const { id, operation } of callsOf(response.payloadData).flatMap(framesIn))
+            if (id !== undefined && operation !== undefined) asked.set(id, operation)
+        })
+        session.on('Network.webSocketFrameReceived', ({ response }) => {
+          received(response.payloadData.length)
+          for (const { id, _tag, bytes } of framesIn(response.payloadData)) {
+            const operation = asked.get(id ?? '') ?? _tag
+            const sum = answers.get(operation) ?? { frames: 0, bytes: 0 }
+            answers.set(operation, { frames: sum.frames + 1, bytes: sum.bytes + bytes })
+          }
+        })
+        session.on('Network.dataReceived', ({ dataLength }) => received(dataLength))
+      })
+    yield* attach(cdp)
+    yield* Effect.promise(() => page.goto(link))
+    yield* Effect.promise(() => page.waitForSelector('#messages, [id^="select-"]', { state: 'attached', timeout: 60_000 }))
+    yield* Effect.promise(() => page.goto(`${url}/?panel=p1&view=thread&thread=${encodeURIComponent(threadId)}`))
+    yield* Effect.promise(() => page.waitForSelector('#messages [data-turn]', { state: 'visible', timeout: 60_000 }))
+
+    /** Every tab of this reader: the one on screen first, then the covered ones. Counts are summed over them. */
+    const tabs: Array<{ readonly page: PageLike; readonly cdp: CdpSession }> = [{ page, cdp }]
 
     /** The renderer holding the page: the one that spent the most processor time. */
     const renderer = Effect.promise(async () => {
@@ -400,7 +414,17 @@ const program = Effect.gen(function* () {
 
     const measured = (stage: string, act: Effect.Effect<Readonly<Record<string, number>> | void>) =>
       Effect.gen(function* () {
-        const read = () => Effect.promise(async () => new Map((await cdp.send('Performance.getMetrics')).metrics.map(metric => [metric.name, metric.value])))
+        const read = () =>
+          Effect.promise(async () => {
+            const totals = new Map<string, number>()
+            for (const tab of tabs)
+              for (const metric of (await tab.cdp.send('Performance.getMetrics')).metrics)
+                totals.set(metric.name, (totals.get(metric.name) ?? 0) + metric.value)
+            return totals
+          })
+        const collect = Effect.promise(async () => {
+          for (const tab of tabs) await tab.cdp.send('HeapProfiler.collectGarbage')
+        })
         const before = yield* read()
         const cpuBefore = (yield* renderer)?.cpuTime ?? 0
         const sentBefore = { ...sent }
@@ -419,8 +443,8 @@ const program = Effect.gen(function* () {
         )
         const process = yield* renderer
         const after = yield* read()
-        yield* Effect.promise(() => cdp.send('HeapProfiler.collectGarbage'))
-        yield* Effect.promise(() => cdp.send('HeapProfiler.collectGarbage'))
+        yield* collect
+        yield* collect
         const settled = yield* read()
         const drawn = yield* Effect.promise(() =>
           page.evaluate(() => {
@@ -443,6 +467,7 @@ const program = Effect.gen(function* () {
             stage,
             messages,
             width,
+            tabs: tabs.length,
             wallMs: Math.round(wallMs),
             heapMb: round((settled.get('JSHeapUsedSize') ?? 0) / 1_048_576),
             rssMb: Math.round(yield* rss(process?.id ?? 0)),
@@ -551,6 +576,95 @@ const program = Effect.gen(function* () {
         { speed, lasts: 20_000 },
       ),
     )
+    if (covered !== undefined) {
+      /** Waits until a tab draws `text` in its messages. */
+      const shownText = (target: PageLike, text: string) =>
+        Effect.promise(() =>
+          target.evaluate(
+            text =>
+              new Promise<void>((resolve, reject) => {
+                const from = performance.now()
+                const check = () => {
+                  if ((document.getElementById('messages')?.textContent ?? '').includes(text)) resolve()
+                  else if (performance.now() - from > 90_000) reject(new Error(`never drew ${text}`))
+                  else setTimeout(check, 250)
+                }
+                check()
+              }),
+            text,
+          ),
+        )
+      const coveredThreads: Array<{ readonly id: string; sent: number; done: number }> = []
+      for (let index = 0; index < Number(covered); index++) {
+        const { id } = Schema.decodeUnknownSync(Id)(yield* invoke('threads.create', { title: `Covered ${index}` }))
+        yield* invoke('messages.send', { thread: id, parts: [{ _tag: 'Text', text: `Covered thread ${index}, seeded.` }] })
+        coveredThreads.push({ id, sent: 0, done: 0 })
+      }
+      // Each covered tab is opened and brought to the front once, so it is really loaded; then the reader's own thread is in front.
+      for (const [index, thread] of coveredThreads.entries()) {
+        const tab = yield* Effect.promise(() => browser.newPage({ viewport: { width, height: 800 } }))
+        const session = yield* Effect.promise(() => tab.context().newCDPSession(tab))
+        yield* attach(session)
+        tabs.push({ page: tab, cdp: session })
+        yield* Effect.promise(() => tab.goto(`${url}/?panel=p1&view=thread&thread=${encodeURIComponent(thread.id)}`))
+        yield* shownText(tab, `Covered thread ${index}, seeded.`)
+        yield* Effect.promise(() => tab.bringToFront())
+      }
+      yield* Effect.promise(() => page.bringToFront())
+      /** One covered thread answering again and again: a message sent, then the answer waited for. */
+      const answer = (thread: { readonly id: string; sent: number; done: number }) =>
+        Effect.gen(function* () {
+          thread.sent += 1
+          yield* invoke('messages.send', { thread: thread.id, parts: [{ _tag: 'Text', text: 'Say something long.' }] })
+          yield* invoke('agent.run', { threadId: thread.id, model: 'mock/mock', wait: true })
+          thread.done += 1
+        })
+      yield* measured('covered-idle', Effect.sleep('10 seconds'))
+      yield* measured(
+        'covered-streaming',
+        Effect.gen(function* () {
+          const fibers = yield* Effect.forEach(coveredThreads, thread => Effect.forkChild(Effect.forever(answer(thread))))
+          yield* Effect.sleep('20 seconds')
+          yield* Effect.forEach(fibers, Fiber.interrupt)
+        }),
+      )
+      const first = coveredThreads[0]
+      const firstTab = tabs[1]
+      if (first !== undefined && firstTab !== undefined) {
+        // The check: bringing a covered tab to the front shows every send and every finished answer, once it has read on.
+        yield* Effect.promise(() => firstTab.page.bringToFront())
+        const shown = yield* Effect.promise(() =>
+          firstTab.page.evaluate(
+            ({ sent, done }) =>
+              new Promise<{ says: number; tokens: number }>(resolve => {
+                const from = performance.now()
+                const check = () => {
+                  const text = document.getElementById('messages')?.textContent ?? ''
+                  const says = text.split('Say something long.').length - 1
+                  const tokens = text.split('token99').length - 1
+                  if ((says === sent && tokens >= done) || performance.now() - from > 90_000) resolve({ says, tokens })
+                  else setTimeout(check, 250)
+                }
+                check()
+              }),
+            { sent: first.sent, done: first.done },
+          ),
+        )
+        yield* Console.log(
+          JSON.stringify({
+            run,
+            stage: 'covered-return',
+            covered: coveredThreads.length,
+            shown: shown.says,
+            sent: first.sent,
+            tokens: shown.tokens,
+            done: first.done,
+            newest: shown.says === first.sent && shown.tokens >= first.done,
+          }),
+        )
+      }
+      return
+    }
     if (writers !== undefined) {
       yield* measured('idle-alone', Effect.sleep('10 seconds'))
       yield* measured('up-alone', up)

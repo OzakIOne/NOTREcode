@@ -142,17 +142,21 @@ const monogramOf = (title: string): string => {
 }
 
 /**
- * The bound actions resolved for the fan: a built-in action is always ready; a `page.<name>` command takes the title
+ * The bound actions resolved for the fan: Inbox needs a contributed destination; a `page.<name>` command takes the title
  * of the loaded shell action it names (and its first meaningful word's first letter as a monogram), and stays disabled
  * while none answers
  * (the actions chunk has not loaded, or the command's plugin is off).
  */
-export const quickActionItems = (bound: ReadonlyArray<QuickAction>, commands?: ReadonlyArray<QuickActionCommand>): ReadonlyArray<QuickActionItem> =>
+export const quickActionItems = (
+  bound: ReadonlyArray<QuickAction>,
+  commands?: ReadonlyArray<QuickActionCommand>,
+  hasInbox = false,
+): ReadonlyArray<QuickActionItem> =>
   bound.map(id => {
     const builtin = builtinQuickActionOf(id)
     if (builtin !== undefined) {
       const entry = quickActionCatalog[builtin]
-      return { id, label: entry.label, icon: entry.icon, monogram: '', enabled: true }
+      return { id, label: entry.label, icon: entry.icon, monogram: '', enabled: builtin !== 'inbox' || hasInbox }
     }
     const name = isCommandQuickAction(id) ? id.slice('page.'.length) : undefined
     const found = name === undefined ? undefined : commands?.find(action => action.name === name)
@@ -161,8 +165,13 @@ export const quickActionItems = (bound: ReadonlyArray<QuickAction>, commands?: R
   })
 
 /** The action a tap on the corner button repeats: the remembered one while it is bound and enabled, else the first enabled bound one. */
-export const repeatActionOf = (bound: ReadonlyArray<QuickAction>, last: QuickAction, commands?: ReadonlyArray<QuickActionCommand>): QuickAction | undefined => {
-  const items = quickActionItems(bound, commands)
+export const repeatActionOf = (
+  bound: ReadonlyArray<QuickAction>,
+  last: QuickAction,
+  commands?: ReadonlyArray<QuickActionCommand>,
+  hasInbox = false,
+): QuickAction | undefined => {
+  const items = quickActionItems(bound, commands, hasInbox)
   const remembered = items.find(item => item.id === last)
   if (remembered?.enabled === true) return remembered.id
   return items.find(item => item.enabled)?.id

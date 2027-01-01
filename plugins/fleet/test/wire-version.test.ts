@@ -3,6 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Deferred, Effect, Fiber, FileSystem, Option, Ref, Schema } from 'effect'
 import { Socket } from 'effect/socket'
 import { type CoordinatorMessage, CoordinatorMessageJson, type WorkerMessage, WorkerMessageJson } from '../src/protocol.ts'
+import { hostAbsence } from '../src/host-absence.ts'
 import { runWorker } from '../src/worker.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { live } from './cluster.ts'
@@ -114,29 +115,37 @@ describe('the fleet wire version handshake', () => {
           )
           const refusal = Effect.map(coordinator.hosts.list, hosts => hosts.find(host => host.id === wiredWorkerId)?.refused)
 
-          const refused = yield* handshake({ url: coordinator.url, hello: hello([99]) })
-          assert.deepStrictEqual(yield* refusal, { cause: 'server-outdated' })
-          if (refused._tag !== 'Denied') {
-            assert.fail(`a worker speaking only [99] was answered with ${refused._tag}: it must be denied before any session exists`)
-            return
+          // Alternate sides so a stale refusal on the host cannot supply the right advice by accident.
+          for (const [versions, cause] of [
+            [[99], 'server-outdated'],
+            [[1], 'worker-outdated'],
+            [[1, 99], 'server-outdated'],
+            [undefined, 'worker-outdated'],
+            [[99, 1], 'server-outdated'],
+            [[], 'worker-outdated'],
+          ] as const) {
+            const refused = yield* handshake({ url: coordinator.url, hello: hello(versions) })
+            if (refused._tag !== 'Denied') {
+              assert.fail(`a worker offering ${JSON.stringify(versions)} was answered with ${refused._tag} before an update`)
+              return
+            }
+            assert.include(refused.reason, noCommonVersion)
+            assert.include(refused.reason, 'update notrecode')
+            assert.include(refused.reason, 'notre worker join')
+            assert.notMatch(refused.reason, /fresh token|new token|notre fleet enroll/i)
+            const recorded = yield* refusal
+            assert.deepStrictEqual(recorded, { cause })
+            const advice = hostAbsence({ id: wiredWorkerId, lastSeenAt: 0, refused: recorded ?? null, mayRejoin: true, url: coordinator.url })
+            assert.strictEqual(advice.cause, cause)
+            assert.strictEqual(advice.command, 'notre update')
+            assert.include(advice.next, cause === 'worker-outdated' ? 'on that machine' : 'on this server')
+            assert.notMatch(advice.next, /token|enroll/i)
+            assert.deepStrictEqual(yield* coordinator.liveWorkers, [], 'the refused worker never joined')
+            assert.strictEqual(coordinator.outstanding(wiredWorkerId), 0, 'nothing was sent to a refused worker')
           }
-          assert.include(refused.reason, noCommonVersion)
-          assert.include(refused.reason, 'notre worker join')
-          assert.deepStrictEqual(yield* coordinator.liveWorkers, [], 'the refused worker never joined')
-          assert.strictEqual(coordinator.outstanding(wiredWorkerId), 0, 'nothing was sent to a refused worker')
-
-          // A version 1 worker (before credits and binary content frames) is refused the same way, and keeps its token too.
-          const older = yield* handshake({ url: coordinator.url, hello: hello([1]) })
-          assert.deepStrictEqual(yield* refusal, { cause: 'worker-outdated' })
-          if (older._tag !== 'Denied') {
-            assert.fail(`a worker speaking only [1] was answered with ${older._tag}: it would join and then misread content frames`)
-            return
-          }
-          assert.include(older.reason, noCommonVersion)
-          assert.include(older.reason, 'update notrecode')
 
           // The same token, now asking for a version this coordinator speaks: the handshake settles on 2.
-          const welcomed = yield* handshake({ url: coordinator.url, hello: hello([1, 2, 99]) })
+          const welcomed = yield* handshake({ url: coordinator.url, hello: hello([99, 2, 1, 2]) })
           if (welcomed._tag !== 'Welcome') {
             assert.fail(`the same enrollment was answered with ${welcomed._tag} instead of a Welcome`)
             return
@@ -233,6 +242,7 @@ describe('the fleet wire version handshake', () => {
           if (outcome.failure._tag !== 'WorkerError') return
           assert.include(outcome.failure.message, `version ${named},`)
           assert.include(outcome.failure.hint, 'notre update')
+          assert.notMatch(outcome.failure.hint, /fresh token|new token|notre fleet enroll/i)
         }),
       ),
     10_000,
@@ -263,8 +273,9 @@ describe('the fleet wire version handshake', () => {
             return
           }
           assert.include(outcome.failure.reason, noCommonVersion, "the coordinator's own sentence reaches the operator")
-          assert.include(outcome.failure.hint, 'notre update', 'the next step is an upgrade on one side')
-          assert.notInclude(outcome.failure.hint, 'fresh token', 'a version refusal never spends the enrollment, so no re-enrollment')
+          assert.include(outcome.failure.hint, 'notre update', 'the next step is an update on one side')
+          assert.include(outcome.failure.hint, 'same token')
+          assert.notMatch(outcome.failure.hint, /fresh token|new token|notre fleet enroll/i)
         }),
       ),
     10_000,

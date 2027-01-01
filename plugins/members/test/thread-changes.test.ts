@@ -203,6 +203,36 @@ describe('changing a thread’s agent or budget', () => {
   )
 
   it.live(
+    'a server job that acts for nobody folds a private thread into its summary, and its agent and budget stay out of its reach',
+    () =>
+      boot(
+        Effect.gen(function* () {
+          const { read, answer, mine } = yield* scene
+          for (const each of [budget('mine', mine), forAll('wide')]) assert.strictEqual(yield* answer(root, 'budgets.set', { budget: each }), 'done')
+          const before = yield* read(root, 'budgets.list')
+          const forErin: Invocation = { ...job, participant: { ...job.participant, onBehalfOf: erin.participant } }
+          const compact = { threadId: mine, agent: 'worker', force: true }
+
+          assert.strictEqual(yield* answer(job, 'context.compact', compact), 'done')
+          for (const who of [erin, agentOf(erin), forErin]) assert.match(yield* answer(who, 'context.compact', compact), /thread/u, who.participant.id)
+          // Only the compaction itself learns which agent the thread runs: asking for it stays a read of that thread.
+          for (const who of [job, forErin, erin])
+            assert.include(yield* answer(who, 'agentPresets.resolve', { threadId: mine }), 'you may read', who.participant.id)
+          const said = yield* Effect.forEach([...threadCalls(mine, 'mine'), ...wideCalls(mine)], ([operation, input]) =>
+            Effect.map(answer(job, operation, input), told => `${operation}: ${told}`),
+          )
+          // Some of these only a person changes, and their own rule says so before the right is asked.
+          assert.deepStrictEqual(
+            said.filter(told => !/you may|only an owner or admin|only a person/iu.test(told)),
+            [],
+          )
+          assert.deepStrictEqual(yield* read(root, 'budgets.list'), before)
+        }),
+      ),
+    60_000,
+  )
+
+  it.live(
     'needs an admin when it holds beyond one thread',
     () =>
       boot(

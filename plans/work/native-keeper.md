@@ -16,7 +16,7 @@ stays the default until a week of use without trouble.
 memory and speed, and never landed. Nothing here waits for it: every open item below is about the Blood one, which stays.
 
 - [x] The keeper in Blood, behind `agent-runtimes.keeperProgram`, with the built-in one as fallback ^nk4bdprt
-- [x] First run of this version on a Mac: one, on m1, under the conditions below ^nkmacrvn
+- [x] First run of this version on a Mac: one, on a fleet host, under the conditions below ^nkmacrvn
 - [ ] Use it for a week on one installation, then decide the default: on the owner's Mac since 2026-12-25 22:55, so not before 2027-01-01 22:55 ^nkweek7d
 - [ ] Ship it in our releases: a way to run the compiler in CI, Linux arm64 and Intel Mac builds, signing on macOS, and the license of the runtime Blood links in ^nksh2p5r
 - [ ] Run the keeper's system tests against the native one in CI, once CI can build it ^nkc4test
@@ -36,11 +36,11 @@ The program installed on the owner's Mac speaks protocol 3. Once a server with t
 new sessions run under the built-in keeper, with one notice a day, until a new build is put in its place.
 The week of real use starts again from then.
 
-- [ ] Build protocol 6 for background command call IDs (wa1m2m33), compare it with the built-in keeper on Linux and m1, then install it after owner approval. Keep the built-in keeper until then. ^nk6c4nds
-- [ ] Install protocol 5 on the Mac. The m1 round ended on 2026-12-28 with a CLI still running. Keep the built-in keeper until the failure is explained, the owner agrees and the server speaks protocol 5. ^nkpr4mac
+- [ ] Build protocol 6 for background command call IDs (wa1m2m33), compare it with the built-in keeper on Linux and a fleet host, then install it after owner approval. Keep the built-in keeper until then. ^nk6c4nds
+- [ ] Install protocol 5 on the Mac. The fleet host round ended on 2026-12-28 with a CLI still running. Keep the built-in keeper until the failure is explained, the owner agrees and the server speaks protocol 5. ^nkpr4mac
 - [x] A native keeper that does not match this server is recognised once per server start: one warning that names the next step, then the built-in keeper without a failed start on every turn (the lead, 2026-12-28; one server log held 557 identical refusals). `native/README.md` says who rebuilds the program when the format changes. Proof: `keeper-native.system.test.ts` red on the old code (`7939a4aa9560c3dc`), green on the new (`d6b05fe85210cab6`). ^nkrfsd1c
 
-## Protocol 5 on Linux and m1 (2026-12-28)
+## Protocol 5 on Linux and a fleet host (2026-12-28)
 
 Built from main `b05079aab322` on Linux, the Mac program twice, byte for byte the same: 574,736 bytes, sha256
 `60d86168a51d526f41d11085e5274f0cee1d7ecf18f8a15ed2559e1cf16c1c2f`. Against the installed protocol 3 program the one new
@@ -56,11 +56,11 @@ built-in keeper had 106 of 107 once and 107 of 107 three times. The three red te
   wake file to go, 15 s, ran out. That wait starts when the keeper is already dead. Alone it passed 10 of 10 with each
   keeper, six of them at once on two cores. The cause is not found.
 
-It ran on m1 the same evening, in the proved sandbox, after the built-in keeper: 28 of 28 scenarios the same, and the ten
+It ran on a fleet host the same evening, in the proved sandbox, after the built-in keeper: 28 of 28 scenarios the same, and the ten
 test files 174 of 180 with the native keeper, 175 of 180 with the built-in one. No process was left. The native round ran in
 two parts, 23:25 and 23:27, because its script took another thread's test for a landing; no test ran twice.
 
-- **Not proven on m1**, red with both, because the sandbox refuses `ps` and only `ps` tells when a process started (`nkpsm1gp`):
+- **Not proven on a fleet host**, red with both, because the sandbox refuses `ps` and only `ps` tells when a process started (`nkpsm1gp`):
   "attaching to the record of a keeper that died before the connection stops its orphaned CLI", "the record of a dead keeper
   naming a pid that no longer exists stops nothing and logs nothing", "a pending wake another live process watches is not
   re-armed here", "a tool the killed CLI left running is ended before the session is resumed" and "a wake re-armed after its
@@ -83,7 +83,7 @@ reconnect path as a reader that lost an established connection. While the OS sti
 watcher keeps trying. Once the keeper is gone, the watcher checks the recorded CLI's start time before stopping it.
 A concurrent spool release keeps the record while either process still exists.
 
-On cascade a scratch parent delayed reaping the killed keeper until the first probe. With each keeper the connection
+On a fleet host a scratch parent delayed reaping the killed keeper until the first probe. With each keeper the connection
 failed before `Welcome`, the first probe saw the pid and the next one did not. The CLI's start time was readable.
 Before the repair both keepers lost the record with the CLI still alive and failed the second wait in
 `claude-live.system.test.ts` (run `6023896677dc0135`). After the repair both passed the same case, including wake
@@ -97,7 +97,7 @@ pending job through settlement and wake removal. Keep installation on hold.
 
 The version with protocol 3, which puts a removed log back: built on Linux on 2026-12-25, twice, byte for byte the same,
 541,504 bytes, sha256 `f8afcdb46f2248c1acb3348bfccdf02b321a9785d8c7762ca6474ca00ed6ab67`. The one new call out of it is
-`link`. It ran on m1 that evening, in the same sandbox, three times:
+`link`. It ran on a fleet host that evening, in the same sandbox, three times:
 
 - 20:19 to 20:22, everything: ten test files with the same numbers as the built-in keeper (the large file of Claude
   session tests 99 of 101 with both, the same two red with both), and 24 of 25 scenarios the same. The one that differed is
@@ -123,29 +123,29 @@ every new session since 22:55.
 Not seen there yet: a CLI that dies while its command runs, a full disk, a Codex session, and memory over a day. Everything
 below is about earlier versions.
 
-An earlier build ran on m1 on 2026-12-24, 10:53 to 10:57, before it was reviewed: two comparisons with the built-in keeper
-(19 of 19 scenarios the same) and two memory measurements. It was linked there with m1's own clang from object files
-compiled on cascade; neither Blood's installer nor its compiler reached m1. macOS's sandbox let it write only in its
+An earlier build ran on a fleet host on 2026-12-24, 10:53 to 10:57, before it was reviewed: two comparisons with the built-in keeper
+(19 of 19 scenarios the same) and two memory measurements. It was linked there with a fleet host's own clang from object files
+compiled on one fleet host; neither Blood's installer nor its compiler reached another fleet host. macOS's sandbox let it write only in its
 scratch folder and `/dev` and call out only to this machine, but it could read every file of the user, kept the login's
 environment, and in the last two runs `ps` ran outside that sandbox. Nobody tested the sandbox itself.
 
-The orchestrator allowed one run of this version on m1 (2026-12-24): our own part read in full first, the sandbox proved
+The orchestrator allowed one run of this version on a fleet host (2026-12-24): our own part read in full first, the sandbox proved
 with a plain program (a read, a write and a connection outside all fail), a clean environment, a scratch home, a stand-in
 CLI, no account, `ps` denied, 5 minutes at most, nothing left afterwards.
 
-The sandbox was proved on m1 on 2026-12-24 with a plain Node program, no Blood: it denies all it does not name. Reading a
+The sandbox was proved on a fleet host on 2026-12-24 with a plain Node program, no Blood: it denies all it does not name. Reading a
 dummy file outside, the real home, `~/.ssh`, `~/.codex`, `~/.claude` and the keychains, writing and deleting outside, a
 connection to another machine, `ps` and a signal to a process outside were all refused; the same program without the
 sandbox could do every one. What it still allows: any port on this machine, so also another program that listens there.
 
-This version ran on m1 once, on 2026-12-24, 17:28:56 to 17:29:01, after the sandbox was proved again in the same script:
+This version ran on a fleet host once, on 2026-12-24, 17:28:56 to 17:29:01, after the sandbox was proved again in the same script:
 19 of 19 scenarios the same as the built-in keeper, no process left, no landing gate running. macOS logged 144 denied
 calls in that window, none by the native keeper: they are the proof itself, and Node, `bash`, `curl` and `cat` asking for
 the user's preferences, the terminal, the DNS settings and the launch service. One condition was not met: the sandbox also
 refused `nice`, so the five seconds ran at normal priority. Not covered: memory and start time on a Mac, a real CLI, `ps`
 (denied, so whatever needs it was not exercised), and more than these scenarios.
 
-On 2026-12-25 the owner asked for it on their own Mac, and the version with protocol 2 ran on m1 between 13:12 and 13:20,
+On 2026-12-25 the owner asked for it on their own Mac, and the version with protocol 2 ran on a fleet host between 13:12 and 13:20,
 under the same proved sandbox. Built on Linux from `helper.blood` and `gate.blood`, twice, byte for byte the same:
 501,152 bytes, sha256 `e14378d8f09e13f232375db832acfbbf8e39b70ad1de0d96d66203c00ec48e39`. The Blood runtime in it is the
 one read on 2026-12-24; the one new call out of it is `connect`, from `gate.blood`.
@@ -203,8 +203,8 @@ server, not in it.
 - [x] The native keeper puts a log back that somebody removed while the session runs, never over another session's, and removes its own before its record goes ^nkrm5vgd
 - [ ] The native keeper goes on right after somebody cut its log short; the built-in one writes the lost lines again from memory. It does not write the starts of its readers again either, which a cleanup needs. Nothing cuts a log today; start it before the native keeper becomes the default ^nkct8fsh
 - [ ] A keeper that cannot run `ps` at all says so in its log and in the error: today, when a CLI dies, it leaves that CLI's command running and says nothing. Seen with the native one in a sandbox that refuses `ps`; the built-in one does the same by its code. Waits because a normal machine has `ps`; start it before the native keeper becomes the default ^nkps8mte
-- [ ] The five keeper tests that need `ps` are proven on a Mac with the native keeper (the lead, 2026-12-28: list them "as 'not proven on m1', not as passed"). They are named above. Waits because the sandbox stays as it is and refuses `ps`; starts again when a Mac run without that limit is agreed. ^nkpsm1gp
-- [x] A background watcher stops the CLI when its keeper dies during the first connection (KLV1 in [plans/17](../17-verification-debt.md), second wait; on 2026-12-29 it also ran out on plain main with the default keeper, in 2 of 4 runs on m1). The gated case on cascade failed with both keepers in `6023896677dc0135` and passed with both in `a5a5de694d642ab4`. ^nkrphnc7
-- [ ] Explain the KLV1 third wait on cascade (lead, 2026-12-28, “the Linux red with the leftover wake file stays its own open point”). The CLI had ended and the wake file remained for 15 s. It failed once in a whole-file run. Resume with the job and wake diagnostics above when it recurs. ^nkwkf5r9
+- [ ] The five keeper tests that need `ps` are proven on a Mac with the native keeper (the lead, 2026-12-28: list them "as 'not proven on a fleet host', not as passed"). They are named above. Waits because the sandbox stays as it is and refuses `ps`; starts again when a Mac run without that limit is agreed. ^nkpsm1gp
+- [x] A background watcher stops the CLI when its keeper dies during the first connection (KLV1 in [plans/17](../17-verification-debt.md), second wait; on 2026-12-29 it also ran out on plain main with the default keeper, in 2 of 4 runs on one fleet host). The gated case on another fleet host failed with both keepers in `6023896677dc0135` and passed with both in `a5a5de694d642ab4`. ^nkrphnc7
+- [ ] Explain the KLV1 third wait on a fleet host (lead, 2026-12-28, “the Linux red with the leftover wake file stays its own open point”). The CLI had ended and the wake file remained for 15 s. It failed once in a whole-file run. Resume with the job and wake diagnostics above when it recurs. ^nkwkf5r9
 - [x] Check where Blood runs for ag8e7ebp. The session helper ships. YumCSS and JSON sizing have experiments in poc/native-cores. The secret CLI checkout uses Swift. The TypeScript import experiment matched 9,833 scripts in fleet run 14b1d324b6a3213c ^b6sc4n7a
-- [ ] Compare Blood with ModuleCut.outline for ag8e7ebp using poc/native-cores/outline.ts. Resume when test:remote can pin a networkless, homeless, secret-free sandbox on cascade with one Blood job and a cutoff above 80 °C. Its unit runner chose m1 and the existing Blood gate measures CSS eligibility ^b6sc4n7b
+- [ ] Compare Blood with ModuleCut.outline for ag8e7ebp using poc/native-cores/outline.ts. Resume when test:remote can pin a networkless, homeless, secret-free sandbox on one fleet host with one Blood job and a cutoff above 80 °C. Its unit runner chose another fleet host and the existing Blood gate measures CSS eligibility ^b6sc4n7b

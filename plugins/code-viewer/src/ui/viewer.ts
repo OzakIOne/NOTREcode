@@ -1902,7 +1902,7 @@ export const CodeViewerNoDeps = ViewerDef.make({
         .attr(direction === 'previous' ? 'data-code-viewer-file-previous' : 'data-code-viewer-file-next', '')
         .attr('aria-label', direction === 'previous' ? 'Previous file' : 'Next file')
         .attr('aria-keyshortcuts', direction === 'previous' ? 'k' : 'j')
-        .class(classes(buttonClasses.ghostXs, styles.iconButton))
+        .class(classes(buttonClasses.ghostSm, styles.iconButton))
         .on('click', () => ViewerMessage.MovedFile({ delta: direction === 'previous' ? -1 : 1 }))
         .children(h.span.class(direction === 'previous' ? iconMasks.arrowLeft : iconMasks.arrowRight).attr('aria-hidden', 'true'))
     const backButton = () =>
@@ -1914,7 +1914,7 @@ export const CodeViewerNoDeps = ViewerDef.make({
               .attr('data-code-viewer-crumb', '')
               .attr('aria-label', `Back to ${crumb.path}:${crumb.line}`)
               .attr('aria-keyshortcuts', 'Alt+ArrowLeft')
-              .class(classes(buttonClasses.ghostXs, styles.crumb))
+              .class(classes(buttonClasses.ghostSm, styles.crumb))
               .on('click', () => ViewerMessage.Back())
               .children(
                 h.span.class(iconMasks.arrowLeft).attr('aria-hidden', 'true'),
@@ -1967,7 +1967,7 @@ export const CodeViewerNoDeps = ViewerDef.make({
         .attr('type', 'button')
         .attr('data-code-viewer-copy-path', '')
         .attr('aria-label', model.copied ? 'Path copied' : 'Copy path')
-        .class(classes(buttonClasses.ghostXs, styles.iconButton))
+        .class(classes(buttonClasses.ghostSm, styles.iconButton))
         .on('click', () => ViewerMessage.PressedCopy())
         .children(h.span.class(model.copied ? iconMasks.check : iconMasks.copy).attr('aria-hidden', 'true'))
     const viewedBox = () =>
@@ -2140,7 +2140,7 @@ export const CodeViewerNoDeps = ViewerDef.make({
                           h.button
                             .attr('type', 'button')
                             .attr('data-code-viewer-filter-clear', '')
-                            .class(classes(buttonClasses.ghostXs, styles.clear))
+                            .class(classes(buttonClasses.ghostSm, styles.clear))
                             .on('click', () => ViewerMessage.Filtered({ text: '' }))
                             .children('Clear filters'),
                         ),
@@ -2672,7 +2672,7 @@ const closeButton = (h: Html.H<ViewerMessage>, label: string) =>
     .attr('type', 'button')
     .attr('data-code-viewer-sheet-close', '')
     .attr('aria-label', label)
-    .class(classes(buttonClasses.ghostXs, styles.iconButton))
+    .class(classes(buttonClasses.ghostSm, styles.iconButton))
     .on('click', () => ViewerMessage.ClosedSheet())
     .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true'))
 

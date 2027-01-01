@@ -82,6 +82,7 @@ import { KeptMessages, keepRest, noneKept, takeKept } from './kept-messages.ts'
 import { MessageWindow, windowLimit } from './message-window.ts'
 import { scrollMotion } from './scroll-motion.ts'
 import { QueueEntry, QueueOutbox } from './queue-outbox.ts'
+import { makeSteerOutbox } from './steer-outbox.ts'
 import type { OwnCount } from './thread-line.ts'
 import { LinkedFile, PageEdge, type TimelineFacts, timelineChannels } from '@notrecode/threads/web/timeline-facts'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
@@ -336,7 +337,7 @@ const ResolvedProfiles = Schema.Struct({ profiles: Schema.Array(Schema.Struct({ 
 const decodeProfiles = Schema.decodeUnknownOption(ResolvedProfiles)
 const decodePicture = Schema.decodeUnknownOption(Schema.Struct({ mediaType: Schema.String, base64: Schema.String }))
 
-const StartMode = Schema.Literals(['folder', 'workspace'])
+const StartMode = Drafts.Where.fields.mode
 const StartVcs = Schema.NullOr(Schema.Literals(['jj', 'git', 'multi']))
 
 /**
@@ -468,6 +469,7 @@ export const SteerInput = Schema.Struct({
   correlationId: Schema.String,
   claim: Schema.optionalKey(DraftClaim),
 })
+const steerOutbox = makeSteerOutbox(SteerInput)
 
 export const ThreadViewModel = Schema.Struct({
   draftKey: Schema.optionalKey(Schema.String),
@@ -482,8 +484,19 @@ export const ThreadViewModel = Schema.Struct({
   /** The draft the last of those took to send or queue it, null when it was no send: the field gives up that text only. */
   taken: Schema.NullOr(Schema.String),
   waitingSteers: Schema.Array(SteerInput),
+  recoveredSteers: Schema.Array(steerOutbox.body),
+  steerOrder: Schema.Number,
   /** The draft awaiting an acknowledgement; new typing is not part of this send. `queuing`: the entry it went to the queue as, `''` for a send or a steer. */
-  sending: Schema.NullOr(Schema.Struct({ queuing: Schema.String, draft: Schema.String, files: Schema.Array(Pending), place: Schema.NullOr(Schema.Int) })),
+  sending: Schema.NullOr(
+    Schema.Struct({
+      queuing: Schema.String,
+      draft: Schema.String,
+      files: Schema.Array(Pending),
+      place: Schema.NullOr(Schema.Int),
+      steer: Schema.optionalKey(SteerInput),
+      steerConfirmed: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
   /**
    * Where the queued message being edited stood (`agent.queue.remove`'s `place`): queuing the draft puts it back there
    * instead of last (owner 2026-12-23). Null for a draft that was never queued, and once the draft is sent or emptied.
@@ -689,6 +702,7 @@ export const ThreadViewModel = Schema.Struct({
    * starts with), by key: written on the thread when its first message creates it, before that message's turn.
    */
   drafted: Schema.Record(Schema.String, Schema.String),
+  localWhere: Schema.NullOr(Drafts.Where),
   /** The workspace a new thread was created to start in, until its first turn starts; null once it is made or for none. */
   setup: Schema.NullOr(WorkspaceSetup),
   creatingWorkspace: Schema.Boolean,
@@ -3253,6 +3267,7 @@ const withoutStart = (model: ThreadViewModel): ThreadViewStep =>
  * on one machine, and said on the page when it does not (`folderMissing`). Going back finds the folder left behind.
  */
 const onHost = (model: ThreadViewModel, host: string): ThreadViewStep => {
+  model = { ...model, localWhere: null }
   if (model.addProject) model = { ...model, addProject: 'folder', folderSet: model.folderSet + 1, reopenHost: false }
   const project = model.project === '' ? model.folderMissing : model.project
   const start = { mode: 'folder' as const, base: '', host, vcs: null }
@@ -3540,18 +3555,29 @@ const steerNow = (model: ThreadViewModel, correlationId: string): ThreadViewStep
   if (model.runId === '' && model.sending === null) return queuedDraft(model, correlationId)
   const guard = guarded(model, 'now')
   if (guard !== undefined) return guard
-  const steer: typeof SteerInput.Type = {
+  return pressSteer(model, text, 'now', correlationId)
+}
+
+const pressSteer = (model: ThreadViewModel, text: string, mode: typeof SteerMode.Type, correlationId: string): ThreadViewStep => {
+  const input: typeof SteerInput.Type = {
     runId: model.runId,
     threadId: model.threadId,
     text,
     files: model.pending,
-    mode: 'now',
+    mode,
     correlationId,
     ...annotationsOf(model),
     ...claimOf(model, text),
   }
-  const cleared = sendingFrom(model, model.pending)
-  if (model.sending === null) return { model: cleared, commands: [SteerTurn.make(steer)] }
+  const at = WallClock.currentTimeMillis()
+  const order = Math.max(at, model.steerOrder + 1)
+  const state = model.sending === null ? 'sending' : 'waiting'
+  const saved = model.replay || model.me === '' || model.threadId === '' ? undefined : steerOutbox.keep(model.me, { input, order, state }, at)
+  if (saved?.kept === false) return only({ ...model, error: 'This browser could not save the message. Free some storage and send again.' })
+  const steer = saved?.input ?? input
+  const cleared = { ...sendingFrom(model, model.pending), steerOrder: order }
+  if (model.sending === null && cleared.sending !== null)
+    return { model: { ...cleared, sending: { ...cleared.sending, steer } }, commands: [SteerTurn.make(steer)] }
   return only({ ...cleared, sending: model.sending, waitingSteers: [...model.waitingSteers, steer] })
 }
 
@@ -3567,11 +3593,13 @@ const withWaitingSteer = (step: ThreadViewStep): ThreadViewStep => {
     return { ...step, model: { ...model, ...restored, waitingSteers: [] } }
   }
   if (model.runId === '') return step
-  const sending = { queuing: '', draft: next.text, files: next.files, place: null }
+  const saved = model.replay ? undefined : steerOutbox.started({ ...next, person: model.me }, next.correlationId, model.runId)
+  const steer = saved?.input ?? { ...next, runId: model.runId }
+  const sending = { queuing: '', draft: next.text, files: next.files, place: null, steer }
   return {
     ...step,
     model: { ...model, waitingSteers: rest, sending },
-    commands: [...step.commands, SteerTurn.make({ ...next, runId: model.runId })],
+    commands: [...step.commands, SteerTurn.make(steer)],
   }
 }
 
@@ -3724,6 +3752,29 @@ const letGo = (model: ThreadViewModel, id: string, back: boolean): ThreadViewSte
   }
 }
 
+// A reopened thread may already be on a different turn. These presses are evidence only,
+// never input to withWaitingSteer or to the current draft.
+const recoveredPresses = (person: string, threadId: string) => {
+  const recoveredSteers = person === '' || threadId === '' ? [] : steerOutbox.recover({ person, threadId })
+  return { recoveredSteers, steerOrder: recoveredSteers.at(-1)?.order ?? 0 }
+}
+
+const settleSteers = (before: ThreadViewModel, step: ThreadViewStep): ThreadViewStep => {
+  const { model } = step
+  if (model.replay || model.me === '' || (before.messages === model.messages && before.recoveredSteers === model.recoveredSteers)) return step
+  const active = model.sending?.steerConfirmed ? undefined : model.sending?.steer
+  if (!active && model.recoveredSteers.length === 0) return step
+  const arrived = steerOutbox.receipts(
+    { person: model.me, threadId: model.threadId },
+    model.messages.filter(item => item.author.kind === 'human'),
+  )
+  const sending = active && model.sending && arrived(active) ? { ...model.sending, steerConfirmed: true } : model.sending
+  const recoveredSteers = model.recoveredSteers.filter(entry => entry.state === 'waiting' || !arrived(entry.input))
+  return sending === model.sending && recoveredSteers.length === model.recoveredSteers.length
+    ? step
+    : { ...step, model: { ...model, sending, recoveredSteers } }
+}
+
 /**
  * Messages came: one this page still waits for is here, whatever its own call says, so no message stands twice. One that
  * was taken back is named: its words are in the composer too.
@@ -3748,45 +3799,9 @@ const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewSte
   if (model.sending !== null) return queuedDraft(model, correlationId)
   if (model.busy && annotationsAlone(model)) return queuedDraft(model, correlationId)
   const text = model.draft.trim()
-  if (model.busy && model.pending.length > 0 && model.runId !== '')
-    return (
-      guarded(model, 'next-step') ?? {
-        model: sendingFrom(model, model.pending),
-        commands: [
-          SteerTurn.make({
-            runId: model.runId,
-            threadId: model.threadId,
-            text,
-            files: model.pending,
-            mode: 'next-step',
-            correlationId,
-            ...annotationsOf(model),
-            ...claimOf(model, text),
-          }),
-        ],
-      }
-    )
-  // The turn has no id to steer it by yet: the message waits in the queue, on screen, instead of being dropped.
   if (model.busy && model.runId === '') return queuedDraft(model, correlationId)
-  if (text === '' && (model.busy || (model.pending.length === 0 && !sendsAlone(model)))) return only(model)
-  if (model.busy)
-    return (
-      guarded(model, 'next-step') ?? {
-        model: sendingFrom(model),
-        commands: [
-          SteerTurn.make({
-            runId: model.runId,
-            threadId: model.threadId,
-            text,
-            files: [],
-            mode: 'next-step',
-            correlationId,
-            ...annotationsOf(model),
-            ...claimOf(model, text),
-          }),
-        ],
-      }
-    )
+  if (text === '' && model.pending.length === 0 && (model.busy || !sendsAlone(model))) return only(model)
+  if (model.busy) return guarded(model, 'next-step') ?? pressSteer(model, text, 'next-step', correlationId)
   // A start on another machine takes no drafted settings: that machine's own server makes the thread and runs its first
   // turn, so the mode would be dropped and the thread would run under its mode, possibly full access, while the menu named
   // the one picked here. Nothing is sent: the words stay, and the reason names the two ways out.
@@ -4555,7 +4570,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
               // The folder a held press waited on is no longer the one asked about: the person presses Send again.
               checkingFolder: false,
               held: message.project === model.project && !model.checkingFolder ? model.held : '',
-              start: { ...model.start, vcs: null },
+              localWhere: message.project === model.project ? model.localWhere : null,
+              start: message.project === model.project ? { ...model.start, vcs: null } : { ...emptyModel.start, host: model.start.host },
             },
             commands: [KeepStart.make({ project: message.project, host: model.start.host })],
           }
@@ -4572,7 +4588,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     FolderSet: (message): ThreadViewStep =>
       only(message.error === '' ? { ...model, folderSet: model.folderSet + 1 } : { ...model, error: `The folder was not set: ${message.error}` }),
     ChoseWhere: (message): ThreadViewStep =>
-      only(model.threadId === '' ? { ...model, start: { ...model.start, mode: message.mode, base: message.base } } : model),
+      only(
+        model.threadId === ''
+          ? {
+              ...model,
+              localWhere: model.start.host === '' ? { mode: message.mode, base: message.base } : null,
+              start: { ...model.start, mode: message.mode, base: message.base },
+            }
+          : model,
+      ),
     // Picking any machine that is ready ends a start on another one, also "This machine" while the start had not moved it.
     ChoseHost: (message): ThreadViewStep => {
       if (model.threadId !== '') return only(model)
@@ -4680,7 +4704,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     LoadedStart: (message): ThreadViewStep =>
       only(
         model.threadId === '' && message.project === model.project && message.host === model.start.host
-          ? { ...model, start: { ...model.start, vcs: message.vcs, mode: message.vcs === null ? 'folder' : message.mode, base: message.base } }
+          ? {
+              ...model,
+              start: {
+                ...model.start,
+                vcs: message.vcs,
+                mode: message.vcs === null ? 'folder' : (model.localWhere?.mode ?? message.mode),
+                base: model.localWhere?.base ?? message.base,
+              },
+            }
           : model,
       ),
     StartedElsewhere: (message): ThreadViewStep =>
@@ -4757,7 +4789,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       if (message.notice) return only({ ...model, notice: message.notice })
       if (model.pending.length || !Drafts.current(message.key, message.id)) return only(model)
       const restored = Drafts.rebind({ draft: model.draft, pending: message.pending, place: model.queuePlace, sent: null })
-      return only({ ...model, draft: restored.draft, pending: restored.pending })
+      // The retry reads the same files as the composer, even when their bytes arrived after the words.
+      const sent = model.threadId === '' ? Drafts.read(message.key)?.sent : null
+      const returned = sent ? model.returned.map(entry => (entry.key === sent.key ? { ...entry, files: restored.pending } : entry)) : model.returned
+      return only({ ...model, draft: restored.draft, pending: restored.pending, returned })
     },
     AddedFiles: (message): ThreadViewStep => {
       const { read: id } = message
@@ -4900,6 +4935,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       }
     },
     Steered: (message): ThreadViewStep => {
+      const steer = model.sending?.steer
+      if (steer && !model.replay && !model.sending?.steerConfirmed) steerOutbox.drop({ ...steer, person: model.me }, steer.correlationId)
       // A runtime that cannot read a steer mid-turn queues it instead (`delivered: 'queued'`, no message id): the
       // message is saved, so it settles like `QueuedMessage` and there is no bubble to advance.
       if (message.delivered === 'queued') return only({ ...sentFrom(model), queued: model.queued + 1 })
@@ -4908,7 +4945,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         ? { model: { ...sentFrom(model), runId: message.runId, busy: true, steers }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } }
         : only({ ...sentFrom(model), steers })
     },
-    SteerFailed: (message): ThreadViewStep => only({ ...restoredFrom(model), ownSend: model.ownSend, sending: null, error: message.message }),
+    SteerFailed: (message): ThreadViewStep =>
+      model.sending?.steerConfirmed ? only(sentFrom(model)) : only({ ...restoredFrom(model), ownSend: model.ownSend, sending: null, error: message.message }),
     SteerTaken: (): ThreadViewStep => only(model),
     SteerSlow: (message): ThreadViewStep =>
       model.steers[message.messageId]?.taking === 'sending'
@@ -5399,6 +5437,13 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         agentNames: Object.keys(message.agents).length === 0 ? model.agentNames : message.agents,
         profiles: message.profiles,
         me: message.me,
+        ...(message.me === model.me || model.replay
+          ? {}
+          : {
+              ...recoveredPresses(message.me, model.threadId),
+              waitingSteers: model.me === '' ? model.waitingSteers : [],
+              sending: model.me !== '' && model.sending?.steer ? null : model.sending,
+            }),
         defaultAgent: { id: message.agentId, model: message.model },
         agent: model.agent.id === '' ? { id: message.agentId, model: message.model } : model.agent,
       }),
@@ -5742,25 +5787,37 @@ const keptDraft = (model: ThreadViewModel) => {
   const { draft, pending, queuePlace, returned } = makesThread(model) ? restoredFrom(model) : model
   const text = draft.trim()
   const before = returned.findLast(each => each.text === text)
-  return { draft, pending, place: queuePlace, sent: before === undefined ? null : { key: before.key, text, annotations: before.annotations } }
+  const { project, drafted, start } = model
+  const where = model.localWhere ?? (makesThread(model) ? { mode: start.mode, base: start.base } : null)
+  return {
+    draft,
+    pending,
+    place: queuePlace,
+    sent: before === undefined ? null : { key: before.key, text, annotations: before.annotations },
+    ...(model.threadId === '' && start.host === '' && (where !== null || Object.keys(drafted).length > 0) ? { picks: { project, where, drafted } } : {}),
+  }
 }
 
 const makesThread = (model: ThreadViewModel) => model.threadId === '' && model.sending !== null
 
 /** The composer as this browser kept it. */
-const draftFrom = (kept: ReturnType<typeof Drafts.read>): Partial<ThreadViewModel> =>
+const draftFrom = (kept: ReturnType<typeof Drafts.read>, localProject?: string): Partial<ThreadViewModel> =>
   kept === null
     ? {}
     : {
         draft: kept.draft,
         pending: kept.pending,
         queuePlace: kept.place,
+        ...(kept.picks !== undefined && kept.picks.project === localProject
+          ? { drafted: kept.picks.drafted, localWhere: kept.picks.where, start: { ...emptyModel.start, ...kept.picks.where } }
+          : {}),
         ...(kept.sent === null ? {} : { returned: [{ ...kept.sent, files: kept.pending }], notice: sentBefore }),
       }
 
 /** A tag belongs to the words `Failed` drew: any other change of the notice drops it, so no stale fix stays beside it. */
 const updateKeepingTag = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewStep => {
-  const stepped = withEarlyStop(withHeldSent(landed(model, withWaitingSteer(afterPress(model, update(model, message))))))
+  const pressed = withWaitingSteer(afterPress(model, update(model, message)))
+  const stepped = withEarlyStop(withHeldSent(landed(model, settleSteers(model, pressed))))
   const placed = message._tag === 'ComposerTyped' || message._tag === 'UpdatedDraft' ? withoutStalePlace(stepped) : stepped
   const updated = { ...placed, model: placedSend(model, placed.model) }
   const replaced = updated.model.threadId === model.threadId && updated.model.draft !== model.draft && message._tag !== 'ComposerTyped'
@@ -5787,7 +5844,8 @@ const updateKeepingTag = (model: ThreadViewModel, message: ThreadViewMessage): T
   if (created) Drafts.save({ threadId: model.draftKey ?? '', draft: '', pending: [], place: null, sent: null })
   const redrafted = edited.draft !== model.draft || edited.pending !== model.pending || edited.queuePlace !== model.queuePlace
   const creates = edited.threadId === '' && (edited.sending !== model.sending || edited.queuing !== model.queuing)
-  if (created || (edited.threadId === model.threadId && (redrafted || creates)))
+  const repicked = edited.threadId === '' && (edited.localWhere !== model.localWhere || edited.drafted !== model.drafted)
+  if (created || (edited.threadId === model.threadId && (redrafted || creates || repicked)))
     Drafts.save({ threadId: edited.threadId || (edited.draftKey ?? ''), ...keptDraft(edited) })
   if (edited.pending !== model.pending) dropRemoved(model, edited)
   const drawn = edited === updated.model && queuing === edited.queuing ? updated : { ...updated, model: { ...edited, queuing } }
@@ -6358,6 +6416,8 @@ const emptyModel: ThreadViewModel = {
   draftReplaces: 0,
   taken: null,
   waitingSteers: [],
+  recoveredSteers: [],
+  steerOrder: 0,
   sending: null,
   queuePlace: null,
   sendingAll: null,
@@ -6432,6 +6492,7 @@ const emptyModel: ThreadViewModel = {
   held: '',
   sendable: [],
   drafted: {},
+  localWhere: null,
   setup: null,
   creatingWorkspace: false,
   agentFrom: null,
@@ -6556,7 +6617,8 @@ const init = (): ThreadViewStep => {
   // The folder and machine this device chose last, never the server's own folder.
   const remembered = readStart()
   const started = { ...emptyModel, me: meNow(), project: remembered.project, start: { ...emptyModel.start, host: remembered.host } }
-  return { model: { ...started, ...draftFrom(Drafts.read('')) }, commands: [LoadContext.make()] }
+  const localProject = remembered.host === '' ? remembered.project : undefined
+  return { model: { ...started, ...draftFrom(Drafts.read(''), localProject) }, commands: [LoadContext.make()] }
 }
 
 /**
@@ -6606,14 +6668,16 @@ export const openThread = (
   const picked = choice === undefined && threadId === '' ? rememberedRoute() : {}
   // A new-thread tab that names no folder starts where this device chose last.
   const remembered = threadId === '' && project === '' ? readStart() : { project, host: '' }
+  const me = current.me === '' ? meNow() : current.me
   return {
     ...emptyModel,
     // The page's identity with the view, as `init` gives it: another thread's messages are told apart from mine from the
     // first draw, without waiting on this thread's reads.
-    me: current.me === '' ? meNow() : current.me,
+    me,
+    ...(current.replay ? {} : recoveredPresses(me, threadId)),
     start: { ...emptyModel.start, host: remembered.host },
     ...(threadId === '' && draftKey !== '' ? { draftKey } : {}),
-    ...draftFrom(Drafts.read(threadId || draftKey)),
+    ...draftFrom(Drafts.read(threadId || draftKey), threadId === '' && remembered.host === '' ? remembered.project : undefined),
     // A press still on its way when the same thread opens again keeps its row; another thread's are the browser's copies.
     // The one that starts a turn waits in the queue card from here on, where it is asked about.
     queuing:
@@ -6821,7 +6885,7 @@ export const Recording = {
         }
       | undefined,
   ): ThreadViewModel => ({
-    ...openThread(current, threadId, title, choice),
+    ...openThread({ ...current, replay: true }, threadId, title, choice),
     // Nothing crosses into a playback: its authors are not named from the page the recording was opened on.
     names: emptyModel.names,
     pictures: emptyModel.pictures,
@@ -7280,6 +7344,12 @@ const noticesView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadView
             .class(noticeStyles.elsewhere)
             .children(`Sent by ${personOf(model, model.sentBy.participant)}`),
         ]),
+    ...model.recoveredSteers.map(({ input, state }) =>
+      h.p
+        .class(noticeStyles.elsewhere)
+        .attr('data-recovered-steer', input.correlationId)
+        .children(state === 'waiting' ? 'Not sent. ' : 'Delivery unconfirmed. ', input.text, ...input.files.map(file => ` ${file.name}`)),
+    ),
     ...(model.notice === '' ? [] : [h.p.attr('id', scopedId('thread-notice')).attr('role', 'status').class(noticeStyles.elsewhere).children(model.notice)]),
     ...(model.error === ''
       ? []

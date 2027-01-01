@@ -21,12 +21,9 @@ import { SqlClient } from 'effect/sql'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { artifactsMedia, artifactsPut, artifactsRemove } from '../src/contracts.ts'
 import { MediaIndex } from '../src/media.ts'
-import { alice, artifactsKernel, pngBase64, scratch } from './harness.ts'
+import { alice, artifactsKernel, pngBase64, scratch, widePng } from './harness.ts'
 
 const bot = agent('bot')
-
-/** A 2×1 PNG: a second picture whose bytes differ from the 1×1 one, so the pair is two artifacts. */
-const widePng = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8DwH4QBEfcD/ePF9e8AAAAASUVORK5CYII='
 
 /**
  * `artifacts.media`: the pictures, cards and files of a thread, or of every thread, the way a person looks for them

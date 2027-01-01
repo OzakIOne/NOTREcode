@@ -307,7 +307,7 @@ const styles = {
   foldTitle: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium' }),
   reasons: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, phone: { display: 'grid', gridTemplateColumns: '1fr 1fr' } }),
   /** The thread a row started: a quiet line with the way into it. */
-  threadLine: css.class({ display: 'flex', alignItems: 'center', gap: 1, margin: 0, fontSize: 'sm', color: 'fg-muted' }),
+  threadLine: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, margin: 0, fontSize: 'sm', color: 'fg-muted' }),
   /** Undo rides the toast slot's corner (`rail-undo-toast.ts`'s pattern) so the last dismissal is one click back. */
   undo: css.class({
     alignSelf: 'flex-start',
@@ -438,7 +438,7 @@ const proposalRow = ImproveDef.fragment((h, model: ImproveModel, proposal: Propo
               'Thread started',
               Button(h, { props: { type: 'button' }, onPress: ImproveMessage.ClickedThread({ thread: started.thread, title: started.title }) })
                 .attr('data-proposal-thread', 'open')
-                .class(buttonClasses.ghostXs)
+                .class(buttonClasses.ghostSm)
                 .children('Open'),
             ),
       h.div.class(styles.actions).children(
@@ -693,7 +693,7 @@ const askView = ImproveDef.fragment((h, model: ImproveModel) =>
               .children('Open a thread'),
             Button(h, { props: { type: 'button' }, onPress: ImproveMessage.ClickedAsk({ take: false }) })
               .attr('data-action', 'ask-cancel')
-              .class(buttonClasses.ghostXs)
+              .class(buttonClasses.ghostSm)
               .children('Cancel'),
           ),
         )

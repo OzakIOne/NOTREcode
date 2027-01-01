@@ -518,19 +518,22 @@
         },
         {
           "kind": "screenshot",
-          "desktop": "plugins/invites/artifacts/phone-requests/desktop-01-open.webp",
-          "phone": "plugins/invites/artifacts/phone-requests/phone-02-link.webp"
+          "desktop": "plugins/invites/artifacts/phone-requests/scene-invites-requests-open-1280-dark.webp",
+          "phone": "plugins/invites/artifacts/phone-requests/scene-invites-requests-open-phone-390-dark.webp"
         },
         {
           "kind": "screenshot",
-          "desktop": "plugins/invites/artifacts/phone-requests/desktop-03-closed.webp",
-          "phone": "plugins/invites/artifacts/phone-requests/phone-04-closed.webp"
+          "desktop": "plugins/invites/artifacts/phone-requests/scene-invites-requests-closed-1280-dark.webp",
+          "phone": "plugins/invites/artifacts/phone-requests/scene-invites-requests-closed-phone-390-dark.webp"
         }
       ],
       "evidence": {
         "web": {
-          "scenes": ["invites-populated", "invites-phone"],
-          "screenshots": ["plugins/invites/artifacts/phone-requests/desktop-01-open.webp", "plugins/invites/artifacts/phone-requests/phone-02-link.webp"],
+          "scenes": ["invites-requests-open", "invites-requests-open-phone", "invites-requests-closed", "invites-requests-closed-phone"],
+          "screenshots": [
+            "plugins/invites/artifacts/phone-requests/scene-invites-requests-open-1280-dark.webp",
+            "plugins/invites/artifacts/phone-requests/scene-invites-requests-open-phone-390-dark.webp"
+          ],
           "recordings": []
         }
       }

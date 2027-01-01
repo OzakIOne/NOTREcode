@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Option, Schema } from 'effect'
+import { fieldsOf } from '@notrecode/runtime-contracts/schema-fields'
 import { SecretReference } from '@notrecode/runtime-contracts/secret-reference'
 import { SettingShape } from '../src/settings-form/shape.ts'
 
@@ -10,6 +11,51 @@ const jsonOf = (schema: Schema.Top): Schema.Json =>
   Schema.decodeUnknownSync(Schema.Json)(
     JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(schema, { includeAnnotationKey: key => key === 'x-unit' }).schema)),
   )
+
+describe('the same schema as CLI fields and web controls', () => {
+  const schema = {
+    type: 'object',
+    required: ['scope'],
+    properties: {
+      scope: {
+        type: 'object',
+        required: ['maxCalls'],
+        properties: {
+          maxCalls: { type: 'integer', minimum: 1, maximum: 12, description: 'Calls' },
+          mode: { oneOf: [{ const: 'ask' }, { type: 'string', enum: ['read', 'write'] }] },
+          limits: { type: 'object', properties: { retries: { type: 'integer', exclusiveMinimum: 0, exclusiveMaximum: 5 } } },
+        },
+      },
+    },
+  }
+
+  it('keeps property order, local requirements, numeric bounds and enum words', () => {
+    const flags = fieldsOf(schema)
+    expect(flags.map(field => [field.flag, field.type, field.required])).toEqual([
+      ['scope.max-calls', 'integer', true],
+      ['scope.mode', 'choice', false],
+      ['scope.limits', 'json', false],
+    ])
+    expect(flags[0]?.description).toBe('Calls (1–12)')
+    expect(flags[1]?.choices).toEqual(['ask', 'read', 'write'])
+    const scope = shapeAt(shapeOf(schema), ['scope'])
+    expect(scope?.kind === 'object' && scope.fields.map(field => [field.name, field.required])).toEqual([
+      ['maxCalls', true],
+      ['mode', false],
+      ['limits', false],
+    ])
+    expect(shapeAt(shapeOf(schema), ['scope', 'maxCalls'])).toEqual({ kind: 'number', integer: true, minimum: 1, maximum: 12 })
+    expect(shapeAt(shapeOf(schema), ['scope', 'mode'])).toEqual({ kind: 'enum', options: flags[1]?.choices })
+  })
+
+  it('keeps deeper controls and local requirements when an optional group makes its flags optional', () => {
+    const optional = { ...schema, required: [] }
+    expect(fieldsOf(optional).every(field => !field.required)).toBe(true)
+    const scope = shapeAt(shapeOf(optional), ['scope'])
+    expect(scope?.kind === 'object' && scope.fields[0]?.required).toBe(true)
+    expect(shapeAt(shapeOf(optional), ['scope', 'limits', 'retries'])).toEqual({ kind: 'number', integer: true, minimum: 1, maximum: 4 })
+  })
+})
 
 describe('setting shapes from Effect JSON Schemas', () => {
   it('reads a record whose keys carry a pattern as a record of its value type (owner r18-img5)', () => {

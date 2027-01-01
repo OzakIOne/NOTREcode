@@ -196,7 +196,7 @@ export const PatchGapRow = (
           const press = action.action
           return h.button
             .attr('type', 'button')
-            .class(`${buttonClasses.ghostXs} ${phoneTargets} ${styles.gapButton}`)
+            .class(`${buttonClasses.ghostSm} ${phoneTargets} ${styles.gapButton}`)
             .ref(PatchGapButtonRef.at(buttonKeyOf(path, gap.gapIndex, press)))
             .attr('aria-label', action.label)
             .attr('data-diff-gap-open', JSON.stringify([path, gap.gapIndex, press]))

@@ -6,6 +6,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { ConfigStores, makeConfigService, SettingsCatalog, withConfigBuiltin } from '@notrecode/config'
 import type { EffectiveSetting, PluginSettings } from '@notrecode/config/contracts'
 import { distributionBuiltins } from '@notrecode/runtime'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { Effect } from 'effect'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { ConfigMessage, ConfigNoDeps, LoadSource, SetConfigValue } from '../src/ui/settings-form.ts'
@@ -74,6 +75,8 @@ describe('Settings › General: plugin titles and a refusal in the field', () =>
         .subscription('config:1', loaded({ ...data, settings: data.saved(250) }))
         .expect(notice)
         .toHaveText('Saved runs.pollIntervalMillis.')
+        .expect(HtmlLocator.role('button', { name: 'Undo the change to runs.pollIntervalMillis' }))
+        .toHaveAttribute('class', buttonClasses.ghostSm)
         .change(field, '500')
         .resolve(SetConfigValue, ConfigMessage.Refused({ key: 'runs.pollIntervalMillis', message: data.refusal }))
         // The notice was about the value before this one: it cannot stay beside a value that was not saved.

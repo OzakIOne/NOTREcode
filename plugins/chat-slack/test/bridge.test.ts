@@ -5,7 +5,7 @@ import { eventBody, fakeChannel, fakeSigningSecret, fakeSlack, fakeTeam, fakeTok
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Redacted, Schedule, Schema } from 'effect'
 import { FetchHttpClient } from 'effect/http'
-import { chatBridgeBind, chatBridgeEvents, chatBridgeGuests, chatBridgeThread } from '@notrecode/chat-bridge'
+import { chatBridgeApproveGuest, chatBridgeBind, chatBridgeEvents, chatBridgeGuests, chatBridgeThread } from '@notrecode/chat-bridge'
 import { messagesOf, serving, session, textOf } from '@notrecode/chat-bridge-test/harness'
 
 /**
@@ -65,12 +65,17 @@ describe('the bridge on Slack (M57)', () => {
             const delivered = yield* kernel.invoke(chatBridgeEvents, { platform: 'slack', headers: yield* signedHeaders(body), body })
             assert.strictEqual(delivered.status, 200)
 
+            const guest = 'bridge:slack:U0ADA'
+            yield* eventually(
+              Effect.sync(() => slack.messages.some(message => message.text.includes('was asked to let you in'))),
+              told => told,
+            )
+            yield* kernel.invoke(chatBridgeApproveGuest, { thread, guest })
             const answer = yield* eventually(
               Effect.sync(() => slack.messages.find(message => message.bot_id !== undefined && message.text.includes('parser fixed'))),
               found => found !== undefined,
             )
             assert.strictEqual(answer?.thread_ts, root?.ts, 'the agent answers in the same Slack thread')
-            const guest = 'bridge:slack:U0ADA'
             const asked = (yield* messagesOf(kernel, thread)).find(message => textOf(message).includes('what does the parser do?'))
             assert.strictEqual(asked?.author.id, guest)
             const profile = yield* eventually(profileOf(kernel, guest), each => each.avatar !== null)

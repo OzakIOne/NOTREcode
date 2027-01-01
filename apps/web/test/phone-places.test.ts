@@ -40,14 +40,26 @@ describe('the phone bar’s resolved places', () => {
     assert.deepStrictEqual(resolvePhonePlaces(bar(['threads', 'threads']), { known: everyone, guest: false }), [])
   })
 
+  it('resolves a replacement inbox and drops the alias when none is contributed', () => {
+    const configured = bar(['inbox', 'threads', 'more'])
+    const options = { known: everyone, guest: false }
+    assert.deepStrictEqual(
+      resolvePhonePlaces(configured, options).map(place => place.place),
+      ['threads', 'more'],
+    )
+    const first = resolvePhonePlaces(configured, { ...options, inbox: 'my-notices' })[0]
+    assert.strictEqual(first?.panel, 'my-notices')
+    assert.strictEqual(first?.badge, 'my-notices')
+  })
+
   it('treats inbox as the notifications kind and keeps the first of duplicates', () => {
-    const aliased = resolvePhonePlaces(bar(['inbox', 'notification-inbox', 'search']), { known: everyone, guest: false })
+    const aliased = resolvePhonePlaces(bar(['inbox', 'notification-inbox', 'search']), { known: everyone, inbox: 'notification-inbox', guest: false })
     assert.deepStrictEqual(
       aliased.map(place => place.place),
       ['inbox', 'search'],
     )
     assert.strictEqual(aliased[0]?.panel, 'notification-inbox')
-    const direct = resolvePhonePlaces(bar(['notification-inbox', 'inbox', 'search']), { known: everyone, guest: false })
+    const direct = resolvePhonePlaces(bar(['notification-inbox', 'inbox', 'search']), { known: everyone, inbox: 'notification-inbox', guest: false })
     assert.deepStrictEqual(
       direct.map(place => place.place),
       ['notification-inbox', 'search'],
@@ -56,7 +68,11 @@ describe('the phone bar’s resolved places', () => {
   })
 
   it('marks a place current through the kinds its current entry lists', () => {
-    const places = resolvePhonePlaces(bar(['threads', 'search'], { current: { threads: ['thread'] } }), { known: everyone, guest: false })
+    const places = resolvePhonePlaces(bar(['threads', 'search'], { current: { threads: ['thread'] } }), {
+      known: everyone,
+      inbox: 'notification-inbox',
+      guest: false,
+    })
     assert.deepStrictEqual(places.find(place => place.place === 'threads')?.current, ['thread'])
     assert.deepStrictEqual(places.find(place => place.place === 'search')?.current, [])
   })
@@ -64,6 +80,7 @@ describe('the phone bar’s resolved places', () => {
   it('shows the badge its badges entry names, else its own kind’s', () => {
     const places = resolvePhonePlaces(bar(['threads', 'inbox'], { badges: { threads: 'notification-inbox', inbox: 'threads' } }), {
       known: everyone,
+      inbox: 'notification-inbox',
       guest: false,
     })
     assert.strictEqual(places.find(place => place.place === 'threads')?.badge, 'notification-inbox')
@@ -73,12 +90,15 @@ describe('the phone bar’s resolved places', () => {
   it('keys a declared badge apart from a kind id and reads only declared ones', () => {
     const declared = { operation: 'threads.counts', field: 'needsYou', watch: 'threads.countsWatch' } as const
     const configured = bar(['threads', 'inbox'], { badges: { threads: declared, inbox: 'threads' } })
-    const places = resolvePhonePlaces(configured, { known: everyone, guest: false })
+    const places = resolvePhonePlaces(configured, { known: everyone, inbox: 'notification-inbox', guest: false })
 
     assert.strictEqual(places.find(place => place.place === 'threads')?.badge, 'phone:threads')
     assert.strictEqual(places.find(place => place.place === 'inbox')?.badge, 'threads')
     assert.deepStrictEqual(PhonePlaces.badgeSources(configured, places), [{ kind: 'phone:threads', badge: declared }])
-    assert.deepStrictEqual(PhonePlaces.badgeSources(undefined, resolvePhonePlaces(undefined, { known: everyone, guest: false })), [])
+    assert.deepStrictEqual(
+      PhonePlaces.badgeSources(undefined, resolvePhonePlaces(undefined, { known: everyone, inbox: 'notification-inbox', guest: false })),
+      [],
+    )
     const kindsOnly = bar(['threads'], { badges: { threads: 'notification-inbox' } })
     assert.deepStrictEqual(PhonePlaces.badgeSources(kindsOnly, resolvePhonePlaces(kindsOnly, { known: everyone, guest: false })), [])
   })
@@ -134,7 +154,14 @@ const bootConfigured = (phoneBar: PhoneBar, participant = 'local') =>
     yield* Effect.addFinalizer(() => Effect.sync(() => (viewer.participant = previous)))
     viewer.participant = Option.fromUndefinedOr(participant)
     const registry = shellRegistry()
-    registry.registerKind({ id: 'notification-inbox', title: 'Notifications', plugin: 'inbox', multiple: false, body: () => new Promise(() => undefined) })
+    registry.registerKind({
+      id: 'notification-inbox',
+      inbox: true,
+      title: 'Notifications',
+      plugin: 'inbox',
+      multiple: false,
+      body: () => new Promise(() => undefined),
+    })
     registry.registerKind({ id: 'projects', title: 'Projects', plugin: 'projects', multiple: false, body: () => new Promise(() => undefined) })
     const page = yield* bootShell({ registry })
     page.root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.ChangedViewport({ phone: true }) }))

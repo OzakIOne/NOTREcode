@@ -328,7 +328,7 @@ const ListBubble = (
               h.p.class(styles.bubbleText).children('Could not read who reacted.'),
               h.button
                 .attr('type', 'button')
-                .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+                .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
                 .attr('data-pr-reactors-retry', subjectKey)
                 .on('click', gotReactorMessage(ReactorMessage.Retried({ subjectId, signature })))
                 .children('Retry'),
@@ -349,7 +349,7 @@ export const ReactButton = (
   return h.button
     .key('react')
     .attr('type', 'button')
-    .class(buttonClasses.ghostXs)
+    .class(buttonClasses.ghostSm)
     .attr('aria-expanded', String(open))
     .disabled(running)
     .on('click', reviewing(ReviewMessage.ToggledReactionPicker({ subjectId, open: !open })))
@@ -421,7 +421,7 @@ const WhoReacted = (h: ReviewH, options: { readonly subjectId: string | null; re
     .children(
       h.button
         .attr('type', 'button')
-        .class(`${buttonClasses.ghostXs} ${styles.whoButton}`)
+        .class(`${buttonClasses.ghostSm} ${styles.whoButton}`)
         .attr('aria-expanded', String(open))
         .attr('data-pr-reactors-toggle', reactorPanelSubjectKey(context.pullRequest, subjectId))
         .on('click', gotReactorMessage(ReactorMessage.ToggledList({ subjectId, signature })))

@@ -15,7 +15,7 @@ import { type ElsewherePlace, ElsewhereReport, elsewherePlaces, elsewhereProbed 
 import { TextKit } from '@notrecode/runtime-contracts/text'
 
 /**
- * The "Running elsewhere" panel (batch T, §2.1 of the team plan): what runs on the servers I reach, the machines I
+ * The "Running elsewhere" section of Host: what runs on the servers I reach, the machines I
  * paired, the fleet workers and the threads I hold a cached view of — the one place a person or an agent asks "what is
  * running there now" instead of `notre status` on each peer by hand.
  *
@@ -23,9 +23,7 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
  * and touches no network, and `Check now` asks again with `{ probe: true }`, which is the one moment a peer gets dialled.
  * Nothing here runs on a timer, for the same reason the operation keeps its network half opt-in.
  *
- * An Effect UI island (`apps/web/src/web/effect-ui/island.ts`): it reads through the page's own connection and the
- * shell gives it a palette row and a panel kind from the plugin's own `ui-metadata.ts` (`contributeUi`), never a line in
- * `apps/web`.
+ * The host.sections slot loads this island independently of the machine's readings.
  *
  * The operation is reached by id through `invokeById` and its own `ElsewhereReport` is decoded, then turned into rows by
  * `elsewherePlaces` — the same reading the TUI draws — so the panel keeps working on a kernel whose runs plugin predates
@@ -77,6 +75,7 @@ export const ElsewhereMessage = UiSchema.TaggedEnum({
   TypedQuery: { value: Schema.String },
   PickedState: { state: Schema.String },
   ClickedCheck: {},
+  Retried: {},
   ClickedOpen: { thread: Schema.String },
 })
 
@@ -291,6 +290,7 @@ export const ElsewhereNoDeps = ElsewhereDef.make({
     TypedQuery: ($, { value }) => $.evolve({ query: value }).run(elsewhereUrl.save({ q: value })),
     PickedState: ($, { state }) => $.evolve({ state }).run(elsewhereUrl.save({ state })),
     ClickedCheck: $ => $.evolve({ busy: true, error: '', checked: true }).run(LoadElsewhere.make({ probe: true })),
+    Retried: $ => $.evolve({ busy: true, error: '' }).run(LoadElsewhere.make({ probe: $.model.checked })),
     // One upward event, never a navigation: the shell owns the address bar and the panel that opens.
     ClickedOpen: ($, { thread }) => $.emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: thread } })),
   },
@@ -307,20 +307,18 @@ export const ElsewhereNoDeps = ElsewhereDef.make({
       .attr('id', 'elsewhere-panel')
       .attr('data-elsewhere-panel', '')
       .attr('aria-busy', String(model.busy))
-      .attr('data-panel-page', '')
-      .class(panelClasses.pageLane)
+      .class(panelClasses.section)
       .children(
-        PanelParts.header(h, {
-          title: 'Running elsewhere',
-          count: model.answered && model.error === '' ? model.rows.length : undefined,
-          actions: [check],
-        }),
+        h.div
+          .class(panelClasses.sectionHead)
+          .children(h.h2.class(panelClasses.sectionTitle).children('Running elsewhere', model.answered ? ` (${String(model.rows.length)})` : ''), check),
+        model.busy && !model.answered ? h.p.attr('role', 'status').class(panelClasses.note).children('Reading background work…') : [],
         model.error === ''
           ? h.p.attr('id', 'elsewhere-error').attr('data-elsewhere-error', '')
           : h.div
               .attr('id', 'elsewhere-error')
               .attr('data-elsewhere-error', '')
-              .children(PanelParts.error(h, { message: model.error })),
+              .children(PanelParts.error(h, { message: model.error, action: { label: 'Retry', onPress: ElsewhereMessage.Retried() } })),
         noticeLine === ''
           ? []
           : h.p.attr('id', 'elsewhere-notice').attr('data-elsewhere-notice', '').attr('role', 'status').class(panelClasses.notice).children(noticeLine),
@@ -393,7 +391,7 @@ export const ElsewhereNoDeps = ElsewhereDef.make({
                     .key(group.title)
                     .attr('data-elsewhere-group', group.title)
                     .children(
-                      h.h2.class(styles.groupHead).children(group.title, h.span.class(styles.groupCount).children(String(group.rows.length))),
+                      h.h3.class(styles.groupHead).children(group.title, h.span.class(styles.groupCount).children(String(group.rows.length))),
                       h.ul.class(panelClasses.list).children(...group.rows.map(row => rowView(h, model, row))),
                     ),
                 ),

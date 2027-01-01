@@ -91,7 +91,7 @@ export interface RuntimeSources {
   /** Lost turns this server is about to resume itself (`handoverRetry: "auto"`): the thread's queue waits for that resume. */
   readonly resuming: Set<string>
   /** How to stop each CLI this process started, by run: the turn alone (`interrupt`), or all it started (`kill`). */
-  readonly kills: ReadonlyMap<string, Pick<StartedCli, 'kill' | 'interrupt' | 'background'>>
+  readonly kills: ReadonlyMap<string, StartedCli>
   /** Stops the CLI of a run cancelled before it started, once it registers; `forced`: with all it started. */
   readonly stopOnRegister: (runId: string, forced: boolean) => void
   readonly keeperHome: string | null

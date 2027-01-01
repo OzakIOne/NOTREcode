@@ -124,7 +124,7 @@ describe('Slack buttons and slash commands on the bridge (M59)', () => {
               )
               if (ask === undefined) return assert.fail('the approval was posted with buttons')
               assert.strictEqual(ask.thread_ts, root, 'in the mirrored thread')
-              assert.match(ask.text, /^The turn waits for an approval in notrecode/u)
+              assert.match(ask.text, /^The turn waits for a person's permission in notrecode/u)
               const run = (yield* kernel.invoke(runsList, { threadId: id, kind: 'agent.turn' }))[0]
               if (run === undefined) return assert.fail('the turn ran')
               const key = (yield* kernel.invoke(runsGet, { runId: run.runId })).pendingApproval?.key ?? ''

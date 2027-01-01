@@ -131,7 +131,7 @@ describe('plans.previewOrders', () => {
         { name: 'a path that walks up', orders: [order('up', ['../elsewhere/orders.ts'])], says: 'traversal' },
         { name: 'a dot segment', orders: [order('dot', ['./plugins/plans/src/orders.ts'])], says: 'traversal' },
         { name: 'a glob', orders: [order('glob', ['plugins/plans/src/*.ts'])], says: 'glob' },
-        { name: 'a directory', orders: [order('slash', ['plugins/plans/src/'])], says: 'directory' },
+        { name: 'a directory', orders: [order('slash', ['plugins/plans/src/'])], says: 'folder' },
         { name: 'a decomposed path', orders: [order('nfc', ['plugins/plans/src/cafe\u0301.ts'])], says: 'NFC' },
         { name: 'a control character', orders: [order('ctl', ['plugins/plans/src/orders\u0000.ts'])], says: 'control' },
         { name: 'a reserved segment', orders: [order('git', ['plugins/plans/.git/config'])], says: '.git' },

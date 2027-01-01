@@ -2,6 +2,7 @@ import { Command, Component, Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Combobox } from '@effect/ui-kit'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { pageRegistry } from '@notrecode/web-plugin/page-registry'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { IslandEvents, IslandParams, type IslandModule } from '@notrecode/web-plugin'
 import { css } from '@notrecode/design/css'
@@ -13,6 +14,7 @@ import { transient } from '@notrecode/web-plugin/transient'
 import { SettingRequirement } from '@notrecode/runtime-contracts/settings'
 import { Effect, Option, Schema } from 'effect'
 import type { KernelClient } from '../kernel-client.ts'
+import { PhonePlaces } from '../shell/phone-places.ts'
 import { quickActionChoices } from '../shell/quick-action-choices.ts'
 import { quickActionMark } from '../shell/quick-action-mark.ts'
 import { addQuickAction, boundOf, maxQuickActions, moveQuickAction, QuickAction, quickActionItems, removeQuickAction } from '../shell/quick-actions.ts'
@@ -287,6 +289,8 @@ class LoadControlParams extends Command.Service<LoadControlParams>()('quick-acti
   )
 }
 
+const hasInbox = () => PhonePlaces.inbox(pageRegistry.of().kinds(), true) !== undefined
+
 /** Reads the built-in actions and the shell actions (its lazy chunk, shared with the palette). */
 class LoadCommandOptions extends Command.Service<LoadCommandOptions>()('quick-actions-control/LoadCommandOptions', {
   args: {},
@@ -298,7 +302,7 @@ class LoadCommandOptions extends Command.Service<LoadCommandOptions>()('quick-ac
         Effect.map(actions => {
           const loaded = actions()
           return SettingControlMessage.OptionsRead({
-            choices: choiceRows(quickActionChoices(loaded)),
+            choices: choiceRows(quickActionChoices(loaded, hasInbox())),
             commands: loaded.map(action => ({ name: action.name, title: action.title })),
           })
         }),
@@ -363,11 +367,12 @@ const QuickActionsControl = Html.component({
     update: {
       ParamsRead: ($, { params }) => $.evolve({ params, bound: [...boundOf(params.value)], drag: null }),
       OptionsRead: ($, { choices, commands }) => $.evolve({ choices: [...choices], commands: [...commands], loading: false, error: '' }),
-      OptionsFailed: ($, { message }) => $.evolve({ loading: false, error: message, choices: choiceRows(quickActionChoices([])), commands: [] }),
+      OptionsFailed: ($, { message }) => $.evolve({ loading: false, error: message, choices: choiceRows(quickActionChoices([], hasInbox())), commands: [] }),
       RequestedOpen: $ => ($.model.bound.length >= maxQuickActions ? $ : $.evolve({ open: true, query: '' })),
       RequestedClose: $ => $.evolve({ open: false, query: '' }),
       RequestedInputValue: ($, { value }) => $.evolve({ query: value }),
       Picked: ($, { value }) => {
+        if (value === 'inbox' && !hasInbox()) return $.evolve({ open: false, query: '' })
         const next = addQuickAction($.model.bound, value)
         if (next === $.model.bound) return $.evolve({ open: false, query: '' })
         return $.evolve({ bound: [...next], open: false, query: '' }).emit(IslandEvents.SettingChanged({ value: [...next] }))
@@ -397,9 +402,10 @@ const QuickActionsControl = Html.component({
     view: (h, model: ControlModel) => {
       const params = model.params
       if (params === null || params.id === '') return h.span
-      const items = quickActionItems(model.bound, model.commands)
+      const inbox = hasInbox()
+      const items = quickActionItems(model.bound, model.commands, inbox)
       const full = model.bound.length >= maxQuickActions
-      const choices = model.choices.filter(choice => !model.bound.includes(choice.id))
+      const choices = model.choices.filter(choice => !model.bound.includes(choice.id) && (choice.id !== 'inbox' || inbox))
       const choiceById = new Map(choices.map(choice => [choice.id, choice] as const))
       const comboboxItems = choices.map(choice => ({ value: choice.id, label: `${choice.label} ${choice.id}` }))
       const dragging = model.drag

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openMenu, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
+import { openMenu, platform, seeAttached, seeGone, seeVisible, type Viewport } from '@notrecode/web-testing'
 import { liveTimeout } from '@notrecode/web-testing/live'
 import { openLiveSession } from './fixtures/live-app.ts'
 
@@ -45,9 +45,10 @@ describe('a settings section opens a view its plugin declares', () => {
           yield* seeAttached(page, `${panel} [data-settings-section-panel="plugin:plugins"]`)
           // Packs is the plugin manager's first view that opens alone (a plugin's page needs a plugin to show).
           yield* seeAttached(page, `${openRow}[data-settings-open="packs"][aria-disabled="false"]`)
-          yield* Effect.promise(() => page.locator(`${openRow}[data-settings-open="packs"]`).click())
+          yield* Effect.promise(() => page.locator(panel).getByRole('button', { name: 'Open Packs beside the settings', exact: true }).click())
           // The layout splits the settings' group and draws the view in the new tab, next to the Settings tab.
-          yield* Effect.promise(() => page.locator('#packs-panel').waitFor({ state: 'attached', timeout: 20_000 }))
+          yield* seeVisible(page, '#packs-panel', 20_000)
+          yield* seeGone(page, '[role="dialog"] [data-settings-expanded]')
           yield* paths.shoot(page, 'settings/settings-open-01-row.png')
           yield* Effect.promise(() => page.close())
           assert.deepStrictEqual(pageErrors, [], 'no page errors')

@@ -1,4 +1,6 @@
+import { PageCommands } from '@notrecode/runtime-contracts/page-commands'
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
+import { Schema } from 'effect'
 
 /**
  * DSH's Ongoing Goal row in the stack above the composer (owner rounds 6 and 10): the thread's goal with edit, stop and
@@ -105,3 +107,38 @@ export const goalCommands = [
   goalCommand({ verb: 'resume', title: 'Resume the goal', description: 'Continue a paused or blocked goal.', icon: 'play' }),
   goalCommand({ verb: 'complete', title: 'Complete the goal', description: 'Mark it done, with the evidence that proves it.', icon: 'circleCheck' }),
 ]
+
+/** The page event `/goal` sends: the open thread's goal row hears it and opens its objective. */
+export const goalCreateEvent = 'notre:goal-create'
+
+/**
+ * Set a goal from the composer or the palette (owner, 2026-12-20: dropping the Goals panel must not drop creating a
+ * goal). No composer command carries typed text and `goals.create` needs an objective, so the command opens the thread's
+ * own goal row on its field, and `goals.create` runs from there as the person's own action.
+ */
+export const goalCreatePageCommand = {
+  _tag: 'PageCommand',
+  plugin: 'goals',
+  id: 'page.goals.create',
+  title: 'Set a goal',
+  description: "Open this thread's goal row on its objective: the agent keeps working until the goal is done.",
+  input: PageCommands.input(Schema.Struct({})),
+  authority: 'human',
+  needsThread: true,
+  run: { _tag: 'PageEvent', event: goalCreateEvent, input: { threadId: '{threadId}' } },
+  palette: [{ label: 'Set a goal', icon: 'target', keywords: 'goal objective long running rounds keep working set create', input: {} }],
+} satisfies UiContribution
+
+/** `/goal`: the same row from the composer, beside `/goal-pause`, `/goal-resume` and `/goal-complete`. */
+export const goalCreateCommand = {
+  _tag: 'ComposerCommand',
+  plugin: 'goals',
+  id: 'goal-create',
+  slash: 'goal',
+  title: 'Set a goal',
+  description: 'Give this thread a long-running objective; the agent keeps working until it is done.',
+  icon: 'target',
+  section: 'thread',
+  run: { _tag: 'Page', command: 'page.goals.create', input: {} },
+  needsThread: true,
+} satisfies UiContribution

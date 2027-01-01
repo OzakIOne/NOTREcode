@@ -125,3 +125,29 @@ compressed, two runs each side, on an earlier version of the change; the landed 
 | opening another thread                     | 9.2 → 7.1     |
 | opening a 10,000-message thread, socket    | 35.9 → 31.3   |
 | opened cold, opened again, a streamed turn | no gain       |
+
+### Folded history (TRF1)
+
+Use the same benchmark source for both checkouts. Give each side a fresh output directory.
+This pair runs separately from the standard scenarios.
+
+```sh
+node verification/bench/web-traffic/compare.ts run --checkout <dir> --label <name> --out <out> --runs 3 --scenarios scroll-folded
+node verification/bench/web-traffic/compare.ts table <before/results.json> <after/results.json>
+```
+
+The scratch CLI imports 240 questions and 240 agent reports of 40 lines each.
+After the newest report appears, the page scrolls up to the oldest folded
+report. The table requires identical sequences of older-page cursors and
+limits across all runs. Opening the first report starts a separate
+`expand-folded` window and must reveal all 40 seeded lines. The
+`reportTailReceived` field identifies which window carried the final line.
+An eager baseline may receive it during scrolling.
+
+The scratch proxy marks the first HTTP request on each connection as forwarded
+to exercise remote compression. The walk requires permessage-deflate on the
+tab's WebSocket handshakes. Use `wireBytesReceived` for exact received TCP
+payload totals across HTTP and WebSocket traffic. The WebSocket payload
+counter measures inflated messages. Background traffic can enter either window.
+This fixture covers desktop Chromium on loopback. Landed, live and physical
+phone measurements remain open.

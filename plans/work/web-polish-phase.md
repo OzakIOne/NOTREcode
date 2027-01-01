@@ -9,7 +9,7 @@ phase". Written so any model can pick a slice and execute it without this conver
 1. One slice per jj workspace: `jj workspace add ../agent-web-ux-<slice> -r main@origin -m wip`, then
    `$DSH_HOME/plugins/memory/projects/<project>/setup.sh <workspace>`.
 2. Read `AGENTS.md` (golden rules; Writing plugins 1-9), `apps/web/DESIGN.md`, and the helper rules
-   `thread-410c9f/.tmp/owner-ux-2026-12-02/briefs/00-rules.md` (rule 15: broad test runs go to cascade through
+   `thread-410c9f/.tmp/owner-ux-2026-12-02/briefs/00-rules.md` (rule 15: broad test runs go to a fleet host through
    `briefs/remote-test.sh`; only single files run on the owner's Mac).
 3. Borrow first: DSH (`~/dev/dshfiles/plugins/@dshfiles/*`), then Linear, Notion, Raycast, VS Code, Vercel. Name what you
    took in the change description. Radii 4-6 px controls, 8 px popovers; quiet borders.
@@ -237,7 +237,7 @@ the update card's pair list stacked one pair under the other instead of leaving 
 
 ### PP10 — browser tests red on main (found 2026-12-04 by R13-N)
 
-Each fails on main@origin; reproduce on cascade (`briefs/remote-test.sh`), find whether the test or the product is wrong,
+Each fails on main@origin; reproduce on a fleet host (`briefs/remote-test.sh`), find whether the test or the product is wrong,
 fix the cause, keep the test's intent: `shell-docks.system` and `touch-dock.system` expect 3 rail items (main draws 4:
 find the fourth and decide); `thread-header.system` on phone (title 194 px, wants ≥ 200); `dock-tab-reveal.system`'s
 phone close step (focus after closing a tab).
@@ -272,7 +272,7 @@ chips and right-aligned ages to `vcs.log` and the existing VCS operations. Keep 
 use 44 px controls on phones and Up/Down plus Enter on revision rows. See
 [reference study](../../plugins/workspace/README.md).
 
-Verified on cascade with Atlas, a scratch JJ repository: 1280 and 390 px, roving keyboard focus, Enter-to-open,
+Verified on a fleet host with Atlas, a scratch JJ repository: 1280 and 390 px, roving keyboard focus, Enter-to-open,
 right-aligned ages, and the phone overflow's guarded Push. Visual council: three-seat median 8.25; the equal-scale
 Flash follow-up after the Opus changes scored 8.25/8.0. Physical-device and dark-mode captures remain unverified.
 
@@ -281,5 +281,5 @@ Flash follow-up after the Opus changes scored 8.25/8.0. Physical-device and dark
 
 - [x] Show the running model separately from the next turn, match the account provider and display recorded efforts (wggwxs8d, ydthz9x0). eve b73c387bcc88e6c2 passed 36 picker and header tests.
 - [x] Compare the picker and model history at 1280 and 390 with synthetic Codex data, high and unknown effort. Picker opened at both widths with its arrow and Send inset intact. eve 135e8e08fc663574, .tmp/route-proof/2026-12-27/ready/.
-- [x] Verify wggwxs8d and ydthz9x0. On a scratch home the Codex fixture ran gpt-5-codex at high, then low for a queued message. CLI arguments, run inputs, picker and header data, in-memory changes and SQL route history agreed. Proof in agent-effort.system.test.ts on cascade 21dd3b6969cd8f2e (29 passed). Product handover e6570bbd5d255d27 on ae92e4451420.
+- [x] Verify wggwxs8d and ydthz9x0. On a scratch home the Codex fixture ran gpt-5-codex at high, then low for a queued message. CLI arguments, run inputs, picker and header data, in-memory changes and SQL route history agreed. Proof in agent-effort.system.test.ts on a fleet host 21dd3b6969cd8f2e (29 passed). Product handover e6570bbd5d255d27 on ae92e4451420.
 - [x] Keep the running effort on the picker when only the next turn's effort differs, and keep the recorded model when a CLI names none and only the effort changes. Red on eve 9494f1c020717bd3 (3 tests), green 2e7dc94fb0606ce6 (30) and the scratch CLI turns 80c9d2f1cbba5f02 (38).

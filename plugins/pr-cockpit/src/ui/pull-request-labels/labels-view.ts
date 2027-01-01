@@ -40,8 +40,8 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '24px',
-    height: '24px',
+    width: 'control-sm',
+    height: 'control-sm',
     padding: 0,
   }),
   glyph: css.class({ flex: 'none' }),
@@ -106,7 +106,7 @@ const DisabledTrigger = (h: H, ids: LabelPickerIds) =>
     .attr('aria-disabled', 'true')
     .attr('data-tip', LABEL_CHANGE_DISABLED_REASON)
     .attr('aria-description', LABEL_CHANGE_DISABLED_REASON)
-    .class(`${buttonClasses.ghostXs} ${phoneTargets} ${styles.trigger}`)
+    .class(`${buttonClasses.ghostSm} ${phoneTargets} ${styles.trigger}`)
     .children(TriggerGlyph(h))
 
 const LabelRow = (
@@ -245,7 +245,7 @@ export const LabelPicker = (
             .trigger(h.button.attr('id', ids.button))
             .attr('type', 'button')
             .attr('aria-label', 'Change labels')
-            .class(`${buttonClasses.ghostXs} ${phoneTargets} ${styles.trigger}`)
+            .class(`${buttonClasses.ghostSm} ${phoneTargets} ${styles.trigger}`)
             .children(TriggerGlyph(h)),
           kitDialog
             .portal(h.dialog)

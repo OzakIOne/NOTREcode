@@ -26,7 +26,7 @@ interface CommandResult {
 
 /**
  * One child process, bounded by a timeout; a timeout kills it and reports `timedOut`, never a code of 0. The same shape
- * `test-select.ts` runs its own commands with, written here because a plugin's test may not import `tooling/land`.
+ * `test-select.ts` runs its own commands with, written here because a plugin's test may not import `tooling/gates`.
  */
 const run = (input: {
   readonly command: string

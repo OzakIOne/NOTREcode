@@ -183,6 +183,7 @@ export default defineConfig({
           ...shared,
           ...workers,
           ...processSetup,
+          setupFiles: [...processSetup.setupFiles, './tooling/vitest/test-boot.ts'],
           name: 'system',
           hookTimeout: processHookTimeout,
           // The served web proofs share one `notre` bundle per run (`apps/web/test/served-app.ts`): this gives it a home.

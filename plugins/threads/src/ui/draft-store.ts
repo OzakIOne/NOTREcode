@@ -11,7 +11,10 @@ import { ImageDraft } from '@notrecode/threads/web/image-draft'
 
 const prefix = 'notrecode.draft.'
 
+const Where = Schema.Struct({ mode: Schema.Literals(['folder', 'workspace']), base: Schema.String })
+
 const Saved = Schema.Struct({
+  picks: Schema.optionalKey(Schema.Struct({ project: Schema.String, where: Schema.NullOr(Where), drafted: Schema.Record(Schema.String, Schema.String) })),
   files: Schema.optionalKey(Schema.String),
   draft: Schema.String,
   pending: Schema.Array(Pending),
@@ -199,7 +202,7 @@ const writeDraft = (threadId: string, saved: Saved) => {
     const storage = globalThis.localStorage
     if (!saved.pending.length) {
       // Text can change while the initial device read is in flight.
-      if (saved.draft === '') {
+      if (saved.draft === '' && !(saved.sent && old && previous === undefined)) {
         restoring.delete(threadId)
         storage.removeItem(key)
       } else if (old && restoring.get(threadId) === old) {
@@ -308,7 +311,16 @@ const written = new Map<string, Saved>()
  */
 const keepDraft = (threadId: string, saved: Saved) => {
   const last = written.get(threadId)
-  if (last !== undefined && last.draft === saved.draft && last.pending === saved.pending && last.place === saved.place && last.sent?.key === saved.sent?.key)
+  if (
+    last !== undefined &&
+    last.draft === saved.draft &&
+    last.pending === saved.pending &&
+    last.place === saved.place &&
+    last.sent?.key === saved.sent?.key &&
+    last.picks?.project === saved.picks?.project &&
+    last.picks?.where === saved.picks?.where &&
+    last.picks?.drafted === saved.picks?.drafted
+  )
     return
   written.set(threadId, saved)
   if (last === undefined) return
@@ -320,9 +332,9 @@ const keepDraft = (threadId: string, saved: Saved) => {
  * the next one, and the words and pictures typed since the last draw went with it (owner 2026-12-18).
  */
 const saveDraft = (input: Saved & { readonly threadId: string }) => {
-  const saved = { draft: input.draft, pending: input.pending, place: input.place, sent: input.sent }
-  written.set(input.threadId, saved)
-  keepSoon(input.threadId, saved)
+  const { threadId, ...saved } = input
+  written.set(threadId, saved)
+  keepSoon(threadId, saved)
 }
 
 /** The bytes a kept draft takes in storage, written first when it waits; `Infinity` when a reload would lose it. */
@@ -339,6 +351,7 @@ const storedBytes = (threadId: string) => {
 
 /** This browser's kept drafts: read one when a page opens, save each edit, and keep it as each draw shows it. */
 export const Drafts = {
+  Where,
   follow,
   rebind,
   current: (threadId: string, id: string) => reference(keyOf(threadId)) === id,

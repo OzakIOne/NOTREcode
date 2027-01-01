@@ -2618,6 +2618,37 @@ describe('one hover card for every thread row (owner 2026-12-23)', () => {
 })
 
 describe('the thread list empty drafts', () => {
+  it.effect('scene: a live insertion becomes one draft on its facts and stays there across a reconnect', () =>
+    Effect.gen(function* () {
+      const sent = thread('sent', 1)
+      const draft = thread('draft', 2)
+      const s = yield* loadedScene([sent], { facts: 'pending' })
+      const group = Locator.attr('data-extra-group', 'drafts')
+      const row = Locator.attr('data-thread', draft.id)
+      const expectOneDraft = () => {
+        s.expect(group).toHaveCount(1)
+        s.expect(Locator.inside(group, Locator.text('1'))).toExist()
+        s.expect(Locator.inside(group, row)).toHaveCount(1)
+        s.expect(row).toHaveCount(1)
+        s.expect(Locator.inside(Locator.attr('data-section', 'earlier'), row)).toBeAbsent()
+      }
+      s.subscription('threads', ThreadListMessage.Watched({ event: { _tag: 'Upserted', thread: draft } }))
+      s.expect(group).toBeAbsent()
+      s.subscription(
+        Subscription.keyOf('facts', ['draft,sent', 0]),
+        ThreadListMessage.LoadedFacts({ facts: [fact('draft', false, true), fact('sent', false)] }),
+      )
+      s.click(Locator.inside(group, Locator.attr('aria-expanded')))
+      s.resolve(RememberListFolds, Component.noop)
+      expectOneDraft()
+      const threads = [draft, sent]
+      s.subscription('threads', ThreadListMessage.Watched({ event: { _tag: 'Snapshot', threads } }))
+      s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads, next: null, append: false, empty: ['draft'], since: 'g:2' }))
+      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      expectOneDraft()
+    }),
+  )
+
   it.effect('scene: a page that names its empty threads draws a draft in Empty drafts on the first draw, under Earlier never', () =>
     Effect.gen(function* () {
       const s = (yield* HtmlScene.make(ThreadListNoDeps, {})).emitted(IslandEvents.TitleChanged({ title: '' })).expectMount(RowPrefetch())

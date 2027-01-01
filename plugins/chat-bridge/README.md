@@ -57,14 +57,20 @@ Mirror one notrecode thread into one Discord thread, both ways. Off by default.
     GitHub's and CircleCI's Slack deploy approvals settle in place. Anyone else is told privately and nothing changes;
     a press on a wait already answered says so. Each button names its run and wait, so it never answers a later one.
 
-12. Who may start the agent is said once per channel, in its first mirror; later mirrors there open with
+12. Guests, off by default: with guests on for a mirrored thread, a new person's first post raises one request in the inbox of
+    whoever turned them on, and the channel says that the owner was asked. Approve (`chatBridge.approveGuest`) shares that one
+    thread with them and delivers what they wrote meanwhile (20 posts at most); Deny (`chatBridge.denyGuest`) says so in the
+    channel, and nobody is asked about them again. Only a person answers, never an agent or an automation. Turning guests
+    off or ending the mirror takes open requests back. This holds in every approval mode, `full-access` included.
+
+13. Who may start the agent is said once per channel, in its first mirror; later mirrors there open with
     `Mirroring the NOTREcode thread “<title>”.` only.
 
 Each relayed message is claimed once in `chat_relays`, so a Gateway replay or a second observer relays it once.
 
 The platform sits behind `ChatAdapter` (`src/contracts.ts`); [`@notrecode/chat-discord`](../chat-discord) is the Discord one
 (Gateway over `effect/socket`, REST over `effect/http`, intents: guilds, guild messages, message content). The pure
-`identity`, `policy`, `budget` and `approvals` modules are the CB2/CB3 drafts for guest turns from chat
+`identity`, `policy`, `budget` and `approvals` modules are the CB2/CB3 drafts for turns from linked chat accounts
 ([plans/work/chat-bots.md](../../plans/work/chat-bots.md)); nothing loads them yet.
 
 ## Enable it
@@ -215,3 +221,6 @@ notre-live chat-bridge bind --thread <thread id> --remote
 12. `plugins/chat-bridge/test/guests-avatar.test.ts`, `plugins/chat-discord/test/avatar.test.ts` (M57): a guest's
     Discord avatar hash reaches the bridge, the picture is fetched from the CDN once and saved as `image/png`, a new hash
     replaces it, and a refused `participants.setFor` is retried on the next post.
+13. `plugins/chat-bridge/test/guests-asked.test.ts`: in the default approval mode a new guest raises one request, approve
+    delivers their posts, deny refuses them with one line, a second post asks nothing, guests off asks nobody, and an
+    agent, automation, MCP client, bot or guest cannot answer.

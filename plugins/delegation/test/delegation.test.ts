@@ -914,13 +914,14 @@ describe.concurrent('coordinator and subagents', () => {
               }),
             )
             assert.strictEqual(tooMany._tag, 'DelegationRefused')
-            assert.include(tooMany._tag === 'DelegationRefused' ? tooMany.hint : '', 'maxChildren')
+            assert.include(tooMany._tag === 'DelegationRefused' ? tooMany.hint : '', 'notre config set delegation.maxChildren <n> --scope installation')
+            assert.notInclude(tooMany._tag === 'DelegationRefused' ? tooMany.hint : '', 'plugins.builtin')
             // One call takes up to `maxTasksPerCall` tasks (default 8): past it the refusal names the setting to raise.
             const tooManyAtOnce = yield* Effect.flip(
               kernel.invoke(agentDelegate, { threadId: thread.id, tasks: [task(0), ...Array.from({ length: 8 }, (_, index) => task(index + 1))] }),
             )
             assert.strictEqual(tooManyAtOnce._tag, 'DelegationRefused')
-            assert.include(tooManyAtOnce._tag === 'DelegationRefused' ? tooManyAtOnce.hint : '', 'maxTasksPerCall')
+            assert.include(tooManyAtOnce._tag === 'DelegationRefused' ? tooManyAtOnce.hint : '', 'delegation.maxTasksPerCall')
           }).pipe(Effect.provideService(CurrentInvocation, alice)),
           [],
           { maxChildren: 6 },

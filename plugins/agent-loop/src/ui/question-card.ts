@@ -420,18 +420,26 @@ const styles = {
     '&[data-question-batch]': {
       display: 'flex',
       flexDirection: 'column',
-      maxHeight: 'min(calc(50dvh - 24px), calc(100dvh - 384px))',
+      // The card fits the dock (`thread-panel-part.ts`, the dock's max height): only its questions shrink and scroll
+      // (`batchBody`). Its head and its Skip/Submit row keep their height, so Submit is never cut under the composer and
+      // the card never runs over the thread header (owner, ask hzxabq1v, 2026-12-31). A floor on the dock is what pushed
+      // the composer out of a 440 px window; the dock's max height bounds the card, not a minimum.
+      flex: '0 1 auto',
       minHeight: 0,
-      phone: { maxHeight: '58dvh' },
+      '& > :not([data-question-body])': { flexShrink: 0 },
     },
   }),
-  /** The questions of a batch: the only part of the batch card that scrolls, so the head and the Submit row never move. */
+  /**
+   * The questions of a batch: the card's body, capped at 40 % of the window or 320 px, so the questions scroll inside it
+   * and never collapse to 0 px (ask hzxabq1v, 2026-12-31).
+   */
   batchBody: css.class({
     display: 'flex',
     flexDirection: 'column',
     gap: 1,
     flex: '1 1 auto',
     minHeight: 0,
+    maxHeight: 'min(40dvh, 320px)',
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     // A container for its own scroll state: the fade below shows only while the questions run past the bottom.
@@ -488,7 +496,22 @@ const styles = {
   batchItem: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   /** The head of a batch: how many questions wait, and one small Skip all on the right. */
   batchHead: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
-  batchCount: css.class({ fontSize: 'xs', fontWeight: 'medium', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  batchCount: css.class({
+    fontSize: 'xs',
+    fontWeight: 'medium',
+    color: 'fg-muted',
+    fontVariantNumeric: 'tabular-nums',
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    // Short windows: the asker and the count give way to the one-line "1 of 3 · Database".
+    '@media (max-height: 520px)': {
+      '& [data-question-long]': { display: 'none' },
+      '& [data-question-short]': { display: 'inline' },
+    },
+    '& [data-question-short]': { display: 'none' },
+  }),
   skipped: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   /** One line per visual review: what it shows, then the button that opens it. */
   review: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
@@ -1190,6 +1213,11 @@ export const QuestionCardNoDeps = Def.make({
         .on('click', () => QuestionCardMessage.Folded())
         .children(h.span.class(model.folded ? stackIcons.chevron : stackIcons.chevronUp).attr('aria-hidden', 'true'))
     /** Nothing to say over the prompt: a row for the fold alone would be an empty line. */
+    /** A question's short name for the one-line batch head: the start of its question, as asked. */
+    const shortTitle = (question: Question) => {
+      const words = question.question.replace(/\s+/gu, ' ').trim()
+      return words.length > 40 ? `${words.slice(0, 39)}…` : words
+    }
     const untitled = (question: Question) => docked && !model.folded && question.header === undefined && origin(question).length === 0
     // A docked question with a header: the thread line above already states its text ("<agent> asks: …"), so the form shows the header and the choices only.
     const statedAbove = (question: Question) => docked && !model.folded && question.header !== undefined && origin(question).length === 0
@@ -1327,8 +1355,10 @@ export const QuestionCardNoDeps = Def.make({
         .attr('data-question-item', each.id)
         .class(styles.batchItem)
         .children(
-          ...head(each, `${String(index + 1)} of ${String(open.length)}`, true),
-          ...(untitled(each) ? [] : [prompt(each)]),
+          // The first question's head is the batch head's line above (its count, Skip and expand); the others keep their own.
+          ...(index === 0 ? [] : head(each, `${String(index + 1)} of ${String(open.length)}`, true)),
+          // A head with no label holds its question's text; the first question has no head of its own, so its text stands here.
+          ...(index > 0 && untitled(each) ? [] : [prompt(each)]),
           ...(each.preview === null
             ? []
             : [QuestionAnswer.preview(h, { html: each.preview, label: 'Preview', choice: false, picture: pictureOf(each)(each.preview) })]),
@@ -1363,19 +1393,45 @@ export const QuestionCardNoDeps = Def.make({
         .children(
           ...settledView(settled),
           h.div.class(styles.batchHead).children(
-            h.span
-              .class(styles.batchCount)
-              .children(
-                ...(asker === null ? [] : [h.span.attr('data-question-asker', asker).children(`${asker} asked you`), ' · ']),
-                h.span.attr('data-question-count', String(open.length)).children(`${String(open.length)} questions`),
-              ),
-            h.button
-              .attr('type', 'button')
-              .class(styles.action)
-              .attr('data-question-skip-form', '')
-              .attr('disabled', model.busy ? '' : undefined)
-              .on('click', () => QuestionCardMessage.Skipped())
-              .children('Skip all'),
+            h.span.class(styles.batchCount).children(
+              ...(asker === null
+                ? []
+                : [
+                    h.span.attr('data-question-asker', asker).attr('data-question-long', '').children(`${asker} asked you`),
+                    h.span.attr('data-question-long', '').children(' · '),
+                  ]),
+              h.span
+                .attr('data-question-count', String(open.length))
+                .attr('data-question-long', '')
+                .children(`${String(open.length)} questions`),
+              // A short window keeps one line: "1 of 3 · Which database?" (the first question still waits).
+              h.span.attr('data-question-short', '').children(`1 of ${String(open.length)} · ${open[0] === undefined ? '' : shortTitle(open[0])}`),
+            ),
+            // The one head of the batch: the first question's own Skip, expand and fold, then Skip all. Its item head is
+            // not drawn, so the card shows one line above the questions, not two.
+            h.span.class(styles.trail).children(
+              ...(open[0] === undefined
+                ? []
+                : [
+                    h.button
+                      .attr('type', 'button')
+                      .class(styles.action)
+                      .attr('data-question-skip', open[0].id)
+                      .attr('aria-pressed', model.skipped[open[0].id] === true ? 'true' : undefined)
+                      .attr('disabled', model.busy ? '' : undefined)
+                      .on('click', () => QuestionCardMessage.SkippedQuestion({ id: open[0]?.id ?? '' }))
+                      .children(model.skipped[open[0].id] === true ? 'Answer instead' : 'Skip'),
+                    expand(open[0]),
+                  ]),
+              h.button
+                .attr('type', 'button')
+                .class(styles.action)
+                .attr('data-question-skip-form', '')
+                .attr('disabled', model.busy ? '' : undefined)
+                .on('click', () => QuestionCardMessage.Skipped())
+                .children('Skip all'),
+              ...(docked ? [fold()] : []),
+            ),
           ),
           h.div
             .class(styles.batchBody)

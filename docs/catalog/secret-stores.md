@@ -25,3 +25,4 @@ says which store a new key lands in.
 1. `secret-stores.order`: the backend ids to try, in order; ids it does not name follow by their own number, and the
    environment is always read first.
 2. `secret-stores.writeTo`: the backend `secrets.set` writes to, or `auto` for the first ready writable one.
+3. `secret-stores.cacheSeconds`: how long a value read from an OS keyring is reused in memory (default `0`, off).

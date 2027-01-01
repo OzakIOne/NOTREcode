@@ -1101,7 +1101,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           if (input.tasks.length > maxTasksPerCall)
             return yield* new DelegationRefused({
               message: `${input.tasks.length} tasks in one call exceed the limit of ${maxTasksPerCall}`,
-              hint: 'Split the work into several agent.delegate calls, or raise plugins.builtin.delegation.config.maxTasksPerCall.',
+              hint: 'Split the work into several agent.delegate calls, or raise the cap: notre config set delegation.maxTasksPerCall <n> --scope installation (at most 64).',
             })
           const parent = yield* kernel.invoke(threadsGet, { thread: parentId }).pipe(Effect.mapError(failure(`threads.get ${parentId}`)))
           const above = yield* byChild(parentId)
@@ -1116,7 +1116,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           if (depth > maxDepth)
             return yield* new DelegationRefused({
               message: `delegation depth ${depth} exceeds the limit ${maxDepth}`,
-              hint: 'Do this task yourself, or raise plugins.builtin.delegation.config.maxDepth.',
+              hint: 'Do this task yourself, or raise the cap: notre config set delegation.maxDepth <n> --scope installation (at most 5).',
             })
           const maxChildren = Option.getOrElse(yield* resolveSetting({ key: 'delegation.maxChildren', schema: Schema.Int }), () => options.maxChildren ?? 8)
           const maxUncollected = Option.getOrElse(
@@ -1162,14 +1162,14 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           if (working.size + input.tasks.length > maxChildren)
             return yield* new DelegationRefused({
               message: `${TextKit.plural({ count: working.size, one: 'subagent' })} working or in line (of ${maxChildren} allowed) and ${input.tasks.length} more would exceed maxChildren`,
-              hint: 'Wait for them to finish, or raise plugins.builtin.delegation.config.maxChildren.',
+              hint: 'Wait for them to finish, or raise the cap: notre config set delegation.maxChildren <n> --scope installation (at most 32).',
             })
           if (uncollected + input.tasks.length > maxUncollected)
             return yield* new DelegationRefused({
               message: `${TextKit.plural({ count: uncollected, one: 'subagent result' })} uncollected (of ${maxUncollected} allowed) and ${input.tasks.length} more would exceed maxUncollected`,
               // `delegation.report` is not a tool an agent may call: their batch's report posts them here when its last
               // child ends, and `agent.children` shows one without taking it.
-              hint: 'Their report posts them in this thread once their batch ends (wake: "each" posts each as it ends); agent.children reads one now without collecting it. Otherwise raise plugins.builtin.delegation.config.maxUncollected, or delegate fewer at once.',
+              hint: 'Their report posts them in this thread once their batch ends (wake: "each" posts each as it ends); agent.children reads one now without collecting it. Otherwise raise the cap: notre config set delegation.maxUncollected <n> --scope installation (at most 200), or delegate fewer at once.',
             })
           if (loadBelow !== undefined) {
             const metrics = yield* kernel.invokeEncoded('machine.metrics', {}).pipe(Effect.option)
@@ -1177,7 +1177,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             if (Option.isSome(load) && load.value >= loadBelow)
               return yield* new DelegationRefused({
                 message: `machine load ${load.value} is at or above ${loadBelow}: no subagent was started`,
-                hint: 'Wait for running subagents to finish, or raise plugins.builtin.delegation.config.loadBelow.',
+                hint: 'Wait for running subagents to finish, or raise the cap: notre config set delegation.loadBelow <n> --scope installation.',
               })
           }
           const turn = Option.flatMap(caller, detail => decodeTurnInput(detail.input))

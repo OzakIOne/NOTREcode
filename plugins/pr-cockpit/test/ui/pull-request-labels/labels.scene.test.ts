@@ -3,6 +3,7 @@ import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { Dialog, DialogEvents } from '@effect/ui-kit'
 import { describe, expect, it, afterEach, vi } from '@effect/vitest'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { Effect, Schema } from 'effect'
 import type { LabelCandidatesOutput } from '../../../src/contracts/pull-request-label-contracts.ts'
 import type { PullRequestLabelCandidate } from '../../../src/domain/pull-request-labels.ts'
@@ -70,6 +71,17 @@ const openPicker = (s: Scene, output: LabelCandidatesOutput = found()) => {
 }
 
 describe('labels picker scene', () => {
+  it.effect('keeps the same small button target with and without permission to change labels', () =>
+    Effect.gen(function* () {
+      for (const viewerMayLabel of [true, false]) {
+        const scene = yield* sceneOf(detail({ labels: [], viewerMayLabel }))
+        const triggers = scene.all(button('Change labels'))
+        expect(triggers).toHaveLength(1)
+        expect(triggers[0]?.attrs?.['class']).toContain(buttonClasses.ghostSm)
+      }
+    }),
+  )
+
   it.effect('shows None when empty and a disabled Change labels trigger with its tooltip without triage access', () =>
     Effect.gen(function* () {
       const s = yield* sceneOf(detail({ labels: [], viewerMayLabel: false }))

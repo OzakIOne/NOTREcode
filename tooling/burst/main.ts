@@ -1,7 +1,7 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Clock, Console, Duration, Effect, FileSystem, Path, Runtime, Schema, Stdio } from 'effect'
-import { Gates } from '../land/gates.ts'
+import { Gates } from '../gates/gates.ts'
 import { BurstPlanner, SliceManifest } from './manifest.ts'
 import { Precheck, type PrecheckCheckResult } from './receipt.ts'
 import { BurstTally, TallyWriter } from './tally.ts'

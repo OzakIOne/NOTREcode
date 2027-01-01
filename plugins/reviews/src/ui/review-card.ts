@@ -441,7 +441,7 @@ export const ReviewCardNoDeps = Def.make({
           ? h.span.class(styles.number)
           : h.button
               .attr('type', 'button')
-              .class(classes(buttonClasses.ghostXs, styles.number))
+              .class(classes(buttonClasses.ghostSm, styles.number))
               .attr('aria-label', `Comment on ${file.path}:${number}${side === 'old' ? ' (old)' : ''}`)
               .disabled(!open)
               .on('click', ReviewCardMessage.OpenedLine({ file: file.path, line: number, side }))

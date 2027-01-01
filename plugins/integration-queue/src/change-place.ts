@@ -87,7 +87,7 @@ const commitOf = Effect.fn('fleet change commit')(function* (input: {
         'commit_id',
       ],
       cwd: input.repo,
-    })
+    }).pipe(Effect.catchTag('OutputCut', error => CheckoutUnread.of({ stderr: error.message, repo: input.repo })))
     if (ran.exitCode !== 0) return yield* CheckoutUnread.of({ stderr: ran.stderr, repo: input.repo })
 
     return ran.stdout.trim() === '' ? null : ran.stdout.trim()
@@ -98,7 +98,11 @@ const commitOf = Effect.fn('fleet change commit')(function* (input: {
     const branch = input.refs.get(`refs/remotes/origin/${name}`) ?? input.refs.get(`refs/heads/${name}`)
     if (branch !== undefined) return branch
     if (/^[0-9a-f]{7,40}$/u.test(name)) {
-      const ran = yield* run({ spawner: input.spawner, command: 'git', args: ['--git-dir', input.gitDir, 'rev-parse', '-q', '--verify', `${name}^{commit}`] })
+      const ran = yield* run({
+        spawner: input.spawner,
+        command: 'git',
+        args: ['--git-dir', input.gitDir, 'rev-parse', '-q', '--verify', `${name}^{commit}`],
+      }).pipe(Effect.catchTag('OutputCut', error => CheckoutUnread.of({ stderr: error.message, repo: input.gitDir })))
       if (ran.exitCode === 0) return ran.stdout.trim()
     }
     // A change id follows its rewrites, so it is asked before the commit it had when the wait was armed.
@@ -175,8 +179,8 @@ export const makePlaceReader = (spawner: Spawner) => {
         ...lines,
         ...names.flatMap(name => [`refs/remotes/origin/${name}`, `refs/heads/${name}`]),
       ],
-    })
-    if (listed.exitCode !== 0 || listed.truncated) return yield* CheckoutUnread.of({ stderr: listed.stderr, repo })
+    }).pipe(Effect.catchTag('OutputCut', error => CheckoutUnread.of({ stderr: error.message, repo })))
+    if (listed.exitCode !== 0) return yield* CheckoutUnread.of({ stderr: listed.stderr, repo })
     const refs = new Map(listed.stdout.split('\n').map(line => [line.slice(line.indexOf(' ') + 1), line.slice(0, line.indexOf(' '))] as const))
     const at = [gitDir, ...lines.map(ref => `${ref} ${refs.get(ref) ?? ''}`)].join('\n')
     if (judged?.refs !== at) judged = { refs: at, places: new Map() }
@@ -186,7 +190,9 @@ export const makePlaceReader = (spawner: Spawner) => {
       commit => !places.has(commit),
     )
     if (unjudged.length > 0) {
-      const ran = yield* run({ spawner, command: 'bash', args: ['-c', placeScript, 'bash', gitDir, base, String(unjudged.length), ...unjudged, ...open] })
+      const ran = yield* run({ spawner, command: 'bash', args: ['-c', placeScript, 'bash', gitDir, base, String(unjudged.length), ...unjudged, ...open] }).pipe(
+        Effect.catchTag('OutputCut', error => CheckoutUnread.of({ stderr: error.message, repo })),
+      )
       for (const place of placesIn(ran.stdout)) places.set(place.commit, place)
     }
     for (const [index, ask] of asks.entries()) {

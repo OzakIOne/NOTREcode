@@ -42,7 +42,7 @@ The constant yes baseline has no model or measured runtime. Harm is a subset of 
 
 ## Remaining work
 
-- [ ] Regrade the four sets with independent outcomes when approved evidence includes final subagent reports, subsequent thread messages, wake necessity and matching baseline runs. Include both outcomes for every caller before judging benefit. ^cb7ms9ya
+- [ ] Regrade the four sets with independent outcomes when approved evidence includes final subagent reports, subsequent thread messages, wake necessity and matching baseline runs. Include both outcomes for every caller before judging benefit. decided: A — owner, 1 Jan 2027: real texts on Claude accounts only ^cb7ms9ya
 - [x] For cyekjhpk, link each judged memory archive to its later human review. Eve 7d8d90239ef16619 failed before the link. b0bbcee85bddd3c7 passed 11 tests, including 3 judge answers, 2 human reviews and 1 override. ^dc7h3r8p
 - [ ] Extend the link beyond memory cleanup for cyekjhpk when a caller has an explicit human choice tied to one answer; a retry or a later message leaves the outcome unknown. On December 31 only approvals/risk has one: a person approves or rejects the call the advisor described. The guard cannot see that answer: `runs.approve`, `runs.reject` and `runs.decideMany` decide it by the request digest, so the digest must be carried from the park to the guard's review. ^h7jk3m2s
 - [x] For cyekjhpk, count self-improve’s separate signal call without changing its prompt. callers.test.ts and signal-advice-wired.test.ts verify counts, reported cost and unreadable verdicts. ^ds5br8mq

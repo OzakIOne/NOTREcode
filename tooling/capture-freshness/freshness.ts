@@ -4,7 +4,7 @@ import { SceneIndex } from '@notrecode/ui-scenes/discovery'
 
 /**
  * Whether the committed captures still show the code (r34: "screenshots must refresh when a view's code changes"). A
- * capture group is one plugin's scene captures (`scene:<plugin>`, `apps/web/artifacts/scene-*.webp`) or its proofs:generate
+ * capture group is one plugin's scene captures (`scene:<plugin>`, `scene-*.webp`) or its proofs:generate
  * panel and Settings captures (`panel:<plugin>`, `apps/web/artifacts/generated/*.webp`). Its stamp is the content hash of
  * the plugin's UI files (`GateCache.fingerprint`), written by the runner that took the pictures into its own file
  * (`apps/web/artifacts/capture-stamps/<kind>.<plugin>.txt`, so two lines that retake different groups never touch the
@@ -63,7 +63,10 @@ const sceneGroups = Effect.fn('capture freshness scenes')(function* (root: strin
     Effect.map(
       existing(
         root,
-        entry.scenes.scenes.map(scene => `apps/web/artifacts/scene-${scene.id}-${scene.viewport === 'phone' ? 390 : 1280}-dark.webp`),
+        entry.scenes.scenes.map(scene => {
+          const directory = scene.picture === undefined ? 'apps/web/artifacts' : `plugins/${entry.scenes.plugin}/artifacts/${scene.picture}`
+          return `${directory}/scene-${scene.id}-${scene.viewport === 'phone' ? 390 : 1280}-dark.webp`
+        }),
       ),
       (captures): CaptureGroup => ({ key: `scene:${entry.scenes.plugin}`, kind: 'scene', plugin: entry.scenes.plugin, captures }),
     ),

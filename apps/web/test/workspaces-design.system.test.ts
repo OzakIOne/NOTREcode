@@ -9,8 +9,9 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
 /**
  * The Workspaces landing board on the real app (owner round 50, after DSH's Workspaces page): two real JJ projects, one
  * collapsible section each with its counts and its Land all ready, one row per thread workspace with its state, and at
- * 390 px every control a 44 px target with nothing panning sideways. Land all ready lands the project's ready workspaces
- * behind its confirmation. No provider keys: the scripted model answers and nothing else runs. The screenshots are the
+ * 390 px every control a 44 px target with nothing panning sideways. Land all ready queues the project's ready workspaces
+ * for landing behind its confirmation, and the notice names what it queued: the land queue lands them, not this page. No
+ * provider keys: the scripted model answers and nothing else runs. The screenshots are the
  * contact sheet's `after` column (`apps/web/artifacts/r50-land/`).
  */
 
@@ -213,10 +214,12 @@ describe('the Workspaces landing board on the real app', () => {
 
             // Last, on the phone: Confirming Land all ready queues the listed work. Refresh after both entries settle.
             if (phone(viewport)) {
+              const already = `[data-workspace="${threads.get('Settings search experiment')}"]`
               yield* clickSelector(page, `${section(notrecode)} [data-action="land-all"]`)
               yield* seeAttached(page, '#page-dialog')
               yield* seeText(page, '#page-dialog', 'Land 2 ready workspaces of notrecode?')
               yield* seeText(page, '#page-dialog', 'Add the landing board to Workspaces')
+              yield* seeText(page, '#page-dialog', 'Each one is queued for landing; a thread the queue refuses is reported, and the rest still queue.')
               yield* shoot('after-land-all-confirm')
               yield* clickSelector(page, '#page-dialog-confirm')
               yield* seeGone(page, '#page-dialog')
@@ -233,6 +236,7 @@ describe('the Workspaces landing board on the real app', () => {
               )
               yield* clickSelector(page, '#workspaces-filters [data-action="refresh"]')
               yield* seeText(page, `${section(notrecode)} [data-project-counts]`, '3 done')
+              yield* seeText(page, already, 'Nothing to land')
             }
 
             yield* Effect.promise(() => page.close())

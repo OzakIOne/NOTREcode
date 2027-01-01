@@ -128,7 +128,7 @@ Every slice: own jj revision, Conventional Commit, migrate every caller and dele
 ### D10 — Finish dupes-knip T8 and T3 (tests)
 
 1. T8: move the 35 `turns.json` writers to `withScript` (`apps/cli/test/harness.ts:74`), 5 files per revision.
-2. T3: `apps/web/test/served-server.ts` shared by the 4 served-UI system tests (run on cascade).
+2. T3: `apps/web/test/served-server.ts` shared by the 4 served-UI system tests (run on a fleet host).
 
 ## 3. Owner decisions
 

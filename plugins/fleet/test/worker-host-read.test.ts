@@ -30,7 +30,7 @@ const fullReading: HostMetrics = {
  * Joins with a hand-written `Hello` of an older worker and holds the session for the scope: without machine readings, or
  * (`asked`) with the full reading only, recording what it is asked and answering it.
  */
-const joinAsOlder = (input: { readonly url: string; readonly token: string; readonly workerId: string; readonly asked?: Array<string> }) =>
+const joinAsOlder = (input: { readonly url: string; readonly token: string; readonly workerId: string; readonly asked?: (tag: string) => void }) =>
   Effect.gen(function* () {
     const socket = yield* Socket.makeWebSocket(input.url)
     const writer = yield* socket.writer
@@ -51,7 +51,7 @@ const joinAsOlder = (input: { readonly url: string; readonly token: string; read
         ),
         Effect.flatMap(asks =>
           Effect.forEach(asks, ({ requestId, ask }) => {
-            input.asked?.push(ask._tag)
+            input.asked?.(ask._tag)
             return writer.write(Schema.encodeSync(WorkerMessageJson)({ _tag: 'HostRead', requestId, answer: { _tag: 'Metrics', metrics: fullReading } }))
           }),
         ),
@@ -107,14 +107,25 @@ describe('fleet.readHost', () => {
         assert.deepStrictEqual(Object.keys(numbers).sort(), ['cpuPercent', 'disk', 'host', 'load', 'memory'])
 
         const asked: Array<string> = []
+        const outstanding: Array<number> = []
         const token = yield* cluster.coordinator.issueEnrollmentToken(60_000, { workerId: 'old-2' })
-        yield* joinAsOlder({ url: cluster.coordinator.url, token, workerId: 'old-2', asked })
+        yield* joinAsOlder({
+          url: cluster.coordinator.url,
+          token,
+          workerId: 'old-2',
+          asked: tag => {
+            asked.push(tag)
+            // The worker has received ReadHost but has not written HostRead yet.
+            outstanding.push(cluster.coordinator.outstanding('old-2'))
+          },
+        })
         const read = cluster.kernel.invoke(fleetReadHost, { worker: 'old-2', ask: { _tag: 'Status' } })
         const { host, cpuPercent, load, memory, disk, unavailable } = fullReading
         const expected = { _tag: 'Status' as const, status: { host, cpuPercent, load, memory, disk, unavailable } }
         assert.deepStrictEqual(yield* read, expected)
         assert.deepStrictEqual(yield* read, expected, 'still connected for the next read')
         assert.deepStrictEqual(asked, ['Metrics', 'Metrics'])
+        assert.deepStrictEqual(outstanding, [0, 0], 'neither pending host reading makes the one-slot worker busy')
 
         const tools = yield* cluster.kernel.invoke(fleetHostTools, { host: 'old-2', check: 'now' })
         assert.strictEqual(tools.hosts[0]?.waiting?.cause, 'outdated')

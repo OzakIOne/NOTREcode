@@ -9,10 +9,16 @@ node verification/bench/tab-memory/tab.ts                              # 6,000 m
 node verification/bench/tab-memory/tab.ts --width 390 --runs 5         # phone width, five browsers on one server
 node verification/bench/tab-memory/tab.ts --dist /path/to/built-page   # keep the built page, or measure an older one
 node verification/bench/tab-memory/tab.ts --profile out --snapshot out # a CPU profile and a heap snapshot per stage
+node verification/bench/tab-memory/tab.ts --covered 4 --messages 300   # four thread tabs behind the one on screen, answering
 ```
 
 Each stage prints one JSON line; the script's own comment says what the fields are. `--dist` reuses the page in that
 folder: build one from another commit to compare two pages on the same server and thread.
+
+`--covered <n>` opens n thread tabs behind the one on screen and measures them while they answer: `covered-idle` (10 s, no
+answer), `covered-streaming` (20 s, every covered thread answers in turn) and `covered-return`, which brings one covered tab
+to the front and reports whether it shows every send and every finished answer. Frames, kB, CPU, heap and nodes add up over
+all the tabs.
 
 ## The thread it generates
 

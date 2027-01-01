@@ -587,7 +587,7 @@ const foldable = MemoryDef.fragment((h, model: MemoryModel, line: string, text: 
     Button(h, { props: { type: 'button' }, onPress: MemoryMessage.ToggledLine({ line }) })
       .attr('data-line-toggle', line)
       .attr('aria-expanded', String(open))
-      .class(buttonClasses.ghostXs)
+      .class(buttonClasses.ghostSm)
       .children(open ? 'Show less' : 'Show all'),
   )
 })

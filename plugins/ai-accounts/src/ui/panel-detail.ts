@@ -241,7 +241,7 @@ const settingsTab = PanelDef.fragment((h, model: PanelModel, view: AccountView) 
               h.button
                 .attr('type', 'button')
                 .attr('data-settings-rename', '')
-                .class(buttonClasses.ghostXs)
+                .class(buttonClasses.ghostSm)
                 .on('click', PanelMessage.PickedMenu({ value: 'rename' }))
                 .children('Edit'),
             ),

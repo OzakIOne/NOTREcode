@@ -62,6 +62,74 @@ const expected = (id: string, scheme: 'light' | 'dark') => {
   return ThemeColors.semantic({ scheme, roles: colors })
 }
 
+// Black and white bound every channel of a moving picture. Composite in paint order, including
+// the clear edge and the tinted centre of the actual scene gradient. No captured pixels are needed.
+const readingContrast = (page: Page, theme: string, scheme: 'light' | 'dark', viewport: Viewport) =>
+  Effect.gen(function* () {
+    yield* seeAttached(page, '#notre-theme-decoration [data-theme-scene]')
+    const samples = yield* Effect.promise(() =>
+      page.evaluate(isPhone => {
+        const root = document.querySelector('[data-wb-root]')
+        const glass = document.querySelector('#notre-theme-decoration [data-theme-scene]')?.nextElementSibling
+        if (!root || !glass || root.hasAttribute('data-phone') !== isPhone) throw new Error('Expected the decorated workbench and its scene glass')
+        const gradient = getComputedStyle(glass).backgroundImage
+        const tint = /((?:rgba?|color)\([^)]+\)) 22%/u.exec(gradient)?.[1]
+        if (!tint) throw new Error(`Missing scene glass plateau in ${gradient}`)
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 1
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        if (!ctx) throw new Error('Missing canvas for contrast samples')
+        const pixel = (...layers: string[]) => {
+          ctx.clearRect(0, 0, 1, 1)
+          for (const layer of layers) {
+            ctx.fillStyle = layer
+            ctx.fillRect(0, 0, 1, 1)
+          }
+          return ctx.getImageData(0, 0, 1, 1).data
+        }
+        const dock = getComputedStyle(root).backgroundColor
+        if (pixel(dock)[3] !== (isPhone ? 255 : 0)) throw new Error(`Unexpected dock background: ${dock}`)
+
+        // Exercise the page's actual sheet selectors without sending a turn or changing the open thread.
+        const panel = document.createElement('div')
+        panel.setAttribute('data-thread-panel', '')
+        const scroll = document.createElement('div')
+        scroll.id = 'thread-scroll-contrast'
+        const column = document.createElement('div')
+        column.append(document.createElement('p'))
+        scroll.append(column)
+        const chips = document.createElement('div')
+        chips.setAttribute('data-part', 'start-bar-row')
+        const header = document.createElement('header')
+        panel.append(header, scroll, chips)
+        root.append(panel)
+        try {
+          const sheet = () => getComputedStyle(column, '::before').backgroundColor
+          const conversation = sheet()
+          const toolbar = getComputedStyle(header).backgroundColor
+          panel.setAttribute('data-thread-empty', 'true')
+          const surfaces = { conversation, toolbar, suggestions: sheet(), chips: getComputedStyle(chips).backgroundColor }
+          return Object.entries(surfaces).flatMap(([surface, paint]) => {
+            if (!pixel(paint)[3]) throw new Error(`Missing reading surface: ${surface}`)
+            return ['#000000', '#ffffff'].flatMap(scene =>
+              ['transparent', tint].map(glassColor => {
+                const rgb = pixel(scene, glassColor, dock, paint).slice(0, 3)
+                const background = '#' + Array.from(rgb, channel => channel.toString(16).padStart(2, '0')).join('')
+                return { surface, scene, glassColor, background }
+              }),
+            )
+          })
+        } finally {
+          panel.remove()
+        }
+      }, viewport.touch === true),
+    )
+    const ink = expected(theme, scheme).fg
+    for (const { surface, scene, glassColor, background } of samples) {
+      assert.isAtLeast(ThemeColors.contrast(ink, background), 4.5, `${theme} ${scheme} ${viewport.name} ${surface} on ${scene} through ${glassColor}`)
+    }
+  })
+
 describe('Settings › Appearance themes', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
@@ -111,6 +179,7 @@ describe('Settings › Appearance themes', () => {
           )
           assert.strictEqual(surfaces.bands, 0, 'no fading band over the picture')
           assert.notInclude(['rgba(0, 0, 0, 0)', 'transparent'], surfaces.chips, 'the chips under the composer sit on a surface')
+          yield* readingContrast(page, 'koi-pond', 'light', desktop)
           yield* shoot('02-koi-pond-thread')
           yield* Effect.promise(() => page.locator('[role="tab"]:has-text("Settings")').first().click())
           yield* openThemes(page)
@@ -123,6 +192,7 @@ describe('Settings › Appearance themes', () => {
           yield* Effect.promise(() => page.mouse.move(0, 0))
           yield* Effect.promise(() => page.locator('[role="tab"]:has-text("New thread")').first().click())
           yield* seeVisible(page, '[data-thread-panel]', 20_000)
+          yield* readingContrast(page, 'night-reef', 'dark', desktop)
           yield* shoot('03-night-reef-thread')
           yield* Effect.promise(() => page.locator('[role="tab"]:has-text("Settings")').first().click())
           yield* openThemes(page)
@@ -183,6 +253,7 @@ describe('Settings › Appearance themes', () => {
           yield* paths.shoot(small, 'themes/themes-phone-01b-motion-frame-rate.png')
           yield* Effect.promise(() => small.locator('#phone-nav-new').click())
           yield* seeVisible(small, '[data-thread-panel]', 20_000)
+          yield* readingContrast(small, 'koi-pond', 'light', phone)
           yield* paths.shoot(small, 'themes-phone-02-koi-pond-thread.png')
           yield* Effect.promise(() => small.close())
           assert.deepStrictEqual(pageErrors, [], 'no page errors')

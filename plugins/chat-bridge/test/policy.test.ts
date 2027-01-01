@@ -2,16 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { type Admitted, type Admission, admission, type BindingFacts, type BindingPolicy, defaultBindingPolicy, type Refused } from '../src/policy.ts'
 import { type ChatActor, type ChatLink, ChatIdentity, ChatLinks } from '../src/identity.ts'
 import { ChatGuests } from '../src/guests.ts'
-import {
-  decidePending,
-  decideRunApproval,
-  type PendingDecision,
-  pendingActions,
-  type PendingMessage,
-  type RunApprovalAsk,
-  runApprovalButtons,
-  type RunApprovalDecision,
-} from '../src/approvals.ts'
+import { decideRunApproval, type RunApprovalAsk, runApprovalButtons, type RunApprovalDecision } from '../src/approvals.ts'
 
 /**
  * Who a chat message belongs to and who may answer it (CB2). Every rule here is a pure decision over state the plugin
@@ -207,61 +198,6 @@ describe('admission decides who speaks and how', () => {
     }
 
     assert.strictEqual(refused(admission(facts({ bindingRevoked: true }))).reason, 'binding-revoked')
-  })
-})
-
-describe('a pending guest message waits for the owner', () => {
-  const pending = (over: Partial<PendingMessage> = {}): PendingMessage => ({
-    id: 'pm_1',
-    binding,
-    thread,
-    chat: discord,
-    subject: 'bridge:discord:42',
-    text: 'run the tests please',
-    createdAt: 1_000,
-    expiresAt: 61_000,
-    answeredAt: null,
-    answer: null,
-    ...over,
-  })
-
-  const owner = { participant: 'owner@laptop', manages: true }
-
-  it('offers exactly Allow and Deny, and the owner decides once', () => {
-    assert.deepStrictEqual(
-      pendingActions.map(action => action.id),
-      ['allow', 'deny'],
-    )
-    assert.deepStrictEqual(
-      pendingActions.map(action => action.operation),
-      ['chat.pending.allow', 'chat.pending.deny'],
-    )
-    for (const action of pendingActions) assert.deepStrictEqual(action.fields, [])
-
-    const allowed = decidePending({ pending: pending(), now: 2_000, decider: owner })
-    assert.strictEqual(allowed._tag, 'Allowed')
-
-    const denied = decidePending({ pending: pending(), now: 2_000, decider: owner, answer: 'deny' })
-    assert.strictEqual(denied._tag, 'Denied')
-  })
-
-  it('refuses a decider who does not manage the binding, a stale message and a second answer', () => {
-    const past = 90_000
-    const stranger: PendingDecision = decidePending({ pending: pending(), now: 2_000, decider: { participant: 'ben@laptop', manages: false } })
-    assert.strictEqual(stranger._tag, 'PendingRefused')
-    if (stranger._tag !== 'PendingRefused') throw new Error('unreachable')
-    assert.strictEqual(stranger.reason, 'not-owner')
-    assert.ok(stranger.hint.length > 0)
-
-    const late = decidePending({ pending: pending(), now: past, decider: owner })
-    assert.strictEqual(late._tag, 'PendingRefused')
-    if (late._tag !== 'PendingRefused') throw new Error('unreachable')
-    assert.strictEqual(late.reason, 'expired')
-
-    const twice = decidePending({ pending: pending({ answeredAt: 1_500, answer: 'allow' }), now: 2_000, decider: owner })
-    assert.strictEqual(twice._tag, 'PendingRefused')
-    if (twice._tag !== 'PendingRefused') throw new Error('unreachable')
-    assert.strictEqual(twice.reason, 'already-answered')
   })
 })
 

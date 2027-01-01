@@ -1151,7 +1151,7 @@ const logButton = (h: Html.H<Msg>, input: { readonly line: Line; readonly model:
   return Button(h, { props: { type: 'button' }, onPress: LandingFleetMessage.ToggledLog({ bookmark }) })
     .attr('data-fleet-log', bookmark)
     .attr('aria-expanded', open ? 'true' : 'false')
-    .class(classes(buttonClasses.ghostXs, styles.actionTap))
+    .class(classes(buttonClasses.ghostSm, styles.actionTap))
     .children(open ? 'Hide log' : 'Log')
 }
 
@@ -1162,7 +1162,7 @@ const dropButton = (h: Html.H<Msg>, input: { readonly row: string; readonly mode
   return Button(h, { props: { type: 'button', disabled: input.model.busy !== '' }, onPress: LandingFleetMessage.AskedReason({ row: input.row }) })
     .attr('data-fleet-action', 'drop')
     .attr('aria-expanded', asking ? 'true' : 'false')
-    .class(classes(buttonClasses.ghostXs, styles.actionTap))
+    .class(classes(buttonClasses.ghostSm, styles.actionTap))
     .children(asking ? 'Keep' : 'Drop…')
 }
 
@@ -1196,7 +1196,7 @@ const threadEntries = (h: Html.H<Msg>, threadId: string | null) =>
     Button(h, { props: { type: 'button' }, onPress: LandingFleetMessage.PickedEntry(pageMenuItems.runArgs(entry)) })
       .key(entry.value)
       .attr('data-fleet-entry', entry.value)
-      .class(buttonClasses.ghostXs)
+      .class(buttonClasses.ghostSm)
       .children(entry.label),
   )
 
@@ -1280,7 +1280,7 @@ const rowView = (h: Html.H<Msg>, input: { readonly line: Line; readonly place: n
   const action = (marker: string, label: string, message: Msg) =>
     Button(h, { props: { type: 'button', disabled: busy }, onPress: message })
       .attr('data-fleet-action', marker)
-      .class(buttonClasses.ghostXs)
+      .class(buttonClasses.ghostSm)
       .children(label)
 
   return h.li
@@ -1416,7 +1416,7 @@ const stoppedRow = (h: Html.H<Msg>, input: { readonly line: OpenLandingLine; rea
           verdicts !== null && logButton(h, { line: verdicts, model }),
           Button(h, { props: { type: 'button', disabled: busy }, onPress: LandingFleetMessage.Requeue({ bookmark: line.bookmark }) })
             .attr('data-fleet-action', 'requeue')
-            .class(classes(buttonClasses.ghostXs, styles.actionTap))
+            .class(classes(buttonClasses.ghostSm, styles.actionTap))
             .children('Requeue'),
           dropButton(h, { row, model }),
           ...threadEntries(h, by === null ? null : (model.owners[by]?.id ?? null)),

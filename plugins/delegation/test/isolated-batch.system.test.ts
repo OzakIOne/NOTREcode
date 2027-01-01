@@ -5,13 +5,12 @@ import { withConfigBuiltin } from '@notrecode/config/builtin'
 import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { definePlugin } from '@notrecode/kernel/plugin'
+import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedStep } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
-import { builtin, local } from '@notrecode/runtime'
+import { builtin, local, type RuntimeServices } from '@notrecode/runtime'
 import { RunStates, runsWatch } from '@notrecode/runs/contracts'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { triggersPlugin } from '@notrecode/triggers'
@@ -82,21 +81,22 @@ const scriptedAgent = [
 ]
 
 const session = <A, E>(input: { readonly home: string; readonly children: Ref.Ref<ReadonlyArray<string>> }, use: Effect.Effect<A, E, Kernel | Scope.Scope>) => {
-  // Only what these cases call: a boot of every built-in imports the whole distribution first.
-  const booted = onlyBuiltins(['threads', 'runs', 'usage'])
+  const entry = (id: string, plugin: Plugin<RuntimeServices>) =>
+    builtin({ id, description: id, enabledByDefault: true, config: NoConfig, plugins: () => [plugin] })
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => [...booted.entries(distribution), ...scriptedAgent],
-    plugins: [
-      triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' }),
-      delegationPlugin({ stagger: { enabled: false } }),
-      workspacePlugin({ environment: jjEnvironment, trailerDirectory: `${input.home}/shell-trailers` }),
-      childThreads(input.children),
+    builtins: distribution => [
+      ...distribution,
+      ...scriptedAgent,
+      entry('triggers', triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' })),
+      entry('delegation', delegationPlugin({ stagger: { enabled: false } })),
+      entry('workspace', workspacePlugin({ environment: jjEnvironment, trailerDirectory: `${input.home}/shell-trailers` })),
     ],
+    plugins: [childThreads(input.children)],
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { ...process.env, NOTRECODE_HOME: input.home } })))
-  return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named)
+  return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 
 const alice = human('alice', { correlationId: 'test' })

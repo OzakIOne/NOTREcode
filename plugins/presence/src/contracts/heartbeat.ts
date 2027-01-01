@@ -39,7 +39,7 @@ const DisplayName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength
  * nobody could name leaves `owner` null rather than printing a raw id.
  */
 const WatcherOrigin = Schema.Struct({
-  /** The machine's own name as the OS reports it (`mac-1`), or the fleet worker a run was bound to; null when unknown. */
+  /** The machine's own name as the OS reports it (`my-machine`), or the fleet worker a run was bound to; null when unknown. */
   machine: Schema.NullOr(Schema.String),
   /** The person whose installation it runs on, by name; `you` when that person is the one reading presence. */
   owner: Schema.NullOr(Schema.String),

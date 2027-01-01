@@ -12,7 +12,7 @@ import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Cause, Deferred, Effect, Logger, Ref, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { chatBridgeBind, chatBridgeGuests, chatBridgeThread } from '../src/index.ts'
-import { messagesOf, type Recording, serving, session, textOf } from './harness.ts'
+import { letIn, messagesOf, type Recording, serving, session, textOf } from './harness.ts'
 
 /**
  * Multiplayer M45 (D116, VISION §6 item 24): a person who can post in a Discord thread bridged to a notrecode thread talks
@@ -128,6 +128,7 @@ describe('Discord guests on a bridged thread', () => {
           assert.strictEqual(set.rights, 'queue')
           assert.strictEqual(set.setBy, 'owner')
           yield* say(chat, { id: 'm1', author: stranger, text: 'can you fix the parser?' })
+          yield* letIn(kernel, chat, thread, guest)
           const answer = yield* chat.nextPost
           assert.strictEqual(answer.place, 'place-1', 'the same Discord thread')
           assert.include(answer.text, 'parser fixed')
@@ -160,6 +161,7 @@ describe('Discord guests on a bridged thread', () => {
             yield* say(chat, { id: 'm1', author: owner, text: 'prompter asks' })
             yield* chat.nextPost
             yield* say(chat, { id: 'm2', author: stranger, text: 'guest asks' })
+            yield* letIn(kernel, chat, thread, guest)
             assert.include((yield* chat.nextPost).text, 'probed', 'the guest’s answer still comes back')
             // The person who turned guests on created the thread: a turn on their behalf would never ask before a
             // workspace change, under any approval policy, while a prompter's turn does.
@@ -191,6 +193,7 @@ describe('Discord guests on a bridged thread', () => {
             yield* kernel.invoke(agentRun, { threadId: thread, agent: 'prober', message: { parts: [{ _tag: 'Text', text: 'owner works' }] } })
             yield* Deferred.await(working)
             yield* say(chat, { id: 'm1', author: stranger, text: 'guest asks meanwhile' })
+            yield* letIn(kernel, chat, thread, guest)
             yield* settled(kernel, thread, 2)
             yield* Deferred.succeed(posted, undefined)
             const answers = yield* chat.nextPost.pipe(Effect.repeat({ until: post => post.text.includes('probed'), times: 5 }), Effect.andThen(chat.nextPost))
@@ -246,6 +249,7 @@ describe('Discord guests on a bridged thread', () => {
             yield* kernel.invoke(agentRun, { threadId: thread, agent: 'prober', message: { parts: [{ _tag: 'Text', text: 'owner works' }] } })
             yield* Deferred.await(working)
             yield* say(chat, { id: 'm1', author: stranger, text: 'guest asks meanwhile' })
+            yield* letIn(kernel, chat, thread, guest)
             yield* settled(kernel, thread, 2)
             yield* sql`ALTER TABLE chat_bindings RENAME TO chat_bindings_away`
             yield* Deferred.succeed(posted, undefined)
@@ -275,6 +279,7 @@ describe('Discord guests on a bridged thread', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'comment' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'looks risky to me' })
+          yield* letIn(kernel, chat, thread, guest)
           const comments = yield* commentsOf(kernel, thread).pipe(
             Effect.filterOrFail(list => list.length > 0),
             Effect.retry({ times: 60 }),
@@ -302,6 +307,7 @@ describe('Discord guests on a bridged thread', () => {
           yield* serving(kernel)
           yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
           yield* say(chat, { id: 'm1', author: stranger, text: 'first' })
+          yield* letIn(kernel, chat, thread, guest)
           yield* chat.nextPost
           yield* kernel.invokeEncoded('threads.unshare', { thread, with: guest })
           yield* say(chat, { id: 'm2', author: stranger, text: 'second' })

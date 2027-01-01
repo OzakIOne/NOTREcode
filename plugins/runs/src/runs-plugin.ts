@@ -104,7 +104,7 @@ import { runsSimulate, simulateRuns } from './simulate.ts'
 import { statusLines } from './status-lines.ts'
 import { keepLists, listStorage } from './shared-values.ts'
 import { type ListForm, runsArchiveSteps, runsCompactDatabase, runsReclaimSpace, runsStoreLists } from './storage-contracts.ts'
-import { elsewherePanel, elsewhereStatusItem, rightsPanel, poolChip, runChip, runRowKind, runsPanel, runsSettings, runsStatusItem } from './ui-metadata.ts'
+import { elsewhereSection, elsewhereStatusItem, rightsPanel, poolChip, runChip, runRowKind, runsPanel, runsSettings, runsStatusItem } from './ui-metadata.ts'
 import { WaitRequests } from './wait-requests.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { DrivingSettings, HostLifetime } from '@notrecode/runtime-contracts/services'
@@ -4600,9 +4600,8 @@ export const runsPlugin = (options: RunsOptions = {}) => {
         ...runLeftovers,
         // Its activity kind: contributed only when the activity plugin is in the generation too.
         ...runActivity,
-        // Its panels: the runs list, whose Enter opens a run's stored trace in Settings › Traces; running elsewhere,
-        // which draws `runs.elsewhere`; and the other agents still live beside the thread you watch, which draws
-        // `runs.list` too. Selected by id rather than through `@notrecode/docklayout/contracts`, which would close the
+        // Runs keeps its trace action. Host draws the optional running elsewhere section.
+        // Selected by id rather than through `@notrecode/docklayout/contracts`, which would close the
         // docklayout → mcp → tools-core → inbox → runs workspace cycle; a kernel without the layout plugin simply
         // keeps no entry.
         contributeEach({
@@ -4611,13 +4610,26 @@ export const runsPlugin = (options: RunsOptions = {}) => {
             phase: 'finalize',
             name: 'ui-runs',
             map: (entries: ReadonlyArray<unknown>, input: { readonly slot?: string | undefined }) =>
-              Effect.succeed(
-                input.slot === undefined
-                  ? [...entries, runsPanel, elsewherePanel, rightsPanel, runRowKind, runsStatusItem, runsSettings, poolChip, elsewhereStatusItem, runChip]
-                  : input.slot === runChip.slot
-                    ? [...entries, runChip]
-                    : entries,
-              ),
+              Effect.gen(function* () {
+                if (input.slot !== undefined) return [...entries, ...[runChip, elsewhereSection].filter(item => item.slot === input.slot)]
+                // Host contributes independently, so its panel may not yet be in the entries at this phase.
+                const generation = yield* (yield* Kernel).generation
+                const hasHost = generation.plugins.some(plugin => plugin.id === 'host-monitor')
+                const { command: _openHost, ...statusOnly } = elsewhereStatusItem
+
+                return [
+                  ...entries,
+                  hasHost ? runsPanel : { ...runsPanel, actions: [] },
+                  elsewhereSection,
+                  rightsPanel,
+                  runRowKind,
+                  runsStatusItem,
+                  runsSettings,
+                  poolChip,
+                  hasHost ? elsewhereStatusItem : statusOnly,
+                  runChip,
+                ]
+              }),
           }),
         }),
       ]

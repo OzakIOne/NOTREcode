@@ -97,7 +97,7 @@ const styles = {
   noticeIcon: css.class({ marginTop: 0.25 }),
   noticeBody: css.class({ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }),
   noticeText: css.class({ margin: 0, maxHeight: '64px', overflowY: 'auto' }),
-  noticeActions: css.class({ flex: 'none', display: 'flex', alignItems: 'center', gap: 0.5 }),
+  noticeActions: css.class({ flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }),
   warningDetails: css.class({
     margin: 0,
     padding: 1,
@@ -304,7 +304,7 @@ const Notice = (
             .attr('type', 'button')
             .attr('aria-label', 'Dismiss device error')
             .attr('data-tip', 'Dismiss device error')
-            .class(buttonClasses.ghostXs)
+            .class(buttonClasses.ghostSm)
             .on('click', options.onDismiss)
             .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
         ),
@@ -328,15 +328,15 @@ const warningActions = (h: Html.H<DevicePanelMessage>, state: DeviceCockpitState
             .attr('type', 'button')
             .attr('aria-label', 'Retry device discovery on this environment')
             .attr('disabled', refreshing ? '' : undefined)
-            .class(buttonClasses.ghostXs)
+            .class(buttonClasses.ghostSm)
             .on('click', DevicePanelMessage.ClickedRefresh())
             .children(refreshing ? 'Retrying…' : 'Retry'),
-          h.button.attr('type', 'button').class(buttonClasses.ghostXs).on('click', DevicePanelMessage.ToggledWarningDetails()).children('Details'),
+          h.button.attr('type', 'button').class(buttonClasses.ghostSm).on('click', DevicePanelMessage.ToggledWarningDetails()).children('Details'),
           h.button
             .attr('type', 'button')
             .attr('aria-label', 'Dismiss device warning for this environment')
             .attr('data-tip', 'Dismiss device warning for this environment')
-            .class(buttonClasses.ghostXs)
+            .class(buttonClasses.ghostSm)
             .on('click', DevicePanelMessage.DismissedWarning({ signature: warning.signature }))
             .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
         ),

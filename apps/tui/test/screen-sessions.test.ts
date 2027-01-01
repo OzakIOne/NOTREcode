@@ -23,8 +23,7 @@ const builtins = await loadedBuiltins(threadScreenBuiltins)
 
 /**
  * Thread ids, session ages and the indexed-at stamp are minted per run: the snapshots keep the frame's shape, with those
- * folded to `<id>` and `<age>`. The fixture's session is dated, so its age grows with the wall clock ("6d ago", then
- * "Nov 21") and moves the padding up to the next border: the fold keeps that cell span, so the border stays put.
+ * folded to `<id>` and `<age>`. The fold keeps the cell span up to the next border, so the border stays put.
  */
 const clean = (text: string) =>
   text
@@ -68,7 +67,9 @@ describe('the sessions screen', () => {
 
         // A whole user home holding every harness's session files: the plugin reads this one, never the real `~`.
         const sessionsHome = yield* fs.makeTempDirectoryScoped({ prefix: 'notre-tui-sessions-home-' })
-        yield* writeFixtureHome(sessionsHome)
+        // Dated in a past year, so the row always prints the year and its end is cut at the same place.
+        const { codex } = yield* writeFixtureHome(sessionsHome)
+        yield* fs.writeFileString(codex, (yield* fs.readFileString(codex)).replaceAll('2026-11-21T', '2025-11-21T'))
 
         const home = yield* scratchHome(config)
         const connection = yield* bootedConnection({

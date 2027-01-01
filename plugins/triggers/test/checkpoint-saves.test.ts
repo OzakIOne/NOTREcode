@@ -21,7 +21,7 @@ const positions = (later: Queue.Queue<SourceEvent>, handled: Deferred.Deferred<v
     version: '1.0.0',
     setup: Effect.succeed(
       triggerSource({
-        type: 'fixture.positions',
+        type: 'goal.turns',
         description: 'Twenty positions that fire nothing.',
         config: Schema.Struct({}),
         describe: () => ({ summary: 'positions' }),
@@ -60,7 +60,7 @@ const started = (checkpointInterval: '1 hour' | '100 millis') =>
     yield* as(
       kernel.invoke(triggersCreate, {
         name: 'positions',
-        source: { type: 'fixture.positions', config: {} },
+        source: { type: 'goal.turns', config: {} },
         action: { _tag: 'Invoke', operation: 'fixture.record', input: { note: '{{event.key}}' } },
       }),
     )
@@ -105,11 +105,20 @@ const until = (read: Effect.Effect<ReadonlyArray<string>, unknown>, last: string
 describe('the positions a source reports', () => {
   it.live('are saved once per interval while nothing fires, and at once with a fire', () =>
     Effect.gen(function* () {
-      const { later, next, saved } = yield* started('1 hour')
+      const fires: string[] = []
+      const tracer = Tracer.make({
+        span: options => {
+          if (options.name === 'trigger fire') fires.push(options.name)
+          return new Tracer.NativeSpan(options)
+        },
+      })
+      const { later, next, saved } = yield* started('1 hour').pipe(Effect.withTracer(tracer))
+      assert.deepStrictEqual(fires, [], 'goal.turns checkpoints open no fire spans')
       assert.deepStrictEqual(yield* saved, ['{"after":1}'], 'twenty positions in one interval are one save')
 
       yield* Queue.offer(later, { key: 'fired', subject: null, summary: 'fired', data: null, cursor: { after: 21 } })
       assert.strictEqual((yield* next).outcome, 'fired')
+      assert.deepStrictEqual(fires, ['trigger fire'])
       assert.deepStrictEqual(yield* until(saved, '{"after":21}'), ['{"after":1}', '{"after":21}'])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

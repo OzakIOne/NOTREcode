@@ -1,5 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Account } from '@notrecode/models'
+import { bootScope } from '@notrecode/runtime/boot-scope'
 import { openLive, type LiveOptions } from '@notrecode/web-testing/live'
 import { ConfigProvider, Context, Effect, Layer, Logger, Schema } from 'effect'
 import { startDevRuntime } from '../../src/server/dev-runtime.ts'
@@ -28,6 +29,9 @@ export const openLiveSession = openLive({
     // The server runs in this worker, so its host reads the worker's own variables: name the machine as every test's child
     // process does (`Host.hostname`), or a page that shows it carries the real name and its picture is refused.
     globalThis.process.env['NOTRECODE_TEST_MACHINE_NAME'] ??= 'my-machine'
+    // The page draws whatever each plugin puts on it. One left out would only be missing from the picture, and no call would
+    // say so: a live page boots every plugin, now and when its settings change. Vitest's setup narrows the next file again.
+    bootScope.choose = undefined
     const flags = flagsOf(args)
     const accounts = flags.value('--models-accounts')
     return Effect.gen(function* () {

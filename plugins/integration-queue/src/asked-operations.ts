@@ -15,6 +15,6 @@ export const askedOperations = {
     run: (client, input) => client.invoke(landingEnqueue, input),
     said: 'Queued',
     // The one refusal a person fixes in Settings: the queue is a plugin, and a plugin that is off answers nothing.
-    refused: 'The landing queue is off. Turn on integration-queue in Settings to land.',
+    refused: 'The landing queue is off. Enable integration-queue in Settings to land.',
   },
 } satisfies AskedOperations

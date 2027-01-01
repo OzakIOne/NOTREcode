@@ -112,15 +112,26 @@ describe('phone quick actions in the shell update', () => {
   })
 
   it('skips a disabled or unbound remembered action and repeats the first enabled bound one', () => {
-    const gone = withQuick({ bound: ['page.gone.command', 'search'], last: 'page.gone.command', open: true, hovered: 0 })
-    const skipped = shell.update(gone, ShellMessage.RanQuickAction({ action: 'page.gone.command' }))
+    const gone = withQuick({ bound: ['page.gone.command', 'search'], last: 'page.gone.command', open: false, hovered: -1 })
+    const skipped = shell.update(gone, ShellMessage.RanQuickAction({ action: 'page.gone.command', repeat: true }))
     assert.strictEqual(skipped.model.quickActions.last, 'search')
     assert.isTrue(skipped.model.palette.open)
     assert.strictEqual(skipped.model.paletteFocus, 'phone-nav-new')
 
     const unbound = withQuick({ bound: ['inbox', 'search'], last: 'threads', open: false, hovered: -1 })
-    const repeated = shell.update(unbound, ShellMessage.RanQuickAction({ action: 'threads' }))
+    const repeated = shell.update(unbound, ShellMessage.RanQuickAction({ action: 'threads', repeat: true }))
     assert.strictEqual(repeated.model.quickActions.last, 'inbox')
+  })
+
+  it('releasing over a disabled remembered Inbox closes the fan without running New thread', () => {
+    const model = { ...withQuick({ bound: ['new-thread', 'inbox'], last: 'inbox', open: true, hovered: 1 }), pluginsLoaded: true }
+    const result = shell.update(model, ShellMessage.RanQuickAction({ action: 'inbox' }))
+    assert.isFalse(result.model.quickActions.open)
+    assert.strictEqual(result.model.quickActions.last, 'inbox')
+    assert.deepStrictEqual(result.commands, [])
+    assert.deepStrictEqual(result.model.panels, model.panels)
+    const tap = shell.update(result.model, ShellMessage.RanQuickAction({ action: 'inbox', repeat: true }))
+    assert.strictEqual(tap.model.quickActions.last, 'new-thread')
   })
 
   it('runs nothing for a disabled bubble picked from the fan', () => {

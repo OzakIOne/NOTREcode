@@ -8,7 +8,7 @@ audience: internal
 
 # Chat bots plan
 
-Status: `MUST` (owner round 17, 2026-12-04; was `CANDIDATE` 2026-11-29). Owner bot and server provided 2026-12-05 (`secret:DISCORD_BOT_TOKEN`, #maobot); deployment target notre-live on cascade. **Resume here:** the mirror slice (below) is built and proven live; next is guest turns from chat (CB2 policy, CB3 budgets) on the same `ChatAdapter`, then Slack. This is the versioned refinement of the teams draft §2c and T27–T30 (CB1–CB4 respectively); do not dispatch both sets of orders. T21–T26 and T31–T33 are not replaced. The [reference decision ledger](../15-inspiration.md#chat-platform-bots-2026-11-29) is the source for adopt/adapt/reject verdicts.
+Status: `MUST` (owner round 17, 2026-12-04; was `CANDIDATE` 2026-11-29). Owner bot and server provided 2026-12-05 (`secret:DISCORD_BOT_TOKEN`, #maobot); deployment target notre-live on a fleet host. **Resume here:** the mirror slice (below) is built and proven live; next is guest turns from chat (CB2 policy, CB3 budgets) on the same `ChatAdapter`, then Slack. This is the versioned refinement of the teams draft §2c and T27–T30 (CB1–CB4 respectively); do not dispatch both sets of orders. T21–T26 and T31–T33 are not replaced. The [reference decision ledger](../15-inspiration.md#chat-platform-bots-2026-11-29) is the source for adopt/adapt/reject verdicts.
 
 ## Context
 
@@ -220,4 +220,4 @@ its public shell without authentication and was not used as evidence.
 
 - [ ] **NOT STARTED** Chat bridge guest turns (CB1–CB4 policy and budgets), links mode slice 2, Slack — chat-bots resume line ^vp8fzy9d
 - [ ] The routed relay says when it drops rows: past its per-server cap its table drops the oldest rows without a word (plan 41 R11 report). Not built: record only, from reading the code; starts when the orchestrator gives it out (mail `c0701e0a`) ^rtdrp7ck
-- [ ] With the default approval mode (`ask`), no new Discord guest is admitted after a person turned guests on: the bridge shares the thread as a `bot`, which the approval rule reads as an agent, so the share asks again and the guest is refused. Found 2026-12-31 by `guests*.test.ts` with every plugin loaded; `full-access` admits them. Make the person's own switch cover that one share, then drop `full-access` from the chat-bridge test harness ^g4estap7
+- [x] With the default approval mode (`ask`), a new Discord guest was refused without a word to the owner after a person turned guests on. Now each new guest's first post raises one request in the owner's inbox; Approve lets them in, Deny refuses them with a line in the channel, and only a person answers (owner, 2026-12-31; D196). Proof: `plugins/chat-bridge/test/guests-asked.test.ts` ^g4estap7

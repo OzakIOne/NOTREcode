@@ -69,10 +69,10 @@ const styles = {
       paddingBlock: 0,
       paddingInline: 0,
       gap: 0,
-      width: '24px',
-      minWidth: '24px',
-      height: '24px',
-      minHeight: '24px',
+      width: 'control-sm',
+      minWidth: 'control-sm',
+      height: 'control-sm',
+      minHeight: 'control-sm',
       phone: { width: 'tap', minWidth: 'tap', height: 'tap', minHeight: 'tap' },
     },
   }),
@@ -104,7 +104,7 @@ export const ReactionBar = (
   return ReactorRow(h, { ...options, includeReact: true })
 }
 
-export const FixFindingButton = (h: ReviewH, subjectId: string, context: ReviewContext, size: 'xs' | 'sm' = 'xs') => {
+export const FixFindingButton = (h: ReviewH, subjectId: string, context: ReviewContext, inFooter = false) => {
   const view = context.handoffView
   if (view === null) {
     return null
@@ -115,7 +115,7 @@ export const FixFindingButton = (h: ReviewH, subjectId: string, context: ReviewC
   const blocked = handoffButtonBlockedBy(view)
   return h.button
     .attr('type', 'button')
-    .class(size === 'sm' ? `${buttonClasses.ghostSm} ${handoffButtonStyle} ${styles.footHandoff}` : `${buttonClasses.ghostXs} ${handoffButtonStyle}`)
+    .class(`${buttonClasses.ghostSm} ${handoffButtonStyle}${inFooter ? ` ${styles.footHandoff}` : ''}`)
     .attr('data-tip', words.tip)
     .attr('aria-description', words.tip)
     .attr('data-pr-fix-finding', subjectId)
@@ -126,7 +126,7 @@ export const FixFindingButton = (h: ReviewH, subjectId: string, context: ReviewC
     .children(words.label)
 }
 
-export const AddDiscussionButton = (h: ReviewH, subjectId: string, context: ReviewContext, size: 'xs' | 'sm' = 'xs') => {
+export const AddDiscussionButton = (h: ReviewH, subjectId: string, context: ReviewContext, inFooter = false) => {
   const view = context.handoffView
   if (view === null) {
     return null
@@ -137,7 +137,7 @@ export const AddDiscussionButton = (h: ReviewH, subjectId: string, context: Revi
   const blocked = handoffButtonBlockedBy(view)
   return h.button
     .attr('type', 'button')
-    .class(size === 'sm' ? `${buttonClasses.ghostSm} ${handoffButtonStyle} ${styles.footHandoff}` : `${buttonClasses.ghostXs} ${handoffButtonStyle}`)
+    .class(`${buttonClasses.ghostSm} ${handoffButtonStyle}${inFooter ? ` ${styles.footHandoff}` : ''}`)
     .attr('data-tip', words.tip)
     .attr('aria-description', words.tip)
     .attr('data-pr-add-discussion', subjectId)
@@ -275,13 +275,13 @@ export const Remark = (h: ReviewH, options: RemarkOptions) => {
             editing === null &&
             h.button
               .attr('type', 'button')
-              .class(buttonClasses.ghostXs)
+              .class(buttonClasses.ghostSm)
               .on('click', reviewing(ReviewMessage.OpenedField({ field: edit, text: remark.body })))
               .children('Edit'),
           options.fixable && written && FixFindingButton(h, remark.id, context),
           options.fixable && written && AddDiscussionButton(h, remark.id, context),
           h.a
-            .class(`${buttonClasses.ghostXs} ${styles.iconButton}`)
+            .class(`${buttonClasses.ghostSm} ${styles.iconButton}`)
             .attr('href', remark.url)
             .attr('target', '_blank')
             .attr('rel', 'noreferrer')

@@ -35,6 +35,10 @@
     "plugins": ["browser-use", "threads"],
     "why": "checks that both offer their reads and keep their signals to the page, without calling either"
   },
+  "apps/cli/test/preset-stale-dogfood.system.test.ts": {
+    "plugins": ["agent-loop", "web-tools"],
+    "why": "reads the state of the two plugins its preset switches, without calling them"
+  },
   "apps/cli/test/setup-subscription-report.test.ts": {
     "plugins": ["agent-runtimes", "ai-accounts"],
     "why": "reads the setup step ai-accounts adds about agent-runtimes"
@@ -107,6 +111,10 @@
     "plugins": ["inbox"],
     "why": "reads the settings inbox declares"
   },
+  "plugins/plugin-manager/test/marketplace-subdir.system.test.ts": {
+    "plugins": ["prompt-stash", "skills"],
+    "why": "previews a pack that sets a setting of prompt-stash and adds a skill"
+  },
   "plugins/plugin-manager/test/pack-repository.test.ts": {
     "plugins": ["skills"],
     "why": "installs a pack whose skills the skills plugin finds"
@@ -122,5 +130,9 @@
   "plugins/plugin-manager/test/user-presets.test.ts": {
     "plugins": ["web-tools"],
     "why": "switches web-tools through a preset"
+  },
+  "plugins/skill-bench/test/contest.system.test.ts": {
+    "plugins": ["side-chat"],
+    "why": "the clean-up of old threads asks for the kinds side-chat hides, in some runs only"
   }
 }

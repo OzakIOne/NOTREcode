@@ -212,7 +212,7 @@ The last 30 gate records on 27 December from 12:57:58 to 17:25:31 include 12 pus
 (`tooling/cache`, AGENTS.md Toolchain 11). So step 2 describes a rule that is on, not a shadow. The further step, letting the rule remove
 picks (step 4), is **not built**.
 
-*Known cases.* Each was run once on m1, unchanged version first, with the tool of main `5f567642cd7b`. "Skip" is what the rule would do on the changed version.
+*Known cases.* Each was run once on a fleet host, unchanged version first, with the tool of main `5f567642cd7b`. "Skip" is what the rule would do on the changed version.
 
 | Known case | Skip? | Why |
 | --- | --- | --- |
@@ -226,14 +226,14 @@ picks (step 4), is **not built**.
 | 12, 16 picked needlessly | **yes**, wanted | no input changed, and the test was green |
 | 17 picked needlessly | unknown | not run |
 
-*Gates.* In 215 gates on m1 since 2026-12-26 04:01, unit files only: 18,503 of 94,978 picks (19 %) were skipped. Of 89 red files in 66
+*Gates.* In 215 gates on a fleet host since 2026-12-26 04:01, unit files only: 18,503 of 94,978 picks (19 %) were skipped. Of 89 red files in 66
 versions none would have been skipped. The recorded test time saved per gate with a skip is 30 s in the middle and 64 s on average; on the
 clock about a quarter of that (calculated for 4 workers).
 
 *Decision.* The gates keep skipping as they do today, because no wrong skip was found in
 these 215 gates, which all ran after the repair of the two proven ones above. Removing picks waits for one more check: for the next
 30 landings with a skip, the skipped files (at most 100 per landing, a random sample above that) run once by name on another host, on the
-revision the gate tested. Red on m1 too, with a valid stored pass, is a wrong skip: the store then stops serving that kind of file until the
+revision the gate tested. Red on a fleet host too, with a valid stored pass, is a wrong skip: the store then stops serving that kind of file until the
 cause is fixed. Red only on the other host is looked into first, because an input the key lacks (a variable, a file outside the checkout)
 shows up the same way; only without such a cause is it listed apart as a difference between hosts.
 
@@ -271,8 +271,9 @@ rule starts in the shadow (step 2).
 
 ## Open work from the December 7 list
 
-- [ ] **IN PROGRESS** `landing.history` right after a server start is still slow: one call took 6.3 s at 08:44:36 on 2026-12-25, in the second the server started; every later call took 0.2 to 90 ms, with no landing in between. First step: time the first call after a start and after a landing on a scratch server, one short run on m1 when the landing checks leave room — orchestrator's mail `e9d8fcbc`, 2026-12-24 ^hst0ryrd
-- [ ] **PARTIAL** Lander pieces: versioned land-line, generated research index, one stamp per capture group, plans:check duplicate ids and not-started rows, installed-bundle smoke, tree guards, fmt-check cache, ≤ 3 min checks — `b5296dc614`, `7cb529eb32`, `9d5c2a9960`, `01edcc9ab2`; the false-safe bench proof is open (`p4wyedkc`) ^ytf0q3hj
+- [ ] **IN PROGRESS** `landing.history` right after a server start is still slow: one call took 6.3 s at 08:44:36 on 2026-12-25, in the second the server started; every later call took 0.2 to 90 ms, with no landing in between. First step: time the first call after a start and after a landing on a scratch server, one short run on a fleet host when the landing checks leave room — orchestrator's mail `e9d8fcbc`, 2026-12-24 ^hst0ryrd
+next (diagnosis 31 Dec 2026): Read the trace for the first call after a start. If the landed-copy comparison dominates, warm the verdict memory from cache/landed-copies.json at boot; check whether a landed-verdicts.ts version bump drops the file.
+- [x] Lander pieces: versioned land-line, generated research index, one stamp per capture group, plans:check duplicate ids and not-started rows, installed-bundle smoke, tree guards, fmt-check cache, ≤ 3 min checks — `b5296dc614`, `7cb529eb32`, `9d5c2a9960`, `01edcc9ab2`; the false-safe bench proof is on main as `bfc8ec8f95` (`verification/bench/test-select/README.md`: 0 false-safe) ^ytf0q3hj
 - [ ] The queue sends a line to a lander whose gate has time for its related tests (above about 1,100 recorded seconds: the fast one) and shows why; another host may take it when it can finish it, when the fast one is down or after 45 minutes. `enqueue --lander` overrides. On 2026-12-24 (each gate's own `direct.unrun`) the slow one left 146 to 514 related files out, the fast one none up to 2,986 s. After the ten counted gates of the test-cache work. ^h7rvq3mk
 - [x] **CUT TESTS RUN FIRST ON MAIN** (step 1 in land-rebuild.md). Part A, the verdict names what was cut: on main as 7346191f7595. Part B, 94a4e4fe1035, is superseded by "one run on main after a push" (orchestrator, 2026-12-31; the owner may veto): that run already takes the cut tests, now also writes the test map and the known reds, and the full unit run is removed. What does not fit the day runs first the next day: a cut test that never runs hides reds, like the two of 2026-12-31 ^p8kd4xwm
 - [ ] **NOT STARTED** The lander reads the remote cache env (R13-P) — cache-worker-rollout ^7wnfqn5f

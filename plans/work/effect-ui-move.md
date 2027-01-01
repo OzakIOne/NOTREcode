@@ -15,7 +15,7 @@ VISION: ○ The web UI runs on the Effect UI that ships inside `effect` 4.2 (`ef
 | 3 | Runtime proof: unit, system, scenes, captures, bundle | ○ | after M1 typechecks |
 | 4 | Docs: AGENTS.md rule 1, plans/30, apps/web/README | ○ | in M1 |
 
-**Resume here:** step 1. Write the ast-grep rule, run it on main, typecheck on cascade, queue P1.
+**Resume here:** step 1. Write the ast-grep rule, run it on main, typecheck on a fleet host, queue P1.
 
 ## Where Effect UI lives now (verified 2026-12-08)
 
@@ -33,7 +33,7 @@ VISION: ○ The web UI runs on the Effect UI that ships inside `effect` 4.2 (`ef
 5. All `effect/ui` modules are marked `@stability experimental` (#11491): breaking changes may land in **patch** releases.
    Keep the exact pin (`saveExact`) and upgrade in its own commit, as today.
 
-## Measurement (spike, `node --run typecheck:all` on cascade)
+## Measurement (spike, `node --run typecheck:all` on a fleet host)
 
 Spike = all `effect`/`@effect/*` pins 4.1.7 → 4.2.1, `@effect/ui-devtools` → 4.2.1, `@effect/ui` and `@effect/ui-kit`
 removed from the catalog and 101 `package.json` files, imports rewritten in 548 files (sed, below). Lockfile resolved;
@@ -128,7 +128,7 @@ Caveat ⚠: type errors hide behind each other; expect a second wave after the p
    `$E.attr('aria-$A', String($B))` → `$E.attr('aria-$A', $B ? 'true' : 'false')`. The 4.1 snapshot types ARIA as
    `string`, so the literals compile on both versions. 239 sites; `String(undefined)` sites become `'false'` (correct).
 2. Check the residual: `rg "attr\('aria-[a-z]+', String\(" apps packages plugins` → 0 matches.
-3. `node --run typecheck` on cascade, `node --run check`, queue. Removes 80 % of the flag-day errors.
+3. `node --run typecheck` on a fleet host, `node --run check`, queue. Removes 80 % of the flag-day errors.
 
 ### M1 — flag day (one revision; pins cannot be split)
 
@@ -174,15 +174,15 @@ other UI lines is the main cost. Announce a 2-hour UI freeze.
 
 ## Test strategy
 
-1. Typecheck: `node --run typecheck:all` on cascade after each sub-step (5, 6); target 0.
-2. Unit: `CI_HOST=cascade remote-test.sh <ws> node --run test:unit` — 243 files import `effect/ui/testing`, 233
+1. Typecheck: `node --run typecheck:all` on a fleet host after each sub-step (5, 6); target 0.
+2. Unit: `CI_HOST=<host> remote-test.sh <ws> node --run test:unit` — 243 files import `effect/ui/testing`, 233
    `effect/ui/html/testing`: Scene and TestHost suites carry most of the proof.
 3. ui-kit coverage: `plugins/ui-kit/test/coverage.test.ts` must list every kit component a view imports under the new keys;
    the Dialog, Drawer, Popover, Menu, Tooltip, Select, Combobox scenes in `packages/web-plugin/src/effect-ui-kit.kit.ts`
    cover the portal and Menu changes.
 4. Scenes and captures: `NOTRECODE_SCREENSHOTS=1 node --run proofs:generate -- --group <g>` for every group whose capture
    shows a dialog, popover, drawer or menu; compare against main's images (portal + top-layer CSS is the visual risk).
-5. System: `node --run test:system` on cascade (real browser: focus trap, inert, scroll lock, `Mod+K` in open menus, tap vs
+5. System: `node --run test:system` on a fleet host (real browser: focus trap, inert, scroll lock, `Mod+K` in open menus, tap vs
    hover on 390 px).
 6. Bundle: `node apps/web/build.ts` + `apps/web/src/bundle-size.ts` budgets; record before/after; never raise a budget
    without the measured reason.

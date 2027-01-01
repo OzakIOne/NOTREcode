@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Clock, Effect, FileSystem, Path, Schema } from 'effect'
-import { notreCli, openSession, openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
+import { notreCli, openSession, openSettings, platform, seeAttached, seeGone, seeText, seeVisible, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Accounts against the real dev app: a scratch `HOME` holding a `.codex` login, and `codex`/`claude` on
@@ -161,8 +161,10 @@ describe('Settings › Accounts', () => {
             const width = yield* Effect.promise(() => page.locator('#accounts').evaluate(element => element.getBoundingClientRect().width))
             assert.isAtMost(width, viewport.width)
             // PP4: usage, models and settings per account live in the AI accounts panel; Settings links to it.
-            yield* Effect.promise(() => page.locator('#accounts-open-panel').click())
-            yield* seeAttached(page, '[data-ai-accounts-panel]')
+            yield* seeVisible(page, '[role="dialog"] [data-settings-expanded]')
+            yield* Effect.promise(() => page.locator('#accounts').getByRole('button', { name: 'Open AI accounts', exact: true }).click())
+            yield* seeGone(page, '[role="dialog"] [data-settings-expanded]')
+            yield* seeVisible(page, '[data-ai-accounts-panel]')
             yield* Effect.promise(() => page.close())
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')

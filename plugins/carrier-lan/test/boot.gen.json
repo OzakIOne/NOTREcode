@@ -1,0 +1,3 @@
+{
+  "test/lan-serve.system.test.ts": ["events.watch","health.list","inbox.watch","integrations.watch","messages.send","pairing.accept","pairing.decide","pairing.methods","pairing.offer","pairing.requests","relay.serve","relay.status","runs.kinds","runs.recover","runs.takeOver","runs.watch","secrets.used","threads.list","threads.unlistedKinds","threads.watch","tools.exposed","tools.ids","tools.list","tools.surface","triggers.get","triggers.run","ui.contributions","web.login","web.publicOrigin"]
+}

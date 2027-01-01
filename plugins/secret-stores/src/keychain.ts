@@ -115,6 +115,7 @@ export const keychainBackend = Effect.fn('keychain backend')(function* (
     kind: 'os',
     order: 10,
     platforms: ['darwin'],
+    cacheable: true,
     probe: Effect.gen(function* () {
       if (!installed)
         return {

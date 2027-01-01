@@ -755,6 +755,8 @@ export const UiContribution = Schema.Union([
     paletteLabel: Schema.optionalKey(Schema.NonEmptyString),
     /** Other words a person may search for it by (`jj git commits` for a VCS graph): the palette and the launcher match them. */
     keywords: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(160))),
+    /** The panel opened by the phone Inbox place and its quick action. */
+    inbox: Schema.optionalKey(Schema.Boolean),
     /** `true`: a tab strip's `+` opens this view in the strip's group (a launcher of views); without one, `+` is New thread. */
     newTab: Schema.optionalKey(Schema.Boolean),
     /**

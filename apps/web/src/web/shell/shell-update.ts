@@ -63,6 +63,7 @@ import { type ShellBodyRequirements, ShellLayout, shellKinds } from './shell-lay
 import { askedOf, RunAsked, RunAskedEvent, ShellMessage, type PageRunPlace, type ShellModel } from './shell-model.ts'
 import { ShellToast } from './shell-toast.ts'
 import { ShellRead } from './shell-read.ts'
+import { PhonePlaces } from './phone-places.ts'
 import { pageRegistry as registry } from './page-registry.ts'
 import { WebKeys } from '../ui-control/key-bindings.ts'
 import { Regions, ShellRegions } from './regions.ts'
@@ -282,7 +283,13 @@ const withWalkthroughPanel = (model: ShellModel): ShellModel => {
  * Whether a Settings row's message puts a panel in front of the person. One opened in the background, or kept in the
  * sidebar from the row's menu, leaves them in Settings.
  */
-const showsPanel = (message: LayoutMessage): boolean => message._tag === 'OpenedPanel' && message.background !== true && message.to?._tag !== 'Dock'
+const showsPanel = (message: LayoutMessage): boolean => {
+  if (message._tag === 'BodyEmitted') {
+    const event = Option.getOrUndefined(decodeIslandEvent(message.event))
+    return event?._tag === 'OpenPanel' && event.background !== true
+  }
+  return message._tag === 'OpenedPanel' && message.background !== true && message.to?._tag !== 'Dock'
+}
 /** Which of the settings part's commands go back to it rather than into the layout as a panel move. */
 const isSettingsSectionsMessage: (message: unknown) => message is SettingsSectionsMessage = Schema.is(SettingsSectionsMessage)
 /** A rail view's name as its tab says it: the thread's title, the panel's own, else its kind's. */
@@ -618,14 +625,14 @@ const openThreadFrom = (model: ShellModel, threadId: string, title: string, prev
 const composerFallback = (model: ShellModel) => (model.panels.phone ? '' : ShellRead.inCurrent(model, '#message-draft'))
 
 /** What a quick action runs: the message a click on the same control sends; a `page.<name>` command runs as a palette row does. */
-const quickActionRan = (action: QuickAction): ShellMessage => {
+const quickActionRan = (action: QuickAction, inbox: string | undefined): ShellMessage | undefined => {
   switch (builtinQuickActionOf(action)) {
     case 'new-thread':
       return ShellMessage.PaletteRan({ action: { _tag: 'NewThread' } })
     case 'search':
       return ShellMessage.OpenedPalette({ from: 'phone-nav-new' })
     case 'inbox':
-      return ShellMessage.PressedCommand({ command: { id: pageCommandId('panel.open'), input: { kind: 'notification-inbox' } } })
+      return inbox === undefined ? undefined : ShellMessage.PressedCommand({ command: { id: pageCommandId('panel.open'), input: { kind: inbox } } })
     case 'threads':
       return ShellMessage.PressedCommand({ command: { id: pageCommandId('panel.open'), input: { kind: 'threads' } } })
     case 'settings':
@@ -1450,22 +1457,26 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       RanQuickAction: (message): ShellStep => {
         const commands = options.shellActions.loaded()?.actions()
         const { bound, last } = model.quickActions
-        const items = quickActionItems(bound, commands)
+        const inbox = PhonePlaces.inbox(options.registry.kinds(), model.pluginsLoaded)
+        const items = quickActionItems(bound, commands, inbox !== undefined)
         const asked = items.find(item => item.id === message.action)
         const close = { ...model, quickActions: { ...model.quickActions, open: false, hovered: -1 } }
         // A pick of a disabled bubble runs nothing; a tap repeats the remembered action, skipping one that is disabled
         // or no longer bound for the first enabled bound one.
+        const repeat = message.repeat === true && message.action === last
         let action: QuickAction | undefined
         if (asked?.enabled === true) action = asked.id
-        else if (message.action === last) action = repeatActionOf(bound, last, commands)
+        else if (repeat) action = repeatActionOf(bound, last, commands, inbox !== undefined)
         else if (asked === undefined) action = message.action
         // The button's own command is still on its way (its code, or its plugin's UI): the press is kept and runs once it
         // is here (`pageRun`), as a key pressed that early does.
-        if (action === undefined && message.action === last && isCommandQuickAction(last) && (commands === undefined || !model.pluginsLoaded))
+        if (action === undefined && repeat && isCommandQuickAction(last) && (commands === undefined || !model.pluginsLoaded))
           return step({ ...close, pageRun: { id: last, input: {} }, pageRunBehind: false, pageRunPlace: null })
         if (action === undefined) return step(close)
         const closed = { ...close, quickActions: { ...close.quickActions, last: action } }
-        const next = update(closed, quickActionRan(action))
+        const pressed = quickActionRan(action, inbox)
+        if (pressed === undefined) return step(close)
+        const next = update(closed, pressed)
         return step(next.model, [RememberQuickAction.make({ action }), ...next.commands])
       },
       MovedFocus: (): ShellStep => step(model),
@@ -1476,7 +1487,13 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         return step({ ...model, badges }, [RememberBadges.make({ badges })])
       },
       LoadedPluginUi: (message): ShellStep => {
-        const loaded = { ...model, enabledPlugins: message.enabled, pluginsLoaded: true }
+        let pageRun = model.pageRun
+        const input = pageRun?.input
+        if (pageRun?.id === pageCommandId('panel.open') && input && typeof input === 'object' && 'kind' in input && input.kind === PhonePlaces.pendingInbox) {
+          const kind = PhonePlaces.inbox(options.registry.kinds(), true)
+          pageRun = kind === undefined ? null : { ...pageRun, input: { kind } }
+        }
+        const loaded = { ...model, pageRun, enabledPlugins: message.enabled, pluginsLoaded: true }
         const done = rememberPhoneBar(rememberKinds(pluginsLoaded(model, loaded)))
         const actions = options.shellActions.loaded()
         if (done.model.pageRun === null || actions === undefined) return done
@@ -1519,13 +1536,13 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const items = Regions.ordered(options.registry.slotItems(slot))
         const listed = StatusItems.listed(items, prefs).map(item => item.id)
         const layout = { ...model.regionLayout, [slot]: StatusItems.moved({ prefs, listed, item: message.item, before: message.before }) }
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       ResetStatusItems: (): ShellStep => {
         const slot = StatusItems.slot
         if (model.regionLayout[slot] === undefined) return step(model)
         const { [slot]: _previous, ...layout } = model.regionLayout
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       OpenedPartMenu: ({ slot, item, x, y }): ShellStep => {
         const part = Regions.parts(options.registry, slot).find(entry => entry.id === item)
@@ -1535,23 +1552,29 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       ChangedPartView: (message): ShellStep => {
         const layout = Regions.view(options.registry, model.regionLayout, message)
         const closed = { ...model, partMenu: null }
-        return layout === model.regionLayout ? step(closed) : step(closed, [StatusItems.save.make({ layout })])
+        return layout === model.regionLayout
+          ? step(closed)
+          : rememberPhoneBar(step({ ...closed, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })]))
       },
       MovedPart: (message): ShellStep => {
         const layout = Regions.move(options.registry, model.regionLayout, message)
         const closed = { ...model, partMenu: null }
-        return layout === model.regionLayout ? step(closed) : step(closed, [StatusItems.save.make({ layout })])
+        return layout === model.regionLayout
+          ? step(closed)
+          : rememberPhoneBar(step({ ...closed, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })]))
       },
       HidPart: (message): ShellStep => {
         const layout = Regions.visibility(options.registry, model.regionLayout, message)
         const closed = { ...model, partMenu: null }
-        return layout === model.regionLayout ? step(closed) : step(closed, [StatusItems.save.make({ layout })])
+        return layout === model.regionLayout
+          ? step(closed)
+          : rememberPhoneBar(step({ ...closed, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })]))
       },
       HidStatusItem: (message): ShellStep => {
         const slot = StatusItems.slot
         const entry = options.registry.slotItems(slot).find(item => item.id === message.item) ?? { id: message.item }
         const layout = { ...model.regionLayout, [slot]: StatusItems.toggled({ prefs: model.regionLayout[slot], entry, hidden: message.hidden }) }
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       ToggledStatusMenu: (message): ShellStep => step({ ...model, statusMenu: message.open }),
       ToggledContextColumn: (message): ShellStep => {
@@ -1568,7 +1591,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
           message.order.length === 0 && message.hidden.length === 0
             ? others
             : { ...others, [contextCardsRegion]: { ...previous, order: [...message.order], hidden: [...message.hidden] } }
-        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
+        return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout, previous: model.regionLayout })])
       },
       ResizedContextColumn: (message): ShellStep => {
         const contextColumn = ContextColumnStore.resized(model.contextColumn, message.width)

@@ -110,7 +110,6 @@ const bootModules = [
   '/apps/web/src/web/shell/row-press.ts',
   '/apps/web/src/web/views/column-handle-component.ts',
   '/plugins/threads/src/ui/composer-component.ts',
-  '/plugins/threads/src/ui/composer-tray-component.ts',
   '/plugins/docklayout/src/ui/sources.ts',
   '/plugins/docklayout/src/keys.ts',
   '/packages/web-plugin/src/column-handle.ts',

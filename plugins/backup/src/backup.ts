@@ -214,7 +214,11 @@ const nicedCheck = Effect.fn('installation niced check')(function* (options: { r
     maxBytes: 16_384,
   }).pipe(
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, starter.service),
-    Effect.mapError(error => failed(`could not start the check of ${options.archive}: ${error.message}`, 'Check that `nice` is on PATH, then retry.')),
+    Effect.catchTags({
+      PlatformError: error =>
+        Effect.fail(failed(`could not start the check of ${options.archive}: ${error.message}`, 'Check that `nice` is on PATH, then retry.')),
+      OutputCut: error => Effect.fail(failed(`the check of ${options.archive} answered unreadably: ${error.message}`, 'Retry.')),
+    }),
   )
   if (run.exitCode !== 0)
     return yield* new ArchiveInvalid({

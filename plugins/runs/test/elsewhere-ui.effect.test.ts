@@ -3,8 +3,9 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Scene } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Config, Effect, FileSystem, Option, Path } from 'effect'
-import { elsewherePanel } from '../src/ui-metadata.ts'
+import { elsewhereSection, elsewhereStatusItem } from '../src/ui-metadata.ts'
 import elsewhereIsland, {
   Elsewhere,
   type ElsewhereAnswer,
@@ -81,10 +82,20 @@ const drawn = (s: { get: (locator: Locator.Locator) => Locator.Node }): string =
 }
 
 describe('Running elsewhere on Effect UI', () => {
+  it('keeps the Host process filter and another Host instance independent of the remote filters', () => {
+    const search = PanelUrl.apply({
+      search: '?p.host-monitor.p1.query=node&p.elsewhere.p2.q=linux',
+      patch: elsewhereUrl.patch({ instance: 'p1', values: { q: 'mac', state: 'running' } }),
+    })
+    assert.strictEqual(new URLSearchParams(search).get('p.host-monitor.p1.query'), 'node')
+    assert.deepStrictEqual(elsewhereUrl.decode({ instance: 'p1', search }), { q: 'mac', state: 'running' })
+    assert.deepStrictEqual(elsewhereUrl.decode({ instance: 'p2', search }), { q: 'linux', state: '' })
+  })
+
   it.effect('the module the page imports for that entry is this package’s own export, and is this island', () =>
     Effect.promise(() => import('@notrecode/runs/ui/elsewhere')).pipe(
       Effect.map(module => {
-        // The generated import table names `elsewherePanel.source.module` by hand, so the export and the entry must agree.
+        // The slot and the generated import table must agree.
         assert.strictEqual(module.default.events, IslandEvents)
         assert.strictEqual(module.default.component !== undefined, true)
         assert.strictEqual(module.default.component, elsewhereIsland.component)
@@ -92,20 +103,29 @@ describe('Running elsewhere on Effect UI', () => {
     ),
   )
 
-  it.effect('the entry it contributes is a PanelKind whose code is its own island module', () =>
-    Effect.sync(() =>
-      assert.deepStrictEqual(elsewherePanel, {
-        _tag: 'PanelKind',
+  it.effect('the section loads in Host and the status item opens that panel', () =>
+    Effect.sync(() => {
+      assert.deepStrictEqual(elsewhereStatusItem.command, { command: 'page.panel.open', input: { kind: 'host' } })
+      assert.deepStrictEqual(elsewhereSection, {
+        _tag: 'SlotItem',
         plugin: 'runs',
-        id: 'elsewhere',
+        slot: 'host.sections',
+        id: 'runs.elsewhere',
         title: 'Running elsewhere',
-        category: 'work',
-        description: 'Work this installation runs on other machines.',
-        icon: 'monitor',
-        multiple: true,
         source: { _tag: 'Island', module: '@notrecode/runs/ui/elsewhere' },
-      }),
-    ),
+      })
+    }),
+  )
+
+  it.effect('an initial read retries locally without probing a peer', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ElsewhereNoDeps, {})
+      s.resolve(elsewhereUrl.reading, elsewhereUrl.defaults)
+        .resolve(LoadElsewhere, ElsewhereMessage.Failed({ message: 'Disconnected' }))
+        .click(Locator.inside(Locator.attr('data-elsewhere-error'), Locator.tag('button')))
+        .expectExact(LoadElsewhere.make({ probe: false }))
+        .resolve(LoadElsewhere, ElsewhereMessage.Failed({ message: 'Disconnected' }))
+    }),
   )
 
   it.effect('the module the layout loads is the component with its one read provided, and its events schema', () =>

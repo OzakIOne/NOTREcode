@@ -1,7 +1,7 @@
 # Artifacts diet: one capture set per feature, WebP lossless
 
 Status: `DECIDED` 2026-12-12 for §1 and §4 (owner ask). Nothing is built yet; every number below was measured on
-`main@origin` at `877e513e` and on cascade for the format table.
+`main@origin` at `877e513e` and on a fleet host for the format table.
 
 Owner: "we are supposed to only keep screenshots for each feature right now (like dshfiles does), not all screenshots
 taken from the start of the repo" and "PNG isn't mandatory, use the best format: compress best while keeping as much
@@ -64,7 +64,7 @@ carrying unreferenced files.
 ## 4. Format
 
 20 real captures from the KEEP set: 7 scene desktop, 3 scene phone, 10 feature captures, desktop 1280 and phone 390,
-dark and light, code, charts and photo-heavy themes. Run on cascade (x86-64, 12 cores), tools from nix
+dark and light, code, charts and photo-heavy themes. Run on a fleet host (x86-64, 12 cores), tools from nix
 (`nixpkgs#oxipng`, `nixpkgs#libwebp`, `nixpkgs#libavif`, `nixpkgs#imagemagick`), SSIM `magick compare -metric SSIM`
 against the committed PNG, scratch dir removed afterwards.
 

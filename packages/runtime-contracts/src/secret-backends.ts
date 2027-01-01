@@ -224,6 +224,12 @@ export interface SecretBackend {
   readonly order: number
   /** `darwin`, `linux`, `win32`: the platforms whose probe can say `ready`. Elsewhere the row reports `unsupported`. */
   readonly platforms: ReadonlyArray<string>
+  /**
+   * Whether a value this local store returns may be remembered in memory for the `secret-stores.cacheSeconds` window.
+   * Default false: only a store whose read is local and depends on nothing but the alias sets this; remote or
+   * policy-dependent stores (the owner machine) stay uncached.
+   */
+  readonly cacheable?: boolean
   /** Cannot fail: an unreadable or absent store answers `locked`/`missing`/`unsupported` with its `next` command. */
   readonly probe: Effect.Effect<SecretBackendProbe>
   readonly get: (alias: string) => Effect.Effect<Option.Option<Redacted.Redacted<string>>, SecretBackendFailure>

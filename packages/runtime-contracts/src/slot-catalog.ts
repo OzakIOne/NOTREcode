@@ -101,6 +101,7 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
     params: ['id', 'project'],
     what: "The first-run folder picker: `id` is its trigger's id, `project` the folder picked; it answers `{ project }`, or `{ clone: { parent, source } }` for Clone a repository….",
   },
+  { name: 'host.sections', params: [], what: 'Sections under the readings of the Machine panel, such as what runs on other machines.' },
   { name: 'settings.sections', params: [], what: 'One Settings page each (contribute a SettingsSection, not a SlotItem).' },
   { name: 'thread.header', params: ['threadId'], what: "A thread panel's top bar." },
   {

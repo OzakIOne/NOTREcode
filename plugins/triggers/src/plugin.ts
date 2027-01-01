@@ -813,6 +813,12 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
 
                 return true
               }
+              // goal.turns advances its cursor for every unrelated run event. A checkpoint has no fire to trace.
+              if (event.checkpoint === true && trigger.source.type === 'goal.turns') {
+                yield* passed
+
+                return true
+              }
               const fire = yield* pipeline.handle({ trigger, event, mode: 'live' })
               if (trigger.once && Option.exists(fire, ({ outcome }) => outcome === 'failed' || outcome === 'skipped')) return false
               yield* passed

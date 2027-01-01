@@ -76,6 +76,24 @@ export const InboxMessage = UiSchema.TaggedEnum({
 
 export const panelDrawn = PanelDrawn({}).pipe(Mount.map(drawn => InboxMessage.Drawn({ drawn })))
 
+/** Chromium can discard the next native scroll key before scrollend. Finish each jump in the key handler. */
+export const EvidenceKeys = Mount.make('InboxEvidenceKeys', { args: {} }, (well: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const jump = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (event.target !== well || (event.key !== 'Home' && event.key !== 'End')) return
+        if (well.scrollHeight <= well.clientHeight) return
+        event.preventDefault()
+        well.scrollTo({ top: event.key === 'Home' ? 0 : well.scrollHeight, behavior: 'instant' })
+      }
+      well.addEventListener('keydown', jump)
+      return jump
+    }),
+    jump => Effect.sync(() => well.removeEventListener('keydown', jump)),
+  ).pipe(Effect.andThen(Effect.never)),
+)
+
 /** One view's rows with their tabs' counts and thread titles, read again as the inbox changes. */
 const rowsRead = (view: InboxFilter) =>
   LiveRead.follow({
@@ -933,7 +951,7 @@ export const NotificationInboxNoDeps = Definition.make({
                           answers.map((answer, index) => answerButton(item, answer, index)),
                         )
                 : [
-                    h.p
+                    (open && decision === undefined ? h.p.onMount(EvidenceKeys({})) : h.p)
                       .attr('data-part', 'evidence')
                       .attr('data-clamped', String(long && !open))
                       .attr('role', 'group')
@@ -945,7 +963,7 @@ export const NotificationInboxNoDeps = Definition.make({
                         .attr('type', 'button')
                         .attr('data-part', 'expand')
                         .attr('aria-expanded', String(open))
-                        .class(buttonClasses.ghostXs, styles.expand)
+                        .class(buttonClasses.ghostSm, styles.expand)
                         .on('click', InboxMessage.Expanded({ item: item.id }))
                         .children(open ? 'Show less' : 'Show more'),
                   ],
@@ -1064,7 +1082,7 @@ export const NotificationInboxNoDeps = Definition.make({
                 h.button
                   .attr('type', 'button')
                   .attr('data-inbox-read-all', '')
-                  .class(buttonClasses.ghostXs)
+                  .class(buttonClasses.ghostSm)
                   .on('click', InboxMessage.PressedReadAll())
                   .children('Mark all read'),
               ]

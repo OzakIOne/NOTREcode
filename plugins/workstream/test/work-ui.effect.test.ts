@@ -966,6 +966,26 @@ describe('Workstreams panel', () => {
       s.expect(Locator.attr('data-work-section-toggle', 'activity')).toHaveText('Activity4')
       // The linked thread reads as one row, the agent's link, and opens the thread.
       s.expect(Locator.attr('data-work-thread', 't-1')).toHaveText(/coder linked t-1/u)
+      // Refresh returns the board first. Keep Activity above Details until its replacement arrives.
+      const activity = Locator.attr('data-work-activity-section')
+      s.click(Locator.attr('data-work-action', 'refresh'))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board, now: now + 60_000 }))
+        .expect(activity)
+        .toHaveAttribute('aria-busy', 'true')
+        .expect(Locator.attr('data-work-section-toggle', 'activity'))
+        .toHaveText('Activity4')
+        .click(Locator.attr('data-work-section-toggle', 'details'))
+        .expect(Locator.attr('data-work-details'))
+        .toExist()
+        .expect(Locator.attr('data-work-change', 'status'))
+        .toHaveText(/Ada changed status In flight → Landed/u)
+        .resolve(LoadHistory, WorkMessage.HistoryLoaded({ key: '/dev/notrecode:tm000001', entries: [] }))
+        .expect(Locator.attr('data-work-details'))
+        .toExist()
+        .expect(activity)
+        .toHaveAttribute('aria-busy', 'false')
+        .expect(Locator.attr('data-work-change'))
+        .toBeAbsent()
     }),
   )
 

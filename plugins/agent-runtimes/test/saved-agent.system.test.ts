@@ -447,7 +447,7 @@ describe('a refusal loses nothing', () => {
   )
 
   live(
-    'a refused timer wake keeps its text and the not-started line once, also when the fire is tried again',
+    'a refused test wake reports its refusal in the fire and posts nothing to the thread, also when the fire is tried again',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
@@ -480,7 +480,6 @@ describe('a refusal loses nothing', () => {
             const trigger = decodeTrigger(made)
             assert.isTrue(trigger._tag === 'Some')
             if (trigger._tag !== 'Some') return
-            const notStarted = `Not started: ${refusedMessage('gone-agent')}. ${refusedHint}`
             const fire = (key: string) =>
               kernel.invokeEncoded('triggers.runNow', { id: trigger.value.trigger.id, key, summary: 'test wake' }).pipe(Effect.map(decodeFire))
 
@@ -490,8 +489,9 @@ describe('a refusal loses nothing', () => {
             assert.strictEqual(firstFire.value.outcome, 'failed')
             assert.include(firstFire.value.reason, refusedMessage('gone-agent'))
             const afterFirst = yield* messagesOf(thread.id)
-            assert.strictEqual(textParts(afterFirst, 'wake up'), 1, 'the wake text is in the thread')
-            assert.strictEqual(textParts(afterFirst, notStarted), 1, 'the not-started line is in the thread')
+            // A test fire (`triggers.runNow`) is not a live wake: it posts nothing and pauses nothing, as wake.test.ts holds.
+            assert.strictEqual(textParts(afterFirst, 'wake up'), 0, 'a refused test fire posts no wake text')
+            assert.strictEqual(textParts(afterFirst, `Not started: ${refusedMessage('gone-agent')}`), 0, 'no not-started line either')
             assert.lengthOf(yield* claude.launched, 1, 'no CLI started for the refused wake')
 
             const retried = yield* fire('wake-retry')
@@ -500,8 +500,8 @@ describe('a refusal loses nothing', () => {
             assert.strictEqual(retried.value.outcome, 'failed')
             assert.include(retried.value.reason, refusedMessage('gone-agent'))
             const afterRetry = yield* messagesOf(thread.id)
-            assert.strictEqual(textParts(afterRetry, 'wake up'), 1, 'trying the fire again posts the wake text no second time')
-            assert.strictEqual(textParts(afterRetry, notStarted), 1, 'trying the fire again posts the not-started line no second time')
+            assert.strictEqual(textParts(afterRetry, 'wake up'), 0, 'trying the fire again posts no wake text either')
+            assert.strictEqual(textParts(afterRetry, `Not started: ${refusedMessage('gone-agent')}`), 0, 'trying the fire again adds no not-started line')
             assert.lengthOf(yield* claude.launched, 1, 'no CLI started for the refused wake retry')
           }),
         )

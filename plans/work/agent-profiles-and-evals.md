@@ -581,7 +581,7 @@ copied, moved or linked.
 
 ## Open work from the December 7 list
 
-- [x] Agents panel: harnesses apart from agent profiles, tool profiles become editable agent profiles, no "harness default model", the fallback picker, the popover hover shift — `f75ff1a433`, `13d36b9a64`. The account popover and its rows stay in place on hover (`agents-panel.system.test.ts`, m1 `80f7d5ef48256ddd`, 3 passed). ^exw52gbh
+- [x] Agents panel: harnesses apart from agent profiles, tool profiles become editable agent profiles, no "harness default model", the fallback picker, the popover hover shift — `f75ff1a433`, `13d36b9a64`. The account popover and its rows stay in place on hover (`agents-panel.system.test.ts`, a fleet host `80f7d5ef48256ddd`, 3 passed). ^exw52gbh
 
 ### Earlier decisions
 

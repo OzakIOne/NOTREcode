@@ -171,7 +171,7 @@ export const ReviewFieldForm = (h: ReviewH, options: ReviewFieldFormOptions) => 
               header.chooseLines !== undefined &&
                 h.button
                   .attr('type', 'button')
-                  .class(`${buttonClasses.ghostXs} ${phoneTargets} ${styles.chooseToggle}`)
+                  .class(`${buttonClasses.ghostSm} ${phoneTargets} ${styles.chooseToggle}`)
                   .attr('aria-pressed', String(header.chooseLines.pressed))
                   .on('click', header.chooseLines.onPress)
                   .children('Choose lines'),

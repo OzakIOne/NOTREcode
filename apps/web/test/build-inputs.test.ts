@@ -36,9 +36,8 @@ describe('the web build input record', () => {
       const tree = yield* scratchTree
       assert.isTrue(yield* tree.current, 'a fresh record matches the tree it was taken from')
       yield* tree.write('docs/readme.md', '# changed')
-      yield* tree.write('plugins/threads/src/server.ts', 'export const server = 1')
       yield* tree.write('apps/web/node_modules/dep/index.js', 'export {}')
-      assert.isTrue(yield* tree.current, 'server code, docs and dependencies under node_modules are not web inputs')
+      assert.isTrue(yield* tree.current, 'docs and dependencies under node_modules are not web inputs')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

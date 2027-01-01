@@ -2,6 +2,7 @@
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { Effect } from 'effect'
 import type { ActionValue, BindingValue, ComponentValue, Json, Value } from '../src/lang/types.ts'
 import { layoutChildren } from '../src/ui/components/layout.ts'
@@ -236,6 +237,8 @@ describe('content', () => {
         .toHaveText('const x = 1')
         .expect(exact('ts'))
         .toExist()
+        .expect(button('Copy code'))
+        .toHaveAttribute('class', buttonClasses.ghostSm)
         .click(button('Copy code'))
         .expect(logged({ copy: 'const x = 1' }))
         .toExist()
@@ -251,6 +254,8 @@ describe('content', () => {
         .toHaveText('+2')
         .expect(exact('+1'))
         .toExist()
+        .expect(button('Copy diff'))
+        .toHaveAttribute('class', buttonClasses.ghostSm)
         .click(button('Copy diff'))
         .expect(logged({ copy: '--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,3 +1,3 @@\n one\n-two\n+2\n three' }))
         .toExist()
@@ -487,6 +492,7 @@ it.effect('Runs keeps the result visible and copies the full reference alone; Ch
     s.expect(Locator.attr('data-tone', 'success')).toExist()
     s.expect(Locator.attr('data-tone', 'danger')).toExist()
     s.expect(exact('Failed')).toExist()
+    s.expect(button('Copy Unit reference')).toHaveAttribute('class', buttonClasses.iconSm)
     s.click(button('Copy Unit reference'))
       .expect(logged({ copy: '1234567890abcdef' }))
       .toExist()

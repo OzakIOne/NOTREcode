@@ -10,6 +10,7 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { panelClasses, panelIcons, PanelParts } from '@notrecode/web-plugin/panel'
 import { SelectField } from '@notrecode/web-plugin/select-field'
+import { registryVersions, slotItems } from '@notrecode/web-plugin/slot-items'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { PanelDrawn } from '@notrecode/web-plugin/panel-drawn'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
@@ -91,6 +92,8 @@ export const HostMessage = UiSchema.TaggedEnum({
   Typed: { value: Schema.String },
   ClickedOwner: { label: Schema.String },
   OpenedThread: { thread: Schema.String },
+  SectionsChanged: { version: Schema.Number },
+  SectionAsked: { event: IslandEvents },
   ClickedPause: {},
   Drawn: { drawn: Schema.Boolean },
   ClickedEnd: { pid: Schema.Int },
@@ -208,6 +211,7 @@ export class EndSurplus extends Command.Service<EndSurplus>()('host-monitor/EndS
 }
 
 const HostModel = Schema.Struct({
+  registry: Schema.Number,
   /** The machine read, as `hostUrl` keys it. */
   target: Schema.String,
   /** What the header offers; null until `machine.targets` answers. */
@@ -1084,6 +1088,7 @@ export const HostNoDeps = HostDef.make({
       sort: 'cpu',
       query: '',
       paused: false,
+      registry: 0,
       drawn: true,
       confirming: 0,
       busy: false,
@@ -1121,6 +1126,8 @@ export const HostNoDeps = HostDef.make({
     PickedSort: ($, { value }) => $.evolve({ sort: value }).run(hostUrl.save({ sort: value }, 'push'), ask($.model, { sort: value })),
     Typed: ($, { value }) => $.evolve({ query: value }).run(hostUrl.save({ query: value }), ask($.model, { query: value })),
     OpenedThread: ($, { thread }) => $.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: thread, newTab: true } })),
+    SectionsChanged: ($, { version }) => $.evolve({ registry: version }),
+    SectionAsked: ($, { event }) => (event._tag === 'OpenPanel' || event._tag === 'RunCommand' ? $.emit(event) : $),
     ClickedOwner: ($, { label }) => {
       const filter = { scope: 'notrecode', query: label } as const
       return $.evolve({ ...filter, urlScope: filter.scope }).run(hostUrl.save(filter, 'push'), ask($.model, filter))
@@ -1144,6 +1151,7 @@ export const HostNoDeps = HostDef.make({
     SurplusRefused: ($, { message }) => $.evolve({ busy: false, notice: message }),
   },
   subscriptions: ({ model }) => [
+    Subscription.make('hostSections', registryVersions.pipe(Stream.map(version => HostMessage.SectionsChanged({ version })))),
     Subscription.make('hostUrl', hostUrl.changes.pipe(Stream.map(values => HostMessage.ReadUrl(values)))),
     // The feed starts from the opening read's history. A paired host or a worker that did not answer waits for Retry.
     model.paused ||
@@ -1178,6 +1186,13 @@ export const HostNoDeps = HostDef.make({
                 .on('click', () => HostMessage.ClickedPause())
                 .children(model.paused ? 'Resume' : 'Pause'),
           ],
+        }),
+        slotItems(h, {
+          slot: 'host.sections',
+          key: 'host-sections',
+          params: {},
+          pending: () => h.p.attr('role', 'status').class(panelClasses.note).children('Loading Host section…'),
+          onEmit: event => HostMessage.SectionAsked({ event }),
         }),
         typeof model.error !== 'string' &&
           PanelParts.error(h, {

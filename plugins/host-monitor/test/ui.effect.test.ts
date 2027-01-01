@@ -2,7 +2,9 @@ import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { pageSlots, slotSource } from '@notrecode/web-plugin/page-sources'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
+import { slotItemChild } from '@notrecode/web-plugin/slot-items'
 import { Effect, Schema } from 'effect'
 import type { HostMetrics, HostProcess, HostTarget } from '../src/contracts.ts'
 import { hostPanel } from '../src/ui-metadata.ts'
@@ -172,9 +174,35 @@ describe('Host panel', () => {
   it('is an installation-wide panel kind loaded as its own island', () => {
     assert.strictEqual(hostPanel.source.module, '@notrecode/host-monitor/ui/host')
     assert.strictEqual(hostPanel.icon, 'activity')
+    assert.isTrue(hostPanel.multiple)
     assert.isFalse('params' in hostPanel)
     assert.strictEqual(HostIsland.component, Host)
   })
+
+  it.effect('Host works without Runs and keeps its readings while the running elsewhere section loads', () =>
+    Effect.gen(function* () {
+      const before = slotSource()
+      yield* Effect.addFinalizer(() => Effect.sync(() => pageSlots.provide(before)))
+      const slot = 'host.sections'
+      const id = 'runs.elsewhere'
+      let enabled = false
+      pageSlots.provide({
+        ordered: name => (enabled && name === slot ? [{ id }] : []),
+        load: () => new Promise(() => {}),
+        version: () => 1,
+        subscribe: () => () => undefined,
+      })
+      const section = Locator.attr('data-slot-item', id)
+      const local = yield* opened
+      local.expect(section).toBeAbsent().expect(Locator.attr('data-host-tile', 'cpu')).toExist()
+
+      enabled = true
+      const both = yield* opened
+      both.expect(section).toExist().expect(Locator.attr('data-host-tile', 'cpu')).toExist()
+      const open = IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: 'remote-thread' } })
+      both.childEmit(slotItemChild(slot, id, {}), `host-sections:${id}`, open).emitted(open)
+    }).pipe(Effect.scoped),
+  )
 
   it.effect('scene: five tiles over their history, what notrecode causes, and the processes with their owners', () =>
     Effect.gen(function* () {

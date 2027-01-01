@@ -143,6 +143,94 @@
       "since": "2027-01-01",
       "reason": "red twice on m1 in the main check of c71dffb0cc54 and again alone in run 90a03e486eb4ba6a: 10 s after its keeper was SIGKILLed, the fake CLI still runs under pid 1. Only the watcher's stopIfKeeperGone/orphanIfDead stops it then, and either that path is not reached or recordedCli refuses the pid; not settled. The same wait ran out in 2 of 4 runs on 2026-12-29 (KLV1), so no recent commit is the cause",
       "issue": "plans/17-verification-debt.md Q49"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "desktop, the card alone, reader at the bottom",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -12 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "desktop, the card alone, reader scrolled up",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -12 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "phone, the card alone, reader at the bottom",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -4 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "phone, the card alone, reader scrolled up",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -4 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "apps/web/test/question-card-remount.system.test.ts",
+      "name": "web: the question card after leaving the thread and coming back > the remount reloads the pending question, answers it once, resumes the run, and a second answer is refused",
+      "owner": "question-form (thread 8d957d61)",
+      "since": "2026-12-31",
+      "reason": "flaky, not reproduced on main: the run-card check counts the elements `[id^=\"approval-title\"], [id=\"approval\"]` in the open batch and expects 0; it read 2 in run eac54448aa438b93 on a test host (the rest of that test passed) and passed in runs 326ffa1e7c232369 and a later one on another test host, and on main in run aea1d9b8817227ec. The assertion stays; the short-window checks moved to their own test in the same file",
+      "issue": "plans/17-verification-debt.md Q48"
+    },
+    {
+      "file": "plugins/server-clients/test/server-clients.system.test.ts",
+      "name": "web: server clients > a remote notre shows live in the chip, the Clients panel folds its sessions into one device row, and it moves to Seen before once gone, at 1280 and 390 px",
+      "owner": "red-sweep (thread c2b31e30)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0 on the fleet (run 5a74a6ba9010ebb6, after the test switches webmcp.autoPair off in the dev session's config): the phone pairing id step now passes, and the run fails 45 s in at a later locator.click timeout. Earlier runs (2ce4ee904d2a13f4, 64287c27c18b5955) failed first on the served page's CSP and then on the pairing id. Cause unverified: which click stops is not read yet. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q51"
+    },
+    {
+      "file": "plugins/relay/test/pair-browser.system.test.ts",
+      "name": "pairing a phone through the relay > the pairing page pairs in the browser (WebCrypto), then the app lists threads over relays://",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "red on main in both runs on the fleet (7855f16498e67806 and its rerun 0e8c79571047e944, main 76880b7b0df5): #pair-status never shows \"Paired as Pixel 9.\" within 45 s, so the page never reaches its paired phase; the handshake's answer is not read from the page state in the log. Not a wording or rename miss: the test's words match main. Cause not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q54"
+    },
+    {
+      "file": "apps/web/test/question-card.system.test.ts",
+      "name": "web: the question card layout and the status fold > the short window keeps the first question of a batch in sight, under the header, with Submit whole",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "the case measures laid-out boxes, and the in-process page has no layout (NeedsBrowser), so it cannot pass where it stands. In a real browser it is green (run b77f75f222c490b7). apps/web/test takes no new browser session (G14), so it moves to the plugin that draws the card; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q55"
+    },
+    {
+      "file": "apps/cli/test/goal-composer-pty.system.test.ts",
+      "name": "goal commands in a PTY follow the open thread and require the person’s completion evidence",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "new test, red from its first run and the same on main without this change (run 149c3a121816206f): after /goal-resume the goal never reaches blocked with one round. Cause not found; it may be a fault of resuming a goal and not of the test",
+      "issue": "plans/17-verification-debt.md Q56"
+    },
+    {
+      "file": "plugins/plugin-manager/test/restart-across-generations.system.test.ts",
+      "name": "the restart after an update > runs once when a reload retires the generation a called update runs in",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "red in 2 of 2 runs on main 0f0cb69a3ab9 (fleet run fbb95069309b004c, both cases red together): the counting serveRestart never records the automatic updater's restart within the 8 s wait, and the test times out at 25 s. The updater checks every 5 s (plugin.ts restartWhenIdle), so the wait is close to its own tick and the cause is not settled; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q57"
+    },
+    {
+      "file": "plugins/plugin-manager/test/restart-across-generations.system.test.ts",
+      "name": "the restart after an update > runs when a reload retires the generation that follows a land by itself, and the update still ends",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "red in the same run fbb95069309b004c on main 0f0cb69a3ab9 (the 25 s test timeout with the restart queue never filled under TestClock.adjust('3 minutes')); the same cause as its sibling case is not settled; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q57"
     }
   ]
 }

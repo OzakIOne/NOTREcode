@@ -54,12 +54,27 @@
     },
     {
       "id": "goal-row",
-      "title": "The thread's goal above the composer: edit, stop, pause and resume",
-      "summary": "The goals plugin's slot item of `thread.composer.dock` (`goals.row`) draws DSH's Ongoing Goal row for the thread's goal: its phase, the objective on one line and its rounds. It follows `goals.watch`, so it changes as rounds run, with no polling. The pencil edits the objective in place (`goals.update`, a person or the goal’s own agent), the trash stops the goal once the page dialog says yes (`goals.block`, reversed by resume), and pause / resume run `goals.pause` / `goals.resume`. A cut objective reads whole without editing: a pointer's tip on a wide screen, a tap on a phone or a keyboard's focus unfolds it in place. Its fold, like every row of the stack, opens the whole objective, the round it is on, its last progress (`goals.get`'s newest event) and why it stopped; a stopped or blocked goal resumes from the row.",
+      "title": "The thread's goal above the composer: create, edit, stop, pause and resume",
+      "summary": "The goals plugin's slot item of `thread.composer.dock` (`goals.row`) draws DSH's Ongoing Goal row for the thread's goal: its phase, the objective on one line and its rounds. It follows `goals.watch`, so it changes as rounds run, with no polling. `/goal` (the composer command, `page.goals.create`) opens the row's field on a thread that has no goal yet and Enter runs `goals.create`, so a goal is still created from the thread now that the Goals panel is gone. The pencil edits the objective in place (`goals.update`, a person or the goal’s own agent), the trash stops the goal once the page dialog says yes (`goals.block`, reversed by resume), and pause / resume run `goals.pause` / `goals.resume`. A cut objective reads whole without editing: a pointer's tip on a wide screen, a tap on a phone or a keyboard's focus unfolds it in place. Its fold, like every row of the stack, opens the whole objective, the round it is on, its last progress (`goals.get`'s newest event) and why it stopped; a stopped or blocked goal resumes from the row.",
       "surfaces": ["web"],
-      "operations": ["goals.update", "goals.block", "goals.pause", "goals.resume"],
+      "operations": ["goals.create", "goals.update", "goals.block", "goals.pause", "goals.resume"],
       "settings": [],
       "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/goals/test/goal-commands.test.ts",
+          "test": "/goal sits beside pause, resume and complete in the thread section"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/goals/test/goal-row.effect.test.ts",
+          "test": "/goal leaves an empty field closed again"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/goals/test/goal-row.effect.test.ts",
+          "test": "/goal opens the field on a thread with no goal, and Enter creates one with goals.create"
+        },
         {
           "kind": "unit",
           "file": "plugins/goals/test/goal-row.effect.test.ts",

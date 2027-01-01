@@ -11,6 +11,7 @@ import {
   type ChatLink,
   ChatLinkStatus,
   ChatGuestRights,
+  type ChatInbound,
   type ChatPause,
   type ChatRoute,
 } from './contracts.ts'
@@ -194,6 +195,27 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '011-chat-bridge-channel-platform-m59',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE chat_channels ADD COLUMN platform TEXT`.pipe(Effect.asVoid)),
   },
+  {
+    /**
+     * Each new guest waits for a person (owner, 2026-12-31): one row per person and thread from their first post until
+     * someone lets them in, with what they posted meanwhile. A denied one stays, so they are not asked about again;
+     * turning guests off forgets both. Additive.
+     */
+    id: '012-chat-bridge-guest-requests',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      sql`CREATE TABLE chat_guest_requests (
+        thread TEXT NOT NULL,
+        guest TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        user TEXT NOT NULL,
+        name TEXT NOT NULL,
+        state TEXT NOT NULL,
+        asked_at INTEGER NOT NULL,
+        posts TEXT NOT NULL,
+        PRIMARY KEY (thread, guest)
+      )`.pipe(Effect.asVoid),
+    ),
+  },
 ]
 
 const GuestSettingRow = Schema.Struct({ rights: ChatGuestRights, set_by: Schema.String })
@@ -201,6 +223,43 @@ const decodeGuestSettings = Schema.decodeUnknownEffect(Schema.Array(GuestSetting
 const decodeAdmitted = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ user: Schema.String, name: Schema.String, rights: Schema.String, avatar: Schema.String })),
 )
+
+/** One post a waiting guest wrote, kept until a person answers. */
+const HeldPost = Schema.Struct({
+  id: Schema.String,
+  place: Schema.String,
+  guild: Schema.String,
+  authorId: Schema.String,
+  authorName: Schema.String,
+  text: Schema.String,
+  authorAvatar: Schema.optionalKey(Schema.String),
+})
+const GuestRequestRow = Schema.Struct({
+  thread: Schema.String,
+  /** `bridge:<platform>:<user>`, as the share names them. */
+  guest: Schema.String,
+  platform: Schema.String,
+  user: Schema.String,
+  name: Schema.String,
+  state: Schema.Literals(['waiting', 'denied']),
+  asked_at: Schema.Int,
+  posts: Schema.fromJsonString(Schema.Array(HeldPost)),
+})
+const decodeGuestRequests = Schema.decodeUnknownEffect(Schema.Array(GuestRequestRow))
+const encodeHeld = Schema.encodeSync(Schema.fromJsonString(Schema.Array(HeldPost)))
+const heldOf = (post: ChatInbound): typeof HeldPost.Type => ({
+  id: post.id,
+  place: post.place,
+  guild: post.guild,
+  authorId: post.authorId,
+  authorName: post.authorName,
+  text: post.text,
+  ...(post.authorAvatar === undefined ? {} : { authorAvatar: post.authorAvatar }),
+})
+
+/** A chat person who asked to talk to one thread, and what they posted while waiting. */
+export type GuestRequest = Omit<typeof GuestRequestRow.Type, 'asked_at' | 'posts'> & { readonly askedAt: number; readonly posts: ReadonlyArray<ChatInbound> }
+const guestRequestOf = ({ asked_at, ...row }: typeof GuestRequestRow.Type): GuestRequest => ({ ...row, askedAt: asked_at })
 
 const OutboxRow = Schema.Struct({
   message_id: Schema.String,
@@ -554,6 +613,33 @@ export const makeBridgeStore = (sql: SqlClient.SqlClient, platform: string | Rea
       sql`INSERT INTO chat_guests (thread, platform, user, name, rights, admitted_at)
           VALUES (${input.thread}, ${input.platform}, ${input.user}, ${input.name}, ${input.rights}, ${input.at})
           ON CONFLICT (thread, platform, user) DO UPDATE SET rights = excluded.rights`.pipe(Effect.asVoid, Effect.mapError(failure('record a chat guest'))),
+    /** The request one person raised on one thread. */
+    guestRequest: (thread: string, guest: string) =>
+      sql`SELECT thread, guest, platform, user, name, state, asked_at, posts FROM chat_guest_requests WHERE thread = ${thread} AND guest = ${guest}`.pipe(
+        Effect.flatMap(decodeGuestRequests),
+        Effect.map(rows => (rows[0] === undefined ? undefined : guestRequestOf(rows[0]))),
+        Effect.mapError(failure('read the waiting chat guests')),
+      ),
+    /** Records a request, or its new posts or answer. */
+    saveGuestRequest: (request: GuestRequest) =>
+      sql`INSERT INTO chat_guest_requests (thread, guest, platform, user, name, state, asked_at, posts)
+          VALUES (${request.thread}, ${request.guest}, ${request.platform}, ${request.user}, ${request.name}, ${request.state}, ${request.askedAt}, ${encodeHeld(request.posts.map(heldOf))})
+          ON CONFLICT (thread, guest) DO UPDATE SET state = excluded.state, posts = excluded.posts`.pipe(
+        Effect.asVoid,
+        Effect.mapError(failure('record a waiting chat guest')),
+      ),
+    forgetGuestRequest: (request: Pick<GuestRequest, 'thread' | 'guest'>) =>
+      sql`DELETE FROM chat_guest_requests WHERE thread = ${request.thread} AND guest = ${request.guest}`.pipe(
+        Effect.asVoid,
+        Effect.mapError(failure('forget a waiting chat guest')),
+      ),
+    /** Forgets everyone who waits on a thread or was denied there, and answers who they were. */
+    forgetGuestRequests: (thread: string) =>
+      sql`DELETE FROM chat_guest_requests WHERE thread = ${thread} RETURNING thread, guest, platform, user, name, state, asked_at, posts`.pipe(
+        Effect.flatMap(decodeGuestRequests),
+        Effect.map(rows => rows.map(guestRequestOf)),
+        Effect.mapError(failure('forget the waiting chat guests')),
+      ),
     /** Claim one relay: false when this message was already relayed (a replay, a second observer). */
     claim: (key: string, at: number) =>
       sql`INSERT INTO chat_relays (key, claimed_at) VALUES (${key}, ${at}) ON CONFLICT (key) DO NOTHING RETURNING key`.pipe(

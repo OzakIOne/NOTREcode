@@ -503,6 +503,33 @@ describe('session archive', () => {
     ),
   )
 
+  it.live('simultaneous imports share a thread per session and an explicit copy changes only its own retry target', () =>
+    archive(({ kernel }) =>
+      Effect.gen(function* () {
+        yield* enableAll(kernel)
+        yield* kernel.invoke(sessionsIndex, { source: 'claude' })
+        yield* kernel.invoke(sessionsIndex, { source: 'codex' })
+        const claude = { id: 'claude:claude-1' }
+        const codex = { id: 'codex:codex-1' }
+        const [first, retry, other] = yield* Effect.all(
+          [kernel.invoke(sessionsImport, claude), kernel.invoke(sessionsImport, claude), kernel.invoke(sessionsImport, codex)],
+          { concurrency: 'unbounded' },
+        )
+        assert.strictEqual(retry.id, first.id, 'concurrent requests for the same session must agree')
+        assert.notStrictEqual(other.id, first.id)
+        assert.strictEqual(first.importedFrom?.threadId, `imported:${claude.id}`)
+        assert.strictEqual(other.importedFrom?.threadId, `imported:${codex.id}`)
+
+        const copy = yield* kernel.invoke(sessionsImport, { ...claude, again: true })
+        assert.notStrictEqual(copy.id, first.id)
+        assert.strictEqual(copy.importedFrom?.threadId, first.importedFrom?.threadId)
+        assert.strictEqual((yield* kernel.invoke(sessionsImport, claude)).id, copy.id)
+        assert.strictEqual((yield* kernel.invoke(sessionsImport, codex)).id, other.id)
+        assert.strictEqual((yield* kernel.invoke(sessionsSources, {})).importedExternal, 2)
+      }),
+    ),
+  )
+
   it.live('imported text is redacted', () =>
     archive(({ kernel }) =>
       Effect.gen(function* () {

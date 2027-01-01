@@ -39,6 +39,7 @@ export const requireMergeable = Effect.fn('mergeability check')(function* (input
     spawner: input.spawner,
     command: 'git',
     args: ['--git-dir', gitDir, 'merge-tree', '--write-tree', '--name-only', '--no-messages', `refs/remotes/origin/${base}`, input.id],
+    whenCut: 'tail',
   }).pipe(
     Effect.mapError(
       error =>

@@ -11,7 +11,8 @@ import type { Body } from '@notrecode/docklayout/ui/body'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { FocusedThread } from '@notrecode/web-plugin/focused-thread'
 import { layoutProjectsAttribute, layoutProjectScopeAttribute, phoneNavAttribute } from '@notrecode/web-plugin/page-focus'
-import { Effect, Schema } from 'effect'
+import { pageSettings } from '@notrecode/web-plugin/page-settings'
+import { Deferred, Effect, Schema } from 'effect'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
 import { coreRegionItems, ShellRegions, Regions } from '../src/web/shell/regions.ts'
@@ -766,4 +767,62 @@ it.effect('a declared view survives a move and can be reset independently', () =
     assert.deepStrictEqual(compact, { [slot]: { destinations: { [item]: destination }, views: { [item]: 'compact' } } })
     assert.deepStrictEqual(Regions.view(registry, compact, { slot, item, mode: '' }), moved)
   }),
+)
+
+it.effect('hiding, moving or changing a part view updates the UI before config.set returns and rolls back on error', () =>
+  Effect.gen(function* () {
+    const registry = shellRegistry()
+    const slot = 'shell.notices'
+    const destination = 'shell.overlays'
+    const item = 'optimistic-part'
+    registry.registerSlotItem({
+      slot,
+      id: item,
+      plugin: 'example',
+      body: () => Promise.resolve(demoBody('Part')),
+      hideable: {},
+      destinations: [{ slot: destination, title: 'Overlays' }],
+      viewModes: [{ id: 'compact', title: 'Compact' }],
+    })
+    const gate = yield* Deferred.make<void>()
+    let failNext = false
+    const saves: Array<unknown> = []
+    const previousSettings = pageSettings.of()
+    yield* Effect.addFinalizer(() => Effect.sync(() => pageSettings.provide(previousSettings)))
+    pageSettings.provide({
+      ...previousSettings,
+      setInstallation: ({ key, value }) => {
+        saves.push({ key, value })
+        if (failNext) return Effect.fail(new Error('save failed'))
+        return Deferred.await(gate)
+      },
+    })
+    const page = yield* bootShell({ registry })
+    const selector = (name: string) => `[data-ui-region="${name}"] > [data-ui-item="${item}"] [data-demo]`
+    yield* appeared(page.element, selector(slot))
+
+    // Move while config.set is still in flight: the item moves to the destination immediately.
+    page.root.send(ShellMessage.MovedPart({ slot, item, destination }))
+    yield* appeared(page.element, selector(destination))
+    assert.isNull(page.element.querySelector(selector(slot)))
+    assert.strictEqual(page.model().regionLayout[slot]?.destinations?.[item], destination)
+
+    // Change view while config.set is still in flight: regionLayout records the view mode immediately.
+    page.root.send(ShellMessage.ChangedPartView({ slot, item, mode: 'compact' }))
+    yield* until(page.element, () => page.model().regionLayout[slot]?.views?.[item] === 'compact')
+
+    // Hide while config.set is still in flight: the item leaves the DOM immediately.
+    page.root.send(ShellMessage.HidPart({ slot, item, hidden: true }))
+    yield* until(page.element, () => page.element.querySelector(selector(destination)) === null)
+    assert.isTrue(StatusItems.isHidden(page.model().regionLayout[slot], { id: item }))
+
+    // Unblock the pending saves, then fail the next show and verify it shows optimistically then rolls back to hidden.
+    yield* Deferred.succeed(gate, undefined)
+    failNext = true
+    const beforeError = page.model().regionLayout
+    page.root.send(ShellMessage.HidPart({ slot, item, hidden: false }))
+    yield* appeared(page.element, selector(destination))
+    yield* until(page.element, () => page.model().regionLayout === beforeError && page.element.querySelector(selector(destination)) === null)
+    assert.strictEqual(saves.length, 4)
+  }).pipe(Effect.scoped),
 )

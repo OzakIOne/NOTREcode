@@ -101,13 +101,16 @@ const kinds = (report: { readonly findings: ReadonlyArray<{ readonly kind: strin
 
 /** `packages/ui-scenes/index.json` as `SceneIndex.toJson` writes it: one entry per plugin declaration, every scene field. */
 const sceneIndex = (
-  entries: ReadonlyArray<{ readonly plugin: string; readonly scenes: ReadonlyArray<{ readonly id: string; readonly viewport?: 'desktop' | 'phone' }> }>,
+  entries: ReadonlyArray<{
+    readonly plugin: string
+    readonly scenes: ReadonlyArray<{ readonly id: string; readonly viewport?: 'desktop' | 'phone'; readonly picture?: string }>
+  }>,
 ) =>
   JSON.stringify(
     entries.map(entry => ({
       plugin: entry.plugin,
       file: `plugins/${entry.plugin}/ui/scenes.ts`,
-      scenes: entry.scenes.map(scene => ({ id: scene.id, label: scene.id, state: 'populated', viewport: scene.viewport ?? 'desktop', fixtures: [] })),
+      scenes: entry.scenes.map(scene => ({ label: scene.id, state: 'populated', viewport: 'desktop', fixtures: [], ...scene })),
     })),
   )
 
@@ -317,6 +320,30 @@ describe('features:check', () => {
       ])
       expect(broken[0]?.fix).toContain('NOTRECODE_SCENE_PLUGINS=backlog')
       expect(Features.exitWorthy(report)).toBe(true)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a scene that names its own picture folder owes its picture there, in its plugin', () =>
+    Effect.gen(function* () {
+      const root = yield* repository({
+        features: JSON.stringify(feature()),
+        files: {
+          'packages/ui-scenes/index.json': sceneIndex([
+            {
+              plugin: 'backlog',
+              scenes: [{ id: 'board-populated' }, { id: 'board-card', picture: 'cards' }, { id: 'board-empty', picture: 'cards' }],
+            },
+          ]),
+          'apps/web/artifacts/scene-board-populated-1280-dark.webp': png,
+          'plugins/backlog/artifacts/cards/scene-board-card-1280-dark.webp': png,
+          // The app's folder is not where this scene's picture belongs.
+          'apps/web/artifacts/scene-board-empty-1280-dark.webp': png,
+        },
+      })
+      const report = yield* Features.run({ repoRoot: root })
+      expect(report.findings.filter(finding => finding.kind === 'broken').map(finding => finding.message)).toEqual([
+        'scene board-empty has no committed picture at plugins/backlog/artifacts/cards/scene-board-empty-1280-dark.webp',
+      ])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

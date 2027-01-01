@@ -152,6 +152,36 @@
       ]
     },
     {
+      "id": "cache",
+      "title": "Reuse keyring reads for a short window when asked",
+      "summary": "`secret-stores.cacheSeconds` is off by default; when set, a value read from the macOS keychain or Linux Secret Service is remembered in memory for that many seconds (at most 64 aliases), never environment, home secrets, vaults, misses or errors; `secrets.set` and `secrets.remove` drop it at once and a plugin reload starts empty.",
+      "surfaces": ["server"],
+      "operations": ["secrets.lookup"],
+      "settings": ["secret-stores.cacheSeconds"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/chain.test.ts",
+          "test": "is off by default: every resolution reads the store"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/chain.test.ts",
+          "test": "reuses a cacheable store value for the window, then reads it again after expiry"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/chain.test.ts",
+          "test": "drops the alias when secrets.set or secrets.remove changes it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/chain.test.ts",
+          "test": "a read started before a set does not put the old value back into the cache"
+        }
+      ]
+    },
+    {
       "id": "settings-secrets",
       "title": "Settings › Secrets, and a picker for every secret field",
       "summary": "Settings › Secrets lists every alias with its state, store, scopes, where it is used and when, filtered by machine, project folder, scope and text; a value is revealed for 15 s or copied without being drawn, replaced, or removed after a confirmation. Every `secret:ALIAS` setting draws a picker that picks an alias, takes it out, or stores a new key and picks it.",

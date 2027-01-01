@@ -260,7 +260,7 @@ export const ThreadCard = (
               .disabled(isTaskRunning(resolving))
               .on('click', reviewing(ReviewMessage.ClickedSetThreadResolved({ threadId: thread.id, resolved: !thread.isResolved })))
               .children(thread.isResolved ? 'Reopen' : 'Resolve'),
-          canHandoff && h.span.class(styles.handoff).children(FixFindingButton(h, thread.id, context, 'sm'), AddDiscussionButton(h, thread.id, context, 'sm')),
+          canHandoff && h.span.class(styles.handoff).children(FixFindingButton(h, thread.id, context, true), AddDiscussionButton(h, thread.id, context, true)),
         ),
     )
 }

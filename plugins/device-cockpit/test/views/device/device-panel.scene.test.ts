@@ -3,6 +3,7 @@ import { Locator, Scene } from '@effect/ui/testing'
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { DEVICE_PANEL_KIND } from '../../../src/contracts/device-cockpit-panels.ts'
 import type { DeviceId } from '../../../src/domain/device-values.ts'
 import { androidAvd, iosPhone, iosTablet, pickerParams, readyState, sessionOf, targetParams } from '../../support/views/testing/device-fixtures.ts'
@@ -132,7 +133,9 @@ describe('DevicePanel scene', () => {
       })
       s.subscription('device-panel-state', pushed(incomplete))
       s.expect(Locator.attr('data-device-warning')).toHaveText(/iOS list on this environment may be incomplete\./)
-      s.expect(HtmlLocator.role('button', { name: 'Retry device discovery on this environment' })).toExist()
+      s.expect(HtmlLocator.role('button', { name: 'Retry device discovery on this environment' })).toHaveAttribute('class', buttonClasses.ghostSm)
+      s.expect(HtmlLocator.role('button', { name: 'Details' })).toHaveAttribute('class', buttonClasses.ghostSm)
+      s.expect(Locator.attr('aria-label', 'Dismiss device warning for this environment')).toHaveAttribute('class', buttonClasses.ghostSm)
       s.expect(Locator.attr('data-device-unavailable', 'android')).toHaveText('Android devices are unavailable on this environment: Android SDK was not found.')
       s.expect(Locator.attr('data-device-android-hint')).toBeAbsent()
       s.click(HtmlLocator.role('button', { name: 'Details' }))

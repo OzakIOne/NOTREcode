@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Page
 import { Console, Duration, Effect, FileSystem, Option, Path, Schedule, Schema, Stdio, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import type { Socket } from 'effect/socket'
+import { foldedDocument, foldedWalk } from './folded.ts'
 import { WebTraffic } from '../../src/traffic/analyze.ts'
 import { SocketRepeats, TrafficRepeats } from '../../src/traffic/repeats.ts'
 
@@ -29,7 +30,8 @@ const usage = `usage:
   node verification/bench/web-traffic/compare.ts table <before results.json> <after results.json>
   node verification/bench/web-traffic/compare.ts repeats <results.json | export.har>`
 
-const scenarios = ['cold', 'warm-reload', 'open-long-thread', 'switch-5-threads', 'stream-turn', 'reconnect', 'idle', 'idle-thread', 'idle-busy'] as const
+const standard = ['cold', 'warm-reload', 'open-long-thread', 'switch-5-threads', 'stream-turn', 'reconnect', 'idle', 'idle-thread', 'idle-busy'] as const
+const scenarios = [...standard, 'scroll-folded', 'expand-folded'] as const
 const ScenarioName = Schema.Literals(scenarios)
 type ScenarioName = typeof ScenarioName.Type
 
@@ -51,6 +53,9 @@ type Metrics = typeof Metrics.Type
 
 const ScenarioRun = Schema.Struct({
   scenario: ScenarioName,
+  reportTailReceived: Schema.optional(Schema.Boolean),
+  pagination: Schema.optional(Schema.Array(Schema.String)),
+  wireBytesReceived: Schema.optional(Schema.Number),
   run: Schema.Number,
   metrics: Metrics,
   /** Calls per operation, to tell which path a run that differs from its siblings took. */
@@ -131,6 +136,7 @@ const threadIdOf = (output: string) => {
 }
 
 const Seeded = Schema.Struct({
+  foldedId: Schema.optional(Schema.String),
   longId: Schema.String,
   longLast: Schema.String,
   others: Schema.Array(Schema.Struct({ id: Schema.String, last: Schema.String })),
@@ -150,6 +156,7 @@ const seed = Effect.fn('compare seed')(function* (options: {
   readonly cli: string
   readonly project: string
   readonly env: Readonly<Record<string, string>>
+  readonly folded: boolean
   readonly long: number
   readonly threads: number
 }) {
@@ -175,9 +182,15 @@ const seed = Effect.fn('compare seed')(function* (options: {
   yield* notre(['config', 'set', 'approvals.mode', 'full-access'])
   const busyId = yield* create('Bench busy thread')
   yield* notre(['threads', 'send', busyId, 'Bench busy question 0'])
+  let foldedId: string | undefined
+  if (options.folded) {
+    const file = (yield* Path.Path).join(options.project, 'folded.json')
+    yield* (yield* FileSystem.FileSystem).writeFileString(file, JSON.stringify(foldedDocument()))
+    foldedId = yield* threadIdOf(yield* notre(['threads', 'import', file, '--json']))
+  }
   const longLast = `Bench long question ${String(options.long)}`
 
-  return { longId, longLast, others, streamId, busyId, seedMs: Math.round(performance.now() - started) } satisfies Seeded
+  return { foldedId, longId, longLast, others, streamId, busyId, seedMs: Math.round(performance.now() - started) } satisfies Seeded
 })
 
 /** `notre serve` on its own port for the scope's life, and the one-use login link it prints; the link never leaves this process. */
@@ -218,21 +231,30 @@ interface WireProxy {
 }
 
 /** A TCP proxy on its own port in front of the server, for the scope's life: what crosses it is what the browser sent and received. */
-const wireProxy = Effect.fn('compare wire proxy')(function* (target: URL) {
+const wireProxy = Effect.fn('compare wire proxy')(function* (target: URL, forwarded: boolean) {
   const server = yield* NodeSocketServer.make({ host: '127.0.0.1', port: 0 })
   if (server.address._tag === 'UnixPathAddress') return yield* Effect.fail(new Error('the wire proxy bound a path, not a port'))
   const bytes = { sent: 0, received: 0 }
   const droppers = new Set<() => void>()
   const encoder = new TextEncoder()
-  const forward = (options: { readonly from: Socket.Socket; readonly to: Socket.Socket; readonly count: (size: number) => void }) =>
+  const forward = (options: { readonly remote?: boolean; readonly from: Socket.Socket; readonly to: Socket.Socket; readonly count: (size: number) => void }) =>
     Effect.gen(function* () {
+      let firstLine = options.remote === true
       const reader = yield* options.from.reader
       const writer = yield* options.to.writer
       while (true) {
         for (const chunk of yield* reader.pull) {
           const data = typeof chunk === 'string' ? encoder.encode(chunk) : chunk
           options.count(data.length)
-          yield* writer.write(data)
+          // A forwarded browser negotiates compression even on this scratch loopback connection.
+          const end = firstLine ? data.indexOf(10) : -1
+          if (end < 0) yield* writer.write(data)
+          else {
+            firstLine = false
+            yield* writer.write(data.subarray(0, end + 1))
+            yield* writer.write(encoder.encode('Forwarded: for=192.0.2.1\r\n'))
+            if (end + 1 < data.length) yield* writer.write(data.subarray(end + 1))
+          }
         }
       }
     })
@@ -246,7 +268,7 @@ const wireProxy = Effect.fn('compare wire proxy')(function* (target: URL) {
     Effect.gen(function* () {
       const upstream = yield* NodeSocket.makeNet({ host: target.hostname, port: Number(target.port) })
       yield* Effect.raceAllFirst([
-        forward({ from: client, to: upstream, count: size => (bytes.sent += size) }),
+        forward({ remote: forwarded, from: client, to: upstream, count: size => (bytes.sent += size) }),
         forward({ from: upstream, to: client, count: size => (bytes.received += size) }),
         dropped,
       ])
@@ -272,6 +294,7 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
     httpRequests: 0,
     httpBytesReceived: 0,
     httpBytesSent: 0,
+    reportTail: false,
     wsCalls: 0,
     wsSent: 0,
     wsReceived: 0,
@@ -297,15 +320,21 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
     const request = counts.requests.get(event.requestId)
     if (request !== undefined) request.bytes += event.encodedDataLength
   })
+  const negotiated: string[] = []
+  let observe: ((payload: string) => void) | undefined
   cdp.on('Network.webSocketHandshakeResponseReceived', event => {
-    extensions.add(Object.entries(event.response.headers).find(([name]) => name.toLowerCase() === 'sec-websocket-extensions')?.[1] ?? 'none')
+    const extension = Object.entries(event.response.headers).find(([name]) => name.toLowerCase() === 'sec-websocket-extensions')?.[1] ?? 'none'
+    negotiated.push(extension)
+    extensions.add(extension)
   })
   type SocketEvent = { readonly timestamp: number; readonly response: { readonly opcode: number; readonly payloadData: string } }
   const frame = (direction: 'sent' | 'received') => (event: SocketEvent) => {
+    if (direction === 'sent' && event.response.opcode === 1) observe?.(event.response.payloadData)
     if (event.response.opcode === 1) repeats.add({ atMs: event.timestamp * 1000, direction, payload: event.response.payloadData })
     const [message, ...joined] = WebTraffic.classifyMessage({ atMs: 0, direction, opcode: event.response.opcode, payload: event.response.payloadData, page: 0 })
     if (message === undefined) return
     if (direction === 'received') {
+      if (observe && event.response.payloadData.includes('Finding 1.39:')) counts.reportTail = true
       counts.wsReceived += 1
       counts.wsBytesReceived += message.bytes
       return
@@ -324,6 +353,12 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
   let since = performance.now()
   let wireStart = proxy.bytes()
   return {
+    observePages: (listener: (payload: string) => void) => {
+      observe = listener
+    },
+    requireCompression: () => {
+      if (!negotiated.length || negotiated.some(value => !value.includes('permessage-deflate'))) throw new Error('Expected compressed WebSockets')
+    },
     reset: () => {
       counts = zero()
       repeats.take()
@@ -331,6 +366,8 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
       wireStart = proxy.bytes()
     },
     take: (visibleMs: number | null) => ({
+      ...(observe ? { reportTailReceived: counts.reportTail } : {}),
+      wireBytesReceived: proxy.bytes().received - wireStart.received,
       metrics: {
         wireKbReceived: kb(proxy.bytes().received - wireStart.received),
         wireKbSent: kb(proxy.bytes().sent - wireStart.sent),
@@ -514,6 +551,28 @@ const sideRun = async (options: {
       record('reconnect', tab.counts.take(visibleReconnect))
     })
 
+  if (wants('scroll-folded'))
+    await inTab(async ({ page, counts }) => {
+      const thread = options.seeded.foldedId
+      if (!thread) throw new Error('Use a fresh output directory for the folded seed')
+      await page.goto(options.proxy.origin + '/?thread=' + encodeURIComponent(thread))
+      await connected(page)
+      const walk = await foldedWalk(page, thread)
+      counts.requireCompression()
+      counts.observePages(walk.sent)
+      counts.reset()
+      const scroll = counts.take(await timed(walk.scroll))
+      counts.requireCompression()
+      if (!walk.pages.length || new Set(walk.pages).size !== walk.pages.length) throw new Error('Missing or repeated older pages')
+      results.push({ scenario: 'scroll-folded', run: options.run, pagination: [...walk.pages], ...scroll })
+      counts.reset()
+      const expansion = counts.take(await timed(walk.expand))
+      counts.requireCompression()
+      if (!scroll.reportTailReceived && !expansion.reportTailReceived) throw new Error('Missing full report on the socket')
+      if (scroll.pageErrors || expansion.pageErrors) throw new Error('Page error during folded history walk')
+      record('expand-folded', expansion)
+    })
+
   if (wants('idle-busy'))
     await inTab(async tab => {
       const page = tab.page
@@ -577,7 +636,7 @@ const oneRun = Effect.fn('compare one run')(function* (options: {
   const startedAt = new Date().toISOString()
   const loadStart = yield* loadNow({ cwd: side.out, env: side.hostEnv })
   const link = yield* serve({ cli: side.cli, project: side.project, env: side.env })
-  const proxy = yield* wireProxy(link)
+  const proxy = yield* wireProxy(link, options.scenarios.has('scroll-folded'))
   const browser = yield* Effect.acquireRelease(
     Effect.promise(() => chromium.launch({ headless: true })),
     opened => Effect.promise(() => opened.close()),
@@ -624,8 +683,14 @@ const runSide = Effect.fn('compare run')(function* (flags: Map<string, string>) 
   const idleMs = Number(flags.get('--idle-minutes') ?? 5) * 60_000
   const long = Number(flags.get('--long') ?? 60)
   const threads = Number(flags.get('--threads') ?? 48)
-  const scenarioNames = yield* Schema.decodeUnknownEffect(Schema.Array(ScenarioName))(flags.get('--scenarios')?.split(',') ?? scenarios)
+  const scenarioNames = yield* Schema.decodeUnknownEffect(Schema.Array(ScenarioName))(flags.get('--scenarios')?.split(',') ?? standard)
   const chosen = new Set(scenarioNames)
+  const folded = chosen.has('scroll-folded') || chosen.has('expand-folded')
+  if (folded) {
+    if (standard.some(name => chosen.has(name))) return yield* Effect.fail(new Error('Run folded traffic separately from standard scenarios'))
+    chosen.add('scroll-folded')
+    chosen.add('expand-folded')
+  }
   const build = path.join(out, 'build')
   const cli = path.join(build, 'notre.mjs')
   const thisProcess = yield* Host
@@ -659,13 +724,14 @@ const runSide = Effect.fn('compare run')(function* (flags: Map<string, string>) 
           yield* fs.remove(directory, { recursive: true, force: true })
           yield* fs.makeDirectory(directory, { recursive: true })
         }
-        const fresh = yield* seed({ cli, project, env, long, threads })
+        const fresh = yield* seed({ cli, project, env, long, threads, folded })
         for (const directory of [home, project]) yield* fs.copy(directory, path.join(out, 'seed', path.basename(directory)))
         yield* fs.writeFileString(seededFile, JSON.stringify(fresh))
         yield* Console.error(`${label}: seeded in ${String(fresh.seedMs)} ms`)
 
         return fresh
       })
+  if (folded !== (seeded.foldedId !== undefined)) return yield* Effect.fail(new Error('Use separate output directories for standard and folded seeds'))
   const extensions = new Set<string>()
   const harFlag = flags.get('--har')
   const har = harFlag === undefined ? undefined : path.resolve(harFlag)
@@ -732,8 +798,12 @@ const table = Effect.fn('compare table')(function* (files: { readonly before: st
   const fs = yield* FileSystem.FileSystem
   const before = yield* decodeResults(yield* fs.readFileString(files.before))
   const after = yield* decodeResults(yield* fs.readFileString(files.after))
+  const pagination = (results: Results) => results.runs.filter(row => row.scenario === 'scroll-folded').map(row => row.pagination?.join(','))
+  const pages = [...pagination(before), ...pagination(after)]
+  if (pages.length && (!pages[0] || new Set(pages).size !== 1 || pagination(before).length !== pagination(after).length))
+    return yield* Effect.fail(new Error('Folded runs must have matching older page cursors and limits on both sides'))
   const lines = [
-    `before \`${before.commit.slice(0, 12)}\` on ${before.host}, after \`${after.commit.slice(0, 12)}\` on ${after.host}; ${String(before.runs.length / scenarios.length)} / ${String(after.runs.length / scenarios.length)} runs; median (min–max).`,
+    `before \`${before.commit.slice(0, 12)}\` on ${before.host}, after \`${after.commit.slice(0, 12)}\` on ${after.host}; ${String(before.hosts.length)} / ${String(after.hosts.length)} runs; median (min–max).`,
     `1-min load per run (start → end): before ${loads(before)}; after ${loads(after)}`,
     `WebSocket extensions: before ${before.wsExtensions.join(', ')}, after ${after.wsExtensions.join(', ')}. Wire kB is what crossed the proxy; WS kB is frame payload after inflating.`,
     '',

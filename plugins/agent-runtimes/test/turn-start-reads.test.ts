@@ -24,6 +24,8 @@ interface Line {
   readonly readThrough?: number
   readonly steered?: boolean
   readonly quiet?: boolean
+  /** What a tool answered in this message. */
+  readonly output?: string
 }
 const person: Line = { by: alice }
 const answers = (count: number, readThrough?: number): ReadonlyArray<Line> =>
@@ -33,14 +35,19 @@ const extrasOf = (line: Line): Message['parts'] => [
   ...(line.readThrough === undefined
     ? []
     : [{ _tag: 'Extension' as const, kind: 'agent.step', data: { runId: 'run', step: 1, promptThrough: line.readThrough } }]),
+  ...(line.output === undefined ? [] : [{ _tag: 'ToolResult' as const, callId: 'call', output: line.output, isError: false }]),
   ...(line.quiet === true ? [{ _tag: 'Extension' as const, kind: 'agent-mail', data: { wake: false } }] : []),
   ...(line.steered === true ? [{ _tag: 'Extension' as const, kind: steeredPartKind, data: { runId: 'run' } }] : []),
 ]
 
-/** A thread of these messages, and how many of the agent's own were read since it was written. */
-const threadOf = <A, E>(lines: ReadonlyArray<Line>, use: (input: { readonly thread: string; readonly own: Ref.Ref<number> }) => Effect.Effect<A, E, Kernel>) =>
+/** A thread of these messages, how many of the agent's own were read since it was written, and how many of anyone's. */
+const threadOf = <A, E>(
+  lines: ReadonlyArray<Line>,
+  use: (input: { readonly thread: string; readonly own: Ref.Ref<number>; readonly all: Ref.Ref<number> }) => Effect.Effect<A, E, Kernel>,
+) =>
   Effect.gen(function* () {
     const own = yield* Ref.make(0)
+    const all = yield* Ref.make(0)
     const kernel = yield* makeKernelWithBus([
       threadsPlugin,
       definePlugin({
@@ -52,7 +59,10 @@ const threadOf = <A, E>(lines: ReadonlyArray<Line>, use: (input: { readonly thre
             band: 'innermost',
             wrap: next => input =>
               Effect.tap(next(input), page =>
-                Ref.update(own, count => count + page.messages.filter(message => message.author.id === claude.participant.id).length),
+                Effect.andThen(
+                  Ref.update(all, count => count + page.messages.length),
+                  Ref.update(own, count => count + page.messages.filter(message => message.author.id === claude.participant.id).length),
+                ),
               ),
           }),
         ]),
@@ -63,7 +73,7 @@ const threadOf = <A, E>(lines: ReadonlyArray<Line>, use: (input: { readonly thre
       kernel.invoke(messagesSend, { thread, parts: [{ _tag: 'Text', text: `line ${String(index + 1)}` }, ...extrasOf(line)] }).pipe(withInvocation(line.by)),
     )
 
-    return yield* use({ thread, own }).pipe(Effect.provideService(Kernel, kernel), withInvocation(claude))
+    return yield* use({ thread, own, all }).pipe(Effect.provideService(Kernel, kernel), withInvocation(claude))
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, SqlitePlatform.node({ filename: ':memory:' }))))
 
 /** The messages a turn would send, as the start of a turn works them out. */
@@ -141,6 +151,44 @@ describe('what the start of a turn reads', () => {
           [202],
         )
         assert.strictEqual(yield* Ref.get(own), 24, 'one short page from the end holds 24 of the 200')
+      }),
+    ),
+  )
+
+  // 2027-01-01: a long thread moved to an agent that had only a notice there was read whole, tool outputs and all, by the
+  // look for unread input at every server start, which ran out of memory each time.
+  const moved: ReadonlyArray<Line> = [person, ...Array.from({ length: 300 }, (): Line => ({ by: codex, output: 'stored tool output' })), person]
+
+  it.effect('a look for input past a seq leaves what lies before it unread, also for an agent that never answered', () =>
+    threadOf(moved, ({ thread, all }) =>
+      Effect.gen(function* () {
+        const messages = yield* ExternalThreadHistory.toFrontier({ threadId: thread, agent, past: 301 })
+        assert.strictEqual(ExternalThreadHistory.pendingThrough(messages, { after: 301, agent }), 302)
+        assert.strictEqual(yield* Ref.get(all), 25, 'one short page from the end')
+      }),
+    ),
+  )
+
+  it.effect('a look past a seq finds all input after it when the agent answered since', () =>
+    threadOf([person, ...answers(5, 1), person, ...answers(60, 1)], ({ thread }) =>
+      Effect.gen(function* () {
+        const messages = yield* ExternalThreadHistory.toFrontier({ threadId: thread, agent, past: 1 })
+        assert.deepStrictEqual(waitingIn(messages), [7])
+      }),
+    ),
+  )
+
+  it.effect('an agent new to a thread gets its whole conversation, without the tool outputs', () =>
+    threadOf(moved, ({ thread }) =>
+      Effect.gen(function* () {
+        const start = yield* ExternalThreadHistory.toFrontier({ threadId: thread, agent })
+        const prompt = yield* ExternalThreadHistory.since({ threadId: thread, notBy: agent, why: 'a test reads what the prompt is made of' })
+        for (const messages of [start, prompt]) {
+          assert.strictEqual(waitingIn(messages).length, moved.length)
+          const results = messages.flatMap(message => message.parts.flatMap(part => (part._tag === 'ToolResult' ? [part] : [])))
+          assert.strictEqual(results.length, 300, 'which calls were answered stays')
+          assert.isTrue(results.every(part => part.output === null))
+        }
       }),
     ),
   )

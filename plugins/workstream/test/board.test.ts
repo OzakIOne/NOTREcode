@@ -94,6 +94,7 @@ const compute = (over: Partial<Parameters<typeof WorkstreamBoard.compute>[0]> = 
       ['tm000005', [{ id: 't-1', title: 'Highlight' }]],
       ['ak000003', [{ id: 't-2', title: 'Finder' }]],
     ]),
+    active: new Set(['t-1']),
     queue: new Map([['t-2', { position: 2, status: 'queued' }]]),
     now,
     since: now - 7 * 24 * hour,
@@ -139,6 +140,16 @@ describe('WorkstreamBoard', () => {
       'queued/claimed',
       'in-progress/open',
     ])
+  })
+
+  it('keeps an ended thread linked without leaving its item in progress', () => {
+    const item = (over: Parameters<typeof compute>[0]) => compute(over).rows.find(row => row.id === 'tm000005')
+    const ended = item({ active: new Set() })
+    assert.strictEqual(ended?.stage, 'queued')
+    assert.deepStrictEqual(ended?.threads, [{ id: 't-1', title: 'Highlight' }])
+    assert.strictEqual(item({ orchestrators: new Set(['t-1']) })?.stage, 'queued')
+    const queue = new Map([['t-1', { position: 1, status: 'queued' }]])
+    assert.strictEqual(item({ active: new Set(), queue })?.stage, 'in-progress')
   })
 
   it('stages asks from their commits, skips duplicates, and names what the person owes', () => {

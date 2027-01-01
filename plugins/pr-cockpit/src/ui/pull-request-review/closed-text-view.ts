@@ -67,10 +67,10 @@ const styles = {
   lostActions: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }),
 }
 
-const DiscardButton = (h: ReviewH, closed: ClosedText, size: 'xs' | 'sm') =>
+const DiscardButton = (h: ReviewH, closed: ClosedText) =>
   h.button
     .attr('type', 'button')
-    .class(`${size === 'sm' ? buttonClasses.ghostSm : buttonClasses.ghostXs} ${phoneTargets}`)
+    .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
     .attr('data-pr-discard-closed', reviewFieldKey(closed.field))
     .on('click', reviewing(ReviewMessage.DiscardedFieldText({ field: closed.field })))
     .children('Delete')
@@ -78,7 +78,7 @@ const DiscardButton = (h: ReviewH, closed: ClosedText, size: 'xs' | 'sm') =>
 const ContinueButton = (h: ReviewH, closed: ClosedText) =>
   h.button
     .attr('type', 'button')
-    .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+    .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
     .attr('data-pr-continue-closed', reviewFieldKey(closed.field))
     .on('click', reviewing(ReviewMessage.OpenedField({ field: closed.field, text: closed.text })))
     .children('Continue')
@@ -104,7 +104,7 @@ const LostClosedText = (
       h.p.class(styles.lostText).children(closed.text),
       TaskProblem(h, taskOf(context.review, key)),
       MaybeSentNotice(h, context, key),
-      h.div.class(styles.lostActions).children(DiscardButton(h, closed, 'sm')),
+      h.div.class(styles.lostActions).children(DiscardButton(h, closed)),
     )
 }
 
@@ -136,7 +136,7 @@ export const ClosedTextLine = (
             h.span.class(styles.label).attr('data-pr-closed-text-label', '').children(closedLabelOf(closed, keptOnAnchor)),
             h.span.class(styles.excerpt).attr('data-pr-closed-text-preview', '').children(closedPreviewOf(closed.text)),
           ),
-        h.span.class(styles.actions).children(ContinueButton(h, closed), DiscardButton(h, closed, 'xs')),
+        h.span.class(styles.actions).children(ContinueButton(h, closed), DiscardButton(h, closed)),
       ),
       options.warning !== undefined && options.warning !== null && EditChangedWarning(h, options.warning),
       TaskProblem(h, taskOf(context.review, key)),

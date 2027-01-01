@@ -88,7 +88,7 @@ const styles = {
     phone: { minHeight: 'tap' },
   }),
   foot: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }),
-  footEnd: css.class({ display: 'flex', alignItems: 'center', gap: 1.5 }),
+  footEnd: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }),
   add: css.class({ display: 'flex', gap: 1, flexWrap: 'wrap' }),
   recovery: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingTop: 1 }),
 }
@@ -314,7 +314,7 @@ export const modelsTab = PanelDef.fragment((h, model: PanelModel, account: strin
             .attr('aria-haspopup', 'menu')
             .attr('data-model-actions', allHidden ? 'enable' : 'disable')
             .attr('disabled', settings.models.length === 0 ? '' : undefined)
-            .class(buttonClasses.ghostXs)
+            .class(buttonClasses.ghostSm)
             .on('click', ({ x, y }) => PanelMessage.OpenedMenu({ target: 'bulk', x, y }))
             .children('Model actions ⌄'),
         ),

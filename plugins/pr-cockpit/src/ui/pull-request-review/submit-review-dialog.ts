@@ -246,7 +246,7 @@ const KeptCommentRow = (h: ReviewH, comment: KeptComment, standing: ShownDraftSt
         ),
       h.button
         .attr('type', 'button')
-        .class(buttonClasses.ghostXs)
+        .class(buttonClasses.ghostSm)
         .attr('aria-label', `Remove the comment on ${place}`)
         .on('click', reviewing(ReviewMessage.RemovedKeptComment({ anchor: comment.anchor })))
         .children('Remove'),
@@ -419,7 +419,7 @@ export const SubmitReviewDialog = (h: ReviewH, options: { readonly context: Revi
                           comments.length >= 2 &&
                             h.button
                               .attr('type', 'button')
-                              .class(buttonClasses.ghostXs)
+                              .class(buttonClasses.ghostSm)
                               .attr('data-pr-discard-all', '')
                               .disabled(discardBlocked)
                               .on('click', reviewing(ReviewMessage.ClickedDiscardKeptComments()))

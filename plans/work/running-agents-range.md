@@ -178,7 +178,7 @@ The two settings work with no control at all: they are ordinary settings of the 
 
 The two `Effect.sleep('500 millis')` S4's early-stop cases used are gone, and so is a third: each waits on a read the test can see — a change published while the held pass runs wakes one pass that can only begin after that one ended, and its read of the queue is the signal (`plugins/delegation/test/pool-events.test.ts`).
 
-Checks on the engine line: the seven named files green on `eve` and `cascade` (`b6a19fd87757b3a0`, 7 files, 75 tests, on `eve`, `cascade` and `m1`), the same files red with three of the pool's old sentences put back (`b22c5800b8a7709e`, 4 red), and one preflight on the final version, whose id the handover mail carries.
+Checks on the engine line: the seven named files green on `eve` and on a fleet host (`b6a19fd87757b3a0`, 7 files, 75 tests, on `eve` and on two fleet hosts), the same files red with three of the pool's old sentences put back (`b22c5800b8a7709e`, 4 red), and one preflight on the final version, whose id the handover mail carries.
 
 - [x] Land this engine line for `yd8exx5m`: on main as `607a02b5af35` (the pool runs itself while the minimum is set) and `76f697bbb6f6` (the compact track), with the fault repairs in `c77da584a342`; `plugins/delegation/test/pool-events.test.ts` and `plugins/runs/test/pool-range.test.ts` are on main with them. The plan stays until the three open lines above are done or moved. ^end7x4qb
 

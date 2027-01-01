@@ -550,7 +550,7 @@ describe('node --run t', () => {
         Effect.gen(function* () {
           yield* fixture.write(command, moduleFile('fleet', 9))
           const green = yield* fixture.t([])
-          expect(green.stdout, green.stderr).toContain('test map: main aaaaaaaaa, 0 min old')
+          expect(green.stdout, green.stderr).toContain('test map: updated 0 min ago, first recorded on main aaaaaaaaa')
           expect(green.stdout).toContain('left to the landing gate')
           expect(lastLine(green)).toMatch(/^t: PASS: 2 files, 2 tests passed; \d+ affected files? left to the landing gate$/u)
           expect(green.code).toBe(0)

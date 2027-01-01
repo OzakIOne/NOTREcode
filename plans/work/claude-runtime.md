@@ -91,7 +91,7 @@ process lifetime is not turn lifetime.
    default comes from the host: free memory ÷ the measured per-process size, at most 16. It bounds only **idle**
    processes kept warm for steering. A running turn is never refused or queued by it. When a turn starts over the cap,
    the least recently used idle process is reaped first. dshfiles' fixed 6 is rejected as too limiting.
-   Measured: a warm claude holds about 250 MB (245–270 MB RSS on cascade), so the default is one per 2 GB of memory, at most 16 (12 on a 24 GB Mac, about 3 GB idle; 2026-12-11b).
+   Measured: a warm claude holds about 250 MB (245–270 MB RSS on a fleet host), so the default is one per 2 GB of memory, at most 16 (12 on a 24 GB Mac, about 3 GB idle; 2026-12-11b).
 7. Codex's app-server joins the same pool in a later plan (one `SessionPool` service, rule 15), not in these slices.
 
 ### D2 Durable inbound queue — nothing typed is ever lost (PREFERRED)
@@ -224,7 +224,7 @@ CLI prints in a turn of its own after that newer answer, for a task that ended b
 - [ ] "Send now" on a message whose turn another server drives (a terminal beside the live server) does nothing before the turn's end. Drop this item when the plan "terminal joins the live server" (`j4t7kx2m`) lands: no turn is then driven beside the live server. ^qm7wrsdn
 - [x] A remembered route's account binds a turn only when a person picked it: otherwise the next turn follows the pin, the warm cache, then the priorities; `accounts.useForThread` says when a remembered route overrules the pin (owner, 2026-12-24, on using Claude V and LM first; mail b96613e6, 94c84115) ^r4m8v2kx
 - [ ] Once `^r4m8v2kx` runs on :7340: measure one full hour of runs started per account, and split the starts on Claude Alan into warm cache, a person's pick, a pin, something else and unknown; mail the table to the lead (mail 886c57e8, for ask mail b96613e6) ^h5q8n3vd
-- [ ] A turn that waits for a usage reset goes on as soon as an account of its agent is signed in again, not only at the reset. Today only a turn parked on a sign-in is woken by one. Waits because the sign-in repair (37950d8a6647) had to be live first; start it once that is on main. From agent mail 9a68d050. ^r7w4n2sd
+- [ ] A turn that waits for a usage reset goes on as soon as an account of its agent is signed in again, not only at the reset. Today only a turn parked on a sign-in is woken by one. Waits because the sign-in repair (37950d8a6647) had to be live first; start it once that is on main. From agent mail 9a68d050. decided: B — also wake on sign-in; waits on 37950d8a6647. ^r7w4n2sd
 ### The model allow-list: `ai-accounts.cli.<kind>.only`
 
 Why a third key next to `cli.<kind>.models` and `cli.<kind>.extraModels` (asked by the lead, 2026-12-26): those two are
@@ -334,7 +334,7 @@ has no CLI to kill); `claudeStdin` as a per-spawn prompt (`protocols.ts:411-421`
 2. **Durable-run model vs a process spanning runs.** Receipts are keyed by uuid sets, not seq ranges. A crash
    mid-turn leaves the run **uncertain** until re-attach settles it from the spool, or a reviewed fresh Retry
    replaces it. No second CLI (rule 14).
-3. **Memory and quota.** Measured on cascade (2026-12-11, below): a warm `claude` 2.1.332 holds 245–270 MB RSS,
+3. **Memory and quota.** Measured on a fleet host (2026-12-11, below): a warm `claude` 2.1.332 holds 245–270 MB RSS,
    not dshfiles' ~150 MB. The host-derived warm-idle default divides a quarter of the memory by 250 MB (S8). dshfiles labels `CLAUDE_CODE_ENTRYPOINT` because the default `sdk-cli` label drains the 5-hour window faster
    (`claude-cli.ts:488`, ⚠ unverified claim); notrecode sets none today — measure, then decide (separate slice).
 4. **Session file races.** A person running `claude --resume <id>` in a terminal while the live process holds it
@@ -351,7 +351,7 @@ has no CLI to kill); `claudeStdin` as a per-spawn prompt (`protocols.ts:411-421`
 
 ## 5. Measured: warm session vs a CLI per turn (S8, 2026-12-11)
 
-One real run, cascade-x8664-alan (12 threads, shared with lander shards; load not sampled), `claude` 2.1.332 on its default login,
+One real run, a test host (12 threads, shared with lander shards; load not sampled), `claude` 2.1.332 on its default login,
 checked before the run to be Claude Work (org Najar, team plan); Claude A was not used. Bundled CLI, scratch
 `NOTRECODE_HOME`, a `notre serve` driven with `notre chat --remote`, one thread per mode, 5 turns of "Reply with exactly:
 ok N" (the default model). Script: `verification/results/d4/measure-real.sh` (gitignored; numbers copied here).
@@ -378,7 +378,7 @@ delta per turn: input (whole prompt) / cached / output / cost in µ$.
 
 ### Where the extra warm tokens come from (traced 2026-12-11)
 
-A second real run on cascade with the same login (claude 2.1.332, Claude Work checked; 3 turns per mode). A `claude` shim
+A second real run on a fleet host with the same login (claude 2.1.332, Claude Work checked; 3 turns per mode). A `claude` shim
 logged each start's argv, stdin and stdout, and each mode's Claude session transcript was kept. Per-result `usage`:
 
 | turn | per-turn input / cache_read / cache_creation / output | warm input / cache_read / cache_creation / output |
@@ -454,7 +454,7 @@ ended session only, when no retry and no resend can read it. Before lines of an 
 - [x] A machine that slept no longer costs a run in flight: the two watchdogs of quiet runs count only time it was awake. A laptop that wakes for seconds at a time failed every turn it found shortening its conversation (red 8e30fbbab5318665; hung-call-watchdog.test.ts) ^sw7kp4nh #internal
 - [x] A compaction whose end another reader of the session took first ends in the run's record too, as a tool call does, and each compaction leaves one span `context compact` with agent, model, account, size and outcome (one-line-once.system.test.ts) ^cz5tm8rq #internal
 - [ ] A time limit of its own for a compaction (about 5 min awake) with one retry. Not built: every case looked at was a sleeping machine, where a limit by the clock would stop turns that are fine. Starts when the span shows one that hangs while the machine is awake ^ct4vh9xw #internal
-- [ ] Keep-awake let a Mac sleep while agents only waited: it held nothing between two runs, and `caffeinate -i` does not hold a Mac that woke for a moment in its sleep. `mode` on and `systemSleepOnAc` are set since 31 December (the owner's yes, question 0d71ef6d). Done when a night on power shows no sleep ^ka6wn3sd #internal
+- [ ] Keep-awake let a Mac sleep while agents only waited: it held nothing between two runs, and `caffeinate -i` does not hold a Mac that woke for a moment in its sleep. `mode` on and `systemSleepOnAc` are set since 31 December (the owner's yes, question 0d71ef6d). Done when a night on power shows no sleep decided: C — rely on the mode on and systemSleepOnAc settings; B releases between runs and reintroduces idle sleep. ^ka6wn3sd #internal
 - [x] Keep-awake `mode` on holds a Mac on AC power only: between two pieces of work it runs `caffeinate -s` alone, which macOS ignores on battery. Before, `-i` held there too. While work runs the hold is the one `auto` takes. Proof: "mode 'on' holds a Mac on AC power only" in keep-awake.test.ts ^kb3rt7wq #internal
 - [ ] Keep-awake `mode` on still holds a Linux or Windows laptop on battery: `systemd-inhibit` and `SetThreadExecutionState` have no hold for AC power only, so the power source has to be read there. Starts when someone runs such a laptop with `on` ^kw7pn4tz #internal
 - [ ] The notice that the host slept never comes on a Mac: `sleep-resume.ts` compares with Node's monotonic clock, which goes on during sleep there. Read the gap from late timers instead, as `awake-time.ts` in runs does, in one shared place. Starts with the keep-awake repair ^ks8dq2fm #internal
@@ -463,3 +463,7 @@ ended session only, when no retry and no resend can read it. Before lines of an 
 ## Open work from the December 7 list
 
 - [ ] **NOT STARTED** `claude-live.system.test.ts` leaves processes behind: a green run (84 of 84, eve, main 7bdb46c5f587, 2026-12-24) ended with two session keepers and two children still working, which the leak check stopped. Find the cases that start them and end them there (mail d44bbb2e) ^cv7kp3rn
+- [x] A server start no longer reads a long thread whole, tool outputs included, when it moved to an agent that never answered there: the look for unread input stops at the last turn's prompt, and every history read drops tool outputs page by page. Before, such a thread could run the server out of memory at each start. Proof: turn-start-reads.test.ts ^gm7xw4rb #internal
+- [ ] Messages read for a prompt or a frontier still leave the store with their tool outputs, which are dropped after each page is decoded. Let `messages.list` leave them out inside the statement, as the brief view does. Starts when a page of 500 shows as slow or heavy in a trace ^dq3nk8vt #internal
+- [ ] The start of a turn reads what the agent has not seen, and the turn reads it again for its prompt. Hand the first read on, or bound it by bytes. Not built: without tool outputs both reads are small, and the turn's own read is replayed after a crash. Starts when a trace shows the second read costing time ^hw6zc2pf #internal
+- [ ] A stored tool output has no size limit, so one answer repeated by an agent can fill a thread with megabytes each time. Cap what is stored with a link to the whole, and let `workstream.board` answer small by default. Starts with the owner's or the orchestrator's word, because it changes what a thread keeps ^rt9fb5xm #internal

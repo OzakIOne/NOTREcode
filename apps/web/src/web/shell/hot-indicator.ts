@@ -345,7 +345,7 @@ const cardBody = (h: HotH, hot: HotUpdate, connection: string) => {
             h.button
               .attr('type', 'button')
               .attr('data-hot-copy', '')
-              .class(classes(buttonClasses.ghostXs, styles.copy))
+              .class(classes(buttonClasses.ghostSm, styles.copy))
               .on('click', HotIndicatorMessage.CopiedProblem({ text: problem }))
               .children('Copy error'),
             ...(connection === 'connected' ? [h.p.class(styles.note).attr('data-hot-earlier', '').children('The previous version is still running.')] : []),

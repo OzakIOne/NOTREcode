@@ -1,0 +1,3 @@
+{
+  "test/drop-machines.system.test.ts": ["artifacts.get","artifacts.put","devices.list","drop.list","drop.open","drop.send","drop.targets","drop.watch","events.watch","health.list","inbox.watch","integrations.watch","notifications.deliver","notify.publish","notify.route","participants.resolve","runs.kinds","runs.recover","runs.takeOver","runs.watch","secrets.used","threads.unlistedKinds","threads.watch","tools.exposed","tools.list","tools.surface","triggers.get","triggers.run","web.login","web.publicOrigin","web.serverInvoke","web.servers"]
+}

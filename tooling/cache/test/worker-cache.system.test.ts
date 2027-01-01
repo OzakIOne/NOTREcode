@@ -10,7 +10,7 @@ import { type CacheContext } from '../cache.ts'
 import { type CacheWorkerOptions, makeCacheHandler } from '../../../deploy/src/cache-worker.ts'
 import { generateMachineKey, readSignerFile, signerOf, trustedKeysJson, writeSignerFile } from '../keys.ts'
 import { type Signer, Stores, TrustedKeys } from '../store.ts'
-import { type Gate } from '../../land/gates.ts'
+import { type Gate } from '../../gates/gates.ts'
 import { workerRun } from '../worker.ts'
 
 /**

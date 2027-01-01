@@ -279,6 +279,12 @@ const styles = {
       },
     },
   }),
+  /**
+   * On a desktop the open list stands where the two newest buttons stand: they wait until it closes, and the scroll rail's arrow
+   * stays for the way down. A phone keeps its way down (`listOpenPhone`): there the open Status is the sheet they stand on.
+   */
+  listOpen: css.class({ '[data-part="conversation"]:has([data-part="thread-status"][data-open]) &': { display: 'none' } }),
+  listOpenPhone: css.class({ '[data-phone] [data-part="conversation"]:has([data-part="thread-status"][data-open]) &': { display: 'inline-flex' } }),
   /** The person's messages: on a phone a circle beside the way down. */
   list: css.class({ phoneLayout: roundButton }),
   /** The words of the way down and of the person's messages, and the way to the own last message: a phone draws none. */
@@ -566,7 +572,7 @@ export const ThreadEdge = Html.component({
             .key('own')
             .attr('type', 'button')
             .attr('data-part', 'thread-own')
-            .class(classes(styles.button, places.own, styles.offPhone))
+            .class(classes(styles.button, places.own, styles.offPhone, styles.listOpen))
             .attr('data-tip', 'Go to your last message')
             .attr('aria-label', 'Last sent: go to your last message')
             .on('click', ThreadEdgeMessage.PressedOwn())
@@ -577,7 +583,7 @@ export const ThreadEdge = Html.component({
             .key('bottom')
             .attr('type', 'button')
             .attr('id', bottomId)
-            .class(classes(styles.button, styles.newest, places.newest))
+            .class(classes(styles.button, styles.newest, places.newest, styles.listOpen, styles.listOpenPhone))
             .attr('data-new', fresh > 0 ? '' : undefined)
             .attr('aria-label', description)
             .attr('data-tip', description)

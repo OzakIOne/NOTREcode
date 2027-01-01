@@ -221,12 +221,12 @@ Five runs on 2026-12-13; the middle ones are why the script has the rules it has
    became `verification/bench/…`, and `pnpm-lock.yaml`'s importer keys and `link:` values, `pnpm-workspace.yaml`,
    `tsconfig.json`, `knip.jsonc`, `vitest.config.ts`, CI's `verification/acceptance/*)` case and the lander budget path
    all followed.
-2. **cascade, full batch** (Linux x86-64, 12 cores, Node 24.21.0, a host the fleet was also landing on): `--apply`, a
+2. **a fleet host, full batch** (Linux x86-64, 12 cores, Node 24.21.0, a host the fleet was also landing on): `--apply`, a
    tree with no `node_modules` (a moved package keeps the relative links under its own `node_modules`, so they must be
    rebuilt), `pnpm install --frozen-lockfile` (the rewritten lockfile), `node --run regen` (every generator current) and
    **`node --run typecheck:all` passed on the whole repository**. `node --run test:unit -- --maxWorkers=4` then ran
    11 486 tests: 11 436 passed, 39 failed in 21 files, each a 10 s `TestTimeoutError` under a host at load 21–60.
-3. **cascade, the same 7 files on the moved tree and on the unmodified one**: 48 of 48 tests pass in both; the moved
+3. **a fleet host, the same 7 files on the moved tree and on the unmodified one**: 48 of 48 tests pass in both; the moved
    tree is slower (`steps.test.ts` 19.9 s against 8.9 s) because the same test clip 10 s on both sides. The earlier
    failures are contention, not the move.
 4. **What the runs forced into the script** (each is a rule now): the lockfile's `link:` values, and its two YAML
@@ -314,7 +314,7 @@ it names, inserts the four-line front matter (`work`, `id`, `workstream`, `phase
    implementation of an open item, so it is not dead and it is not proof either (it reads a model catalog), and a move
    under `verification/` would only break those two references.
 4. **The fleet tools** (`land-queue`, `land-line`, `land-shard`, `fleet-lead`, `gate-cache`, `cache`) stay in
-   `tooling/`, but the plan records that their deployed copies (`~/fleet/bin/land-git.sh` on cascade and m1-prime,
+   `tooling/`, but the plan records that their deployed copies (`~/fleet/bin/land-git.sh` on a fleet host and a test host,
    `classify.sh`, `set-budgets.sh`) hard-code four budget-file paths, one of which Slice 1 moves
    (`packages/docklayout/test/bundle-size.ts`). They are redeployed in the same window as the move, with a `.bak`.
 
@@ -346,7 +346,7 @@ the lander scripts ready:
    fix or a written reason). The `docklayout` move (§6) has hand edits, listed in its plan.
 5. Deploy the matching lander scripts (`.bak` beside each) in the same window; `tooling/land-queue/land-git.sh`,
    `tooling/land/gates.ts` and `tooling/land-line/{classify,set-budgets}.sh` already carry the new budget path when the
-   move is pushed, but the copies on cascade and m1-prime do not move by themselves.
+   move is pushed, but the copies on a fleet host and a test host do not move by themselves.
 6. Run the acceptance project once (it builds the bundle) and the moved bench README's first command for each experiment
    family (`verification/bench/boot`, `…/tti`, `…/web-open`), because their runtime path arithmetic is not typechecked.
 7. Push once, with the plan's §3 tree and §4 split in the same message, and tell helpers to rebase: their lines are
@@ -373,7 +373,7 @@ the index) and the composition plan's builtin-entry wave (52 builtin wrappers, r
 
 ## 9. Resume here
 
-Slice 1 is ready and proved on cascade (§3.5: `typecheck:all` passed on the whole repository, the move's own 7 unit
+Slice 1 is ready and proved on a fleet host (§3.5: `typecheck:all` passed on the whole repository, the move's own 7 unit
 files passed 48/48 on both trees). The remaining failures in the full unit batch are host contention, not the move, and
 the acceptance project and the bench scripts' runtime path arithmetic run in the execution window (§7 step 6). The two
 judgment calls in §3.3 are the only open questions before the lead runs it. Slice 2 starts by filling `plans/layout.map.json` from

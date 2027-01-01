@@ -1144,7 +1144,7 @@ const noticeView = ConfigDef.fragment((h, model: ConfigModel) =>
                 .attr('type', 'button')
                 .attr('id', 'config-undo')
                 .attr('aria-label', `Undo the change to ${model.undo.key}`)
-                .class(buttonClasses.ghostXs)
+                .class(buttonClasses.ghostSm)
                 .on('click', () => ConfigMessage.Undid())
                 .children('Undo'),
         ),

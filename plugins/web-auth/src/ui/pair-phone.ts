@@ -191,9 +191,9 @@ const bodyStyles = {
     color: 'fg-muted',
   }),
   warnings: css.class({ margin: 0, paddingLeft: 2, color: 'warning-ink', fontSize: 'xs' }),
-  actions: css.class({ display: 'flex', gap: 1, alignSelf: 'stretch', justifyContent: 'center' }),
+  actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, alignSelf: 'stretch', justifyContent: 'center' }),
   mono: css.class({ fontFamily: 'mono' }),
-  leadActions: css.class({ display: 'flex', gap: 1, alignSelf: 'stretch' }),
+  leadActions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, alignSelf: 'stretch' }),
 }
 
 interface PairingBody<M> {

@@ -1,8 +1,16 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, Fiber, Ref } from 'effect'
+import { Effect, Fiber, Logger, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
 import { autoRestartOnFor, followLand, type HeldSince, LandPolicy, type LandingReading, UpdateHold, watchLands, restartWhenIdle } from '../src/auto-restart.ts'
 import type { UpdateApplied } from '../src/contracts.ts'
+
+const restartLogs = (lines: Array<string>) => {
+  const collector = Logger.make<unknown, void>(options => {
+    const message = Array.isArray(options.message) ? options.message : [options.message]
+    lines.push(message.map(String).join(' '))
+  })
+  return Logger.layer([collector], { mergeWithExisting: false })
+}
 
 const applied = (input: Partial<UpdateApplied>): UpdateApplied => ({
   from: 'a1b2c3d4',
@@ -168,8 +176,11 @@ describe('auto-restart after an update', () => {
     Effect.gen(function* () {
       const driving = yield* Ref.make<ReadonlyArray<string>>(['run-1'])
       const restarts = yield* Ref.make(0)
+      const lines: Array<string> = []
       const fiber = yield* Effect.forkChild(
-        restartWhenIdle({ mode: 'idle', driving: Ref.get(driving), restart: Ref.update(restarts, n => n + 1), checkEvery: '5 seconds' }),
+        restartWhenIdle({ mode: 'idle', driving: Ref.get(driving), restart: Ref.update(restarts, n => n + 1), checkEvery: '5 seconds' }).pipe(
+          Effect.provide(restartLogs(lines)),
+        ),
       )
       yield* TestClock.adjust('1 minute')
       assert.strictEqual(yield* Ref.get(restarts), 0)
@@ -177,6 +188,33 @@ describe('auto-restart after an update', () => {
       yield* TestClock.adjust('5 seconds')
       yield* Fiber.join(fiber)
       assert.strictEqual(yield* Ref.get(restarts), 1)
+      assert.lengthOf(lines, 2)
+      assert.include(lines[0], 'waits for 1 driving run to finish')
+      assert.notInclude(lines[0], 'deadline')
+      assert.include(lines[1], 'no runs are driving')
+    }),
+  )
+
+  it.effect('logs the driving count and deadline once across polls, then explains the forced restart', () =>
+    Effect.gen(function* () {
+      const lines: Array<string> = []
+      const fiber = yield* Effect.forkChild(
+        restartWhenIdle({
+          mode: 'coalesce',
+          driving: Effect.succeed(['run-1', 'run-2']),
+          restart: Effect.void,
+          checkEvery: '5 seconds',
+          latestAt: 20_000,
+        }).pipe(Effect.provide(restartLogs(lines))),
+      )
+      yield* TestClock.adjust('15 seconds')
+      assert.lengthOf(lines, 1)
+      assert.include(lines[0], 'waits for 2 driving runs')
+      assert.include(lines[0], '1970-01-01T00:00:20.000Z')
+      yield* TestClock.adjust('5 seconds')
+      yield* Fiber.join(fiber)
+      assert.lengthOf(lines, 2)
+      assert.include(lines[1], 'the deadline passed')
     }),
   )
 

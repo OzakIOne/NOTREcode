@@ -186,7 +186,7 @@ describe('the shell as an Effect UI root', () => {
       yield* appeared(
         page.element,
         '[role="alert"]',
-        "This view could not load (Error: The plugin legacy's UI module legacy/ui/legacy.js did not load: its default export must be a function that returns { component, events } (an Effect UI component and its events schema), see docs/guide/plugin-author.md §4b; then rebuild the plugin.). If Retry does not help, disable the plugin that provides it. Retry",
+        "This panel could not load (Error: The plugin legacy's UI module legacy/ui/legacy.js did not load: its default export must be a function that returns { component, events } (an Effect UI component and its events schema), see docs/guide/plugin-author.md §4b; then rebuild the plugin.). If Retry does not help, disable the plugin that provides it. Retry",
       )
       assert.isNull(page.element.querySelector('[data-legacy]'), 'the old body never draws')
     }).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(temporaryDatabase('shell-root-old-module.db'), NodeServices.layer))),

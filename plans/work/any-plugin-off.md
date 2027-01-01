@@ -30,7 +30,7 @@ Rows (96 with today's 65 enabled built-ins): the defaults; each enabled built-in
 
 Run it: `node verification/src/plugin-off/main.ts [--rows baseline,off:threads] [--concurrency 4] [--json out.json]`.
 
-## Results (cascade, Linux x86-64, 12 cores, `main@origin` + the S1 fix, 2026-12-04 19:14)
+## Results (a fleet host, Linux x86-64, 12 cores, `main@origin` + the S1 fix, 2026-12-04 19:14)
 
 `96 configurations, 4 with a broken surface`; 71 rows answer `✓` on all seven surfaces. Per surface (ok / guided / broken): help 96/0/0, doctor 92/4/0, serve 94/2/0, web 74/20/2, mcp 92/4/0, tui 94/2/0, recover 92/0/4.
 
@@ -69,7 +69,7 @@ What the guided answers say (all name a command that runs):
 
 `baseline` and `off:threads` unchanged. What remains broken is one cause, S3: the three rows that turn `plugin-manager` off (`off:plugin-manager`, `optional-off`, `all-off`) have no command that turns anything back on.
 
-### After S3–S6 (cascade, 2026-12-05, `--rows` fast subset + sample)
+### After S3–S6 (a fleet host, 2026-12-05, `--rows` fast subset + sample)
 
 `12 configurations, 0 with a broken surface`: `baseline`, `off:activity`, `off:web-auth`, `off:docklayout`, `off:plugin-manager`, `raw:threads`, `optional-off`, `all-off`, `live:threads`, `live:processes`, `live:docklayout`, `live:web-app`. `recover` is `✓` on every row, `all-off` included. `off:docklayout` and `live:docklayout` now read `The web UI needs the docklayout plugin, which is turned off. Turn it back on: notre plugins enable docklayout`. The full matrix with every `live:` row is not rerun yet.
 
@@ -111,7 +111,7 @@ Evidence and file lines: [the audit](../../verification/quality/composition-2026
 - [ ] **PARTIAL** A built-in moved out of the repository keeps its screens. `wall-clock` is lent to plugin files (`packages/runtime/test/plugin-api-child.test.ts`). Left: the page's `Button`, `Layer` and `inlineError` go in `packages/web-plugin/src/shared-modules.ts` once a web build has measured their first-load cost; `threads/contracts` and `runs/contracts` wait on c9t4pz6j, or `packages/runtime` would depend on two plugins. Starts again with a web build slot or c9t4pz6j. ^f5y1gs8b
 - [ ] **NOT STARTED** An Enable refused for a required plugin that is off (relay needs pairing) carries it as a `needs` row, so the panel offers Enable pairing instead of only the CLI hint (found by thread 3eda3ebe on portals.system.test.ts, 2026-12-30); starts again when someone picks up plugin-needs ^rq7pn2ve
 - [ ] **NOT STARTED** invites imports `@notrecode/members/audience-signal` (a module-level listener set shared with members' writers) and relay imports `makeFederationApp`: move the shared helper to a contracts module and reach federation through its service. Left out of the composition fixes as not a small move (ask 1cq5vec4). ^cmp8c7k2
-- [x] **DONE** With share-links off, the message menu and the palette still offer "Share from here", which then opens Share without its Publish tab: offer it only where share-links is loaded, as the sheet does. Proof: `apps/web/test/requires-gate.test.ts` (2 passed); `plugins/invites/test/share-from-here-off.system.test.ts` green on m1 (ada5ebd4271a191b) and red on the base (pictures in `.tmp/share-from-here/2026-12-30/`). ^shrfrm7k
+- [x] **DONE** With share-links off, the message menu and the palette still offer "Share from here", which then opens Share without its Publish tab: offer it only where share-links is loaded, as the sheet does. Proof: `apps/web/test/requires-gate.test.ts` (2 passed); `plugins/invites/test/share-from-here-off.system.test.ts` green on a fleet host (ada5ebd4271a191b) and red on the base (pictures in `.tmp/share-from-here/2026-12-30/`). ^shrfrm7k
 
 **Resume here:** S1–S5 landed. S6 has live rows and probes for the paired CLI and installed plugins.
 

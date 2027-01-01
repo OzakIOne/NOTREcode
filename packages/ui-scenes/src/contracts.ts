@@ -57,6 +57,11 @@ interface SceneDeclaration {
    * without it has content on screen, and a capture of it fails while there is none.
    */
   readonly drawsNothing?: string | undefined
+  /**
+   * The folder under the plugin's own `artifacts/` its picture is written to (`plugins/<plugin>/artifacts/<picture>/`),
+   * instead of `apps/web/artifacts`. Opt-in per scene: a scene without it keeps the app's picture folder.
+   */
+  readonly picture?: string | undefined
 }
 
 /** A plugin's whole declaration: its scenes, and the Web UI they stand in for. */
@@ -86,6 +91,7 @@ const Scene = Schema.Struct({
   viewport: SceneViewport,
   fixtures: Schema.Array(SceneFixtureEntry),
   drawsNothing: Schema.optional(Schema.NonEmptyString),
+  picture: Schema.optional(Schema.NonEmptyString.check(Schema.isPattern(/^[a-z][a-z\d-]*$/u))),
 })
 
 const Declaration = Schema.Struct({

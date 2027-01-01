@@ -19,6 +19,9 @@ export const alice = human('alice')
 /** A 1×1 transparent PNG. */
 export const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
+/** A 2×1 PNG with different bytes from the 1×1 picture. */
+export const widePng = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8DwH4QBEfcD/ePF9e8AAAAASUVORK5CYII='
+
 /** A scratch directory (filesystem store root) and a fresh SQLite file, both removed with the test scope. */
 export const scratch = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
@@ -84,4 +87,4 @@ export const httpStub = (respond: (request: HttpServerRequest.HttpServerRequest)
     return { baseUrl, received }
   })
 
-export const pngBytes = (): Uint8Array => Result.getOrThrow(Base64.decode(pngBase64))
+export const pngBytes = (base64 = pngBase64): Uint8Array => Result.getOrThrow(Base64.decode(base64))

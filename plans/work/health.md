@@ -38,7 +38,7 @@ Every line left here waits on other work: the profile-edit rule (hth29acc), the 
 
 ## Managed storage retention
 
-- [x] xjh739nn Build automatic clean-up and compress old transcripts through Leftovers. [Managed retention](../managed-retention.md) records 48 focused unit passes and m1 compile-cache.system.test.ts 262707f18fa4cad7 green. ^rtn7dk3m
+- [x] xjh739nn Build automatic clean-up and compress old transcripts through Leftovers. [Managed retention](../managed-retention.md) records 48 focused unit passes and a fleet host compile-cache.system.test.ts 262707f18fa4cad7 green. ^rtn7dk3m
 - [ ] rtn7dk3m Verify real managed Claude resume from a compressed transcript when an authorized disposable provider profile is available. ^rk7tx3a9
 - [ ] rtn7dk3m Restart and crash the scratch server with a surviving keeper and prove retention respects its lease. ^b8m3kj6v
 - [x] rtn7dk3m A process killed at any step of a transcript conversion no longer blocks the next resume or clean-up. A lock or reader marker records its owner's pid: a dead owner's lock is taken over under a second marker that rechecks it, a dead reader marker no longer blocks Leftovers, a killed conversion's temporary link is removed, and a resume keeps the plain copy when both are left. Proof: `plugins/agent-runtimes/test/transcript-files.test.ts`, four cases red before ^p9s6w4cz

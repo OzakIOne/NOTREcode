@@ -65,26 +65,23 @@ export const runsPanel = {
   /** `runId`: the run the panel opens on, filtered to it (a run id an answer names, `markdown.inline:code`). */
   params: ['runId'],
   // What runs on the other machines this installation knows, one press from the local list.
-  actions: [{ id: 'elsewhere', title: 'Show runs elsewhere', icon: 'monitor', command: 'page.panel.open', input: { kind: 'elsewhere' }, primary: true }],
+  actions: [{ id: 'elsewhere', title: 'Show runs elsewhere', icon: 'monitor', command: 'page.panel.open', input: { kind: 'host' }, primary: true }],
   source: { _tag: 'Island', module: '@notrecode/runs/ui/runs' },
 } satisfies RunsPanelKind
 
 /**
- * The "Running elsewhere" panel: what runs on the servers, peers, workers and shared threads this installation knows
+ * The "Running elsewhere" section of Host: what runs on the servers, peers, workers and shared threads this installation knows
  * (`runs.elsewhere`), with the probe behind its own Check now button. Its own `./ui/elsewhere` export, so a page that
  * never opens it never loads it.
  */
-export const elsewherePanel = {
-  _tag: 'PanelKind',
+export const elsewhereSection = {
+  _tag: 'SlotItem',
   plugin: 'runs',
-  id: 'elsewhere',
+  slot: 'host.sections',
+  id: 'runs.elsewhere',
   title: 'Running elsewhere',
-  category: 'work',
-  description: 'Work this installation runs on other machines.',
-  icon: 'monitor',
-  multiple: true,
   source: { _tag: 'Island', module: '@notrecode/runs/ui/elsewhere' },
-} satisfies RunsPanelKind
+} satisfies UiContribution
 
 /** The "Rights and changes" panel: what agents may do because a person said yes, each with Take back. */
 export const rightsPanel = {
@@ -143,7 +140,7 @@ export const elsewhereStatusItem = {
   lines: 'lines',
   section: 'Elsewhere',
   hiddenByDefault: true,
-  command: { command: 'page.panel.open', input: { kind: 'elsewhere' } },
+  command: { command: 'page.panel.open', input: { kind: 'host' } },
 } satisfies UiContribution
 
 /**

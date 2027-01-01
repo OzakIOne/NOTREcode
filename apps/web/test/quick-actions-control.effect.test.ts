@@ -5,6 +5,7 @@ import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { Effect, Layer } from 'effect'
 import { mountIsland } from '../src/web/effect-ui/island.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
+import { quickActionChoices } from '../src/web/shell/quick-action-choices.ts'
 import { quickActionsControl } from '../src/web/views/quick-actions-control.ts'
 import { appeared } from '@notrecode/web-testing/appeared'
 
@@ -61,6 +62,11 @@ const gripOf = (element: HTMLElement, id: string) => {
 }
 
 describe('the Phone quick actions setting control', () => {
+  it('offers Inbox only with a registered destination', () => {
+    assert.isFalse(quickActionChoices([], false).some(choice => choice.id === 'inbox'))
+    assert.isTrue(quickActionChoices([], true).some(choice => choice.id === 'inbox'))
+  })
+
   it.effect('draws the bound list, dimming an unresolved command, and emits a new order on move and a shorter list on remove', () =>
     Effect.gen(function* () {
       const element = yield* Effect.acquireRelease(
@@ -112,6 +118,7 @@ describe('the Phone quick actions setting control', () => {
 
       const rows = yield* appeared(element, '[data-quick-action-row="settings"]')
       assert.isNotNull(rows)
+      assert.strictEqual(element.querySelector('[data-quick-action-row="inbox"]')?.getAttribute('data-unresolved'), 'true')
       assert.strictEqual(element.querySelectorAll('[data-quick-action-row]').length, 4)
       const add = element.querySelector<HTMLButtonElement>('[data-quick-action-add="setting-web-quickActions"]')
       assert.isNotNull(add)

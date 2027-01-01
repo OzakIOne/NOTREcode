@@ -238,6 +238,8 @@ describe('what delegation.maxChildren counts', () => {
           assert.strictEqual(refused._tag, 'DelegationRefused')
           if (refused._tag === 'DelegationRefused')
             assert.include(refused.message, 'subagent working or in line (of 1 allowed) and 1 more would exceed maxChildren')
+          if (refused._tag === 'DelegationRefused')
+            assert.include(refused.hint, 'notre config set delegation.maxChildren <n> --scope installation (at most 32)')
         }),
       )
     }),

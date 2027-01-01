@@ -4185,6 +4185,8 @@ const ThreadListDef = Html.component({
      * the row is drawn in its final group on its first draw instead of moving once `threads.facts` says it is empty.
      */
     empty: Schema.Array(Schema.String),
+    /** Feed insertions carry no emptiness verdict. Only their first facts or a page can supply it. */
+    awaitingEmpty: Schema.Array(Schema.String),
     query: Schema.String,
     /** The quiet head's search field is open (it stays while a query is on). */
     searchOpen: Schema.Boolean,
@@ -4460,6 +4462,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         heardSnapshot: false,
         snapshotBefore: null,
         empty: [],
+        awaitingEmpty: [],
         query: url.q,
         searchOpen: false,
         sort: url.sort,
@@ -4996,8 +4999,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         // A re-read of the first page under pages already loaded keeps them and their cursor.
         const keeps = refresh === true && !append && $.model.threads.length > threads.length
         // A row this page re-read that now has messages leaves Empty drafts: keep the older rows' empties only.
-        const pageIds = new Set(threads.map(thread => thread.id))
-        const keptEmpty = append || keeps ? $.model.empty.filter(id => !pageIds.has(id) || empty.includes(id)) : []
+        const pageIds = new Set(page.threads.map(thread => thread.id))
+        const retained = (id: string) => !pageIds.has(id) && (append || keeps || missed.some(thread => thread.id === id))
+        const keptEmpty = $.model.empty.filter(id => retained(id) || ((append || keeps) && empty.includes(id)))
         const nextCursor = keeps ? $.model.next : next
         // `LoadThreadsPage` is a `switch` group: this read, issued while a next page loaded, cut that page's run, which
         // delivers nothing. Ask for it again, or the list stays at "Loading…" with its later pages never read.
@@ -5023,6 +5027,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           firstPage: append ? ($.model.firstPage ?? []) : threads.map(thread => thread.id),
           // The page's own empties, kept with the rows it answers: a fresh page replaces the set, an appended one adds to it.
           empty: [...new Set([...keptEmpty, ...empty])],
+          awaitingEmpty: $.model.awaitingEmpty.filter(retained),
           next: nextCursor,
           lastPage: keeps ? $.model.lastPage : threads.map(thread => thread.id),
           feed,
@@ -5674,9 +5679,13 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           const known = $.model.facts[fact.thread]
           return fact.waitingOn === 'held' && $.model.factsAt[fact.thread] === factsStale && known !== undefined && known.waitingOn !== 'held'
         }
+        const awaiting = new Set($.model.awaitingEmpty)
+        const drafts = facts.filter(fact => awaiting.has(fact.thread) && fact.empty && fact.state === 'idle' && $.model.factsAt[fact.thread] !== factsStale)
         const read = {
           held: holdBeforeChange($.model),
           ...rememberRows($.model),
+          awaitingEmpty: $.model.awaitingEmpty.filter(id => !answered.has(id) || $.model.factsAt[id] === factsStale),
+          empty: drafts.length === 0 ? $.model.empty : [...new Set([...$.model.empty, ...drafts.map(fact => fact.thread)])],
           facts: {
             ...$.model.facts,
             ...Object.fromEntries(
@@ -5735,6 +5744,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             feed,
             held: holdBeforeChange($.model),
             threads: $.model.threads.filter(thread => thread.id !== event.thread),
+            awaitingEmpty: $.model.awaitingEmpty.filter(id => id !== event.thread),
+            empty: $.model.empty.filter(id => id !== event.thread),
             ...withoutApart($.model, new Set([event.thread])),
             generatingTitles: $.model.generatingTitles.filter(id => id !== event.thread),
           })
@@ -5751,12 +5762,14 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             .map(page => page.threads.find(row => row.id === thread.id))
             .find(row => row !== undefined)
         const replace = (rows: ReadonlyArray<Thread>) => rows.map(row => (row.id === thread.id ? thread : row))
+        const factsAt: Readonly<Record<string, number>> =
+          (loaded ?? apart)?.updatedAt === thread.updatedAt ? Record.remove($.model.factsAt, thread.id) : $.model.factsAt
         const copies = {
           held: thread.archivedAt === null ? holdBeforeChange($.model) : null,
           feed,
           generatingTitles: stopped ? $.model.generatingTitles.filter(id => id !== thread.id) : $.model.generatingTitles,
           hits: $.model.hits.map(hit => (hit.thread.id === thread.id ? { ...hit, thread } : hit)),
-          factsAt: (loaded ?? apart)?.updatedAt === thread.updatedAt ? Record.remove($.model.factsAt, thread.id) : $.model.factsAt,
+          factsAt,
           ...(apart === undefined
             ? {}
             : thread.archivedAt !== null
@@ -5776,6 +5789,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           ...copies,
           creatorsSeen,
           threads: [thread, ...$.model.threads],
+          awaitingEmpty: [...new Set([...$.model.awaitingEmpty, thread.id])],
+          factsAt: factsAt[thread.id] === factsStale ? factsAt : Record.remove(factsAt, thread.id),
           // View › Project offers it at once, as a page read that named it would.
           projects: thread.project === null || $.model.projects.includes(thread.project) ? $.model.projects : [...$.model.projects, thread.project].sort(),
         })
@@ -5868,6 +5883,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           facts: step.state === 'running' && known?.waitingOn === 'held' ? { ...$.model.facts, [step.threadId]: holdOver(known) } : $.model.facts,
           factsAt: changed || step.state === null ? { ...$.model.factsAt, [step.threadId]: factsStale } : $.model.factsAt,
           empty: $.model.empty.includes(step.threadId) ? $.model.empty.filter(id => id !== step.threadId) : $.model.empty,
+          awaitingEmpty: $.model.awaitingEmpty.filter(id => id !== step.threadId),
         }
         return $.evolve({ ...read, selected: selectionAfter($.model, read) })
       },

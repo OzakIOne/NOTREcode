@@ -25,7 +25,7 @@ starting with the web-ux lead's helpers.
 One real helper task ran end to end as a notrecode thread: row U6 of [web-ui-quality](web-ui-quality.md) (the DESIGN.md
 Tooltip row), its diff was correct, but main had fixed the same row in a review meanwhile, so the thread's revision was dropped.
 
-1. **Where**: cascade, own scratch instance (`~/fleet/scratch-r43-dogfood`: a `git clone` of origin/main 72401703 built with
+1. **Where**: a fleet host, own scratch instance (`~/fleet/scratch-r43-dogfood`: a `git clone` of origin/main 72401703 built with
    `node apps/cli/build.ts --no-binaries`, a `jj git clone` as the project, scratch `NOTRECODE_HOME`, `notre serve --host
    127.0.0.1 --port 0`), removed afterwards. notre-live was read only: its one account (`vibe-cachy`) is off, and adopting the
    host's logins there would have changed its config.
@@ -63,14 +63,14 @@ Tooltip row), its diff was correct, but main had fixed the same row in a review 
 | DF1 | One helper at a time, beside DSH, on a scratch home; the lead stays in DSH until G9 and G10 work. | `DECIDED` (lead for the owner, 2026-12-06) |
 | DF2 | Each friction becomes a row here with the failing command, then a slice in the plan that owns the feature. | `DECIDED` (lead for the owner, 2026-12-06) |
 | DF3 | A DSH ↔ notrecode result bridge (G10) through `dsh-compat` or MCP rather than a new channel. | `CANDIDATE` | **Closed: dsh-compat removed 28 December 2026, owner's choice, ask f5t7tjn4.**
-| DF4 | Helpers run on cascade with the OpenCode free models while the Claude and Codex plans are spent; Opus/Sol through the same recipe once a plan has room (`notre accounts quota <id>`). | `PREFERRED` |
+| DF4 | Helpers run on a fleet host with the OpenCode free models while the Claude and Codex plans are spent; Opus/Sol through the same recipe once a plan has room (`notre accounts quota <id>`). | `PREFERRED` |
 | DF5 | The repository declares `pnpm install --frozen-lockfile --prefer-offline` as its thread workspace setup step (`.notrecode/workspace.json`); it runs only in a trusted project. Cloning the project's `node_modules` folders first (macOS, one call per folder) was tried on 2026-12-26 and rejected: 15.4 s with pnpm's check against 10.5 s for pnpm alone (M4, load 9 to 11, one pair), and it carries the project's caches along. Since `f5d2023a1f94` a new workspace is filled once, not twice: about 12 % less until jj's first look is done, at equal load (two pairs). On the live server `workspaces.create` went from a median of 67 s (27 calls, load mostly 20 to 38) to 28 s (10 calls, load 8 to 21); most of that is probably the quieter machine. | `DECIDED` (owner, 2026-12-07) |
 | DF6 | An agent-runtimes setting `globalInstructions`, default on, decides whether a local Claude Code or OpenCode turn loads the person's own global instructions; off sets `CLAUDE_CODE_DISABLE_CLAUDE_MDS` (every CLAUDE.md) or an empty `OPENCODE_CONFIG_DIR`. Codex has no switch for `$CODEX_HOME/AGENTS.md`. | `DECIDED` (owner, 2026-12-07) |
 
-## 5. Recipe for the lead (cascade, one helper)
+## 5. Recipe for the lead (a fleet host, one helper)
 
 ```sh
-ssh aurelien@cascade-x8664-alan
+ssh <host>
 S=~/fleet/scratch-<name>; mkdir -p $S && cd $S
 git clone -q git@github.com-notrecode:astahmer/NOTREcode.git cli && jj git clone git@github.com-notrecode:astahmer/NOTREcode.git proj
 (cd cli && pnpm install --frozen-lockfile --prefer-offline && node apps/cli/build.ts --no-binaries)
@@ -105,6 +105,6 @@ Back on the Mac: `scp` the patch, `jj new -B @ -m "<title>"`, `git apply`, then 
 | DF-c | G9 patch export and G10 result bridge | a DSH session receives the thread's final answer and its patch | open |
 | DF-d | G3–G6, the small ones | per row | open |
 
-Resume here: DF-a and DF-b done (cascade, OpenCode free model); next a code helper with remote tests (G12), then DF-c.
+Resume here: DF-a and DF-b done (a fleet host, OpenCode free model); next a code helper with remote tests (G12), then DF-c.
 
 **DECIDED** (2026-12-31, nga611y7, 3f1jwq77, w1f9fp8e) Use pnpm’s global virtual store in this repository’s workspace recipe. APFS already shares file data, but each isolated install creates over 104,000 dependency files. Keep workspace links local and treat shared packages as immutable.

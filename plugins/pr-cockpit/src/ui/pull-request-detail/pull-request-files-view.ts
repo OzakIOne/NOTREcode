@@ -681,14 +681,14 @@ const DrawnPatch = (
                 h.span.attr('data-diff-lines-below', '').children(diffBelowText(draw.below)),
                 h.button
                   .attr('type', 'button')
-                  .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+                  .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
                   .attr('data-show-more-lines', file.path)
                   .on('click', gotLoadedDiffMessage(LoadedDiffMessage.ShowMoreLines({ diffKey: loadedDiffRequest.diffKey, path: file.path })))
                   .children(showMoreLinesLabel(draw.hiddenLines, DIFF_LINES_PER_REVEAL)),
                 draw.below.nextAnnotationLine !== null &&
                   h.button
                     .attr('type', 'button')
-                    .class(`${buttonClasses.ghostXs} ${phoneTargets}`)
+                    .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
                     .attr('data-show-next-line', file.path)
                     .on(
                       'click',

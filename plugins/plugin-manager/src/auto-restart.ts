@@ -277,16 +277,31 @@ export const restartWhenIdle = Effect.fn('installation auto-restart')(function* 
   const untilEarliest = (input.earliestAt ?? 0) - (yield* Clock.currentTimeMillis)
   if (untilEarliest > 0) yield* Effect.sleep(Duration.millis(untilEarliest))
   const latestAt = input.mode === 'coalesce' ? (input.latestAt ?? 0) : Number.POSITIVE_INFINITY
-  const quiet = Effect.gen(function* () {
-    if (!(yield* current)) return true
+  let waited = false
+  const poll = Effect.gen(function* () {
+    if (!(yield* current)) return 'retired' as const
     if (input.mode !== 'immediately' && (yield* Clock.currentTimeMillis) < latestAt) {
-      const runs = yield* input.driving.pipe(Effect.orElseSucceed((): ReadonlyArray<string> => ['unreadable']))
-      if (runs.length > 0) return false
+      const runs = yield* Effect.option(input.driving)
+      if (Option.isNone(runs) || runs.value.length > 0) {
+        if (!waited) {
+          waited = true
+          const reason = Option.isSome(runs)
+            ? `waits for ${TextKit.plural({ count: runs.value.length, one: 'driving run' })} to finish`
+            : 'waits because the driving runs could not be read. The next poll will retry'
+          const deadline = Number.isFinite(latestAt) ? ` The restart deadline is ${new Date(latestAt).toISOString()}.` : ''
+          yield* Effect.logInfo(`plugin-manager: restart onto the new build ${reason}.${deadline}`)
+        }
+        return 'waiting' as const
+      }
+      return (yield* input.ready ?? Effect.succeed(true)) ? ('idle' as const) : ('waiting' as const)
     }
 
-    return yield* input.ready ?? Effect.succeed(true)
+    return (yield* input.ready ?? Effect.succeed(true)) ? ('deadline' as const) : ('waiting' as const)
   })
-  yield* quiet.pipe(Effect.repeat({ schedule: Schedule.spaced(input.checkEvery), until: Boolean }))
+  const result = yield* poll.pipe(Effect.repeat({ schedule: Schedule.spaced(input.checkEvery), until: state => state !== 'waiting' }))
+  if (result === 'retired') return
+  if (waited && (yield* current))
+    yield* Effect.logInfo(`plugin-manager: restarting onto the new build because ${result === 'deadline' ? 'the deadline passed' : 'no runs are driving'}`)
   if (!(yield* current)) return
   yield* input.restart
 })

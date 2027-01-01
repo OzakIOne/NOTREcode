@@ -37,7 +37,7 @@ const usage = [
   '',
   '`node --run typecheck`: typecheck the packages a change can reach, plus the incremental state tsrs keeps for them.',
   '`node --run typecheck -- <pkg>`: typecheck one workspace package (full name, short name or directory).',
-  '`node --run typecheck:all`: typecheck the whole repository, as CI and `node --run land` do.',
+  '`node --run typecheck:all`: typecheck the whole repository, as CI does.',
   'On a machine with fleet workers configured every one of them refuses and names the fleet command instead: one checker',
   'here slows every agent thread that machine hosts (`--allow-local` or NOTRECODE_TEST_REMOTE_ALLOW_LOCAL=1 runs it here).',
   '',

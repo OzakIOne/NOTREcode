@@ -74,6 +74,8 @@ export interface IndexedScene {
   readonly folder: string
   readonly id: string
   readonly viewport: 'desktop' | 'phone'
+  /** The folder its picture is committed to, relative to the repository root. */
+  readonly directory: string
 }
 
 /** What a surface's evidence falls short of: what is wrong, and the edit that resolves it. */
@@ -141,13 +143,14 @@ export class SurfaceEvidenceRules {
         folder: /^plugins\/([^/]+)\/ui\/scenes\.ts$/u.exec(entry.file)?.[1] ?? entry.plugin,
         id: scene.id,
         viewport: scene.viewport,
+        directory: scene.picture === undefined ? 'apps/web/artifacts' : `plugins/${entry.plugin}/artifacts/${scene.picture}`,
       })),
     )
   }
 
   /** Where the scene test commits a scene's picture: `captureFile` in `apps/web/test/scene-captures.ts` writes this name. */
   static picture(scene: IndexedScene): string {
-    return `apps/web/artifacts/scene-${scene.id}-${scene.viewport === 'phone' ? 390 : 1280}-dark.webp`
+    return `${scene.directory}/scene-${scene.id}-${scene.viewport === 'phone' ? 390 : 1280}-dark.webp`
   }
 }
 
@@ -195,6 +198,7 @@ export const SceneIndex = Schema.Array(
         state: Schema.Literals(['empty', 'loading', 'error', 'populated', 'phone']),
         viewport: Schema.Literals(['desktop', 'phone']),
         fixtures: Schema.Array(Schema.Unknown),
+        picture: Schema.optionalKey(Schema.String),
       }),
     ),
   }),

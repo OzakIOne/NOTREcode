@@ -48,17 +48,24 @@ const readWait = (page: Page) =>
 const readPress = (page: Page) =>
   Effect.promise(async () => {
     const button = page.locator('[data-part="steer-send-now"]').first()
-    const height = await button.evaluate(node => {
+    const geometry = await button.evaluate(node => {
       const box = node.getBoundingClientRect()
+      const line = node.closest('[data-part="steer-status"]')?.getBoundingClientRect()
       const x = box.left + box.width / 2
       const hits = (y: number) => node.contains(document.elementFromPoint(x, y))
       let top = Math.round(box.top) + 1
       let bottom = Math.round(box.bottom) - 1
       while (hits(top - 1)) top -= 1
       while (hits(bottom + 1)) bottom += 1
-      return bottom - top + 1
+      return {
+        height: bottom - top + 1,
+        drawn: box.height,
+        fits: line !== undefined && box.top >= line.top && box.bottom <= line.bottom && box.left >= line.left && box.right <= line.right,
+      }
     })
-    return { count: await button.count(), height, label: await button.getAttribute('aria-label') }
+    assert.isAtLeast(geometry.drawn, 28, 'Send now is at least 28 px high')
+    assert.isTrue(geometry.fits, 'Send now stays inside the wait line')
+    return { count: await button.count(), height: geometry.height, label: await button.getAttribute('aria-label') }
   })
 
 /** Where the line and the slot at its end sit: every state keeps both. */
