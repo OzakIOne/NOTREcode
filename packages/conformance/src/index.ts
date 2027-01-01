@@ -2,4 +2,5 @@ export { CheckId, ConformanceReport, failedChecks, formatReport } from './report
 export { checkNoNodeImports } from './source-checks.ts'
 export { type SmokeCall } from './runtime-checks.ts'
 export { type IsolationTarget } from './isolation.ts'
+export { exposureBase } from './exposure-base.ts'
 export { assertConformance, runConformance } from './run.ts'

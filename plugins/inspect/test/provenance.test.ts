@@ -1,14 +1,16 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { withConfigBuiltin } from '@notrecode/config/builtin'
-import { inspectHide, uiProvenance, uiRegions } from '@notrecode/inspect/contracts'
+import { inspectPlugin } from '@notrecode/inspect'
+import { inspectHide, RegionsUnreadable, uiProvenance, uiRegions } from '@notrecode/inspect/contracts'
+import { makeKernel } from '@notrecode/kernel/kernel'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { local } from '@notrecode/runtime'
 import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
-import { ConfigProvider, Effect, FileSystem, Layer } from 'effect'
+import { ConfigProvider, Effect, FileSystem, Layer, Schema } from 'effect'
 
 /**
  * `ui.provenance` and `ui.regions` on the real local runtime with the goals plugin, the slots and the inspect plugin
@@ -120,5 +122,25 @@ describe('ui.provenance', () => {
         }),
       ),
     30_000,
+  )
+
+  // Owner review (plans/work/plugin-source.md, work line pse3dsc4): a failed `ui.contributions` read answered an empty
+  // list, so the CLI said `no plugin fills a region` about a page nothing had read, and an agent believed the place was
+  // free. The inspector alone implements neither end of that read, so it is the case that used to lie.
+  it.effect('a failed ui.contributions read is an error with the next step, never an empty list', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([inspectPlugin()])
+      const regions = yield* Effect.flip(kernel.invoke(uiRegions, {}))
+      assert.strictEqual(regions._tag, 'RegionsUnreadable', 'a page nobody could read is not a page no plugin fills')
+      if (!Schema.is(RegionsUnreadable)(regions)) return assert.fail(`unexpected error ${regions._tag}`)
+      assert.include(regions.message, 'ui.contributions')
+      // Landing lead's review of afd06f13a463: inspect serves this very call, so it is already on: pointing a reader at
+      // `plugins enable inspect` sent them to switch on the plugin that was asking.
+      assert.notInclude(regions.hint, 'notre plugins enable inspect')
+      assert.include(regions.hint, 'notre server status', 'the check that shows the server this call reached')
+
+      const one = yield* Effect.flip(kernel.invoke(uiProvenance, { regionId: 'thread.composer.dock' }))
+      assert.strictEqual(one._tag, 'RegionsUnreadable', 'the same read behind one region says the same')
+    }).pipe(Effect.scoped, Effect.provideService(CurrentInvocation, person)),
   )
 })

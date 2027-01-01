@@ -358,10 +358,10 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       that runs), and `plugins.update` / `plugins.sync` leave an edited plugin running and say so. Proof on a scratch home
       with `docs/guide/hello-panel`, as step 2 above says (asks `vdj2nm0v`, `h1pwavw0`). The operations are built
       (change `uxzxysln`, preflight `0c9d53c8c62f6e99`); its proof and last test moved to `psgd2cv7` and `psgd3tf8` ^pse2edt7
-- [ ] An agent finds what to change: `ui.provenance` exposed to agents (`plugins/inspect/src/contracts.ts`),
+- [x] An agent finds what to change: `ui.provenance` exposed to agents (`plugins/inspect/src/contracts.ts`),
       `plugins.anatomy` names the source folder and author guide, `plugins.conformance` exposed and able to check a draft.
       Starts after `pse2edt7` (ask `h1pwavw0`). First part landed (458bbff92fa6: `ui.provenance` to every channel, new
-      `ui.regions`). Remaining: `plugins.anatomy` and `plugins.conformance`, and from the lead's review (mail 0bf28a32):
+      `ui.regions`). The rest came with change `mqzwxrmo`: `plugins.anatomy` and `plugins.conformance`, and from the lead's review (mail 0bf28a32):
       `notre ui regions` prints "1 items", and a failed `ui.contributions` read becomes an empty list, so the CLI says no
       plugin fills a region when it does not know waits:pse2edt7 ^pse3dsc4
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`

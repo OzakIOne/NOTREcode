@@ -6,7 +6,7 @@
   "test/catalog-check.test.ts": [],
   "test/catalog-sources.test.ts": [],
   "test/catalog.test.ts": [],
-  "test/conformance.test.ts": ["tools.exposed"],
+  "test/conformance.test.ts": ["integrations.watch","tools.exposed","workspace.root"],
   "test/create.system.test.ts": [],
   "test/discover.test.ts": ["health.list","runs.recover","runs.watch","tools.exposed","tools.list"],
   "test/git.system.test.ts": [],

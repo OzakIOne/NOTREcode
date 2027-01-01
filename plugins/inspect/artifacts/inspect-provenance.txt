@@ -4,12 +4,12 @@ enabled inspect
   generation 3: +inspect
 
 $ notre ui regions | head -6
-context.card:delegation.subagents	delegation	1 items
-context.card:triggers.automations	triggers	1 items
+context.card:delegation.subagents	delegation	1 item
+context.card:triggers.automations	triggers	1 item
 dock.panels	workstream, workspace, web-auth, usage, triggers, tools-core, threads, skills, side-chat, server-clients, self-improve, secret-stores, runs, reviews, projects, plugin-manager, plans, notreui, leftovers, launcher, integration-queue, inspect, inbox, host-monitor, disk, decide, config, compositions, code-viewer, branch-map, artifacts, annotations, agents, agent-toolkit, agent-mail, agent-loop	52 items
-host.sections	runs	1 items
-markdown.code:csv	artifacts	1 items
-markdown.code:mermaid	diagrams	1 items
+host.sections	runs	1 item
+markdown.code:csv	artifacts	1 item
+markdown.code:mermaid	diagrams	1 item
 
 $ notre ui provenance thread.composer.dock | head -4
 thread.composer.dock

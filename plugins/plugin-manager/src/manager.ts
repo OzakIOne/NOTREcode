@@ -21,7 +21,7 @@ import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { fromOutside } from '@notrecode/runtime-contracts/calling-agent'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
-import { Clock, Config, Context, Effect, FileSystem, Option, Path, Ref, Schema, SchemaIssue, Stream } from 'effect'
+import { Clock, Config, Context, Effect, Exit, FileSystem, Option, Path, Ref, Schema, SchemaIssue, Stream } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
   type ConfigIssue,
@@ -43,6 +43,7 @@ import {
   type PluginSource,
   PluginConfigInvalid,
   type PluginDetail,
+  type PluginEditableSource,
   PluginNotFound,
   PluginOperationFailed,
   type PluginPermissions,
@@ -789,6 +790,52 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     return { operations, dependents: Anatomy.dependentsOf({ id: known.id, served: operations, nodes }) }
   }
 
+  /**
+   * The folder a person edits for `known` (plans/work/plugin-source.md, step 2): the content folder of the version that
+   * runs, the folder of this repository a built-in comes from, or an explicit unknown with the reason. Never an empty
+   * string: an agent asked to change the plugin cannot tell an empty answer from a broken one.
+   */
+  const editableSourceOf = (known: Known, root: Option.Option<string>) =>
+    Effect.gen(function* () {
+      if (known.kind === 'installed') {
+        if (known.lock === undefined)
+          return {
+            kind: 'unknown',
+            directory: null,
+            entry: null,
+            note: `${known.id} is not in plugins.lock.json, so this installation does not know which folder its code came from: run \`notre plugins sync\` first.`,
+          } satisfies PluginEditableSource
+        return { kind: 'installed', directory: contentRoot(known.id, known.lock), entry: known.lock.entry, note: null } satisfies PluginEditableSource
+      }
+      if (known.kind === 'hot')
+        return {
+          kind: 'unknown',
+          directory: null,
+          entry: null,
+          note: `${known.id} is a plugin file (a *.plugin.ts in a plugin folder): edit that file itself; this read does not know which folder holds it.`,
+        } satisfies PluginEditableSource
+      const folder = Option.map(root, each => path.join(each, 'plugins', known.id))
+      if (Option.isSome(folder) && (yield* fs.exists(folder.value))) {
+        const entry = 'src/plugin.ts'
+
+        return {
+          kind: 'builtin',
+          directory: folder.value,
+          entry: (yield* fs.exists(path.join(folder.value, entry))) ? entry : null,
+          note: null,
+        } satisfies PluginEditableSource
+      }
+
+      return {
+        kind: 'unknown',
+        directory: null,
+        entry: null,
+        note: Option.isNone(root)
+          ? 'this build sits outside a NOTREcode checkout, so it carries no source of its own: the plugin author guide and the released package are what to read.'
+          : `${known.id} has no folder under plugins/ in this checkout: the plugin author guide and the released package are what to read.`,
+      } satisfies PluginEditableSource
+    })
+
   const anatomy = (input: { readonly id: string }) =>
     Effect.gen(function* () {
       const collected = yield* collectShared
@@ -802,6 +849,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const properties = Option.getOrNull(Option.map(schema, jsonSchemaOf))
       const settings =
         isJsonObject(properties) && isJsonObject(properties['properties']) ? Object.keys(properties['properties']).map(key => `${known.id}.${key}`) : []
+      // The checkout this build runs from, read once for both answers: a source folder and the guide inside it.
+      const checkout = yield* Effect.option(Marketplace.checkoutRoot(new URL(import.meta.url)))
       const result: PluginAnatomy = {
         id: known.id,
         name: summary.name,
@@ -823,7 +872,14 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         }),
         calls: summary.calls,
         dependents: reach.dependents,
+        source: yield* editableSourceOf(known, checkout),
+        // Absolute in a checkout, so an agent opens the file it edits without a lookup; the repository path otherwise.
+        guide: Option.match(checkout, {
+          onNone: () => 'docs/guide/plugin-author.md',
+          onSome: root => path.join(root, 'docs', 'guide', 'plugin-author.md'),
+        }),
       }
+
       return result
     })
 
@@ -1876,21 +1932,138 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       if (plugins !== lock.plugins) yield* Store.writeLock(lockFile, { lockfileVersion: 1, plugins })
     }).pipe(Store.orFail('Run `notre plugins sync` to make plugins.lock.json match the plugin files.'))
 
-  /** `plugins.conformance`: the suite's code loads only when someone asks for a run. */
-  const conformance = (input: { readonly plugin: string }) =>
+  /** The answer `workspace.root` gives: the folder a thread's file tools resolve against. */
+  const WorkspaceAnswer = Schema.Struct({ root: Schema.String })
+
+  /**
+   * The workspace of the calling thread, or `undefined` when this call cannot name one: `root` as `workspace.root`
+   * answered it, and `real`, where that folder really is. Read through the kernel by id: this plugin must not import the
+   * tools plugin that serves it, and a workspace plugin replaces that implementation.
+   */
+  const workspaceOf = Effect.gen(function* () {
+    const kernel = yield* Kernel
+    const answer = yield* kernel.invokeEncoded('workspace.root', {}).pipe(Effect.exit)
+    if (Exit.isFailure(answer)) return undefined
+    const decoded = Schema.decodeUnknownOption(WorkspaceAnswer)(answer.value)
+    if (Option.isNone(decoded)) return undefined
+    const real = yield* fs.realPath(decoded.value.root).pipe(Effect.option, Effect.map(Option.getOrUndefined))
+    if (real === undefined) return undefined
+
+    return { root: decoded.value.root, real }
+  })
+
+  /** `candidate` is `root` itself or lies inside it: where a draft folder belongs, and nowhere else. */
+  const insideOf = (options: { readonly root: string; readonly candidate: string }) =>
+    options.candidate === options.root || options.candidate.startsWith(`${options.root}${path.sep}`)
+
+  const unreadableFolder = (folder: string) =>
+    Store.failed(
+      `${folder} is not a folder this installation can read`,
+      'Give the folder that holds the draft, the one with its notrecode.plugin.json (or its package.json "notrecode" field).',
+    )
+
+  /**
+   * The draft folder a conformance run may load (the landing lead's review of the plugin-source work line): a person may
+   * name any folder; a caller that is not a person only one inside its own thread's workspace, where
+   * `.notrecode/plugin-drafts/<id>` is where a draft belongs. Anything else is refused before the folder is read, its
+   * manifest decoded or its code loaded, so a prompt cannot aim the suite at the files of its choosing. A relative
+   * folder is read inside that workspace, never beside the server's own folder.
+   */
+  const draftDirectoryOf = (asked: string) =>
     Effect.gen(function* () {
+      const outside = () =>
+        Store.failed(
+          `${asked} is not inside the workspace of this thread, so only a person may check it`,
+          `Put the draft in .notrecode/plugin-drafts/<id> inside this thread's workspace, and check that folder; a person can name any folder.`,
+        )
+      if (yield* callerIsPerson) return yield* fs.realPath(asked).pipe(Effect.mapError(() => unreadableFolder(asked)))
+      const workspace = yield* workspaceOf
+      if (workspace === undefined) return yield* outside()
+      // A relative folder names one inside the workspace, never one beside the server's own folder, and an absolute one
+      // is compared as given: a caller names the path `workspace.root` answered, which is the workspace even when the
+      // folder is reached through a link. Refused before it is touched, so a folder outside it is never read.
+      const named = path.resolve(workspace.root, asked)
+      if (!insideOf({ root: workspace.root, candidate: named })) return yield* outside()
+      const directory = yield* fs.realPath(named).pipe(Effect.mapError(() => unreadableFolder(named)))
+      // Then where it really is, so a link out of the workspace is refused like a folder named there.
+      if (!insideOf({ root: workspace.real, candidate: directory })) return yield* outside()
+
+      return directory
+    })
+
+  /** `plugins.conformance`: the suite's code loads only when someone asks for a run. */
+  const conformance = (input: { readonly plugin?: string | undefined; readonly directory?: string | undefined }) =>
+    Effect.gen(function* () {
+      const { ConformanceRuns } = yield* Effect.promise(() => import('./conformance.ts'))
+      const passed = (reports: ReadonlyArray<ConformanceReport>) => reports.every(report => report.checks.every(check => check.status !== 'fail'))
+      // A draft folder (plans/work/plugin-source.md, step 2): checked exactly as an installed plugin is, and never
+      // installed. Its own manifest names it, so no id is asked for.
+      if (input.directory !== undefined) {
+        if (input.plugin !== undefined)
+          return yield* Store.failed(
+            'name a plugin id or a draft folder, not both',
+            'Check an installed plugin with its id (`notre plugins conformance <id>`), or a draft with `--directory <folder>`.',
+          )
+        const directory = yield* draftDirectoryOf(input.directory)
+        const manifest = yield* Sources.readManifest(directory)
+        const person = yield* callerIsPerson
+        // A draft a caller that is not a person checks holds plain files, and the source check a change goes through when
+        // it is applied runs first here: a link, or anything else the apply step would refuse, is refused before the
+        // draft's code loads, with the hint that says what to do about it.
+        if (!person) {
+          const admission = yield* admitSource({ root: directory, manifest })
+          if (!admission.admitted)
+            return yield* Store.failed(
+              admission.message,
+              admission.refusals.some(refusal => refusal.reason === 'is a symbolic link')
+                ? `${admission.hint} A draft holds plain files: plugins.edit.start copies the files of the version that runs, so replace a link with the file it points at, and leave a folder such as node_modules out of the draft.`
+                : admission.hint,
+            )
+        }
+        // A draft is a folder: its manifest names a module inside it, never one beside it, and never one a link reaches
+        // outside it — the entry is compared where it really is as well as where it is written.
+        const written = path.resolve(directory, manifest.entry)
+        const real = Option.getOrUndefined(yield* fs.realPath(written).pipe(Effect.option))
+        if (!insideOf({ root: directory, candidate: written }) || (real !== undefined && !insideOf({ root: directory, candidate: real })))
+          return yield* Store.failed(
+            `the entry ${manifest.entry} of ${manifest.id} leaves the draft folder`,
+            'Set "entry" in the manifest to a file the draft folder holds — plain files, not a symbolic link to one beside it: a check reads what the folder holds, and nothing beside it.',
+          )
+        const reports = yield* ConformanceRuns.draft({
+          id: manifest.id,
+          version: manifest.version ?? '0.0.0',
+          entry: manifest.entry,
+          directory,
+          requested: Grants.requestedOf(manifest),
+          operations: manifest.capabilities?.operations ?? [],
+          network: (yield* control.read).plugins.isolationNetwork,
+        })
+        return {
+          plugin: manifest.id,
+          kind: 'installed',
+          passed: passed(reports),
+          reports,
+          method: person
+            ? 'Loaded isolated with exactly the permissions its manifest requests, on a temporary home, as an installed plugin is; nothing was installed and nothing this installation runs changed.'
+            : 'Loaded isolated with the draft folder it names and a temporary home of its own, as an installed plugin is: a check by an agent reads the draft, writes only inside that home, and reports each right its manifest requests as requested, not tried. Nothing was installed and nothing this installation runs changed.',
+        } satisfies ConformanceResult
+      }
+      if (input.plugin === undefined)
+        return yield* Store.failed(
+          'no plugin named for the conformance run',
+          'Check an installed plugin with its id (`notre plugins conformance <id>`), or a draft folder with `--directory <folder>`.',
+        )
       const collected = yield* collect
       const known = yield* find(collected, input.plugin)
-      const suite = yield* Effect.promise(() => import('./conformance.ts'))
       const result = (reports: ReadonlyArray<ConformanceReport>, method: string): ConformanceResult => ({
         plugin: known.id,
         kind: known.kind,
-        passed: reports.every(report => report.checks.every(check => check.status !== 'fail')),
+        passed: passed(reports),
         reports,
         method,
       })
       if (known.builtin !== undefined) {
-        const reports = yield* suite.builtinConformance({ catalog: control.catalog, entry: known.builtin, config: effectiveConfig(collected, known) })
+        const reports = yield* ConformanceRuns.builtin({ catalog: control.catalog, entry: known.builtin, config: effectiveConfig(collected, known) })
         return result(reports, 'Loaded in a scratch runtime on a temporary home, beside the plugins of its entry and the entries it requires.')
       }
       const byPlugin = yield* exposedBy(collected.kernel)
@@ -1910,7 +2083,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
               entry: known.lock.entry,
               grant: Grants.isolationGrantOf({ granted: Grants.requestedOf(known.manifest), dataDirectory: dataDirectory(known.id) }),
             }
-      const reports = yield* suite.servedConformance({ id: known.id, version, operations, kernel: collected.kernel, isolation })
+      const reports = yield* ConformanceRuns.served({ id: known.id, version, operations, kernel: collected.kernel, isolation })
 
       return result(
         reports,

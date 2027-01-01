@@ -544,6 +544,30 @@ export const PluginUiReach = Schema.Struct({
 })
 export type PluginUiReach = typeof PluginUiReach.Type
 
+/**
+ * Where the source a person edits lives, so an agent asked to change a plugin starts in the right folder instead of
+ * guessing (plans/work/plugin-source.md, step 2). `installed`: the content folder of the version that runs; `builtin`:
+ * the folder of this repository the built-in comes from; `unknown`: this build cannot say, and `note` says why.
+ */
+export const PluginEditableSource = Schema.Struct({
+  kind: Schema.Literals(['installed', 'builtin', 'unknown']).annotate({
+    description:
+      '`installed` (a content folder of this installation), `builtin` (a folder of this repository) or `unknown` (this build cannot say where its source is).',
+  }),
+  directory: Schema.NullOr(Schema.String).annotate({
+    description: 'The absolute folder holding the source, the one to edit; `null` when this build cannot say, never an empty string.',
+  }),
+  entry: Schema.NullOr(Schema.String).annotate({
+    description:
+      'The module that starts the plugin, relative to `directory` as its manifest writes it (`src/greeter.ts`); `null` when unknown or when the plugin declares none.',
+  }),
+  /** Why the folder is unknown, or what to read before editing it; `null` when the folder is known. */
+  note: Schema.NullOr(Schema.String).annotate({
+    description: 'One sentence for the unknown case (a plugin file, a release without a checkout) or what to read first; `null` when the folder is known.',
+  }),
+})
+export type PluginEditableSource = typeof PluginEditableSource.Type
+
 /** What a plugin is made of and what it touches, generated from the live registry and its manifest (VS Code Feature Contributions). */
 export const PluginAnatomy = Schema.Struct({
   id: Schema.String,
@@ -569,6 +593,14 @@ export const PluginAnatomy = Schema.Struct({
     /** Turned on plugins that call its operations without requiring it: they lose a feature. */
     degrades: Schema.Array(Schema.String),
   }),
+  source: Schema.optionalKey(PluginEditableSource).annotate({
+    description:
+      'Where the source a person edits is: the content folder of the version that runs, or the folder of this repository a built-in comes from. Read it before changing a plugin.',
+  }),
+  guide: Schema.optionalKey(Schema.String).annotate({
+    description:
+      'The plugin author guide that says how a plugin is written and checked: its absolute path in a source checkout, else `docs/guide/plugin-author.md`.',
+  }),
 })
 export type PluginAnatomy = typeof PluginAnatomy.Type
 
@@ -577,7 +609,7 @@ export const pluginsAnatomy = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    "What one plugin is made of and what it reaches: the operations it serves, its contributions to other plugins' operations by phase, the UI it adds (panels, slot items, Settings pages, page commands), its CLI commands and TUI screens, its setting keys, the plugins it requires and the ones that depend on it.",
+    "What one plugin is made of and what it reaches: the operations it serves, its contributions to other plugins' operations by phase, the UI it adds (panels, slot items, Settings pages, page commands), its CLI commands and TUI screens, its setting keys, the plugins it requires and the ones that depend on it. It also says where the source a person edits is (`source`: the content folder of the version that runs, or the folder of this repository a built-in comes from) and where the author guide is (`guide`): an agent asked to change a plugin starts there.",
   input: Schema.Struct({ id: Schema.String.annotate({ description: 'The plugin id, as `plugins.list` shows it.' }) }),
   output: PluginAnatomy,
   error: PluginManagerError,
@@ -1921,6 +1953,7 @@ export const pluginsCreate = defineOperation({
 
 export const ConformanceResult = Schema.Struct({
   plugin: Schema.String,
+  /** `installed` also covers a draft folder: it is checked exactly as an installed plugin is. */
   kind: PluginKind,
   /** No check of any report failed. */
   passed: Schema.Boolean,
@@ -1934,9 +1967,25 @@ export type ConformanceResult = typeof ConformanceResult.Type
 export const pluginsConformance = defineOperation({
   id: 'plugins.conformance',
   kind: 'query',
+  // Read-only, and what an agent runs before it puts a change live (plans/work/plugin-source.md, step 2): every client
+  // token reaches it, as it reaches `plugins.anatomy`. It installs nothing and reloads nothing, and a folder it would
+  // load is the caller's own workspace unless a person named it.
+  exposure: ['default'],
+  // The workspace of the calling thread, for the draft folder a caller that is not a person may name.
+  callsOthersById: ['workspace.root'],
   description:
-    "Runs the plugin conformance suite on one plugin and reports each check (contracts serialize, writes say when they run, destructive operations take confirm, errors carry a hint, every operation is classified, it loads alone with only its requirements, it hot-reloads, and for an installed plugin it loads isolated with only the permissions it requests). A built-in is loaded in a scratch runtime with a temporary home, so this installation's data is never touched; an installed or hot plugin is checked from the operations it serves now. Changes nothing.",
-  input: Schema.Struct({ plugin: Schema.NonEmptyString }),
+    "Runs the plugin conformance suite on one plugin and reports each check (contracts serialize, writes say when they run, destructive operations take confirm, errors carry a hint, every operation is classified, it loads alone with only its requirements, it hot-reloads, and for an installed plugin it loads isolated with only the permissions it requests). A built-in is loaded in a scratch runtime with a temporary home, so this installation's data is never touched; an installed or hot plugin is checked from the operations it serves now. `directory` checks a draft instead: a plugin folder that is not installed, loaded isolated on a scratch home exactly as an installed plugin is, so a change is checked before it goes live. A caller that is not a person (an agent, a client token) may only name a folder inside its own thread's workspace, where `.notrecode/plugin-drafts/<id>` is where a draft belongs, and its check loads the draft with the draft folder and the scratch home's data folder alone, with no network whatever `plugins.isolationNetwork` says: the rights the manifest requests beyond that are reported as requested, not tried, and a person's check or the apply step covers them. A person may name any folder and gets the draft what its manifest requests, the installation's network setting included. Anything else is refused before the folder is read or its code loaded, and a manifest `entry` that leaves the draft folder is refused too. A draft a caller that is not a person checks holds plain files: the source check the apply step runs comes first, so a symbolic link anywhere inside the draft is refused before its code loads, and the answer says what to do. Changes nothing.",
+  input: Schema.Struct({
+    plugin: Schema.optionalKey(
+      Schema.NonEmptyString.annotate({ description: 'The plugin id, as `plugins.list` shows it. Omit it to check a draft with `directory`.' }),
+    ),
+    directory: Schema.optionalKey(
+      Schema.NonEmptyString.annotate({
+        description:
+          "A folder holding a plugin that is not installed (a draft): its own manifest is read, it is loaded isolated on a temporary home with the rights its manifest requests, and the same report comes back. An agent may only name a folder inside its own thread's workspace, absolute or relative to it (`.notrecode/plugin-drafts/<id>` is where a draft belongs), and its check loads the draft with the draft folder and that temporary home's data folder alone and with no network, reporting the rights it did not try; a person may name any folder and gets the draft what its manifest requests, `plugins.isolationNetwork` included. Anything else is refused before the folder is read, the manifest `entry` must stay inside the folder where it really is, and a draft an agent checks holds plain files, so a symbolic link inside it is refused. Nothing is installed and nothing running changes.",
+      }),
+    ),
+  }),
   output: ConformanceResult,
   error: PluginManagerError,
 })

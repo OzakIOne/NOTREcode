@@ -185,6 +185,7 @@
     "plugins.asset",
     "plugins.catalog",
     "plugins.catalog.sources",
+    "plugins.conformance",
     "plugins.edit.start",
     "plugins.history",
     "plugins.impact",

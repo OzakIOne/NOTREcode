@@ -67,6 +67,15 @@ export type RegionEntry = typeof RegionEntry.Type
 
 const RegionList = Schema.Struct({ regions: Schema.Array(RegionEntry) })
 
+/**
+ * The shell's `ui.contributions` could not be read, so neither read knows what fills the page. An empty answer would say
+ * `no plugin fills a region` about a page nobody looked at, so the failure is its own answer, with the next step.
+ */
+export class RegionsUnreadable extends Schema.TaggedError<RegionsUnreadable>()('RegionsUnreadable', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
 /** The pseudo-region of the dock's panel bodies: its items are the panel kinds plugins declare (`PanelKind`). */
 export const dockRegion = 'dock.panels'
 
@@ -75,7 +84,7 @@ export const uiProvenance = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    "Why a page region holds what it holds: for each plugin item of the slot (`thread.composer.dock`, `shell.statusbar`…) the contributing plugin with its version, surface hash and the config layer that turns it on, the contribution of `ui.contributions` that put it there (see `operations.explain { operation: 'ui.contributions' }`), and whether `web.regions` hides it or draws it first. `itemId` narrows to one item, and `ui.regions` lists the region names with the plugins that fill each for a caller that knows none. Read-only: an agent asked to change a place on the screen uses it to find the plugin that draws it.",
+    "Why a page region holds what it holds: for each plugin item of the slot (`thread.composer.dock`, `shell.statusbar`…) the contributing plugin with its version, surface hash and the config layer that turns it on, the contribution of `ui.contributions` that put it there (see `operations.explain { operation: 'ui.contributions' }`), and whether `web.regions` hides it or draws it first. `itemId` narrows to one item, and `ui.regions` lists the region names with the plugins that fill each for a caller that knows none. Read-only: an agent asked to change a place on the screen uses it to find the plugin that draws it. Fails with RegionsUnreadable when the shell cannot be read at all: an empty item list never means that.",
   input: Schema.Struct({
     regionId: SlotName.annotate({
       description: 'The region (slot) name, as `data-ui-region` carries it: `thread.composer.dock`; `dock.panels` for the panel kinds the dock draws.',
@@ -83,6 +92,7 @@ export const uiProvenance = defineOperation({
     itemId: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'One item id of that region (`goals.row`), or a panel kind of `dock.panels`.' })),
   }),
   output: RegionProvenance,
+  error: RegionsUnreadable,
 })
 
 export const uiRegions = defineOperation({
@@ -90,9 +100,10 @@ export const uiRegions = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'The places on the screen a plugin fills: each region name `ui.provenance` takes (`thread.composer.dock`, `shell.statusbar`…, and `dock.panels` for the panel kinds the dock draws) with the plugins that fill it and its item ids, so a caller that does not know a region name never stops at one. Read-only: an agent asked to change a place on the screen starts here, then asks `ui.provenance { regionId }` for the plugin behind it.',
+    'The places on the screen a plugin fills: each region name `ui.provenance` takes (`thread.composer.dock`, `shell.statusbar`…, and `dock.panels` for the panel kinds the dock draws) with the plugins that fill it and its item ids, so a caller that does not know a region name never stops at one. Read-only: an agent asked to change a place on the screen starts here, then asks `ui.provenance { regionId }` for the plugin behind it. Fails with RegionsUnreadable when the shell cannot be read at all: an empty answer never means that.',
   input: Schema.Struct({}),
   output: RegionList,
+  error: RegionsUnreadable,
 })
 
 export class HideFailed extends Schema.TaggedError<HideFailed>()('HideFailed', { message: Schema.String, hint: Schema.String }) {}

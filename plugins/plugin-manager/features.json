@@ -185,7 +185,7 @@
     {
       "id": "create-and-conform",
       "title": "Scaffold a plugin, test it, then activate it",
-      "summary": "plugins.create scaffolds a plugin outside the loaded directory with its contract, implementation, wiring and a real-kernel test, links the packages that notrecode itself resolves, runs the test, and activates it through plugins.install only once the test passed and only when asked. plugins.conformance answers whether anything installed is a notrecode plugin: a built-in loads in a scratch runtime on a temporary home, and an installed one is checked from what it serves and loaded again isolated with exactly what its manifest requests.",
+      "summary": "plugins.create scaffolds a plugin outside the loaded directory with its contract, implementation, wiring and a real-kernel test, links the packages that notrecode itself resolves, runs the test, and activates it through plugins.install only once the test passed and only when asked. plugins.conformance answers whether anything installed is a notrecode plugin: a built-in loads in a scratch runtime on a temporary home, and an installed one is checked from what it serves and loaded again isolated with exactly what its manifest requests. With directory it checks a draft that is not installed yet the same way, so an agent runs the suite on its change before anything goes live; a caller that is not a person may only name a folder inside its own thread's workspace (.notrecode/plugin-drafts/<id> is where one belongs) and its check loads the draft with the draft folder and a temporary home's data folder alone and keeps it off the network whatever plugins.isolationNetwork says, naming each right the manifest requests as requested, not tried, while a person's check gets the draft what it asks for. An entry that leaves the draft folder is refused, a draft an agent checks holds plain files so a symbolic link anywhere inside it is refused before its code loads, and every channel reaches it, installing nothing and changing nothing that runs.",
       "surfaces": ["cli", "agent", "mcp"],
       "operations": ["plugins.create", "plugins.conformance"],
       "proof": [
@@ -208,6 +208,16 @@
           "kind": "unit",
           "file": "plugins/plugin-manager/test/conformance.test.ts",
           "test": "an installed plugin is checked from what it serves and loaded again isolated with what its manifest requests"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/conformance.test.ts",
+          "test": "a draft folder is checked isolated on a scratch home: a good draft passes, a broken one reports its finding, nothing is installed"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/conformance.test.ts",
+          "test": "an agent checks only a draft inside its own workspace: a folder outside it is refused before anything is read"
         },
         {
           "kind": "system",
@@ -531,7 +541,7 @@
     {
       "id": "anatomy-and-impact",
       "title": "See what a plugin is made of and what turning it off does",
-      "summary": "plugins.anatomy lists the operations a plugin serves, its contributions to other plugins' operations by phase, the UI it adds, its CLI commands, TUI screens and settings, what it requires and who depends on it. plugins.impact previews turning it off: the plugins that go off with it, the ones that lose a feature and the UI that disappears. The web opens each plugin as a panel whose tabs (Overview, Settings, Contributions, Dependencies, Permissions) are generated from the same two reads. Turning off a plugin others need asks first and, on yes, turns them off together (withDependents), shows other plugins' follow-ups and offers Undo for exactly that set.",
+      "summary": "plugins.anatomy lists the operations a plugin serves, its contributions to other plugins' operations by phase, the UI it adds, its CLI commands, TUI screens and settings, what it requires and who depends on it, and where the source a person edits is (the content folder of the version that runs, or the folder of this repository a built-in comes from) with the plugin author guide, so an agent asked to change a plugin starts in the right folder. plugins.impact previews turning it off: the plugins that go off with it, the ones that lose a feature and the UI that disappears. The web opens each plugin as a panel whose tabs (Overview, Settings, Contributions, Dependencies, Permissions) are generated from the same two reads. Turning off a plugin others need asks first and, on yes, turns them off together (withDependents), shows other plugins' follow-ups and offers Undo for exactly that set.",
       "surfaces": ["web", "cli", "agent", "mcp"],
       "operations": ["plugins.anatomy", "plugins.disable", "plugins.impact"],
       "settings": [],
@@ -540,6 +550,16 @@
           "kind": "unit",
           "file": "plugins/plugin-manager/test/anatomy.test.ts",
           "test": "the anatomy of inbox lists the operations it serves, the slots it fills, what it needs and its area"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "names the source folder and the author guide of a built-in, never an empty path"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "names the content folder of the version that runs for an installed plugin, with its entry file"
         },
         {
           "kind": "unit",
