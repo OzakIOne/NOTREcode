@@ -81,7 +81,8 @@ const runLines = (runs: ReadonlyArray<RunRow>, now: number) => {
   return [...bySubject.values()].map(entry => {
     const [first] = [...entry.runs].sort((left, right) => priority(shownState(left)) - priority(shownState(right)))
     const more = entry.runs.length > 1 ? ` (+${entry.runs.length - 1} more)` : ''
-    const doing = first === undefined ? '' : first.place === undefined ? stateLine(shownState(first), first.held?.untrusted) : SlotWords.row(first.place).toLowerCase()
+    const doing =
+      first === undefined ? '' : first.place === undefined ? stateLine(shownState(first), first.held?.untrusted) : SlotWords.row(first.place).toLowerCase()
     return `${entry.label} ${doing}${more} · ${TextKit.age({ now, at: first?.state === 'running' ? (first.lastActivityAt ?? first.updatedAt) : first?.updatedAt, style: 'detail' })} · ${entry.hint}`
   })
 }
