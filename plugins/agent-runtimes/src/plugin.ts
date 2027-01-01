@@ -1534,9 +1534,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         Effect.gen(function* () {
           if (settled.turn.isolation !== undefined) return
           const { turn } = settled
-          const messages = yield* liveGoalRounds(
-            yield* ExternalThreadHistory.toFrontier({ threadId: turn.threadId, agent: definition.id, below: turn.through }),
-          )
+          const messages = yield* liveGoalRounds(yield* ExternalThreadHistory.toFrontier({ threadId: turn.threadId, agent: definition.id, past: turn.through }))
           const frontier = ExternalThreadHistory.lastOwnSeq(messages, definition.id)
           const pending = ExternalThreadHistory.pendingThrough(messages, { after: frontier, agent: definition.id })
           // Whoever sends while the run is open joins it, up to the moment it settles, also after its last answer; a message
@@ -1649,7 +1647,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           if (Option.isNone(turn) || turn.value.isolation !== undefined) return yield* settled
           if (!(yield* ExternalThreadHistory.mayHaveInputPast({ threadId: latest.threadId, through: turn.value.through, agent: definition.id })))
             return yield* nothingUnread
-          const read = yield* ExternalThreadHistory.toFrontier({ threadId: latest.threadId, agent: definition.id })
+          const read = yield* ExternalThreadHistory.toFrontier({ threadId: latest.threadId, agent: definition.id, past: turn.value.through })
           const messages = yield* liveGoalRounds(read)
           // Input another agent answered since was read there: restarting this one on it replayed a thread that moved on (2026-12-20).
           const after = Math.max(

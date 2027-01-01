@@ -262,6 +262,20 @@ interface HistoryRange {
 }
 
 /**
+ * The message without what its tools answered: which call a result belongs to stays, its output goes. A prompt, a frontier
+ * and a brief read words, stamps and call ids only, while stored outputs can be megabytes each: an agent new to a long
+ * thread held them all at once, which ran the server out of memory at every start (2027-01-01).
+ */
+const withoutOutputs = (message: Message): Message =>
+  message.parts.some(part => part._tag === 'ToolResult')
+    ? { ...message, parts: message.parts.map(part => (part._tag === 'ToolResult' ? { ...part, output: null } : part)) }
+    : message
+
+/** One page of the thread, its tool outputs dropped before the next page is read. */
+const readPage = (kernel: typeof Kernel.Service) => (input: typeof messagesList.input.Type) =>
+  kernel.invoke(messagesList, input).pipe(Effect.map(page => ({ ...page, messages: page.messages.map(withoutOutputs) })))
+
+/**
  * The thread as the external runtime reads it: the CLI's own session marker, the seq its last turn answered, the
  * pending prompt and the highest seq this turn may read. Separated from the run body so both the start path (which
  * decides whether there is anything to run) and the journaled body apply the same rules.
@@ -283,11 +297,11 @@ export class ExternalThreadHistory {
       }).pipe(Stream.runForEach(page => Effect.sync(() => page.messages.forEach(message => input.visit(message)))))
     })
 
-  /** The thread's messages past `after`, or all of them without it. */
+  /** The thread's messages past `after`, or all of them without it, held without their tool outputs (`withoutOutputs`). */
   static readonly since = (input: HistoryRange) =>
     Effect.gen(function* () {
       const all: Array<Message> = []
-      yield* ExternalThreadHistory.each({ ...input, visit: message => all.push(message) })
+      yield* ExternalThreadHistory.each({ ...input, visit: message => all.push(withoutOutputs(message)) })
 
       return all
     })
@@ -311,12 +325,15 @@ export class ExternalThreadHistory {
       return past.next !== null || ExternalThreadHistory.pendingThrough(past.messages, { after: input.through, agent: input.agent }) !== null
     })
 
-  /** The thread's newest messages in seq order, read a page at a time from its end until `enough` holds for them. */
+  /**
+   * The thread's newest messages in seq order, read a page at a time from its end until `enough` holds for them. They come
+   * without their tool outputs (`withoutOutputs`).
+   */
   static readonly newest = (input: { readonly threadId: string; readonly enough: (messages: ReadonlyArray<Message>) => boolean }) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
       // The frontier usually sits a few messages from the end: a small first page, growing, reads a long thread's few.
-      const { messages } = yield* MessagePages.upTo(page => kernel.invoke(messagesList, page), {
+      const { messages } = yield* MessagePages.upTo(readPage(kernel), {
         query: { thread: input.threadId, order: 'desc', limit: FirstNewestPage },
         atMost: Number.POSITIVE_INFINITY,
         enough: read => input.enough(read.toReversed()),
@@ -363,7 +380,7 @@ export class ExternalThreadHistory {
       const kernel = yield* Kernel
       let earlier = read
       let live = messages
-      yield* MessagePages.each(page => kernel.invoke(messagesList, page), {
+      yield* MessagePages.each(readPage(kernel), {
         query: { thread: input.threadId, order: 'desc' },
         after: oldest,
         why: 'a retry needs the previous live request when newer ones were withdrawn',
@@ -449,16 +466,22 @@ export class ExternalThreadHistory {
 
   /**
    * The thread's messages that settle what the agent has not answered: its newest ones back to one of its answers, and
-   * what others wrote before those, past that answer's prompt (and past `below`). The agent's own messages between are
-   * left out: a turn writes hundreds, each start read them all back, and 60 turns read 13.8 MB for the 0.13 MB their
-   * prompts held (2026-12-24). They matter only behind input that may still wait, which one of them may have answered; an
-   * answer counts at most through its own seq, so then the thread is read whole from that input on.
+   * what others wrote before those, past that answer's prompt. A caller that asks only about input past a seq says so
+   * (`past`): nothing at or before it is looked for, so an agent that never answered does not read the thread whole.
+   *
+   * The agent's own messages between are left out: a turn writes hundreds, each start read them all back, and 60 turns
+   * read 13.8 MB for the 0.13 MB their prompts held (2026-12-24). They matter only behind input that may still wait,
+   * which one of them may have answered; an answer counts at most through its own seq, so then the thread is read whole
+   * from that input on.
    */
-  static readonly toFrontier = (input: { readonly threadId: string; readonly agent: string; readonly below?: number }) =>
+  static readonly toFrontier = (input: { readonly threadId: string; readonly agent: string; readonly past?: number }) =>
     Effect.gen(function* () {
-      const { threadId, agent } = input
-      const newest = yield* ExternalThreadHistory.newest({ threadId, enough: read => ExternalThreadHistory.lastOwnSeq(read, agent) > 0 })
-      const after = Math.min(ExternalThreadHistory.lastOwnSeq(newest, agent), input.below ?? Number.POSITIVE_INFINITY)
+      const { threadId, agent, past } = input
+      const newest = yield* ExternalThreadHistory.newest({
+        threadId,
+        enough: read => ExternalThreadHistory.lastOwnSeq(read, agent) > 0 || (past !== undefined && (read[0]?.seq ?? 0) <= past + 1),
+      })
+      const after = past ?? ExternalThreadHistory.lastOwnSeq(newest, agent)
       const oldest = newest[0]?.seq
       if (oldest === undefined || oldest <= after + 1) return newest
       const before = (messages: ReadonlyArray<Message>, seq: number) => messages.filter(message => message.seq < seq)
