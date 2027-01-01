@@ -74,6 +74,7 @@ const chip = (over: Partial<QuotaChip> = {}): QuotaChip => ({
   checkedAt: now - 151 * hour,
   inUse: false,
   chosen: false,
+  movesTo: null,
   launchCommand: null,
   profileDir: null,
   host: 'local',
@@ -207,6 +208,17 @@ describe('the status bar account chips', () => {
     assert.isTrue(inUseBy({ account: { id: 'claude-w', enabled: true }, routed: stoodIn }), 'the stand-in is the one in use')
     assert.isFalse(inUseBy({ account: { id: 'claude-r', enabled: true }, routed: stoodIn }))
   })
+
+  // Row h6v2t9mk: a choice made while the thread's session still answered on another account said nothing on the bar, so
+  // the pin looked like it did nothing. The account that answers says where the thread goes once that session pauses.
+  it.effect('scene: the account a thread still runs on says where it moves once its session pauses', () =>
+    Effect.gen(function* () {
+      const spare = chip({ id: 'claude-spare', name: 'Claude Spare', kind: 'claude', windows: claude.windows, checkedAt: claude.checkedAt })
+      const running = chip({ ...claude, inUse: true, movesTo: 'Claude Spare' })
+      const s = yield* openedWith([running, spare, mine])
+      s.expect(Locator.attr('data-account-card', 'claude-work')).toHaveText(/In use by this thread · moves to Claude Spare after this session/u)
+    }),
+  )
 
   // Owner 2026-12-11: DSH's usage popover is resizable from its corner; ours had one fixed size.
   it.effect('scene: the cards keep the size their corner grip was dragged or nudged to, saved with the chip preferences', () =>

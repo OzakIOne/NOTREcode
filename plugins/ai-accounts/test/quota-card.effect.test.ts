@@ -35,6 +35,7 @@ const chip = (over: Partial<QuotaChip> = {}): QuotaChip => ({
   checkedAt: now - 60_000,
   inUse: false,
   chosen: false,
+  movesTo: null,
   launchCommand: null,
   profileDir: null,
   host: 'local',

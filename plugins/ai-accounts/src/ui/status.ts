@@ -89,6 +89,12 @@ const Chip = Schema.Struct({
   inUse: Schema.Boolean,
   /** A person chose it for the focused thread (`accounts.useForThread`). */
   chosen: Schema.Boolean,
+  /**
+   * The account this thread's turns move to after this session, by its name: the one a person chose for it while the last
+   * turn still answered on another account, which stood in for the choice. `null` when nothing is chosen or the thread
+   * already runs as it: until then this account keeps answering, and the choice takes effect at the session's pause.
+   */
+  movesTo: Schema.NullOr(Schema.String),
   /** The CLI command a profile selects its login by itself with (`accounts.list`), or null for an API key. */
   launchCommand: Schema.NullOr(Schema.String),
   /** The CLI's own config home, or null for an API key. */
@@ -284,6 +290,14 @@ const readChips = Effect.fn('account chips read')(function* (refresh: boolean, e
       const off = Option.getOrElse(Option.flatMap(valueOf(2), Schema.decodeUnknownOption(OffMode)), () => defaultOff)
       const usageHidden = Option.getOrElse(Option.flatMap(valueOf(3), Schema.decodeUnknownOption(UsageHiddenIds)), () => [])
       const due = views.flatMap(view => (view.readDueAt === null ? [] : [view.readDueAt]))
+      /**
+       * The account `thread` moves to after this session, as a view names it: the one a person chose, when the last turn
+       * answered in place of it on `account` (`accounts.thread`'s `standIn`). `null` for every other account.
+       */
+      const moveNameOf = (account: string) => {
+        const chosen = routed.accounts.find(entry => entry.pinned && entry.standIn === account)
+        return chosen === undefined ? null : (views.find(view => view.account.id === chosen.account)?.account.displayName ?? chosen.account)
+      }
       return Message.Loaded({
         now,
         dueAt: due.length === 0 ? null : Math.min(...due),
@@ -311,6 +325,7 @@ const readChips = Effect.fn('account chips read')(function* (refresh: boolean, e
           checkedAt: view.quota?.fullReadAt ?? view.quota?.checkedAt ?? null,
           inUse: inUseBy({ account: view.account, routed: routed.accounts }),
           chosen: routed.accounts.some(entry => entry.account === view.account.id && entry.pinned),
+          movesTo: moveNameOf(view.account.id),
           launchCommand: view.launchCommand ?? null,
           profileDir: view.account.profileDir,
           host: view.account.host,
@@ -977,6 +992,12 @@ const shortNamesOf = (chips: ReadonlyArray<{ readonly id: string; readonly name:
 
 /** "2 threads running": what the chip's count stands for, in the words of the bar's own "N running". */
 const workingWords = (count: number) => `${TextKit.plural({ count: count, one: 'thread' })} running`
+
+/**
+ * Where the thread's turns go once its session pauses: the account a person chose for it, which this one still answers
+ * for until then. One line, beside "In use by this thread", in the words a person reads a choice back in.
+ */
+const movesWords = (account: string) => `moves to ${account} after this session`
 
 /** Why an account shows no numbers: signed out, or the reason its quota read left. */
 const unreadWords = (chip: Chip) => {
@@ -1750,6 +1771,7 @@ const quotaCard = <M>(
           ...((uses: ReadonlyArray<string>) =>
             uses.length === 0 ? [] : [h.p.class(styles.note).attr('data-part', 'account-uses').children(uses.join(' · '))])([
             ...(each.inUse ? ['In use by this thread'] : []),
+            ...(each.movesTo === null ? [] : [movesWords(each.movesTo)]),
             ...(each.working === 0 ? [] : [workingWords(each.working)]),
           ]),
           ...(input.updated === false && !each.windows.some(window => window.used !== undefined)
@@ -2120,6 +2142,7 @@ export const AccountStatusNoDeps = StatusDef.make({
           ]),
       ...(each.extra === null || !each.extra.enabled ? [] : [h.span.children(`Extra usage: ${extraAmount(each.extra)}`)]),
       ...(each.inUse ? [h.span.children('In use by this thread')] : []),
+      ...(each.movesTo === null ? [] : [h.span.children(movesWords(each.movesTo))]),
       ...(each.working === 0 ? [] : [h.span.children(workingWords(each.working))]),
     ]
     const chip = (each: Chip) => {
