@@ -1087,6 +1087,81 @@
           "phone": "plugins/plugin-manager/artifacts/sharing-team-phone-04-held.png"
         }
       ]
+    },
+    {
+      "id": "change-an-installed-plugin",
+      "title": "Change a plugin you installed, and undo it",
+      "summary": "plugins.edit.start copies the version of an installed plugin that runs into a draft an agent edits with its file tools, under the folder its thread works in (a folder an agent names must be inside that one), and changes nothing that runs: starting again after another version runs keeps the files it changed beside the draft instead of deleting them; plugins.edit.apply checks that the request is a message a person wrote, that the draft started from the version that runs, that its permissions hold and that its own tests pass, puts an agent's call to that person on a card naming the plugin and quoting their words (a request it cannot read is put to them too, saying so, never allowed), refuses a wider grant from anyone who is not a person, then puts the draft live make before break and records the person's words; plugins.edit.undo puts back the version the change that runs was made from, the author's own version or a numbered change, moving no other plugin, and a change made while the author's version runs records that version as its original. plugins.update and plugins.sync leave an edited plugin as it is and say so, and removing one keeps the edited copy and its record under plugin-edits.",
+      "surfaces": ["agent", "mcp"],
+      "operations": ["plugins.edit.start", "plugins.edit.apply", "plugins.edit.undo"],
+      "settings": [],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "start copies the version that runs into a draft, and starting it again keeps that draft and what was changed in it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "apply takes a person's message, puts the draft live, and neither an update nor a sync replaces it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "apply is refused when the request is not a message a person wrote, or names no thread, and changes nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "an agent naming a person’s message that asked for something else puts it to that person, quoting their words and the plugin"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "an agent’s call cannot widen the rights of the plugin it changes: the grant is a person’s to give"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "apply is refused when another change went live since the draft started, and starting again picks the version that runs"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "a draft that asks for a new permission is refused with PluginPermissionsMissing until the person grants it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "a draft whose code throws while loading leaves the version that runs serving, and records nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "undo puts the previous version back, and a second plugin changed in between keeps its own change"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "removal keeps the edited copy and the record of the change under plugin-edits"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "the original a change records is the version that runs, after an undo to the author’s and an update"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "starting again after another change moves the draft’s own edits beside it, and names the folder"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "an agent drafts only in the folder its thread works in, and the default folder comes from there"
+        }
+      ]
     }
   ]
 }

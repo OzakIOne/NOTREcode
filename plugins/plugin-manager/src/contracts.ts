@@ -94,8 +94,42 @@ export const LockEntry = Schema.Struct({
    * in this process still declares the kinds it produces.
    */
   notifications: Schema.optionalKey(Schema.Array(NotificationKindData)),
+  /**
+   * Set when a person's request changed this plugin: the entry runs a version this installation edited, and `original` is
+   * the integrity of the author's tree the edit started from. `plugins.update` and `plugins.sync` leave such an entry
+   * alone (plans/work/plugin-source.md, step 2).
+   */
+  edited: Schema.optionalKey(Schema.Struct({ original: Schema.String })),
 })
 export type LockEntry = typeof LockEntry.Type
+
+/** One version of an edited plugin: what went live, when, and the person's words that asked for it. */
+export const EditVersion = Schema.Struct({
+  /** The integrity of the tree that went live with this change. */
+  integrity: Schema.String,
+  /** When it went live (ms since the epoch). */
+  at: Schema.Number,
+  /** What the person wrote in the thread; `null` for an undo, which nobody asked for in words. */
+  words: Schema.NullOr(Schema.String),
+  /** One line: what the change does, in the words the person reads back. */
+  summary: Schema.String,
+  /** The integrity that ran before this version did. */
+  previous: Schema.String,
+})
+export type EditVersion = typeof EditVersion.Type
+
+/**
+ * `<home>/plugins/<id>/edits.json`: what this installation changed in one installed plugin, oldest first, so an undo
+ * knows every version it may go back to and `plugins.update` can say what the person wanted. Kept when the plugin is
+ * removed (under `<home>/plugin-edits`), never pruned while it is installed.
+ */
+export const EditRecord = Schema.Struct({
+  id: Schema.String,
+  /** The author's lock entry as it was on the first edit: undo to `original` writes it back, without `edited`. */
+  original: LockEntry,
+  versions: Schema.Array(EditVersion),
+})
+export type EditRecord = typeof EditRecord.Type
 
 /** `<home>/plugins.lock.json`. */
 export const Lockfile = Schema.Struct({
@@ -338,6 +372,117 @@ export const pluginsSync = defineOperation({
   output: Schema.Array(
     Schema.Struct({ id: Schema.String, integrity: Schema.String, fetched: Schema.Boolean, kept: Schema.optionalKey(Schema.Array(FileChange)) }),
   ),
+  error: PluginManagerError,
+})
+
+/** The words of a person that asked for a change: the thread and the seq of their message (`threads.turns` names them). */
+export const EditRequest = Schema.Struct({
+  thread: Schema.NonEmptyString.annotate({ description: 'The thread the person wrote the request in.' }),
+  seq: Schema.Int.annotate({ description: 'The `seq` of their message in that thread (`threads.turns` lists the turns a person opened).' }),
+})
+export type EditRequest = typeof EditRequest.Type
+
+export const EditDraft = Schema.Struct({
+  plugin: Schema.String,
+  /** The folder to edit: it holds `files/`, a copy of the tree that runs, and `draft.json`. */
+  directory: Schema.String,
+  /** The integrity of the version that runs, which the draft started from. */
+  base: Schema.String,
+  /** The version of the plugin the draft holds. */
+  version: Schema.String,
+  /** The author's guide in the draft (`README.md`), when it has one. */
+  guide: Schema.NullOr(Schema.String),
+  /**
+   * The folder a previous draft's edits were moved to, when starting again found another version running: they are there,
+   * beside the draft, never deleted. Absent when the draft was the version that runs.
+   */
+  kept: Schema.optionalKey(Schema.String),
+})
+export type EditDraft = typeof EditDraft.Type
+
+/** What `draft.json` records, so a draft outlives the process that made it and `plugins.edit.apply` can check its base. */
+export const DraftFile = Schema.Struct({ plugin: Schema.String, base: Schema.String, createdAt: Schema.Number })
+export type DraftFile = typeof DraftFile.Type
+
+export const pluginsEditStart = defineOperation({
+  id: 'plugins.edit.start',
+  kind: 'mutation',
+  // A draft changes nothing that runs, so it is served like a read: an agent, the page and the CLI take it without asking.
+  exposure: ['default'],
+  description:
+    'Copy the version of an installed plugin that runs into a draft folder an agent may edit (`files/`), and say where it is and which version it started from. It changes nothing that runs and asks no one: only `plugins.edit.apply` puts a draft live. Calling it again on the same folder returns that draft; when another version runs since, the files you changed are moved beside it (`<draft>.<old base>`, named in `kept`) and the draft is copied from the version that runs now — nothing is deleted. The default folder is `<root>/.notrecode/plugin-drafts/<id>`, where `root` is the folder the calling thread works in (`workspace.root`, a per-thread workspace where one exists) and the server’s own folder only when the thread names none; a caller that is not a person may name the default folder or one inside that root, and any other folder is refused. A built-in plugin and a plugin this installation does not have are refused with what to do instead. Runs only when a person asked.',
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin to change.' }),
+    directory: Schema.optionalKey(
+      Schema.String.annotate({
+        description:
+          'Where to keep the draft. Default: `.notrecode/plugin-drafts/<id>` under the folder the calling thread works in. A caller that is not a person may only name that default or a folder inside it.',
+      }),
+    ),
+  }),
+  output: EditDraft,
+  error: PluginManagerError,
+})
+
+export const pluginsEditApply = defineOperation({
+  id: 'plugins.edit.apply',
+  kind: 'mutation',
+  // Its own admit guard asks (`mayEditApply`): the card quotes the person's words and names the plugin, which a fixed
+  // `asksAs` sentence cannot.
+  exposure: ['admin'],
+  description:
+    "Check a draft and make it the version that runs: the request must be a message a person wrote in that thread, the draft must start from the version that runs, its manifest and permissions must hold (an added permission fails with PluginPermissionsMissing) and its own tests under `test/` must pass; then the draft goes live, make before break, and the change is recorded with the person's words. An agent's call puts it to a person first, every time: the card names the plugin and quotes what they wrote, so a message that asked for something else is answered no and nothing changes; the installation's approval mode decides, as it does for every other write, so full access asks nobody. `grant` is a person's to give: a caller that is not a person and adds a right is refused with PluginPermissionsMissing, naming the page and the command the person runs. A failed load leaves the previous version running. Runs only when a person asked.",
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin whose draft to apply.' }),
+    directory: Schema.optionalKey(Schema.String.annotate({ description: 'The draft folder `plugins.edit.start` answered; default the one it uses.' })),
+    request: EditRequest,
+    summary: Schema.NonEmptyString.annotate({ description: 'One line saying what the change does, in the words the person reads back.' }),
+    grant: Schema.optionalKey(
+      Schema.Array(GrantToken).annotate({
+        description:
+          'The permissions the draft asks for beyond the ones granted. Only a person gives them: a caller that is not a person and adds a right is refused with PluginPermissionsMissing.',
+      }),
+    ),
+  }),
+  output: Schema.Struct({
+    plugin: Schema.String,
+    /** The integrity that ran before. */
+    from: Schema.String,
+    /** The integrity that runs now. */
+    to: Schema.String,
+    /** The number of this change: 1 is the first one this installation made to the plugin. */
+    version: Schema.Int,
+    generation: GenerationChange,
+    summary: Schema.String,
+  }),
+  error: PluginManagerError,
+})
+
+export const pluginsEditUndo = defineOperation({
+  id: 'plugins.edit.undo',
+  kind: 'mutation',
+  asksAs: 'puts a plugin version back',
+  exposure: ['admin'],
+  description:
+    "Put back a version of an installed plugin this installation changed, from the copy it keeps: the one before this change (default), the author's original, or the numbered change `plugins.edit.apply` answered. It writes that version's lock entry and its shim as one generation and moves no other plugin. An undo is recorded too, so it can be undone. An agent's call asks a person first, every time, unless the installation runs in full access. Runs only when a person asked.",
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the edited plugin.' }),
+    to: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal('previous'),
+        Schema.Literal('original'),
+        Schema.Int.annotate({ description: 'A change number `plugins.edit.apply` answered; 1 is the first change.' }),
+      ]).annotate({ description: "`previous` (default): the version before this change. `original`: the author's version. Or a change number." }),
+    ),
+  }),
+  output: Schema.Struct({
+    plugin: Schema.String,
+    from: Schema.String,
+    to: Schema.String,
+    /** The number of this change: undoing is a change of its own, with the version it put back. */
+    version: Schema.Int,
+    generation: GenerationChange,
+  }),
   error: PluginManagerError,
 })
 
@@ -2077,6 +2222,9 @@ export const operations = [
   pluginsUpdate,
   pluginsSync,
   pluginsFollowRevert,
+  pluginsEditStart,
+  pluginsEditApply,
+  pluginsEditUndo,
   pluginsRemove,
   pluginsEnable,
   pluginsDisable,

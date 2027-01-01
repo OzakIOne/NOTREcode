@@ -96,6 +96,9 @@ import {
   pluginsRemove,
   pluginsSync,
   pluginsFollowRevert,
+  pluginsEditApply,
+  pluginsEditStart,
+  pluginsEditUndo,
   pluginsUpdate,
   PluginManagerError,
   PluginOperationFailed,
@@ -294,6 +297,37 @@ const exposures = exposeTools({
             ],
           },
         ],
+      },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: pluginsEditStart.id,
+      cli: { positional: ['plugin'] },
+      render: {
+        _tag: 'Text' as const,
+        lines: [
+          'a draft of {plugin} {version} is in {directory} (from {base|head:19}…)',
+          { when: '{guide|present:x}', lines: ['read {guide} first, edit the files under {directory}, then apply it'] },
+          { when: '{guide|missing:x}', lines: ['edit the files under {directory}, then apply it'] },
+        ],
+      },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: pluginsEditApply.id,
+      cli: { positional: ['plugin'] },
+      render: {
+        _tag: 'Text' as const,
+        lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…', '{summary}'],
+      },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: pluginsEditUndo.id,
+      cli: { positional: ['plugin'] },
+      render: {
+        _tag: 'Text' as const,
+        lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'],
       },
     },
     {
@@ -998,6 +1032,13 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsInstall).impl({ name: 'manager', run: input => run(manager.install(input)) }),
         contribute(pluginsUpdate).impl({ name: 'manager', run: input => run(manager.update(input)) }),
         contribute(pluginsSync).impl({ name: 'manager', run: () => run(manager.sync) }),
+        contribute(pluginsEditStart).impl({ name: 'manager', run: input => run(manager.editStart(input)) }),
+        contribute(pluginsEditApply).admit({
+          name: 'a-person-answers',
+          guard: input => Effect.provideContext(manager.mayEditApply(input), services),
+        }),
+        contribute(pluginsEditApply).impl({ name: 'manager', run: input => run(manager.editApply(input)) }),
+        contribute(pluginsEditUndo).impl({ name: 'manager', run: input => run(manager.editUndo(input)) }),
         contribute(pluginsFollowRevert).impl({ name: 'manager', run: input => run(manager.followRevert(input)) }),
         contribute(pluginsRemove).admit({
           name: 'delete-storage',

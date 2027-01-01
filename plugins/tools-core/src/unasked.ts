@@ -65,6 +65,8 @@ export const unasked = {
     'web.revoke',
   ],
   'it asks a person by a rule of its own': [
+    // A change of an installed plugin quotes the person's words and names the plugin on the card, so its guard asks.
+    'plugins.edit.apply',
     'accounts.models.allow',
     'agentPresets.set',
     'approvedCommand.restart',
@@ -472,6 +474,8 @@ export const unasked = {
     'integrations.move',
     'models.catalog.refresh',
     'peers.discover',
+    // It writes a draft folder and changes nothing that runs: only `plugins.edit.apply` asks a person.
+    'plugins.edit.start',
     'pools.create',
     'pools.lease',
     'processes.prepare',
