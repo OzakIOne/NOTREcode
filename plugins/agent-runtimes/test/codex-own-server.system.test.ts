@@ -316,11 +316,13 @@ layer(Turns.layer, { excludeTestServices: true, timeout: '10 minutes' })('NOTREc
   })
 
   for (const mode of ['full-auto', 'full-access'])
-    test(`${mode}: tools run without a card, and a person's own operation is refused`, turn => {
+    test(`${mode}: tools run without a card, and a person's own operation reaches its plugin`, turn => {
       const seen = turn(mode)
       assert.strictEqual(seen.cards, 0)
       assert.deepStrictEqual(seen.made, [`${mode}:made`])
-      assert.include(answer(seen, 'person'), 'only a person may')
+      // The plugin answers that no run has this id: the person gate let the owner's own agent through.
+      assert.include(answer(seen, 'person'), 'is shorter than 8 characters')
+      assert.notInclude(answer(seen, 'person'), 'only a person may')
     })
 
   test('a tool of another MCP server is asked about by Codex as before', turn => {

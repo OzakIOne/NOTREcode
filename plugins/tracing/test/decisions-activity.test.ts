@@ -129,7 +129,7 @@ describe('observability activity kinds', () => {
           ['trace', 'withheld', 0],
         ],
       )
-      for (const kind of refused.kinds) assert.match(kind.message ?? '', /Ask an admin, or run `notre activity` on the host\./)
+      for (const kind of refused.kinds) assert.match(kind.message ?? '', /Ask an admin, or run `notre activity` on the NOTREcode server\./)
 
       // Without a grant (the person at the keyboard), the decision is listed; the trace arrives once the store writes it.
       const local = yield* kernel.invoke(activityList, { kinds: ['decision'] })
