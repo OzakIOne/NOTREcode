@@ -55,6 +55,7 @@ export const RunControlMessage = UiSchema.TaggedEnum({
   /** The reason field under Reject: what the agent reads when the call is turned down. */
   TypedReason: { value: Schema.String },
   ClickedRetry: {},
+  ClickedAction: {},
   ClickedRetryNow: {},
   ClickedStop: {},
   ClickedCopyHeld: {},
@@ -83,6 +84,7 @@ export const RunControlEvents = UiSchema.TaggedEnum({
   /** `reason`: the person's words for the agent, `''` when they typed none. */
   Reject: { reason: Schema.String },
   Retry: {},
+  RunAction: {},
   RetryNow: {},
   Stop: {},
   /** Copy command on a held run: the page's host writes the clipboard. */
@@ -658,6 +660,7 @@ export const RunControl = RunControlDef.make({
       }),
     RegistryChanged: ($, { version }) => $.set({ ...$.model, registry: version }),
     Ticked: ($, { now }) => $.set({ ...$.model, now }),
+    ClickedAction: $ => ($.model.action === null || $.model.state !== 'failed' || $.model.answering ? $ : $.emit(RunControlEvents.RunAction())),
     ClickedRetryNow: $ => ($.model.pendingWait?.reason?.retryNow === null || $.model.answering ? $ : $.emit(RunControlEvents.RetryNow())),
     ClickedStop: $ => (($.model.pendingWait === null && $.model.held === null) || $.model.answering ? $ : $.emit(RunControlEvents.Stop())),
     ClickedCopyHeld: $ => ($.model.held === null ? $ : $.emit(RunControlEvents.CopyHeld())),
@@ -731,6 +734,19 @@ export const RunControl = RunControlDef.make({
                   .class(`${buttonClasses.secondarySm} ${styles.answer}`)
                   .on('click', RunControlMessage.ClickedRetry())
                   .children('Retry'),
+                // The failing plugin's own next step (`RunFailureAction`), beside Retry: one press calls its operation.
+                ...(facts.action === null
+                  ? []
+                  : [
+                      h.button
+                        .attr('type', 'button')
+                        .attr('id', id('run-action'))
+                        .disabled(facts.answering)
+                        .attr('aria-busy', facts.answering ? 'true' : undefined)
+                        .class(`${buttonClasses.secondarySm} ${styles.answer}`)
+                        .on('click', RunControlMessage.ClickedAction())
+                        .children(facts.action.label),
+                    ]),
               ),
           ]
         : []

@@ -4,7 +4,18 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { terminalRunStates } from '@notrecode/runtime-contracts/run-state'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { ApprovalRemember } from './approval.ts'
-import { CompensationState, PendingApproval, PendingWait, RunState, RunStateFilter, RunWaits, SlotPlace, StoppedBy, WaitReason } from './run-schemas.ts'
+import {
+  CompensationState,
+  PendingApproval,
+  PendingWait,
+  RunFailureAction,
+  RunState,
+  RunStateFilter,
+  RunWaits,
+  SlotPlace,
+  StoppedBy,
+  WaitReason,
+} from './run-schemas.ts'
 
 export { PendingApproval, PendingWait, RunState, RunWaits, StoppedBy, WaitReason }
 
@@ -97,6 +108,8 @@ export const RunSummary = Schema.Struct({
   threadId: Schema.NullOr(Schema.String),
   state: RunState,
   reason: Schema.NullOr(Schema.String),
+  /** The next step a failed run offers beside Retry (`RunFailureAction`); absent otherwise. */
+  action: Schema.optionalKey(RunFailureAction),
   pendingApproval: Schema.NullOr(PendingApproval),
   /** The timer or event a `waiting` run waits for. */
   pendingWait: Schema.NullOr(PendingWait),
@@ -156,6 +169,8 @@ export const RunEventBody = Schema.Union([
     answered: Schema.optionalKey(Schema.Struct({ kind: Schema.Literals(['approve', 'reject']), by: Schema.String })),
     /** The run is held back in this state, for `reason`; the next event without it says the hold is over. */
     held: Schema.optionalKey(HeldRun),
+    /** On a `failed` event: the next step it offers beside Retry, when the failing plugin declared one. */
+    action: Schema.optionalKey(RunFailureAction),
   }),
   Schema.TaggedStruct('Activity', {
     name: Schema.String,
@@ -222,6 +237,8 @@ export const AnswerDecision = Schema.Struct({ kind: Schema.Literals(['approve', 
 
 /** `decision` is null only when the wait was never answered (a settled run with no approval in it). */
 const Answered = Schema.Struct({ recorded: Schema.Boolean, run: RunSummary, decision: Schema.NullOr(AnswerDecision) })
+
+export { RunFailureAction } from './run-schemas.ts'
 
 export const rePin = Schema.optionalKey(Schema.Boolean)
 

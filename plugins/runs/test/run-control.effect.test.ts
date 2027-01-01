@@ -33,6 +33,7 @@ const parked: RunControlFacts = {
   reason: '',
   pendingApproval: { key: 'approval-1', reason: 'fs.write is not in the allow list' },
   pendingWait: null,
+  action: null,
   decided: null,
   call: {
     tool: 'Fs write',
@@ -581,6 +582,23 @@ describe('Retry runs the failed turn again through runs.retry', () => {
     assert.isTrue(asked.model.answering)
     assert.strictEqual(RunControlPart.update(asked.model, PartMessage.Retry()).commands.length, 0)
     assert.strictEqual(RunControlPart.update({ ...failedRun, state: 'running' }, PartMessage.Retry()).commands.length, 0)
+  })
+})
+
+const argsOf = (command: { readonly args?: unknown; readonly name?: string } | undefined) => command?.args
+
+describe('Start a new thread opens the thread the action made', () => {
+  const action = { label: 'Start a new thread', operation: 'agent.startNewThread' }
+  const failedRun = { ...RunControlPart.init('run-1'), state: 'failed', reason: 'ModelError: boom', action }
+
+  it('pressing the action runs the operation, and its new thread opens through page.thread.open', () => {
+    const pressed = RunControlPart.update(failedRun, PartMessage.RunAction())
+    assert.strictEqual(pressed.commands[0]?.name, 'InvokeOperation')
+    assert.deepStrictEqual(argsOf(pressed.commands[0]), { operation: 'agent.startNewThread', input: { runId: 'run-1' } })
+    const made = RunControlPart.update(pressed.model, PartMessage.OpenedThread({ threadId: 'thread-2' }))
+    assert.isFalse(made.model.answering)
+    assert.strictEqual(made.commands[0]?.name, 'RunDeclaredPage')
+    assert.deepStrictEqual(argsOf(made.commands[0]), { command: 'page.thread.open', input: { threadId: 'thread-2' } })
   })
 })
 

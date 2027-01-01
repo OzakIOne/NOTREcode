@@ -47,6 +47,7 @@ activity.list
 agent.backgroundCommands
 agent.children
 agent.cliFallback
+agent.compactAndContinue
 agent.context
 agent.context.inject
 agent.delegate
@@ -59,6 +60,7 @@ agent.onlyReads
 agent.plan.approve
 agent.prompt
 agent.run
+agent.startNewThread
 agent.steer
 agent.steer.deliver
 agent.stopBackgroundCommand

@@ -88,6 +88,18 @@ describe('policy', () => {
     const queued = { ...snapshot, memberships: [...snapshot.memberships, member('dina', 'member')] }
     assert.isTrue(Policy.decide({ ...request, snapshot: queued, subject: 'dina' }).allowed, 'a member with queue can')
   })
+  it('decides Compact and continue like agent.run: steer, never a viewer', () => {
+    assert.strictEqual(defaultOperationRights['agent.compactAndContinue'], defaultOperationRights['agent.run'])
+    const request = { ...base, operation: 'agent.compactAndContinue', right: 'steer' as const }
+    assert.isFalse(Policy.decide(request).allowed, 'a viewer cannot compact a thread and run its failed run again')
+    assert.isTrue(Policy.decide({ ...request, subject: 'ana' }).allowed, 'the owner steers the thread')
+  })
+  it('decides Start a new thread by steer on the run’s thread, never a viewer; threads.create judges the project', () => {
+    assert.strictEqual(defaultOperationRights['agent.startNewThread'], 'steer')
+    const request = { ...base, operation: 'agent.startNewThread', right: 'steer' as const }
+    assert.isFalse(Policy.decide(request).allowed, 'a viewer cannot start a thread from the failed run')
+    assert.isTrue(Policy.decide({ ...request, subject: 'ana' }).allowed, 'the owner can start one')
+  })
   it('decides Generate title like threads.rename: manage, never a viewer', () => {
     assert.strictEqual(defaultOperationRights['threads.generateTitle'], defaultOperationRights['threads.rename'])
     assert.strictEqual(defaultOperationRights['threads.generateTitle'], 'manage')

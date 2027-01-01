@@ -2,7 +2,17 @@ import { Effect, Schema, type Types } from 'effect'
 import { createActor, setup, type Snapshot } from 'xstate'
 import { restoreActor } from 'xstate/persist'
 import { ApprovalMode } from './approval.ts'
-import { ApprovalRequest, PendingApproval, PendingWait, runMachineId, runMachineVersion, RunState, StoppedBy, WaitReason } from './run-schemas.ts'
+import {
+  ApprovalRequest,
+  PendingApproval,
+  PendingWait,
+  RunFailureAction,
+  runMachineId,
+  runMachineVersion,
+  RunState,
+  StoppedBy,
+  WaitReason,
+} from './run-schemas.ts'
 
 const RunContext = Schema.Struct({
   runId: Schema.String,
@@ -10,6 +20,8 @@ const RunContext = Schema.Struct({
   /** Counts approval waits, so a second wait on the same key (after a retry) gets a fresh signal id. */
   approvalRequests: Schema.Number,
   reason: Schema.NullOr(Schema.String),
+  /** The next step a failed run offers beside Retry; null or absent otherwise. Optional so an earlier snapshot still decodes. */
+  action: Schema.optionalKey(Schema.NullOr(RunFailureAction)),
   /** Optional so a v3 snapshot (written before durable waits existed) still decodes. */
   pendingWait: Schema.optionalKey(Schema.NullOr(PendingWait)),
   /** Who cancelled or paused the run; cleared when it resumes. Optional so an older snapshot still decodes. */
@@ -18,6 +30,7 @@ const RunContext = Schema.Struct({
 
 const noPayload = Schema.toStandardSchemaV1(Schema.Struct({}))
 const withReason = Schema.toStandardSchemaV1(Schema.Struct({ reason: Schema.String }))
+const failWithAction = Schema.toStandardSchemaV1(Schema.Struct({ reason: Schema.String, action: Schema.NullOr(RunFailureAction) }))
 const stop = Schema.toStandardSchemaV1(Schema.Struct({ stoppedBy: Schema.NullOr(StoppedBy) }))
 const stopWithReason = Schema.toStandardSchemaV1(Schema.Struct({ reason: Schema.String, stoppedBy: Schema.NullOr(StoppedBy) }))
 /** `onReject`, `request` and `live` are required here (nullable) so the event payload is complete; the persisted state omits them when absent. */
@@ -72,7 +85,7 @@ const runMachine = setup({
       pause: stop,
       resume: noPayload,
       finish: noPayload,
-      fail: withReason,
+      fail: failWithAction,
       retry: noPayload,
       cancel: stopWithReason,
     },
@@ -113,7 +126,7 @@ const runMachine = setup({
         }),
         pause: ({ context, event }) => ({ target: 'paused', context: { ...context, stoppedBy: event.stoppedBy } }),
         finish: { target: 'completed' },
-        fail: ({ context, event }) => ({ target: 'failed', context: { ...context, reason: event.reason } }),
+        fail: ({ context, event }) => ({ target: 'failed', context: { ...context, reason: event.reason, action: event.action } }),
         cancel: ({ context, event }) => ({ target: 'cancelled', context: { ...context, reason: event.reason, stoppedBy: event.stoppedBy } }),
       },
     },
@@ -143,7 +156,7 @@ const runMachine = setup({
     },
     failed: {
       on: {
-        retry: ({ context }) => ({ target: 'running', context: { ...context, reason: null } }),
+        retry: ({ context }) => ({ target: 'running', context: { ...context, reason: null, action: null } }),
         cancel: ({ context, event }) => ({ target: 'cancelled', context: { ...context, reason: event.reason, stoppedBy: event.stoppedBy } }),
       },
     },
@@ -159,6 +172,7 @@ export interface LifecycleView {
   readonly pendingApproval: PendingApproval | null
   readonly approvalRequests: number
   readonly reason: string | null
+  readonly action: RunFailureAction | null
   readonly pendingWait: PendingWait | null
   readonly stoppedBy: StoppedBy | null
 }
@@ -192,6 +206,7 @@ export const viewOf = (decoded: typeof PersistedView.Type): LifecycleView => ({
   pendingApproval: decoded.context.pendingApproval,
   approvalRequests: decoded.context.approvalRequests,
   reason: decoded.context.reason,
+  action: decoded.context.action ?? null,
   pendingWait: decoded.context.pendingWait ?? null,
   stoppedBy: decoded.context.stoppedBy ?? null,
 })

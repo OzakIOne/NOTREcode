@@ -109,8 +109,11 @@ const pageStep = new URL('../../../apps/web/src/pure-contract-calls.ts', import.
 // Gzipped with pako at level 6 (see gzipBytes), not the host's zlib: each host's zlib gzipped the same bytes about 100 B
 // apart (for one tree, host A's zlib 84 741 B and host B's 84 841 B), while pako gives one number on every host. With
 // pako, main measures 84 585 B, and the trim revision on the older main 7340721139f3 measured 84 741 B.
+// 84 600 → 84 650 (2027-01-01): with pako the client is 84 634 B, 49 B over main's 84 585 B. The RunFailureAction schema and
+// three optional `action` fields the client decodes add ~49 B; the new operations are tree-shaken out, so trimming their
+// texts saves 0 B. Reversible when the operation registry lands.
 // This is the published client, bundled without the step of our page: a page of somebody else carries the help texts.
-const budgetGzipBytes = 84_600
+const budgetGzipBytes = 84_650
 
 // The same client built the way our page is (`pureContractCalls`): the help texts of operations and their fields stay on
 // the server. Measured 73 713 B gz on 2026-12-27, with ~700 B of room for ordinary growth. With pako at level 6 (see

@@ -28,7 +28,7 @@ import {
   runsSignal,
   runsWatch,
 } from './follow-contracts.ts'
-import { runMachineId, runMachineVersion, RunState } from './run-schemas.ts'
+import { RunFailureAction, runMachineId, runMachineVersion, RunState } from './run-schemas.ts'
 
 export {
   ApprovalChanged,
@@ -68,6 +68,8 @@ export {
 /** A run body failed outside the engine's control flow; the run moves to `failed` with this as its reason. */
 export class RunBodyFailed extends Schema.TaggedError<RunBodyFailed>()('RunBodyFailed', {
   message: Schema.String,
+  /** The next step the failed run offers beside Retry, when the failing plugin declared one. */
+  action: Schema.optionalKey(RunFailureAction),
   hint: Schema.String.pipe(
     Schema.withConstructorDefault(Effect.succeed('Read the reason with `notre runs show <id>`, fix the cause, then retry it with `notre runs retry <id>`.')),
   ),

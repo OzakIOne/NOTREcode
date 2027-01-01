@@ -1,5 +1,6 @@
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 import { agentTurnAdmits, agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
+import { agentCompactAndContinue, agentStartNewThread } from './contracts.ts'
 import { agentContext } from './context-contracts.ts'
 import { agentContextInject } from './context-injection-contracts.ts'
 import { agentMode, agentPlanApprove } from './mode-contracts.ts'
@@ -87,6 +88,16 @@ export const agentLoopExposures: ReadonlyArray<Exposure> = [
     _tag: 'Internal',
     operation: agentContextInject.id,
     reason: 'only the agent loop invokes it, once per model step; plugins add to it through its finalize phase',
+  },
+  {
+    _tag: 'Internal',
+    operation: agentCompactAndContinue.id,
+    reason: 'the failed run\x27s control calls it beside Retry (`AgentLoopFailure.action`); it spends model tokens, so nothing calls it on its own',
+  },
+  {
+    _tag: 'Internal',
+    operation: agentStartNewThread.id,
+    reason: 'the failed run\x27s control calls it beside Retry (`AgentLoopFailure.action`); it opens a thread, so nothing calls it on its own',
   },
 ]
 

@@ -132,6 +132,8 @@ describe('the registrations of agent-loop, unchanged by the split of plugin.ts i
         'agent.context impl native strength=default',
         'agent.tools impl native strength=default',
         'context.compact impl summarize strength=default',
+        'agent.compactAndContinue impl compact-and-retry strength=default',
+        'agent.startNewThread impl new-thread strength=default',
         'agent.mode impl thread-setting strength=default',
         'agent.plan.approve impl native strength=default',
         '(when loaded) finalize expose-agent-loop',
