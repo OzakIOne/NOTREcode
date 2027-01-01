@@ -39,12 +39,22 @@ const walk: (root: string, directory: string) => Effect.Effect<ReadonlyArray<str
   return nested.flat()
 })
 
-/** Every file under the scanned directories and each plugin's `src/ui` and `src/web`, repository-relative. */
+/**
+ * Every file under the scanned directories and every plugin's and package's `src`, repository-relative. A page reads some of
+ * these through its module graph and the rest (a label a server-side module names, say) not at all: a page recorded before
+ * an edit to any of them is stale, so the whole source is an input. A store entry recorded with the narrower list no longer
+ * matches and is built again.
+ */
 const listedInputs = Effect.fn('web build inputs list')(function* (root: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const plugins = yield* fs.readDirectory(path.join(root, 'plugins')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-  const directories = [...scannedDirectories, ...plugins.flatMap(plugin => [`plugins/${plugin}/src/ui`, `plugins/${plugin}/src/web`])]
+  const packages = yield* fs.readDirectory(path.join(root, 'packages')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+  const directories = [
+    ...scannedDirectories,
+    ...plugins.map(plugin => `plugins/${plugin}/src`),
+    ...packages.map(pkg => `packages/${pkg}/src`),
+  ]
   const listed = yield* Effect.forEach(directories, directory => walk(root, directory), { concurrency: 8 })
 
   return [...rootFiles, ...listed.flat()]
