@@ -231,6 +231,14 @@
       "since": "2027-01-01",
       "reason": "red in the same run fbb95069309b004c on main 0f0cb69a3ab9 (the 25 s test timeout with the restart queue never filled under TestClock.adjust('3 minutes')); the same cause as its sibling case is not settled; the assertions stay",
       "issue": "plans/17-verification-debt.md Q57"
+    },
+    {
+      "file": "plugins/threads/test/thread-list-compact.system.test.ts",
+      "name": "web: compact rows with subagents at work > draws each running subagent on one line and keeps it inside a manual fold",
+      "owner": "main-green lead",
+      "since": "2027-01-01",
+      "reason": "red on main 0f0cb69a3ab9 (fleet run adab3aa1c93763f2) and again in runs b7864ae2e7909949 and 6b8985a1e1ae074a: the phone rows sit 45 px higher for some frames before the new row lands (a transient), and on the desktop the new row lands at the top in one run and at the bottom in another, so the settled order is not a fixed expectation. Not 204f96acb9: red on its parent too. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q58"
     }
   ]
 }
