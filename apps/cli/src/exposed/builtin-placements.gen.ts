@@ -99,7 +99,6 @@ export const builtinPlacements: ReadonlyArray<BuiltinPlacement> = [
   {"id":"pr-cockpit-github","enabled":false,"conditional":false,"people":false,"operations":["prCockpit.forge.*"],"requires":["pr-cockpit"]},
   {"id":"pools","enabled":false,"conditional":false,"people":false,"operations":["pools.*"],"requires":[]},
   {"id":"federation-discovery","enabled":false,"conditional":false,"people":false,"operations":["discovery.*"],"requires":[]},
-  {"id":"draft-names","enabled":false,"conditional":false,"people":false,"operations":[],"requires":[]},
   {"id":"drafts","enabled":true,"conditional":false,"people":false,"operations":["drafts.*"],"requires":[]},
   {"id":"shared-panels","enabled":true,"conditional":false,"people":false,"operations":["sharedPanels.*"],"requires":[]},
   {"id":"participants","enabled":true,"conditional":false,"people":false,"operations":["participants.get","participants.resolve","participants.set","participants.setFor","participants.nickname","participants.list","participants.avatar","participants.announce"],"requires":[]},

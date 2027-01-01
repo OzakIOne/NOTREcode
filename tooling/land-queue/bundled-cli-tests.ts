@@ -27,7 +27,6 @@ const afterPush: ReadonlyArray<string> = [
   'apps/cli/test/bundle-approved-command-sources.system.test.ts',
   'apps/cli/test/bundle-database-reader.system.test.ts',
   'apps/cli/test/bundle-processes.system.test.ts',
-  'apps/cli/test/bundle-retired-draft-names.system.test.ts',
   'apps/cli/test/bundle-serve.system.test.ts',
 ]
 

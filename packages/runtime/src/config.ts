@@ -761,7 +761,7 @@ const retiredSettings: ReadonlyArray<{ readonly plugin: string; readonly field?:
   {
     plugin: 'web',
     field: 'draftNames',
-    line: 'web.draftNames removed: names in drafts is now a plugin, off by default; enable it with `notre plugins enable draft-names`',
+    line: 'web.draftNames removed: the names in drafts plugin no longer exists, so its saved setting was taken out',
   },
   { plugin: 'dsh-compat', line: 'dsh-compat removed: the DSH plugin loader no longer exists, so its saved settings were taken out' },
   { plugin: 'cache', line: 'cache removed: the result cache plugin no longer exists, so its saved settings were taken out' },
