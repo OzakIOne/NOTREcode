@@ -622,7 +622,7 @@ const program = Effect.gen(function* () {
       yield* measured(
         'covered-streaming',
         Effect.gen(function* () {
-          const fibers = yield* Effect.forEach(coveredThreads, thread => Effect.forkScoped(Effect.forever(answer(thread))))
+          const fibers = yield* Effect.forEach(coveredThreads, thread => Effect.forkChild(Effect.forever(answer(thread))))
           yield* Effect.sleep('20 seconds')
           yield* Effect.forEach(fibers, Fiber.interrupt)
         }),

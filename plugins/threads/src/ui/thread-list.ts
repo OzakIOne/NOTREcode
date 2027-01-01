@@ -5751,12 +5751,14 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             .map(page => page.threads.find(row => row.id === thread.id))
             .find(row => row !== undefined)
         const replace = (rows: ReadonlyArray<Thread>) => rows.map(row => (row.id === thread.id ? thread : row))
+        const factsAt: Readonly<Record<string, number>> =
+          (loaded ?? apart)?.updatedAt === thread.updatedAt ? Record.remove($.model.factsAt, thread.id) : $.model.factsAt
         const copies = {
           held: thread.archivedAt === null ? holdBeforeChange($.model) : null,
           feed,
           generatingTitles: stopped ? $.model.generatingTitles.filter(id => id !== thread.id) : $.model.generatingTitles,
           hits: $.model.hits.map(hit => (hit.thread.id === thread.id ? { ...hit, thread } : hit)),
-          factsAt: (loaded ?? apart)?.updatedAt === thread.updatedAt ? Record.remove($.model.factsAt, thread.id) : $.model.factsAt,
+          factsAt,
           ...(apart === undefined
             ? {}
             : thread.archivedAt !== null
@@ -5777,7 +5779,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           creatorsSeen,
           threads: [thread, ...$.model.threads],
           awaitingEmpty: [...new Set([...$.model.awaitingEmpty, thread.id])],
-          factsAt: copies.factsAt[thread.id] === factsStale ? copies.factsAt : Record.remove(copies.factsAt, thread.id),
+          factsAt: factsAt[thread.id] === factsStale ? factsAt : Record.remove(factsAt, thread.id),
           // View › Project offers it at once, as a page read that named it would.
           projects: thread.project === null || $.model.projects.includes(thread.project) ? $.model.projects : [...$.model.projects, thread.project].sort(),
         })

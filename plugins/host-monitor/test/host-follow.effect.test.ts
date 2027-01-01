@@ -93,6 +93,7 @@ const model = {
   query: '',
   paused: false,
   drawn: true,
+  registry: 0,
   confirming: 0,
   busy: false,
 }

@@ -339,7 +339,6 @@ const styles = {
     color: 'inherit',
     cursor: 'pointer',
     _hover: { backgroundColor: 'accent-subtle' },
-    touch: { width: 'tap', height: 'tap' },
     phone: { composerSends: { display: 'none' }, '@container (inline-size < 21rem)': { display: 'none' } },
     composerPaneSendsTight: { display: 'none' },
     composerTouchLeast: { display: 'none' },
