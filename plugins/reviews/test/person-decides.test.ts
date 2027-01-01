@@ -49,7 +49,7 @@ describe('a review decision and an approval in advance are a person’s', () => 
               }
               for (const [name, call] of Object.entries(calls)) {
                 const refused = yield* call.pipe(withInvocation({ participant, scope: { thread: threadId }, correlationId: 'not-a-person' }))
-                assert.match(refused, /ask the (user|person)/iu, `${participant.id} ${name}`)
+                assert.match(refused, /ask a person/iu, `${participant.id} ${name}`)
               }
             }
             assert.strictEqual((yield* kernel.invoke(reviewsGet, { reviewId })).status, 'pending', 'a refused call changed nothing')

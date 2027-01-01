@@ -168,6 +168,11 @@ describe('chat guests wear their platform picture (M57)', () => {
             Effect.option,
           )
           assert.isTrue(landed._tag === 'Some', 'the post landed though the picture fetch had not finished')
+          // The fetch starts after the post lands, on its own fiber: wait for it to start before checking what it asked for.
+          yield* eventually(
+            Effect.sync(() => chat.pictureFetches),
+            fetches => fetches.length > 0,
+          )
           assert.deepStrictEqual(chat.pictureFetches, ['hash-1'])
           assert.isNull(yield* avatarOf(kernel, guest))
           yield* chat.releasePictures
