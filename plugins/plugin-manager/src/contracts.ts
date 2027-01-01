@@ -1,7 +1,7 @@
 import { PluginKvFailure, PluginKvOwner } from '@notrecode/storage/plugin-kv-contracts'
 import { TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import { ConformanceReport } from '@notrecode/conformance/report'
-import { defineOperation } from '@notrecode/kernel/operation'
+import { ConfirmOptIn, defineOperation } from '@notrecode/kernel/operation'
 import { ServerConfig } from '@notrecode/mcp/contracts/servers'
 import { PromptContent } from '@notrecode/prompt-stash/contracts'
 import { SkillFiles, SkillName } from '@notrecode/skills/contracts'
@@ -361,7 +361,7 @@ export const pluginsRemove = defineOperation({
     'Preview removal of an installed plugin. Confirm to remove files, lock entry and settings. Stored keys are kept unless deleteData is true. Runs only when a person asked.',
   input: Schema.Struct({
     id: Schema.String,
-    confirm: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Remove it; without this the call only returns the preview.' }),
+    confirm: Schema.optionalKey(ConfirmOptIn).annotate({ description: 'Remove it; without this the call only returns the preview.' }),
     deleteData: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Also delete the values the plugin stored; they are kept otherwise.' }),
   }),
   output: Schema.Struct({

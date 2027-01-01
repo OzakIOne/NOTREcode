@@ -47,7 +47,7 @@ export type TrackerSource = typeof TrackerSource.Type
 
 /** Discovery never opts a consumer into sending data to another consumer's tracker. */
 export const trackerSources = defineOperation({
-  id: 'outside-sync.sources',
+  id: 'outsideSync.sources',
   kind: 'query',
   description: 'Registered trackers and which consumers sync each one.',
   input: Schema.Struct({}),

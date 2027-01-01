@@ -230,7 +230,7 @@ export const browserDrawn = defineOperation({
   confidential: true,
   idempotent: true,
   description:
-    'Says which picture of `browser.view` a viewer drew last and how many may be on their way to it at once, so a slow link shows the page as it is instead of a line of old pictures. A `size` of 0 stops the pictures until the next call.',
+    'Says which picture of `browser.view` a viewer drew last and how many may be on their way to it at once, so a slow link shows the page as it is instead of a line of old pictures. A `size` of 0 stops the pictures until the next call. Runs only when a viewer shows the page.',
   input: Schema.Struct({
     threadId: Schema.NonEmptyString,
     viewer: Schema.NonEmptyString,
