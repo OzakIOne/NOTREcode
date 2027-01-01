@@ -41,7 +41,11 @@ const event = {
 const worded = NotificationKinds.define({ ...kind.definition, id: 'fixture.worded', settingsLabel: 'Sign in…', look: { icon: 'key', label: 'Sign-in' } })
 
 /** A kind whose notice carries a press of its own, so its Settings press stays quiet beside it. */
-const pressAction = NotificationKinds.action({ descriptor: { id: 'press', label: 'Press', fields: [], style: 'primary' }, target: inboxGet, fixed: () => ({ id: 'none' }) })
+const pressAction = NotificationKinds.action({
+  descriptor: { id: 'press', label: 'Press', fields: [], style: 'primary' },
+  target: inboxGet,
+  fixed: () => ({ id: 'none' }),
+})
 const pressing = NotificationKinds.define({ ...kind.definition, id: 'fixture.pressing', actions: [pressAction] })
 
 /** A signal, not an ask, whose kind says what it is about. */
@@ -119,7 +123,9 @@ describe('notification center state', () => {
     Effect.gen(function* () {
       const kernel = yield* boot()
       const address = '/?settings=plugin:ai-accounts.accounts&settingsAccount=claude-1'
-      yield* kernel.invoke(notifyPublish, { ...event, kind: worded.id, eventId: 'named', dedupeKey: 'named', groupKey: 'named', title: 'named', url: address }).pipe(withInvocation(alice))
+      yield* kernel
+        .invoke(notifyPublish, { ...event, kind: worded.id, eventId: 'named', dedupeKey: 'named', groupKey: 'named', title: 'named', url: address })
+        .pipe(withInvocation(alice))
       const [item] = (yield* listInbox(kernel)).items
       assert.deepStrictEqual(item?.answers, [
         {
@@ -138,16 +144,18 @@ describe('notification center state', () => {
     Effect.gen(function* () {
       const kernel = yield* boot()
       const publish = (id: string, of: string) =>
-        kernel.invoke(notifyPublish, {
-          ...event,
-          kind: of,
-          eventId: id,
-          dedupeKey: id,
-          groupKey: id,
-          title: id,
-          url: '/?settings=plugin:ai-accounts.accounts',
-          actions: of === pressing.id ? [pressAction.descriptor] : [],
-        }).pipe(withInvocation(alice))
+        kernel
+          .invoke(notifyPublish, {
+            ...event,
+            kind: of,
+            eventId: id,
+            dedupeKey: id,
+            groupKey: id,
+            title: id,
+            url: '/?settings=plugin:ai-accounts.accounts',
+            actions: of === pressing.id ? [pressAction.descriptor] : [],
+          })
+          .pipe(withInvocation(alice))
       yield* publish('alone', kind.id)
       yield* publish('pressed', pressing.id)
       const items = new Map((yield* listInbox(kernel)).items.map(item => [item.title, item]))
