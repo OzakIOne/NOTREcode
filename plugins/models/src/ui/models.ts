@@ -10,6 +10,7 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 
 /**
  * The Models section (`plans/work/ui-parity.md` §4.10, `plans/work/ui-parity.md` W4): `models.recommend` names the model a
@@ -167,7 +168,6 @@ const styles = {
   }),
   limits: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
-  loading: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' }),
 }
 
 const ModelsModel = Schema.Struct({
@@ -287,7 +287,7 @@ const listView = ModelsDef.fragment((h, model: ModelsModel) => {
       .class(styles.list)
       .children(...model.models.map(row => modelRow(h, model, row)))
   if (model.listError !== '') return []
-  if (model.loading) return h.p.attr('data-models-loading', '').attr('role', 'status').class(styles.loading).children('Reading the models…')
+  if (model.loading) return PanelParts.loading(h, { label: 'Reading the models…', marker: 'data-models-loading' })
   if (model.recommendation?.recommended === null) return []
   return h.p.attr('data-models-empty', '').class(settingsNote).children('No model offered yet: add an account in Settings › Accounts.')
 })

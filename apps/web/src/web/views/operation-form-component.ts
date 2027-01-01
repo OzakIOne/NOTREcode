@@ -10,6 +10,7 @@ import { describeError } from '../errors.ts'
 import { KernelClient } from '../kernel-client.ts'
 import { PickMark, PickOption, ToolCatalog } from './palette-tool-catalog.ts'
 import { loadedPaletteTools, loadPaletteTools, PaletteTool, ToolForm } from './palette-tools.ts'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { descriptionNodes, shapeControl } from '@notrecode/web-plugin/settings-form/controls'
 
 /**
@@ -178,7 +179,7 @@ export const OperationForm = OperationFormDef.make({
   view: (h, model) => {
     if (model.error !== '') return h.p.attr('role', 'alert').class(styles.note).children(model.error)
     const tool = model.tool
-    if (tool === null) return h.p.class(styles.note).children('Reading the operation…')
+    if (tool === null) return PanelParts.loading(h, { label: 'Reading the operation…', rows: 2 })
     const ids = idOf(tool.operation)
     const fields = loadedPaletteTools()?.formOf(tool).fields ?? []
     if (fields.length === 0) return h.p.attr('data-operation-form-empty', '').class(styles.note).children('This operation takes no input.')

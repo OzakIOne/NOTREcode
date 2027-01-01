@@ -2239,7 +2239,7 @@ const saveBar = AgentsDef.fragment((h, model: AgentsModel) => {
 })
 
 const threadsView = AgentsDef.fragment((h, model: AgentsModel, agent: AgentInfo) => {
-  if (model.usage === null) return h.p.attr('aria-busy', 'true').class(styles.empty).children('Reading the threads…')
+  if (model.usage === null) return PanelParts.loading(h, { label: 'Reading the threads…', marker: 'data-agent-threads-loading' })
   if (model.usage.threads.length === 0)
     return h.div
       .class(styles.empty)
@@ -2286,7 +2286,7 @@ const eventsView = AgentsDef.fragment((h, model: AgentsModel, agent: AgentInfo) 
       reason: model.eventsError,
       retry: AgentsMessage.RetriedEvents({ handle: agent.id }),
     })
-  if (model.events === null) return h.p.attr('aria-busy', 'true').class(styles.empty).children('Reading the history…')
+  if (model.events === null) return PanelParts.loading(h, { label: 'Reading the history…', marker: 'data-agent-events-loading' })
   if (model.events.length === 0)
     return h.p
       .attr('data-agent-events-empty', '')
@@ -2654,7 +2654,7 @@ const listPane = AgentsDef.fragment((h, model: AgentsModel) => {
           .class(buttonClasses.secondarySm)
           .children('Retry'),
       )
-  if (!model.loaded) return h.p.attr('aria-busy', 'true').class(styles.empty).children('Reading the agents…')
+  if (!model.loaded) return PanelParts.loading(h, { label: 'Reading the agents…', marker: 'data-agents-loading' })
   return h.ul
     .attr('aria-label', 'Agents')
     .attr('data-agents-list', '')

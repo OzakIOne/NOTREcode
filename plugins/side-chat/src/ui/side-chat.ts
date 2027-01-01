@@ -12,6 +12,7 @@ import { ThreadId, islandParams } from '@notrecode/web-plugin/island-params'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 
 /**
  * The side-chat panel (VISION 3.24): a fork of the current thread. It opens in the layout's right dock, so the thread keeps its own panel; on a phone the same view is a sheet.
@@ -269,7 +270,7 @@ export const SideChatNoDeps = Definition.make({
         ),
         model.error === '' ? [] : h.p.attr('role', 'alert').class(inlineError).children(model.error),
         model.notice === '' ? [] : h.p.attr('role', 'status').class(settingsNote).children(model.notice),
-        !model.loaded ? h.p.class(styles.empty).children('Opening…') : [],
+        !model.loaded ? PanelParts.loading(h, { label: 'Opening…' }) : [],
         model.loaded && model.messages.length === 0 ? h.p.class(styles.empty).children('Ask anything about this thread: the answer stays here.') : [],
         h.ul
           .attr('id', 'side-chat-transcript')

@@ -6,6 +6,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { pageOperations, pageSlots } from '@notrecode/web-plugin/page-sources'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Refusal } from '@notrecode/web-plugin/refusal'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import type { PullRequestChecks } from '@notrecode/workspace/repository-pull-request-contracts'
@@ -149,7 +150,7 @@ const reviewArea = (h: Html.H<OverviewMsg>, model: OverviewModel) => {
         .class(styles.section)
         .attr('data-projects-section', 'reviews')
         .attr('aria-busy', 'true')
-        .children(h.p.class(styles.emptyLine).children('Reading reviews…')),
+        .children(PanelParts.loading(h, { label: 'Reading reviews…' })),
     ]
   if (value._tag === 'Unknown')
     return [
@@ -221,7 +222,7 @@ const workingArea = (h: Html.H<OverviewMsg>, model: OverviewModel) => {
         .class(styles.section)
         .attr('data-projects-section', 'threads')
         .attr('aria-busy', 'true')
-        .children(header, h.p.class(styles.emptyLine).children('Reading threads…')),
+        .children(header, PanelParts.loading(h, { label: 'Reading threads…' })),
     ]
   if (value._tag === 'Unknown')
     return [
@@ -295,7 +296,7 @@ const pullRequestsArea = (h: Html.H<OverviewMsg>, model: OverviewModel) => {
         .class(styles.section)
         .attr('data-projects-section', 'pullRequests')
         .attr('aria-busy', 'true')
-        .children(header, h.p.class(styles.emptyLine).children('Reading pull requests…')),
+        .children(header, PanelParts.loading(h, { label: 'Reading pull requests…' })),
     ]
   if (value._tag === 'Unknown')
     return [
@@ -369,7 +370,7 @@ const historyArea = (h: Html.H<OverviewMsg>, model: OverviewModel) => {
         .class(styles.section)
         .attr('data-projects-section', 'history')
         .attr('aria-busy', 'true')
-        .children(header, h.p.class(styles.emptyLine).children('Reading history…')),
+        .children(header, PanelParts.loading(h, { label: 'Reading history…' })),
     ]
   if (value._tag === 'Unknown')
     return [

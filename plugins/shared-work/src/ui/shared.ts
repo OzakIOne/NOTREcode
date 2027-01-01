@@ -6,6 +6,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Redacted, Schema } from 'effect'
 import { sharedConnect, sharedDisconnect, sharedHandIn, sharedJoin, sharedList, sharedTake } from '../contracts.ts'
 
@@ -365,7 +366,10 @@ export const SharedWorkNoDeps = SharedDef.make({
     const notice = model.notice === '' ? null : h.p.attr('role', 'status').attr('data-shared-notice', '').class(styles.notice).children(model.notice)
 
     if (model.phase === 'reading')
-      return h.div.class(styles.page).attr('data-shared', 'reading').children(h.p.class(styles.summary).children('Reading shared work…'))
+      return h.div
+        .class(styles.page)
+        .attr('data-shared', 'reading')
+        .children(PanelParts.loading(h, { label: 'Reading shared work…', rows: 4 }))
 
     if (model.phase === 'failed')
       return h.div

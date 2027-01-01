@@ -1171,7 +1171,9 @@ describe('the Overview tab', () => {
   it.effect('a loading part says it is reading while the answered sections draw, and facts do not block calm while a real Unknown does', () =>
     Effect.gen(function* () {
       const loading = yield* openedOverview('/projects/potager')
-      loading.expect(Locator.attr('data-projects-section', 'pullRequests')).toHaveText(/Reading pull requests…/u)
+      loading
+        .expect(Locator.inside(Locator.attr('data-projects-section', 'pullRequests'), Locator.attr('data-panel-loading')))
+        .toHaveAttribute('aria-label', 'Reading pull requests…')
       loading.subscription(summaryKey('history', ['/projects/potager']), {
         _tag: 'Loaded',
         part: 'history',
