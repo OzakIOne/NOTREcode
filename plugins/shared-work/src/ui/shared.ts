@@ -1,7 +1,7 @@
 import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
-import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
+import { IslandEvents, IslandParams, type IslandModule } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
@@ -25,11 +25,18 @@ type Row = Listed['items'][number]
 /** A claim this page took, so its row offers Hand in: the service names the holder, not who is asking. */
 const Taken = Schema.Struct({ item: Schema.String, epoch: Schema.String, number: Schema.Int })
 
+/**
+ * Where this island is mounted: the page behind the Workstreams entry, or the entry itself, which adds the free count to
+ * its title (`Shared · 3 free`) and nothing else. The page's own drawing never changes with it.
+ */
+const Place = Schema.Literals(['page', 'entry'])
+
 export const SharedMessage = UiSchema.TaggedEnum({
-  GotList: { list: Listed },
-  ListFailed: { message: Schema.String },
+  /** `place` is where the answer is drawn: the page, or the Workstreams entry beside its title. */
+  GotList: { list: Listed, place: Schema.optionalKey(Place) },
+  ListFailed: { message: Schema.String, place: Schema.optionalKey(Place) },
   /** Nothing joined or connected yet: the invite field, not a failure. */
-  NotJoined: {},
+  NotJoined: { place: Schema.optionalKey(Place) },
   PressedJoinInstead: {},
   TypedLink: { value: Schema.String },
   PressedJoin: {},
@@ -57,14 +64,17 @@ export class ReadShared extends Command.Service<ReadShared>()('shared-work/ReadS
     Effect.gen(function* () {
       const client = yield* KernelClient
 
+      // Read once per mount: the Workstreams entry and the page behind it are two mounts of this one island.
+      const place: typeof Place.Type = (yield* IslandParams)['place'] === 'entry' ? 'entry' : 'page'
+
       return () =>
         client.invoke(sharedList, {}).pipe(
           Effect.match({
-            onSuccess: list => SharedMessage.GotList({ list }),
+            onSuccess: list => SharedMessage.GotList({ list, place }),
             onFailure: error =>
               error._tag === 'SharedWorkFailure' && error.notConnected === true
-                ? SharedMessage.NotJoined()
-                : SharedMessage.ListFailed({ message: describeError(error) }),
+                ? SharedMessage.NotJoined({ place })
+                : SharedMessage.ListFailed({ message: describeError(error), place }),
           }),
         )
     }),
@@ -176,6 +186,8 @@ const SharedModel = Schema.Struct({
    * not answer (the reason and Retry); `listed` once a list came.
    */
   phase: Schema.Literals(['reading', 'away', 'failed', 'listed']),
+  /** The Workstreams entry shows the free count alone; the page draws every field and row. */
+  place: Place,
   list: Schema.NullOr(Listed),
   address: Schema.String,
   workspace: Schema.String,
@@ -280,6 +292,8 @@ const styles = {
     phone: { minHeight: 'tap', fontSize: 'lg' },
   }),
   hint: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', lineHeight: 'base' }),
+  /** The Workstreams entry's own words, after its title: `· 3 free`, tabular so two reads never shift the arrow. */
+  entry: css.class({ color: 'fg-muted', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   command: css.class({ fontFamily: 'mono', fontSize: 'sm' }),
   notice: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' }),
   actions: css.class({ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }),
@@ -293,6 +307,7 @@ export const SharedWorkNoDeps = SharedDef.make({
   init: $ =>
     $.set({
       phase: 'reading',
+      place: 'page',
       list: null,
       address: '',
       workspace: '',
@@ -308,11 +323,13 @@ export const SharedWorkNoDeps = SharedDef.make({
       pullRequests: {},
     }).run(ReadShared.make({})),
   update: {
-    GotList: ($, { list }) => $.evolve({ phase: 'listed', list, busy: false, error: '' }),
+    GotList: ($, { list, place }) => $.evolve({ phase: 'listed', place: place ?? $.model.place, list, busy: false, error: '' }),
     // The service did not answer: a list on screen stays with the reason above it; with none, the reason and Retry.
-    ListFailed: ($, { message }) =>
-      $.model.list === null ? $.evolve({ phase: 'failed', busy: false, error: message }) : $.evolve({ busy: false, error: message }),
-    NotJoined: $ => $.evolve({ phase: 'away', list: null, busy: false, error: '' }),
+    ListFailed: ($, { message, place }) =>
+      $.model.list === null
+        ? $.evolve({ phase: 'failed', place: place ?? $.model.place, busy: false, error: message })
+        : $.evolve({ busy: false, error: message }),
+    NotJoined: ($, { place }) => $.evolve({ phase: 'away', place: place ?? $.model.place, list: null, busy: false, error: '' }),
     PressedJoinInstead: $ => $.evolve({ phase: 'away', manual: false, error: '' }),
     TypedLink: ($, { value }) => $.evolve({ link: value, error: '' }),
     PressedJoin: $ => {
@@ -359,6 +376,15 @@ export const SharedWorkNoDeps = SharedDef.make({
     Disconnected: $ => $.evolve({ phase: 'away', list: null, busy: false, taken: [], error: '', notice: '' }),
   },
   view: (h, model) => {
+    // The Workstreams entry (`Shared · 3 free`): the count once joined, and nothing at all before that, so the entry
+    // keeps its title alone and never offers a number nobody could act on.
+    if (model.place === 'entry') {
+      if (model.phase !== 'listed' || model.list === null) return h.span
+      const free = model.list.items.filter(row => rowState(row) === 'free').length
+
+      return h.span.class(styles.entry).attr('data-shared-entry', String(free)).children(`· ${String(free)} free`)
+    }
+
     const onEnter = ({ key }: { readonly key: string }) => (key === 'Enter' ? SharedMessage.PressedConnect() : undefined)
     const input = (name: string, value: string) =>
       h.input.attr('type', 'text').attr('autocomplete', 'off').attr('spellcheck', 'false').attr(`data-shared-${name}`, '').class(styles.input).value(value)

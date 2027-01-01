@@ -171,6 +171,30 @@ describe('Shared page', () => {
     }),
   )
 
+  // The entry in the Workstreams header is the same island mounted with `place: 'entry'`: it adds the free count to the
+  // title and nothing else. Planted fault: draw the page inside the entry, and the header holds a second page.
+  it.effect('scene: in the Workstreams entry it says the free count alone, and nothing at all before joining', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list, place: 'entry' }))
+        .expect(Locator.attr('data-shared-entry'))
+        .toHaveText('· 1 free')
+        .expect(Locator.attr('data-shared-summary'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-take'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-link'))
+        .toBeAbsent()
+      const away = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      away
+        .resolve(ReadShared, SharedMessage.NotJoined({ place: 'entry' }))
+        .expect(Locator.attr('data-shared-entry'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-link'))
+        .toBeAbsent()
+    }),
+  )
+
   it.effect('scene: an empty list says how tasks get there', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedWorkNoDeps, {})

@@ -22,6 +22,12 @@ A maintainer shares a task from the task itself: open it in Workstreams and its 
 exact public title and text, then **Share this task**. An installation without a joined list, or a task the review
 refuses, leaves the sheet exactly as it was: no row and no button that would refuse.
 
+## The entry in the Workstreams header
+
+Beside Refresh, **Shared →** carries the number of free tasks once this installation joined (`Shared · 3 free`), and its
+title alone before that: the entry is the page's own island, mounted with `place: 'entry'`, so the count is read by the
+plugin that knows it and the header keeps one arrow.
+
 ## In the Workstreams list
 
 The tasks a contributor holds join the Workstreams list itself (`workstream.sources`, source **Shared**): one row per

@@ -1821,6 +1821,9 @@ describe('Workstreams panel', () => {
       const entry = Locator.attr('data-work-page-entry', 'demo.shared')
       const s = yield* opened()
       s.expect(entry).toHaveText(/Shared/u)
+      // The entry mounts the item's own island with `place: 'entry'`, beside its title and before its one arrow: the
+      // count a plugin reads itself (Shared · 3 free) is drawn there, not as a second icon or a second page.
+      s.expect(Locator.inside(entry, Locator.attr('data-slot-item', 'demo.shared'))).toExist()
       s.click(entry).resolve(workUrl.writing, undefined)
       s.expect(Locator.attr('data-work-page', 'demo.shared')).toExist()
       s.expect(Locator.inside(Locator.attr('data-work-page', 'demo.shared'), Locator.attr('data-slot-item', 'demo.shared'))).toExist()
