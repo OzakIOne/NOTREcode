@@ -13,7 +13,7 @@ pnpm run verify:periodic --only ai-accounts/codex-quota --json
 pnpm run verify:periodic --all          # every check this machine can run, token- and money-spending ones included
 ```
 
-A run needs `--only` or `--all` (plans/14 X-13, dshfiles' `check:e2e` guard): nine checks spend tokens or a cloud
+A run needs `--only` or `--all` (plans/14 X-13, dshfiles' `check:e2e` guard): 19 checks spend tokens or a cloud
 bill, so a mistyped or bare command costs a second, not a provider invoice. The refusal lists the checks, exits 2 and
 probes no requirement; `verification/test/periodic.test.ts` proves an unfiltered run invokes no check and `--all`
 invokes each, `verification/test/cli.system.test.ts` the exit code and listing of the real entry. A topic filter is
@@ -309,8 +309,8 @@ node tooling/quarantine/main.ts   # the list, each entry's age, and what is miss
 node --run test:quarantine        # runs the listed files; reports, never gates a landing
 ```
 
-`vitest.config.ts` reads the same file: the `unit` project excludes every quarantined file, and the `quarantine` project
-runs them (`--project quarantine`). The vitest filter is the file, not the test, so a quarantined file's other tests leave
+`vitest.config.ts` reads the same file: both the `unit` and `system` projects exclude every quarantined file, and the
+`quarantine` project runs them (`--project quarantine`). The vitest filter is the file, not the test, so a quarantined file's other tests leave
 the gate with it: the entry names the test for the owner, the job runs the file.
 
 CI's `quarantine` job is `continue-on-error`, so a flake there reports instead of blocking a merge. The budget is
@@ -392,6 +392,7 @@ Results are gitignored: they name a machine and a date, not a decision. The deci
 | `web-tools/tavily-search`               | `NOTRECODE_SECRET_TAVILY` (one search credit)                                                                    | tokens  | WT3           | A real Tavily query through `web.search` returns normalized hits                                                                                                                                                                   |
 | `web-tools/exa-search`                  | `NOTRECODE_SECRET_EXA` (one search)                                                                              | tokens  | WT3           | A real Exa query through `web.search` returns normalized hits                                                                                                                                                                      |
 | `web/screenshots-current`               | linux (the committed PNGs were captured there); slow                                                             | machine | W7            | The committed web screenshots still match the UI the checkout draws                                                                                                                                                                |
+| `web-tools/free-indexes`                | network access                                                                                                   | none    | —             | Free web search indexes (`web.search` without an API key) return live results                                                                                                                                                      |
 | `web/plugins-under-load`                | linux, `comma`, `nproc`, `pnpm`; slow (20 browser runs under `stress-ng` on every core, ~10 min idle)            | machine | PI4           | The settings > plugins system test keeps its timeout rate at or under 1 in 20 while every core is busy                                                                                                                             |
 | `plugins/any-off`                       | linux or macOS, `python3`, Playwright Chromium; slow (one bundle build, ~100 rows booted six ways)               | machine | PI6           | Every built-in off alone, the core pairs, the core ones by hand, every optional one and every built-in: help, doctor, serve, the page, MCP and the TUI work or name the next step; report under `verification/results/plugin-off/` |
 | `web/browser-engines`                   | `pnpm`, Playwright’s WebKit and Firefox; slow (~1 min idle)                                                      | machine | AT4, RL3, SR2 | The real-clipboard paste, the relay pairing and the replay page pass on WebKit and Firefox, not only Chromium                                                                                                                      |
@@ -455,7 +456,7 @@ a fixed sleep: wait on a line, a signal or a reading.
 | `src/requirements.ts` | Why a check would skip: one line per missing variable, binary or platform                                        |
 | `src/report.ts`       | The `Report`, `results/<date>.json` and its markdown summary                                                     |
 | `src/checks/*`        | One module per topic; `index.ts` holds the order the report lists                                                |
-| `artifacts/*/`        | Screenshots and captured output next to the claim they prove; a README per topic                                 |
+| `evidence/*/`         | Screenshots and captured output next to the claim they prove; a README per topic                                 |
 
 ## Scratch instance (`verify-notrecode` skill)
 
@@ -555,7 +556,7 @@ Every user-visible surface owes evidence (golden rule 9). `features:check` count
 
 It writes `verification/features/generated.json` (what each surface points at, and the UI targets it captured) only
 when something changed. `--only cli|web|tui` narrows a run, `--list` prints the plan, `--check` fails when the index is
-stale against the catalogs and the files on disk. Heavy: run it on a remote worker (`remote-test.sh`), look at the
+stale against the catalogs and the files on disk. Heavy: run it on a remote worker (`node --run test:remote`), look at the
 captures, then commit them with the index; a blank or broken capture is a generator bug, never committed.
 
 ### Captures are the same on two consecutive runs

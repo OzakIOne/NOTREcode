@@ -52,7 +52,7 @@ the opt-in refusal with its recovery hint, opt in, publish, list, search, revoke
 `discovery.search` asks each other installation through `peers.ask` — a resource-free signed request addressed to the other installation's did from
 `/federation/info`. The other installation's `discovery.peerSearch` must be in its `peers.operations` allowlist (the plugin adds it with
 `allowPeerOperations`, guarded by `whenLoaded`), so another installation that does not run discovery simply refuses and is reported as a
-source error. Calls are bounded by `discovery.peerTimeoutMillis` (default 5 s) and run four at a time; a failed other installation never
+source error. Calls are bounded by `federation-discovery.peerTimeoutMillis` (default 5 s) and run four at a time; a failed other installation never
 fails the search. Results are local entries first, then other installation entries in source order, deduplicated by entry id and capped
 by `limit`.
 

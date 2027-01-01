@@ -46,6 +46,6 @@ this package holds the values.
 Computed colors in the running page (translucent hovers, composited backgrounds) are checked by
 `apps/web/test/redesign.system.test.ts`.
 
-## Not built
+## Density
 
-1. Density as a token set: density is per component (DESIGN.md "Spacing and density"), not a switch.
+Global compact density switching is built via `densityCompact` (`:root[data-density="compact"] &`) in `src/preset.ts`, driven by `web.density` (`apps/web/DESIGN.md`).

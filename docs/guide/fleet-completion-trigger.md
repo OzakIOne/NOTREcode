@@ -79,8 +79,9 @@ notre integrations list                       # whatever the pilot's batch queue
 notre integrations enqueue --thread <thread>  # the owner's separate decision, per candidate worth landing
 ```
 
-`notre integrations enqueue` needs the `integration-queue` plugin enabled (`notre plugins enable integration-queue`); the
-notification recipe does not, because it only invokes `notifications.send`.
+`notre integrations enqueue` needs the `integration-queue` plugin enabled (on by default; re-enable with
+`notre plugins enable integration-queue` if disabled); the notification recipe does not, because it only invokes
+`notifications.send`.
 
 ## Duplicates and restarts
 

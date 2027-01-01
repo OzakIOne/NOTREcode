@@ -54,7 +54,7 @@ Every operation is exposed on every channel through the exposure entries: `notre
    `workspaces.remove` as the last mile, and reads this plugin's `disk.sizes` and `disk.liveness`; the Storage row
    carries a read-only "Review in Leftovers" link whose panel param is the workspace's real root path.
 3. Only a person passes the reclaim gate; an agent is offered the preview and the headroom check.
-4. `freedBytes` is the measured free-space delta at settle, and each reclaim is recorded in `disk.ledger` with what it
+4. `freedBytes` is the measured free-space delta at settle, and each reclaim is recorded in `disk_ledger` with what it
    promised, so the panel can show how far its estimates have been off.
 
 ## Settings

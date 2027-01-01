@@ -149,8 +149,7 @@ Median, range, and the ratio to the in-process floor of the same box:
 2. **A generation still costs about half a second to a second** (610–783 ms for spawn, import and setup of one child),
    unchanged in kind from the M4's 532 ms, so the cost to avoid was the restart on every generation,
    which a kept child no longer pays, not the per-call bridge.
-3. **The seven runs' transcript and the 100-generation reload measurement** are reproduced by
-   `verification/bench/reload-rss.ts` (plans/17 LH4).
+3. **The seven runs' transcript and the 100-generation reload measurement** were recorded under plans/17 LH4 (the old `verification/bench/reload-rss.ts` script has since been removed).
 
 ### Isolation tests
 
