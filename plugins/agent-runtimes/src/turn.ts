@@ -459,6 +459,26 @@ export const artifactScheme = 'artifact:'
 /** What `artifacts.get` answers with `include: "base64"`, read by id: the artifacts plugin is another plugin's. */
 export const decodeArtifactBytes = Schema.decodeUnknownOption(Schema.Struct({ base64: Schema.NullOr(Schema.String) }))
 
+/**
+ * The `accounts.thread` answer this turn reads: one row per kind of account the thread's turns were routed to, naming the
+ * account and whether a person pinned it there. The accounts plugin is another plugin's, so the shape is read here.
+ */
+const RoutingRows = Schema.Struct({
+  accounts: Schema.Array(Schema.Struct({ kind: Schema.String, account: Schema.String, pinned: Schema.Boolean })),
+})
+const decodeRoutingRows = Schema.decodeUnknownOption(RoutingRows)
+
+/** Which account `accounts.next` would run the next turn as, from recorded readings only: the answer is read, never written. */
+const NextAccount = Schema.Struct({ next: Schema.NullOr(Schema.Struct({ account: Schema.String })) })
+const decodeNextAccount = Schema.decodeUnknownOption(NextAccount)
+
+/**
+ * The `accounts.list` answer this turn reads, account id and kind: an account has one kind, so this names the kind of
+ * account a session runs as, which the thread's routing rows say only for the kinds a turn was routed to.
+ */
+const ListedAccountKinds = Schema.Array(Schema.Struct({ account: Schema.Struct({ id: Schema.String, kind: Schema.String }) }))
+const decodeListedAccountKinds = Schema.decodeUnknownOption(ListedAccountKinds)
+
 /** `artifacts.get` for one stored file's text, up to `maxChars` characters, as `ExternalThreadHistory.withTexts` reads it. */
 const readArtifactText = (as: Invocation) => (id: string, maxChars: number) =>
   Effect.gen(function* () {
@@ -2458,6 +2478,65 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         return true
       })
     /**
+     * The kind of account `account` is, as `accounts.list` names it. The thread's routing rows are one per kind and say
+     * which account each kind is on, not which kind the account a session runs as belongs to: a choice can only be held
+     * against the session's own kind. None while no answer names the account.
+     */
+    const kindOfAccount = (account: string) =>
+      kernel.invokeEncoded('accounts.list', {}).pipe(
+        withInvocation(as),
+        Effect.map(answer =>
+          Option.flatMap(decodeListedAccountKinds(answer), listed =>
+            Option.map(Option.fromUndefinedOr(listed.find(each => each.account.id === account)), found => found.account.kind),
+          ),
+        ),
+        Effect.orElseSucceed((): Option.Option<string> => Option.none()),
+      )
+    /**
+     * Whether a person chose another account for the thread than the one its live session runs on, and that choice can take
+     * a turn: two reads, the thread's routing rows (`accounts.thread`, where a choice is the row `pinned` to it) and what
+     * the next turn would run as (`accounts.next`, recorded readings only). Asked once a turn ended, to end a session the
+     * choice left behind. Read only, never leased: a lease here records a second selection on every finished turn — the
+     * account's `last_used_at`, the thread's routing row and a quota probe — also on a thread nobody pinned, and can move
+     * an unpinned thread's account at the pause. False while the choice is the session's account and while it cannot take a
+     * turn (spent, signed out, disabled): that session stays.
+     *
+     * False too when no turn after this one could honour the choice, which is when ending the session gains nothing: a
+     * bound turn leases the account it names, and an agent set to its own accounts leases one of those. A choice of
+     * another kind of account is no choice here either: the thread's Codex row says nothing about a Claude turn.
+     */
+    const choiceLeftBehind = (account: string | null) =>
+      Effect.gen(function* () {
+        if (account === null || !accountsLoaded) return false
+        if (boundTurn) return false
+        const read = yield* kernel.invokeEncoded('accounts.thread', { thread: input.threadId }).pipe(withInvocation(as), Effect.option)
+        const rows = Option.flatMap(read, decodeRoutingRows)
+        if (Option.isNone(rows)) return false
+        /** Whether the next turn may run as `chosen` at all: the agent's own set of accounts bounds every lease of it. */
+        const reachable = (chosen: string) =>
+          input.accounts === undefined || input.accounts.rest === 'any' || input.accounts.ids.includes(chosen)
+        // The choice the session does not honour: a row a person pinned to another account than the one this session runs on.
+        const chosen = rows.value.accounts.filter(row => row.pinned && row.account !== account && reachable(row.account))
+        if (chosen.length === 0) return false
+        const kind = yield* kindOfAccount(account)
+        const choices = Option.isNone(kind) ? [] : chosen.filter(row => row.kind === kind.value)
+        if (choices.length === 0) return false
+        const takes = yield* Effect.forEach(
+          choices,
+          choice =>
+            kernel
+              .invokeEncoded('accounts.next', { thread: input.threadId, kind: choice.kind })
+              .pipe(
+                withInvocation(as),
+                Effect.map(answer => Option.exists(decodeNextAccount(answer), next => next.next?.account === choice.account)),
+                Effect.orElseSucceed(() => false),
+              ),
+          { concurrency: 'unbounded' },
+        )
+
+        return takes.includes(true)
+      })
+    /**
      * The messages a person sent into this turn that its CLI never read (it failed first, or they came as it ended) wait
      * in the thread's queue, so the next turn asks them. Queued under their own id: a drive that settles the turn again
      * queues nothing twice.
@@ -2550,6 +2629,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               storeLeft: deps.keeperHome === null ? undefined : storeLeftHere(deps.keeperHome),
               onUnread,
               adopt: adoptWarm,
+              leftBehind: choiceLeftBehind,
             }
       return {
         home: deps.keeperHome,
