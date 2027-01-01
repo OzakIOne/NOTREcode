@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { ContextCards } from '@notrecode/runtime-contracts/context-cards'
-import { Schema } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import { integrationsList } from '../src/contracts.ts'
 import { landingCard } from '../src/ui-metadata.ts'
 
@@ -59,4 +59,26 @@ describe('the Landing card', () => {
   it('draws nothing once nothing of the thread is queued, landing or left undismissed', () => {
     assert.isNull(ContextCards.view({ now: 0, card: landingCard, answer: answer([]), threadId: 't1' }))
   })
+
+  it.effect('wakes the column on a thread’s first landing, whose watch opened with nothing to replay', () =>
+    Effect.gen(function* () {
+      // `integrations.watch` opens with the entries that match: a thread with nothing queued opens with no event at all,
+      // so the first one is the entry arriving. Read as a snapshot it was dropped, and the card only came with the
+      // column's 30 s re-read (`apps/web/view-boxes.system.test.ts` waited that out on a phone's sheet).
+      const reads: Array<{ readonly operation: string; readonly input: Schema.Json }> = []
+      const arrivals = Stream.make({ id: 'i1', status: 'queued' })
+      const woken = yield* ContextCards.changes(
+        (operation, input) => {
+          reads.push({ operation, input })
+          return arrivals
+        },
+        [landingCard],
+        't1',
+      ).pipe(Stream.runCollect)
+      assert.deepStrictEqual([...woken], [{ card: 'integration-queue.landing' }])
+      assert.deepStrictEqual(reads, [
+        { operation: 'integrations.watch', input: { thread: 't1', status: ['queued', 'running', 'conflicted', 'refused', 'failed'], dismissed: false } },
+      ])
+    }),
+  )
 })
