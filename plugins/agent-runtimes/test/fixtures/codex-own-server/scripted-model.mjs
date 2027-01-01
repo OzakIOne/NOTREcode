@@ -11,6 +11,8 @@ let namespace = 'functions'
 
 const script = calls => `const names = ALL_TOOLS.map(tool => tool.name)
 text('TOOLS ' + names.filter(name => name.startsWith('mcp__')).join(' '))
+// Codex begins a turn without a server that is still starting, and lists it from a later step on.
+if (!names.some(name => name.endsWith('__threads_list'))) { text('NOT READY'); exit() }
 const calls = ${JSON.stringify(calls)}
 const own = names.find(name => /^mcp__notrecode_[a-f0-9]{24}__/u.test(name))?.split('__')[1]
 // Collision cases also call the person's literal notrecode server. Only redirect the scripted gateway calls.
@@ -41,11 +43,13 @@ const server = createServer((request, response) => {
     const outputs = input.filter(item => item.type?.endsWith('_output'))
     const unknown = output => /unsupported (custom )?(tool )?call/iu.test(JSON.stringify(output))
     if (outputs.length > 0 && unknown(outputs.at(-1))) namespace = undefined
-    const answers = outputs.filter(output => !unknown(output))
+    const notReady = output => JSON.stringify(output).includes('NOT READY')
+    const settled = outputs.filter(output => !notReady(output))
+    const answers = settled.filter(output => !unknown(output))
     if (asked && answers.length > 0) fs.writeFileSync(`${directory}/told-${asked[1]}`, JSON.stringify(answers))
     requests += 1
     const item =
-      asked && answers.length === 0 && outputs.length < 3
+      asked && answers.length === 0 && settled.length < 3
         ? { type: 'custom_tool_call', id: `ctc_${requests}`, name: 'exec', namespace, call_id: `call_${requests}`, input: script(JSON.parse(asked[2])) }
         : { type: 'message', id: `msg_${requests}`, role: 'assistant', content: [{ type: 'output_text', text: 'The turn is done.' }] }
     const events = [
@@ -53,8 +57,13 @@ const server = createServer((request, response) => {
       { type: 'response.output_item.done', output_index: 0, item },
       { type: 'response.completed', response: { id: `resp_${requests}`, usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } },
     ]
-    response.writeHead(200, { 'content-type': 'text/event-stream' })
-    response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
+    const send = () => {
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
+    }
+    // oxlint-disable-next-line notrecode/no-wall-clock-in-tests -- Codex sends no signal when a server is ready, so the next step looks again a little later; the turn's own limit ends it
+    if (outputs.length > 0 && notReady(outputs.at(-1))) setTimeout(send, 250)
+    else send()
   })
 })
 server.listen(0, '127.0.0.1', () => console.log(`http://127.0.0.1:${server.address().port}`))
