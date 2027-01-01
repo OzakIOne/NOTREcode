@@ -73,7 +73,8 @@ const fixture = Effect.gen(function* () {
 
         return HttpServerResponse.jsonUnsafe({ _tag: 'Published', version: list.version + 1 })
       }
-      yield* Ref.update(received, entries => [...entries, { path, body }])
+      // Who the person is, which the client asks once: a question, not one of the commands this fixture reads.
+      if (body._tag !== 'People') yield* Ref.update(received, entries => [...entries, { path, body }])
 
       return HttpServerResponse.jsonUnsafe(answer(body))
     }
@@ -197,12 +198,11 @@ it.effect('Join keeps the token in the secret store only, connects with its refe
     const stored = yield* Ref.make<ReadonlyArray<string>>([])
     const client = sharedClient(directory, () => Effect.succeed(Redacted.make('invented-joined-token')))
     const store = (value: Redacted.Redacted<string>) => Ref.update(stored, all => [...all, Redacted.value(value)]).pipe(Effect.as('secret:SHARED_WORK'))
-    const show = () => Effect.void
 
-    yield* Effect.flip(client.join(Redacted.make(`${url}/workspaces/sample?x=1#work-invitation-${'a'.repeat(64)}`), store, show))
+    yield* Effect.flip(client.join(Redacted.make(`${url}/workspaces/sample?x=1#work-invitation-${'a'.repeat(64)}`), store))
     assert.strictEqual(yield* Ref.get(requests), 0, 'a link with a query sends nothing')
 
-    const joined = yield* client.join(Redacted.make(`${url}/workspaces/sample#work-invitation-${'a'.repeat(64)}`), store, show)
+    const joined = yield* client.join(Redacted.make(`${url}/workspaces/sample#work-invitation-${'a'.repeat(64)}`), store)
     assert.deepStrictEqual(joined, { workspace: 'sample', name: 'invented-holder' })
     assert.deepStrictEqual(yield* Ref.get(stored), ['invented-joined-token'])
     assert.notInclude(JSON.stringify(joined), 'invented-joined-token')

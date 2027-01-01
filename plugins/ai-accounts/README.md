@@ -555,5 +555,8 @@ NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts
    billing endpoint with the account's own key. A missing bucket is reported as unavailable; each bucket names the lane
    it gates, so only API credit decides whether routing skips that account's `mistral/*` calls, and its Vibe & Studio
    bucket never blocks them. A Vibe turn uses that key only after the subscription is spent (rule 10).
-   Two spends stay outside the **Spend API credit** switch: a key set in `models.accounts` with no account row here, and
-   Mistral's own pay-as-you-go past the Vibe & Studio allowance, which only the Mistral console turns off.
+   One spend stays outside the **Spend API credit** switch: Mistral's own pay-as-you-go past the Vibe & Studio
+   allowance, which only the Mistral console turns off. A key set in `models.accounts` with no account row here has no
+   switch to read, so while ai-accounts runs a `mistral/*` call on it is refused (`models.list` marks those models
+   unavailable): the error says to add the key as an account (`notre accounts add`), then turn on its credit
+   (`notre accounts update <id> --spend-credit`). Another provider's settings key still pays.

@@ -95,7 +95,10 @@ export type RefuseResult = typeof RefuseResult.Type
 export const refuseRequest = defineOperation({
   id: 'approvedCommand.refuse',
   kind: 'mutation',
-  personOnly: 'refuse it yourself: `notre approved-command refuse --id <id>`, or from your phone',
+  personOnly: {
+    step: 'refuse it yourself: `notre approved-command refuse --id <id>`, or from your phone',
+    undo: 'prepare the command again',
+  },
   description:
     "Refuses one request that is waiting for a fingerprint, from any device. Nothing runs, and the helper answers `declined`. There is no operation that approves: only the person's fingerprint on the Mac can. Runs only when the person asked.",
   input: Schema.Struct({ id: Schema.NonEmptyString.annotate({ description: 'The `id` that `notre approved-command pending` listed.' }) }),
@@ -169,8 +172,10 @@ export const prepareMachine = defineOperation({
   id: 'approvedCommand.prepare',
   kind: 'mutation',
   changesFiles: 'machine',
-  personOnly:
-    'set the machine up yourself: `notre approved-command prepare --machine <name> --ssh <user@host> --services <unit>` copies the helper into your home there and prints the one command you run as root',
+  personOnly: {
+    step: 'set the machine up yourself: `notre approved-command prepare --machine <name> --ssh <user@host> --services <unit>` copies the helper into your home there and prints the one command you run as root',
+    undo: '`notre approved-command refuse <id>`',
+  },
   description:
     "Sets one machine up from this Mac: builds the approval window when its sources changed, makes the approver key when there is none, builds the Linux helper for that machine's processor, copies the helper, the two systemd units, the public key and the installer into a new private folder in your home there, and saves the machine. Nothing that needs administrator rights is touched: it returns the one command you run as root there. Run only when the person asked to set a machine up.",
   input: Schema.Struct({
@@ -194,7 +199,10 @@ export type AddMachineResult = typeof AddMachineResult.Type
 export const addMachine = defineOperation({
   id: 'approvedCommand.addMachine',
   kind: 'mutation',
-  personOnly: 'pin it yourself: `notre approved-command add-machine --machine <name> --public-key <line>` fixes the key that machine signs with',
+  personOnly: {
+    step: 'pin it yourself: `notre approved-command add-machine --machine <name> --public-key <line>` fixes the key that machine signs with',
+    undo: '`notre approved-command remove <name>`',
+  },
   description:
     "Pins one machine's helper key in the approval window, so a request that claims to come from it is checked against that key, and returns the key's fingerprint to compare with the one the installer printed. Run only when the person asked.",
   input: Schema.Struct({
@@ -218,8 +226,10 @@ export type RemoveResult = typeof RemoveResult.Type
 export const removeSetup = defineOperation({
   id: 'approvedCommand.remove',
   kind: 'mutation',
-  personOnly:
-    'run it yourself: `notre approved-command remove --machine <name> --yes` takes the machine out and answers the one command that removes the helper there',
+  personOnly: {
+    step: 'run it yourself: `notre approved-command remove --machine <name> --yes` takes the machine out and answers the one command that removes the helper there',
+    undo: '`notre approved-command add-machine <name> --public-key <line>`',
+  },
   description:
     'Takes a machine out of the settings (or, with `--everything`, also removes the approval window, its key and its folder here) and answers the one command that removes the helper on that machine. Only the installation that made the key removes it; any other one names that installation and changes nothing. Without `--yes` it only lists what it would remove and changes nothing. Runs only when the person asked.',
   input: Schema.Struct({

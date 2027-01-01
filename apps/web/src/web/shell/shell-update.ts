@@ -1399,6 +1399,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       },
       ReceivedPhoneBar: (message): ShellStep => step({ ...model, phoneBar: message.phoneBar, search: message.search }),
       ReceivedPhoneLook: (message): ShellStep => step({ ...model, phoneLook: message.on }),
+      ReceivedClockStyle: (message): ShellStep => step({ ...model, clockStyle: message.style }),
       OpenedQuickActions: (message): ShellStep => {
         if (model.quickActions.bound.length < 2) return step(model)
         const quickActions = { ...model.quickActions, open: true, hovered: -1 }
@@ -2193,6 +2194,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       searchPins: [],
       phoneBar: Option.none(),
       phoneLook: false,
+      clockStyle: 'none',
       search: 'screen',
       quickActionReplace: null,
       settingsTab: state.settings === '' ? 'general' : state.settings,

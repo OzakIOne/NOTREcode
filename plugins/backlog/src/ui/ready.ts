@@ -195,7 +195,7 @@ export const ReadyNoDeps = ReadyDef.make({
               .attr('data-ready-empty', '')
               .children(PanelParts.empty(h, { icon: panelIcons.check, title: 'Nothing ready.' }))
           : model.error === '' && !model.loaded
-            ? h.p.attr('data-ready-loading', '').class(panelClasses.note).children('Reading what can start…')
+            ? PanelParts.loading(h, { label: 'Reading what can start…', marker: 'data-ready-loading' })
             : h.ol
                 .attr('id', 'backlog-ready-list')
                 .attr('aria-label', 'Open items and why each waits')

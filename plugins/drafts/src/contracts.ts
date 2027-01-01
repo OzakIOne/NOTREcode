@@ -369,7 +369,10 @@ export const draftsKept = defineOperation({
   id: 'drafts.kept',
   kind: 'query',
   exposure: ['ui', 'guest'],
-  personOnly: 'read it themselves in the thread, or with `notre drafts kept <thread>`',
+  personOnly: {
+    step: 'read it themselves in the thread, or with `notre drafts kept <thread>`',
+    undo: 'nothing to undo: it only reads',
+  },
   confidential: true,
   description:
     "Read the caller's own unsent text in one thread's composer, as it is kept for all their devices: the text, how many times it changed (`seq`) and, when it is empty, why (`sent`, `deleted` or `moved` into the thread's shared draft). Only a person may, and only for their own: no agent, not even one acting for them. Read-only.",
@@ -389,7 +392,10 @@ export const draftsKeep = defineOperation({
   kind: 'mutation',
   invalidates: ['drafts.kept'],
   exposure: ['ui', 'guest'],
-  personOnly: 'type it themselves in the thread, or keep it with `notre drafts keep <thread>`',
+  personOnly: {
+    step: 'type it themselves in the thread, or keep it with `notre drafts keep <thread>`',
+    undo: 'delete the kept draft in the thread',
+  },
   confidential: true,
   description:
     "Keep the caller's own unsent text of one thread's composer on the server, for all their devices. Runs only when the person types in that composer or asks for it; an agent is refused. `base` is the `seq` the text was edited from: when another device changed the draft since, nothing is written and `kept: false` answers the current draft to merge with. `write` names this write, so a retry of one that already landed answers `kept: true`. An empty `text` says why in `emptied` (`deleted` by default). Reversible: keep the earlier text again.",
@@ -413,7 +419,10 @@ export const draftsKeptWatch = defineOperation({
   id: 'drafts.keptWatch',
   kind: 'subscription',
   exposure: ['ui', 'guest'],
-  personOnly: 'open the thread themselves; an agent works from what they send',
+  personOnly: {
+    step: 'open the thread themselves; an agent works from what they send',
+    undo: 'nothing to undo: it only reads',
+  },
   confidential: true,
   description:
     "Follow the caller's own unsent text in one thread's composer: the draft as it is kept now, then again each time another device of theirs, or a send, changes it. Only a person may, and only for their own.",

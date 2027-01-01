@@ -194,7 +194,8 @@ export const SessionNoDeps = SessionDef.make({
             : h.p.attr('id', 'session-error').attr('role', 'alert').class(inlineError).children(model.error),
         model.notice === '' ? [] : h.p.attr('id', 'session-notice').attr('role', 'status').class(settingsNote).children(model.notice),
         model.reading
-          ? model.error === '' && h.p.attr('id', 'session-reading').attr('role', 'status').class(settingsNote).children('Reading this browser’s session…')
+          ? model.error === '' &&
+              PanelParts.loading(h, { label: 'Reading this browser’s session…', rows: 2, marker: 'data-session-reading' }).attr('id', 'session-reading')
           : model.expiresAt === 0
             ? h.p
                 .attr('id', 'session-unknown')

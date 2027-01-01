@@ -1,3 +1,3 @@
 $ notre backlog start <item2> --model scripted/default --wait
 b:<item2> review: run <id-1> on thread <id-2>
-next: `notre runs show <id-1>` (a parked run: `notre runs approve <id-1>`), then `notre review list` (review gate: human)
+next: `notre runs show <id-1>` (a parked run: `notre runs approve <id-1>`), then `notre review list` (review: human)

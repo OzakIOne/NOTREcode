@@ -6,6 +6,7 @@ import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-pl
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, phoneTargets } from '@notrecode/web-plugin/design'
+import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { linkNodes } from '@notrecode/web-plugin/link-nodes'
@@ -340,7 +341,6 @@ const styles = {
     fontSize: 'xs',
     lineHeight: 'tight',
   }),
-  close: css.class({ flex: 'none', phone: { width: 'tap', height: 'tap' } }),
   body: css.class({
     flex: '1 1 auto',
     overflowY: 'auto',
@@ -666,13 +666,7 @@ const popoverView = (h: Html.H<CommentsMessage>, model: Model, comments: Readonl
         .class(styles.head)
         .children(
           excerpt === '' ? h.p.class(styles.excerpt).children('Comments') : h.p.class(styles.excerpt).attr('data-comments-excerpt', '').children(excerpt),
-          h.button
-            .attr('type', 'button')
-            .class(`${buttonClasses.iconSm} ${styles.close}`)
-            .attr('aria-label', 'Close comments')
-            .attr('data-comments', 'close')
-            .on('click', CommentsMessage.Closed())
-            .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
+          closeButton(h, { onPress: CommentsMessage.Closed(), label: 'Close comments' }).attr('data-comments', 'close'),
         ),
       ordered.length !== 0 &&
         h.div.class(styles.body).children(

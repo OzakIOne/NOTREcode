@@ -132,6 +132,10 @@
         "thread-titles": {
           "source": "notrecode:standard"
         },
+        "title-local": {
+          "source": "notrecode:standard",
+          "enabled": false
+        },
         "vision": {
           "source": "notrecode:standard",
           "enabled": false

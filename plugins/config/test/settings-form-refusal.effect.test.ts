@@ -138,16 +138,18 @@ describe('Settings › General: plugin titles and a refusal in the field', () =>
     }),
   )
 
-  it.effect('a failed first read says why, and the count no longer says it is reading', () =>
+  it.effect('a failed first read says why, and the wait line no longer says it is reading', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ConfigNoDeps, { plugin: '', query: '', modifiedOnly: false })
-      s.expect(Locator.attr('id', 'config-count')).toHaveText('Reading settings…')
+      // The form says it is reading under the target row, never above it (settings-wait-line.effect.test.ts).
+      s.expect(Locator.attr('id', 'config-wait')).toHaveText('Reading settings…')
       s.subscription('config:0', ConfigMessage.Failed({ message: 'boom' }))
       s.expect(HtmlLocator.role('alert')).toHaveText(/^Couldn’t read the settings\. Nothing was changed\.\s*Boom\.\s*Retry$/u)
+      s.expect(Locator.attr('id', 'config-wait')).toBeAbsent()
       s.expect(Locator.attr('id', 'config-count')).toHaveText('')
       s.click(HtmlLocator.role('button', { name: 'Retry' }))
       s.expect(HtmlLocator.role('alert')).toBeAbsent()
-      s.expect(Locator.attr('id', 'config-count')).toHaveText('Reading settings…')
+      s.expect(Locator.attr('id', 'config-wait')).toHaveText('Reading settings…')
       s.subscription('config:1', ConfigMessage.Failed({ message: 'boom' }))
     }),
   )

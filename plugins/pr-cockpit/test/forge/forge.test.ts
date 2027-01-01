@@ -516,7 +516,7 @@ describe('the forge operation set', () => {
       for (const { method, personOnly } of writes) {
         const operation = operations.find(entry => entry.id === forgeMethodOperations[method])
         expect(operation?.kind).toBe('mutation')
-        expect(operation?.personOnly).toBe(personOnly)
+        expect(operation?.personOnly?.step).toBe(personOnly)
         expect(operation?.description).toContain('Runs only when the person asked.')
       }
     }),

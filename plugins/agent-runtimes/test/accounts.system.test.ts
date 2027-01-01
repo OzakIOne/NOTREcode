@@ -3,11 +3,12 @@ import { assert, describe, it } from '@effect/vitest'
 import { agentRun } from '@notrecode/agent-loop'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { runsGet, runsList } from '@notrecode/runs'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
 import { type Message, messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Option, Path, Ref, type Scope } from 'effect'
+import { Effect, Fiber, FileSystem, Option, Path, Ref, Schedule, Schema, type Scope } from 'effect'
 import {
   agentExternalAccount,
   agentExternalAccountFailed,
@@ -20,6 +21,7 @@ import {
 import { sessionMarkerKind } from '@notrecode/agent-runtime-contracts/ids'
 import { KeeperClient } from '../src/keeper/client.ts'
 import { firstBootInSetup, scratch, session } from './harness.ts'
+import { reapedAtEnd, sessionsOf } from './warm-sessions.ts'
 
 /** Two to three fake CLI starts per test, plus the real SQLite boot. */
 const timeout = 12_000
@@ -93,8 +95,67 @@ const runs = (pid: number) =>
   })
 
 /**
+ * The two rows a selection writes in the account store — the account's `last_used_at` (`store.touch`) and the thread's
+ * `ai_accounts_sticky` row (`store.stick`) — as this stand-in keeps them. A turn that ends by asking the accounts plugin a
+ * question that records writes them again; one that ends by reading writes nothing.
+ */
+interface Stored {
+  /** `last_used_at`: one entry per account a selection recorded, in order, so a second selection on one turn shows twice. */
+  readonly lastUsedAt: ReadonlyArray<string>
+  /** `ai_accounts_sticky`: the account the thread's turns are routed to, one row per kind. */
+  readonly sticky: ReadonlyArray<readonly [string, string]>
+}
+
+/** The accounts a thread's turns were routed to, with the account a person pinned there (`accounts.thread`). */
+const routingOf = defineOperation({
+  id: 'accounts.thread',
+  kind: 'query',
+  description: 'Fixture: the accounts a thread is routed to, and the one a person chose.',
+  input: Schema.Struct({ thread: Schema.String }),
+  output: Schema.Struct({
+    accounts: Schema.Array(
+      Schema.Struct({
+        kind: Schema.String,
+        account: Schema.String,
+        pinned: Schema.Boolean,
+        setBy: Schema.Literals(['person', 'agent']),
+        standIn: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
+})
+
+/** The account the next turn would use, from recorded readings only (`accounts.next`): it writes nothing. */
+const nextOf = defineOperation({
+  id: 'accounts.next',
+  kind: 'query',
+  description: 'Fixture: the account the next turn would use, and the ones that cannot take one.',
+  input: Schema.Struct({ thread: Schema.optionalKey(Schema.String), kind: Schema.optionalKey(Schema.String) }),
+  output: Schema.Struct({
+    next: Schema.NullOr(Schema.Struct({ account: Schema.String })),
+    others: Schema.Array(Schema.Struct({ account: Schema.String })),
+    spent: Schema.Array(Schema.Struct({ account: Schema.String })),
+  }),
+})
+
+/** Each account and the kind of account it is, as `accounts.list` answers it: an account has one kind. */
+const listedOf = defineOperation({
+  id: 'accounts.list',
+  kind: 'query',
+  description: 'Fixture: every account this stand-in knows, with its kind.',
+  input: Schema.Struct({
+    kind: Schema.optionalKey(Schema.String),
+    host: Schema.optionalKey(Schema.String),
+    enabled: Schema.optionalKey(Schema.Boolean),
+  }),
+  output: Schema.Array(Schema.Struct({ account: Schema.Struct({ id: Schema.String, kind: Schema.String }) })),
+})
+
+/**
  * A stand-in for `@notrecode/ai-accounts` behind the seam this package defines: it leases the first account in
- * `preference` that is neither excluded nor refused, as a `CLAUDE_CONFIG_DIR`, and records refusals.
+ * `preference` that is neither excluded nor refused, as a `CLAUDE_CONFIG_DIR`, and records refusals. A lease records the
+ * two rows `store.touch` and `store.stick` write; `accounts.thread` and `accounts.next` answer from the same state and
+ * record nothing, as they do in the plugin.
  */
 const accountRouter = (input: {
   readonly profiles: string
@@ -110,13 +171,47 @@ const accountRouter = (input: {
   readonly asked?: Effect.Effect<void>
   /** Set: also fills the plan-check seam: whether the plan of the account a turn runs on is spent, asked every `nextCheckMs`. */
   readonly planSpent?: { readonly of: (account: string) => Effect.Effect<boolean>; readonly nextCheckMs: number }
-}) =>
-  definePlugin({
+  /** Set: the account a person chose for the thread (`accounts.useForThread`): it leases ahead of every other rule. */
+  readonly pinned?: Ref.Ref<string | null>
+  /** Set: keeps the two rows a selection writes, as the account store does. */
+  readonly stored?: Ref.Ref<Stored>
+  /** Set: the accounts that cannot take a turn now (spent, signed out, disabled): `accounts.next` and a lease skip them. */
+  readonly spent?: Ref.Ref<ReadonlyArray<string>>
+  /** Set: the kind of each account, as `accounts.list` answers it; an account it does not name runs as `claude`. */
+  readonly kinds?: Readonly<Record<string, string>>
+}) => {
+  /** The kind of account an id is: a thread keeps one routing row per kind, and a choice counts for its own kind alone. */
+  const kindOf = (account: string) => input.kinds?.[account] ?? 'claude'
+  /** Records one selection the way the store does: `touch` the account's `last_used_at`, then `stick` the thread's row. */
+  const selected = (account: string) =>
+    input.stored === undefined
+      ? Effect.void
+      : Ref.update(input.stored, stored => ({
+          lastUsedAt: [...stored.lastUsedAt, account],
+          // `stick` writes nothing when the thread is already on that account, and a pin is never overwritten.
+          sticky: stored.sticky.some(([kind, held]) => kind === kindOf(account) && held === account)
+            ? stored.sticky
+            : [...stored.sticky.filter(([kind]) => kind !== kindOf(account)), [kindOf(account), account] as const],
+        }))
+  /** The accounts that cannot take a turn now, as routing skips them. */
+  const cannotTake = input.spent === undefined ? Effect.succeed(new Set<string>()) : Effect.map(Ref.get(input.spent), ids => new Set(ids))
+  /** The account routing recorded for the thread (`ai_accounts_sticky`), null before any turn. */
+  const routedNow =
+    input.stored === undefined
+      ? Effect.succeed(null)
+      : Effect.map(Ref.get(input.stored), stored => stored.sticky.find(([kind]) => kind === 'claude')?.[1] ?? null)
+  /** The account a person chose for the thread (`accounts.useForThread`), null while nobody chose one. */
+  const chosenNow: Effect.Effect<string | null> = input.pinned === undefined ? Effect.succeed(null) : Ref.get(input.pinned)
+
+  return definePlugin({
     id: 'fixture-accounts',
     version: '1.0.0',
     operations: [
       agentExternalAccount,
       agentExternalAccountFailed,
+      routingOf,
+      nextOf,
+      listedOf,
       ...(input.reported === undefined ? [] : [agentExternalRateLimits]),
       ...(input.carried === undefined ? [] : [agentExternalSessionCarry]),
       ...(input.planSpent === undefined ? [] : [agentExternalPlanCheck]),
@@ -130,19 +225,30 @@ const accountRouter = (input: {
         run: request =>
           Effect.gen(function* () {
             const environmentOf = (id: string) => ({ CLAUDE_CONFIG_DIR: `${input.profiles}/${id}`, ANTHROPIC_API_KEY: null })
+            const spent = yield* cannotTake
+            // A person's choice for the thread comes first, as `accounts.useForThread` makes it: it is leased ahead of a
+            // session's cache, so a turn that offers the account a live session runs on is answered with the chosen one. An
+            // account that cannot take a turn is skipped as routing skips it, and the choice holds for a later pause.
+            const chosen = yield* chosenNow
+            if (chosen !== null && !spent.has(chosen) && request.requiredAccount === undefined && !request.exclude.includes(chosen)) {
+              yield* selected(chosen)
+              return { account: chosen, environment: environmentOf(chosen), pick: { by: 'pinned' as const, strategy: null, skipped: [] } }
+            }
             if (input.asked !== undefined && request.warmAccount !== undefined) {
               yield* input.asked
+              yield* selected(request.warmAccount)
 
               return { account: request.warmAccount, environment: environmentOf(request.warmAccount) }
             }
             const refused = new Set((yield* Ref.get(input.refused)).map(entry => entry.account))
-            const account = (yield* Ref.get(input.preference)).find(id => !request.exclude.includes(id) && !refused.has(id))
+            const account = (yield* Ref.get(input.preference)).find(id => !request.exclude.includes(id) && !refused.has(id) && !spent.has(id))
             if (account === undefined)
               return yield* new ExternalAccountUnavailable({
                 agent: request.agent,
                 message: `every account refused: ${[...refused].join(', ')}`,
                 hint: 'Add another account.',
               })
+            yield* selected(account)
 
             return { account, environment: environmentOf(account) }
           }),
@@ -155,8 +261,48 @@ const accountRouter = (input: {
             { retry: true },
           ),
       }),
+      // The three reads a turn's pause makes: they answer from the state the leases wrote, and record nothing.
+      contribute(routingOf).impl({
+        name: 'fixture',
+        run: () =>
+          Effect.gen(function* () {
+            const [chosen, routed] = [yield* chosenNow, yield* routedNow]
+            const rows = new Map<string, { kind: string; account: string; pinned: boolean; setBy: 'person' | 'agent'; standIn?: string }>()
+            if (routed !== null) rows.set(kindOf(routed), { kind: kindOf(routed), account: routed, pinned: false, setBy: 'agent' })
+            if (chosen !== null) {
+              const kind = kindOf(chosen)
+              // The account the last turn ran as in place of the choice, when it is of the same kind.
+              const stood = routed !== null && kindOf(routed) === kind && routed !== chosen ? routed : undefined
+              rows.set(kind, { kind, account: chosen, pinned: true, setBy: 'person', ...(stood === undefined ? {} : { standIn: stood }) })
+            }
+
+            return { accounts: [...rows.values()] }
+          }),
+      }),
+      contribute(nextOf).impl({
+        name: 'fixture',
+        run: request =>
+          Effect.gen(function* () {
+            const [chosen, routed, spent] = [yield* chosenNow, yield* routedNow, yield* cannotTake]
+            // One kind at a time, as the plugin ranks it (`pinnedFor` reads the thread's row of that kind): a choice of
+            // another kind says nothing about the accounts of this one.
+            const ofKind = (id: string | null) => (id === null || (request.kind !== undefined && kindOf(id) !== request.kind) ? null : id)
+            const usable = [ofKind(chosen), ofKind(routed)].find((id): id is string => id !== null && !spent.has(id)) ?? null
+
+            return {
+              next: usable === null ? null : { account: usable },
+              others: [],
+              spent: [...spent].map(account => ({ account })),
+            }
+          }),
+      }),
+      contribute(listedOf).impl({
+        name: 'fixture',
+        run: () => Effect.succeed(Object.entries(input.kinds ?? {}).map(([id, kind]) => ({ account: { id, kind } }))),
+      }),
     ]),
   })
+}
 
 /** Closes the warm sessions of a home, as a server making room does, and waits until they left. */
 const closeSessions = (home: string) =>
@@ -170,9 +316,6 @@ const closeSessions = (home: string) =>
       { discard: true },
     )
   }).pipe(Effect.ignore)
-
-/** Ends the warm sessions a test leaves, whatever it proved. */
-const reapedAtEnd = (home: string) => Effect.addFinalizer(() => closeSessions(home))
 
 const linesOf = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, fs =>
@@ -639,6 +782,278 @@ describe.concurrent('a running turn whose plan is spent', () => {
           const pids = (yield* fs.readFileString(spawns)).split('\n').flatMap(line => (line === '' ? [] : [Number(line.split(' ')[0])]))
           assert.lengthOf(pids, 1)
           assert.isFalse(yield* runs(pids[0] ?? 0))
+        }),
+      )
+    }),
+  )
+})
+
+/** The route a turn states: the model a person picked, and the account it runs on (`agent-loop.modelRoute`). */
+interface StatedRoute {
+  readonly model: string
+  readonly account: string | null
+  readonly effort: null
+}
+
+/**
+ * The warm Claude Code of a scratch home, its logs, and the account stand-in whose `pinned` a test sets as a person's
+ * choice of account for the thread (`accounts.useForThread`). `FAKE_WARM_GATE` holds every result until `gate` exists, so
+ * a test chooses an account while the CLI still answers; `FAKE_WARM_TASK_GATE` names a file no test writes, so the task a
+ * message containing BACKGROUND starts keeps running. `profile` names the agent each turn carries, so a test holds a
+ * turn to the accounts its agent may use; the accounts are `ok` and `spare` of the claude kind, `gpt` of the codex one.
+ */
+const warmAccounts = (options: { readonly profile?: string } = {}) =>
+  Effect.gen(function* () {
+    const dirs = yield* scratch
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const beside = (name: string) => path.join(path.dirname(dirs.home), name)
+    const files = {
+      spawns: beside('spawns.log'),
+      profiles: beside('profiles.log'),
+      inputs: beside('inputs.log'),
+      gate: beside('gate'),
+      tasks: beside('task-gate'),
+    }
+    const script = yield* path.fromFileUrl(new URL('./fixtures/fake-claude-warm.mjs', import.meta.url))
+    const claude = beside('claude')
+    yield* fs.writeFileString(
+      claude,
+      `#!/bin/sh\nexec env FAKE_CLI_SPAWNS='${files.spawns}' FAKE_WARM_PROFILES='${files.profiles}' FAKE_WARM_INPUTS='${files.inputs}' FAKE_WARM_GATE='${files.gate}' FAKE_WARM_TASK_GATE='${files.tasks}' '${process.execPath}' '${script}' "$@"\n`,
+    )
+    yield* fs.chmod(claude, 0o755)
+    yield* reapedAtEnd(dirs.home)
+    const profiles = `${dirs.home}/profiles`
+    const preference = yield* Ref.make<ReadonlyArray<string>>(['ok'])
+    const refused = yield* Ref.make<ReadonlyArray<Refused>>([])
+    const carried = yield* Ref.make<ReadonlyArray<Carried>>([])
+    const pinned = yield* Ref.make<string | null>(null)
+    const stored = yield* Ref.make<Stored>({ lastUsedAt: [], sticky: [] })
+    const spent = yield* Ref.make<ReadonlyArray<string>>([])
+    /** The agent every turn of this fixture carries, when a case names one. */
+    const named = options.profile === undefined ? {} : { profile: options.profile }
+    /** The gate the CLI's result waits on, and its release. */
+    const atGate = Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const thread = yield* kernel.invoke(threadsCreate, { title: 'a choice' })
+      /**
+       * One message whose turn the CLI holds at the gate, once it read it: the turn runs when this returns. `stated`
+       * names the route the turn asks for, as a person's model picker does when it picks the account with the model.
+       */
+      const held = (text: string, stated: { readonly route?: StatedRoute } = {}) =>
+        Effect.gen(function* () {
+          yield* post(thread.id, text)
+          const running = yield* Effect.forkChild(kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true, ...named, ...stated }))
+          yield* linesOf(files.inputs).pipe(
+            Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: lines => lines.length > 0, times: 200 }),
+            Effect.timeout('10 seconds'),
+          )
+
+          return running
+        })
+      /** A second turn of the same thread, once the first left. */
+      const again = (text: string) =>
+        Effect.gen(function* () {
+          yield* post(thread.id, text)
+
+          return yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true, ...named })
+        })
+      const open = fs.writeFileString(files.gate, '')
+
+      return { kernel, thread, held, again, open }
+    })
+
+    return {
+      dirs,
+      files,
+      profiles,
+      carried,
+      pinned,
+      stored,
+      spent,
+      atGate,
+      options: {
+        ...dirs,
+        mode: 'claude' as const,
+        keepers: true,
+        claudeBinary: claude,
+        runtimeOptions: { claudeSessions: true },
+        plugins: [accountRouter({ profiles, preference, refused, carried, pinned, stored, spent, kinds: { ok: 'claude', spare: 'claude', gpt: 'codex' } })],
+      },
+    }
+  })
+
+// Owner 2027-01-01 (row h6v2t9mk): a pin silently did nothing while the thread's warm session lived, and the next turn
+// joined the CLI on the old account. A choice that reaches a running turn ends its session at the pause, between two turns.
+describe.concurrent('a thread whose account a person chose', () => {
+  live('ends its warm session at the pause, and the next turn starts a CLI on the chosen account', () =>
+    Effect.gen(function* () {
+      const warm = yield* warmAccounts()
+      yield* session(
+        warm.options,
+        Effect.gen(function* () {
+          const at = yield* warm.atGate
+          // A person chooses another account for the thread while this turn runs, then the CLI answers it.
+          const running = yield* at.held('first')
+          yield* Ref.set(warm.pinned, 'spare')
+          yield* at.open
+          const first = yield* Fiber.join(running)
+          assert.strictEqual(first.state, 'completed')
+          const left = yield* sessionsOf(warm.dirs.home).pipe(
+            Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: names => names.length === 0, times: 100 }),
+          )
+          assert.deepStrictEqual(left, [], 'the session the choice left behind ended at its pause')
+          // The next turn starts a CLI on the chosen account and resumes the conversation the other one left.
+          const second = yield* at.again('second')
+          assert.strictEqual(second.state, 'completed', (yield* at.kernel.invoke(runsGet, { runId: second.runId })).reason ?? '')
+          assert.deepInclude((yield* at.kernel.invoke(runsGet, { runId: second.runId })).output, { account: 'spare' })
+          assert.deepStrictEqual(yield* Ref.get(warm.carried), [{ sessionId: 'warm-1', from: 'ok', to: 'spare' }])
+          const spawns = yield* linesOf(warm.files.spawns)
+          assert.lengthOf(spawns, 2, 'one claude per turn, none beside the session')
+          assert.include(spawns[1] ?? '', '--resume warm-1')
+          assert.deepStrictEqual(
+            (yield* linesOf(warm.files.profiles)).map(profile => profile.slice(warm.profiles.length + 1)),
+            ['ok', 'spare'],
+          )
+        }),
+      )
+    }),
+  )
+
+  live('keeps its warm session while its background task works, and that choice waits for a later pause', () =>
+    Effect.gen(function* () {
+      const warm = yield* warmAccounts()
+      yield* session(
+        warm.options,
+        Effect.gen(function* () {
+          const at = yield* warm.atGate
+          // A task runs in the session when the choice reaches it: ending the session would cut the command it runs.
+          const running = yield* at.held('BACKGROUND first')
+          yield* Ref.set(warm.pinned, 'spare')
+          yield* at.open
+          const first = yield* Fiber.join(running)
+          assert.strictEqual(first.state, 'completed')
+          const [name] = yield* sessionsOf(warm.dirs.home)
+          const record = yield* KeeperClient.find({ home: warm.dirs.home, runId: (name ?? '').slice(0, -'.json'.length) })
+          assert.isAbove(Option.getOrThrow(record).background?.tasks ?? 0, 0, 'the session’s task still runs')
+          // Looked at again and again: a pause that cut it would end the task's CLI within a step or two.
+          const kept = yield* sessionsOf(warm.dirs.home).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), times: 20 }))
+          assert.lengthOf(kept, 1, 'the session whose background task works stays')
+        }),
+      )
+    }),
+  )
+})
+
+// Owner 2027-01-01 (row h6v2t9mk, review): the pause asked the account plugin a question that records a selection, so a
+// thread nobody pinned got a second one at every finished turn — the account's last-used time, the thread's routing row,
+// a quota probe — and could move account there. The pause reads the choice now, and writes nothing.
+describe.concurrent('the pause of a warm session', () => {
+  live('leaves the account store as it was: the turn selected once, and the pause recorded nothing', () =>
+    Effect.gen(function* () {
+      const warm = yield* warmAccounts()
+      yield* session(
+        warm.options,
+        Effect.gen(function* () {
+          const at = yield* warm.atGate
+          const running = yield* at.held('first')
+          yield* at.open
+          const first = yield* Fiber.join(running)
+          assert.strictEqual(first.state, 'completed')
+          // One selection for the turn, and the thread's own row: a thread nobody pinned selects nothing at its pause.
+          assert.deepStrictEqual(
+            yield* Ref.get(warm.stored),
+            { lastUsedAt: ['ok'], sticky: [['claude', 'ok']] },
+            'the finished turn recorded no second selection',
+          )
+        }),
+      )
+    }),
+  )
+
+  live('keeps its warm session while the account a person chose cannot take a turn', () =>
+    Effect.gen(function* () {
+      const warm = yield* warmAccounts()
+      yield* session(
+        warm.options,
+        Effect.gen(function* () {
+          const at = yield* warm.atGate
+          const running = yield* at.held('first')
+          // A person chooses an account that is spent by the end of the turn: the next turn would run where the session
+          // already lives, so nothing was left behind and the session stays.
+          yield* Ref.set(warm.pinned, 'spare')
+          yield* Ref.set(warm.spent, ['spare'])
+          yield* at.open
+          const first = yield* Fiber.join(running)
+          assert.strictEqual(first.state, 'completed')
+          const kept = yield* sessionsOf(warm.dirs.home).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), times: 20 }))
+          assert.lengthOf(kept, 1, 'the session the choice cannot move stays')
+        }),
+      )
+    }),
+  )
+
+  // A thread used a Codex account once, so its routing rows name a Codex account besides the Claude one the session runs
+  // on: that row is pinned, and it says nothing about a Claude turn, which no Codex account can take.
+  live('keeps its warm session while the account a person chose is of another kind', () =>
+    Effect.gen(function* () {
+      const warm = yield* warmAccounts()
+      yield* session(
+        warm.options,
+        Effect.gen(function* () {
+          const at = yield* warm.atGate
+          const running = yield* at.held('first')
+          yield* Ref.set(warm.pinned, 'gpt')
+          yield* at.open
+          const first = yield* Fiber.join(running)
+          assert.strictEqual(first.state, 'completed')
+          const kept = yield* sessionsOf(warm.dirs.home).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), times: 20 }))
+          assert.lengthOf(kept, 1, 'the session of the kind the thread runs stays')
+        }),
+      )
+    }),
+  )
+
+  // The agent of the thread runs only as the accounts it names: a choice outside them is refused by the lease that follows,
+  // so the next turn runs where the session already lives and ending it gains nothing.
+  live('keeps its warm session while the account a person chose is outside the accounts its agent may use', () =>
+    Effect.gen(function* () {
+      const warm = yield* warmAccounts({ profile: 'claude-limited' })
+      yield* session(
+        {
+          ...warm.options,
+          agentLoop: { agents: [{ id: 'claude-limited', harness: 'claude-code', account: { ids: ['ok', 'other'], rest: 'stop' } }] },
+        },
+        Effect.gen(function* () {
+          const at = yield* warm.atGate
+          const running = yield* at.held('first')
+          yield* Ref.set(warm.pinned, 'spare')
+          yield* at.open
+          const first = yield* Fiber.join(running)
+          assert.strictEqual(first.state, 'completed')
+          const kept = yield* sessionsOf(warm.dirs.home).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), times: 20 }))
+          assert.lengthOf(kept, 1, 'the session whose agent cannot run as the choice stays')
+        }),
+      )
+    }),
+  )
+
+  // A thread whose model route names an account runs every turn on that one (`RoutePick`): the choice for the thread is
+  // overruled by it, so the session it lives in is not left behind either.
+  live('keeps its warm session while its thread’s route names the account its turns run on', () =>
+    Effect.gen(function* () {
+      const warm = yield* warmAccounts()
+      yield* session(
+        warm.options,
+        Effect.gen(function* () {
+          const at = yield* warm.atGate
+          const running = yield* at.held('first', { route: { model: 'claude-code/claude-opus-5-5', account: 'ok', effort: null } })
+          yield* Ref.set(warm.pinned, 'spare')
+          yield* at.open
+          const first = yield* Fiber.join(running)
+          assert.strictEqual(first.state, 'completed')
+          const kept = yield* sessionsOf(warm.dirs.home).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), times: 20 }))
+          assert.lengthOf(kept, 1, 'the session of a turn bound to a route’s account stays')
         }),
       )
     }),

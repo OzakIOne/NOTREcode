@@ -115,7 +115,7 @@ text carries `Pull-Request: #<number> at <head>`. The lander accepts such a line
 lead makes the merge by hand, and never sends it through `plugins/integration-queue/src/landing-staging.ts`.
 
 - [x] A pull request taken whole shows Merged on GitHub. Proof: #151 landed as merge `1894752fd3c` and GitHub shows it as merged, 2026-12-27 — mail 547dd578 ^mg5hw7rt
-- [ ] One command makes the merge again on the newest base, with the pull request and its head commit in the text, and keeps the corrections on top; waits until the draft check is handed over and the orchestrator says so — mail e9eb66f1 ^mk6rb3wd
+- [x] One command makes the merge again on the newest base, with the pull request and its head commit in the text, and keeps the corrections on top: `node tooling/land-line/remerge.ts <tip> [--repo <dir>]` copies the merge and its corrections with `jj duplicate` onto `main@origin` and the same head, keeping what the old merge held and the old commits as they were. Proof: `tooling/land-line/test/remerge.test.ts`, fleet runs 4cdd96dc5d5687d9 red, 03fbca932750fab4 green ^mk6rb3wd
 - [x] Staging refuses a merge before rewriting the author’s commits, including a merge below corrections. The scratch origin case failed in a7279b498169a590 and passed in ea856ac019c554c8. Mail e9eb66f1 and 4cc85619 ^st8gm4xn
 
 `DECIDED` Keep merge lines on the existing enqueue path. The lead pushes the reviewed tip to a fleet branch with the current main first and the author's head second in the merge. The lander checks those parents and rejects a stale merge.

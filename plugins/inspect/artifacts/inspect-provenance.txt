@@ -1,12 +1,21 @@
 $ notre plugins enable inspect
 enabled inspect
-  ~/.notrecode/config.json: plugins.builtin.inspect.enabled = true
+  /tmp/notre-inspect-proof/config.json: plugins.builtin.inspect.enabled = true
   generation 3: +inspect
 
-$ notre ui provenance thread.composer.dock
-goals.row	goals@0.1.0	ce9dc5c1	on by default	island @notrecode/goals/ui/goal-row	hidden false
-delegation.rows	delegation@0.1.0	740566c8	on by default	island @notrecode/delegation/ui/subagent-rows	hidden false
-agent-plan.pinned-step	agent-plan@0.1.0	2e26df04	on by default	island @notrecode/agent-plan/ui/plan	hidden false
+$ notre ui regions | head -6
+context.card:delegation.subagents	delegation	1 item
+context.card:triggers.automations	triggers	1 item
+dock.panels	workstream, workspace, web-auth, usage, triggers, tools-core, threads, skills, side-chat, server-clients, self-improve, secret-stores, runs, reviews, projects, plugin-manager, plans, notreui, leftovers, launcher, integration-queue, inspect, inbox, host-monitor, disk, decide, config, compositions, code-viewer, branch-map, artifacts, annotations, agents, agent-toolkit, agent-mail, agent-loop	52 items
+host.sections	runs	1 item
+markdown.code:csv	artifacts	1 item
+markdown.code:mermaid	diagrams	1 item
+
+$ notre ui provenance thread.composer.dock | head -4
+thread.composer.dock
+workstream@0.1.0	workstream.thread-work-banner	Workstream	island @notrecode/workstream/ui/thread-work-banner	on by default	hidden false
+triggers@0.1.0	triggers.reminders	Triggers	island @notrecode/triggers/ui/thread-reminders	on by default	hidden false
+goals@0.1.0	goals.row	Goal	island @notrecode/goals/ui/goal-row	on by default	hidden false
 
 $ notre inspect hide thread.composer.dock goals.row --hidden true
 {
@@ -16,8 +25,6 @@ $ notre inspect hide thread.composer.dock goals.row --hidden true
   ]
 }
 
-$ notre ui provenance thread.composer.dock
-processes.rows	processes@0.1.0	e9088a01	on by default	island @notrecode/processes/ui/process-rows	hidden false
-goals.row	goals@0.1.0	ce9dc5c1	on by default	island @notrecode/goals/ui/goal-row	hidden true
-delegation.rows	delegation@0.1.0	740566c8	on by default	island @notrecode/delegation/ui/subagent-rows	hidden false
-agent-plan.pinned-step	agent-plan@0.1.0	2e26df04	on by default	island @notrecode/agent-plan/ui/plan	hidden false
+$ notre ui provenance thread.composer.dock | rg 'goals|agent-plan'
+goals@0.1.0	goals.row	Goal	island @notrecode/goals/ui/goal-row	on by default	hidden true
+agent-plan@0.1.0	agent-plan.pinned-step	Plan	island @notrecode/agent-plan/ui/plan	on by default	hidden false

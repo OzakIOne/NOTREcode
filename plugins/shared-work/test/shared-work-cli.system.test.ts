@@ -44,8 +44,8 @@ describe('notre shared-work', () => {
         assert.notMatch(help, /\b(invite|join)\b/iu)
 
         const unconnected = yield* shown('shared-work-list-unconnected', ['shared-work', 'list'], 'refused')
-        assert.include(unconnected, 'Cannot read shared work.')
-        assert.include(unconnected, 'secret alias')
+        assert.include(unconnected, 'Not connected to shared work.')
+        assert.include(unconnected, 'Paste the invite link')
 
         const origin = yield* shown(
           'shared-work-connect-refused',
@@ -66,7 +66,7 @@ describe('notre shared-work', () => {
 
         yield* notre('plugins', 'disable', 'shared-work')
         const gone = yield* shown('shared-work-plugin-off', ['shared-work', 'list'], 'refused')
-        assert.notInclude(gone, 'Cannot read shared work.')
+        assert.notInclude(gone, 'Not connected to shared work.')
         const board = yield* notre('workstream', 'board')
         assert.isTrue(board.success, board.output)
         yield* record('workstream-board-plugin-off', ['workstream', 'board'], board.output)

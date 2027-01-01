@@ -17,7 +17,7 @@ node tooling/land-queue/system-plan-main.ts kinds
 node tooling/land-queue/system-plan-main.ts prices --book <tsv> --results <vitest results json> -- <test files>
 node tooling/land-queue/system-plan-main.ts reached --base <commit> [--note <file>] [--after-push <file>]
 node tooling/land-queue/system-plan-main.ts record --book <tsv> --results <vitest json> --root <checkout>
-node tooling/land-queue/system-plan-main.ts defer --changed <file> [--cut-first 0|1] [--system <file>] [--direct <file>] [--linked <file>] [--moved <file>] [--unrun <file>]
+node tooling/land-queue/system-plan-main.ts defer --changed <file> [--cut-first 0|1] [--system <file>] [--direct <file>] [--linked <file>] [--unrun <file>]
 
 plan    prints the files the gate's system step runs, one per line, and writes the gate note to --note. With --base, a file
         of --own that differs from that commit only in its path or its module specifiers is planned like a reached one;
@@ -131,11 +131,10 @@ const program = Effect.gen(function* () {
       const file = flags.get(name) ?? ''
       return file === '' ? Effect.succeed('') : fs.readFileString(file).pipe(Effect.orElseSucceed(() => ''))
     }
-    const [system, direct, linked, moved, unrun, changed] = yield* Effect.all([
+    const [system, direct, linked, unrun, changed] = yield* Effect.all([
       read('--system'),
       read('--direct'),
       read('--linked'),
-      read('--moved'),
       read('--unrun'),
       read('--changed'),
     ])
@@ -153,10 +152,6 @@ const program = Effect.gen(function* () {
     for (const line of lines(linked)) {
       const [file = '', reason = ''] = line.split('\t')
       if (file !== '') files.push({ kind: 'near', file, ...(reason === '' ? {} : { reason }) })
-    }
-    for (const line of lines(moved)) {
-      const file = line.split('\t')[0] ?? ''
-      if (file !== '') files.push({ kind: 'near', file, direct: true })
     }
     // Unit files compete for the cap only with LAND_RUN_CUT_FIRST=1 (`--cut-first 1`). Without it they are all named as `unit`
     // here and `deferred_pending` writes them as skipped: never queued, never run.

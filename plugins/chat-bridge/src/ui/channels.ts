@@ -440,7 +440,7 @@ export const ChannelsNoDeps = Def.make({
                   ),
                 ),
                 model.available === null
-                  ? h.p.class(styles.note).children('Reading the channels the bot can see…')
+                  ? PanelParts.loading(h, { label: 'Reading the channels the bot can see…', rows: 3, marker: 'data-chat-channels-reading' })
                   : combobox
                       .empty(h.div)
                       .children(h.p.class(styles.note).children(available.length === 0 ? 'The bot can post in no channel yet.' : 'No channel matches.')),

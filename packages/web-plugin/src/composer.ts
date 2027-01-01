@@ -2,7 +2,10 @@ import { Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { Schema, Stream } from 'effect'
+import { buttonClasses } from './button-classes.ts'
 import type { KernelClient } from './client.ts'
+import { classes } from './design.ts'
+import { iconMasks } from './icons.ts'
 
 /**
  * The thread composer, lent to a plugin's island (owner round 28, items 12 and 13; DSH lends its `ComposerTools` to
@@ -97,11 +100,38 @@ const card = css.class({
   _focusWithin: { borderColor: 'fg-subtle', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
 })
 
+/** What a box's `+` sends, what it is called and what its host adds on top of the kit's own class. */
+interface AttachOptions<M> {
+  /** The message a press sends: the host's `Pick` file action, or whatever else its own list of files holds. */
+  readonly onPress: M
+  /** The accessible name and the tip under the pointer: "Attach files" unless a box takes something narrower. */
+  readonly label?: string | undefined
+  readonly disabled?: boolean | undefined
+  /** A class on top of the kit's `+`, for the host's seat in its own row (a bar that pushes it to the left end). */
+  readonly class?: string | undefined
+}
+
 export const PluginComposer = {
   Editor,
   Completion,
   field,
   card,
+  /**
+   * The round `+` that attaches files, one for every box that takes them (the thread composer's own, the question form's
+   * own-answer box, the annotations layer's card, the mockup's comment row). A press sends what `onPress` names, and the
+   * box's files handler answers it with the browser's chooser (`HtmlFiles.pick`, one for all of them: `multiple`, so a
+   * person picks a batch as they paste one), the same way a dropped or pasted file arrives. Its 32 px round seat grows to
+   * the 44 px tap target wherever a finger presses. The glyph hides from a screen reader: the button carries the words.
+   */
+  attach: <M>(h: Html.H<M>, options: AttachOptions<M>) =>
+    h.button
+      .attr('type', 'button')
+      .attr('aria-label', options.label ?? 'Attach files')
+      .attr('data-tip', options.label ?? 'Attach files')
+      .attr('disabled', options.disabled === true ? '' : undefined)
+      .class(classes(buttonClasses.composerPlus, options.class ?? false))
+      .on('click', () => options.onPress)
+      .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
   /** The page lends its composer; a second loan replaces the first (a hot reload of the shell). */
   lend: (next: ComposerLoan): void => {
     loan = next

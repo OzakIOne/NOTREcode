@@ -1,3 +1,4 @@
+import { ClockStyle } from '@notrecode/runtime-contracts/text'
 import { UiSchema } from '@effect/ui'
 import { BadgeCounts } from './badge-cache.ts'
 import { KnownKinds } from './kind-cache.ts'
@@ -256,6 +257,8 @@ export const ShellModel = Schema.Struct({
   phoneBar: Schema.Option(PhoneBar),
   /** `web.floatingPhoneLook`, followed live and loaded: the page wears the floating phone look. */
   phoneLook: Schema.Boolean,
+  /** `web.clockStyle`, followed live: how every clock time writes its hour (the formatter holds the same value). */
+  clockStyle: ClockStyle,
   /** `web.search`, followed live: where Search opens on a phone (the palette sheet, or the full screen). */
   search: Schema.Literals(['palette', 'screen']),
   /** The replace sheet `page.quickactions.add` opened with four actions bound; `null` while closed. */
@@ -544,6 +547,8 @@ export const ShellMessage = UiSchema.TaggedEnum({
   ReceivedPhoneBar: { phoneBar: Schema.Option(PhoneBar), search: Schema.Literals(['palette', 'screen']) },
   /** `web.floatingPhoneLook`, followed live: sent once the look's own code is there, or gone. */
   ReceivedPhoneLook: { on: Schema.Boolean },
+  /** `web.clockStyle`, followed live: sent after the formatter took the style, so the page draws its clock times again. */
+  ReceivedClockStyle: { style: ClockStyle },
   /** The phone corner button's fan opened from a press-and-hold or from the keyboard. */
   OpenedQuickActions: { from: Schema.Literals(['press', 'key']) },
   /** The fan's hovered bubble, `-1` for none. */

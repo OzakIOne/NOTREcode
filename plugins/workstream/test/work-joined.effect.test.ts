@@ -129,6 +129,35 @@ const refunds = row('backlog:k3f9')
 const settings = row('/dev/shop:tm000001')
 
 describe('the joined Workstreams list', () => {
+  // A shared task the person holds carries its claim's end as its date and marks it an end, and that date is ahead.
+  // Planted fault: draw every date ahead with the time left, and a commit a second ahead of this read (another machine's
+  // clock) turns into a deadline instead of `now`.
+  it.effect('a joined row whose date is an end says the time left, in the one wording both pages read, not now', () =>
+    Effect.gen(function* () {
+      const held: WorkRows['rows'][number] = {
+        id: 'q7t2',
+        ref: 's:q7t2',
+        title: 'Guide the retry',
+        state: 'active',
+        word: 'Taken',
+        attention: null,
+        owner: 'me',
+        // The claim's end, as the shared source sends it: two days after this read, marked as an end.
+        at: now + 2 * 24 * 60 * minute,
+        dateIs: 'end',
+        open: null,
+        source: 'task-collab',
+        lines: [],
+      }
+      const s = yield* scene([backlog, tasks])
+      s.resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
+        .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: { sources: lines.sources, rows: [held], unplaced: [] }, now }))
+        .resolve(LoadBoard, loaded)
+        .expect(Locator.inside(row('task-collab:q7t2'), Locator.attr('data-work-age')))
+        .toHaveText('ends in 2d')
+    }),
+  )
+
   it.effect('puts every source’s rows in one list by state, newest first, a shared task as a line under its item', () =>
     Effect.gen(function* () {
       const s = yield* joined()

@@ -79,6 +79,7 @@ per concept](PRINCIPLES.md#one-word-per-concept).
 | A named arrangement of panels                                      | layout                           | arrangement, layout preset                                 |
 | Someone using NOTREcode, in descriptions                           | person                           | user (in operation descriptions)                           |
 | A comment on a pull request                                        | comment                          | remark                                                     |
+| A newer version a plugin's author published, read but not taken    | the author's update              | —                                                          |
 
 One verb per action:
 

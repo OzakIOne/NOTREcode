@@ -55,9 +55,9 @@ const sharedNamespaces: ReadonlyArray<{ readonly namespace: string; readonly ent
   { namespace: 'notify', entries: ['inbox', 'notification-routing'], reason: 'the publish seam the inbox owns and routing extends with `notify.route`' },
   { namespace: 'operations', entries: ['compositions', 'runtime'], reason: 'the runtime describes the registry; compositions configures one operation of it' },
   {
-    namespace: 'outside-sync',
+    namespace: 'outsideSync',
     entries: ['backlog', 'workstream'],
-    reason: 'one list of outside trackers (`outside-sync.sources`): the backlog and the workstream both register theirs and read all of them',
+    reason: 'one list of outside trackers (`outsideSync.sources`): the backlog and the workstream both register theirs and read all of them',
   },
   {
     namespace: 'peers',

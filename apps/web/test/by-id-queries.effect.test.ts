@@ -24,6 +24,7 @@ const alice: Authenticated = { participant: { id: 'alice', kind: 'human' }, scop
 const count = defineOperation({
   id: 'by-id.count',
   kind: 'query',
+  exposure: ['ui'],
   description: 'Test-only query: counts its runs, and holds `slow` until the test releases it.',
   input: Schema.Struct({ key: Schema.String }),
   output: Schema.Number,
@@ -31,6 +32,7 @@ const count = defineOperation({
 const bump = defineOperation({
   id: 'by-id.bump',
   kind: 'mutation',
+  exposure: ['ui'],
   description: 'Test-only mutation: marks the page’s answers stale.',
   input: Schema.Struct({ key: Schema.String }),
   output: Schema.Number,

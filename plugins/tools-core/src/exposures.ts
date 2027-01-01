@@ -6,6 +6,12 @@ const threadArgument = (field: string) => ({ field, env: 'NOTRE_THREAD_ID' })
 /** The harness catalog’s tools-core rows, moved next to the plugin that owns them (composition wave 6c). */
 export const entries: ReadonlyArray<Exposure> = [
   {
+    _tag: 'Internal',
+    operation: 'approvals.fullAccessAgent',
+    reason: 'seam: the person gate asks it before it lets an agent take a person’s step; the approval mode is this plugin’s',
+  },
+
+  {
     _tag: 'Tool',
     operation: 'approvals.getMode',
     // Every other thread command takes the thread positionally; a scope with no field of its own falls back to the

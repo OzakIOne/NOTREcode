@@ -1,5 +1,6 @@
 {
   "test/activity-builtin.test.ts": ["activity.list","activity.scan","health.list","runs.watch","tools.exposed"],
+  "test/artifacts-route.system.test.ts": ["artifacts.get","artifacts.open","artifacts.put","events.watch","health.list","inbox.watch","runs.recover","runs.watch","secrets.used","threads.unlistedKinds","threads.watch","tools.exposed","tools.list","tools.surface"],
   "test/boot-generations.test.ts": [],
   "test/boot-recovery.system.test.ts": ["health.list","integrations.watch","runs.body","runs.drive","runs.get","runs.kinds","runs.lease","runs.list","runs.recover","runs.rested","runs.start","runs.watch"],
   "test/builtin-decode.test.ts": [],

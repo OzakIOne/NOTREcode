@@ -909,7 +909,7 @@ const listView = McpServersDef.fragment((h, model: McpServersModel) => {
       .class(styles.list)
       .children(...shown.map(row => serverRow(h, model, row)))
   if (model.error !== '' && model.servers.length === 0) return []
-  if (model.loading) return h.p.attr('data-mcp-loading', '').attr('role', 'status').class(styles.empty).children('Reading the MCP servers…')
+  if (model.loading) return PanelParts.loading(h, { label: 'Reading the MCP servers…', marker: 'data-mcp-loading' })
   if (model.servers.length > 0) return h.p.attr('data-mcp-nomatch', '').class(styles.empty).children(`No server matches “${model.search.trim()}”.`)
   return PanelParts.empty(h, { icon: panelIcons.bolt, title: 'No MCP server yet', text: 'Add one to give agents its tools.', marker: 'data-mcp-empty' })
 })

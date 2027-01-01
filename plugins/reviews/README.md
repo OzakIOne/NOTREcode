@@ -92,18 +92,13 @@ repositories names no single base, so its before side says so instead.
 
 ## Tests
 
-`pnpm exec vitest run plugins/reviews` (in-process, scripted provider, the local runtime profile):
+`pnpm exec vitest run plugins/reviews`
 
-1. `reviews.test.ts`: the exposed operations are in `tools.list` (agents, MCP) and `envelopes.invoke` is not; a gated turn is held `waiting` with files, commands (a test command flagged) and summary; a forged `runs.signal` and an agent `reviews.accept` do not release it; accept completes it; the default (off) completes as before; comment + request changes reach the next model call and a second round is held; reject ends with `stopReason: 'rejected'`; a comment rides the next human message once; a reviewer agent's hallucinated quote is refused (`QuoteNotFound` in its thread) and its verified accept decides.
-2. `envelopes.test.ts`: scope matching (exclusions, globs, `..`, patches, commands); a call inside the envelope runs without asking and is in `decisions.recent` with `approvedBy: envelope:<id>`, the call outside parks; agents cannot create envelopes; a revoked envelope admits nothing; a plugin overriding `envelopes.invoke` with a hand-built grant still parks.
-3. `diff.test.ts`: modified, deleted, renamed and binary files, line numbers, anchors.
-4. `thread-diff.system.test.ts` (spawns `jj`): a whole change set with a modified, an added, a renamed and a binary file and its totals; a line comment is an annotation draft the next message carries as a quote of that line; a thread without a workspace reports `source: 'none'` and a `note`.
-5. `review-card.effect.test.ts`: the thread's review card (`src/ui/review-card.ts`, slot `thread.body`) is one collapsed row (agent, status, files, Accept/Reject) — a decided review the same row without buttons, a stored zero-file review hidden — and unfolds into the Markdown answer, a counted commands fold, a diff toggle and the Request changes box; it calls `reviews.accept` / `reviews.requestChanges` / `reviews.reject` and `reviews.comment` once each, says why a decision failed, and two cards on two threads keep their own folds and drafts. `reviews.test.ts` proves a zero-file run completes without a gate, a failed changes read still fails, and a stored zero-file review stays hidden from the context card; `review-scenes.test.ts` checks the scene fixtures against the operations' Schemas.
-6. `reviews.system.test.ts` (spawns `jj`): a JJ thread workspace's diff with numbered hunks, anchors refused off the diff, accept with `integrate` advances `main`; and a multi-repo workspace (two repositories) shows both diffs prefixed by repository name, comments on one, and one accept with `integrate` advances both `main`s (`integration.repos`).
-
-Each claim was checked to fail with its code removed (gate seam, envelope seam, quote check, the kernel's issuer check).
-
-Proof: [plugins/reviews/artifacts/review.txt](artifacts/review.txt) (recorded CLI session), `plugins/reviews/artifacts/{desktop,phone}-review-0{1,2,3}-*.png` (review card: diff, line comment, accepted; taken while the card lived in the shell, refresh them from the `reviews-card*` scenes).
+In-process with a scripted provider on the local runtime profile, plus suites that spawn `jj` for the diff, the line
+comments and integrate. Each claim was checked to fail with its code removed (gate seam, envelope seam, quote check,
+the kernel's issuer check). Recorded proof: [artifacts/review.txt](artifacts/review.txt) and the review-card
+pictures `artifacts/{desktop,phone}-review-0{1,2,3}-*.png`, which predate the card moving out of the shell; the
+`reviews-card*` scenes refresh them.
 
 ## Open
 

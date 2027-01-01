@@ -1,0 +1,861 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { assert, describe, it } from '@effect/vitest'
+import { contributeEach, Verdict } from '@notrecode/kernel/contribution'
+import { withInvocation } from '@notrecode/kernel/invocation'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { builtin } from '@notrecode/runtime'
+import { Effect, Exit, FileSystem, Path, Schema } from 'effect'
+import {
+  EditRecord,
+  Lockfile,
+  pluginsEditApply,
+  pluginsEditStart,
+  pluginsEditUndo,
+  pluginsInstall,
+  pluginsRemove,
+  pluginsSync,
+  pluginsUpdate,
+} from '../src/contracts.ts'
+import { personRequest } from '../src/edit-request.ts'
+import { managerBuiltins, scratch, session } from './harness.ts'
+
+/**
+ * Step 2 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md): an agent changes one INSTALLED plugin
+ * through `plugins.edit.start`, `plugins.edit.apply` and `plugins.edit.undo`, and an update does not overwrite it. Real
+ * implementations only: a kernel, a home on disk, the threads plugin that says whether a person asked, and the plugin
+ * host loading what a draft becomes.
+ */
+
+// Each test boots a runtime (SQLite, the built-ins, the plugin host) and imports plugin modules from disk: seconds each.
+const boots = 30_000
+
+/** A draft's own tests are a real vitest process, run twice here (red and then green): seconds each, not milliseconds. */
+const draftTests = 60_000
+
+/**
+ * The person and the agent who write in a test's thread: `threads.turns` has a turn only for a message a PERSON opened,
+ * which is what `plugins.edit.apply` checks, and an agent's mail opens none.
+ */
+const asPerson = withInvocation({ participant: { id: 'local', kind: 'human' }, scope: {}, correlationId: 'plugin-edit' })
+const asAgent = withInvocation({
+  participant: { id: 'claude', kind: 'agent', onBehalfOf: { id: 'local', kind: 'human' } },
+  scope: {},
+  correlationId: 'plugin-edit-agent',
+})
+
+const ThreadId = Schema.Struct({ id: Schema.String })
+const Sent = Schema.Struct({ seq: Schema.Int })
+
+const send = (thread: string, words: string, as: typeof asPerson) =>
+  Effect.flatMap(Kernel, kernel =>
+    kernel.invokeEncoded('messages.send', { thread, parts: [{ _tag: 'Text' as const, text: words }] }).pipe(
+      as,
+      Effect.map(sent => Schema.decodeUnknownSync(Sent)(sent).seq),
+    ),
+  )
+
+/** A new thread whose one message a person wrote: the request a change is applied against. */
+const personThread = (words: string) =>
+  Effect.flatMap(Kernel, kernel =>
+    kernel.invokeEncoded('threads.create', { title: 'Change a plugin' }).pipe(
+      asPerson,
+      Effect.map(thread => Schema.decodeUnknownSync(ThreadId)(thread).id),
+      Effect.flatMap(thread => Effect.map(send(thread, words, asPerson), seq => ({ thread, seq }))),
+    ),
+  )
+
+/**
+ * A built-in that refuses the next read of a thread's turns and allows the one after it, as a read does while older
+ * messages are still being added: a guard can meet that failure, and the read the apply makes a moment later does not.
+ */
+const refusingTurns = (left: { count: number }) =>
+  builtin({
+    id: 'refusing-turns',
+    description: 'Refuses a thread’s turns once, then answers them.',
+    enabledByDefault: true,
+    config: Schema.Struct({}),
+    plugins: () => [
+      definePlugin({
+        id: 'refusing-turns',
+        version: '0.1.0',
+        operations: [],
+        setup: Effect.succeed([
+          contributeEach({
+            only: 'threads.turns',
+            select: operation => operation.id === 'threads.turns',
+            build: () => ({
+              phase: 'admit',
+              name: 'refuse-once',
+              guard: () =>
+                Effect.suspend(() => {
+                  if (left.count < 1) return Effect.succeed(Verdict.allow)
+                  left.count -= 1
+
+                  return Effect.succeed(Verdict.deny('the older messages of this thread are still being added, so its turns cannot be read yet'))
+                }),
+            }),
+          }),
+        ]),
+      }),
+    ],
+  })
+
+/**
+ * A small plugin with one query that answers what its file says: a change to it is a change the served behaviour shows,
+ * and writing it again over a draft folder is how a test makes that change.
+ */
+const writeNote = (options: {
+  readonly directory: string
+  readonly answer: string
+  readonly id?: string
+  /** Manifest fields on top of the generated ones; `capabilities` replaces the generated one. */
+  readonly manifest?: Readonly<Record<string, Schema.Json>>
+}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const id = options.id ?? 'note'
+    yield* fs.makeDirectory(path.join(options.directory, 'src'), { recursive: true })
+    yield* fs.writeFileString(
+      path.join(options.directory, 'notrecode.plugin.json'),
+      JSON.stringify(
+        { id, name: 'Note', version: '1.0.0', entry: 'src/plugin.ts', capabilities: { operations: [`${id}.read`] }, ...options.manifest },
+        null,
+        2,
+      ),
+    )
+    yield* fs.writeFileString(
+      path.join(options.directory, 'src', 'plugin.ts'),
+      `import { contribute } from '@notrecode/kernel/contribution'
+import { defineOperation } from '@notrecode/kernel/operation'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { Effect, Schema } from 'effect'
+
+const read = defineOperation({ id: '${id}.read', kind: 'query', description: 'Answers what the note says.', input: Schema.Struct({}), output: Schema.String })
+
+export default definePlugin({
+  id: '${id}',
+  version: '1.0.0',
+  operations: [read],
+  setup: Effect.succeed([contribute(read).impl({ name: 'note', run: () => Effect.succeed(${JSON.stringify(options.answer)}) })]),
+})
+`,
+    )
+  })
+
+/**
+ * A draft's own test, the way a plugin ships one: it calls the plugin through a kernel of its own and expects `answer`.
+ * A draft that changed what the plugin says is red until its test expects the new value, which is what `apply` refuses.
+ * It asserts outside the effect, so a red run's last lines still name the test and what it expected: that tail is what
+ * `apply` quotes.
+ */
+const noteTest = (answer: string) => `import { assert, describe, it } from '@effect/vitest'
+import { layer } from '@notrecode/kernel/kernel'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { Effect } from 'effect'
+import plugin from '../src/plugin.ts'
+
+describe('note', () => {
+  it('answers what the draft says', async () => {
+    const read = Effect.gen(function* () {
+      const kernel = yield* Kernel
+      return yield* kernel.invokeEncoded('note.read', {})
+    }).pipe(Effect.provide(layer([plugin])))
+    assert.strictEqual(await Effect.runPromise(read), ${JSON.stringify(answer)})
+  })
+})
+`
+
+/** Installs a fixture plugin trusted, as the manager suite does: these tests claim the edit path, not the isolation tier. */
+const installFixture = (source: string) =>
+  Effect.flatMap(Effect.service(Kernel), kernel =>
+    kernel
+      .invoke(pluginsInstall, { source, grant: ['trusted'] })
+      .pipe(Effect.catch(error => Effect.die(new Error(`plugins.install failed: ${error.message}\nhint: ${error.hint}`)))),
+  )
+
+const readAnswer = (operation: string) => Effect.flatMap(Effect.service(Kernel), kernel => kernel.invokeEncoded(operation, {}))
+
+const readJson = (file: string) => Effect.flatMap(Effect.service(FileSystem.FileSystem), fs => Effect.map(fs.readFileString(file), text => JSON.parse(text)))
+
+const lockOf = (home: string) => Effect.map(readJson(`${home}/plugins.lock.json`), text => Schema.decodeUnknownSync(Lockfile)(text))
+
+const recordOf = (file: string) =>
+  Effect.flatMap(Effect.service(FileSystem.FileSystem), fs => fs.readFileString(file)).pipe(
+    Effect.map(text => Schema.decodeUnknownSync(EditRecord)(JSON.parse(text))),
+  )
+
+/** A home, its project and the fixture sources one test installs. */
+const fixtures = Effect.gen(function* () {
+  const dirs = yield* scratch
+  const path = yield* Path.Path
+  const project = dirs.project
+
+  return {
+    ...dirs,
+    note: path.join(dirs.sources, 'note'),
+    other: path.join(dirs.sources, 'other'),
+    draft: path.join(project, 'drafts', 'note'),
+    otherDraft: path.join(project, 'drafts', 'other'),
+  }
+})
+
+describe.concurrent('changing an installed plugin', () => {
+  it.live(
+    'start copies the version that runs into a draft, and starting it again keeps that draft and what was changed in it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        const started = yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            assert.strictEqual(draft.plugin, 'note')
+            assert.strictEqual(draft.directory, path.join(dirs.draft, 'files'), 'a draft folder holds files/, the tree an agent edits')
+            assert.strictEqual(draft.base, installed.lock.integrity, 'the base is the version that runs')
+            assert.strictEqual(draft.version, '1.0.0')
+            assert.isNull(draft.guide, 'this fixture carries no README')
+            assert.strictEqual(
+              yield* fs.readFileString(path.join(draft.directory, 'src', 'plugin.ts')),
+              yield* fs.readFileString(path.join(dirs.note, 'src', 'plugin.ts')),
+              'the draft is a copy of the tree that runs',
+            )
+            assert.deepInclude(yield* readJson(path.join(dirs.draft, 'draft.json')), { plugin: 'note', base: installed.lock.integrity })
+            // Started again on the same version: the same draft, never a second copy of it.
+            yield* writeNote({ directory: draft.directory, answer: 'narrow' })
+            assert.deepStrictEqual(yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft }), draft)
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'editing the draft never touches the version that serves')
+            // A caller that names no folder gets the one the thread works in, where its own tools may write.
+            const root = Schema.decodeUnknownSync(Schema.Struct({ root: Schema.String }))(yield* kernel.invokeEncoded('workspace.root', {}))
+            const fallback = yield* kernel.invoke(pluginsEditStart, { plugin: 'note' })
+            assert.strictEqual(fallback.directory, path.join(root.root, '.notrecode', 'plugin-drafts', 'note', 'files'))
+
+            return draft
+          }),
+        })
+        // A draft survives a restart: another process on the same home finds the same folder, still the same copy.
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.flatMap(Kernel, kernel =>
+            kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft }).pipe(
+              Effect.tap(restarted => Effect.sync(() => assert.deepStrictEqual(restarted, started))),
+              Effect.flatMap(restarted =>
+                Effect.map(fs.readFileString(path.join(restarted.directory, 'src', 'plugin.ts')), text =>
+                  assert.include(text, 'narrow', 'what was changed in the draft is still there after a restart'),
+                ),
+              ),
+            ),
+          ),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    "apply takes a person's message, puts the draft live, and neither an update nor a sync replaces it",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const person = yield* personThread('make the note narrower')
+            assert.strictEqual(yield* readAnswer('note.read'), 'note')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            const applied = yield* kernel.invoke(pluginsEditApply, {
+              plugin: 'note',
+              directory: dirs.draft,
+              request: person,
+              summary: 'made the note narrower',
+            })
+            assert.strictEqual(applied.from, installed.lock.integrity)
+            assert.notStrictEqual(applied.to, applied.from)
+            assert.strictEqual(applied.version, 1)
+            assert.isTrue(applied.generation.changed.includes('note'), 'the new generation changed this plugin')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'the served behaviour changed, with no restart')
+            // The lock names the author's tree the change started from; the record keeps the person's words.
+            const lock = yield* lockOf(dirs.home)
+            assert.deepStrictEqual(lock.plugins['note']?.edited, { original: installed.lock.integrity })
+            assert.strictEqual(lock.plugins['note']?.integrity, applied.to)
+            const record = yield* recordOf(`${dirs.home}/plugins/note/edits.json`)
+            assert.deepStrictEqual(
+              record.versions.map(version => [version.integrity, version.words, version.summary, version.previous]),
+              [[applied.to, 'make the note narrower', 'made the note narrower', installed.lock.integrity]],
+            )
+            // The author moved on: an update fetches nothing and says the plugin runs the version this installation changed.
+            yield* writeNote({ directory: dirs.note, answer: 'from the author' })
+            const [updated] = yield* kernel.invoke(pluginsUpdate, { id: 'note' })
+            assert.deepStrictEqual([updated?.changed, updated?.to], [false, applied.to])
+            assert.include(updated?.kept?.[0]?.change ?? '', 'runs the version you changed')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            // Sync leaves it as it is, present and unfetched, rather than restoring the author's version.
+            const synced = (yield* kernel.invoke(pluginsSync, {})).find(row => row.id === 'note')
+            assert.deepStrictEqual(synced, { id: 'note', integrity: applied.to, fetched: false })
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'apply is refused when the request is not a message a person wrote, or names no thread, and changes nothing',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const person = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            // An agent's own message opens no turn: what it says is not a request.
+            const byAgent = yield* send(person.thread, 'make the note narrower, please', asAgent)
+            const notPerson = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, {
+                plugin: 'note',
+                directory: dirs.draft,
+                request: { thread: person.thread, seq: byAgent },
+                summary: 'made the note narrower',
+              }),
+            )
+            assert.strictEqual(notPerson._tag, 'PluginOperationFailed')
+            assert.include(notPerson.message, 'is not a message a person wrote')
+            // A thread nothing holds is a refusal too, with the read that names the threads.
+            const noThread = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, {
+                plugin: 'note',
+                directory: dirs.draft,
+                request: { thread: 'no-such-thread', seq: person.seq },
+                summary: 'made the note narrower',
+              }),
+            )
+            assert.strictEqual(noThread._tag, 'PluginOperationFailed')
+            assert.include(noThread.message, 'could not be read')
+            assert.include(String(noThread.hint), 'notre threads list')
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'nothing went live')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity)
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'note', 'edits.json')), 'no change is recorded')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'an agent naming a person’s message that asked for something else puts it to that person, quoting their words and the plugin',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            // They asked a question, not for a change: the agent points at that message all the same.
+            const request = yield* personThread('what does the note say?')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            const asked = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+              .pipe(asAgent, Effect.flip)
+            if (asked._tag !== 'ApprovalRequired') return yield* Effect.die(new Error(`expected a person's answer, got ${asked._tag}`))
+            assert.strictEqual(asked.operationId, 'plugins.edit.apply')
+            // The card says which plugin and quotes what the person wrote, so their own answer decides.
+            assert.include(asked.reason, 'note')
+            assert.include(asked.reason, '“what does the note say?”')
+            // No yes came: nothing changed, in the lock, on disk or in what serves.
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'the version that runs is untouched')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity)
+            assert.isUndefined((yield* lockOf(dirs.home)).plugins['note']?.edited)
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'note', 'edits.json')), 'no change is recorded')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a request the guard cannot read is put to the person, never allowed: the change stays off',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        // The guard reads the request, then the apply reads it again: the first read fails, the second one answers.
+        const left = { count: 0 }
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: () => [...managerBuiltins, refusingTurns(left)] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            left.count = 1
+            const outcome = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+              .pipe(asAgent, Effect.exit)
+            // Nobody answered, so nothing goes live: a guard that cannot read is never an allowance.
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'the version that runs is untouched')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity)
+            assert.isUndefined((yield* lockOf(dirs.home)).plugins['note']?.edited)
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'note', 'edits.json')), 'no change is recorded')
+            const refusal = Exit.isSuccess(outcome) ? undefined : outcome.cause.reasons.find(reason => reason._tag === 'Fail')
+            if (refusal?._tag !== 'Fail') return assert.fail('a request nobody could read is put to the person, never run')
+            assert.strictEqual(refusal.error._tag, 'ApprovalRequired')
+            if (refusal.error._tag !== 'ApprovalRequired') return
+            assert.strictEqual(refusal.error.operationId, 'plugins.edit.apply')
+            // The card names the plugin and says the message could not be read, so the person can go and look at it.
+            assert.include(refusal.error.reason, 'note')
+            assert.include(refusal.error.reason, 'could not be read')
+            // The read itself answers a moment later: only the guard's attempt failed, so allowing it would have run the change.
+            const asked = yield* personRequest(request)
+            assert.strictEqual(asked.words, 'make the note narrower')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'an agent’s call cannot widen the rights of the plugin it changes: the grant is a person’s to give',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const request = yield* personThread('let the note read the network')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({
+              directory: started.directory,
+              answer: 'wide',
+              manifest: { capabilities: { operations: ['note.read'], access: { net: true } } },
+            })
+            // An agent may fill the field, but a right this installation did not give is never applied from its input.
+            const refused = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'reads the network', grant: ['net'] })
+              .pipe(asAgent, Effect.flip)
+            if (refused._tag !== 'PluginPermissionsMissing') return yield* Effect.die(new Error(`expected the permissions refusal, got ${refused._tag}`))
+            assert.deepStrictEqual(refused.missing, ['net'])
+            assert.include(String(refused.hint), 'notre plugins edit apply')
+            assert.include(String(refused.hint), 'page')
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'nothing went live')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity, 'the lock is what it was')
+            assert.deepStrictEqual((yield* lockOf(dirs.home)).plugins['note']?.grant, ['trusted'], 'the rights are what they were')
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'note', 'edits.json')), 'no change is recorded')
+            // The same change written by a person goes live, with the right they grant.
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'reads the network', grant: ['net'] })
+            assert.strictEqual(yield* readAnswer('note.read'), 'wide')
+            assert.deepStrictEqual((yield* lockOf(dirs.home)).plugins['note']?.grant, ['net', 'trusted'])
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'apply is refused when another change went live since the draft started, and starting again picks the version that runs',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            const first = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+            // The same draft again: it started from a version that no longer runs, so it must not go live over this one.
+            const stale = yield* Effect.flip(kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'again' }))
+            assert.strictEqual(stale._tag, 'PluginOperationFailed')
+            assert.strictEqual(stale.message, 'another change went live since this draft started: run plugins.edit.start again')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'the version that runs is untouched')
+            // What that hint promises: start again copies the version that runs, and the next change starts from it.
+            const restarted = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            assert.strictEqual(restarted.base, first.to)
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'the refreshed draft holds the version that runs')
+            yield* writeNote({ directory: restarted.directory, answer: 'narrower' })
+            const second = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower still' })
+            assert.strictEqual(second.version, 2)
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrower')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a draft that asks for a new permission is refused with PluginPermissionsMissing until the person grants it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const request = yield* personThread('let the note read the network')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({
+              directory: started.directory,
+              answer: 'wide',
+              manifest: { capabilities: { operations: ['note.read'], access: { net: true } } },
+            })
+            const missing = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'reads the network' }),
+            )
+            assert.strictEqual(missing._tag, 'PluginPermissionsMissing')
+            if (missing._tag !== 'PluginPermissionsMissing') return
+            assert.deepStrictEqual(missing.missing, ['net'])
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'nothing went live')
+            // Asked once: the grant comes with the same application, and the change goes live.
+            const applied = yield* kernel.invoke(pluginsEditApply, {
+              plugin: 'note',
+              directory: dirs.draft,
+              request,
+              summary: 'reads the network',
+              grant: ['net'],
+            })
+            assert.strictEqual(yield* readAnswer('note.read'), 'wide')
+            assert.deepStrictEqual((yield* lockOf(dirs.home)).plugins['note']?.grant, ['net', 'trusted'])
+            assert.strictEqual(applied.version, 1)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a draft whose code throws while loading leaves the version that runs serving, and records nothing',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* fs.writeFileString(path.join(started.directory, 'src', 'plugin.ts'), 'throw new Error("the draft throws while loading")\n')
+            const refused = yield* Effect.flip(kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'narrower' }))
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'make before break: the old version still serves')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity)
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'note', 'edits.json')), 'a refused draft records nothing')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a draft whose own tests fail is refused with the test that failed, changes nothing, and applies once they pass',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            // The draft carries a test of its own that still expects the note the version that runs answers: red.
+            yield* fs.makeDirectory(path.join(started.directory, 'test'), { recursive: true })
+            const test = path.join(started.directory, 'test', 'note.test.ts')
+            yield* fs.writeFileString(test, noteTest('note'))
+            const refused = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' }),
+            )
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            if (refused._tag !== 'PluginOperationFailed') return
+            // The refusal quotes the failing test by name and says what to do next, so the person knows what to fix.
+            assert.include(refused.message, 'fails its own tests')
+            assert.include(String(refused.hint), 'test/note.test.ts > note > answers what the draft says')
+            assert.include(String(refused.hint), "expected 'narrow' to equal 'note'")
+            assert.include(String(refused.hint), `Fix the draft under ${started.directory} and apply it again.`)
+            // Nothing went live and nothing was recorded: the same note serves, the lock says what it did, no record.
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'the version that runs is untouched')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity)
+            assert.isUndefined((yield* lockOf(dirs.home)).plugins['note']?.edited)
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'note', 'edits.json')), 'a red draft records nothing')
+            // The draft is kept, its failing test with it, so it can be fixed where it is.
+            assert.isTrue(yield* fs.exists(test), 'the draft folder stays, with the test that failed')
+            // Fixed to expect what the draft says: the same draft applies, and that value is the one that serves.
+            yield* fs.writeFileString(test, noteTest('narrow'))
+            const applied = yield* kernel.invoke(pluginsEditApply, {
+              plugin: 'note',
+              directory: dirs.draft,
+              request,
+              summary: 'made the note narrower',
+            })
+            assert.strictEqual(applied.from, installed.lock.integrity)
+            assert.strictEqual(applied.version, 1)
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    'undo puts the previous version back, and a second plugin changed in between keeps its own change',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* writeNote({ directory: dirs.other, id: 'other', answer: 'other' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            yield* installFixture(dirs.other)
+            const request = yield* personThread('make the note narrower')
+            yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: path.join(dirs.draft, 'files'), answer: 'narrow' })
+            const first = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+            // A second plugin changes in between, then the note changes once more.
+            const otherDraft = yield* kernel.invoke(pluginsEditStart, { plugin: 'other', directory: dirs.otherDraft })
+            yield* writeNote({ directory: otherDraft.directory, id: 'other', answer: 'other narrow' })
+            const other = yield* kernel.invoke(pluginsEditApply, { plugin: 'other', directory: dirs.otherDraft, request, summary: 'made the other narrower' })
+            const restarted = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: restarted.directory, answer: 'narrower' })
+            const second = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower still' })
+            assert.deepStrictEqual([first.version, other.version, second.version], [1, 1, 2])
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrower')
+            assert.strictEqual(yield* readAnswer('other.read'), 'other narrow')
+            // One undo moves one plugin: the note goes back to its first change, the other keeps its own.
+            const back = yield* kernel.invoke(pluginsEditUndo, { plugin: 'note' })
+            assert.deepStrictEqual([back.from, back.to, back.version], [second.to, first.to, 3])
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            assert.strictEqual(yield* readAnswer('other.read'), 'other narrow', 'the other plugin did not move')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['other']?.integrity, other.to)
+            // And back to the author's own version, which drops `edited` so an update may take it again.
+            const original = yield* kernel.invoke(pluginsEditUndo, { plugin: 'note', to: 'original' })
+            assert.strictEqual(original.to, first.from)
+            assert.strictEqual(yield* readAnswer('note.read'), 'note')
+            assert.isUndefined((yield* lockOf(dirs.home)).plugins['note']?.edited)
+            assert.strictEqual(yield* readAnswer('other.read'), 'other narrow')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'removal keeps the edited copy and the record of the change under plugin-edits',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            const applied = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+            const removed = yield* kernel.invoke(pluginsRemove, { id: 'note', confirm: true })
+            const kept = removed.files.filter(change => change.file.includes('plugin-edits'))
+            assert.isAtLeast(kept.length, 2, 'the edited tree and the record are both kept')
+            const recordFile = kept.find(change => change.file.endsWith('edits.json'))
+            assert.isDefined(recordFile)
+            if (recordFile === undefined) return
+            const record = yield* recordOf(recordFile.file)
+            assert.deepStrictEqual(
+              record.versions.map(version => version.integrity),
+              [applied.to],
+            )
+            assert.strictEqual(record.versions[0]?.words, 'make the note narrower')
+            const tree = kept.find(change => !change.file.endsWith('edits.json'))
+            assert.isDefined(tree)
+            if (tree === undefined) return
+            assert.include(yield* fs.readFileString(`${tree.file}/src/plugin.ts`), 'narrow')
+            assert.isFalse(yield* fs.exists(`${dirs.home}/plugins/note`))
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'the original a change records is the version that runs, after an undo to the author’s and an update',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const again = path.join(dirs.project, 'drafts', 'note-2')
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+            // Back to the author's version, and the author moved on since.
+            yield* kernel.invoke(pluginsEditUndo, { plugin: 'note', to: 'original' })
+            yield* writeNote({ directory: dirs.note, answer: 'from the author' })
+            const [updated] = yield* kernel.invoke(pluginsUpdate, { id: 'note' })
+            assert.isTrue(updated?.changed, 'the plugin runs the author’s new version')
+            const now = (yield* lockOf(dirs.home)).plugins['note']?.integrity
+            assert.isString(now)
+            if (now === undefined) return
+            // A change made now starts from the version that runs, so that is the original it records.
+            const second = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: again })
+            yield* writeNote({ directory: second.directory, answer: 'narrower again' })
+            const applied = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: again, request, summary: 'made it narrower again' })
+            assert.strictEqual(applied.from, now)
+            assert.strictEqual(
+              (yield* recordOf(`${dirs.home}/plugins/note/edits.json`)).original.integrity,
+              now,
+              'the record’s original is the version that ran',
+            )
+            // The change before this one is the version it started from, not the one the first change did.
+            const back = yield* kernel.invoke(pluginsEditUndo, { plugin: 'note' })
+            assert.strictEqual(back.to, now)
+            assert.strictEqual(yield* readAnswer('note.read'), 'from the author')
+            // And it can be undone again from there, back to the version the undo put back.
+            const third = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: again })
+            yield* writeNote({ directory: third.directory, answer: 'narrower still' })
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: again, request, summary: 'made it narrower still' })
+            const original = yield* kernel.invoke(pluginsEditUndo, { plugin: 'note', to: 'original' })
+            assert.strictEqual(original.to, now)
+            assert.strictEqual(yield* readAnswer('note.read'), 'from the author')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'starting again after another change moves the draft’s own edits beside it, and names the folder',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const second = path.join(dirs.project, 'drafts', 'note-2')
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const first = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: first.directory, answer: 'narrow' })
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+            // A second draft, started from what runs now, goes live: the first one's base is no longer what runs.
+            const other = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: second })
+            yield* writeNote({ directory: other.directory, answer: 'narrower' })
+            const applied = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: second, request, summary: 'made the note narrower still' })
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            const kept = Schema.decodeUnknownSync(Schema.Struct({ kept: Schema.optionalKey(Schema.String) }))(started).kept
+            assert.isString(kept, 'the folder the draft’s edits were moved to is named')
+            if (kept === undefined) return
+            assert.isTrue(kept.startsWith(`${dirs.draft}.`), 'the folder sits beside the draft')
+            assert.include(yield* fs.readFileString(path.join(kept, 'src', 'plugin.ts')), 'narrow', 'the edits are kept, not thrown away')
+            assert.include(yield* fs.readFileString(path.join(started.directory, 'src', 'plugin.ts')), 'narrower', 'the draft holds the version that runs now')
+            assert.strictEqual(started.base, applied.to)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'an agent drafts only in the folder its thread works in, and the default folder comes from there',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const outside = path.join(dirs.sources, 'elsewhere')
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const root = Schema.decodeUnknownSync(Schema.Struct({ root: Schema.String }))(yield* kernel.invokeEncoded('workspace.root', {}))
+            // The default folder is the one the thread's own tools resolve against, not the server's folder.
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note' }).pipe(asAgent)
+            assert.strictEqual(started.directory, path.join(root.root, '.notrecode', 'plugin-drafts', 'note', 'files'))
+            // An agent that names a folder outside its workspace is refused, and nothing is written there.
+            const refused = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: outside }).pipe(asAgent, Effect.flip)
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            if (refused._tag !== 'PluginOperationFailed') return
+            assert.include(refused.message, outside)
+            assert.include(String(refused.hint), '.notrecode/plugin-drafts')
+            assert.isFalse(yield* fs.exists(outside), 'nothing was written outside the workspace')
+            // A person may keep a draft where they like.
+            const named = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: outside })
+            assert.strictEqual(named.directory, path.join(outside, 'files'))
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+})

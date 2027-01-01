@@ -317,9 +317,10 @@ puts changes made by an agent first and leaves the reader independently optional
 ## Delivery order and proof
 
 Build on plugin-manager operations, Discover and host generation selection. Expose typed queries and commands through the
-existing registry on all channels. Steps 2–6 wait for the owner's go. Each one is useful without the next.
+existing registry on all channels. The owner gave the go for steps 2–6 on 1 January 2027 ("finish it to 100%", asks
+`vdj2nm0v`, `h1pwavw0`, `qp815fhz`); the work lines below track them. Each one is useful without the next.
 
-1. **Protect edits.** Built in 824634f75131, not landed when this was written. A replacement is fetched and verified before
+1. **Protect edits.** Landed in a93eb12678d and 01edb7775d5. A replacement is fetched and verified before
    anything moves. A failed replacement puts the edited version back. An edited older version stays in its folder, and removal keeps a
    copy under `plugin-edits`. Unproven: full disk, a crash during the move, someone else editing at that moment.
 2. **An agent changes one installed plugin. This is the smallest slice that proves the main path.** Three operations,
@@ -344,6 +345,87 @@ existing registry on all channels. Steps 2–6 wait for the owner's go. Each one
 
 For steps 2–4 also race two requests on one plugin and two plugins at once, interrupt each durable step and swap a file after
 verification. Require zero lost edits and zero unapproved runs. Capture desktop and 390 px, keyboard and touch, for every step with a screen.
+
+## Work
+
+Owner, 1 January 2027: "by making every plugin sourced we can easily apply local patches/updates … finish it to 100%.
+then explain how it works & show me how anyone can locally update any plugin (while keeping updates easy)" (asks
+`vdj2nm0v`, `h1pwavw0`, `qp815fhz`). Lines in delivery order; the first open one starts next.
+
+- [x] Step 1, protect edits: an update, reinstall, sync or removal never loses a local edit (a93eb12678d, 01edb7775d5) ^pse1prt0
+- [x] Step 2, an agent changes one installed plugin: `plugins.edit.start`, `plugins.edit.apply`, `plugins.edit.undo` in
+      `plugins/plugin-manager` (contracts, manager, an edit store; the lock names the original tree and the edited tree
+      that runs), and `plugins.update` / `plugins.sync` leave an edited plugin running and say so. Proof on a scratch home
+      with `docs/guide/hello-panel`, as step 2 above says (asks `vdj2nm0v`, `h1pwavw0`). The operations are built
+      (change `uxzxysln`, preflight `0c9d53c8c62f6e99`); its proof and last test moved to `psgd2cv7` and `psgd3tf8` ^pse2edt7
+- [x] An agent finds what to change: `ui.provenance` exposed to agents (`plugins/inspect/src/contracts.ts`),
+      `plugins.anatomy` names the source folder and author guide, `plugins.conformance` exposed and able to check a draft.
+      Starts after `pse2edt7` (ask `h1pwavw0`). First part landed (458bbff92fa6: `ui.provenance` to every channel, new
+      `ui.regions`). The rest came with change `mqzwxrmo`: `plugins.anatomy` and `plugins.conformance`, and from the lead's review (mail 0bf28a32):
+      `notre ui regions` prints "1 items", and a failed `ui.contributions` read becomes an empty list, so the CLI says no
+      plugin fills a region when it does not know waits:pse2edt7 ^pse3dsc4
+  - [x] The limits an agent's draft check sets run on macOS as on Linux: `plugins/plugin-manager/test/conformance.test.ts`
+        on change `mqzwxrmo` ran green on the macOS fleet host, each program, network, secret and write case started
+        the child and was denied, and the three link cases were refused before it started (run `d5c211e7b122b1df`,
+        landing lead, 1 January 2027) ^psgd6mc2
+- [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
+      builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
+      `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
+  - [ ] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
+        `plugins.info` says so, with the next step (landing lead's review of change `lmkktstm`, 1 January 2027; starts
+        once step 3 lands) waits:pse4bt8n ^psgd5kw3
+- [ ] Step 4, an agent brings an update in: `plugins.edit.incoming` (inert fetch, automatic and three-way merge,
+      structured conflicts) and `plugins.edit.integrate` bound to the agreed version, the reading agent with limited tools,
+      built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`). Both names approved by the lead
+      (1 January 2027): `incoming` for `@default` but no guest, fetching only from the plugin's recorded source;
+      `integrate` for `@admin`, bound to the fetched version the person agreed to (another one is
+      refused in every mode); in full access an agent takes the update without a yes, new rights included, and the person
+      gets a notice naming the plugin, the version, each new right and the undo command; in the other modes an agent's
+      call asks a person (owner, 1 January 2027). A test for each refusal. On screen it
+      is "the author's update", never "incoming" or "integrate" ^pse5mrg2
+  - [x] The read: `plugins.edit.incoming` merges B (`edited.original`), E (what runs) and N (the source the lock records)
+        per file, keeps add/add, delete/edit, binary and mode disagreements as structured conflicts, answers notes,
+        rights, dependencies, size, files, conflicts and flagged files, and stores the merge under
+        `plugin-updates/<id>/incoming/<hash>` (change `svpotowu`, preflight `de66bdd1fc62b87b`; after the rebase
+        `b1380e8cdd02a38e`, whose five reds are main's own — `5119311c86e0179a`, `e8189dec5af49e30`). The text half is
+        `node-diff3` 4.0.0 (MIT, no dependencies), adopted for its regions rather than for its text ^psgrdn8k
+  - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the reading agent with
+        limited tools, the built-ins carried across `installation.update`, and a merge measured over the replay's real
+        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): starts now, the read it waited on is above ^psgrnxt7
+- [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
+      (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
+      a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).
+      Before it is applied, fix the lead's review (mail 9c128668, read from the code), each with a test:
+      (1) any `src` folder or stray `.ts` file (`dist/src`, `index.d.ts`, `vite.config.ts`) counts as source, so
+      `dist/src/main.js` alone is admitted; (2) an extension is dropped for every file type, so a missing `./panel.css` is
+      found as `panel.ts`: only `.js`/`.mjs`/`.cjs` map to TypeScript names; (3) a symbolic link named `node_modules` or
+      `.git` is skipped before the link check; (4) the import scan stops after 200 files without saying so and still
+      admits; (5) an import in a comment or string refuses, though a heuristic never should; (6) `./icon.svg?url` and
+      `./View` for `View.jsx` are reported missing; (7) a hand-written `lib/main.js` is called built output; (8) with the
+      source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit.
+      The 8 fixes and the check at install, update, sync and restore landed (change `lmwzlrkw`, preflight
+      `fad2c3239dabdf49`). The publish gate, pack members and the flagged files at update and sync landed (f2ef8eb89b76
+      in main e5b04e766ecd, preflight `921e1f919bed9cbc`). Still left: legacy entries quarantined ^pse6adm9
+  - [x] The import scan reads regular expressions as the language does (the case the landing lead named in mail
+        e1e2e36b and its review 58dd1c1f); red `38d9a1fefbe09127` and `4d2e6de0f519fb11`, green `3666fced76e88744`
+        ^psgk7rx3
+- [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
+      `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
+- [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
+      (ask `h1pwavw0`) waits:pse2edt7 ^pse8xpt5
+- [ ] A short guide, with command output recorded on a scratch home: how a plugin runs from its source, how anyone
+      patches any plugin locally and how updates stay easy (ask `qp815fhz`) waits:pse2edt7 ^pse9gd6k
+  - [ ] The step 2 proof for change `uxzxysln` (`plugins.edit.*`): start, apply and undo `docs/guide/hello-panel` on a
+        scratch home with the CLI, the session recorded next to the plugin, then `features.json` names the `cli` surface;
+        on the same home, record `artifacts/plugins-anatomy-impact.txt` again now that `plugins.anatomy` answers `source`
+        and `guide` (change `mqzwxrmo`), and `artifacts/plugins-publish.txt` with its `source` row (change `pkznllnt`)
+        (orchestrator, 1 January 2027, asks `vdj2nm0v`, `qp815fhz`) waits:pse2edt7 ^psgd2cv7
+  - [x] A test for change `uxzxysln`: `plugins.edit.apply` refuses a draft whose own `test/` folder is red and leaves
+        the running version (landed as 37c87f8ae683 in main e5b04e766ecd; red `cfc3d32038d5c138`, handover
+        `96ea4339b13a6285`) ^psgd3tf8
+  - [ ] The refusal of a draft whose tests fail names the failing tests, whatever the test's shape: `plugins.edit.apply`
+        quotes only the last 1200 characters of the run, so a failure inside `it.effect` shows stack frames instead of
+        the test's name; read the failing names from the runner's summary (found while writing `psgd3tf8`) ^psgd4nm7
 
 ## Still open
 

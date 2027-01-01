@@ -30,6 +30,14 @@ type RanAs = NonNullable<ReturnType<typeof ranAs>>
 const standInFor = (row: { readonly kind: string; readonly account_id: string; readonly pinned: number; readonly pinned_at: number }, ran: RanAs | null) =>
   row.pinned === 1 && ran !== null && ran.kind === row.kind && ran.at >= row.pinned_at && ran.account !== row.account_id ? ran.account : null
 
+/**
+ * The account a thread counts under: the stand-in of a person's choice, else the one its newest turn of that kind ran as.
+ * Routing does not always follow the turn: a spent Vibe subscription hands its CLI to a Mistral API key, which
+ * `accounts.select` leases without naming the thread, so the row keeps the login that no longer answers.
+ */
+const countedUnder = (row: { readonly kind: string; readonly account_id: string; readonly pinned: number; readonly pinned_at: number }, ran: RanAs | null) =>
+  standInFor(row, ran) ?? (row.pinned === 1 || ran === null || ran.kind !== row.kind ? row.account_id : ran.account)
+
 /** The accounts of one thread (`accounts.thread`), with the stand-in of a chosen one. Runs are read only when one is chosen. */
 export const threadAccounts = Effect.fn('thread accounts read')(function* (store: Pick<Store, 'routedFor'>, agents: AgentKinds, thread: string) {
   const rows = yield* store.routedFor(thread)
@@ -71,9 +79,9 @@ const atWork = Effect.fn('account threads running')(function* (going: ReadonlyAr
 })
 
 /**
- * Which threads work on each account now: the threads running, each under the account its going turn was routed to. A
- * thread that ran on several kinds of account counts under the one its CLI runs as now, or the one that serves the model
- * NOTREcode's own agent runs. A kernel without runs has nothing going.
+ * Which threads work on each account now: the threads running, each under the account its going turn ran as (the routed
+ * one, or the one that answered in its place). A thread that ran on several kinds of account counts under the one its CLI
+ * runs as now, or the one that serves the model NOTREcode's own agent runs. A kernel without runs has nothing going.
  */
 export const workingNow = (store: Pick<Store, 'routed'>, agents: AgentKinds) =>
   Effect.gen(function* () {
@@ -96,15 +104,16 @@ export const workingNow = (store: Pick<Store, 'routed'>, agents: AgentKinds) =>
       if (provider !== undefined) providers.set(run.threadId, provider)
     }
     const routes = Map.groupBy(yield* store.routed([...working]), row => row.thread_id)
-    for (const [thread, rows] of routes) {
+    for (const thread of working) {
+      const rows = routes.get(thread) ?? []
+      const as = ran.get(thread) ?? null
       const running = kinds.get(thread)
       // NOTREcode's own agent names a model, not a kind of account: its thread counts once, as a thread row names it.
       const serving = running === undefined ? [rows.find(row => row.provider === providers.get(thread)) ?? rows[0]] : rows.filter(row => running.has(row.kind))
-      for (const row of serving) {
-        if (row === undefined) continue
-        const account = standInFor(row, ran.get(thread) ?? null) ?? row.account_id
-        byAccount.set(account, (byAccount.get(account) ?? new Set()).add(thread))
-      }
+      // No row names a kind still going: the thread counts under the account its newest turn ran as, which is how a spent
+      // Vibe subscription reaches a Mistral API key that routing never named for the thread.
+      const accounts = serving.length === 0 ? (as === null ? [] : [as.account]) : serving.flatMap(row => (row === undefined ? [] : [countedUnder(row, as)]))
+      for (const account of accounts) byAccount.set(account, (byAccount.get(account) ?? new Set()).add(thread))
     }
 
     return byAccount

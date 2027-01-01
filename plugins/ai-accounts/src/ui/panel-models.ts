@@ -294,10 +294,10 @@ export const modelsTab = PanelDef.fragment((h, model: PanelModel, account: strin
             .on('click', PanelMessage.ToggledFold())
             .children(model.expanded ? '▾ Show fewer models' : `▸ Show ${matching.length - foldAfter} more models`),
         matching.length === 0 &&
-          h.p
-            .class(panelStyles.empty)
-            .attr('data-models-empty', '')
-            .children(settings.models.length === 0 ? 'No models returned yet. Sign in, then refresh the provider catalog.' : 'No models match this search.'),
+          PanelParts.empty(h, {
+            marker: 'data-models-empty',
+            title: settings.models.length === 0 ? 'No models returned yet. Sign in, then refresh the provider catalog.' : 'No models match this search.',
+          }),
       ),
       h.div.class(styles.foot).children(
         h.button

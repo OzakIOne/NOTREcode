@@ -2,8 +2,8 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Effect, FileSystem, Path } from 'effect'
-import { pluginsAnatomy, pluginsDisable, pluginsEnable, pluginsImpact, pluginsList } from '../src/contracts.ts'
-import { scratch, session } from './harness.ts'
+import { pluginsAnatomy, pluginsDisable, pluginsEnable, pluginsImpact, pluginsInstall, pluginsList } from '../src/contracts.ts'
+import { scratch, session, writeGreeter } from './harness.ts'
 
 // Each test boots a runtime with the default built-ins: seconds, not milliseconds.
 const boots = 30_000
@@ -33,6 +33,62 @@ describe('plugins.anatomy and plugins.impact', () => {
               anatomy.contributions.every(each => !anatomy.operations.includes(each.operation)),
               'contributions are to other plugins’ operations',
             )
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  // Owner ask (plans/work/plugin-source.md, work line pse3dsc4): an agent asked to change a plugin finds where its
+  // source is instead of guessing, and where the guide that says how to write it is.
+  it.live(
+    'names the source folder and the author guide of a built-in, never an empty path',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session({
+          home: dirs.home,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const fs = yield* FileSystem.FileSystem
+            const path = yield* Path.Path
+            const anatomy = yield* kernel.invoke(pluginsAnatomy, { id: 'inbox' })
+            assert.strictEqual(anatomy.source?.kind, 'builtin')
+            const directory = anatomy.source?.directory ?? ''
+            assert.isTrue(path.isAbsolute(directory), `a built-in names the folder of this checkout: ${directory}`)
+            assert.match(directory, /\/plugins\/inbox$/u)
+            assert.strictEqual(anatomy.source?.entry, 'src/plugin.ts')
+            assert.isTrue(yield* fs.exists(path.join(directory, 'src', 'plugin.ts')), 'its entry file is in that folder')
+            assert.strictEqual(anatomy.source?.note, null, 'a known folder needs no note')
+            assert.match(anatomy.guide ?? '', /\/docs\/guide\/plugin-author\.md$/u)
+            assert.isTrue(yield* fs.exists(anatomy.guide ?? ''), 'the guide it names is a file of this checkout')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'names the content folder of the version that runs for an installed plugin, with its entry file',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const source = path.join(dirs.sources, 'greeter')
+        yield* writeGreeter({ directory: source })
+        yield* session({
+          home: dirs.home,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const fs = yield* FileSystem.FileSystem
+            yield* kernel.invoke(pluginsInstall, { source, grant: ['trusted'] })
+            const anatomy = yield* kernel.invoke(pluginsAnatomy, { id: 'greeter' })
+            assert.strictEqual(anatomy.source?.kind, 'installed')
+            const directory = anatomy.source?.directory ?? ''
+            assert.isTrue(directory.startsWith(path.join(dirs.home, 'plugins', 'greeter', 'content')), `the folder the running version came from: ${directory}`)
+            assert.strictEqual(anatomy.source?.entry, 'src/greeter.ts')
+            assert.isTrue(yield* fs.exists(path.join(directory, 'src', 'greeter.ts')), 'the entry file is in that folder')
+            assert.match(anatomy.guide ?? '', /plugin-author\.md$/u)
           }),
         })
       }).pipe(Effect.provide(NodeServices.layer)),

@@ -11,7 +11,7 @@ import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { workstreamBoard } from '@notrecode/workstream/contracts'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { FetchHttpClient } from 'effect/http'
-import { SharedField, sharedClient } from './client.ts'
+import { sharedClient } from './client.ts'
 import {
   operations,
   sharedConnect,
@@ -20,13 +20,15 @@ import {
   sharedInvite,
   sharedJoin,
   sharedList,
+  sharedOpenTasks,
   sharedPreview,
   sharedShare,
   sharedTake,
   SharedWorkFailure,
 } from './contracts.ts'
 import { previewItems } from './preview.ts'
-import { sharedPage } from './ui-metadata.ts'
+import { sharedItem, sharedPage } from './ui-metadata.ts'
+import { sharedWorkSource } from './work-source.ts'
 
 const exposures = exposeTools({
   name: 'shared-work',
@@ -43,7 +45,11 @@ const exposures = exposeTools({
         ],
       },
     })),
-    { _tag: 'Internal', operation: sharedInvite.id, reason: 'Requires the protected invitation field on the Work sheet.' },
+    {
+      _tag: 'Internal',
+      operation: sharedInvite.id,
+      reason: 'Its link is shown once in the Shared page’s protected field; a flag or a tool would keep it in history.',
+    },
     {
       _tag: 'Internal',
       operation: sharedJoin.id,
@@ -75,6 +81,11 @@ const exposures = exposeTools({
     },
     {
       _tag: 'Tool',
+      operation: sharedOpenTasks.id,
+      render: { _tag: 'Text', lines: [{ each: 'items', lines: ['{id}  {title}'], empty: 'No open task to share.' }] },
+    },
+    {
+      _tag: 'Tool',
       operation: sharedPreview.id,
       render: {
         _tag: 'Text',
@@ -101,33 +112,41 @@ const runProject = Effect.gen(function* () {
 })
 
 /**
- * The public text of the reviewed tasks, read from the Workstream board of the project notrecode runs in. Without
- * Workstreams there is no board to read, so the review stops and names the switch that turns it on.
+ * The Workstream board of the project notrecode runs in: what a review and the chooser both read. Without Workstreams
+ * there is no board to read, so both stop and name the switch that turns it on.
  */
-const selection = Effect.fn('shared review')(function* (ids: ReadonlyArray<string>) {
+const boardRows = Effect.fn('shared board')(function* () {
   const kernel = yield* Kernel
   if (!(yield* isLoaded(kernel, workstreamBoard.id)))
     return yield* new SharedWorkFailure({
       message: 'Workstreams is off, so there are no tasks to review for sharing.',
       hint: 'Enable Workstreams with `notre plugins enable workstream`, then review the tasks again.',
     })
-  // Nothing picked yet: the review opens empty at once, without reading the repository.
-  if (ids.length === 0) return []
   const root = yield* runProject
   if (root === null)
     return yield* new SharedWorkFailure({
       message: 'no repository to read: notrecode runs outside a project',
       hint: 'Run `notre` from inside the repository that holds the tasks.',
     })
-  const board = yield* kernel
-    .invoke(workstreamBoard, { roots: [root], changelog: false })
-    .pipe(
-      Effect.mapError(
-        () => new SharedWorkFailure({ message: 'Could not read the tasks of this repository.', hint: 'Check the work files, then review again.' }),
-      ),
-    )
 
-  return yield* previewItems(board.rows, ids)
+  return yield* kernel.invoke(workstreamBoard, { roots: [root], changelog: false }).pipe(
+    Effect.mapError(() => new SharedWorkFailure({ message: 'Could not read the tasks of this repository.', hint: 'Check the work files, then review again.' })),
+    Effect.map(board => board.rows),
+  )
+})
+
+/** The public text of the reviewed tasks; nothing picked reads no repository at all. */
+const selection = Effect.fn('shared review')(function* (ids: ReadonlyArray<string>) {
+  if (ids.length === 0) return []
+
+  return yield* previewItems(yield* boardRows(), ids)
+})
+
+/** The open tasks a maintainer may choose from: every open item of the board, without its body. */
+const openTasks = Effect.fn('shared open tasks')(function* () {
+  return {
+    items: (yield* boardRows()).filter(row => row.kind === 'item' && row.state === 'open').map(row => ({ id: row.id, title: row.title })),
+  }
 })
 
 export const sharedWorkPlugin = () =>
@@ -152,16 +171,17 @@ export const sharedWorkPlugin = () =>
         contribute(sharedInvite).impl({
           name: 'service',
           strength: 'default',
+          // The invitation link comes back redacted, for the page's masked field alone: invite stays off the CLI, the
+          // agent tools and the MCP server, where a shown-then-forgotten value has nowhere to go.
           run: ({ name }) =>
             Effect.gen(function* () {
-              const field = yield* SharedField
-              if (!field || !(yield* callerDecides))
+              if (!(yield* callerDecides))
                 return yield* new SharedWorkFailure({
-                  message: 'A private field is required.',
-                  hint: 'Open the protected invitation field on your own installation.',
+                  message: 'Only a maintainer invites a contributor.',
+                  hint: 'Open Workstreams › Shared on your own installation and press Invite there.',
                 })
 
-              return yield* installed(client.invite(name, field.show))
+              return yield* installed(client.invite(name))
             }),
         }),
         contribute(sharedJoin).impl({
@@ -177,11 +197,7 @@ export const sharedWorkPlugin = () =>
 
               return yield* installed(
                 // The token goes to the secret store and is shown nowhere: the field takes the link, never gives one back.
-                client.join(
-                  link,
-                  value => kernel.invoke(secretsSet, { value, for: 'shared-work' }).pipe(Effect.map(saved => saved.reference)),
-                  () => Effect.void,
-                ),
+                client.join(link, value => kernel.invoke(secretsSet, { value, for: 'shared-work' }).pipe(Effect.map(saved => saved.reference))),
               )
             }),
         }),
@@ -204,11 +220,15 @@ export const sharedWorkPlugin = () =>
               return { ...(yield* installed(client.preview)), publicItems: items }
             }),
         }),
+        contribute(sharedOpenTasks).impl({ name: 'board', strength: 'default', run: () => openTasks() }),
         contribute(sharedConnect).impl({ name: 'service', strength: 'default', run: input => installed(client.connect(input)) }),
         contribute(sharedList).impl({ name: 'service', strength: 'default', run: () => installed(client.list) }),
         contribute(sharedDisconnect).impl({ name: 'service', strength: 'default', run: () => installed(client.disconnect) }),
         whenLoaded(exposures),
-        contributeUi({ plugin: 'shared-work', entries: [sharedPage] }),
+        // Its own rows in the Workstreams list (`workstream.sources`, source `Shared`), only while Workstreams is on and
+        // this installation joined a shared list.
+        ...sharedWorkSource(locations === null ? Effect.succeed(false) : client.joined.pipe(Effect.provide(services))).map(whenLoaded),
+        contributeUi({ plugin: 'shared-work', entries: [sharedPage, sharedItem] }),
       ]
     }),
   })

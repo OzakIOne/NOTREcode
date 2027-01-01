@@ -348,7 +348,6 @@ const styles = {
   missingDiff: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0, paddingBlock: 0.5, paddingInline: 1 }),
   missingDiffNote: css.class({ margin: 0, flex: '1 1 auto', minWidth: 0, color: 'fg-muted', fontSize: 'sm', overflowWrap: 'anywhere' }),
   missingDiffProblem: css.class({ margin: 0, flex: '1 1 auto', minWidth: 0, color: 'danger-ink', fontSize: 'sm', overflowWrap: 'anywhere' }),
-  missingDiffLoading: css.class({ flex: '1 1 auto', minWidth: 0, color: 'fg-muted', fontSize: 'sm' }),
   missingDiffLink: css.class({ flex: 'none' }),
   moreLines: css.class({
     display: 'flex',
@@ -491,16 +490,7 @@ const DrawnPatch = (
       )
     }
     if (loadedDiffEntry._tag === 'Loading') {
-      return h.div
-        .class(styles.missingDiff)
-        .children(
-          h.div
-            .class(styles.missingDiffLoading)
-            .attr('role', 'status')
-            .attr('aria-busy', 'true')
-            .attr('data-diff-loading', file.path)
-            .children('Loading the diff…'),
-        )
+      return h.div.class(styles.missingDiff).children(PanelParts.loading(h, { label: 'Loading the diff…', rows: 4 }).attr('data-diff-loading', file.path))
     }
     if (loadedDiffEntry._tag === 'Failed') {
       const sentence =

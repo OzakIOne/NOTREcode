@@ -9,7 +9,8 @@ import { Clock, Effect, Schema, Stream } from 'effect'
  * One row's time (`timeline.message.meta`, `timeline.tool.meta`, `timeline.rail.meta`): the slot hands it `{ at }`, and
  * it draws that time in the configured style, the full date as its tooltip. A row with no time yet (a call still
  * streaming: `at` is `0`) never mounts one: its `when` (`ui-metadata.ts`) leaves it to the shell. The relative style reads the clock again every 30 seconds; the absolute one
- * only when it mounts.
+ * only when it mounts. The slot also passes the page's `clockStyle`: a change to it is a changed param, so the host mounts
+ * the stamp again in the new form (the text itself reads the page's clock style, `TextKit`).
  */
 
 export const StampMessage = UiSchema.TaggedEnum({

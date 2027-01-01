@@ -680,7 +680,10 @@ export const fleetHostSet = defineOperation({
 export const fleetHostConnect = defineOperation({
   id: 'fleet.hostConnect',
   kind: 'mutation',
-  personOnly: 'choose that machine under “Runs on” in a new thread',
+  personOnly: {
+    step: 'choose that machine under “Runs on” in a new thread',
+    undo: 'choose another machine under “Runs on”',
+  },
   exposure: ['admin'],
   description:
     "Makes a connected machine ready for threads, when a person chooses it under Runs on: starts NOTREcode there over the machine's own fleet connection (or finds the one that runs), pairs it with a one-time code nobody sees, and answers the paired server's name. Ending the call before it answers stops what it started and leaves no pairing. A machine marked not for threads or paused is refused. Allowed hours keep agents off a machine, not the person who chooses it: started outside them, it runs until they end next. Runs only when the person asked.",

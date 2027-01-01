@@ -142,19 +142,14 @@ Layouts are per device (the shell mints a device id per browser profile); preset
 
 ## Tests
 
-`pnpm exec vitest run plugins/docklayout`:
+`pnpm exec vitest run plugins/docklayout`
 
-1. `test/layout.test.ts` (unit, 19): schema refusals, every operation, no-op identity, the property test, document round trips, v1 migration, unknown versions, `pruneKinds`.
-2. `test/ui-panels.test.ts` (unit, 27, happy-dom): two instances keep their own state, a body's event opens its panel, singletons and instance keys focus, a second single-instance panel closed on restore and apply, drag past the threshold, click never moves, cancel, pointer and keyboard resize, saved document restore, saves after the read, keyboard and group actions, floating moves, phone close-back, Focus panel, docks, presets; `test/ui-slots.test.ts` the slot budgets; `test/ui-reload.test.ts` make-before-break.
-3. `test/gesture.test.ts` (unit, 3): the FSM's legal transitions and the lost-release regression.
-4. `test/registry.test.ts` (unit, 4): ordering and cycles, one load for concurrent callers and retry after failure, unregister, slot keys; `test/ui-sources.test.ts` (unit, 10): grants, module factory refusals, a stored `version` key on a `Module` source decoded away, `ui.contributions` → registry → modules, islands and frames drawn as children.
-5. `test/plugin.test.ts` (unit, 4): layouts per device, invalid tree refused, reset, presets newest first with a recovery hint, `ui.contributions` by slot, `ui.module` paths and symlink escape refused.
-6. `test/bundle-budget.test.ts` (unit, Vite build): the budgets above.
-7. The real-browser proof of dragging, resizing, reload and the phone's one-panel view is the web shell's (below); the package's own Foldkit demo page and its Playwright test left with Foldkit (2026-11-29).
-
-Browser, in the web shell (`apps/web/test/`): `phone-nav.system.test.ts` (the bottom bar and its More sheet, a panel closed from the sheet), `panel-single.system.test.ts` (a restored layout with two Usage panels closes one instead of crashing the page) and `focus.system.test.ts` (Ctrl+Alt+Z and the palette row on a desktop and a phone, the layout back on leaving). `NOTRECODE_SCREENSHOTS=1` writes their screenshots under `apps/web/artifacts`.
-
-CLI: `apps/cli/test/docklayout.test.ts` drives the generated `notre docklayout presets save|list|get|remove`, `notre docklayout get` and `notre ui contributions` against a scratch home (an invalid tree refused, `remove` refused without `--yes`); `NOTRECODE_SCREENSHOTS=1` records [apps/cli/artifacts/docklayout-presets.txt](../../apps/cli/artifacts/docklayout-presets.txt).
+Covers the document and its migrations, the store, the gesture FSM, the registry, the view and the bundle budget (a
+Vite build of `test/bundle-entry.ts`, measured by `node plugins/docklayout/test/print-bundle-size.ts`). The
+real-browser proof of dragging, resizing, reload and the phone's one-panel view lives in the web shell
+(`apps/web/test/`), the CLI proof in `apps/cli/test/docklayout.test.ts`; `NOTRECODE_SCREENSHOTS=1` records
+[apps/cli/artifacts/docklayout-presets.txt](../../apps/cli/artifacts/docklayout-presets.txt). The package's own
+Foldkit demo page and its Playwright test left with Foldkit (2026-11-29).
 
 ## Progress (2026-11-25, h-design)
 

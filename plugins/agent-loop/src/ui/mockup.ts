@@ -7,6 +7,7 @@ import { type Draft, DraftFiles, type FileAction, FileDraft, FileEvent, filesVie
 import { Attachments, Pending, PickedFile } from '@notrecode/threads/web/attachments'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { PluginComposer } from '@notrecode/web-plugin/composer'
 import { classes, srOnly, truncate } from '@notrecode/web-plugin/design'
 import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -1300,16 +1301,10 @@ export const MockupSetNoDeps = MockupDef.make({
     }
 
     /** Words and the files that go with them, on one line. */
-    const wordsView = (field: View.Children<MockupMessage>) =>
-      h.div.class(styles.words).children(
-        field,
-        open &&
-          press('icon', MockupMessage.Files({ id: place, threadId, action: { _tag: 'Pick' } }))
-            .attr('aria-label', 'Attach files')
-            .attr('data-tip', 'Attach files')
-            .attr('data-mockup-attach', '')
-            .children(icon(`${iconMasks.attach} ${styles.toolIcon}`)),
-      )
+    const wordsView = (field: View.Children<MockupMessage>) => {
+      const attach = PluginComposer.attach(h, { onPress: MockupMessage.Files({ id: place, threadId, action: { _tag: 'Pick' } }) })
+      return h.div.class(styles.words).children(field, open && attach.attr('data-mockup-attach', ''))
+    }
 
     /** What the person answered before the agent changed this decision. */
     const earlierView = (each: MockupDecision) =>

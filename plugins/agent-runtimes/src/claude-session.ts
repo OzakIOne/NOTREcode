@@ -95,6 +95,39 @@ const keeperIdFor = Effect.fn('claude session keeper id')(function* (input: { re
 })
 
 /**
+ * Ends the thread's warm sessions whose account a turn of the thread no longer runs on: a person chose another account for
+ * the thread (`accounts.useForThread`), and the lease now leads with that choice, so the session's prompt cache may not
+ * take the next turn. Called once a turn ended, never during one: a session a turn joined since is `kept` by its keeper
+ * (`KeeperClient.reap`), and one whose background task works is never touched (`reapRank`), so the choice takes effect at
+ * a later pause. The next turn then starts a CLI on the chosen account and resumes the conversation as a session that
+ * ended before does: a carry into the other profile, or a fresh session told what it continues.
+ */
+const endLeftBehind = Effect.fn('claude session end left behind')(function* (input: {
+  readonly home: string
+  readonly threadId: string
+  /** Whether a person chose another account for the thread than the one a session runs on. */
+  readonly leftBehind: (account: string | null) => Effect.Effect<boolean>
+}) {
+  const found = yield* Effect.forEach(yield* sessionIds(input.home), id => KeeperClient.find({ home: input.home, runId: id }), { concurrency: 'unbounded' })
+  const mine = found.flatMap(each => (Option.isSome(each) && each.value.threadId === input.threadId && reapRank(each.value) !== null ? [each.value] : []))
+  let ended = 0
+  yield* Effect.forEach(
+    mine,
+    record =>
+      Effect.gen(function* () {
+        if (!(yield* input.leftBehind(record.account))) return
+        if ((yield* KeeperClient.reap(record)) === 'kept') return
+        lastUsed.delete(record.runId)
+        yield* KeeperClient.finish({ home: input.home, runId: record.runId })
+        ended += 1
+      }),
+    { discard: true },
+  )
+
+  return ended
+})
+
+/**
  * Makes room for a new warm session: while `cap` or more idle ones run under this home, stop one, by `reapRank` and
  * then least recently used. A session answering a turn is never stopped, whichever server drives it; an idle one this
  * process never used (a previous server's) counts as the oldest. One whose background task works counts towards the cap
@@ -559,6 +592,7 @@ export const ClaudeSessions = {
   answerOnce,
   keeperIdOf,
   keeperIdFor,
+  endLeftBehind,
   idleCapFor,
   makeRoom,
   begin: (id: string) => void inFlight.add(id),

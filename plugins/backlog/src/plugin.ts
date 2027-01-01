@@ -180,6 +180,11 @@ const exposures = exposeTools({
       reason:
         "The done rule's attributed branch: a plugin that verified the work moves the item for the person accountable for it (task-collab); an agent never calls it directly.",
     },
+    {
+      _tag: 'Internal' as const,
+      operation: trackerSources.id,
+      reason: 'one registry of outside trackers: the board and the work items read it to know which trackers each one syncs',
+    },
   ],
 })
 

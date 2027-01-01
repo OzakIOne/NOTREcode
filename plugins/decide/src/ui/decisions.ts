@@ -309,7 +309,7 @@ export const DecisionsNoDeps = DecisionsDef.make({
             .value(model.query)
             .on('input', ({ value }) => DecisionsMessage.Searched({ value })),
           !model.loaded
-            ? h.p.class(settingsNote).children('Reading the callers…')
+            ? PanelParts.loading(h, { label: 'Reading the callers…', rows: 3, marker: 'data-decisions-callers-loading' })
             : shown.length === 0
               ? h.p
                   .class(settingsNote)

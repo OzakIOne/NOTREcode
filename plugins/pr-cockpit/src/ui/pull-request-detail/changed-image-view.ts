@@ -2,6 +2,7 @@ import { Mount } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { phoneTargets } from '@notrecode/web-plugin/design'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Schema } from 'effect'
 import type { PullRequestFile } from '../../domain/pull-request-files.ts'
 import { PullRequestImageMediaType } from '../../domain/pull-request-image.ts'
@@ -59,15 +60,6 @@ const styles = {
   image: css.class({ display: 'block', maxWidth: '100%' }),
   fallback: css.class({ color: 'fg-muted', fontSize: 'sm', overflowWrap: 'anywhere' }),
   meta: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
-  loading: css.class({
-    display: 'flex',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    minHeight: '28px',
-    color: 'fg-muted',
-    fontSize: 'sm',
-    phone: { minHeight: 'tap' },
-  }),
   problem: css.class({ margin: 0, color: 'danger-ink', fontSize: 'sm', overflowWrap: 'anywhere' }),
   actions: css.class({ display: 'flex', alignItems: 'center', gap: 1 }),
 }
@@ -191,9 +183,7 @@ export const ChangedImageArea = (
     )
   }
   if (entry._tag === 'Reading') {
-    return wrapper.children(
-      h.div.class(styles.loading).attr('aria-busy', 'true').attr('role', 'status').attr('data-changed-image-loading', file.path).children('Loading image…'),
-    )
+    return wrapper.children(PanelParts.loading(h, { label: 'Reading the image…', rows: 2 }).attr('data-changed-image-loading', file.path))
   }
   if (entry._tag === 'Failed') {
     return wrapper.children(

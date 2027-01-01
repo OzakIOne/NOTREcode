@@ -43,7 +43,7 @@ import {
 } from '@notrecode/threads/timeline'
 import { CompactedSummary } from '@notrecode/threads/contracts/compacted-summary'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { copyRich, copyText } from '@notrecode/web-plugin/clipboard'
+import { copyRich, copyText, RichCopy } from '@notrecode/web-plugin/clipboard'
 import { CommandLines } from '@notrecode/web-plugin/command-line'
 import { messageCopyPayload, messageCopyTip } from '@notrecode/threads/web/message-copy'
 import type { IslandEvents } from '@notrecode/web-plugin'
@@ -61,7 +61,7 @@ import { type Embed, InlineRefs } from '@notrecode/web-plugin/inline-refs'
 import { type LinkedFile, PageEdge, TimelineFacts, timelineChannels } from './timeline-facts.ts'
 import { OwnCount, ThreadLine } from './thread-line.ts'
 import { uploadingWords } from './uploading.ts'
-import { TextKit, wallSeconds } from '@notrecode/runtime-contracts/text'
+import { ClockStyle, TextKit, wallSeconds } from '@notrecode/runtime-contracts/text'
 import { type MessageAnchor, Quotes } from '@notrecode/threads/contracts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { sinceFactsChannels } from '@notrecode/web-plugin/since-facts'
@@ -84,6 +84,8 @@ const SlotWait = pagePart('SlotWait', () => import('@notrecode/runs/web/slot-wai
 const TimelineProps = Schema.Struct({
   /** The layout's panel id: the channel the thread view publishes this tab's rows on. */
   panel: Schema.String,
+  /** `web.clockStyle`: a change reaches the rows as a new prop, so each time they print is drawn again in that form. */
+  clockStyle: Schema.optionalKey(ClockStyle),
   /** The thread's one line at the end of the rows (`thread-line.ts`); a page with no composer (a replay) draws none. */
   line: Schema.optionalKey(
     Schema.Struct({
@@ -201,15 +203,6 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   /** The thread's one line was pressed, or left with Escape (`close`). */
   ToldLine: { told: Schema.Literals(['Pressed', 'Left', 'Emptied']) },
 })
-
-/** Whether `copyRich` can put a picture on this page's clipboard: plain HTTP has no `navigator.clipboard`. */
-const canCopyImages = (): boolean => {
-  if (!('navigator' in globalThis)) return false
-  // SAFETY: `navigator.clipboard` is missing outside a secure context, which the `undefined` check handles.
-  // oxlint-disable-next-line notrecode/no-secure-context-api -- guarded: only reads whether the API exists
-  const clipboard = navigator.clipboard as Clipboard | undefined
-  return clipboard !== undefined && 'ClipboardItem' in globalThis && 'write' in clipboard
-}
 
 /** The clipboard write behind a message's Copy: typed, so a replay or a test reads which message it copied. */
 export const CopyMessage = Command.make(
@@ -3494,7 +3487,14 @@ export const Timeline = TimelineDef.make({
       // Plugin details beside the row's head (`timeline.tool.meta`, or the tool's own), outside its button.
       const meta = slotItems(h, {
         slot: metaSlot,
-        params: { threadId: facts.threadId, callId: row.callId, tool: row.tool, at: String(row.at), status: row.status },
+        params: {
+          threadId: facts.threadId,
+          callId: row.callId,
+          tool: row.tool,
+          at: String(row.at),
+          status: row.status,
+          clockStyle: h.props.clockStyle ?? 'none',
+        },
         key: `meta:${row.key}`,
         onEmit: openedPanel,
       })
@@ -3633,7 +3633,15 @@ export const Timeline = TimelineDef.make({
         const failedError = unmet ? TimelineRead.shortError(call.result?.output) : ''
         const meta = slotItems(h, {
           slot: metaSlot,
-          params: { threadId: facts.threadId, callId: call.callId, tool: call.tool, at: String(call.at), status: call.status, place: 'line' },
+          params: {
+            threadId: facts.threadId,
+            callId: call.callId,
+            tool: call.tool,
+            at: String(call.at),
+            status: call.status,
+            place: 'line',
+            clockStyle: h.props.clockStyle ?? 'none',
+          },
           key: `meta:${call.key}`,
         })
         return h.li.key(call.key).children(
@@ -3795,6 +3803,7 @@ export const Timeline = TimelineDef.make({
                 threadId: facts.threadId,
                 messageId: item.messageId,
                 at: String(item.at),
+                clockStyle: h.props.clockStyle ?? 'none',
                 // Its first words, for a plugin quoting the message (the comments popover): sliced first, since it runs per draw.
                 excerpt: TextKit.clip({ text: item.text.slice(0, 400).replaceAll(/\s+/gu, ' ').trim(), max: 280 }),
               },
@@ -3810,7 +3819,7 @@ export const Timeline = TimelineDef.make({
         .attr('data-copy', item.key)
         .attr('aria-label', copied ? 'Copied' : 'Copy message')
         .attr('aria-busy', copying ? 'true' : undefined)
-        .attr('data-tip', copied ? 'Copied' : messageCopyTip({ imagesCopy: canCopyImages() }))
+        .attr('data-tip', copied ? 'Copied' : messageCopyTip({ imagesCopy: RichCopy.available() }))
         .on(
           'click',
           cut

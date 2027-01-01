@@ -138,8 +138,11 @@ const failed = (message: string, hint: string) => new PluginOperationFailed({ me
 
 const outputTail = 4000
 
-/** Runs the scaffold's tests with the vitest this notrecode resolves, on the runtime running notrecode. Bounded by `timeout`. */
-const runTests = Effect.fn('tests run')(function* (options: { readonly directory: string; readonly timeout: Duration.Input }) {
+/**
+ * Runs a plugin folder's tests with the vitest this notrecode resolves, on the runtime running notrecode. Bounded by
+ * `timeout`. Also what `plugins.edit.apply` runs on a draft that carries a `test/` folder: a red check never goes live.
+ */
+export const runTests = Effect.fn('tests run')(function* (options: { readonly directory: string; readonly timeout: Duration.Input }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const path = yield* Path.Path
   const host = yield* Host

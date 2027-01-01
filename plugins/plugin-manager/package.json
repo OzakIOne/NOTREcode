@@ -55,7 +55,8 @@
     "@notrecode/themes": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "node-diff3": "4.0.0"
   },
   "devDependencies": {
     "@notrecode/ui-scenes": "workspace:*"

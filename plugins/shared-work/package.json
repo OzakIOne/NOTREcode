@@ -8,7 +8,8 @@
     "./builtin": "./src/builtin.ts",
     "./client": "./src/client.ts",
     "./contracts": "./src/contracts.ts",
-    "./ui/shared": "./src/ui/shared.ts"
+    "./ui/shared": "./src/ui/shared.ts",
+    "./ui/item": "./src/ui/item.ts"
   },
   "dependencies": {
     "@effect/ui": "catalog:",

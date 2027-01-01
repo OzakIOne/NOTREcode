@@ -160,33 +160,9 @@ the thread's oldest checkpoints, their file lists and the blobs no other checkpo
 
 `pnpm exec vitest run plugins/checkpoints`
 
-- `test/blobs.test.ts` — real temporary trees: content addressing (identical content hashed once), `.jj`/`.git`/
-  `node_modules` ignored, restore puts content back / removes files added later / is a no-op when unchanged, per-file and
-  total byte limits mark the capture truncated.
-- `test/checkpoints.test.ts` — kernel with `runs`, `threads`, `tools-core`, a real `agent.turn` run kind and the plugin
-  (blob fallback): a checkpoint per turn start at the newest message seq, manual `checkpoints.create`, `checkpoints.list`
-  ordering and limit, `checkpoints.diff` files, patch and message counts, rewind requires
-  confirm, nothing-to-rewind, unknown id, restore of the turn-start content, dedupe on a resumed turn,
-  `CheckpointForkUnavailable`, and the truncated-checkpoint refusal.
-- `test/blob-diff.test.ts` — `checkpoints.diff` of a blob checkpoint: added, modified and removed files with their
-  unified patch and line counts, a file with no final newline, binary files with null counts and no text hunks, a
-  `maxBytes` cut at a file boundary, and a very large file left out with `patchTruncated`.
-- `test/checkpoints.system.test.ts` — a **real JJ repository and workspace** (`workspace` auto-provisioned): turn 1
-  edits `work.txt`, turn 2 edits it again, `checkpoints.diff` reports it modified, rewind restores the turn-start content,
-  the first checkpoint's rewind removes the file, and `conversation: true` creates a real fork through `threads.fork`
-  with exactly the messages up to the checkpoint while the source thread keeps its history. **Diff since a turn or a
-  message**: since turn 2 only turn 2's edit (`+1`/`-1`, the patch shows `-turn one`/`+turn two`), since turn 1 both
-  (the file is added), a message resolves to the same checkpoints as the turn it started, a large file and
-  `maxBytes: 1000` cut the patch with `patchTruncated`, and a message no checkpoint was taken at or before refuses with
-  `CheckpointSinceUnavailable`. Next case: a broken `jj` command makes the capture fail as a warning without failing the
-  turn (the run completes; no checkpoint is recorded). Last case: a **multi-repo workspace** (a folder of two JJ
-  repositories and one git repository) records a `repos` checkpoint with one commit per repository, `checkpoints.diff`
-  reports all of them with the repository name as the path prefix (a git member's untracked file has null counts and no
-  patch section), and one `checkpoints.rewind { files }` restores all three (`restored`/`removed` per repository).
-- `test/checkpoints-diff-cli.system.test.ts` — the generated `notre checkpoints diff` over two real scripted turns in a
-  real JJ project (`NOTRECODE_SCREENSHOTS=1` records
-  [checkpoints-diff.txt](../../plugins/checkpoints/artifacts/checkpoints-diff.txt)): `--since-message` and `--since-turn` show the
-  second turn's `+1`/`-1` patch, and the first message reaches back to the first turn.
+Covers blobs, every operation, diffs and rewinds against a real JJ repository and workspace. The generated
+`notre checkpoints diff` session is recorded with `NOTRECODE_SCREENSHOTS=1` in
+[artifacts/checkpoints-diff.txt](artifacts/checkpoints-diff.txt).
 
 ## Open
 

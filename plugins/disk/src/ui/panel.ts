@@ -790,7 +790,7 @@ export const DiskNoDeps = DiskDef.make({
         .children(
           PanelParts.header(h, { title: 'Storage' }),
           model.error === ''
-            ? h.p.attr('data-disk-loading', '').class(panelClasses.note).children('Reading the last walk…')
+            ? PanelParts.loading(h, { label: 'Reading the last walk…', rows: 3, marker: 'data-disk-loading' })
             : h.p.attr('data-disk-error', '').attr('role', 'alert').class(panelClasses.error).children(model.error),
           HintActions.buttons(h, model.error),
         )

@@ -3,6 +3,7 @@ import type { Html } from '@effect/ui/html'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { CommandLines } from '@notrecode/web-plugin/command-line'
 import { stepTrail } from '@notrecode/web-plugin/step-trail'
+import { tabStrip } from '@notrecode/web-plugin/tab-strip'
 import { Effect, Option, Schema } from 'effect'
 import { Component, Mount } from '@effect/ui'
 import type { OnboardingStepStatus } from '../../contracts.ts'
@@ -52,39 +53,10 @@ const styles = {
     borderRadius: 'sm',
     backgroundColor: 'bg',
   }),
-  /** A manager's tab: the three a step may install with, small, above the line they change. */
-  managers: css.class({ display: 'flex', flexWrap: 'wrap', gap: 0.5 }),
   line: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),
   code: css.class({ fontFamily: 'mono', fontSize: 'xs', color: 'fg', flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', fontVariantLigatures: 'none' }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
   from: css.class({ color: 'fg-muted', fontSize: '2xs' }),
-}
-
-const managerFace = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  minHeight: '24px',
-  paddingInline: 0.75,
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'transparent',
-  borderRadius: 'sm',
-  backgroundColor: 'transparent',
-  color: 'fg-muted',
-  fontFamily: 'mono',
-  fontSize: '2xs',
-  cursor: 'pointer',
-  _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-  _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-  phone: { minHeight: 'tap', minWidth: 'tap' },
-  touch: { minHeight: 'tap', minWidth: 'tap' },
-} as const
-
-const managerStyles = {
-  rest: css.class(managerFace),
-  // The tab whose command the line below shows: the quiet surface, so the choice reads without a second colour.
-  picked: css.class(managerFace, { backgroundColor: 'bg-raised', color: 'fg', borderColor: 'border-strong' }),
 }
 
 const SettingWrite = Schema.Struct({ key: Schema.NonEmptyString })
@@ -209,7 +181,7 @@ const listOf = <M>(
                     .children(
                       managers.length > 1 &&
                         h.div
-                          .class(styles.managers)
+                          .class(tabStrip.list)
                           .attr('data-part', 'setup-managers')
                           .attr('role', 'tablist')
                           .attr('aria-label', 'package manager')
@@ -221,7 +193,7 @@ const listOf = <M>(
                                 .attr('role', 'tab')
                                 .attr('data-manager', manager.id)
                                 .attr('aria-selected', manager.id === picked ? 'true' : 'false')
-                                .class(manager.id === picked ? managerStyles.picked : managerStyles.rest)
+                                .class(tabStrip.tab)
                                 .on('click', on.pick(step.plugin, step.id, manager.id))
                                 .children(manager.id),
                             ),

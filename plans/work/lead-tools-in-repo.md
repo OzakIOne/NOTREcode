@@ -186,7 +186,7 @@ owner's installation.
 
 ## December 23 documentation hold
 
-- [ ] Finish request 3hmsy7xw when the changes under `1e0f62c51510` leave review. Remove the December 7 pointer and its index row together, point plans 09 and 17 at the new homes, and trim Tests in checkpoints, docklayout, leftovers, plugin-manager, pr-steward, reviews, webmcp, workspace and workstream-github. ^7kw4yn3r
+- [x] Finish request 3hmsy7xw: remove the December 7 pointer and its index row, point plans 09 and 17 at the new homes, trim the Tests of nine plugin READMEs. Done 2027-01-01: the page and its row are gone, plans 09, 17, 31 and 33 name `db-space.md`, `fleet-priorities.md` or the `jj file show -r 8350ffdc2d5c` command, each README keeps its run command, hand steps and gaps. research/lead-tools/queue.md and the verification/quality/qs-2026-12-12 reports were already gone. ^7kw4yn3r
 - [x] Checked the sample worklist for request 3hmsy7xw on CachyOS. The panel and menu tests passed in `96ad87d51e3b1858` and the board tests passed in `dbe80c0ea1dbd215`. ^q4td6s2p
 
 ## Verification still open

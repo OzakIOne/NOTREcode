@@ -226,11 +226,10 @@ if part cases; then
 lg_do() { PATH="$T/bin:$PATH" LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$G bash -c '. "$1"; shift; "$@"' _ "$LG" "$@"; }
 while IFS='|' read -r name source kind file; do
   [ -n "$name" ] || continue
-  rm -rf "$G"/*; : >"$G/unrun.files"; : >"$G/moved.untested"; : >"$G/direct.unrun"; : >"$G/linked.unrun"
+  rm -rf "$G"/*; : >"$G/unrun.files"; : >"$G/direct.unrun"; : >"$G/linked.unrun"
   case $source in
     direct) printf '%s\n' "$file" >"$G/direct.unrun" ;;
     linked) printf '%s\tmarks lib.ts\n' "$file" >"$G/linked.unrun" ;;
-    moved) printf '%s\n' "$file" >"$G/moved.untested" ;;
     reached) printf 'reached\t%s\n' "$file" >"$G/system.deferred" ;;
     own) printf 'own\t%s\n' "$file" >"$G/system.deferred" ;;
   esac
@@ -286,17 +285,13 @@ echo src/a.ts >"$T/x/logs/20261222-101500-one/changed.files"
 echo "extra2.test.ts > rest > breaks" >"$T/x/logs/20261222-101500-one/tests.failing"
 set_case 0 0 0 30
 LAND_GATE_DEADLINE=2 run_gate
-check "a file an earlier gate saw red leads the one run of the rest, and is named untested when that run is cut" '[ "$(grep -c . "$T/vitest-runs")" = 2 ] && grep -q "extra2.test.ts extra1.test.ts" "$T/vitest-runs" && echo "$GATETIME" | grep -q "untested 2 "'
-check "the verdict names the likely-red file that was cut, apart from the other untested files, and does not call it main-check's" 'echo "$GATETIME" | grep -q "; likely-red files not run: extra2.test.ts;" && ! echo "$GATETIME" | grep -qE "main-check (runs|owns)" && [ "$(cat "$G/moved.untested")" = extra2.test.ts ]'
-gate_do() { PATH="$T/bin:$PATH" LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$G bash -c '. "$1"; shift; "$@"' _ "$LG" "$@"; }
-echo " ✓ extra2.test.ts (1 test) 3ms" >>"$G/tests.log"
-check "a likely-red file that finished before the cut is not named" '[ -z "$(gate_do moved_untested)" ]'
+check "a file an earlier gate saw red leads the floor, and the rest is the other file" 'grep -qx extra2.test.ts "$G/floor.files" && grep -qx extra1.test.ts "$G/extra.files"'
 check "the run still holds every selected file once" '[ "$(grep -o "[a-z0-9]*\.test\.ts" "$T/vitest-runs" | sort | tr "\n" " ")" = "changed.test.ts extra1.test.ts extra2.test.ts guard.test.ts " ]'
-# A shard-unit.ts that can wait for the floor names SHARD_LOCAL_AFTER; only then are the likely reds moved into a split rest.
+# A shard-unit.ts that can wait for the floor names SHARD_LOCAL_AFTER; only then does the rest go to the other hosts.
 direct_sel extra1.test.ts ''; set_case 0 0 0 0; echo '# SHARD_LOCAL_AFTER' >"$W/tooling/land-shard/shard-unit.ts"
 STUB_NO_SHARD=0 LAND_SHARD_ABOVE=-1 LAND_GATE_DEADLINE=60 run_gate
 echo '#' >"$W/tooling/land-shard/shard-unit.ts"
-check "a split rest is told its likely-red file and its direct test apart" '[ "$(cat "$T/shard-red")" = extra2.test.ts ] && [ "$(cat "$T/shard-first")" = extra1.test.ts ]'
+check "a split rest is told its direct test apart, and no file but one an earlier gate failed" '[ -z "$(cat "$T/shard-red" 2>/dev/null)" ] && [ "$(cat "$T/shard-first")" = extra1.test.ts ]'
 # A file an earlier gate refused a line for is planned with the likely reds, before the direct tests (e52c0c20565b).
 echo "extra1.test.ts > rest > breaks" >"$T/x/logs/20261222-101500-one/tests.new"
 mkdir -p "$W/tooling/test-select"; printf "'--budget' '--red-before'\n" >"$W/tooling/test-select/main.ts"

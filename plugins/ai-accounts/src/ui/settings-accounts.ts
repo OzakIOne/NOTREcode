@@ -34,6 +34,7 @@ import { changeEvents } from '@notrecode/web-plugin/change-signals'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { pageSettingsUrl } from '@notrecode/web-plugin/page-settings-url'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 
 /**
  * Settings › Accounts as an Effect UI component: the CLI logins detected on this machine, one row per account with its
@@ -597,7 +598,9 @@ export const AccountsNoDeps = AccountsDef.make({
               h.ul.class(styles.cards).children(...views.flatMap(accountCard)),
             ),
         ),
-        !model.loaded && model.error === '' && h.p.attr('id', id('loading')).attr('role', 'status').class(styles.note).children('Loading accounts…'),
+        !model.loaded &&
+          model.error === '' &&
+          PanelParts.loading(h, { label: 'Reading the accounts…', rows: 3, marker: 'data-accounts-loading' }).attr('id', id('loading')),
         model.loaded &&
           empty &&
           h.p.attr('id', id('empty')).class(styles.note).children('No AI account yet: add the CLI sign-in you already use, or an API key.'),

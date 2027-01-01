@@ -299,7 +299,16 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
    * the page once it is idle and answers every later asset, and Playwright never routes a request a worker answers
    * (playwright#1090), so the intercepted list would stay empty while the page loads.
    */
-  const open = (viewport: Viewport, options: { readonly as?: string; readonly navigationTimeout?: number; readonly serviceWorkers?: 'allow' | 'block' } = {}) =>
+  const open = (
+    viewport: Viewport,
+    options: {
+      readonly as?: string
+      readonly navigationTimeout?: number
+      readonly serviceWorkers?: 'allow' | 'block'
+      /** The browser's own zone (the server's `TZ` does not reach the page): a test that pins the hour names the same zone here. */
+      readonly timezoneId?: string
+    } = {},
+  ) =>
     Effect.promise(async () => {
       // Reduced motion settles the drawer and dialog at once, so a screenshot never catches them mid-slide.
       const page = await newPage({
@@ -309,6 +318,7 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
         hasTouch: viewport.touch ?? false,
         isMobile: viewport.touch ?? false,
         serviceWorkers: options.serviceWorkers ?? 'allow',
+        ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
       })
       await remember(page)
       page.on('pageerror', error => pageErrors.push(error.message))

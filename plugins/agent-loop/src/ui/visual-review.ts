@@ -1442,7 +1442,7 @@ export const VisualReviewNoDeps = VisualReviewDef.make({
         )
         .children(
           pair === undefined
-            ? h.p.key('reading').class(styles.waiting).attr('role', 'status').children('Reading the pictures…')
+            ? PanelParts.loading(h, { label: 'Reading the pictures…', rows: 4, marker: 'data-pictures-loading' }).key('reading')
             : pair.error !== ''
               ? h.div
                   .key('error')

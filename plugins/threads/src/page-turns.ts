@@ -1,4 +1,6 @@
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Effect, Exit } from 'effect'
+import { messagesList } from './contracts.ts'
 
 interface Turn {
   start: () => void
@@ -45,6 +47,31 @@ const make = (options: { readonly places: number }) => {
       })
     })
 
+  /** How many reads stand in line right now. */
+  const inLine = () => {
+    let reads = 0
+    for (const turns of waiting.values()) reads += turns.size
+
+    return reads
+  }
+
+  /**
+   * A read's wait for a place, on a span of its own: a read that stands in line spends time that is not reading, and
+   * without this span a slow page mixes the two. Only a read that has to wait opens one, and it ends when the place
+   * comes, so the read keeps its own span for the reading.
+   */
+  const lined = (thread: string, turn: Turn) =>
+    Effect.gen(function* () {
+      const { participant } = yield* CurrentInvocation
+      // Ahead: the reads being served and the ones in line before it; threads: those it waits with, its own included.
+      const ahead = options.places - free + inLine()
+
+      return yield* Effect.withSpan(`${messagesList.id} waits`, {
+        // Identities and counts only: what the read found in line, and who asked for it.
+        attributes: { thread, ahead, threads: waiting.size + (waiting.has(thread) ? 0 : 1), caller: participant.id, callerKind: participant.kind },
+      })(wait(thread, turn))
+    })
+
   return {
     /** Runs a read of `thread` once it has a place. */
     read:
@@ -59,7 +86,7 @@ const make = (options: { readonly places: number }) => {
             }
             const turn: Turn = { start: () => undefined, granted: false }
             // A read stopped in the moment it gets its place gives the place on.
-            const entered = Effect.onExit(restore(wait(thread, turn)), exit => (Exit.isFailure(exit) && turn.granted ? leave : Effect.void))
+            const entered = Effect.onExit(restore(lined(thread, turn)), exit => (Exit.isFailure(exit) && turn.granted ? leave : Effect.void))
 
             return Effect.andThen(entered, run)
           }),

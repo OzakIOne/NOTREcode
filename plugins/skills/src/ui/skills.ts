@@ -611,7 +611,7 @@ const historyView = SkillsDef.fragment((h, model: SkillsModel, name: string) => 
     .children(
       h.h4.class(styles.historyHead).children('History'),
       ...(history === null
-        ? [h.p.attr('data-skill-history-loading', '').attr('role', 'status').class(settingsNote).children('Reading the history…')]
+        ? [PanelParts.loading(h, { label: 'Reading the history…', marker: 'data-skill-history-loading' })]
         : history.source === 'unknown'
           ? [
               h.p
@@ -644,7 +644,7 @@ const historyView = SkillsDef.fragment((h, model: SkillsModel, name: string) => 
               ...(model.commit === null
                 ? []
                 : model.diff === null
-                  ? [h.p.attr('data-skill-diff-loading', '').attr('role', 'status').class(settingsNote).children('Reading the changes…')]
+                  ? [PanelParts.loading(h, { label: 'Reading the changes…', rows: 4, marker: 'data-skill-diff-loading' })]
                   : [
                       h.pre
                         .attr('data-skill-diff', model.commit)
@@ -662,7 +662,7 @@ const pageTopRef = Html.ref('SkillPageTop', 'span')
 const fileView = SkillsDef.fragment((h, model: SkillsModel, detail: SkillDetailValue) => {
   const file = model.file
   if (model.filesError !== '') return h.p.attr('role', 'alert').class(inlineError).children(model.filesError)
-  if (file !== 'SKILL.md' && model.contents === null) return h.p.attr('role', 'status').class(settingsNote).children(`Reading ${file}…`)
+  if (file !== 'SKILL.md' && model.contents === null) return PanelParts.loading(h, { label: `Reading ${file}…`, rows: 4, marker: 'data-skill-file-loading' })
   const text = file === 'SKILL.md' ? detail.instructions : (model.contents?.[file] ?? '')
   if (text === '') return h.p.class(settingsNote).children(file === 'SKILL.md' ? 'Its SKILL.md has no instructions.' : `${file} is empty or is not text.`)
   return file.endsWith('.md')
@@ -696,7 +696,7 @@ const drawerView = SkillsDef.fragment((h, model: SkillsModel, name: string, deta
           .children(closeGlyph(h)),
       ),
       detail === null
-        ? h.p.attr('data-skill-loading', name).attr('role', 'status').class(settingsNote).children(`Reading ${name}…`)
+        ? PanelParts.loading(h, { label: `Reading ${name}…`, rows: 4 }).attr('data-skill-loading', name)
         : [
             h.p.class(styles.description).children(detail.description),
             h.dl.class(styles.facts2).children(h.dt.class(styles.factName).children('Folder'), h.dd.class(styles.factValue).children(detail.path)),

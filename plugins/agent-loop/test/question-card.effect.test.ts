@@ -1,5 +1,7 @@
 import { fileInput } from '@notrecode/threads/web/answer-files'
 import { AskNumbers } from '@notrecode/web-plugin/ask-card'
+import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
+import { RevealListRow } from '@notrecode/web-plugin/keyboard-list'
 import { Component, Subscription } from '@effect/ui'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
@@ -9,11 +11,12 @@ import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { composerEditorTag, PluginComposer } from '@notrecode/web-plugin/composer'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
-import { Effect } from 'effect'
+import { Deferred, Effect, Fiber, Stream } from 'effect'
 import type { Question, ReviewChange } from '../src/question-contracts.ts'
 import { askToolView, askUserQuestionView, questionTimelineCard } from '../src/ui-metadata.ts'
 import { QuestionCall } from '../src/ui/question-call.ts'
 import { QuestionAnswer } from '../src/ui/question-answer.ts'
+import { holdLine, lineFolds } from '../src/ui/question-hold.ts'
 import questionCardIsland, {
   AnswerQuestion,
   AnswerQuestions,
@@ -280,9 +283,7 @@ describe('the question card', () => {
       s.expect(Locator.attr('data-question-batch'))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-1'), Locator.attr('data-question-progress')))
-        .toBeAbsent()
-        .expect(Locator.attr('data-question-short'))
-        .toHaveText('1 of 2 · Which database?')
+        .toHaveText('1 of 2')
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-2'), Locator.attr('data-question-progress')))
         .toHaveText('2 of 2')
         .expect(Locator.attr('data-question-next'))
@@ -292,7 +293,7 @@ describe('the question card', () => {
         .expect(Locator.attr('data-question-prompt', 'q-2'))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-1'), Locator.attr('data-question-header')))
-        .toBeAbsent()
+        .toHaveText('Database')
         .expect(Locator.inside(Locator.attr('data-question-item', 'q-2'), Locator.attr('data-question-header')))
         .toHaveText('Runtime')
         .expect(Locator.attr('data-question-choice', 'SQLite'))
@@ -302,6 +303,8 @@ describe('the question card', () => {
         .expect(Locator.attr('data-question-submit'))
         .toHaveAttribute('disabled', '')
         .childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'SQLite' }))
+        // Answering q-1 brings q-2 into view: a scroll that sends nothing back, settled with no value as the palette tests do.
+        .resolve(RevealListRow, undefined)
         .childEmit(Checkbox, 'choice:q-2:Node', CheckboxEvents.Toggled({ checked: true }))
         .childEmit(Checkbox, 'choice:q-2:Bun', CheckboxEvents.Toggled({ checked: true }))
         .expect(Locator.attr('data-question-choice', 'Bun'))
@@ -338,6 +341,47 @@ describe('the question card', () => {
         .toBeAbsent()
         .expect(Locator.attr('data-chosen', 'true'))
         .toHaveCount(3)
+    }),
+  )
+
+  it.effect('scene: typing in a question of a form and ticking a multi-select scroll nothing', () =>
+    Effect.gen(function* () {
+      const first = question({ id: 'q-1', header: 'Name', question: 'Name the release?', options: [{ label: 'Yes' }], allowCustom: true })
+      const second = question({
+        id: 'q-2',
+        header: 'Runtime',
+        question: 'Which runtimes?',
+        options: [{ label: 'Node' }, { label: 'Bun' }],
+        multiSelect: true,
+        allowCustom: false,
+        batch: { id: 'q-1', index: 1, total: 2 },
+      })
+      const s = yield* loadedMany([first, second])
+      // The field being typed in stays where it is: no reveal is issued while the person types or ticks a second choice.
+      s.fireElement(PluginComposer.Editor, Locator.attr('data-question-own-answer', 'q-1'), 'draft-input', { value: 'v' })
+        .expectNone()
+        .childEmit(Checkbox, 'choice:q-2:Node', CheckboxEvents.Toggled({ checked: true }))
+        .expectNone()
+        .childEmit(Checkbox, 'choice:q-2:Bun', CheckboxEvents.Toggled({ checked: true }))
+        .expectNone()
+    }),
+  )
+
+  it.effect('scene: answering a single choice of a form brings the question still to answer into view', () =>
+    Effect.gen(function* () {
+      const first = question({ id: 'q-1', header: 'Database', question: 'Which database?', options: [{ label: 'SQLite' }], allowCustom: false })
+      const second = question({
+        id: 'q-2',
+        header: 'Runtime',
+        question: 'Which runtime?',
+        options: [{ label: 'Node' }],
+        allowCustom: false,
+        batch: { id: 'q-1', index: 1, total: 2 },
+      })
+      const s = yield* loadedMany([first, second])
+      s.childEmit(RadioGroup, 'choices:q-1', RadioGroupEvents.Picked({ value: 'SQLite' }))
+        .expectHas(RevealListRow)
+        .resolve(RevealListRow, undefined)
     }),
   )
 
@@ -386,6 +430,8 @@ describe('the question card', () => {
       })
       const s = yield* loadedMany([first, second])
       s.click(Locator.attr('data-question-skip', 'q-1'))
+        // Skipping q-1 brings q-2 into view: a scroll that sends nothing back, settled with no value as the palette tests do.
+        .resolve(RevealListRow, undefined)
         .expect(Locator.attr('data-question-skipped', 'q-1'))
         .toHaveText('Skipped')
         .expectMount(fileInput({ id: 'q-2' }))
@@ -793,6 +839,92 @@ describe('a question rendered rich, recommended and gathered', () => {
     }),
   )
 
+  // A fold is made on the form docked over the box: the form that takes its place next opens unfolded, never folded with it.
+  it.effect('a fold ends with its form, and the next form of several opens unfolded', () =>
+    Effect.gen(function* () {
+      const panel = 'panel-fold'
+      const channel = composerAnswers.of(panel)
+      const hold = (id: string) => Effect.forkChild(Stream.runDrain(holdLine({ panel, key: id })))
+      const first = yield* hold('q-f1')
+      yield* Effect.yieldNow
+      assert.strictEqual(channel.current().docked, 'q-f1', 'the first form is docked over the box')
+      channel.publish({ ...channel.current(), folded: true })
+      // The next form takes the place while the first is still held: it starts unfolded.
+      const second = yield* hold('q-g1')
+      yield* Effect.yieldNow
+      assert.strictEqual(channel.current().docked, 'q-g1', 'the next form is docked over the box')
+      assert.isFalse(channel.current().folded, 'the next form opens unfolded')
+      // Ending the form clears its fold too.
+      channel.publish({ ...channel.current(), folded: true })
+      yield* Fiber.interrupt(second)
+      assert.strictEqual(channel.current().docked, '', 'the form is gone from the box')
+      assert.isFalse(channel.current().folded, 'a fold does not outlive its form')
+      yield* Fiber.interrupt(first)
+    }),
+  )
+
+  // A single question docks no form, so nothing would clear a fold left on the tab's channel: the next question would open folded.
+  it.effect('scene: folding a single question folds its card alone and leaves nothing for the next question of the tab', () =>
+    Effect.gen(function* () {
+      const only = question({ id: 'q-s1', header: 'Release' })
+      const s = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
+        composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [only], thread: 't-1', place: 'composer', panel: 'panel-single' })), [
+          only,
+        ]),
+      )
+      s.click(Locator.attr('data-question-fold', 'open'))
+      s.expect(Locator.attr('data-question-dock', 'folded')).toExist()
+      assert.isFalse(composerAnswers.of('panel-single').current().folded, 'the tab keeps no fold of a single question')
+    }),
+  )
+
+  it.effect('typing in the message box says nothing about the fold', () =>
+    Effect.gen(function* () {
+      const channel = composerAnswers.of('panel-typing')
+      const heard = yield* Deferred.make<void>()
+      const folds = yield* Effect.forkChild(
+        lineFolds('panel-typing').pipe(
+          Stream.tap(() => Deferred.succeed(heard, undefined)),
+          Stream.take(2),
+          Stream.runCollect,
+        ),
+      )
+      yield* Deferred.await(heard)
+      channel.publish({ ...channel.current(), typing: true })
+      channel.publish({ ...channel.current(), docked: 'q-t1', folded: true })
+      assert.deepStrictEqual(Array.from(yield* Fiber.join(folds)), [false, true])
+    }),
+  )
+
+  // A form of several docked over the box draws its own "To answer" line: the one line there, with its chevron and Open large.
+  it.effect('scene: a form of several docked over the box draws its one To answer line, which folds it', () =>
+    Effect.gen(function* () {
+      const first = question({ id: 'q-l1', header: 'Database', question: 'Which database?', allowCustom: false, batch: { id: 'q-l1', index: 0, total: 2 } })
+      const second = question({
+        id: 'q-l2',
+        header: 'Runtime',
+        question: 'Which runtime?',
+        options: [{ label: 'Node' }],
+        batch: { id: 'q-l1', index: 1, total: 2 },
+      })
+      const batch = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
+        composing(
+          scene.subscription(reading, QuestionCardMessage.Read({ questions: [first, second], thread: 't-1', place: 'composer', panel: 'panel-line' })),
+          [first, second],
+        ),
+      )
+      batch
+        .expect(Locator.attr('data-question-waiting', 'row'))
+        .toHaveCount(1)
+        .expect(Locator.attr('data-question-waiting', 'text'))
+        .toHaveText('To answer 2 questions')
+        .expect(Locator.attr('data-question-waiting', 'large'))
+        .toExist()
+      batch.click(Locator.attr('data-question-waiting', 'fold'))
+      batch.expect(Locator.attr('data-question-dock', 'folded')).toExist()
+    }),
+  )
+
   // The thread line above the docked form already states a single question's text ("<agent> asks: …"): the form repeats only its header.
   it.effect('scene: a single question docked over the message box shows its text once, in the thread line, and its header in the form', () =>
     Effect.gen(function* () {
@@ -823,10 +955,11 @@ describe('a question rendered rich, recommended and gathered', () => {
       form
         .expect(Locator.attr('data-question-prompt', 'q-p1'))
         .toHaveCount(1)
+        // With no head of its own, the form's first question holds its text and its "1 of 2" in that head.
         .expect(lead)
-        .toBeAbsent()
-        .expect(Locator.attr('data-question-short'))
-        .toHaveText('1 of 2 · Which database?')
+        .toHaveCount(1)
+        .expect(Locator.inside(Locator.attr('data-question-item', 'q-p1'), Locator.attr('data-question-progress')))
+        .toHaveText('1 of 2')
         .expect(Locator.attr('data-question-prompt', 'q-p2'))
         .toHaveCount(1)
     }),

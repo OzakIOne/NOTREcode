@@ -3,7 +3,7 @@
 │ │ acme · 2 members · 0 projects                                            │ │
 │ │ local · owner                                                            │ │
 │ │ ada · member · token (Ada)                                               │ │
-│ │ roles: owner, admin, member, commenter, viewer                           │ │
+│ │ roles: owner, admin, member, friend, commenter, viewer                   │ │
 │ │ change one with `notre members update <org> <participant> --role <role>` │ │
 │ │ remove one with `notre members remove <org> <participant> --yes`         │ │
 │ │                                                                          │ │

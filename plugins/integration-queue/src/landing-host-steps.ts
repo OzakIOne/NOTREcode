@@ -3,6 +3,7 @@ import { Array, Cause, Clock, Duration, Effect, FileSystem, Option, Path, Ref, S
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { makeBaseHold, makeBaseStatusStore } from './base-status.ts'
 import { FleetVersionRules } from './fleet-versions.ts'
+import { dropOldGateLogs } from './gate-log-retention.ts'
 import { ChooseRules, choosePass, DownRules, SpareRules } from './landing-choose.ts'
 import { type QueueConfig, QueueConfigRules } from './landing-config.ts'
 import type { ConsumerPorts } from './landing-consumer.ts'
@@ -730,6 +731,7 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
           yield* rsync(rpath(source.value, yield* henv(source.value, 'LANDER_TEST_MAP')), path.join(config.state, 'test-map'))
         if (!(yield* exists(queueFile(`probe/${runner}.env`)))) return
         yield* rsync(rpath(runner, yield* henv(runner, 'LANDER_GATE_LOGS')), path.join(config.state, 'gate-logs'))
+        yield* dropOldGateLogs({ fs, path, folder: path.join(config.state, 'gate-logs') })
         yield* scp(rpath(runner, yield* henv(runner, 'LANDER_KNOWN_REDS')), path.join(config.state, 'known-reds.txt'))
         yield* scp(rpath(runner, yield* henv(runner, 'LANDER_FLAKES')), path.join(config.state, 'flakes.txt'))
         yield* scp(rpath(runner, yield* henv(runner, 'LANDER_GATES_FILE')), path.join(config.state, 'gates.jsonl'))

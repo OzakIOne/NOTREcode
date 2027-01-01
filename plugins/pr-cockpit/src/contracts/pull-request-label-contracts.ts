@@ -44,7 +44,10 @@ export type ChangeLabelsOutput = typeof ChangeLabelsOutput.Type
 export const prCockpitPullRequestsChangeLabels = defineOperation({
   id: 'prCockpit.pullRequests.changeLabels',
   kind: 'mutation',
-  personOnly: 'change the labels in PR Cockpit',
+  personOnly: {
+    step: 'change the labels in PR Cockpit',
+    undo: 'change it back in PR Cockpit',
+  },
   exposure: ['ui'],
   description:
     'Adds and removes labels on a pull request for the PR Cockpit panels, as the signed-in person: additions are sent together first, then removals one at a time (a label already off counts as done); no label is created. A failed addition never stops the removals, and a refused or unconfirmed removal or rate-limited/5xx response never stops the ones after it. Checks the viewer’s right on a fresh read first; refuses without rights. Reports exactly the labels that failed, marking those whose answer was lost or a 5xx as unknown so the next read decides; afterwards clears the shared answers about it, reads its thread links again and tells every open panel to read again. Other people see what it writes. Runs only when a person asked, from a PR Cockpit panel; never an agent tool.',

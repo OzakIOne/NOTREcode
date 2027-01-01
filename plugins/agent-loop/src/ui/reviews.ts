@@ -10,6 +10,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { closeButton, dialogClasses } from '@notrecode/web-plugin/dialog-chrome'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Effect, Schema, Stream } from 'effect'
 import { QuestionLine } from '../question-board.ts'
@@ -490,7 +491,7 @@ export const ReviewsNoDeps = ReviewsDef.make({
 
     const mainView = () => {
       if (model.loaded || model.thread === '') return current === undefined ? endView() : reviewView(current)
-      return model.error === '' && h.p.key('reading').class(styles.reading).attr('role', 'status').children('Reading the visual reviews of this thread…')
+      return model.error === '' && PanelParts.loading(h, { label: 'Reading the visual reviews of this thread…', marker: 'data-reviews-loading' }).key('reading')
     }
 
     return h.section

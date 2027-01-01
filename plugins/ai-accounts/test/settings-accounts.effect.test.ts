@@ -125,6 +125,8 @@ const dshPreview = {
 }
 
 const byRole = (role: 'button', name: string) => HtmlLocator.role(role, { name })
+/** The first read's skeleton: no words, so the scene finds it by the marker the panel sets. */
+const loading = Locator.attr('data-accounts-loading', '')
 
 describe('Accounts on Effect UI', () => {
   it.effect('scene: an account is a card with its state in words; the sign-in line, Copy and Check again wait behind Sign in (owner round 37)', () =>
@@ -384,15 +386,15 @@ describe('Accounts on Effect UI', () => {
   it.effect('scene: before the first read answers it says it is loading, never that there is no account; a failed read says why', () =>
     Effect.gen(function* () {
       const waiting = yield* HtmlScene.make(AccountsNoDeps, {})
-      waiting.expect(Locator.text('Loading accounts…')).toExist().expect(Locator.text('No AI account yet')).toBeAbsent()
-      waiting.subscription(readKey(), loaded()).expect(Locator.text('Loading accounts…')).toBeAbsent()
+      waiting.expect(loading).toExist().expect(Locator.text('No AI account yet')).toBeAbsent()
+      waiting.subscription(readKey(), loaded()).expect(loading).toBeAbsent()
 
       const refused = yield* HtmlScene.make(AccountsNoDeps, {})
       refused
         .subscription(readKey(), AccountsMessage.Failed({ message: 'The server did not answer.' }))
         .expect(Locator.text('The server did not answer.'))
         .toExist()
-        .expect(Locator.text('Loading accounts…'))
+        .expect(loading)
         .toBeAbsent()
         .expect(Locator.text('No AI account yet'))
         .toBeAbsent()

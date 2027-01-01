@@ -12,6 +12,7 @@ import { ThreadId, islandParams } from '@notrecode/web-plugin/island-params'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 
 /**
  * The side-chat panel (VISION 3.24): a fork of the current thread. It opens in the layout's right dock, so the thread keeps its own panel; on a phone the same view is a sheet.
@@ -226,6 +227,25 @@ const model = Schema.Struct({
 
 const Definition = Html.component({ name: 'SideChat', model, message: SideChatMessage, events: IslandEvents })
 
+type Model = typeof model.Type
+
+/**
+ * Opened on its own, with no thread param: one plain sentence naming the control that opens it. The kit's refusal hint
+ * names `threadId`, a code word, and reads as an error beside a loading state.
+ */
+const noThread = 'This side chat has no thread. Open it with the Side chat button in a thread’s header.'
+
+/**
+ * The one line under the title, one state at a time: how to open a panel that has no thread, nothing at all while it
+ * opens (a hint under a wait reads as both at once), then what the side chat knows.
+ */
+const hintOf = (model: Model): string => {
+  if (model.refusal !== '') return noThread
+  if (!model.loaded) return ''
+  if (model.sideThreadId === '') return 'Opens when a thread is open.'
+  return `Knows this thread up to where it was opened · ${model.sideThreadId}`
+}
+
 export const SideChatNoDeps = Definition.make({
   init: $ =>
     $.set({ threadId: '', sideThreadId: '', messages: [], text: '', busy: false, loaded: false, notice: '', refusal: '', error: '' }).run(LoadSideChat.make()),
@@ -243,8 +263,11 @@ export const SideChatNoDeps = Definition.make({
     Refused: ($, { hint }) => $.evolve({ threadId: '', sideThreadId: '', messages: [], loaded: false, refusal: hint, busy: false, error: '' }),
     Failed: ($, { message }) => $.evolve({ busy: false, error: message }),
   },
-  view: (h, model) =>
-    h.section
+  view: (h, model) => {
+    // One state at a time: the wait, the refusal, or the failure. A hint under a wait reads as both at once.
+    const waiting = !model.loaded && model.refusal === '' && model.error === ''
+    const hint = hintOf(model)
+    return h.section
       .attr('id', 'side-chat')
       .class(styles.root)
       .children(
@@ -257,19 +280,11 @@ export const SideChatNoDeps = Definition.make({
               .class(buttonClasses.ghostSm, styles.touch)
               .children('Back to thread'),
           ),
-          h.p
-            .class(styles.hint)
-            .children(
-              model.refusal !== ''
-                ? model.refusal
-                : model.sideThreadId === ''
-                  ? 'Opens when a thread is open.'
-                  : `Knows this thread up to where it was opened · ${model.sideThreadId}`,
-            ),
+          hint === '' ? [] : h.p.attr('data-side-chat-hint', '').class(styles.hint).children(hint),
         ),
         model.error === '' ? [] : h.p.attr('role', 'alert').class(inlineError).children(model.error),
         model.notice === '' ? [] : h.p.attr('role', 'status').class(settingsNote).children(model.notice),
-        !model.loaded ? h.p.class(styles.empty).children('Opening…') : [],
+        waiting ? PanelParts.loading(h, { label: 'Opening the side chat…' }) : [],
         model.loaded && model.messages.length === 0 ? h.p.class(styles.empty).children('Ask anything about this thread: the answer stays here.') : [],
         h.ul
           .attr('id', 'side-chat-transcript')
@@ -317,7 +332,8 @@ export const SideChatNoDeps = Definition.make({
                 .children(model.busy ? 'Asking…' : 'Ask'),
             ),
           ),
-      ),
+      )
+  },
 })
 
 /** The panel as the island mounts it: its commands read and write through the page's connection. */

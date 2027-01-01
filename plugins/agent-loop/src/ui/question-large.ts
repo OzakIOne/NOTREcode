@@ -1,13 +1,12 @@
 import type { View } from '@effect/ui'
 import type { AlertDialogParts } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import { type Draft, type FileAction, filesView } from '@notrecode/threads/web/answer-files'
+import type { Draft, FileAction } from '@notrecode/threads/web/answer-files'
 import { css } from '@notrecode/design/css'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { classes, truncate } from '@notrecode/web-plugin/design'
+import { classes, phoneTargets, truncate } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import type { KernelClient } from '@notrecode/web-plugin/client'
-import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
 import type { Question } from '../question-contracts.ts'
 import { QuestionPictures } from '../question-pictures.ts'
@@ -53,6 +52,7 @@ const edge = { borderStyle: 'solid', borderColor: 'border' } as const
 
 const styles = {
   place: css.class({ flex: 'none', fontSize: 'sm', color: 'fg-muted', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
+  restoreIcon: css.class({ flex: 'none', width: '15px', height: '15px' }),
   name: css.class({ flex: '1 1 0', minWidth: 0, margin: 0, fontSize: 'sm', fontWeight: 'normal', color: 'fg-muted' }),
   asks: css.class({
     flex: 'none',
@@ -375,7 +375,14 @@ export const questionLarge = <M>(h: Html.H<M>, options: LargeOptions<M>) => {
       .key('bar')
       .class(windowStyles.bar)
       .children(
-        closeButton(h, { onPress: options.closed, label: 'Close, and answer later' }),
+        h.button
+          .attr('type', 'button')
+          .class(classes(buttonClasses.ghostSm, phoneTargets))
+          .attr('data-question-large-restore', '')
+          .attr('aria-label', 'Restore to the card')
+          .attr('data-tip', 'Restore to the card')
+          .on('click', options.closed)
+          .children(h.span.class(classes(iconMasks.expand, styles.restoreIcon)).attr('aria-hidden', 'true')),
         options.place !== null &&
           h.span
             .class(styles.place)
@@ -440,7 +447,6 @@ export const questionLarge = <M>(h: Html.H<M>, options: LargeOptions<M>) => {
             ),
           question.allowCustom &&
             h.div.class(styles.own).children(
-              filesView(h, draft, options.onFile, QuestionAnswer.actionClass, false, id),
               QuestionAnswer.composer(h, {
                 id,
                 threadId: options.threadId,
@@ -449,6 +455,7 @@ export const questionLarge = <M>(h: Html.H<M>, options: LargeOptions<M>) => {
                 placeholder: 'Your own answer',
                 onTyped: options.onTyped,
                 onSend: ready ? options.next : undefined,
+                onFile: options.onFile,
               }),
             ),
         ),

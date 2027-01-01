@@ -7,6 +7,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Option, Schema } from 'effect'
 import { inspectHide, ItemProvenance, uiProvenance } from '../contracts.ts'
 import { SlotNode, type SlotTree, SlotTrees } from '../slot-tree.ts'
@@ -408,7 +409,7 @@ const details = (h: H, pinned: Pinned, node: SlotNode) => {
         item !== null && button({ action: 'settings', label: 'Plugin settings', message: PanelMessage.PressedSettings() }),
       ),
   )
-  if (pinned.loading) return [h.p.class(styles.empty).children('Reading…')]
+  if (pinned.loading) return [PanelParts.loading(h, { label: 'Reading the pinned item…' })]
   if (item === null)
     return [
       section(h, 'Plugin', h.dl.class(styles.facts).children(...fact(h, 'Owner', h.span.class(styles.muted).children('the shell draws this itself')))),

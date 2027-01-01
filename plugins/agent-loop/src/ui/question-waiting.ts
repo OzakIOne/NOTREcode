@@ -3,11 +3,12 @@ import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
 import { classes } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { stackBanner, stackCard } from '@notrecode/web-plugin/stack-card'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import { questionsWaiting } from '../question-contracts.ts'
 import { questionChanges } from './question-changes.ts'
 
@@ -27,23 +28,36 @@ const Counts = Schema.Struct({
 type Counts = typeof Counts.Type
 
 export const WaitingMessage = UiSchema.TaggedEnum({
-  Started: { threadId: Schema.String },
+  Started: { threadId: Schema.String, panel: Schema.String },
   Loaded: { counts: Counts },
   Failed: {},
   Opened: { panel: Schema.Literals(['questions', 'reviews', 'elsewhere']) },
+  /** Whether a form of several is docked above the box: the card then draws its own questions part. */
+  LineChanged: { docked: Schema.Boolean },
 })
 
-const Model = Schema.Struct({ threadId: Schema.String, counts: Schema.NullOr(Counts) })
+const Model = Schema.Struct({
+  threadId: Schema.String,
+  panel: Schema.String,
+  counts: Schema.NullOr(Counts),
+  /** `null` until the composer channel says whether a form of several is docked: the questions part waits for that answer. */
+  docked: Schema.NullOr(Schema.Boolean),
+})
 
 export class StartWaiting extends Command.Service<StartWaiting>()('question-waiting/Start', { args: {}, success: WaitingMessage }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const threadId = (yield* IslandParams)['threadId'] ?? ''
+      const params = yield* IslandParams
+      const threadId = params['threadId'] ?? ''
+      const panel = params['panel'] ?? ''
 
-      return () => Effect.succeed(WaitingMessage.Started({ threadId }))
+      return () => Effect.succeed(WaitingMessage.Started({ threadId, panel }))
     }),
   )
 }
+
+/** Whether a form of several is docked over this tab's box, as the composer channel holds it. */
+const followLine = (panel: string) => composerAnswers.of(panel).changes.pipe(Stream.map(answer => WaitingMessage.LineChanged({ docked: answer.docked !== '' })))
 
 /** The counts, read again after each burst of question writes; a server without the operation leaves the row away. */
 const readWaiting = (threadId: string) =>
@@ -121,17 +135,23 @@ const styles = {
 const Def = Html.component({ name: 'QuestionWaiting', model: Model, message: WaitingMessage, events: IslandEvents })
 
 export const QuestionWaitingNoDeps = Def.make({
-  init: $ => $.set({ threadId: '', counts: null }).run(StartWaiting.make()),
-  subscriptions: ({ model }) => [model.threadId !== '' && Subscription.make('waiting', model.threadId, readWaiting)],
+  init: $ => $.set({ threadId: '', panel: '', counts: null, docked: null }).run(StartWaiting.make()),
+  subscriptions: ({ model }) => [
+    model.threadId !== '' && Subscription.make('waiting', model.threadId, readWaiting),
+    model.panel !== '' && Subscription.make('line', model.panel, followLine),
+  ],
   update: {
-    Started: ($, { threadId }) => $.evolve({ threadId }),
+    Started: ($, { threadId, panel }) => $.evolve({ threadId, panel }),
     Loaded: ($, { counts }) => $.evolve({ counts }),
     // A count that cannot be read keeps the one drawn; with none, the row stays away.
     Failed: $ => $,
     Opened: ($, { panel }) => $.emit(panelOf(panel, $.model.threadId)),
+    LineChanged: ($, { docked }) => $.evolve({ docked }),
   },
   view: (h, model) => {
-    const parts = model.counts === null ? [] : waitingParts(model.counts)
+    // A docked form of several draws its own questions part above the box (`question-card.ts`): the row keeps the rest. Until the
+    // channel has answered, the questions part stays away, so a form docked at mount never shows twice.
+    const parts = (model.counts === null ? [] : waitingParts(model.counts)).filter(part => model.docked === false || part.panel !== 'questions')
     const row =
       parts.length === 0
         ? null
@@ -145,9 +165,9 @@ export const QuestionWaitingNoDeps = Def.make({
                 .class(styles.text)
                 .attr('data-question-waiting', 'text')
                 .children(
-                  h.span.class(styles.label).attr('data-banner-title', '').children('To answer'),
+                  ...(model.docked === true ? [] : [h.span.class(styles.label).attr('data-banner-title', '').children('To answer')]),
                   ...parts.flatMap((part, index) => [
-                    index === 0 ? ' ' : ' · ',
+                    index === 0 ? (model.docked === true ? '' : ' ') : ' · ',
                     h.button
                       .key(part.panel)
                       .attr('type', 'button')

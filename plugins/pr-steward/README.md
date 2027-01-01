@@ -56,11 +56,12 @@ built-in entry (`plugins.builtin.pr-steward.config`) sets installation defaults 
 
 ## Tests
 
-`test/pr-steward.test.ts`: one `prSteward.watch { also }` call starts a steward and a `github.pr` trigger for each repository in a multi-repo project (both listed, both enabled), the pure rules (once per fact, stop on merge, never merge), and one end-to-end session on the
-local runtime with the real triggers, threads and a scripted agent loop against a **fake `gh`** (a POSIX `sh` script
-using builtins only, reading `pr.json` and logging every call): watch → the agent is woken on failing CI → a review
-lands, firing the steward's trigger wakes it with the review and updates the behind branch → an agent's merge is
-refused → stop disables the trigger, watch resumes it → a person merges → the next check stops the steward.
+`pnpm exec vitest run plugins/pr-steward`
+
+Everything runs on the local runtime with the real triggers, threads and a scripted agent loop, against a fake `gh`
+(a POSIX `sh` script reading `pr.json`) or recorded `gh` output, so no test reaches GitHub or a real account. By
+hand: `notre pr-steward watch owner/name 12 --thread <thread>`, then a failing commit and a review on that pull
+request, and `notre pr-steward status <id>` to read what the steward did.
 
 ## Not built
 

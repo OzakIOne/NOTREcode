@@ -78,17 +78,13 @@ notre page call tools.call --input '{"operation":"runs.list"}' --remote --pairin
 
 ## Tests
 
-1. `test/webmcp.test.ts` (unit): origin patterns and the origins this installation serves; `webmcp.tab` pairing, exact-id lookup, revocation, expiry (TestClock) and generation change; the caller × page intersection (`credential ceiling`), a narrower caller, `tools.call` indirection refused for decisions and the control plane, synthetic approvals refused (`confirm: true` included), target substitution, and a different browser connection refused; the diagnostic registry refusing every call; operation tools and annotations; page actions; the layout's declared actions; the plugin's settings section.
-2. `test/reads.test.ts` (unit): roles and names from ARIA, a `label[for]` and a placeholder, the focused node, redaction of credential shapes and pairing ids, the bounds and their `total`/`truncated` metadata, live-region levels, hidden/password/sensitive subtrees staying out, and the render counter named `renderRevision` on the snapshot and on `page.wait`, which takes no other name for it.
-3. `apps/web/test/page-reads.system.test.ts` (Playwright, Chromium, desktop and phone): the reads are listed only with `webmcp.reads`, a draft never reaches the snapshot, the approximation is checked against Chromium's accessibility tree over CDP, the pairing strip is a visible status, another participant is refused, and `page.wait` answers `waited: false` on a quiet page and `waited: true` once a later update lands.
-4. `apps/web/test/webmcp.system.test.ts` (Playwright, real dev process, Chromium with native WebMCP, desktop and phone): pairing from the strip, the listed tools, `page.layout.open`/`command`/`palette.open` changing the real DOM, `threads.create` + `messages.send` through the kernel with a `webmcp:` correlation id, a wrong pairing id and a second participant refused, revocation invalidating a tool found before the click.
-5. `plugins/webmcp/test/webmcp-commands.system.test.ts` (Playwright, real dev process, Chromium with native WebMCP): a paired agent calls `page.palette.open` and reads the frame the call published (overlays, focus, rows, revision, no draft), `page.state` answers the same frame, `page.overlays.dismiss` moves it, and a second dismiss is an `isError` naming `commands()`.
-6. `apps/web/test/page-actions.system.test.ts`: the paired agent types; a model-supplied `confirm` cannot send, approve or accept a review, and those controls still answer the person's click; the polyfill switch is kept in this browser, and disabling the plugin removes the section. What the opt-in loads, and that a disabled plugin fetches neither lazy chunk, is `apps/web/test/agent-boxes.system.test.ts`, in a browser. `NOTRECODE_SCREENSHOTS=1` writes `plugins/webmcp/artifacts/page-actions-{desktop,phone}-0N-*.png`.
-7. `apps/web/test/webmcp-chrome.system.test.ts` (no Playwright drives the browser): Chrome started directly on a throwaway profile and a loopback DevTools port (`apps/web/test/direct-chrome.ts`; `NOTRECODE_CHROME=<desktop Chrome>` swaps Playwright's Chromium binary for a real Google Chrome, run on Chrome 155 on 2026-12-06), the person's Pair, Send and Approve as trusted DevTools `Input` clicks, the agent's panel, thread and typing through `page.tools` / `page.call`, a forged send and approval refused, the approval observed through `page.wait`, a default page registering nothing on the native `document.modelContext`, and `page.accessibilitySnapshot` checked against Chrome's `Accessibility.getFullAXTree`.
-8. `apps/cli/test/page-cli.system.test.ts`: the dev server, a paired Chromium tab, then `notre page tools` / `notre page call` (list, layout action, refusal without `confirm`, revocation refused). Recorded, `NOTRECODE_SCREENSHOTS=1`: [`plugins/webmcp/artifacts/page-cli.txt`](../../plugins/webmcp/artifacts/page-cli.txt).
-9. `packages/runtime/test/exposure-groups.test.ts`: `webmcp.tab`, `webmcp.offers`, `webmcp.pairings`, `page.tools` and `page.call` need `@admin`.
-10. `apps/web/test/bundle-budget.test.ts`: neither the bridge nor the polyfill is in the initial chunks.
-11. `test/page-agent.test.ts` (unit, TestClock): the page half against the real plugin; an idle paired tab calls `webmcp.tab` once to pair and nothing more for six minutes, and a pushed request still reaches it.
+`pnpm exec vitest run plugins/webmcp`
+
+The unit suites cover origin patterns, pairing and revocation, the caller × page ceiling and the reads. The browser
+suites live in `apps/web/test/` and `apps/cli/test/`; to run them on a real Google Chrome instead of Playwright's
+Chromium, pass `NOTRECODE_CHROME=<desktop Chrome>` (last run on Chrome 155, 2026-12-06). The accessibility snapshot
+is an approximation of Chromium's tree, compared over CDP rather than claimed equal, and what no test proves is
+under Open.
 
 ## Open
 

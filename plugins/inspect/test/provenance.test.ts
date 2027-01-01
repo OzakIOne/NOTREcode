@@ -1,17 +1,20 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { withConfigBuiltin } from '@notrecode/config/builtin'
-import { inspectHide, uiProvenance } from '@notrecode/inspect/contracts'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { inspectPlugin } from '@notrecode/inspect'
+import { inspectHide, RegionsUnreadable, uiProvenance, uiRegions } from '@notrecode/inspect/contracts'
+import { makeKernel } from '@notrecode/kernel/kernel'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { human } from '@notrecode/kernel-test/invocation'
+import { agent, human } from '@notrecode/kernel-test/invocation'
 import { local } from '@notrecode/runtime'
+import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
-import { ConfigProvider, Effect, FileSystem, Layer } from 'effect'
+import { ConfigProvider, Effect, FileSystem, Layer, Schema } from 'effect'
 
 /**
- * `ui.provenance` on the real local runtime with the goals plugin, the slots and the inspect plugin turned
- * on: what the shell knows when it fills a slot, asked as one query.
+ * `ui.provenance` and `ui.regions` on the real local runtime with the goals plugin, the slots and the inspect plugin
+ * turned on: what the shell knows when it fills a slot, asked as one query, by a person's page and by an agent.
  */
 
 const person = human('alice', { correlationId: 'inspect-test' })
@@ -80,5 +83,64 @@ describe('ui.provenance', () => {
         }),
       ),
     30_000,
+  )
+
+  // Owner ask (plans/work/plugin-source.md, "make this panel narrower"): an agent told about a place on the screen finds
+  // the plugin that draws it, without a page to ask and without knowing what the page calls that region.
+  it.effect(
+    'answers an agent caller the regions a plugin fills and the plugin behind a slot item, and keeps the page’s own audience',
+    () =>
+      withRuntime(
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const operations = yield* kernel.operations
+          // A client token is any caller that is not the page: an agent over MCP, a paired view device, and the page's
+          // own server (whose `server.expose` names `@default` too). Both reads are `@default`, so both reach every one.
+          const servedTo = (expose: ReadonlyArray<string>) => [...exposureOf({ expose, operations })]
+          assert.includeMembers(servedTo(['@default']), [uiRegions.id, uiProvenance.id], 'a client token is served both reads')
+          assert.includeMembers(servedTo(['@default', '@ui']), [uiRegions.id, uiProvenance.id], 'the page keeps both reads')
+
+          const agentCaller = withInvocation(agent('agent:coder'))
+          const regions = yield* kernel.invoke(uiRegions, {}).pipe(agentCaller)
+          assert.deepStrictEqual(
+            regions.regions.map(region => region.regionId),
+            regions.regions.map(region => region.regionId).toSorted(),
+            'the regions read in a stable order',
+          )
+          const dock = regions.regions.find(region => region.regionId === 'thread.composer.dock')
+          assert.isDefined(dock, `the region list names where the goal row is drawn: ${regions.regions.map(region => region.regionId).join(', ')}`)
+          if (dock === undefined) return
+          assert.include(dock.plugins, 'goals', 'the region names the plugin that fills it')
+          assert.include(dock.items, 'goals.row')
+
+          const answer = yield* kernel.invoke(uiProvenance, { regionId: dock.regionId, itemId: 'goals.row' }).pipe(agentCaller)
+          assert.deepStrictEqual(
+            answer.items.map(item => [item.itemId, item.plugin.id, item.loads]),
+            [['goals.row', 'goals', 'island @notrecode/goals/ui/goal-row']],
+            'an agent reads the same provenance the panel draws',
+          )
+        }),
+      ),
+    30_000,
+  )
+
+  // Owner review (plans/work/plugin-source.md, work line pse3dsc4): a failed `ui.contributions` read answered an empty
+  // list, so the CLI said `no plugin fills a region` about a page nothing had read, and an agent believed the place was
+  // free. The inspector alone implements neither end of that read, so it is the case that used to lie.
+  it.effect('a failed ui.contributions read is an error with the next step, never an empty list', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([inspectPlugin()])
+      const regions = yield* Effect.flip(kernel.invoke(uiRegions, {}))
+      assert.strictEqual(regions._tag, 'RegionsUnreadable', 'a page nobody could read is not a page no plugin fills')
+      if (!Schema.is(RegionsUnreadable)(regions)) return assert.fail(`unexpected error ${regions._tag}`)
+      assert.include(regions.message, 'ui.contributions')
+      // Landing lead's review of afd06f13a463: inspect serves this very call, so it is already on: pointing a reader at
+      // `plugins enable inspect` sent them to switch on the plugin that was asking.
+      assert.notInclude(regions.hint, 'notre plugins enable inspect')
+      assert.include(regions.hint, 'notre server status', 'the check that shows the server this call reached')
+
+      const one = yield* Effect.flip(kernel.invoke(uiProvenance, { regionId: 'thread.composer.dock' }))
+      assert.strictEqual(one._tag, 'RegionsUnreadable', 'the same read behind one region says the same')
+    }).pipe(Effect.scoped, Effect.provideService(CurrentInvocation, person)),
   )
 })

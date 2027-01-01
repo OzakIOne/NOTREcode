@@ -15,7 +15,7 @@ export interface CutEntry {
   readonly file: string
   /** The selector's reason for a linked file, as `linked.unrun` writes it. */
   readonly reason?: string
-  /** From `direct.unrun` or `moved.untested`: the line's own direct tests or likely reds. */
+  /** From `direct.unrun`: the line's own direct tests. */
   readonly direct?: boolean
 }
 

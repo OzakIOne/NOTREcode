@@ -106,6 +106,8 @@ const DocumentChanges = Schema.Struct({ changes: Schema.Array(Schema.Struct({ ke
 const Refusal = Schema.Struct({ message: Schema.String, hint: Schema.String })
 const Named = Schema.Struct({ id: Schema.String })
 const PluginNamed = Schema.Struct({ id: Schema.optionalKey(Schema.String) })
+/** A change to an installed plugin names it `plugin` (`plugins.edit.start`, `apply`, `undo`). */
+const PluginToChange = Schema.Struct({ plugin: Schema.optionalKey(Schema.String) })
 const SubjectThread = Schema.Struct({ threadId: Schema.NullOr(Schema.String) })
 const SettingRead = Schema.StructWithRest(
   Schema.Struct({
@@ -434,6 +436,13 @@ export const makeThreadChanges = (options: ThreadChangesOptions): ReadonlyArray<
     ...['plugins.enable', 'plugins.disable', 'plugins.configure', 'plugins.update', 'plugins.remove'].map(operation =>
       // One that names none is about every plugin.
       guarded(operation, PluginNamed, ({ id }, who) => (id === undefined || isGuardedPlugin(id) ? judge(who, 'beyond') : Effect.succeed(Verdict.allow))),
+    ),
+    // A person's request changes an installed plugin: reading, drafting, putting live and taking back name the same plugin,
+    // and a draft of the plugin that decides who may do what is a change beyond one thread, as `plugins.update` is.
+    ...['plugins.edit.start', 'plugins.edit.apply', 'plugins.edit.undo'].map(operation =>
+      guarded(operation, PluginToChange, ({ plugin }, who) =>
+        plugin === undefined || isGuardedPlugin(plugin) ? judge(who, 'beyond') : Effect.succeed(Verdict.allow),
+      ),
     ),
     // Going back to one person's installation unloads what decides who may do what.
     ...['sharing.start', 'sharing.stop'].map(beyond),

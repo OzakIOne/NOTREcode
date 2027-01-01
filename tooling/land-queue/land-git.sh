@@ -489,10 +489,9 @@ floor_split() { # floor_split <file>... → $G/floor.files (the floor among them
   direct_first
 }
 # red_first (2026-12-23): the LAND_RED_FIRST_FILES (24, 0 is off) files most likely red run first: at the head of the
-# rest beside an early floor (late_to_rest), of the floor without one. Scored from the line's paths and the reds of the gates
-# kept under LANDER_GATE_LOGS. Replayed over 59 red gates with these files ahead of the whole floor (calculated, before
-# floor_early): first red at p50 2 s instead of 77 s, and 7 reds instead of 15 past the 300 s deadline that leaves the rest
-# out.
+# floor. Scored from the line's paths and the reds of the gates kept under LANDER_GATE_LOGS. Replayed over 59 red gates
+# with these files ahead of the whole floor (calculated, before floor_early): first red at p50 2 s instead of 77 s, and
+# 7 reds instead of 15 past the 300 s deadline that leaves the rest out.
 # A tree whose lander has no `red-first` keeps today's order.
 red_first() {
   unset LAND_RED_FIRST
@@ -503,22 +502,6 @@ red_first() {
 # direct_first: Vitest on this host starts the rest's files that failed an earlier gate, then its direct tests, nearest
 # first, right after the likely reds.
 direct_first() { LAND_RED_FIRST="${LAND_RED_FIRST:-} $(tr '\n' ' ' <"$G/direct.files" 2>/dev/null)"; export LAND_RED_FIRST; }
-
-# late_to_rest (2026-12-24): a likely-red file the early floor does not hold starts the rest instead of a Vitest run of its
-# own between the two. That third run held 0 to 16 short files and cost a median of 8 s a gate, 13 on cascade (13 gates,
-# calculated). A tree guard and the line's own test file stay in the floor, which the deadline never cuts; a moved file may
-# be cut like the rest it leads, and its red waits for the rest: of 134 kept gates none had a new red in such a file. What
-# moved → $G/floor.moved: a known flake there still reruns. Nothing moves without an early floor or without a rest.
-late_to_rest() {
-  local moved
-  : >"$G/floor.moved"
-  [ -s "$G/floor.early" ] && [ -s "$G/extra.files" ] || return 0
-  moved=$(floor_late | grep -vFx -f <(cat "$G/guards.txt"; printf '%s\n' $TESTS))
-  [ -n "$moved" ] || return 0
-  printf '%s\n' "$moved" >"$G/floor.moved"
-  grep -vFx -f "$G/floor.moved" "$G/floor.files" >"$G/floor.kept"; mv "$G/floor.kept" "$G/floor.files"
-  cat "$G/floor.moved" "$G/extra.files" >"$G/extra.led"; mv "$G/extra.led" "$G/extra.files"
-}
 # cache_note: why a gate can hit nothing. A gate reads signed passes only, so a lander with no key, or one trusted-keys.json
 # does not list, stores passes nothing reads (2026-12-12..22: 79 gates said `cache hits 0`, the env still had the old prefix).
 cache_note() {
@@ -580,7 +563,7 @@ phase() { printf '%s\t%s\n' "$(date +%s)" "$1" >>"$G/phases.tsv"; }
 # runs, uncut.
 floor_early() {
   local known guards files; FLOOR_PID=""
-  rm -f "$G/floor.early.rc" "$G/floor.done" "$G/tests.floor.rc" "$G/tests.extra.start" "$G/tests.ran" "$G/floor.late.log" "$G/floor.moved" "$G/moved.untested"
+  rm -f "$G/floor.early.rc" "$G/floor.done" "$G/tests.floor.rc" "$G/tests.extra.start" "$G/tests.ran" "$G/floor.late.log"
   : >"$G/floor.early"; : >"$G/floor.log"
   [ "${LAND_FLOOR_EARLY:-1}" = 1 ] && [ "${REGATE_MODE:-full}" = full ] || return 0
   known=$(unit_files)
@@ -700,7 +683,7 @@ extra_done() {
 # main", and l-dock-sidebar-menu landed a red in a file the rest held.
 floor_then_rest() {
   local floor rc=0
-  away_start; late_to_rest
+  away_start
   floor_first "$1"; floor=$?
   if [ -s "$G/extra.files" ]; then
     phase rest
@@ -811,13 +794,13 @@ unit_tests() { # → tests.log; SELECTNOTE says what ran and why
       # answered (SHARD_LOCAL_AFTER), so it never holds two test runs. No early floor, or a gated tree whose shard-unit.ts
       # cannot wait, keeps the order floor, then rest.
       local floor="" shard after="" rc; shard=$(helper shard-unit.ts tooling/land-shard)
-      [ -n "$FLOOR_PID" ] && grep -q SHARD_LOCAL_AFTER "$shard" && { after=$G/floor.done; late_to_rest; }
+      [ -n "$FLOOR_PID" ] && grep -q SHARD_LOCAL_AFTER "$shard" && after=$G/floor.done
       [ -n "$after" ] || { floor_first unit_run; floor=$?; }
       # Sharded over the fleet within the one gate budget: there is no longer budget to switch to (owner, 2026-12-17);
       # a selection that cannot fit times out at this step and is split or refused by the queue.
       echo "$SELECTNOTE; ~${work}s here, sharding" >"$G/select.note"
       phase shards
-      cat "$G/floor.moved" "$G/failed.files" >"$G/shard.red" 2>/dev/null || true # either may be missing
+      cat "$G/failed.files" >"$G/shard.red" 2>/dev/null || true # the gate that read none has no file
       SHARD_PREPARED=$PREPARED SHARD_LOCAL_AFTER=$after SHARD_FILES="$G/extra.files" SHARD_FIRST="$G/direct.files" SHARD_LIKELY_RED="$G/shard.red" SHARD_AWAY_FILES="$G/away.files" node "$shard" "$W" "$G/shards" --tag lander --stored >"$G/shards.out" 2>&1 &
       local shards=$!
       [ -z "$after" ] || { floor_first unit_run; floor=$?; : >"$after"; }
@@ -994,7 +977,7 @@ known_flaky() { # known_flaky <gate>: move the new reds already in flakes.txt (i
   [ "${LAND_KNOWN_FLAKES:-1}" = off ] && return 0
   [ -f "$FLAKES" ] || return 0
   cut=$(date -v-"${FLAKE_DAYS}"d '+%F' 2>/dev/null || date -d "${FLAKE_DAYS} days ago" '+%F' 2>/dev/null) || return 0
-  lander known-flaky "$FLAKES" "$G" "$1" "$cut" $TESTS $(cat "$G/floor.files" "$G/floor.early" "$G/floor.moved" 2>/dev/null)
+  lander known-flaky "$FLAKES" "$G" "$1" "$cut" $TESTS $(cat "$G/floor.files" "$G/floor.early" 2>/dev/null)
 }
 
 # F1's decision, shadow only (2026-12-14): the gate's own vitest run and its rerun each leave vitest's JSON report beside
@@ -1476,9 +1459,11 @@ derived_typecheck_end() { # after its wait: a run the host killed gets its one r
 }
 derived_fix() { # regenerate, format, write the map's registry columns, commit what changed, re-check the three and the types
   local t before; t=$(date +%s); before=$(git rev-parse HEAD)
-  ( timeout 900 node --run regen >"$G/derived-regen.log" 2>&1
-    timeout 600 node verification/src/scratch/main.ts map --fix >"$G/derived-map.log" 2>&1
-    timeout 600 node --run fmt >"$G/derived-fmt.log" 2>&1 ) || true
+  # Each command is a step file like any other step's (`.cmd`, `.rc`, `.secs` beside its log): a gate the queue stops while
+  # it repairs then names what the repair had cost, and a retry reads the same command back.
+  STEP_NICE=0 g_now derived-regen timeout 900 node --run regen
+  STEP_NICE=0 g_now derived-map timeout 600 node verification/src/scratch/main.ts map --fix
+  STEP_NICE=0 g_now derived-fmt timeout 600 node --run fmt
   DERIVEDNOTE=$(ask fmt derived-commit "$t") || return 0  # an uncommitted repair would pass here and be missing from the push
   derived_typecheck "$before"
   g fmt cached fmt-check run_script fmt:check
@@ -1922,8 +1907,6 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE/REDS set other
     [ -n "$cut" ] || { cp "$G/floor.log" "$G/tests.log"; cut="0 $(grep -c . "$G/extra.files" 2>/dev/null)"; }
     echo "${cut%% *}" >"$G/tests.rc"; echo $(( $(date +%s) - $(cat "$G/tests.start") )) >"$G/tests.secs"
     late=${cut#* }
-    moved_untested >"$G/moved.untested"
-    [ ! -s "$G/moved.untested" ] || UNTESTEDNOTE="$UNTESTEDNOTE; likely-red files not run: $(paste -sd' ' - <"$G/moved.untested")"
   fi
   # 2026-12-17: 9 of the last 15 gates that reran reds alone were refused at typecheck or lint anyway, 38-307 s each
   # (1 166 s in all). Neither step is repaired (derived_fix owns fmt, regen, map), so their red skips the reruns; main-check's
@@ -2042,13 +2025,6 @@ deferred_kept() { echo "$STATE/system-deferred/refused/${1//\//-}"; }
 first_three() { # first_three <file with one name per line>: as the lander's own notes name a list
   awk -v full="${1##*/}" 'NR <= 3 { out = out (NR > 1 ? ", " : "") $0 } END { print out (NR > 3 ? " and " NR - 3 " more in " full : "") }' "$1"
 }
-# moved_untested → the files late_to_rest moved behind the guards that a cut rest never finished. The verdict names them
-# apart from the other untested files, and they are on the after-push list as `near`.
-moved_untested() {
-  [ -s "$G/floor.moved" ] || return 0
-  ran_files "$G/tests.log" >"$G/moved.ran" 2>/dev/null || : >"$G/moved.ran"
-  awk -v ran="$G/moved.ran" 'BEGIN { while ((getline f < ran) > 0) done[f] = 1 } NF && !($0 in done)' "$G/floor.moved"
-}
 DEFERRED_KINDS=""
 deferred_kinds() { # fills DEFERRED_KINDS from system-deferred.ts, the one definition of the kinds and their order
   [ -n "$DEFERRED_KINDS" ] && return 0
@@ -2074,7 +2050,7 @@ cut_files_build() { # cut_files_build <gates dir> <out>: the frozen list the ver
   deferred_kinds
   h=$(helper system-plan-main.ts tooling/land-queue)
   if (cd "$W" 2>/dev/null && timeout 60 node "$h" defer --changed "$dir/changed.files" --cut-first "${LAND_RUN_CUT_FIRST:-0}" --system "$dir/system.deferred" \
-      --direct "$dir/direct.unrun" --linked "$dir/linked.unrun" --moved "$dir/moved.untested" --unrun "$dir/unrun.files" \
+      --direct "$dir/direct.unrun" --linked "$dir/linked.unrun" --unrun "$dir/unrun.files" \
       >"$out.next" 2>"$dir/cutfiles.err"); then
     mv "$out.next" "$out"
   else
@@ -2085,7 +2061,6 @@ cut_files_build() { # cut_files_build <gates dir> <out>: the frozen list the ver
       [ ! -s "$dir/system.deferred" ] || cat "$dir/system.deferred"
       [ ! -s "$dir/direct.unrun" ] || awk 'NF { print "near\t" $1 }' "$dir/direct.unrun"
       [ ! -s "$dir/linked.unrun" ] || awk -F'\t' 'NF { print "near\t" $1 }' "$dir/linked.unrun"
-      [ ! -s "$dir/moved.untested" ] || awk 'NF { print "near\t" $0 }' "$dir/moved.untested"
       [ ! -s "$dir/unrun.files" ] || awk -F'\t' 'NF { print "unit\t" $1 }' "$dir/unrun.files"
     } | deferred_sort >"$out"
   fi
@@ -2121,14 +2096,52 @@ keep_deferred() { # keep_deferred <target file> <list> [branch...]: copies the l
     || echo "land-git: WARNING $target not written: $(wc -l <"$list" | tr -d ' ') test file(s) this gate left out will not run after the push"
 }
 
+# When a gate held this host: $STATE/gate-spans.tsv, a `start` row before a gate stages its lines and an `end` row on every
+# way out, joined by the pid (the one in the lock's `pid` file) and the start second. Asked for on 2026-12-24: many gates of
+# that day had no record in gates.jsonl, so the fleet queue's rules could not be replayed against them. A start without an
+# end is a gate that was killed outright. Tabs between the fields, `-` for one that is empty:
+#   start <pid> <from> <host> <rules: land-git.sh's content hash> <load 1, 5 and 15> <land|precheck> <the commit it is stacked on> <lines>
+#   end   <pid> <from> <host> <to> <outcome> <load 1, 5 and 15> <shards from> <shards to> <the shard note, helper hosts included>
+# <outcome> is keep_gate_logs' word, or `empty` (no line was left after staging), `killed` (TERM) or `exited` (anything else).
+SPAN_FROM=""; SPAN_RULES=""; SPAN_ROWS=${LAND_SPAN_ROWS:-20000}
+span_load() { { cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || LC_ALL=C sysctl -n vm.loadavg | tr -d '{}' | awk '{ print $1, $2, $3 }'; } 2>/dev/null; }
+span_row() { # span_row <field>...: one row, never a reason to stop a gate
+  local f row=""
+  for f in "$@"; do f=${f//[$'\t\n']/ }; row="$row${row:+$'\t'}${f:--}"; done
+  printf '%s\n' "$row" >>"$STATE/gate-spans.tsv"
+} 2>/dev/null
+span_start() { # span_start <line>...
+  local file=$STATE/gate-spans.tsv kind=land
+  [ -n "$SPAN_RULES" ] || SPAN_RULES=$(git hash-object "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-12)
+  [ "${LAND_PRECHECK:-0}" != 1 ] || kind=precheck
+  # A host's own file: the newest half stays once it is over SPAN_ROWS rows, about two months of gates.
+  if [ -f "$file" ] && [ "$(wc -l <"$file")" -gt "$SPAN_ROWS" ]; then tail -n $((SPAN_ROWS / 2)) "$file" >"$file.new" && mv "$file.new" "$file"; fi
+  # pid and start second name one gate: a half that starts in the second its batch's other half did takes the next one.
+  local now; now=$(date +%s)
+  if [ -n "$SPAN_FROM" ] && [ "$now" -le "$SPAN_FROM" ]; then now=$((SPAN_FROM + 1)); fi
+  SPAN_FROM=$now
+  span_row start $$ "$SPAN_FROM" "$(uname -n)" "$SPAN_RULES" "$(span_load)" "$kind" "$STACK" "$*"
+}
+span_end() { # span_end <outcome>: closes the open span; a second call for the same one writes nothing (a caller may be a subshell)
+  local shards="" from="" to="" note=""
+  [ -n "$SPAN_FROM" ] || return 0
+  ! grep -q "^end$(printf '\t')$$$(printf '\t')$SPAN_FROM$(printf '\t')" "$STATE/gate-spans.tsv" 2>/dev/null || return 0
+  # Only this gate's shards: the folder still holds the gate before when this one ended before it had steps.
+  shards=$(awk -F'\t' -v since="$SPAN_FROM" '$1 >= since && $2 == "shards" { a = $1 } $1 >= since && $2 == "shards-end" { b = $1 } END { print a, b }' "${G:-/nonexistent}/phases.tsv" 2>/dev/null)
+  from=${shards%% *}; to=${shards#* }
+  [ -z "$from" ] || note=$(cat "$G/shards/shards.note" "$G/shards/lost.note" 2>/dev/null)
+  span_row end $$ "$SPAN_FROM" "$(uname -n)" "$(date +%s)" "$1" "$(span_load)" "$from" "$to" "$note"
+}
+
 # keep_gate_logs <refused|ready|host|handback|batch> → the folder: every gate's logs and what it chose to run, under
 # LANDER_GATE_LOGS. A refusal keeps its plain `<time>-<line>` name for 7 days; any other verdict is suffixed and kept
 # 24 h. 2026-12-19 (#2044): a pushed gate kept nothing, so "why did it pass" needed a replay instead of a grep.
-GATE_KEEP_FILES='guards.txt direct.files handback failed.files direct.unrun linked.unrun unrun.files cut.files system.unrun direct.err floor.cache.json steps.tsv steps.sh steps.err regate.err changed.files oxlint.files select.json select.note selected.files phases.tsv phases.first.tsv host.retries floor.early away.files floor.files floor.moved moved.untested extra.files slow.files host-slow.files host-times.err deferred.full deferred.unknown cache-plan.json tests.failing tests.new tests.flaky tests.hostred tests.rerunwhere tests.refused tests.notrun floor.failing floor.new floor.flaky floor.hostred floor.rerunwhere floor.cache.err red-first.err system.new system.failing system.deferred reds.main main-record.txt tests.host tests.killed tests.untested system.files system.killed system.untested shards.out red-before.files red-before.err'
+GATE_KEEP_FILES='guards.txt direct.files handback failed.files direct.unrun linked.unrun unrun.files cut.files system.unrun direct.err floor.cache.json steps.tsv steps.sh steps.err regate.err changed.files oxlint.files select.json select.note selected.files phases.tsv phases.first.tsv host.retries floor.early away.files floor.files extra.files slow.files host-slow.files host-times.err deferred.full deferred.unknown cache-plan.json tests.failing tests.new tests.flaky tests.hostred tests.rerunwhere tests.refused tests.notrun floor.failing floor.new floor.flaky floor.hostred floor.rerunwhere floor.cache.err red-first.err system.new system.failing system.deferred reds.main main-record.txt tests.host tests.killed tests.untested system.files system.killed system.untested shards.out red-before.files red-before.err'
 keep_gate_logs() {
   local a=$LANDER_GATE_LOGS/$(date +%Y%m%d-%H%M%S)-${MEMBERS[0]//\//-} f
   local ended load_end
   ended=$(date +%s); load_end=$(host_load)
+  span_end "$1"
   [ "$1" = refused ] || a=$a-$1
   mkdir -p "$a" || return 0
   gate_steps
@@ -2222,9 +2235,12 @@ stop_steps() { # stop_steps: ends every step this gate started, writes $G/stop.l
 # A tests step writes its log when it ends: stopped before that, it gets the one a deadline writes, from what its runs had
 # printed (2026-12-25, seq 3896: five unit tests named as red beside an empty tests.log).
 # It may fire before stage() named the members or before the gates folder exists: then there is nothing to keep.
+# The queue's stop can send its TERM again (two stops in a row), and with bash's own handler back the trap died there:
+# every later TERM is ignored here, so the copy below always ends (2026-12-25: such a gate kept no logs).
 gate_killed() {
-  trap - TERM
+  trap '' TERM
   trap '' PIPE
+  span_end killed  # first: the steps may take longer to stop than the queue waits before its KILL
   [ -n "${G:-}" ] && [ -d "$G" ] && stop_steps
   if [ -n "${G:-}" ] && [ -d "$G" ] && [ -n "${MEMBERS[0]:-}" ]; then
     if [ -f "$G/tests.cmd" ] && [ ! -f "$G/tests.cut" ] && { [ ! -f "$G/tests.rc" ] || [ -f "$G/tests.untested" ] || [ -f "$G/tests.killed" ]; }; then
@@ -2255,7 +2271,7 @@ enter_gate_slice() {
 }
 
 gate_traps() { # gate_traps <lock dir>
-  trap "rm -rf '$1'" EXIT
+  trap "span_end exited; rm -rf '$1'" EXIT
   trap gate_killed TERM
 }
 
@@ -2309,8 +2325,9 @@ keep_wanted() {
 land() { # land <branch>...
   keep_wanted "$@"
   [ ${#KEPT[@]} = 0 ] && return
+  span_start "${KEPT[@]}"
   stage "${KEPT[@]}"
-  [ ${#MEMBERS[@]} = 0 ] && return
+  [ ${#MEMBERS[@]} = 0 ] && { span_end empty; return; }
   if gates && lines_in_tip; then
     # A green gate with a held line in it lands nothing: its commit carries that line. The others are gated again without it.
     if any_on_hold "${MEMBERS[@]}"; then

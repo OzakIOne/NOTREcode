@@ -3,6 +3,7 @@ import { Html, HtmlCommand, HtmlSubscription } from '@effect/ui/html'
 import { IslandEvents, IslandParams } from '@notrecode/web-plugin'
 import type { IslandModule } from '@notrecode/web-plugin'
 import { Connection, KernelClient } from '@notrecode/web-plugin/client'
+import { copyText } from '@notrecode/web-plugin/clipboard'
 import { explainError } from '@notrecode/web-plugin/errors'
 import { panelClasses } from '@notrecode/web-plugin/panel'
 import { Duration, Effect, Match, Option, Queue, Schema, Stream } from 'effect'
@@ -32,7 +33,6 @@ import type { PatchHunk } from '../../domain/unified-patch.ts'
 import { PullRequestTarget, pullRequestTargetKey, samePullRequestTarget } from '../../domain/pull-request-target.ts'
 import { permittedPullRequestActions } from '../../domain/forge-capabilities.ts'
 import type { MergeMethod } from '../../domain/forge-capabilities.ts'
-import { copyTextToClipboard } from '../components/copy-to-clipboard.ts'
 import {
   deleteBranchActionOfDialog,
   DeleteBranchDialogState,
@@ -765,17 +765,21 @@ export class CheckPullRequestDetailAge extends Command.Service<CheckPullRequestD
   )
 }
 
+/** What a copy the browser refused says: the link is still on the panel, to select and copy by hand. */
+const copyRefused = 'Clipboard unavailable here: select the link and copy it by hand.'
+
 export class CopyPullRequestLink extends Command.Service<CopyPullRequestLink>()('pr-cockpit/CopyPullRequestLink', {
   args: { url: Schema.String },
   success: PullRequestDetailPanelMessage,
   mode: 'switch',
 }) {
   static readonly layer = this.toLayer(({ url }) =>
-    copyTextToClipboard(url).pipe(
-      Effect.match({
-        onSuccess: () => PullRequestDetailPanelMessage.SucceededCopyPullRequestLink(),
-        onFailure: error => PullRequestDetailPanelMessage.FailedCopyPullRequestLink({ message: error.message }),
-      }),
+    copyText(url).pipe(
+      Effect.map(copied =>
+        copied
+          ? PullRequestDetailPanelMessage.SucceededCopyPullRequestLink()
+          : PullRequestDetailPanelMessage.FailedCopyPullRequestLink({ message: copyRefused }),
+      ),
     ),
   )
 }

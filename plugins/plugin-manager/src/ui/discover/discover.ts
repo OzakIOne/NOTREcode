@@ -40,6 +40,7 @@ import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-pl
 import { describeError } from '@notrecode/web-plugin/errors'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
 import { Link, type LinkIntent } from '@notrecode/web-plugin/link'
 import { shotGallery } from './shot-gallery.ts'
 import { DiscoverSteps } from './steps.ts'
@@ -1753,16 +1754,12 @@ const filterSheet = (h: Html.H<DiscoverMessage>, model: DiscoverModel) =>
       .class(styles.sheet)
       .on('keydown', ({ key }: Html.KeyPayload) => (key === 'Escape' ? DiscoverMessage.FiltersOpened({ open: false }) : undefined))
       .children(
-        h.div.class(styles.sheetHead).children(
-          h.span.children('Filters'),
-          h.button
-            .attr('type', 'button')
-            .attr('data-part', 'discover-sheet-close')
-            .attr('aria-label', 'Close')
-            .class(buttonClasses.icon)
-            .on('click', DiscoverMessage.FiltersOpened({ open: false }))
-            .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
-        ),
+        h.div
+          .class(styles.sheetHead)
+          .children(
+            h.span.children('Filters'),
+            closeButton(h, { onPress: DiscoverMessage.FiltersOpened({ open: false }) }).attr('data-part', 'discover-sheet-close'),
+          ),
         h.div.class(styles.sheetBody).children(filterColumn(h, model, { id: 'discover-filters-sheet', className: styles.filters, head: false })),
         h.div.class(styles.sheetFoot).children(
           h.button
@@ -1976,7 +1973,8 @@ const addsView = (h: Html.H<DiscoverMessage>, anatomy: PluginAnatomy) => {
 /** The steps' answer: still being read, the read's own refusal, or this plugin's steps. */
 const stepsView = (h: Html.H<DiscoverMessage>, steps: ReadonlyArray<OnboardingStepStatus>, model: DiscoverModel, from: string | null) => {
   if (model.stepsError !== '') return h.p.attrs({ id: 'discover-steps', role: 'alert' }).class(panelClasses.note).children(model.stepsError)
-  if (!model.stepsLoaded) return h.p.attrs({ id: 'discover-steps', role: 'status' }).class(panelClasses.note).children('Reading setup steps…')
+  if (!model.stepsLoaded)
+    return PanelParts.loading(h, { label: 'Reading the setup steps…', rows: 3, marker: 'data-discover-steps-loading' }).attr('id', 'discover-steps')
   if (steps.length === 0) return null
   return h.section
     .attr('id', 'discover-steps')

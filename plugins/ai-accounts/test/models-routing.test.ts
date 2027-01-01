@@ -529,6 +529,79 @@ describe('API-key account model allow-lists', () => {
   )
 })
 
+/**
+ * A Mistral key written straight into `models.accounts` has no account row, so it carries no **Spend API credit**
+ * switch: while ai-accounts runs it never pays for a `mistral/*` call, and the call says how to give the key an account.
+ */
+describe('a Mistral key set only in the models settings', () => {
+  const settings: ModelsSettings = {
+    accounts: [
+      { id: 'settings-key', provider: 'mistral', apiKey: 'secret:KEY_B' },
+      { id: 'settings-other', provider: 'keyed', apiKey: 'secret:KEY_B' },
+    ],
+  }
+  // The providers read the settings in their own setup: they list their models as available from it, as a real install does.
+  const routed = (hits: Array<string>) =>
+    accountsKernel({
+      plugins: [
+        withModelsSettings(settings, modelsPlugin({ usage: false })),
+        withModelsSettings(settings, keyed(hits)),
+        withModelsSettings(settings, keyed(hits, 'mistral')),
+        aiAccountsModelsPlugin(),
+      ],
+    })
+  const callable = (kernel: KernelShape, input: { readonly model: string; readonly account?: string }) =>
+    Stream.runCollect(kernel.stream(modelsInvoke, { ...input, messages: [{ role: 'user', content: 'hi' }] })).pipe(withEnv(env))
+
+  it.effect('is refused with the account it needs, not billed, on a plain call and on a pin naming it', () =>
+    Effect.gen(function* () {
+      const hits: Array<string> = []
+      const { kernel } = yield* routed(hits)
+      const plain = yield* Effect.flip(kernel.invoke(modelsAccount, { provider: 'mistral', model: 'mistral/m' }))
+      assert(plain._tag === 'ModelError')
+      assert.strictEqual(plain.reason, 'missing-account')
+      assert.match(plain.message, /settings-key.*no account.*API credit is off/)
+      assert.match(plain.hint, /notre accounts add/)
+      assert.match(plain.hint, /notre accounts update <id> --spend-credit/)
+      assert.notInclude(`${plain.message} ${plain.hint}`, sentinel)
+
+      // The pin names the id the settings set: the same refusal, never the key it was pinned to.
+      const pinned = yield* Effect.flip(kernel.invoke(modelsAccount, { provider: 'mistral', model: 'mistral/m', account: 'settings-key' }))
+      assert(pinned._tag === 'ModelError')
+      assert.strictEqual(pinned.reason, 'missing-account')
+      assert.match(pinned.message, /settings-key/)
+      assert.match(pinned.hint, /notre accounts update <id> --spend-credit/)
+      assert.notInclude(`${pinned.message} ${pinned.hint}`, sentinel)
+
+      // A whole call fails the same way on either kind of call: the key set in the settings is never billed.
+      for (const account of [undefined, 'settings-key']) {
+        const error = yield* Effect.flip(callable(kernel, { model: 'mistral/m', ...(account === undefined ? {} : { account }) }))
+        assert(error._tag === 'ModelError')
+      }
+      assert.deepStrictEqual(hits, [])
+    }),
+  )
+
+  it.effect('leaves another provider’s settings-only key paying, and drops only the mistral model out of models.list', () =>
+    Effect.gen(function* () {
+      const hits: Array<string> = []
+      const { kernel } = yield* routed(hits)
+      // Another provider keeps the settings: it has no credit switch to miss.
+      assert.deepInclude((yield* kernel.invoke(modelsAccount, { provider: 'keyed', model: 'keyed/m' })) ?? {}, {
+        id: 'settings-other',
+        apiKey: 'secret:KEY_B',
+      })
+      const parts = Array.from(yield* callable(kernel, { model: 'keyed/m' }))
+      assert.strictEqual(parts.flatMap(part => (part._tag === 'TextDelta' ? [part.delta] : [])).join(''), 'paid by settings-other')
+      assert.deepStrictEqual(hits, ['settings-other'])
+
+      const listed = yield* kernel.invoke(modelsList, {})
+      assert.isFalse(listed.find(model => model.id === 'mistral/m')?.available, 'no account row means no credit switch, so nothing pays it')
+      assert.isTrue(listed.find(model => model.id === 'keyed/m')?.available, 'the other provider’s settings key still makes its model available')
+    }),
+  )
+})
+
 describe('agent routes across providers', () => {
   it.effect('every account of the first model spent: the route on another provider pays with its own account and model', () =>
     Effect.gen(function* () {

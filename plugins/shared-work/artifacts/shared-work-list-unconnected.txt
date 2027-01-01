@@ -1,3 +1,3 @@
 $ notre shared-work list
-error: Cannot read shared work.
-hint: Check the address, workspace and secret alias, then connect again.
+error: Not connected to shared work.
+hint: Paste the invite link a maintainer sent you in Workstreams › Shared.

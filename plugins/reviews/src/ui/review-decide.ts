@@ -6,6 +6,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Schema, Stream } from 'effect'
 import { ReviewSummary, reviewsWaiting } from '../contracts.ts'
 import { reviewsThreadDiff } from '../thread-diff.ts'
@@ -155,7 +156,7 @@ export const ReviewDecideNoDeps = Def.make({
     },
   },
   view: (h, model) => {
-    if (!model.loaded) return h.p.attr('data-review-decide', 'loading').class(styles.note).children('Reading the review…')
+    if (!model.loaded) return PanelParts.loading(h, { label: 'Reading the review…', rows: 4 }).attr('data-review-decide', 'loading')
     if (model.error !== '')
       return h.div
         .attr('data-review-decide', 'failed')

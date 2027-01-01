@@ -4,6 +4,7 @@ import { classes } from '@notrecode/web-plugin/design'
 import { headerChip } from '@notrecode/web-plugin/header-chip'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Menu } from '@notrecode/web-plugin/menu'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { pageOperations, pageSlots } from '@notrecode/web-plugin/page-sources'
 import { slotItems } from '@notrecode/web-plugin/slot-items'
 import { tabStrip } from '@notrecode/web-plugin/tab-strip'
@@ -151,7 +152,7 @@ export const projectsPageView = <M>(h: Html.H<M>, input: ProjectsPageInput<M>) =
 
   const body =
     tabs.length === 0
-      ? h.p.class(styles.emptyLine).children('No tab is available for this project.')
+      ? PanelParts.empty(h, { title: 'No tab is available for this project.' })
       : h.div
           .attr('role', 'tabpanel')
           .attr('id', panelId(input.scope, 'project-tabpanel'))

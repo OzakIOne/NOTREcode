@@ -574,61 +574,12 @@ program.pipe(
 
 ## Tests
 
-- `test/project.test.ts` (in-process): project resolution for a single jj or git repository, a path inside one, a folder
-  of repositories, a `.code-workspace` file (comments, renamed folders, a non-repository folder reported as skipped, the
-  only-workspace-file fallback), a git repository with submodules, and the errors with their hints.
-- `test/jj-fetch-guard.system.test.ts` (real `jj`): the `jj-fetch` finding warns on jj's default and on a value that applies
-  in that repository only, is ok on `false`, and never ok when jj cannot answer.
-- `test/multirepo.system.test.ts` (real `jj` and real git on two jj repositories and one git repository in a folder): one
-  workspace branches all three, a turn edits them, status/diff/revision report each, one integrate moves every base,
-  unintegrated work in any repository blocks an unforced removal, and a conflict stops only its repository.
-- `test/git.system.test.ts` (real git): a git repository without JJ gets a worktree on the thread branch, snapshot, diff,
-  integrate (fast-forward) and remove; a superproject with a submodule branches both, a turn edits both, and the
-  superproject lands the gitlink.
-- `test/vcs-backend.system.test.ts` (real `jj` and real git): one contract over `VcsBackend` for both
-  implementations — status, diff, log, revision, snapshot, the changed paths and the tracked paths of one change —
-  and the two differences it pins: jj tracks every non-ignored path and always has a working-copy revision, git
-  lists only added paths and a change id is its commit id.
-- `test/workspaces.test.ts` (in-process, no `jj`): records and queries, `workspace.root` per thread plus fallback for a
-  thread without a record, a record whose folder is gone staying the root (`fs.write` refuses with the recovery hint),
-  create guards before JJ runs, removal needing `confirm` and refusing a
-  missing folder, boundary validation of the contracts, and auto-workspace: off by default, and a failed provisioning
-  archives the thread, fails with the reason and a recovery hint, and records no workspace.
-- `test/recipe.test.ts` (in-process): slot allocation and reuse, resolved ports, the exported environment (`PORT`,
-  `NOTRECODE_PORT_*`, workspace variables), recipe parsing with `.worktreeinclude` merging, invalid JSON and unknown keys,
-  the `allowSecrets` opt-in read from the file, copy matching that skips tracked files and generated directories and
-  withholds secrets (a `.env` template is not one), and copying with parent creation.
-- `test/recipe-trust.test.ts` (in-process, a kernel serving `trust.status`): an untrusted project keeps its copy rules
-  and ports but not its `setup` or `env`, with a refusal row naming `notre trust grant`; a `changed` project and an
-  unreadable verdict withhold them too; a trusted project and a kernel with no trust operation keep them.
-- `test/recipe.system.test.ts` (real `jj` and real shell commands): create carries only the ignored files its copy rules
-  select and never `.env` or a key file, exports the slot and ports to setup commands, and a second workspace gets the
-  next slot; `allowSecrets: true` carries them and `withheld` records what stayed behind; a failing setup command
-  discards folder, JJ workspace and record; preview before create, a broken recipe failing before JJ runs,
-  `.worktreeinclude` patterns copied, and removal freeing the slot for reuse.
-- `test/shell-trailers.system.test.ts` (real `jj` through `shell.run`, a stand-in for `federation.installation.info` and
-  `config.resolve`): a `jj commit` run in a thread workspace's shell carries the `Notrecode-Thread` trailer and the user's
-  own `JJ_CONFIG` settings stay loaded beside the plugin's file; `NOTRECODE_NO_TRAILERS=1` and `team.commitTrailers` off for
-  the thread each leave it untagged; a git workspace's shell environment is untouched.
-- `test/git-guard.test.ts` (in-process, pure): which command-line segments count as destructive, through environment
-  assignments, git's global options, `sudo`/`env` wrappers and command chains, and which spellings are left alone
-  (`git status`, `git reset --soft`, `git stash list`, `git checkout -b`, `echo "git reset --hard"`, `legit`, `gitk`).
-- `test/git-guard.system.test.ts` (real `jj` and real git, `shell.run` through a kernel whose installation root is the
-  checkout): `git checkout -- a.txt` in a colocated checkout is refused as `OperationDenied` with the jj alternative and
-  the file keeps its working-copy content, `git status --short` still runs, and the same checkout in a plain git
-  repository runs and restores the file.
-- `test/workspaces.system.test.ts` (real `jj` in a temporary repository, `JJ_USER`/`JJ_EMAIL` set for the children):
-  create beside the project, snapshot, status, `workspace.root`; a clean integrate that advances `main` and then
-  reports "up to date"; a conflicting rebase that reports conflicts, leaves `main` alone, blocks unforced removal and
-  is cleaned up by `force: true`.
-- `plugins/integration-queue/test/automatic-workspace.system.test.ts` composes this plugin with threads, runs,
-  tools-core, models (scripted), the landing queue and the agent loop: `threads.create` leaves no workspace and returns
-  at once, the first `agent.run` provisions a real workspace beside the project before the turn writes inside it (not in
-  the project root), and the default agent is offered `landing.enqueue`, never `workspaces.integrate`.
-- `apps/cli/test/workspace.system.test.ts` drives a folder of repositories through the real CLI: `notre workspaces
-  project` lists both, `create` branches both, `diff` reports both, `workspaces.integrate` lands both. Recorded CLI session:
-  [plugins/workspace/artifacts/workspaces-multirepo.txt](../../plugins/workspace/artifacts/workspaces-multirepo.txt) (refreshed by that
-  test with `NOTRECODE_SCREENSHOTS=1`).
+`pnpm exec vitest run plugins/workspace`
+
+Most suites run in-process; the `system` ones need `jj` and `git` on this machine and cover real workspaces,
+recipes, multi-repository projects and the destructive-git guard. The browser proof and the CLI session
+([plugins/workspace/artifacts/workspaces-multirepo.txt](../../plugins/workspace/artifacts/workspaces-multirepo.txt),
+recorded with `NOTRECODE_SCREENSHOTS=1`) live with those apps.
 
 ## Open
 

@@ -1,5 +1,6 @@
 import type { Html } from '@effect/ui/html'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { switchControl } from '@notrecode/web-plugin/switch'
 import { agentAccessNotice } from '../../domain/device-setup.ts'
 import type { DeviceCockpitState } from '../../domain/device-state.ts'
@@ -105,7 +106,6 @@ const styles = {
   projectState: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   projectControl: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, flex: 'none', flexWrap: 'wrap' }),
   error: css.class({ margin: 0, paddingBlock: 1, color: 'danger-ink', fontSize: 'sm', lineHeight: 'base' }),
-  loading: css.class({ margin: 0, paddingBlock: 2, color: 'fg-muted', fontSize: 'sm' }),
   errorBox: css.class({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1, paddingBlock: 1.5 }),
 }
 
@@ -212,7 +212,7 @@ const projectRow = (h: Html.H<DeviceSettingsMessage>, options: { disabled: boole
 export const DeviceSettingsContent = (h: Html.H<DeviceSettingsMessage>, model: DeviceSettingsModel) => {
   if (model.settings === null) {
     return model.loadError === ''
-      ? h.p.attr('role', 'status').class(styles.loading).children('Reading device settings…')
+      ? PanelParts.loading(h, { label: 'Reading the device settings…', rows: 3, marker: 'data-device-settings-loading' })
       : h.div
           .class(styles.errorBox)
           .children(

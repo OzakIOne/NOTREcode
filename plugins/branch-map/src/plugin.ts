@@ -2,14 +2,14 @@ import { questionsList } from '@notrecode/agent-loop/questions'
 import { delegationRunning } from '@notrecode/delegation/contracts'
 import { type LandingQueueEntry, landingQueue } from '@notrecode/integration-queue/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CallerGrant } from '@notrecode/kernel/invocation'
+import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { runsList } from '@notrecode/runs/contracts'
 import { exposeTools, type ToolExposure } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { trunkCommit, vcsLog } from '@notrecode/workspace/contracts'
+import { trunkCommit, vcsLog, workspacesGet } from '@notrecode/workspace/contracts'
 import { Array, Clock, Effect, Fiber } from 'effect'
 import { type BranchMapCounts, type BranchSource, BranchMapUnavailable, branchMapCounts, branchMapRead, type TrunkSync } from './contracts.ts'
 import { countsOf, deriveBranches, type ThreadFacts, withinWindow } from './model.ts'
@@ -217,6 +217,28 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
 
       const cached = new Map<string, BranchMapCounts>()
       const reading = new Map<string, Fiber.Fiber<BranchMapCounts, BranchMapUnavailable>>()
+      /**
+       * The repository an input reads, which is what a count is of: `vcs.log` resolves the thread (`input.thread`, else
+       * the invocation's) to its workspace folder and that folder's `.jj/repo` to the repository, whose every workspace's
+       * branches the map lists, and `countsOf` leaves none of them out by thread. So the threads of one repository have
+       * one answer between them. `workspaces.get` names the project a thread's workspace branched, which is that
+       * repository when the project is one, and costs a stored record rather than a read of the repository. A folder
+       * named outright, a thread without a workspace and a project of several repositories keep their own key, so two
+       * repositories never share an answer.
+       */
+      const repositoryOf = Effect.fn('branch-map repository')(function* (input: typeof branchMapCounts.input.Type) {
+        const own = `${input.thread ?? ''}\n${input.root ?? ''}`
+        const kernel = yield* Kernel
+        if (!(yield* isLoaded(kernel, workspacesGet.id))) return own
+        const thread = input.thread ?? (yield* CurrentInvocation).scope.thread
+        if (thread === undefined) return own
+        const recorded = yield* kernel.invoke(workspacesGet, { thread }).pipe(Effect.orElseSucceed(() => null))
+        // A multi-repo workspace branches one repository per member, so its folder is what the read resolves, not the project.
+        if (recorded === null || recorded.vcs === 'multi') return own
+        if (input.root !== undefined && input.root !== recorded.path) return own
+
+        return recorded.project
+      })
       /** One read per repository at a time, detached so a card that stops waiting still leaves the next answer warm. */
       const readCounts = Effect.fn('branch-map read counts')(function* (key: string, input: typeof branchMapCounts.input.Type) {
         const running = reading.get(key)
@@ -234,10 +256,12 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
       /**
        * A whole read lists a thousand revisions and takes longer than a card waits, so the owner's counts answer from the
        * last read while it is fresh, and from the stale one while the next runs. A caller under a grant reads its own.
+       * An answer shared with another thread of the repository names the folder of the read that filled it; the branches
+       * it counts are the repository's, never that thread's.
        */
       const counts = Effect.fn('branch-map counts')(function* (input: typeof branchMapCounts.input.Type) {
         if ((yield* CallerGrant) !== undefined) return countsOf(yield* read(input, { trunkSync: false }))
-        const key = `${input.thread ?? ''}\n${input.root ?? ''}`
+        const key = yield* repositoryOf(input)
         const now = yield* Clock.currentTimeMillis
         const last = cached.get(key)
         if (last !== undefined && now - last.readAt < countsFresh) return last

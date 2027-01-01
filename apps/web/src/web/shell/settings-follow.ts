@@ -2,6 +2,7 @@ import type { TransportClient } from '@notrecode/transport/client'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
 import { loadChunk } from '@notrecode/web-plugin/chunk-load'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Density } from '@notrecode/web-plugin/density'
 import { PhoneLook } from '@notrecode/web-plugin/phone-look'
 import { Effect, Option, Schedule, Stream } from 'effect'
@@ -90,6 +91,20 @@ const density = Stream.concat(
   Stream.drain,
 )
 
+/**
+ * `web.clockStyle`, followed live: the formatter takes the style first, then the page is sent it, so its clock times are
+ * drawn again in the new form. A page that has not read the setting yet draws `9:05`, today's form.
+ */
+const clockStyle = followWebSettings(['web.clockStyle']).pipe(
+  Stream.mapEffect(([value]) => {
+    const style = TextKit.clockStyleOf(value)
+    return Effect.sync(() => {
+      TextKit.setClockStyle(style)
+      return ShellMessage.ReceivedClockStyle({ style })
+    })
+  }),
+)
+
 const recorder = followWebSettings(['web.pageFreezeRecorder']).pipe(
   Stream.switchMap(([on]) =>
     recording(on !== false).pipe(
@@ -105,7 +120,14 @@ const recorder = followWebSettings(['web.pageFreezeRecorder']).pipe(
   ),
 )
 
-const pageStreams: ReadonlyArray<Stream.Stream<ShellMessage, never, KernelClient>> = [settingsPlacement, reloadOnUpdate, phoneLook, density, recorder]
+const pageStreams: ReadonlyArray<Stream.Stream<ShellMessage, never, KernelClient>> = [
+  settingsPlacement,
+  reloadOnUpdate,
+  phoneLook,
+  density,
+  clockStyle,
+  recorder,
+]
 
 /** The shell loads these after the page (`shell-subscriptions.ts`). */
 export const settingsFollow = {

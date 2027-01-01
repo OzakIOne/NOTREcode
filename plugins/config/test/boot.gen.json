@@ -3,7 +3,7 @@
   "test/config-refused.test.ts": ["docklayout.presets.get","docklayout.presets.list","health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","ui.contributions"],
   "test/config-values.test.ts": [],
   "test/config.test.ts": ["health.list","runs.recover","runs.watch","threads.list","ui.contributions"],
-  "test/person-settings.test.ts": [],
+  "test/person-settings.test.ts": ["approvals.fullAccessAgent","approvals.getMode","members.me","tools.exposed"],
   "test/profiles-cli.test.ts": ["health.list","integrations.watch","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions"],
   "test/profiles.test.ts": ["health.list","integrations.watch","runs.recover","runs.watch","threads.list","ui.contributions"]
 }

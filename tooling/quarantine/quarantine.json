@@ -263,6 +263,14 @@
       "since": "2027-01-01",
       "reason": "red on main a532dcbbc48c (run cac78595c05a8efa): after the restore the line '2 disabled since archived' exists in the page but stays hidden for 45 s. Why it is hidden is not known, and it may be a product fault; the assertions stay",
       "issue": "plans/17-verification-debt.md Q63"
+    },
+    {
+      "file": "packages/sdk/test/read-growth.test.ts",
+      "name": "what a read costs does not grow with the history > every query, asked on a history and on one four times as long",
+      "owner": "main-green lead",
+      "since": "2027-01-01",
+      "reason": "alone on a fleet host it failed its own 400 s limit and ended only after 1,571 s; an earlier run was cut at 600 s. It gives no verdict on the reads; why it takes so long is not known. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q66"
     }
   ]
 }

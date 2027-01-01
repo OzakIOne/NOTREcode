@@ -1101,7 +1101,7 @@ export const RepositoryPullRequestNoDeps = RepositoryPullRequestDef.make({
             : [],
         }),
         (model.loading || !model.opened) && row === null
-          ? h.p.attr('role', 'status').attr('data-pull-request-loading', '').class(panelClasses.note).children('Reading the pull request…')
+          ? PanelParts.loading(h, { label: 'Reading the pull request…', marker: 'data-pull-request-loading' })
           : [],
         model.opened && !valid
           ? h.p

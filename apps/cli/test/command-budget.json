@@ -409,6 +409,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "members joins": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "members me": {
       "spawns": 0,
       "bytes": 0
@@ -494,6 +498,10 @@
       "bytes": 0
     },
     "plugins catalog sources": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "plugins conformance": {
       "spawns": 0,
       "bytes": 0
     },
@@ -874,6 +882,10 @@
       "bytes": 158842
     },
     "workstream rows": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "shared-work open-tasks": {
       "spawns": 0,
       "bytes": 0
     },
@@ -1264,7 +1276,7 @@
     "plugins anatomy": "the fixture cannot answer id",
     "plugins asset": "the fixture cannot answer id, file",
     "plugins catalog check-source": "the fixture cannot answer url",
-    "plugins conformance": "the fixture cannot answer plugin",
+    "plugins edit incoming": "the fixture cannot set it up: it needs an installed plugin this installation changed, and an author who published a newer version of it",
     "plugins history": "the fixture cannot answer the plugins.history operation (not registered in this boot)",
     "plugins impact": "the fixture cannot answer id",
     "processes count": "the fixture cannot answer the processes.count operation (not registered in this boot)",

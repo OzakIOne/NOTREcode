@@ -160,7 +160,10 @@ export type BatchDecision = typeof BatchDecision.Type
 export const runsDecideMany = defineOperation({
   id: 'runs.decideMany',
   kind: 'mutation',
-  personOnly: 'answer them: `notre runs approve`, or the approvals in the threads',
+  personOnly: {
+    step: 'answer them: `notre runs approve`, or the approvals in the threads',
+    undo: 'stop the run: `notre runs stop <run>`',
+  },
   exposure: ['default', 'guest'],
   approval: true,
   description:

@@ -1191,7 +1191,7 @@ export const HostNoDeps = HostDef.make({
           slot: 'host.sections',
           key: 'host-sections',
           params: {},
-          pending: () => h.p.attr('role', 'status').class(panelClasses.note).children('Loading Host section…'),
+          pending: () => PanelParts.loading(h, { label: 'Reading this machine’s sections…', rows: 3, marker: 'data-host-section-loading' }),
           onEmit: event => HostMessage.SectionAsked({ event }),
         }),
         typeof model.error !== 'string' &&

@@ -4,9 +4,9 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { Effect } from 'effect'
-import { inspectHide, operations, uiProvenance } from './contracts.ts'
+import { inspectHide, operations, uiProvenance, uiRegions } from './contracts.ts'
 import { inspectExposures } from './exposures.ts'
-import { hideItem, regionProvenance } from './provenance.ts'
+import { hideItem, regionList, regionProvenance } from './provenance.ts'
 import { inspectEntries } from './ui-metadata.ts'
 
 /**
@@ -21,6 +21,7 @@ export const inspectPlugin = () =>
     operations,
     setup: Effect.succeed([
       contribute(uiProvenance).impl({ name: 'inspect', strength: 'default', run: regionProvenance }),
+      contribute(uiRegions).impl({ name: 'inspect', strength: 'default', run: regionList }),
       contribute(inspectHide).impl({ name: 'inspect', strength: 'default', run: hideItem }),
       contributeUi({ plugin: 'inspect', entries: inspectEntries }),
       whenLoaded(exposeTools({ name: 'inspect', entries: inspectExposures })),

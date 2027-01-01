@@ -451,7 +451,7 @@ the file, so the folder only ever names lines that are stuck right now. About 15
 it existed, because `landed.log`'s `rc=0` read as "landed" and no verdict file was there to contradict it. The Fleet
 panel reads the same note and logs through `landing.log`: the note text, the gate log folder and the `.log` files it
 holds (the failed gate's own file first, each cut to its last 4 000 characters), so a refusal row opens its log in
-place.
+place. This machine's copy of the gate logs is kept for seven days, by the date in the folder's name.
 
 `landing.queue` lists the lines the ledger alone holds open after the file's own lines, each with `by` (who queued it)
 and `reds`, because `landq.sh enqueue` writes no file line. `landing.requeue <bookmark>` appends a queued event under

@@ -3,41 +3,43 @@ import { Dialog as lent0 } from '@effect/ui-kit'
 import { defineOperation as lent1 } from '@notrecode/kernel/operation'
 import { PageCommands as lent2 } from '@notrecode/runtime-contracts/page-commands'
 import { RedactedString as lent3 } from '@notrecode/runtime-contracts/redacted-string'
-import { threadsWatch as lent4 } from '@notrecode/threads/contracts'
-import { ThreadCounts as lent5, threadsCounts as lent6 } from '@notrecode/threads/facts'
-import { ListUrl as lent7, ThreadFilter as lent8 } from '@notrecode/threads/list-url'
-import { ProjectPicker as lent9 } from '@notrecode/threads/project-picker'
-import { byPlacement as lent10, projectsList as lent11, projectsMove as lent12 } from '@notrecode/threads/projects'
-import { ThreadRow as lent13 } from '@notrecode/threads/thread-list-helpers'
-import { CountBadge as lent14 } from '@notrecode/web-plugin/count-badge'
-import { classes as lent15, phoneTargets as lent16, truncate as lent17 } from '@notrecode/web-plugin/design'
-import { closeButton as lent18, dialogClasses as lent19 } from '@notrecode/web-plugin/dialog-chrome'
-import { HintActions as lent20 } from '@notrecode/web-plugin/hint-actions'
-import { pageTurns as lent21 } from '@notrecode/web-plugin/page-sources'
-import { switchControl as lent22 } from '@notrecode/web-plugin/switch'
-import { viewer as lent23 } from '@notrecode/web-plugin/viewer'
-import { Schema as lent29 } from '@notrecode/web-plugin/module-schema'
-import { Duration as lent24, Effect as lent25, Option as lent26, Queue as lent27, Redacted as lent28, Stream as lent30 } from 'effect'
-import { Base64 as lent31 } from 'effect/encoding'
+import { TextKit as lent4 } from '@notrecode/runtime-contracts/text'
+import { threadsWatch as lent5 } from '@notrecode/threads/contracts'
+import { ThreadCounts as lent6, threadsCounts as lent7 } from '@notrecode/threads/facts'
+import { ListUrl as lent8, ThreadFilter as lent9 } from '@notrecode/threads/list-url'
+import { ProjectPicker as lent10 } from '@notrecode/threads/project-picker'
+import { byPlacement as lent11, projectsList as lent12, projectsMove as lent13 } from '@notrecode/threads/projects'
+import { ThreadRow as lent14 } from '@notrecode/threads/thread-list-helpers'
+import { CountBadge as lent15 } from '@notrecode/web-plugin/count-badge'
+import { classes as lent16, phoneTargets as lent17, truncate as lent18 } from '@notrecode/web-plugin/design'
+import { closeButton as lent19, dialogClasses as lent20 } from '@notrecode/web-plugin/dialog-chrome'
+import { HintActions as lent21 } from '@notrecode/web-plugin/hint-actions'
+import { pageTurns as lent22 } from '@notrecode/web-plugin/page-sources'
+import { switchControl as lent23 } from '@notrecode/web-plugin/switch'
+import { viewer as lent24 } from '@notrecode/web-plugin/viewer'
+import { Schema as lent30 } from '@notrecode/web-plugin/module-schema'
+import { Duration as lent25, Effect as lent26, Option as lent27, Queue as lent28, Redacted as lent29, Stream as lent31 } from 'effect'
+import { Base64 as lent32 } from 'effect/encoding'
 
 export const lentMembers = {
   '@effect/ui-kit': { Dialog: lent0 },
   '@notrecode/kernel/operation': { defineOperation: lent1 },
   '@notrecode/runtime-contracts/page-commands': { PageCommands: lent2 },
   '@notrecode/runtime-contracts/redacted-string': { RedactedString: lent3 },
-  '@notrecode/threads/contracts': { threadsWatch: lent4 },
-  '@notrecode/threads/facts': { ThreadCounts: lent5, threadsCounts: lent6 },
-  '@notrecode/threads/list-url': { ListUrl: lent7, ThreadFilter: lent8 },
-  '@notrecode/threads/project-picker': { ProjectPicker: lent9 },
-  '@notrecode/threads/projects': { byPlacement: lent10, projectsList: lent11, projectsMove: lent12 },
-  '@notrecode/threads/thread-list-helpers': { ThreadRow: lent13 },
-  '@notrecode/web-plugin/count-badge': { CountBadge: lent14 },
-  '@notrecode/web-plugin/design': { classes: lent15, phoneTargets: lent16, truncate: lent17 },
-  '@notrecode/web-plugin/dialog-chrome': { closeButton: lent18, dialogClasses: lent19 },
-  '@notrecode/web-plugin/hint-actions': { HintActions: lent20 },
-  '@notrecode/web-plugin/page-sources': { pageTurns: lent21 },
-  '@notrecode/web-plugin/switch': { switchControl: lent22 },
-  '@notrecode/web-plugin/viewer': { viewer: lent23 },
-  'effect': { Duration: { millis: lent24.millis, seconds: lent24.seconds }, Effect: lent25, Option: lent26, Queue: { offerUnsafe: lent27.offerUnsafe }, Redacted: lent28, Schema: lent29, Stream: { callback: lent30.callback, catch: lent30.catch, catchCause: lent30.catchCause, changes: lent30.changes, debounce: lent30.debounce, empty: lent30.empty, filter: lent30.filter, make: lent30.make, map: lent30.map, mapEffect: lent30.mapEffect, merge: lent30.merge, runForEach: lent30.runForEach, unwrap: lent30.unwrap } },
-  'effect/encoding': { Base64: lent31 },
+  '@notrecode/runtime-contracts/text': { TextKit: lent4 },
+  '@notrecode/threads/contracts': { threadsWatch: lent5 },
+  '@notrecode/threads/facts': { ThreadCounts: lent6, threadsCounts: lent7 },
+  '@notrecode/threads/list-url': { ListUrl: lent8, ThreadFilter: lent9 },
+  '@notrecode/threads/project-picker': { ProjectPicker: lent10 },
+  '@notrecode/threads/projects': { byPlacement: lent11, projectsList: lent12, projectsMove: lent13 },
+  '@notrecode/threads/thread-list-helpers': { ThreadRow: lent14 },
+  '@notrecode/web-plugin/count-badge': { CountBadge: lent15 },
+  '@notrecode/web-plugin/design': { classes: lent16, phoneTargets: lent17, truncate: lent18 },
+  '@notrecode/web-plugin/dialog-chrome': { closeButton: lent19, dialogClasses: lent20 },
+  '@notrecode/web-plugin/hint-actions': { HintActions: lent21 },
+  '@notrecode/web-plugin/page-sources': { pageTurns: lent22 },
+  '@notrecode/web-plugin/switch': { switchControl: lent23 },
+  '@notrecode/web-plugin/viewer': { viewer: lent24 },
+  'effect': { Duration: { millis: lent25.millis, seconds: lent25.seconds }, Effect: lent26, Option: lent27, Queue: { offerUnsafe: lent28.offerUnsafe }, Redacted: lent29, Schema: lent30, Stream: { callback: lent31.callback, catch: lent31.catch, catchCause: lent31.catchCause, changes: lent31.changes, debounce: lent31.debounce, empty: lent31.empty, filter: lent31.filter, make: lent31.make, map: lent31.map, mapEffect: lent31.mapEffect, merge: lent31.merge, runForEach: lent31.runForEach, unwrap: lent31.unwrap } },
+  'effect/encoding': { Base64: lent32 },
 }

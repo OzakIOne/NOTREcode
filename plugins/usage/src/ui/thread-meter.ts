@@ -7,6 +7,7 @@ import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-pl
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, truncate } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { TurnRef, turnList, turnName } from '@notrecode/web-plugin/turn-list'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Effect, Schema, Stream } from 'effect'
@@ -409,7 +410,7 @@ const rows = (h: H, entries: ReadonlyArray<readonly [string, string]>, part: str
 
 const timingRows = (h: H, model: ThreadMeterModel): ReadonlyArray<View.Content<ThreadMeterMessage>> => {
   if (model.timingFailed) return [h.p.class(styles.note).attr('role', 'alert').children('The timing could not be read. Open it again to retry.')]
-  if (model.timing === null) return [h.p.class(styles.note).attr('aria-busy', 'true').children('Reading the timing…')]
+  if (model.timing === null) return [PanelParts.loading(h, { label: 'Reading the timing…', rows: 2, marker: 'data-meter-timing-loading' })]
   const entries = MeterReadings.timing(model.timing)
   return entries.length === 0 ? [h.p.class(styles.note).children('No call reported its timing yet.')] : [rows(h, entries, 'stats')]
 }

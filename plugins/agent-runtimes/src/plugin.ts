@@ -1647,7 +1647,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           if (thread.archivedAt !== null) return yield* settled
           const nothingUnread = Effect.andThen(NothingUnread.keep({ agent: definition.id, runId: latest.runId, thread }), settled)
           const turn = decodeTurnInput((yield* kernel.invoke(runsGet, { runId: latest.runId })).input)
-          if (Option.isNone(turn) || turn.value.isolation !== undefined) return yield* settled
+          // What the run holds is frozen, so neither verdict changes until something is posted in the thread: the passes
+          // of one start read it once, where every pass but the first read it again for nothing.
+          if (Option.isNone(turn) || turn.value.isolation !== undefined) return yield* nothingUnread
           if (!(yield* ExternalThreadHistory.mayHaveInputPast({ threadId: latest.threadId, through: turn.value.through, agent: definition.id })))
             return yield* nothingUnread
           const read = yield* ExternalThreadHistory.toFrontier({ threadId: latest.threadId, agent: definition.id, past: turn.value.through })
@@ -1663,7 +1665,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           if (through === null) return yield* messages.length === read.length ? nothingUnread : settled
           const unread = ExternalThreadHistory.pending(messages, { after, through, agent: definition.id })
           const waking = unread.filter(wakesTurn)
-          if (waking.length === 0) return yield* settled
+          // A message that wakes no turn stays that way, and one posted after it moves the thread back into the pass.
+          if (waking.length === 0) return yield* messages.length === read.length ? nothingUnread : settled
           const mailOnly = unread.every(UnreadMail.isMail)
           const old =
             latest.endedAt !== undefined &&
@@ -1672,14 +1675,18 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               now: yield* Clock.currentTimeMillis,
               maxAgeMs: definition.unreadMailMaxAgeMs ?? unreadMailMaxAgeDefaultMs,
             })
-          if (mailOnly && old) return yield* settled
-          // Recovery visits the last turn of each runtime. Only the one still serving this thread may wake it.
+          // Mail older than the limit only ages: the passes of one start leave it alone, as they leave it here.
+          if (mailOnly && old) return yield* messages.length === read.length ? nothingUnread : settled
+          // Recovery visits the last turn of each runtime. Only the one still serving this thread may wake it. Not kept: the
+          // other turn reads this input itself, and a skip would outlive one that failed before reading it.
           if (yield* UnreadNotice.readElsewhere({ threadId: latest.threadId, kind, unread: waking })) return yield* settled
           // The thread's last turn is a native one that finished before this input arrived (`readElsewhere` kept every CLI's turn
           // out): the native agent reads it, on the thread's own model, not this CLI's old route (2026-12-28: a CLI that ran there
           // earlier took the thread). It waits while the native agent has no room.
           const present = yield* UnreadNotice.latestTurn(latest.threadId)
           if (present !== undefined && present.kind === turnRunKind) {
+            // Both exits that skip on `unreadMailSkips` stay `settled`, not kept: a setting decides them, and turning it
+            // off moves nothing in the thread.
             if (mailOnly && UnreadMail.startsByName(definition.id, mailSkips)) return yield* settled
             if (yield* nativeWaits(present.runId, latest.threadId, waking)) return false
             const run = yield* startReading(unread, yield* nativeStartOf(present.runId, latest.threadId), { asWriter: true }).pipe(

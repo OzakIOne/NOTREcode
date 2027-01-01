@@ -26,6 +26,29 @@ const answer = { id: 'm2', authorId: 'agent:default', authorKind: 'agent', text:
 const question = { id: 'm1', authorId: 'alice', authorKind: 'human', text: 'where should I look?' }
 
 describe('Side chat on Effect UI', () => {
+  it.effect('scene: while it opens, the panel says what it waits for and draws no hint beside it', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SideChatNoDeps, {})
+      // Never answered: the panel is still opening, and that is all it says. A hint here would read as a second state.
+      s.expect(Locator.attr('data-panel-loading')).toExist()
+      s.expect(Locator.text('Opening the side chat…')).toExist()
+      s.expect(Locator.attr('data-side-chat-hint')).toBeAbsent()
+      s.resolve(LoadSideChat, loaded([]))
+    }),
+  )
+
+  it.effect('scene: a side chat opened without its thread names the button that opens it, in plain words', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SideChatNoDeps, {})
+      const hint = 'Open this panel from the view that names its threadId: a panel opened on its own has no threadId to read.'
+      s.resolve(LoadSideChat, SideChatMessage.Refused({ hint }))
+      s.expect(Locator.attr('data-side-chat-hint')).toHaveText('This side chat has no thread. Open it with the Side chat button in a thread’s header.')
+      // No wait under a refusal, and the kit's code words never reach the screen.
+      s.expect(Locator.attr('data-panel-loading')).toBeAbsent()
+      s.expect(Locator.text('threadId')).toBeAbsent()
+    }),
+  )
+
   it.effect('scene: a fresh side chat says what asking does and where the answer stays', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SideChatNoDeps, {})

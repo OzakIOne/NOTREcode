@@ -712,7 +712,7 @@ export const NotificationInboxNoDeps = Definition.make({
         : h.div
             .key('loading')
             .attr('data-part', 'loading')
-            .children(PanelParts.loading(h, { label: 'Loading…', rows: 3 }))
+            .children(PanelParts.loading(h, { label: 'Reading the inbox…', rows: 3 }))
 
     /** Every row read, and nothing in it. Loading, a failed read and an empty inbox are exclusive. */
     const noRows = () =>

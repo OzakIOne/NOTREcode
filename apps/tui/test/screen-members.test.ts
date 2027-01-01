@@ -94,7 +94,7 @@ describe('the members screen', () => {
         assert.include(roster.text, 'local · owner', 'the caller is the owner')
         assert.include(roster.text, 'ada · member', 'the added member is listed with their role')
         assert.include(roster.text, 'token (Ada)', 'the roster says where the member came from')
-        assert.include(roster.text, 'roles: owner, admin, member, commenter, viewer', 'the roles the organization defines')
+        assert.include(roster.text, 'roles: owner, admin, member, friend, commenter, viewer', 'the roles the organization defines')
         assert.include(roster.text, 'notre members update <org> <participant> --role <role>', 'a role change is a command')
         assert.include(roster.text, 'notre members remove <org> <participant> --yes', 'so is a removal')
         assert.include(roster.text, 'orgs.get', 'the result names the operation it ran')

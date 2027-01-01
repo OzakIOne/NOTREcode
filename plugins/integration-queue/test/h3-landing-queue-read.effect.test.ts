@@ -46,7 +46,7 @@ describe('Landing queue: the first read', () => {
       s.expect(Locator.attr('id', 'queue-empty'))
         .toBeAbsent()
         .expect(Locator.attr('id', 'queue-reading'))
-        .toHaveText('Reading the landing queue…')
+        .toHaveAttribute('aria-label', 'Reading the landing queue…')
         .expect(Locator.attr('id', 'queue-panel'))
         .toHaveAttribute('aria-busy', 'true')
         // The read answers empty: now the empty state is a fact, and the reading line goes.

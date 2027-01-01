@@ -7,6 +7,7 @@ import { Effect, Match, Queue, Schema, Stream } from 'effect'
 import { css } from '@notrecode/design/css'
 import { HintActions } from '@notrecode/web-plugin/hint-actions'
 import { PaletteCommand } from '@notrecode/web-plugin/palette-command'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import type { makeLayoutView } from '@notrecode/docklayout/ui/view'
 import { Rails } from '@notrecode/runtime-contracts/layout'
 import { PaletteContext, PaletteState } from '../views/palette.ts'
@@ -362,12 +363,9 @@ export const makeSearchScreen = (inputs: { readonly layoutView: ReturnType<typeo
                           fallback: result =>
                             result._tag === 'Failure'
                               ? h.p.attr('role', 'status').class(styles.loading).children('The search page could not load. ', HintActions.retry(h))
-                              : h.div
+                              : PanelParts.loading(h, { label: 'Reading the search…', rows: 4 })
                                   .attr('id', 'palette-body-loading')
-                                  .attr('aria-busy', 'true')
-                                  .attr('aria-label', 'Loading the search')
-                                  .class(styles.loading)
-                                  .children('Loading…'),
+                                  .attr('data-search-screen-loading', ''),
                         }),
                       ),
                   ),

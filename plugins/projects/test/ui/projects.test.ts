@@ -525,7 +525,7 @@ describe('the Projects panel', () => {
   it.effect('shows Reading projects… until the list answers, then No projects yet only for an empty answer, and a failed read names its message and hint', () =>
     Effect.gen(function* () {
       const waiting = yield* opened({ project: '' })
-      waiting.expect(Locator.attr('data-projects-reading', 'projects')).toHaveText('Reading projects…')
+      waiting.expect(Locator.attr('data-projects-reading', 'projects')).toExist()
       waiting.expect(Locator.attr('data-empty', 'projects')).toBeAbsent()
       waiting.subscription(projectsListKey(0), ProjectsMessage.LoadedProjects({ projects: [], now }))
       waiting.expect(Locator.attr('data-empty', 'projects')).toHaveText(/No projects yet/u)
@@ -1171,7 +1171,9 @@ describe('the Overview tab', () => {
   it.effect('a loading part says it is reading while the answered sections draw, and facts do not block calm while a real Unknown does', () =>
     Effect.gen(function* () {
       const loading = yield* openedOverview('/projects/potager')
-      loading.expect(Locator.attr('data-projects-section', 'pullRequests')).toHaveText(/Reading pull requests…/u)
+      loading
+        .expect(Locator.inside(Locator.attr('data-projects-section', 'pullRequests'), Locator.attr('data-panel-loading')))
+        .toHaveAttribute('aria-label', 'Reading pull requests…')
       loading.subscription(summaryKey('history', ['/projects/potager']), {
         _tag: 'Loaded',
         part: 'history',

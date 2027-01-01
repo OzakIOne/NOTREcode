@@ -31,6 +31,7 @@ import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { searchField } from '@notrecode/web-plugin/search-field'
 import { tabStrip } from '@notrecode/web-plugin/tab-strip'
+import { CountBadge } from '@notrecode/web-plugin/count-badge'
 import { type WordRun, wordDiff } from './word-diff.ts'
 
 /**
@@ -278,16 +279,6 @@ const pills = {
 const styles = {
   panel: css.class({ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 1 }),
   tabs: css.class({ display: 'flex', flex: '1 1 auto', gap: 0.5, minWidth: 0, overflowX: 'auto' }),
-  count: css.class({
-    minWidth: '18px',
-    paddingInline: 0.5,
-    borderRadius: 'xs',
-    backgroundColor: 'bg-muted',
-    color: 'fg-muted',
-    fontSize: '2xs',
-    fontVariantNumeric: 'tabular-nums',
-    textAlign: 'center',
-  }),
   kinds: css.class({ overflowX: 'auto', flexShrink: 0, '& > div': { flexWrap: 'nowrap', width: 'max-content', maxWidth: 'none' } }),
   search: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: 1.5 }),
   list: css.class({ margin: 0, padding: 0, borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', borderRadius: 'lg', listStyle: 'none' }),
@@ -925,7 +916,9 @@ export const MemoryNoDeps = MemoryDef.make({
             .on('click', MemoryMessage.ChoseView({ view }))
             .children(
               tabLabels[view],
-              view === 'review' && pending > 0 ? h.span.class(styles.count).attr('data-review-count', String(pending)).children(String(pending)) : [],
+              view === 'review' && pending > 0
+                ? h.span.class(CountBadge.pill).attr('data-review-count', String(pending)).children(CountBadge.text(pending))
+                : [],
             ),
         ),
       )

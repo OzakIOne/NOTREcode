@@ -2239,17 +2239,13 @@ const saveBar = AgentsDef.fragment((h, model: AgentsModel) => {
 })
 
 const threadsView = AgentsDef.fragment((h, model: AgentsModel, agent: AgentInfo) => {
-  if (model.usage === null) return h.p.attr('aria-busy', 'true').class(styles.empty).children('Reading the threads…')
+  if (model.usage === null) return PanelParts.loading(h, { label: 'Reading the threads…', marker: 'data-agent-threads-loading' })
   if (model.usage.threads.length === 0)
-    return h.div
-      .class(styles.empty)
-      .attr('data-agent-threads-empty', '')
-      .children(
-        h.p.children(`No threads yet. Threads @${agent.id} starts are listed here and stay after a restart.`),
-        Button(h, { props: { type: 'button' }, onPress: AgentsMessage.ClickedStart({ handle: agent.id }) })
-          .class(buttonClasses.secondarySm)
-          .children('Start thread'),
-      )
+    return PanelParts.empty(h, {
+      marker: 'data-agent-threads-empty',
+      title: `No threads yet. Threads @${agent.id} starts are listed here and stay after a restart.`,
+      action: { label: 'Start thread', onPress: AgentsMessage.ClickedStart({ handle: agent.id }) },
+    })
   return h.div
     .attr('role', 'list')
     .attr('aria-label', 'Threads started')
@@ -2286,12 +2282,12 @@ const eventsView = AgentsDef.fragment((h, model: AgentsModel, agent: AgentInfo) 
       reason: model.eventsError,
       retry: AgentsMessage.RetriedEvents({ handle: agent.id }),
     })
-  if (model.events === null) return h.p.attr('aria-busy', 'true').class(styles.empty).children('Reading the history…')
+  if (model.events === null) return PanelParts.loading(h, { label: 'Reading the history…', marker: 'data-agent-events-loading' })
   if (model.events.length === 0)
-    return h.p
-      .attr('data-agent-events-empty', '')
-      .class(styles.empty)
-      .children(`No history yet: saving @${agent.id}, turning it on or off and its threads are listed here.`)
+    return PanelParts.empty(h, {
+      marker: 'data-agent-events-empty',
+      title: `No history yet: saving @${agent.id}, turning it on or off and its threads are listed here.`,
+    })
   return h.ul
     .attr('aria-label', 'Events')
     .class(styles.list)
@@ -2402,7 +2398,7 @@ const presetsView = AgentsDef.fragment((h, model: AgentsModel) => {
           .children(chromeIcon(h, 'plus'), 'New preset'),
       ),
       model.presetRows.length === 0
-        ? h.p.attr('data-preset-empty', '').class(styles.empty).children('No preset yet. All agents run with every tool.')
+        ? PanelParts.empty(h, { marker: 'data-preset-empty', title: 'No preset yet. All agents run with every tool.' })
         : h.ul
             .attr('aria-label', 'Tool presets')
             .attr('data-preset-list', '')
@@ -2411,7 +2407,7 @@ const presetsView = AgentsDef.fragment((h, model: AgentsModel) => {
     )
   const base = model.presetRows.find(preset => preset.id === model.presetSelected)
   if (!model.presetCreating && base === undefined)
-    return h.p.class(styles.empty).children(`The preset ${model.presetSelected} was removed, perhaps from another window or by an agent tool.`)
+    return PanelParts.empty(h, { title: `The preset ${model.presetSelected} was removed, perhaps from another window or by an agent tool.` })
   const draft = model.presetDraft
   const dirty = draft.name !== model.presetBase.name || presetDraftOfLike(draft) !== presetDraftOfLike(model.presetBase)
   const editing = model.presetCreating ? undefined : base
@@ -2584,7 +2580,7 @@ const editorView = AgentsDef.fragment((h, model: AgentsModel) => {
   if (model.presetCreating || model.presetSelected !== '') return h.div.class(styles.field).children(presetsView(h, model))
   const agent = model.creating ? undefined : agentOf(model, model.selected)
   if (!model.creating && agent === undefined)
-    return h.p.class(styles.empty).children(`@${model.selected} was removed, perhaps from another window or by an agent tool.`)
+    return PanelParts.empty(h, { title: `@${model.selected} was removed, perhaps from another window or by an agent tool.` })
   const name = model.creating ? (model.draft.name.trim() === '' ? 'New agent' : model.draft.name) : (agent?.name ?? model.selected)
   const handle = saveInputOf(model.draft, model.creating).handle
   const usage = model.usage
@@ -2633,14 +2629,13 @@ const editorView = AgentsDef.fragment((h, model: AgentsModel) => {
 })
 
 const welcome = AgentsDef.fragment((h, model: AgentsModel) =>
-  h.p
-    .attr('data-agents-welcome', '')
-    .class(styles.empty)
-    .children(
+  PanelParts.empty(h, {
+    marker: 'data-agents-welcome',
+    title:
       model.agents.length <= 1
         ? 'Only the built-in @default so far. An agent is a name, a brief and a model: use New agent for work you repeat, then mention its @handle where a thread starts.'
         : 'Pick an agent to edit it, or use New agent to start one.',
-    ),
+  }),
 )
 
 const listPane = AgentsDef.fragment((h, model: AgentsModel) => {
@@ -2654,7 +2649,7 @@ const listPane = AgentsDef.fragment((h, model: AgentsModel) => {
           .class(buttonClasses.secondarySm)
           .children('Retry'),
       )
-  if (!model.loaded) return h.p.attr('aria-busy', 'true').class(styles.empty).children('Reading the agents…')
+  if (!model.loaded) return PanelParts.loading(h, { label: 'Reading the agents…', marker: 'data-agents-loading' })
   return h.ul
     .attr('aria-label', 'Agents')
     .attr('data-agents-list', '')

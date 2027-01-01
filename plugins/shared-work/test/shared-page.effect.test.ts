@@ -1,18 +1,22 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { endsIn } from '@notrecode/workstream/sources'
+import { Effect, Redacted, Schema } from 'effect'
 import SharedIsland, {
   ConnectShared,
+  InviteContributor,
   JoinShared,
   HandInShared,
+  ReadChoices,
   ReadShared,
+  ReviewChoices,
+  ShareChoices,
   SharedMessage,
   SharedWork,
   SharedWorkNoDeps,
   TakeShared,
   rowState,
-  timeLeft,
 } from '../src/ui/shared.ts'
 import { sharedPage } from '../src/ui-metadata.ts'
 
@@ -32,6 +36,8 @@ const list = {
   epoch: 'e1',
   now,
   workspace: 'my-project',
+  // The person who joined: a contributor, so the chooser is not offered here (the maintainer's page is `maintained`).
+  me: { name: 'me', role: 'contributor' as const },
   items: [
     { id: 'a', title: 'Fix the parser', text: 'It drops a comment.', done: false, claim: null, pullRequest: null, canTake: true, avatarInitial: null },
     {
@@ -58,6 +64,38 @@ const list = {
   ],
 } as const
 
+/** The same list on the maintainer's installation: the chooser is offered, next to the rows a contributor sees. */
+const maintained = { ...list, me: { name: 'main', role: 'maintainer' as const } } as const
+
+/** The open tasks of the project the maintainer picks from. */
+const openTasks = { items: [{ id: 'e', title: 'Tidy the headers' }] } as const
+
+/** The same chooser with two tasks picked from, each with the public text it reviews to. */
+const candidates = [
+  { id: 'e', title: 'Tidy the headers', text: 'Every heading says what the section holds.' },
+  { id: 'f', title: 'Sort the list', text: 'Newest first, and the sort a person chose.' },
+] as const
+/** What the chooser is told: the id and the title the page draws, never the text it reviews to. */
+const picked = candidates.map(({ id, title }) => ({ id, title }))
+
+/** The review of one task, as `sharedWork.preview` answers it. */
+const review = {
+  address: 'https://work.example.com',
+  workspace: 'my-project',
+  version: 1,
+  epoch: 'e1',
+  publicItems: [{ id: 'e', title: 'Tidy the headers', text: 'Every heading says what the section holds.' }],
+} as const
+
+/** The review of exactly these tasks, in the order they were ticked: what a review command for them answers. */
+const reviewOf = (...ids: ReadonlyArray<string>) => ({
+  ...review,
+  publicItems: ids.map(id => {
+    const chosen = candidates.find(each => each.id === id)
+    return { id, title: chosen?.title ?? id, text: chosen?.text ?? '' }
+  }),
+})
+
 describe('Shared page', () => {
   it.effect('the module the Work page loads is the component, in the Workstreams pages slot', () =>
     Effect.sync(() => {
@@ -67,12 +105,12 @@ describe('Shared page', () => {
     }),
   )
 
-  it.effect('a claim says the time left in its coarsest unit, and each row one state', () =>
+  it.effect('a claim says when it ends in TextKit.until’s words, and each row one state', () =>
     Effect.sync(() => {
-      assert.strictEqual(timeLeft(now + 50 * hour, now), '2 d left')
-      assert.strictEqual(timeLeft(now + 5 * hour, now), '5 h left')
-      assert.strictEqual(timeLeft(now + 60_000, now), 'ends soon')
-      assert.strictEqual(timeLeft(now - 1, now), 'ended')
+      assert.strictEqual(endsIn({ now, at: now + 50 * hour }), 'ends in 2d')
+      assert.strictEqual(endsIn({ now, at: now + 5 * hour }), 'ends in 5h')
+      assert.strictEqual(endsIn({ now, at: now + 60_000 }), 'ends in 1m')
+      assert.strictEqual(endsIn({ now, at: now - 1 }), 'ends now')
       assert.deepStrictEqual(list.items.map(rowState), ['free', 'taken', 'handed-in', 'done'])
     }),
   )
@@ -80,7 +118,7 @@ describe('Shared page', () => {
   it.effect('scene: behind the switch, the form asks for the address, the workspace and a token reference, then connects', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
-      s.resolve(ReadShared, SharedMessage.NotJoined())
+      s.resolve(ReadShared, SharedMessage.NotJoined({}))
         .expect(Locator.attr('data-shared', 'away'))
         .toExist()
         .expect(Locator.attr('data-shared-error'))
@@ -110,7 +148,7 @@ describe('Shared page', () => {
     Effect.gen(function* () {
       const link = `https://work.example.com/workspaces/my-project#work-invitation-${'a'.repeat(64)}`
       const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
-      s.resolve(ReadShared, SharedMessage.NotJoined())
+      s.resolve(ReadShared, SharedMessage.NotJoined({}))
         .expect(Locator.attr('data-shared-link'))
         .toHaveAttribute('type', 'password')
         .expect(Locator.attr('data-shared-address'))
@@ -160,12 +198,36 @@ describe('Shared page', () => {
         .expect(Locator.attr('data-shared-take'))
         .toHaveCount(1)
         .expect(Locator.inside(Locator.attr('data-shared-row', 'b'), Locator.attr('data-shared-holder')))
-        .toHaveText(/sam · 2 d left/u)
+        .toHaveText(/sam · ends in 2d/u)
         .expect(Locator.inside(Locator.attr('data-shared-row', 'c'), Locator.attr('data-shared-holder')))
         .toHaveText(/kim · handed in #42/u)
         .expect(Locator.inside(Locator.attr('data-shared-row', 'd'), Locator.attr('data-shared-state')))
         .toHaveText('Done')
         .expect(Locator.attr('data-shared-hand-in'))
+        .toBeAbsent()
+    }),
+  )
+
+  // The entry in the Workstreams header is the same island mounted with `place: 'entry'`: it adds the free count to the
+  // title and nothing else. Planted fault: draw the page inside the entry, and the header holds a second page.
+  it.effect('scene: in the Workstreams entry it says the free count alone, and nothing at all before joining', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list, place: 'entry' }))
+        .expect(Locator.attr('data-shared-entry'))
+        .toHaveText('· 1 free')
+        .expect(Locator.attr('data-shared-summary'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-take'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-link'))
+        .toBeAbsent()
+      const away = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      away
+        .resolve(ReadShared, SharedMessage.NotJoined({ place: 'entry' }))
+        .expect(Locator.attr('data-shared-entry'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-link'))
         .toBeAbsent()
     }),
   )
@@ -178,6 +240,233 @@ describe('Shared page', () => {
         .toHaveText('my-project · 0 tasks · 0 free')
         .expect(Locator.attr('data-shared-empty'))
         .toHaveText(/A maintainer shares tasks/u)
+    }),
+  )
+
+  // Choosing tasks to share is the maintainer's own verb. Planted fault: draw the chooser for whoever reads the page,
+  // and a contributor is offered a Share the service refuses.
+  it.effect('scene: a maintainer is offered Choose tasks, and a contributor is never offered it', () =>
+    Effect.gen(function* () {
+      const mine = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      mine
+        .resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .expect(Locator.attr('data-shared-choose'))
+        .toExist()
+        .expect(Locator.attr('data-shared-row', 'b'))
+        .toExist()
+        .expectExact(ReadChoices.make({}))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: openTasks.items }))
+      const theirs = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      theirs
+        .resolve(ReadShared, SharedMessage.GotList({ list }))
+        .expect(Locator.attr('data-shared-choose'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-row', 'b'))
+        .toExist()
+    }),
+  )
+
+  it.effect('scene: the chooser offers this project\u2019s open tasks, leaves the ones already shared out, and says why a pick is refused', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(
+          ReadChoices,
+          SharedMessage.GotChoices({
+            items: [
+              { id: 'e', title: 'Tidy the headers' },
+              { id: 'b', title: 'Write the guide' },
+            ],
+          }),
+        )
+        .expect(Locator.attr('data-shared-choice', 'e'))
+        .toHaveText('Tidy the headers')
+        // `b` is on the list above, so the chooser never offers it a second time.
+        .expect(Locator.attr('data-shared-choice', 'b'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-share-choices'))
+        .toHaveText('Choose a task to share')
+        // A checkbox fires `change` with `checked` flipped, so the press lands on the field itself.
+        .click(Locator.inside(Locator.attr('data-shared-choice', 'e'), Locator.tag('input')))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .resolve(ReviewChoices, SharedMessage.ReviewRefused({ message: 'This selection cannot be shared.' }))
+        .expect(Locator.attr('data-shared-choices-error'))
+        .toHaveText('This selection cannot be shared.')
+        .expect(Locator.attr('data-shared-review'))
+        .toBeAbsent()
+    }),
+  )
+
+  // Planted fault: share without the review, and the service publishes text nobody read.
+  it.effect('story: a pick shows what others will see, Share sends exactly that text, and the list reads again', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: openTasks.items }))
+        .click(Locator.inside(Locator.attr('data-shared-choice', 'e'), Locator.tag('input')))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .resolve(ReviewChoices, SharedMessage.Reviewed({ review }))
+        .expect(Locator.attr('data-shared-review'))
+        .toHaveText(/Others will seeTidy the headersEvery heading says what the section holds\./u)
+        .expect(Locator.attr('data-shared-share-choices'))
+        .toHaveText('Share 1 task')
+        .click(Locator.attr('data-shared-share-choices'))
+        .expectExact(ShareChoices.make({ review }))
+        .resolve(ShareChoices, SharedMessage.SharedChoices({ notice: 'Shared 1 task · version 2' }))
+        .expect(Locator.attr('data-shared-choices-notice'))
+        .toHaveText('Shared 1 task · version 2')
+        // The list is read again, so the shared task turns up in it, and the chooser is read again for the rest.
+        .expectExact(ReadShared.make({}))
+        .resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: [] }))
+    }),
+  )
+
+  // A review is bound to what is ticked, not to whatever answer lands first. Planted fault: keep every answer, and a
+  // late one for `e` and `f` replaces the one for `e` alone, so Share publishes `f` although it is unticked.
+  it.effect('story: an answer for a selection the person has since changed is dropped, and the ticked one is kept', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      // Two reviews on their way at once is the whole case: each one waits, so the person may press again before it lands.
+      s.send(SharedMessage.ToggledChoice({ item: 'e' }))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .keepPending(ReviewChoices.make({ ids: ['e'] }))
+      s.send(SharedMessage.ToggledChoice({ item: 'f' }))
+        .expectHas(ReviewChoices.make({ ids: ['e', 'f'] }))
+        .keepPending(ReviewChoices.make({ ids: ['e', 'f'] }))
+      s.send(SharedMessage.ToggledChoice({ item: 'f' })).expectHas(ReviewChoices.make({ ids: ['e'] }))
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e', 'f') }))
+      assert.strictEqual(s.model.review, null, 'the answer begun before `f` was unticked is dropped, so Share stays off')
+      assert.strictEqual(s.model.reviewing, true, 'the answer for what is ticked is still on its way')
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      assert.deepStrictEqual(
+        s.model.review?.publicItems.map(item => item.id),
+        ['e'],
+      )
+      assert.strictEqual(s.model.reviewing, false)
+      // And an answer that lands after the right one does not replace it either.
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e', 'f') }))
+      assert.deepStrictEqual(
+        s.model.review?.publicItems.map(item => item.id),
+        ['e'],
+      )
+    }),
+  )
+
+  // Planted fault: turn Share on for any answer, and unticking everything while a review runs still turns it on.
+  it.effect('story: unticking everything while a review runs keeps Share off when the answer comes', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' }))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .keepPending(ReviewChoices.make({ ids: ['e'] }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' }))
+      assert.deepStrictEqual(s.model.choices, [])
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      assert.strictEqual(s.model.review, null, 'a review of what is no longer ticked turns nothing on')
+      s.send(SharedMessage.PressedShareChoices())
+      assert.strictEqual(s.model.sharingChoices, false, 'Share stays off: no answer matches the empty selection')
+    }),
+  )
+
+  // Planted fault: take a tick while Share runs, and the text published is not the text the person approved.
+  it.effect('story: a tick while Share runs is ignored, so the review it publishes is the one it sent', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' })).expectExact(ReviewChoices.make({ ids: ['e'] }))
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      s.send(SharedMessage.PressedShareChoices())
+        .expectExact(ShareChoices.make({ review: reviewOf('e') }))
+        .keepPending(ShareChoices.make({ review: reviewOf('e') }))
+      assert.strictEqual(s.model.sharingChoices, true)
+      s.send(SharedMessage.ToggledChoice({ item: 'f' }))
+      assert.deepStrictEqual(s.model.choices, ['e'], 'a press while sharing changes nothing')
+      assert.strictEqual(s.pending.filter(entry => entry.command.name === 'shared-work/ReviewChoices').length, 0, 'and asks for no review of it')
+      s.resolve(ShareChoices, SharedMessage.ShareChoicesFailed({ message: 'The service refused the publication.' }))
+    }),
+  )
+
+  // The invitation is the maintainer's, shown once in a field nothing else keeps. Planted fault: draw it for whoever
+  // reads the page, or keep the link after a refresh, and an invitation outlives the person who was meant to get it.
+  it.effect('story: a maintainer invites one contributor and reads the link once in a masked field', () =>
+    Effect.gen(function* () {
+      const link = 'https://work.example.com/workspaces/my-project#work-invitation-' + '0'.repeat(64)
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: openTasks.items }))
+        .expect(Locator.attr('data-shared-invite-section'))
+        .toExist()
+        .expect(Locator.attr('data-shared-invitation'))
+        .toBeAbsent()
+        .click(Locator.attr('data-shared-invite'))
+        .expect(Locator.attr('data-shared-invite-error'))
+        .toHaveText(/Type the username/u)
+        .type(Locator.attr('data-shared-invitee'), 'kim')
+        .click(Locator.attr('data-shared-invite'))
+        .expectExact(InviteContributor.make({ name: 'kim' }))
+        .resolve(InviteContributor, SharedMessage.Invited({ invitation: { link: Redacted.make(link), endsAt: now + 48 * hour } }))
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveAttribute('type', 'password')
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveAttribute('readonly', '')
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveValue(link)
+        .expect(Locator.inside(Locator.attr('data-shared-invitation'), Locator.text('It works once, and it ends in 2d.')))
+        .toExist()
+        // Masked until the person asks to read it, and masked again on a refresh: the field is the only place it lives.
+        .click(Locator.attr('data-shared-invite-reveal'))
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveAttribute('type', 'text')
+    }),
+  )
+
+  // Page state is data a replay, an export or a log may hold, so the one link that joins the workspace never reaches it
+  // in the clear. Planted fault: unwrap it into the message, and the model keeps an invitation anyone could use.
+  it.effect('story: the invitation stays redacted in the message and in the model, and only the field reads it', () =>
+    Effect.gen(function* () {
+      const link = 'https://work.example.com/workspaces/my-project#work-invitation-' + '0'.repeat(64)
+      const invited = SharedMessage.Invited({ invitation: { link: Redacted.make(link), endsAt: now + 48 * hour } })
+      assert.notInclude(JSON.stringify(Schema.encodeSync(SharedWorkNoDeps.message)(invited)), link, 'what a message carries is the marker')
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.NotJoined({})).send(invited)
+      assert.notInclude(JSON.stringify(Schema.encodeSync(SharedWorkNoDeps.model)(s.model)), link, 'and so is what the page keeps')
+      assert.strictEqual(Redacted.value(s.model.invitation?.link ?? Redacted.make('')), link, 'the field draws it from the redacted value')
+    }),
+  )
+
+  // Planted fault: keep the page's state on Disconnect, and the next list a person joins shows the last one's link.
+  it.effect('story: one press makes one invitation, and disconnecting forgets its link and the picks', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' })).resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      s.send(SharedMessage.TypedInvitee({ value: 'kim' }))
+      s.send(SharedMessage.PressedInvite())
+        .expectExact(InviteContributor.make({ name: 'kim' }))
+        .keepPending(InviteContributor.make({ name: 'kim' }))
+      s.send(SharedMessage.PressedInvite())
+      assert.strictEqual(s.pending.filter(entry => entry.command.name === 'shared-work/InviteContributor').length, 1, 'Enter again asks for no second link')
+      s.resolve(InviteContributor, SharedMessage.Invited({ invitation: { link: Redacted.make('the link'), endsAt: now + 48 * hour } }))
+      assert.isNotNull(s.model.invitation)
+      s.send(SharedMessage.Disconnected())
+      assert.strictEqual(s.model.invitation, null)
+      assert.deepStrictEqual(s.model.choices, [])
+      assert.strictEqual(s.model.review, null)
+      assert.strictEqual(s.model.candidatesRead, false, 'the next list reads its own open tasks')
+    }),
+  )
+
+  it.effect('scene: a contributor is never offered the invitation field', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list }))
+        .expect(Locator.attr('data-shared-invite-section'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-invitation'))
+        .toBeAbsent()
     }),
   )
 

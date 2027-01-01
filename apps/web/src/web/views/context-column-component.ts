@@ -18,6 +18,7 @@ import { ContextColumnBounds } from '@notrecode/web-plugin/context-column'
 import { classes, phoneTargets, popupHeight, srOnly, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { makePanelChannels } from '@notrecode/web-plugin/panel-channel'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { changeEvents } from '@notrecode/web-plugin/change-signals'
 import { type FollowedWatch, watchOf } from '@notrecode/web-plugin/followed-watch'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
@@ -2102,7 +2103,7 @@ const failedView = (h: H, failure: string) =>
     )
 
 /** A thread no card has anything to say about keeps the frame its measure already took, and says why it is empty. */
-const emptyView = (h: H) => h.p.class(Ui.stateText).attr('data-part', 'context-empty').children('Nothing to show for this thread yet.')
+const emptyView = (h: H) => PanelParts.empty(h, { title: 'Nothing to show for this thread yet.' }).attr('data-part', 'context-empty')
 
 /** A card head's right-click menu (VS Code's Hide on a view's title): opened at the pointer, Hide its one entry. */
 const cardMenuView = (h: H, model: ContextColumnModel) => {

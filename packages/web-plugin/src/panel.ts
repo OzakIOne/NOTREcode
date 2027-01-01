@@ -438,8 +438,10 @@ export const panelClasses = {
   errorRecovery: css.class({ margin: 0, color: 'fg' }),
   /** Not read yet: the word and its quiet mark, never a blank or a `0`. */
   unknown: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1, color: 'fg-subtle', fontSize: 'sm' }),
-  /** Loading: the shape of the rows that are coming, not a spinner. */
+  /** Loading: the shape of the rows that are coming, not a spinner, under the words of what is read. */
   skeleton: css.class({ display: 'flex', flexDirection: 'column', gap: 1.25, paddingBlock: 1 }),
+  /** What the wait is about: the panel's own small words, muted, never a heading. */
+  skeletonLabel: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', overflowWrap: 'anywhere' }),
   skeletonBar: css.class({ height: '12px', borderRadius: 'xs', backgroundColor: 'bg-muted', animation: 'pulse 1.6s ease-in-out infinite' }),
   /** A command to copy: mono, scrolls on its own line. */
   code: css.class({
@@ -699,6 +701,11 @@ export class PanelParts {
         h.button.attr('type', 'button').class(segmentAction).on('click', options.retry).children('Retry'),
       )
 
+  /**
+   * A read in flight (DESIGN.md, "Four states"): what is being read, in the panel's own words, above the shape of the rows
+   * that are coming. The words are drawn, not only named to a screen reader (golden rule 21: a waiting panel says what it
+   * waits for), and the same words stay its accessible name.
+   */
   static readonly loading = <M>(h: Html.H<M>, options: { readonly label: string; readonly rows?: number; readonly marker?: string }) =>
     h.div
       .attr('aria-busy', 'true')
@@ -707,6 +714,7 @@ export class PanelParts {
       .attr(options.marker ?? 'data-panel-loading', '')
       .class(panelClasses.skeleton)
       .children(
+        h.p.attr('data-panel-loading-label', '').class(panelClasses.skeletonLabel).children(options.label),
         Array.from({ length: options.rows ?? 3 }, (_, index) =>
           h.span.key(String(index)).class(`${panelClasses.skeletonBar} ${skeletonWidths[index % skeletonWidths.length] ?? ''}`),
         ),

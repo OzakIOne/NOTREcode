@@ -772,6 +772,31 @@ describe('Workstreams panel', () => {
     }),
   )
 
+  // Another machine's clock, one second ahead of this page: a stamp that has not happened yet is clock skew, and a row
+  // date says an age (`TextKit.age` reads it as `now`). Only a row whose source says its date is an end reads as the time
+  // left, so a commit that lands a second ahead must not turn into a deadline.
+  it.effect('scene: a row dated one second ahead still says now, never the time left', () =>
+    Effect.gen(function* () {
+      const ahead: BoardView = {
+        ...board,
+        rows: [
+          row({
+            id: 'tm000020',
+            text: 'A commit from a clock a second ahead',
+            stage: 'in-progress',
+            commits: [{ id: 'dddddddd', onTrunk: true, at: now + 1_000 }],
+          }),
+        ],
+      }
+      const s = yield* workScene()
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: ahead, now }))
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000020'), Locator.attr('data-work-age')))
+        .toHaveText('now')
+    }),
+  )
+
   it.effect('scene: a shared plan is named once in the page header, not in every row’s meta column', () =>
     Effect.gen(function* () {
       const same: BoardView = { ...board, rows: rows.map(each => ({ ...each, plan: { id: 'pn000001', title: 'Highlighting' } })) }
@@ -1821,6 +1846,9 @@ describe('Workstreams panel', () => {
       const entry = Locator.attr('data-work-page-entry', 'demo.shared')
       const s = yield* opened()
       s.expect(entry).toHaveText(/Shared/u)
+      // The entry mounts the item's own island with `place: 'entry'`, beside its title and before its one arrow: the
+      // count a plugin reads itself (Shared · 3 free) is drawn there, not as a second icon or a second page.
+      s.expect(Locator.inside(entry, Locator.attr('data-slot-item', 'demo.shared'))).toExist()
       s.click(entry).resolve(workUrl.writing, undefined)
       s.expect(Locator.attr('data-work-page', 'demo.shared')).toExist()
       s.expect(Locator.inside(Locator.attr('data-work-page', 'demo.shared'), Locator.attr('data-slot-item', 'demo.shared'))).toExist()

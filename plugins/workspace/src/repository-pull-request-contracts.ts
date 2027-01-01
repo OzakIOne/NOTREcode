@@ -152,7 +152,10 @@ export const vcsPullRequestGet = defineOperation({
 export const vcsPullRequestMerge = defineOperation({
   id: 'vcs.pullRequest.merge',
   kind: 'mutation',
-  personOnly: 'press Merge on the pull request’s page',
+  personOnly: {
+    step: 'press Merge on the pull request’s page',
+    undo: 'revert the merge commit on the forge',
+  },
   exposure: ['admin'],
   description:
     'Merges one open pull request (GitHub) or merge request (GitLab) into its base branch with the configured token, by the given method. Runs only when the person asked, and only a person may call it. Requires `confirm: true`. The forge keeps its own rules: missing reviews, required checks and conflicts are refused with their reason. Never deletes the branch, never bypasses a rule, and changes nothing in the local repository (`notre vcs fetch` brings the merge).',

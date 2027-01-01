@@ -180,6 +180,68 @@ describe('plugins publish (GitHub)', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
+  /**
+   * The gate reads the release bytes, not the working folder (plans/work/plugin-source.md, point 4): a tag, a catalog
+   * entry and a push all come after the tree at the commit to be tagged carries the source a person edits.
+   */
+  it.live('a plugin that carries only built output is refused, and neither a tag nor a registry entry is written', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-publish-bundled-' })
+      const working = path.join(root, 'bundled')
+      const bare = path.join(root, 'bare.git')
+      yield* fs.makeDirectory(path.join(working, 'dist'), { recursive: true })
+      yield* fs.writeFileString(
+        path.join(working, 'notrecode.plugin.json'),
+        JSON.stringify({ id: 'bundled', version: '1.0.0', entry: 'dist/main.js', capabilities: { operations: [], permissions: [] } }),
+      )
+      yield* fs.writeFileString(path.join(working, 'dist', 'main.js'), 'export default 1\n')
+      yield* git(root, 'init', '--quiet', '--bare', bare)
+      yield* git(working, 'init', '--quiet', '--initial-branch=main')
+      yield* git(working, 'config', 'user.name', 'notrecode')
+      yield* git(working, 'config', 'user.email', 'notrecode@example.invalid')
+      yield* git(working, 'remote', 'add', 'origin', 'git@github.com:ada/bundled.git')
+      yield* git(working, 'remote', 'set-url', '--push', 'origin', bare)
+      // Forced: a person's own git settings may ignore `dist` everywhere, and this commit has to carry it.
+      yield* git(working, 'add', '--force', '.')
+      yield* git(working, 'commit', '--quiet', '-m', 'bundled 1.0.0')
+      const file = path.join(root, 'notrecode.catalog.json')
+
+      const refused = yield* Effect.flip(planOf({ path: working, cwd: working, push: true, index: file, write: true }))
+      assert.strictEqual(refused._tag, 'PluginOperationFailed')
+      if (refused._tag !== 'PluginOperationFailed') return
+      assert.include(refused.message, 'Only dist/main.js was supplied.')
+      assert.include(refused.hint, 'Include the editable entry such as src/main.ts')
+      assert.include(refused.hint, 'notre plugins publish')
+      assert.strictEqual(yield* git(working, 'tag', '--list'), '', 'no tag is created')
+      assert.strictEqual(yield* git(bare, 'tag', '--list'), '', 'nothing is pushed')
+      assert.isFalse(yield* fs.exists(file), 'no registry entry is written')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('a tag that already points at another commit is refused, naming the commit it points at', () =>
+    Effect.gen(function* () {
+      const { working, bare } = yield* repository
+      const tagged = yield* git(working, 'rev-parse', 'HEAD')
+      yield* git(working, 'tag', '-a', 'v1.2.0', '-m', 'greeter 1.2.0')
+      yield* writeGreeter({ directory: working, version: '1.2.0', greeting: 'later' })
+      yield* git(working, 'add', '.')
+      yield* git(working, 'commit', '--quiet', '-m', 'greeter 1.2.0, reworded')
+      const head = yield* git(working, 'rev-parse', 'HEAD')
+      assert.notStrictEqual(head, tagged)
+
+      const refused = yield* Effect.flip(planOf({ path: working, cwd: working, push: true }))
+      assert.strictEqual(refused._tag, 'PluginOperationFailed')
+      if (refused._tag !== 'PluginOperationFailed') return
+      assert.include(refused.message, 'v1.2.0')
+      assert.include(refused.message, tagged, 'the commit it points at is named')
+      assert.include(refused.hint, 'notre plugins publish')
+      assert.strictEqual(yield* git(bare, 'tag', '--list'), '', 'nothing is pushed')
+      assert.strictEqual(yield* git(working, 'tag', '--list'), 'v1.2.0', 'the tag stays where it was')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('a file that is not a registry is refused and left untouched; a remote-less plugin cannot enter one', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

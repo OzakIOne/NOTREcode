@@ -9053,6 +9053,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.1
+      node-diff3:
+        specifier: 4.0.0
+        version: 4.0.0
     devDependencies:
       '@notrecode/ui-scenes':
         specifier: workspace:*
@@ -12424,6 +12427,54 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+
+  plugins/title-local:
+    dependencies:
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@notrecode/thread-titles':
+        specifier: workspace:*
+        version: link:../thread-titles
+      '@notrecode/threads':
+        specifier: workspace:*
+        version: link:../threads
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+
+  plugins/title-local/test:
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/events-bus':
+        specifier: workspace:*
+        version: link:../../../packages/events-bus
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../../packages/kernel
+      '@notrecode/kernel-test':
+        specifier: workspace:*
+        version: link:../../../packages/kernel/test
+      '@notrecode/storage-test':
+        specifier: workspace:*
+        version: link:../../../packages/storage/test
+      '@notrecode/thread-titles':
+        specifier: workspace:*
+        version: link:../../thread-titles
+      '@notrecode/threads':
+        specifier: workspace:*
+        version: link:../../threads
+      '@notrecode/title-local':
+        specifier: workspace:*
+        version: link:..
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -18846,6 +18897,10 @@ packages:
   nlcst-to-string@4.0.0:
     resolution: {integrity: sha512-YKLBCcUYKAg0FNlOBT6aI91qFmSiFKiluk655WzPF+DDMA02qIyy8uiRqI8QXtcFpEvll12LpL5MXqEmAZ+dcA==}
 
+  node-diff3@4.0.0:
+    resolution: {integrity: sha512-U6ROYD85/70rtvHRa3mmB2PUHNT9R+K3Oo5WLnCtVl3aZ2GPY+lgB+vrIfwy5P/fr+Avng+loYDgk+MglPgwMQ==}
+    engines: {bun: '>=1.3.10'}
+
   node-domexception@1.0.0:
     resolution: {integrity: sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==}
     engines: {node: '>=10.5.0'}
@@ -24204,6 +24259,8 @@ snapshots:
   nlcst-to-string@4.0.0:
     dependencies:
       '@types/nlcst': 2.0.3
+
+  node-diff3@4.0.0: {}
 
   node-domexception@1.0.0: {}
 

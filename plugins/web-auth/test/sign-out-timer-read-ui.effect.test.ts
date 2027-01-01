@@ -22,7 +22,7 @@ describe('Session on Effect UI while its read is pending', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SessionNoDeps, {})
       s.expect(Locator.attr('id', 'session-unknown')).toBeAbsent()
-      s.expect(Locator.attr('id', 'session-reading')).toHaveText('Reading this browser’s session…')
+      s.expect(Locator.attr('id', 'session-reading')).toHaveAttribute('aria-label', 'Reading this browser’s session…')
       s.resolve(LoadSession, SessionMessage.Loaded({ id: 'mws-session', who: 'alice', expiresAt: Date.UTC(2026, 10, 30, 9, 0) }))
       s.expect(Locator.attr('id', 'session-reading')).toBeAbsent()
       s.expect(button('Extend by 1 day')).toExist()

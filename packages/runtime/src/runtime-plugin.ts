@@ -35,7 +35,7 @@ import { soloAudience } from './solo-audience.ts'
 import { entries as catalogRows } from './runtime-exposures.ts'
 import { httpStreams, httpStreamsBase } from '@notrecode/runtime-contracts/http-streams'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { personOnlyGuard } from '@notrecode/runtime-contracts/person-only'
+import { personOnlyContributions } from '@notrecode/runtime-contracts/person-only'
 import { PersonalFields } from '@notrecode/runtime-contracts/personal-fields'
 
 export const Profile = Schema.Literals(['local', 'server', 'worker'])
@@ -225,7 +225,7 @@ export const runtimePlugin = (
         // The harness catalog's runtime rows: this plugin impls them, so its own setup marks them (composition wave 6c).
         whenLoaded(exposeTools({ name: 'runtime-catalog', defaults: true, entries: catalogRows })),
         ...(yield* pluginSwitch),
-        personOnlyGuard,
+        ...personOnlyContributions,
         httpStreamsBase,
         contribute(runtimeInfo).impl({ name: 'runtime', run: () => info }),
         contribute(serveHot).impl({ name: 'runtime', run: () => hot }),

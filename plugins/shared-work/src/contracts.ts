@@ -19,20 +19,34 @@ export const Connection = Schema.Struct({
 export const sharedConnect = defineOperation({
   id: 'sharedWork.connect',
   kind: 'mutation',
-  personOnly: 'connect shared work',
+  personOnly: {
+    step: 'connect shared work',
+    undo: 'disconnect it in Shared work',
+  },
   description: 'Verify and save a shared work connection. Runs only when the person asked.',
   input: Connection,
   output: Schema.Struct({ workspace: Schema.String, count: Schema.Int }),
   error: SharedWorkFailure,
 })
+/** What a person may do on a shared list: only a maintainer shares tasks and invites contributors. */
+export const SharedRole = Schema.Literals(['maintainer', 'contributor'])
+export type SharedRole = typeof SharedRole.Type
+
+/**
+ * Who this installation is on the list, so a view can tell a task held by this person from another person's, and a
+ * maintainer from a contributor. `name` is null until the list says it: joining answers it, a token connection does not.
+ */
+const Me = Schema.Struct({ name: Schema.NullOr(Schema.String), role: SharedRole })
+
 export const sharedList = defineOperation({
   id: 'sharedWork.list',
   kind: 'query',
-  description: 'List shared work and its holders.',
+  description: 'List shared work, its holders, and who this installation is on the list.',
   input: Schema.Struct({}),
   output: Schema.Struct({
     ...WorkList.fields,
     workspace: Schema.String,
+    me: Me,
     items: Schema.Array(Schema.Struct({ ...ListedItem.fields, canTake: Schema.Boolean, avatarInitial: Schema.NullOr(Schema.String) })),
   }),
   error: SharedWorkFailure,
@@ -40,7 +54,10 @@ export const sharedList = defineOperation({
 export const sharedDisconnect = defineOperation({
   id: 'sharedWork.disconnect',
   kind: 'mutation',
-  personOnly: 'disconnect shared work',
+  personOnly: {
+    step: 'disconnect shared work',
+    undo: 'connect it again in Shared work',
+  },
   description: 'Remove this connection. Runs only when the person asked.',
   input: Schema.Struct({}),
   output: Schema.Struct({ connected: Schema.Literal(false) }),
@@ -59,15 +76,41 @@ export const Preview = Schema.Struct({
 export const sharedPreview = defineOperation({
   id: 'sharedWork.preview',
   kind: 'query',
+  // The tasks come from the board of the project notrecode runs in: a boot narrowed to this command loads both readers too.
+  callsOthersById: ['runtime.info', 'workstream.board'],
   description: 'Review exact public text for selected open work without publishing.',
   input: Schema.Struct({ ids: Schema.Array(WorkId).annotate({ description: 'Open task ids to review.' }) }),
   output: Preview,
   error: SharedWorkFailure,
 })
+/** A task a maintainer may offer: its id and the title the board draws, never its body. */
+const OpenTask = Schema.Struct({
+  id: WorkId,
+  title: Schema.String.annotate({ description: 'The task as its work file writes it.' }),
+})
+
+/**
+ * The open tasks of this project, for the chooser a maintainer picks from: a finished task, a task advanced on trunk and
+ * an ask are left out. A task already on the shared list is the page's own to leave out, since the list is beside the
+ * chooser; whether a chosen task's public lines may leave is `sharedWork.preview`'s answer.
+ */
+export const sharedOpenTasks = defineOperation({
+  id: 'sharedWork.openTasks',
+  kind: 'query',
+  callsOthersById: ['runtime.info', 'workstream.board'],
+  description: 'List the open tasks of this project a maintainer may choose to share, by id and title. Read-only.',
+  input: Schema.Struct({}),
+  output: Schema.Struct({ items: Schema.Array(OpenTask) }),
+  error: SharedWorkFailure,
+})
 export const sharedShare = defineOperation({
   id: 'sharedWork.share',
   kind: 'mutation',
-  personOnly: 'approve the exact public task preview',
+  callsOthersById: ['runtime.info', 'workstream.board'],
+  personOnly: {
+    step: 'approve the exact public task preview',
+    undo: 'unpublish the task in Shared work',
+  },
   description: 'Publish the reviewed tasks. Runs only when the person asked. Review again if anything changed.',
   input: Preview,
   output: Schema.Struct({ version: Schema.Int }),
@@ -76,18 +119,33 @@ export const sharedShare = defineOperation({
 export const sharedInvite = defineOperation({
   id: 'sharedWork.invite',
   kind: 'mutation',
-  personOnly: 'invite a contributor',
+  personOnly: {
+    step: 'invite a contributor',
+    undo: 'revoke the invitation in Shared work',
+    stays: 'another-person',
+  },
   description: 'Prepare one protected contributor invitation. Runs only when the person asked.',
   input: Schema.Struct({
     name: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,38}$/u)).annotate({ description: 'Contributor username to invite.' }),
   }),
-  output: Schema.Struct({ name: Schema.String, endsAt: Schema.Int }),
+  output: Schema.Struct({
+    name: Schema.String,
+    endsAt: Schema.Int,
+    /**
+     * The invitation link, shown once in the page's protected field and never written down: a `Redacted` string, so a
+     * renderer, a log or an error prints the marker rather than the invitation that would let anyone join.
+     */
+    link: RedactedString('The invitation link: show it once, in a masked field, and send it privately.'),
+  }),
   error: SharedWorkFailure,
 })
 export const sharedJoin = defineOperation({
   id: 'sharedWork.join',
   kind: 'mutation',
-  personOnly: 'join shared work',
+  personOnly: {
+    step: 'join shared work',
+    undo: 'leave the shared work in Shared work',
+  },
   description:
     'Join a shared work list with the invite link a maintainer gave privately: the token it returns goes straight to the secret store. Runs only when the person asked.',
   input: Schema.Struct({ link: RedactedString('The invite link, pasted in the protected field on the Shared page.') }),
@@ -112,4 +170,15 @@ export const sharedHandIn = defineOperation({
   output: results.HandIn,
   error: SharedWorkFailure,
 })
-export const operations = [sharedTake, sharedHandIn, sharedInvite, sharedJoin, sharedShare, sharedPreview, sharedConnect, sharedDisconnect, sharedList] as const
+export const operations = [
+  sharedTake,
+  sharedHandIn,
+  sharedInvite,
+  sharedJoin,
+  sharedShare,
+  sharedPreview,
+  sharedConnect,
+  sharedDisconnect,
+  sharedList,
+  sharedOpenTasks,
+] as const

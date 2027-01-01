@@ -105,7 +105,8 @@ describe('a question opened large', () => {
   it.effect('in a form it goes to the next question without an answer, then sends them together', () =>
     Effect.gen(function* () {
       const s = yield* card(question(), second)
-      s.click(large('q-1'))
+      // Open large is on the form's own "To answer" line.
+      s.click(Locator.attr('data-question-waiting', 'large'))
         .expect(Locator.attr('data-question-place'))
         .toHaveText('Question 1 of 2')
         .click(Locator.attr('data-question-large-skip'))

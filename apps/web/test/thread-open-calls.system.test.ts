@@ -30,6 +30,15 @@ const told = (calls: ReadonlyArray<Sent>) =>
     .map(({ operation, times, different }) => (times === 1 ? operation : `${times}× ${operation} (${different} different)`))
     .join(', ')
 
+/** Each repeated call's operation with its input and how far into the window it came, to see which two callers ask the same thing. */
+const inputs = (calls: ReadonlyArray<Sent>) => {
+  const start = calls[0]?.at ?? 0
+  return Object.entries(Object.groupBy(calls, call => call.operation))
+    .filter(([, made]) => (made?.length ?? 0) > 1)
+    .map(([operation, made]) => `${operation}: ${(made ?? []).map(call => `${Math.round(call.at - start)}ms ${call.input}`).join(' | ')}`)
+    .join('\n    ')
+}
+
 /** What each chip, badge and strip around the messages says, by its name. */
 const chips = (page: Page) =>
   Effect.promise(() =>
@@ -155,6 +164,9 @@ describe('web: the calls that opening a thread makes', () => {
                 `  before: ${told(before)}`,
                 `  before in order (ms): ${before.map(call => `${Math.round(call.at - first)} ${call.operation}`).join(', ')}`,
                 `  after: ${told(after)}`,
+                `  after in order (ms): ${after.map(call => `${Math.round(call.at - first)} ${call.operation}`).join(', ')}`,
+                `  repeated inputs: ${inputs(before)}`,
+                `  repeated inputs after: ${inputs(after)}`,
                 `  settings (UTF-8 frames before compression): ${sizes.join(', ')}. Total ${replies.reduce((sum, reply) => sum + reply.bytes, 0)} B`,
                 `  around the messages: ${(yield* chips(page)).toSorted().join(' | ')}`,
               ].join('\n'),

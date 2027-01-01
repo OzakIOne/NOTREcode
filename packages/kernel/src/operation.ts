@@ -14,6 +14,22 @@ export interface CarriedCall {
   readonly note: string
 }
 
+/**
+ * Why full access does not open a person's operation: it answers for another person, a secret or credential leaves the
+ * machine, or it spends beyond a plan.
+ */
+export type PersonOnlyStays = 'another-person' | 'leaves-machine' | 'money'
+
+/** An operation a person alone calls, and what the owner's own full-access agent may do with it (`personOnly`). */
+export interface PersonOnlyMark {
+  /** The one step a refused caller asks the person to do, as the end of "Ask the person to …". */
+  readonly step: string
+  /** How the owner takes back what ran, in their words: the notice to the owner quotes it. */
+  readonly undo: string
+  /** Set only when full access must not open it, with the reason. */
+  readonly stays?: PersonOnlyStays
+}
+
 export interface OperationDef<I, O, E, K extends Kind> {
   readonly id: string
   readonly kind: K
@@ -59,10 +75,11 @@ export interface OperationDef<I, O, E, K extends Kind> {
   /**
    * For a person: this call can change what a person is asked before something runs (an approval mode, a project's trust,
    * a standing approval, which profile applies), or it carries what a person has not said to anyone yet (their unsent
-   * words). The value is the one step a refused caller passes on to them. The core `personOnlyGuard` reads it, so the
-   * rule holds whichever plugin implements the operation.
+   * words). `step` is the one step a refused caller passes on to them. The owner's own agent in full access runs it
+   * anyway, and the owner is told what ran with `undo`, how to take it back. `stays` keeps it a person's even then. The
+   * core `personOnlyGuard` reads it, so the rule holds whichever plugin implements the operation.
    */
-  readonly personOnly?: string
+  readonly personOnly?: PersonOnlyMark
   /**
    * This call writes files a person would review, as an edit does. The value is the input field that names the place.
    * The approval rules read it, so a plugin's own tool asks like a file edit and no rule lists its id. With

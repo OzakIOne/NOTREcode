@@ -74,26 +74,29 @@ const drawn = (page: Page, label: string, pressed: boolean) =>
     page.waitForFunction(
       (want: { readonly label: string; readonly pressed: boolean }) => {
         const button = [...document.querySelectorAll('[data-question="open"] button')].find(each => (each.textContent ?? '').includes(want.label))
-        return button === undefined ? false : (button.getAttribute('aria-pressed') === 'true') === want.pressed
+        return button === undefined ? false : (button.getAttribute('aria-checked') === 'true') === want.pressed
       },
       { label, pressed },
       { timeout: 15_000 },
     ),
   )
 
-/** How a choice is drawn, pressed or not: the button says so (`aria-pressed`) and its edge takes the accent. */
+/** How a choice of a several-choice card is drawn: a kit checkbox row says so (`aria-checked`) and its box takes the on fill. */
 const look = (page: Page, label: string) =>
   Effect.promise(() =>
     page.locator('[data-question="open"] button', { hasText: label }).evaluate(async element => {
-      // Colours still fade under reduced motion (`base.css`): read right after the press, the edge is between two colours.
-      await Promise.all(element.getAnimations().map(fade => fade.finished.catch(() => undefined)))
-      const root = getComputedStyle(element)
+      // Colours still fade under reduced motion (`base.css`): read right after the press, the box is between two colours.
+      await Promise.all(element.getAnimations({ subtree: true }).map(fade => fade.finished.catch(() => undefined)))
+      const mark = element.querySelector('[data-checked]')
       const probe = document.createElement('span')
-      probe.style.color = 'var(--notre-color-accent)'
+      probe.style.color = 'var(--notre-color-control-on)'
       element.append(probe)
-      const accent = getComputedStyle(probe).color
+      const on = getComputedStyle(probe).color
       probe.remove()
-      return { pressed: element.getAttribute('aria-pressed') === 'true', accent: root.borderTopColor === accent }
+      return {
+        checked: element.getAttribute('aria-checked') === 'true',
+        marked: mark !== null && getComputedStyle(mark).backgroundColor === on,
+      }
     }),
   )
 
@@ -233,21 +236,21 @@ describe('web: the ask-the-user card in the timeline', () => {
             // A multi-select card is a group, so several choices are allowed at once.
             yield* seeVisible(page, '[data-question="open"] [role="group"]', 15_000)
             // It toggles: one on, a second on too, then the second off again, each drawn pressed or not.
-            const rest = { pressed: false, accent: false }
+            const rest = { checked: false, marked: false }
             assert.deepStrictEqual(yield* look(page, 'Staging'), rest, 'neither choice is pressed yet')
             assert.deepStrictEqual(yield* look(page, 'Production'), rest, 'neither choice is pressed yet')
             yield* choice(page, 'Staging')
             yield* drawn(page, 'Staging', true)
-            assert.deepStrictEqual(yield* look(page, 'Staging'), { pressed: true, accent: true }, 'a chosen option is drawn pressed')
+            assert.deepStrictEqual(yield* look(page, 'Staging'), { checked: true, marked: true }, 'a chosen option is drawn checked')
             assert.deepStrictEqual(yield* look(page, 'Production'), rest, 'the other choice is untouched')
             yield* choice(page, 'Production')
             yield* drawn(page, 'Production', true)
-            assert.deepStrictEqual(yield* look(page, 'Production'), { pressed: true, accent: true }, 'a multi-select card takes a second choice')
-            assert.deepStrictEqual(yield* look(page, 'Staging'), { pressed: true, accent: true }, 'the first choice stays pressed')
+            assert.deepStrictEqual(yield* look(page, 'Production'), { checked: true, marked: true }, 'a multi-select card takes a second choice')
+            assert.deepStrictEqual(yield* look(page, 'Staging'), { checked: true, marked: true }, 'the first choice stays pressed')
             yield* choice(page, 'Production')
             yield* drawn(page, 'Production', false)
-            assert.deepStrictEqual(yield* look(page, 'Production'), rest, 'a pressed choice toggles off')
-            assert.deepStrictEqual(yield* look(page, 'Staging'), { pressed: true, accent: true }, 'the first choice stays pressed')
+            assert.deepStrictEqual(yield* look(page, 'Production'), rest, 'a checked choice toggles off')
+            assert.deepStrictEqual(yield* look(page, 'Staging'), { checked: true, marked: true }, 'the first choice stays pressed')
             // A finger gets the 44 px target on every control (AGENTS.md plugin rule 5); a pointer gets rows of 32 px or more.
             const selector = viewport.touch === true ? '[data-question="open"] button' : '[data-question="open"] [data-question-choice]'
             const boxes = yield* controls(page, selector)
@@ -256,11 +259,12 @@ describe('web: the ask-the-user card in the timeline', () => {
                 boxes.map(box => box.name),
                 [
                   'Open the question large',
-                  '1StagingShip to the staging cluster first',
-                  '2ProductionShip straight to production',
+                  'Fold the question',
+                  'StagingShip to the staging cluster first1',
+                  'ProductionShip straight to production2',
                   'Attach files',
                   'Skip',
-                  'Send',
+                  'Submit',
                 ],
                 'the controls of a waiting question on a phone, in page order',
               )
@@ -280,13 +284,12 @@ describe('web: the ask-the-user card in the timeline', () => {
             )
             assert.isAbove(placed.drawn, 0, 'Skip and Send are drawn')
             assert.isAtMost(placed.under, 0.5, 'neither is cut off by the box on the composer')
-            // The card has no field of its own: the composer under it takes the person's words, sent with the pressed choices.
-            assert.strictEqual(yield* Effect.promise(() => page.locator('[data-question="open"] notre-composer-editor').count()), 0, 'one place to type')
-            yield* fill(page, '#message-draft', typed)
+            // The form takes the person's words in its own box; the message box under it never answers a question.
+            yield* fill(page, '[data-question="open"] [data-question-own-answer]', typed)
             yield* shoot('01-pending')
 
-            // Answer as a person: the composer sends the choices and the typed answer together.
-            yield* press(page, '#message-draft', 'Enter')
+            // Answer as a person: Send takes the choices and the typed answer together.
+            yield* Effect.promise(() => page.locator('[data-question="open"] [data-question-submit]').click())
             yield* seeAttached(page, '[data-question="answered"]')
             assert.include(
               yield* text(page, '[data-question="answered"]'),

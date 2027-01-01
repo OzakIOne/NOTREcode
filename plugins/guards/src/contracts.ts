@@ -396,7 +396,10 @@ export const guardsReview = defineOperation({
 export const guardsApprove = defineOperation({
   id: 'guards.approve',
   kind: 'mutation',
-  personOnly: 'run `notre guards approve <id> --revision <n>` after reading its commands and URLs',
+  personOnly: {
+    step: 'run `notre guards approve <id> --revision <n>` after reading its commands and URLs',
+    undo: 'revise the guard with `notre guards revise <id>`: a new revision runs nothing until it is approved again',
+  },
   ownerOnly: true,
   description:
     "Approve the commands and URLs a guard revision reads, so its `Command` and `Fetch` reads count. The permission covers each exact argv, folder, URL and output form: a revision that changes any of them needs permission again, one that changes only clauses keeps it. Refused when the revision runs no command and fetches no URL. Runs only when a person asked, by that person's own call.",

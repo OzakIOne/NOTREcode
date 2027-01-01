@@ -2,7 +2,7 @@ import { Effect, FileSystem, Path, Record, Schema } from 'effect'
 import type { IsolationGrant } from '@notrecode/plugin-host'
 import { ConfigFile, type JsonObject } from '@notrecode/runtime/config-file'
 import { contentDirectory, contentHash, listFiles } from '@notrecode/runtime/content-hash'
-import { Lockfile, LockEntry, PluginOperationFailed } from './contracts.ts'
+import { Lockfile, LockEntry, PluginOperationFailed, PluginPermissionsMissing } from './contracts.ts'
 
 const { failed, readJsonObject, writeText, writeJson, snapshot, restore, pluginSettings, withPluginSetting, describeChange } = ConfigFile
 
@@ -147,8 +147,22 @@ export const notificationKinds = entry.notificationKinds${options.entry.notifica
 }
 
 /** Files the plugin manager owns: content trees and their hashes, the lockfile, config file edits and shims. */
+/**
+ * A draft that asks for more than the version that runs was granted: only a person gives a right, so the call is refused
+ * with the path that person takes, and nothing is applied from the input an agent wrote.
+ */
+const widerGrant = (id: string, added: ReadonlyArray<string>) =>
+  new PluginPermissionsMissing({
+    id,
+    requested: [...added],
+    missing: [...added],
+    message: `${id} would gain ${added.join(', ')}, and only a person grants a right`,
+    hint: `Ask them to apply this change themselves in the page, or to run \`notre plugins edit apply ${id} … --grant ${added.join(' --grant ')}\` there: the grant is theirs to give, never a field an agent fills in.`,
+  })
+
 export class Store {
   static readonly failed = failed
+  static readonly widerGrant = widerGrant
   static readonly orFail = orFail
   static readonly listFiles = listFiles
   static readonly contentHash = contentHash

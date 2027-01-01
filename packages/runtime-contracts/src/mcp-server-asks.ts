@@ -17,13 +17,10 @@
  */
 import { Verdict } from '@notrecode/kernel/contribution'
 import type { ProposedChange } from '@notrecode/kernel/errors'
-import { CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
-import { Kernel } from '@notrecode/kernel/kernel-service'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Effect, Hash, Option, Record, Schema } from 'effect'
-import { effectiveMode } from './approval-mode.ts'
-import { ApprovalModes } from './approvals.ts'
-import { isGuestSubject } from './guests.ts'
 import { OwnerAuthorities } from './owner-authority.ts'
+import { PersonGate, type TurnOperations } from './person-only.ts'
 import { SecretAlias } from './secret-backends.ts'
 
 /** A stdio or HTTP transport, as `mcp.servers.add` takes it (`_tag` names the kind). */
@@ -48,15 +45,6 @@ export const McpServerLike = Schema.Struct({
 })
 export type McpServerLike = typeof McpServerLike.Type
 type Transport = McpServerLike['transport']
-
-/** The operations the judge asks who the owner is and which approval mode is set; the caller names them, the judge never does. */
-export interface TurnOperations {
-  readonly membersMe: string
-  readonly threadsGet: string
-  readonly approvalsGetMode: string
-  /** The person the thread's turn runs for, and whether only that person wrote what it reads (`agent.turn.person`). */
-  readonly turnPerson: string
-}
 
 /** Reads one stored server by name: `none` when nothing is stored under the name; a failure is an unreadable store. */
 export type ReadStored = (name: string) => Effect.Effect<Option.Option<McpServerLike>, unknown>
@@ -411,68 +399,6 @@ const visible = (text: string) => text.replace(hiddenCharacters, char => `\\u{${
 /** The shape of a server name: the same pattern as `ServerName` in `plugins/mcp/src/contracts/servers.ts`. A name outside it is refused before any text is built from it. */
 const serverNameShape = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
-const isAgentKind = (participant: Participant) => participant.kind === 'agent' || participant.kind === 'mcp'
-
-/**
- * The installation's owner, or the thread's creator, started this turn itself: the direct `onBehalfOf` is a person acting
- * for nobody else, with no installation, not a guest. Membership says who the installation's owner is; the thread's
- * `createdBy` says who created the thread. With no membership plugin only the local participant counts. Anything unknown asks.
- */
-const ownerStartedTurn = Effect.fn('mcp turn owner check')(function* (participant: Participant, turn: TurnOperations) {
-  const direct = participant.onBehalfOf
-  if (direct === undefined || !Participants.actsAsPerson(direct)) return false
-  if (direct.installation !== undefined || isGuestSubject(direct.id) || direct.id === 'unknown:turn-person') return false
-  const kernel = yield* Kernel
-  // SAFETY: the membership output is read only for its `installationOwner` flag; any other shape counts as not the owner.
-  const membership = yield* Effect.option(kernel.operation(turn.membersMe))
-  // Without membership only the local participant is the owner; the thread's creator still counts.
-  const owner = Option.isNone(membership)
-    ? direct.id === 'local'
-    : yield* kernel.invokeEncoded(turn.membersMe, {}).pipe(
-        // SAFETY: `installationOwner` is checked as `=== true`, so a missing or other value reads as not the owner.
-        Effect.map(output => (output as { readonly installationOwner?: unknown }).installationOwner === true),
-        Effect.orElseSucceed(() => false),
-      )
-  if (owner) return true
-  const threadId = (yield* CurrentInvocation).scope.thread
-  if (threadId === undefined) return false
-
-  // SAFETY: `createdBy.id` is compared with `===`, so a missing creator never matches the participant.
-  return yield* kernel.invokeEncoded(turn.threadsGet, { thread: threadId }).pipe(
-    Effect.map(thread => (thread as { readonly createdBy?: { readonly id?: unknown } }).createdBy?.id === direct.id),
-    Effect.orElseSucceed(() => false),
-  )
-})
-
-/**
- * Whether only the turn's person wrote what the turn reads: a message someone else wrote since the turn began, or one
- * that cannot be read, asks. Read in the thread the call is made in.
- */
-const onlyTurnPersonWrote = Effect.fn('mcp turn only person check')(function* (turn: TurnOperations, direct: Participant) {
-  const threadId = (yield* CurrentInvocation).scope.thread
-  if (threadId === undefined) return false
-  const kernel = yield* Kernel
-  return yield* kernel.invokeEncoded(turn.turnPerson, { threadId }).pipe(
-    Effect.map(answer => {
-      // SAFETY: `_tag` and `onlyPerson` are read as unknown and compared with `===`, so any other shape reads as not allowed.
-      const { _tag, onlyPerson, person } = answer as { readonly _tag?: unknown; readonly onlyPerson?: unknown; readonly person?: Partial<Participant> }
-
-      return _tag === 'Person' && onlyPerson === true && person?.id === direct.id && person.kind === direct.kind && person.installation === undefined
-    }),
-    Effect.orElseSucceed(() => false),
-  )
-})
-
-/** Whether the call is allowed without a question: an agent of the owner or the creator, in full access, that they started, while only they wrote the turn's input. */
-const ownerFullAccess = Effect.fn('mcp full access check')(function* (participant: Participant, turn: TurnOperations) {
-  if (!isAgentKind(participant)) return false
-  const mode = yield* effectiveMode(turn.approvalsGetMode)
-  if (!ApprovalModes.isFullAccess(mode)) return false
-  if (!(yield* ownerStartedTurn(participant, turn))) return false
-
-  return participant.onBehalfOf !== undefined && (yield* onlyTurnPersonWrote(turn, participant.onBehalfOf))
-})
-
 const stampOf = (text: string) => `${(Hash.string(text) >>> 0).toString(16)}${(Hash.string(`mcp-server:${text}`) >>> 0).toString(16)}`
 
 const pairsOf = (values: Record.ReadonlyRecord<string, string> | undefined) =>
@@ -649,7 +575,7 @@ const judgeServerAdds = (readStored: ReadStored, operation: string, turn: TurnOp
     const unreadable = stored.filter(entry => entry.found === undefined)
     if (unreadable.length > 0) return Verdict.deny(unreadable.map(entry => storedFailure(entry.server.name)).join(' '))
     const entries = stored.map(entry => ({ server: entry.server, stored: entry.found ?? Option.none<McpServerLike>(), switching: false }))
-    if (yield* ownerFullAccess(invocation.participant, turn)) {
+    if (yield* PersonGate.fullAccess(invocation.participant, turn)) {
       // A server that passes no secret needs no question; one with a secret needs none when the stored server already passes
       // the same secret to the same address.
       const needsConsent = entries.some(
@@ -687,7 +613,7 @@ const judgeServerEnable = (readStored: ReadStored, operation: string, turn: Turn
       name,
     )
     if (refused !== undefined) return Verdict.deny(refused)
-    if (yield* ownerFullAccess(invocation.participant, turn)) return Verdict.allow
+    if (yield* PersonGate.fullAccess(invocation.participant, turn)) return Verdict.allow
 
     return Verdict.ask(
       reasonFor({ servers: [stored.value], switching: true }),

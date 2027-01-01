@@ -5,6 +5,7 @@ import { Match, Schema } from 'effect'
 import { classes, phoneTargets, srOnly, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { closeGlyph } from '@notrecode/web-plugin/dialog-chrome'
 import { ImageAction, inlineImageMenu } from './image-menu-component.ts'
 import { GalleryKeys } from '@notrecode/web-plugin/gallery-keys'
@@ -41,7 +42,13 @@ const numbered = (image: typeof Image.Type) => (image.number === null ? image.na
 /** An image's right-click menu while the gallery is open: drawn inside the dialog, which sits in the page's top layer. */
 const OpenMenu = Schema.Struct({ uri: Schema.String, x: Schema.Number, y: Schema.Number, revealable: Schema.Boolean })
 
-const GalleryProps = Schema.Struct({ images: Schema.Array(Image), index: Schema.Number, menu: Schema.NullOr(OpenMenu) })
+const GalleryProps = Schema.Struct({
+  images: Schema.Array(Image),
+  index: Schema.Number,
+  menu: Schema.NullOr(OpenMenu),
+  /** The line a refused Copy image, Download or Show in Finder left, drawn over the scrim: empty when there is none. */
+  notice: Schema.optionalKey(Schema.String),
+})
 
 const GalleryMessage = UiSchema.TaggedEnum({
   Closed: {},
@@ -134,6 +141,16 @@ const styles = {
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
     color: 'fg-muted',
+    fontSize: 'sm',
+  }),
+  // A refused image action's one line: on a card, since the scrim under a dark picture hides plain words.
+  notice: css.class({
+    maxWidth: '92vw',
+    paddingInline: 1.5,
+    paddingBlock: 0.5,
+    borderRadius: 'md',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
     fontSize: 'sm',
   }),
   pending: css.class({
@@ -256,6 +273,7 @@ export const ImageGallery = GalleryDef.make({
     const current = images[h.props.index]
     const many = images.length > 1
     const menu = h.props.menu
+    const notice = h.props.notice ?? ''
     // The stored zoom is drawn only on the picture it was made on: any other one opens fitted.
     const zoom = ImageZoom.of(model.zoom, current?.uri ?? '')
     return Dialog(h, {
@@ -280,7 +298,10 @@ export const ImageGallery = GalleryDef.make({
                   current === undefined
                     ? []
                     : current.src === ''
-                      ? h.div.class(styles.pending).attr('aria-busy', 'true').attr('data-gallery-image', current.uri).children('Reading the image…')
+                      ? PanelParts.loading(h, { label: 'Reading the image…', rows: 4 })
+                          // The picture's own box, so the popup keeps its size until the image is drawn.
+                          .class(styles.pending)
+                          .attr('data-gallery-image', current.uri)
                       : h.div
                           // A stage per picture: the one before is never left on screen under the next one's name.
                           .key(`stage:${current.uri}`)
@@ -325,6 +346,7 @@ export const ImageGallery = GalleryDef.make({
                           .children(h.span.class(iconMasks.chevron).attr('aria-hidden', 'true')),
                       ]
                     : []),
+                  notice !== '' && h.div.class(styles.notice).attr('role', 'status').attr('data-part', 'gallery-notice').children(notice),
                   h.div
                     .class(styles.caption)
                     .attr('data-part', 'gallery-caption')

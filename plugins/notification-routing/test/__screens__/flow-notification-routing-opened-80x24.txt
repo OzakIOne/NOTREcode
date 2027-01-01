@@ -1,5 +1,5 @@
 ┌─ threads 0 ──────────┐┌─ new thread ─────────────────────────────────────────┐
-│/┌─ Notification rules · quiet hours · 29 ──────────────────────────────────┐ │
+│/┌─ Notification rules · quiet hours · 30 ──────────────────────────────────┐ │
 │ │ › Quiet hours                           off                              │ │
 │ │   ● All notifications                   on                               │ │
 │ │   ● A background command writes a lot … on                               │ │

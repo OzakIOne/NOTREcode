@@ -10,6 +10,7 @@ import { CountBadge } from '@notrecode/web-plugin/count-badge'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { ProfilePictures } from '@notrecode/web-plugin/profile-pictures'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Clock, Effect, Option, Schema } from 'effect'
@@ -401,7 +402,10 @@ const listBody = <A>(h: BellH, model: Model, entry: (row: Row) => A) => {
     ...(model.refusal === '' ? [] : [h.div.key('refusal').class(styles.note).attr('role', 'alert').children(model.refusal)]),
     ...(model.error === '' ? [] : [InboxRows.failedRead(h, { reason: model.error, stale: (model.rows ?? []).length > 0, retry: BellMessage.Retried() })]),
   ]
-  if (model.rows === null) return model.error === '' ? [...alerts, h.div.class(styles.note).attr('aria-busy', 'true').children('Reading your inbox…')] : alerts
+  if (model.rows === null)
+    return model.error === ''
+      ? [...alerts, h.div.class(styles.note).children(PanelParts.loading(h, { label: 'Reading your inbox…', rows: 4, marker: 'data-bell-loading' }))]
+      : alerts
   if (model.rows.length === 0) return model.error === '' ? [...alerts, h.div.class(styles.note).children(emptyNotes[model.filter])] : alerts
   const days = InboxRows.byDay(model.rows, { at: row => row.item.updatedAt, now: model.now }).flatMap(([label, rows]) => {
     const unread = rows.filter(row => row.item.status === 'unread').map(row => row.item.id)

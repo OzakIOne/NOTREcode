@@ -212,6 +212,13 @@ interface WarmSession {
    * (it then runs there, and its usage is counted there), false when the session must make way for a fresh one.
    */
   readonly adopt?: ((account: string | null) => Effect.Effect<boolean>) | undefined
+  /**
+   * Whether a person chose another account for the thread than the one the live session runs on: asked once this turn
+   * ended, when nothing of it runs any more, and true ends that session, so the next turn starts a CLI on the chosen
+   * account (`ClaudeSessions.endLeftBehind`). False while the choice is the session's own account, and while the chosen one
+   * cannot take a turn (spent, signed out, disabled): the session's prompt cache then still leads.
+   */
+  readonly leftBehind?: ((account: string | null) => Effect.Effect<boolean>) | undefined
 }
 
 /**
@@ -1941,6 +1948,15 @@ export const runExternalProcess = <E>(
           ownsHome: request.ownsHome === true,
         })
       const exit = request.keeper === undefined ? yield* direct : yield* keptUntilRead(request.keeper)
+      // The turn ended and a person chose another account for the thread meanwhile: its session ends here, between two
+      // turns, so the next one starts a CLI on the chosen account (a working background task keeps the session, and a turn
+      // that joined it since keeps it too: the choice then takes effect at a later pause).
+      const keeperOptions = request.keeper
+      const warmSession = keeperOptions?.session
+      if (keeperOptions !== undefined && warmSession !== undefined && warmSession.leftBehind !== undefined)
+        yield* ClaudeSessions.endLeftBehind({ home: keeperOptions.home, threadId: warmSession.threadId, leftBehind: warmSession.leftBehind }).pipe(
+          Effect.catchCause(cause => Effect.logWarning('the session a chosen account left behind could not be ended', { cause })),
+        )
       const unhandledLines = yield* Ref.get(unhandled)
       const events = yield* Ref.get(seen)
       // A CLI that reports its whole turn on one final line produces no answer when that line never arrives: a run that

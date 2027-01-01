@@ -46,7 +46,13 @@ interface WebSession {
   readonly paths: SessionPaths
   readonly open: (
     viewport: Viewport,
-    options?: { readonly as?: string; readonly navigationTimeout?: number; readonly serviceWorkers?: 'allow' | 'block' },
+    options?: {
+      readonly as?: string
+      readonly navigationTimeout?: number
+      readonly serviceWorkers?: 'allow' | 'block'
+      /** The browser's zone: a test that pins the hour names the zone its server runs in (the server's `TZ` does not reach the page). */
+      readonly timezoneId?: string
+    },
   ) => WebEffect<Page>
   readonly openAt: (
     viewport: Viewport,

@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
+import { Command } from '@effect/ui'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { OperationDenied } from '@notrecode/kernel/errors'
 import { decodeSlotConditions } from '@notrecode/runtime-contracts/ui-contribution'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
-import { IslandEvents } from '@notrecode/web-plugin'
-import { Effect } from 'effect'
+import { IslandEvents, IslandParams } from '@notrecode/web-plugin'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { pageOperations } from '@notrecode/web-plugin/page-sources'
+import { Effect, Layer, Option, Schema, Stream } from 'effect'
 import OperationChipIsland, { Message, OperationChipNoDeps, ReadParams } from '../src/ui/operation-chip.ts'
 import { operationChip, operationOpenCommand, operationsPanel } from '../src/ui-metadata.ts'
 import { LoadOperations, OperationsMessage, ExplainOperation, OperationsNoDeps, operationsUrl } from '../src/ui/operations.ts'
@@ -43,6 +47,68 @@ describe('an operation id in inline code', () => {
       unknown.resolve(ReadParams, Message.Params({ id: 'foo.ts', known: false }))
       unknown.expect(Locator.attr('data-operation-chip')).toBeAbsent()
       unknown.expect(Locator.tag('code')).toHaveText('foo.ts')
+    }),
+  )
+})
+
+/**
+ * Lead review of the Q47 trim, 2027-01-01: the boot list (`ui.operations`) no longer names operations served in-process
+ * only, but the Operations panel shows them, so their chip must still open it without the boot answer growing.
+ */
+describe('an operation id the boot list does not name', () => {
+  const asked: Array<string> = []
+  const readsOne = Schema.decodeUnknownOption(Schema.Struct({ operation: Schema.String }))
+  /** A command run by itself, with no page around it. */
+  // SAFETY: the command type allows reads of the page's framework; this command makes none.
+  const alone = <A>(answer: Effect.Effect<A, never, Command.FrameworkService>) => answer as Effect.Effect<A>
+  /** A page connection that serves `operations.explain` for the ids the generation holds and refuses any other. */
+  const client = (generation: ReadonlySet<string>) =>
+    KernelClient.of({
+      participant: { id: 'reader', kind: 'human' },
+      invoke: () => Effect.die('not used'),
+      invokeById: (operation, input) => {
+        const id = Option.match(readsOne(input), { onNone: () => '', onSome: read => read.operation })
+        asked.push(`${operation} ${id}`)
+        return generation.has(id)
+          ? Effect.succeed({ operation: id })
+          : Effect.fail(new OperationDenied({ operationId: id, by: 'kernel', reason: 'no such operation' }))
+      },
+      stream: () => Stream.empty,
+      generations: Stream.empty,
+      status: Stream.empty,
+      nextAttempt: Stream.empty,
+      retryNow: Effect.void,
+      protocol: Effect.succeed(2),
+      backlog: Effect.succeed({ streams: 0, queued: 0 }),
+    })
+  const read = (value: string) =>
+    Effect.gen(function* () {
+      const run = yield* ReadParams
+      return yield* alone(run({}))
+    }).pipe(
+      Effect.provide(
+        ReadParams.layer.pipe(
+          Layer.provide(Layer.succeed(IslandParams, IslandParams.of({ value }))),
+          Layer.provide(Layer.succeed(KernelClient, client(new Set(['runs.list', 'memory.compact.internal'])))),
+        ),
+      ),
+    )
+
+  it.effect('is looked up once and is a link when the generation serves it; a listed one and a missing one ask as they should', () =>
+    Effect.gen(function* () {
+      pageOperations.provide(new Set(['runs.list']))
+      asked.length = 0
+      assert.deepStrictEqual(yield* read('runs.list'), Message.Params({ id: 'runs.list', known: true }))
+      assert.deepStrictEqual(asked, [], 'a listed id asks nothing')
+
+      assert.deepStrictEqual(yield* read('memory.compact.internal'), Message.Params({ id: 'memory.compact.internal', known: true }))
+      assert.deepStrictEqual(yield* read('memory.compact.internal'), Message.Params({ id: 'memory.compact.internal', known: true }))
+      assert.deepStrictEqual(asked, ['operations.explain memory.compact.internal'], 'an unlisted id is asked once for the page')
+
+      assert.deepStrictEqual(yield* read('foo.bar'), Message.Params({ id: 'foo.bar', known: false }))
+      assert.deepStrictEqual(yield* read('foo.bar'), Message.Params({ id: 'foo.bar', known: false }))
+      assert.deepStrictEqual(asked, ['operations.explain memory.compact.internal', 'operations.explain foo.bar'])
+      pageOperations.provide(null)
     }),
   )
 })

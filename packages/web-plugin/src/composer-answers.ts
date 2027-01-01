@@ -24,10 +24,25 @@ interface ComposerAnswer {
   readonly question: string
   /** The form of several docked above the composer, by its first question's id; `''` while none is (the thread line says so). */
   readonly docked: string
+  /** Whether the docked form is folded to its one line: the form's own fold sets it, and the thread line reads it. */
+  readonly folded: boolean
 }
 
 export const composerAnswers = makePanelChannels<ComposerAnswer>({
-  empty: { as: '', closed: '', typing: false, dismissed: '', custom: '', sent: 0, held: '', files: [], handed: 0, question: '', docked: '' },
+  empty: {
+    as: '',
+    closed: '',
+    typing: false,
+    dismissed: '',
+    custom: '',
+    sent: 0,
+    held: '',
+    files: [],
+    handed: 0,
+    question: '',
+    docked: '',
+    folded: false,
+  },
   same: (left, right) =>
     left.as === right.as &&
     left.closed === right.closed &&
@@ -37,7 +52,8 @@ export const composerAnswers = makePanelChannels<ComposerAnswer>({
     left.held === right.held &&
     left.handed === right.handed &&
     left.question === right.question &&
-    left.docked === right.docked,
+    left.docked === right.docked &&
+    left.folded === right.folded,
 })
 
 /**

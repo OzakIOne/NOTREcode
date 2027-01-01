@@ -229,7 +229,7 @@ const nextPage = (model: HistoryModel) => ReadHistory.make({ search: model.query
 
 const olderButton = HistoryDef.fragment((h, model: HistoryModel) =>
   model.reading
-    ? h.div.class(styles.more).attr('role', 'status').attr('data-history-reading', '').children('Reading older prompts…')
+    ? h.div.class(styles.more).children(PanelParts.loading(h, { label: 'Reading older prompts…', rows: 2, marker: 'data-history-reading' }))
     : h.div.class(styles.more).children(
         Button(h, { props: { type: 'button' }, onPress: HistoryMessage.ClickedOlder() })
           .attr('data-history-older', '')

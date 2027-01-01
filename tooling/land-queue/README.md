@@ -417,6 +417,13 @@ gate that never lands records nothing as pushed. The verdict carries `SLOW <n>x 
 the gate took over 1.5 times the median of the previous seven days' gates in the same mode (at least five of them). The
 consumer mirrors the file to `$LANDQ_DIR/gates.jsonl` after each batch.
 
+When a gate held its host is a second, smaller file on that host: `gate-spans.tsv` beside `known-reds.txt`. `land()` writes
+a `start` row before it stages the lines and an `end` row on every way out, a hand-back, a stop by the queue and a gate that
+never got a record included; a start without an end is a gate killed outright. The two rows share the pid (the one in
+`/tmp/land-git.lock/pid`) and the start second. They also name the host, the content hash of `land-git.sh`, the load at both
+ends, the lines, the outcome, and the helper shards from and to. The columns are listed above `span_start` in `land-git.sh`;
+the newest half stays once the file is over 20,000 rows. `test/gate-spans-stub.sh` proves it.
+
 A refusal names every red step at once (`gate=<first red step> reds=<step>,<step> first=<line> | also red <step>: <line>`): `gate=` stays the first one, which the ledger and the stats read, the repro reruns each red step and the kept tail shows each under a `== <step>` header (2026-12-13: one line was refused eight times in an hour, once per cheap step the same gate had already seen red; `test/all-reds-stub.sh`). A single line keeps its test run when a cheap step is red (`LAND_FAIL_FAST=batch`, the default; `always` ends the slow steps for every gate as before), so its test reds join the same refusal; a features red beside a generator red is repaired with it (`derived_fix` checks features again). A repair that commits a `.ts` file is typechecked again on the committed tree before the push, and a red there refuses the line; the note says `typecheck ran again in <n>s` (2026-12-23, 3195: a regenerated `plugin-islands.gen.ts` did not typecheck, and the typecheck had passed on the tree before it; `test/derived-preflight-stub.sh`). When typecheck or lint is red, those test reds are not rerun, neither alone nor on main: no repair clears either step, so the line is refused anyway. main-check's record and `flakes.txt` still sort them, and the note says `<n> red(s) not rerun alone, <step> refuses the line anyway` (2026-12-17: 9 of the last 15 gates that reran reds were refused at typecheck or lint, 1 166 s of reruns; `LAND_TRIAGE_SKIP=off` reruns every time; `test/triage-skip-stub.sh`).
 
 The scoped re-gate (land-10x R5, `LAND_REGATE=1`, off by default; owner 2026-12-13: a refused line must never pay for a full re-gate): a refused batch of one leaves a record beside the gate folder (`<gates>-regate/<branch>.json`: the refused tip, the steps that were red, ended early or untested, the failing test files). The next gate of that branch on the same host asks `plugins/integration-queue/src/landing-regate-main.ts plan` for the fix (the refused tip merged onto today's main, against the tree staged now) and runs the red steps plus the steps whose declared inputs the fix touches; the rest are reused and count green. A green lint the fix touched runs oxlint on the changed files, knip, and `plans:check` when a plan moved; a green fmt checks the changed files; the unit selection reads the fix instead of the whole stack, plus the files that failed. A requeue that only rebased reruns the red steps alone; a fix through the toolchain (`package.json`, the lockfile, a tsconfig) and anything the planner cannot read get a full gate. The verdict says `regate <mode>: ran … reused …`. `test/regate-stub.sh` proves the gate side, `plugins/integration-queue/test/fleet-regate.test.ts` the planner. A refusal after a repair of generated files reuses nothing: the refused tip still holds the stale file, so the next gate is whole.
@@ -686,7 +693,7 @@ system file (`own`, `cut` and `reached`, and any `*.system.test.ts` whatever its
 files closest to the change first, at most `unitLimit` (300) of them, then `skipped<TAB><file>` rows for the rest. The
 cap always holds, and it applies to the linked files too. Files with no known link (`unit` rows, from `unrun.files`)
 compete for those places only with `LAND_RUN_CUT_FIRST=1`; without it they are written as `unit` rows and are never queued.
-The closeness order is `direct.unrun`, `moved.untested` and `failed an earlier gate`, then `joins` and `changed`, then
+The closeness order is `direct.unrun` and `failed an earlier gate`, then `joins` and `changed`, then
 `traced` naming a path outside a `package.json`, then `probed`, then a test in a package the landing changed, then
 `traced` only through `package.json`, then the other `links` kinds in their order, then the rest; ties keep the old kind
 order. A path is written once, with the first kind it could have. If the chooser fails the gate keeps the uncapped list
@@ -753,15 +760,14 @@ owe and one `VOID-DONE` when it stops. A file red once and green alone voids not
 ## The rest starts with the files most likely red
 
 `red_first` picks at most `LAND_RED_FIRST_FILES` (24, `0` is off) files and gives Vitest their order in `LAND_RED_FIRST`.
-Those the early floor does not hold lead the rest (`late_to_rest`): the first files of an unsharded run, in the first
-batches of the shards (`SHARD_LIKELY_RED` of `shard-unit.ts`). The files an earlier gate on this host refused a line for
-(`red-before.files`) come next and lead the shards' first batches too, then the line's direct tests, then the others. A file
+They lead the floor, which the deadline never cuts, in an unsharded run and beside the shards alike. The files an earlier
+gate on this host refused a line for (`red-before.files`) come next and lead the shards' first batches too
+(`SHARD_LIKELY_RED` of `shard-unit.ts`), then the line's direct tests, then the others. A file
 leaves that list after ten gates there ran it green (`LAND_RED_BEFORE_GREEN`; each gate notes its own under `green-before`
 beside the known reds), and its next red brings it back. Until 2026-12-24 they had a Vitest run of
-their own between the floor and the rest. The deadline can cut them now, and never a tree guard or a test file of the
-line. The verdict names one that was cut (`likely-red files not run: …`), and it goes on the
-after-push list as `near`. Without an early floor they lead the
-floor. The others still run longest first inside each environment. A file scores for being changed, for sharing a folder or a name with a changed path, and for being red in earlier gates (`changed.files` and `tests.failing` under the gate logs),
+their own between the floor and the rest; until 2026-12-25 a floor file the early floor did not hold started the rest
+instead (`late_to_rest`), which kept its red behind a run the deadline can cut and showed no gain over ten gates, so such a
+file stays in the floor. The others still run longest first inside each environment. A file scores for being changed, for sharing a folder or a name with a changed path, and for being red in earlier gates (`changed.files` and `tests.failing` under the gate logs),
 more so when those gates touched the same paths; a slow file ranks after a short one. With nothing to score, today's
 order stays. The gate still runs to its end: this shows a red sooner and makes the deadline less likely to cut it.
 

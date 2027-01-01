@@ -14,6 +14,7 @@ import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Link } from '@notrecode/web-plugin/link'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { pluginSettings } from '@notrecode/web-plugin/settings-form'
 import { statusDot } from '@notrecode/web-plugin/status-dot'
 import { switchControl } from '@notrecode/web-plugin/switch'
@@ -1122,7 +1123,8 @@ const sheetView = PluginManagerDef.fragment((h, model: PluginManagerModel) => {
     .attr('id', 'plugin-back')
     .class(buttonClasses.ghostSm)
     .children(h.span.class(classes(iconMasks.chevron, styles.backIcon)), 'Back to plugins')
-  if (detail === null) return h.div.class(styles.sheetHead).children(back, h.span.class(settingsNote).children('Loading…'))
+  if (detail === null)
+    return h.div.class(styles.sheetHead).children(back, PanelParts.loading(h, { label: 'Reading this plugin…', rows: 2, marker: 'data-plugin-detail-loading' }))
   const facts: ReadonlyArray<readonly [string, string]> = [
     ['Status', statusWords[detail.status]],
     ['Kind', detail.kind],

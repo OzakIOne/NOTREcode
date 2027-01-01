@@ -910,7 +910,7 @@ export const publishComponent = Def.make({
         .attr('aria-busy', String(model.error === ''))
         .children(
           model.error === ''
-            ? h.p.class(styles.note).children('Reading the thread…')
+            ? PanelParts.loading(h, { label: 'Reading the thread…', rows: 4, marker: 'data-publish-loading' })
             : PanelParts.failedRead(h, { title: 'Couldn’t read the thread. Nothing was published.', reason: model.error, retry: PublishMessage.Retried() }),
         )
     return h.div

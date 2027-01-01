@@ -59,6 +59,8 @@ interface BodyOptions<M> {
   readonly pictureOf?: PictureOf<M> | undefined
   /** The own-answer field's hint, instead of "Your answer". */
   readonly placeholder?: string | undefined
+  /** This question's own Skip, quiet, in its answer composer (or beside its files where no composer is); none without it. */
+  readonly ownSkip?: { readonly message: M; readonly skipped: boolean } | undefined
 }
 
 /** A picture of a question's own HTML, and what a press on it does: open it in the gallery. */
@@ -103,8 +105,10 @@ interface ActionsOptions<M> {
   readonly answer: M
   readonly skip: M
   readonly kept?: string | undefined
-  /** A row of several questions has its Skip all in its head, so its foot holds the answer alone. */
+  /** A row of several questions has its Skip in each composer, so its foot holds the answer alone. */
   readonly showSkip?: boolean
+  /** A form of several's Skip all, quiet, just left of the answer; none without it. */
+  readonly skipAll?: M | undefined
   /** Stays at the foot of a docked form while it scrolls; false keeps it in the flow, so the box above is never covered. */
   readonly sticky?: boolean
   /** What the row says of the answer's wait, beside Submit: "2 of 3 answered". */
@@ -270,7 +274,8 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     _focusVisible: { outline: 'none' },
-    phone: { fontSize: 'field' },
+    // A phone's batch keeps its first question whole in the room the dock gives it: the box gives back 8 px of its padding.
+    phone: { fontSize: 'field', paddingBlock: 0.5 },
   }),
   /** The box's bar under the text: the attach control on its left, nothing else. */
   // The same bar padding as the thread composer's (`composer-bar`): the round + sits whole inside the card's bottom edge.
@@ -280,6 +285,7 @@ const styles = {
     paddingTop: 0.5,
     paddingBottom: 1,
     paddingInline: 1,
+    phone: { paddingTop: 0, paddingBottom: 0.5 },
   }),
   /** The count of answered questions, beside a Submit that waits for the others. */
   status: css.class({ marginInlineEnd: 'auto', fontSize: 'xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
@@ -306,6 +312,23 @@ const styles = {
     fontSize: 'xs',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
+    '&[disabled]': { opacity: 0.5, cursor: 'default' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
+    phone: { minHeight: 'tap', minWidth: 'tap', fontSize: 'sm' },
+  }),
+  // A text button with no outline: a question's Skip, beside the attach button or the answer's files.
+  quiet: css.class({
+    minHeight: '32px',
+    minWidth: '28px',
+    paddingInline: 1,
+    borderRadius: 'sm',
+    border: 0,
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    font: 'inherit',
+    fontSize: 'xs',
+    cursor: 'pointer',
+    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     '&[disabled]': { opacity: 0.5, cursor: 'default' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     phone: { minHeight: 'tap', minWidth: 'tap', fontSize: 'sm' },
@@ -590,12 +613,13 @@ export class QuestionAnswer {
   /**
    * The own-answer composer: the thread composer the page lends (`@` and `/` references drawn as chips), never a bare
    * textarea, with its completion list hung off it. One card (`PluginComposer.card`, the page's composer chrome) holds the
-   * attachments above the text and a bar with the round `+` that attaches files, the same control the page's composer and annotations draw. Enter sends what `onSend` names, Shift+Enter breaks the line.
+   * attachments above the text and a bar with the round `+` that attaches files, the kit's one such control
+   * (`PluginComposer.attach`). Enter sends what `onSend` names, Shift+Enter breaks the line.
    * A pasted or dropped file is an attachment (the form's own paste and drop listeners).
    */
   static readonly composer = <M>(
     h: Html.H<M>,
-    options: Pick<BodyOptions<M>, 'id' | 'threadId' | 'options' | 'draft' | 'onTyped' | 'onSend' | 'placeholder'> & {
+    options: Pick<BodyOptions<M>, 'id' | 'threadId' | 'options' | 'draft' | 'onTyped' | 'onSend' | 'placeholder' | 'ownSkip'> & {
       /** The attach handler; without it the box has no attach control and no files view. */
       readonly onFile?: (action: FileAction) => M
       readonly busy?: boolean
@@ -628,21 +652,32 @@ export class QuestionAnswer {
             .on('keydown', ({ key, shift, alt, composing }) => (composing || key !== 'Enter' || shift || alt ? undefined : options.onSend), {
               preventDefault: true,
             }),
-          attach !== undefined &&
+          (attach !== undefined || options.ownSkip !== undefined) &&
             h.div.class(styles.bar).children(
-              h.button
-                .attr('type', 'button')
-                .attr('aria-label', 'Attach files')
-                .attr('data-tip', 'Attach files')
-                .attr('data-question-attach', options.id)
-                .attr('disabled', options.busy ? '' : undefined)
-                .class(buttonClasses.composerPlus)
-                .on('click', attach({ _tag: 'Pick' }))
-                .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
+              attach !== undefined &&
+                PluginComposer.attach(h, { onPress: attach({ _tag: 'Pick' }), disabled: options.busy === true }).attr('data-question-attach', options.id),
+              options.ownSkip !== undefined &&
+                QuestionAnswer.skipButton(h, {
+                  id: options.id,
+                  skipped: options.ownSkip.skipped,
+                  busy: options.busy === true,
+                  message: options.ownSkip.message,
+                }),
             ),
         ),
     )
   }
+
+  /** A question's own Skip, quiet text, or "Answer instead" once skipped: one press toggles it. */
+  static readonly skipButton = <M>(h: Html.H<M>, options: { readonly id: string; readonly skipped: boolean; readonly busy: boolean; readonly message: M }) =>
+    h.button
+      .attr('type', 'button')
+      .attr('data-question-skip', options.id)
+      .attr('aria-pressed', options.skipped ? 'true' : undefined)
+      .attr('disabled', options.busy ? '' : undefined)
+      .class(styles.quiet)
+      .on('click', () => options.message)
+      .children(options.skipped ? 'Answer instead' : 'Skip')
 
   /** The agent's reading of the person's own reply, confirmed with one press. */
   static readonly proposal = <M>(
@@ -663,8 +698,13 @@ export class QuestionAnswer {
   /** The choices, proposal and own-answer field of one question, in order. */
   static readonly body = <M>(h: Html.H<M>, options: BodyOptions<M>) => [
     QuestionAnswer.choices(h, options),
-    // Without a typed answer there is no composer to hold the files: they get the text button beside the choices.
+    // Without a typed answer there is no composer to hold the files: they get the text button beside the choices, and the Skip.
     !options.allowCustom && filesView(h, options.draft, options.onFile, styles.action, options.busy, options.id),
+    !options.allowCustom &&
+      options.ownSkip !== undefined &&
+      h.div
+        .class(styles.bar)
+        .children(QuestionAnswer.skipButton(h, { id: options.id, skipped: options.ownSkip.skipped, busy: options.busy, message: options.ownSkip.message })),
     options.proposal !== null && QuestionAnswer.proposal(h, { ...options.proposal, busy: options.busy, onUseReply: options.onUseReply }),
     ...(options.allowCustom ? [QuestionAnswer.composer(h, options)] : []),
   ]
@@ -680,8 +720,9 @@ export class QuestionAnswer {
       .children(...QuestionAnswer.body(h, options))
 
   /** The one action row at the foot of a form: a status, Skip (quiet, unless the head holds it), then the primary answer, on one line. */
-  static readonly actions = <M>(h: Html.H<M>, options: ActionsOptions<M>) =>
-    h.div.class(options.sticky === false ? styles.actions : classes(styles.actions, stickyActions)).children(
+  static readonly actions = <M>(h: Html.H<M>, options: ActionsOptions<M>) => {
+    const skipAll = options.skipAll
+    return h.div.class(options.sticky === false ? styles.actions : classes(styles.actions, stickyActions)).children(
       options.status !== undefined && h.span.attr('data-question-status', options.id).class(styles.status).children(options.status),
       options.showSkip !== false &&
         h.button
@@ -692,6 +733,14 @@ export class QuestionAnswer {
           .on('click', () => options.skip)
           .children('Skip'),
       options.kept !== undefined && h.span.attr('data-question-kept', options.id).class(styles.status).children(options.kept),
+      skipAll !== undefined &&
+        h.button
+          .attr('type', 'button')
+          .attr('data-question-skip-form', '')
+          .attr('disabled', options.busy ? '' : undefined)
+          .class(styles.quiet)
+          .on('click', () => skipAll)
+          .children('Skip all'),
       h.button
         .attr('type', 'button')
         .class(buttonClasses.primary)
@@ -700,6 +749,10 @@ export class QuestionAnswer {
         .on('click', () => options.answer)
         .children(options.busy ? 'Sending…' : options.answerLabel),
     )
+  }
+
+  /** The bar a row of quiet controls sits in, as the composer's attach button does. */
+  static readonly barClass = styles.bar
 
   static readonly form = <M>(h: Html.H<M>, options: FormOptions<M>) =>
     h.div

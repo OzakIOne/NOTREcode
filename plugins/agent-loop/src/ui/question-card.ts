@@ -8,19 +8,21 @@ import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-pl
 import { addressMoves } from '@notrecode/web-plugin/address-changes'
 import { AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { RevealListRow } from '@notrecode/web-plugin/keyboard-list'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
-import { classes } from '@notrecode/web-plugin/design'
+import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { InlineMarkdown } from '@notrecode/web-plugin/markdown'
-import { stackIcons } from '@notrecode/web-plugin/stack-card'
+import { stackBanner, stackCard, stackIcons } from '@notrecode/web-plugin/stack-card'
 import { Context, Effect, Option, Predicate, Result, Schema, Stream } from 'effect'
 import { QuestionLine } from '../question-board.ts'
 import { Question, QuestionRefused, questionsAnswer, questionsAnswerMany, questionsBatch, questionsPending } from '../question-contracts.ts'
 import { QuestionPictures } from '../question-pictures.ts'
 import { type PictureOf, QuestionAnswer } from './question-answer.ts'
 import { questionLarge } from './question-large.ts'
+import { holdLine, lineFolds } from './question-hold.ts'
 import { AnswerOverlay, type PressedAnswer } from './answer-overlay.ts'
 import { reviewsPanel } from '../ui-metadata.ts'
 import { QuestionCall } from './question-call.ts'
@@ -174,6 +176,8 @@ export const QuestionCardMessage = UiSchema.TaggedEnum({
   Skipped: {},
   UseReply: { id: Schema.String, messageId: Schema.String },
   Folded: {},
+  /** The thread line's fold of the docked form changed, from its "To answer" chevron or this card's own fold. */
+  FoldedFromLine: { folded: Schema.Boolean },
   /** "Show more" or "Show less" under a very long question's text. */
   ToggledWhole: { id: Schema.String },
   /** "Look" on a visual review: the card draws the review itself, over the whole window, and names it in the address bar. */
@@ -458,6 +462,27 @@ const styles = {
     '@container scroll-state(scrollable: bottom)': { display: 'block' },
   }),
   expandIcon: css.class({ width: '14px', height: '14px' }),
+  /** The docked form's "To answer" line: the chevron and Open large, quiet, 24 px on a pointer and 44 on touch. */
+  lineControl: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 'none',
+    width: '24px',
+    height: '24px',
+    padding: 0,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    cursor: 'pointer',
+    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { width: 'tap', height: 'tap' },
+  }),
+  lineText: css.class({ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'sm', color: 'fg' }),
+  lineLabel: css.class({ fontWeight: 'semibold' }),
+  lineIcon: css.class({ width: '14px', height: '14px' }),
   /** Level with the first words of the ask card's question, as its mark is. */
   expandAsked: css.class({ $raw: { marginBlock: '-4px', marginInlineEnd: '-6px' }, phone: { $raw: { marginBlock: '-10px' } } }),
   trail: css.class({ display: 'flex', flex: 'none', alignItems: 'center', gap: 1 }),
@@ -519,25 +544,8 @@ const styles = {
   settled: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', overflowWrap: 'anywhere' }),
   settledList: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
   /** One question of an inline batch: its head, prompt and fields, then its own Skip toggle. */
-  batchItem: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
-  /** The head of a batch: how many questions wait, and one small Skip all on the right. */
-  batchHead: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
-  batchCount: css.class({
-    fontSize: 'xs',
-    fontWeight: 'medium',
-    color: 'fg-muted',
-    fontVariantNumeric: 'tabular-nums',
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    // Short windows: the asker and the count give way to the one-line "1 of 3 · Database".
-    '@media (max-height: 520px)': {
-      '& [data-question-long]': { display: 'none' },
-      '& [data-question-short]': { display: 'inline' },
-    },
-    '& [data-question-short]': { display: 'none' },
-  }),
+  // A phone's batch gives each question's parts 2 px less between them, so the first question fits its room whole.
+  batchItem: css.class({ display: 'flex', flexDirection: 'column', gap: 1, phone: { gap: 0.5 } }),
   skipped: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   /** One line per visual review: what it shows, then the button that opens it. */
   review: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
@@ -733,18 +741,18 @@ const watchForm = ([thread, place]: readonly [string, typeof Place.Type]) =>
 const relayed = (question: Question, thread: string) => question.relayThreadId !== undefined && question.threadId !== thread
 
 /** Tells the thread line that a form of several is docked above its message box, for as long as it is. */
-const publishDocked = ([panel, id]: readonly [string, string]) => {
+const publishDocked = ([panel, id]: readonly [string, string]) => holdLine({ panel, key: id })
+
+/** The fold the form reads from the thread line, as the channel holds it. */
+const followLine = (panel: string) => lineFolds(panel).pipe(Stream.map(folded => QuestionCardMessage.FoldedFromLine({ folded })))
+
+/**
+ * Sets the thread line's fold of the docked form: the card and its "To answer" row read the one fact. A single question docks
+ * no form, so nothing would clear its fold: it stays on the card, or the next question of the tab would open folded.
+ */
+const foldLine = (panel: string, folded: boolean) => {
   const channel = composerAnswers.of(panel)
-  return Stream.unwrap(
-    Effect.acquireRelease(
-      Effect.sync(() => channel.publish({ ...channel.current(), docked: id })),
-      () =>
-        Effect.sync(() => {
-          // The next question may have taken the place already.
-          if (channel.current().docked === id) channel.publish({ ...channel.current(), docked: '' })
-        }),
-    ).pipe(Effect.as(Stream.never)),
-  )
+  if (channel.current().docked !== '' && channel.current().folded !== folded) channel.publish({ ...channel.current(), folded })
 }
 
 /** The files a person added to the composer while it answers this question: each handful once. */
@@ -758,6 +766,21 @@ const addressed = () =>
     }),
   )
 
+/**
+ * The command that brings the question still to answer into view inside the batch's body, returned by the update that made
+ * the previous one answered: the current one is never cut under the body's edge on a short window (owner, 2027-01-01).
+ * A command, not a Mount, so the harness settles it at once. Empty when every question is answered.
+ */
+const revealCurrent = (model: {
+  readonly questions: ReadonlyArray<Question>
+  readonly thread: string
+  readonly place: typeof Place.Type
+  readonly drafts: Readonly<Record<string, Draft>>
+  readonly skipped: Readonly<Record<string, boolean>>
+}) => {
+  const current = formOf(model).find(question => !resolvedOf(model, question))
+  return current === undefined ? [] : [RevealListRow.make({ id: `question-item-${current.id}` }).pipe(Command.asNoop)]
+}
 const Def = Html.component({ name: 'QuestionCard', model: QuestionCardModel, message: QuestionCardMessage, events: IslandEvents })
 
 export const QuestionCardNoDeps = Def.make({
@@ -793,6 +816,7 @@ export const QuestionCardNoDeps = Def.make({
     const several = $.model.place === 'composer' && formOf($.model).length > 1 ? formOf($.model)[0] : undefined
     return [
       several !== undefined && $.model.panel !== '' && Subscription.make('docked', [$.model.panel, several.id] as const, publishDocked),
+      $.model.panel !== '' && $.model.place === 'composer' && Subscription.make('line', $.model.panel, followLine),
       // An answer on its way settles the form itself: a read must not redraw it under the person's press. Once it is back,
       // the questions are read again, with what changed meanwhile. A call whose questions are all settled reads no more.
       !$.model.busy &&
@@ -838,7 +862,12 @@ export const QuestionCardNoDeps = Def.make({
       }
       saveDraft(id, draft)
       saveSkip(id, false)
-      return $.evolve({ shown: label, drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } })
+      const after = { ...$.model, drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } }
+      const changed = $.evolve({ shown: label, drafts: after.drafts, skipped: after.skipped })
+      // Only a single choice that goes from unanswered to answered moves the form on. A tick of a multi-select, or a change of an
+      // answer already given, scrolls nothing: the person may be about to tick another (owner, 2027-01-01).
+      const answeredNow = !question.multiSelect && !resolvedOf($.model, question) && resolvedOf(after, question)
+      return answeredNow ? changed.run(...revealCurrent(after)) : changed
     },
     Files: ($, event) => {
       const { id } = event
@@ -850,6 +879,7 @@ export const QuestionCardNoDeps = Def.make({
       const draft = { ...draftOf($.model, id), custom: text }
       saveDraft(id, draft)
       saveSkip(id, false)
+      // A typed answer never scrolls: the field being typed in stays in view while the person types (owner, 2027-01-01).
       return $.evolve({ drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } })
     },
     SkippedQuestion: ($, { id }) => {
@@ -858,7 +888,10 @@ export const QuestionCardNoDeps = Def.make({
       if (!open.some(question => question.id === id)) return $
       const next = $.model.skipped[id] !== true
       saveSkip(id, next)
-      return $.evolve({ skipped: { ...$.model.skipped, [id]: next } })
+      const after = { ...$.model, skipped: { ...$.model.skipped, [id]: next } }
+      const changed = $.evolve({ skipped: after.skipped })
+      // Only skipping moves the form on; "Answer instead" on a skipped question keeps the person where they are.
+      return next ? changed.run(...revealCurrent(after)) : changed
     },
     Submitted: $ => {
       if ($.model.busy) return $
@@ -904,7 +937,12 @@ export const QuestionCardNoDeps = Def.make({
       const draft = { selected: question.proposal?.selected ?? [], custom: question.proposal?.custom ?? '' }
       return $.evolve({ busy: true, error: null }).run(AnswerQuestion.make({ id, draft, fromMessageId: messageId }))
     },
-    Folded: $ => $.evolve({ folded: !$.model.folded }),
+    Folded: $ => {
+      // The thread line's "To answer" chevron folds the same form: both read the fact the channel holds.
+      if ($.model.panel !== '') foldLine($.model.panel, !$.model.folded)
+      return $.evolve({ folded: !$.model.folded })
+    },
+    FoldedFromLine: ($, { folded }) => $.evolve({ folded }),
     ToggledWhole: ($, { id }) => $.evolve({ whole: $.model.whole.includes(id) ? $.model.whole.filter(each => each !== id) : [...$.model.whole, id] }),
     Looked: ($, { id }) => {
       const question = findQuestion($.model, id)
@@ -1269,37 +1307,63 @@ export const QuestionCardNoDeps = Def.make({
         .attr('aria-label', model.folded ? 'Show the question' : 'Fold the question')
         .on('click', () => QuestionCardMessage.Folded())
         .children(h.span.class(model.folded ? stackIcons.chevron : stackIcons.chevronUp).attr('aria-hidden', 'true'))
-    /** Nothing to say over the prompt: a row for the fold alone would be an empty line. */
-    /** A question's short name for the one-line batch head: the start of its question, as asked. */
-    const shortTitle = (question: Question) => {
-      const words = question.question.replace(/\s+/gu, ' ').trim()
-      return words.length > 40 ? `${words.slice(0, 39)}…` : words
+    /**
+     * The "To answer" line of a form of several docked above the box: drawn here, not by the thread line's row, which steps
+     * aside while the form is docked (one line, whether Status is open or closed). Its chevron folds or opens the form, and
+     * Open large opens the first question, Next moving on to the others.
+     */
+    const waitingLine = (count: number) => {
+      // Open large is drawn only when the first question of the form can open large, as the question's own card does.
+      const first = formOf(model)[0]
+      return h.div
+        .key('waiting-line')
+        .class(classes(stackCard, stackBanner.bar))
+        .attr('data-question-waiting', 'row')
+        .children(
+          h.button
+            .attr('type', 'button')
+            .class(classes(styles.lineControl, phoneTargets))
+            .attr('data-question-waiting', 'fold')
+            .attr('aria-expanded', model.folded ? 'false' : 'true')
+            .attr('aria-label', model.folded ? 'Show the questions' : 'Fold the questions')
+            .on('click', () => QuestionCardMessage.Folded())
+            .children(h.span.class(model.folded ? iconMasks.chevron : iconMasks.chevronDown).attr('aria-hidden', 'true')),
+          h.span
+            .class(styles.lineText)
+            .attr('data-question-waiting', 'text')
+            .children(
+              h.span.class(styles.lineLabel).attr('data-banner-title', '').children('To answer'),
+              ` ${String(count)} ${count === 1 ? 'question' : 'questions'}`,
+            ),
+          first !== undefined &&
+            opensLarge(first) &&
+            h.button
+              .attr('type', 'button')
+              .class(classes(styles.lineControl, phoneTargets))
+              .attr('data-question-waiting', 'large')
+              .attr('aria-label', 'Open the question large')
+              .attr('data-tip', 'Open large')
+              .on('click', () => QuestionCardMessage.OpenedLarge({ id: first.id }))
+              .children(h.span.class(classes(iconMasks.expand, styles.lineIcon)).attr('aria-hidden', 'true')),
+        )
     }
+    /** Nothing to say over the prompt: a row for the fold alone would be an empty line. */
     const untitled = (question: Question) => docked && !model.folded && question.header === undefined && origin(question).length === 0
     // A docked question with a header: the thread line above already states its text ("<agent> asks: …"), so the form shows the header and the choices only.
     const statedAbove = (question: Question) => docked && !model.folded && question.header !== undefined && origin(question).length === 0
-    // A row of several questions: its own Skip sits in the head beside the count, quiet, so the foot holds the answer alone.
-    const head = (question: Question, progress: string | null, rowSkip = false) => {
-      const skipped = model.skipped[question.id] === true
-      const skipHere = rowSkip
-        ? [
-            h.button
-              .attr('type', 'button')
-              .class(styles.action)
-              .attr('data-question-skip', question.id)
-              .attr('aria-pressed', skipped ? 'true' : undefined)
-              .attr('disabled', model.busy ? '' : undefined)
-              .on('click', () => QuestionCardMessage.SkippedQuestion({ id: question.id }))
-              .children(skipped ? 'Answer instead' : 'Skip'),
-          ]
-        : []
-      const place = [...(progress === null ? [] : [h.span.class(styles.progress).attr('data-question-progress', '').children(progress)]), ...skipHere]
+    // A form of several: its line is the "To answer" row it draws above its questions (fold, Open large), and each question's Skip
+    // sits in its answer composer, so a question's head holds its place ("2 of 3") and nothing else.
+    const head = (question: Question, progress: string | null, inForm = false) => {
+      const place = progress === null ? [] : [h.span.class(styles.progress).attr('data-question-progress', '').children(progress)]
       if (untitled(question))
         return [
           h.div
             .class(classes(styles.head, styles.leadHead))
             .attr('data-question-lead', question.id)
-            .children(h.div.class(styles.lead).children(prompt(question)), h.span.class(styles.trail).children(...place, expand(question), fold())),
+            .children(
+              h.div.class(styles.lead).children(prompt(question)),
+              h.span.class(styles.trail).children(...place, ...(inForm ? [] : [expand(question), fold()])),
+            ),
         ]
       const eyebrow = [
         ...origin(question),
@@ -1319,7 +1383,7 @@ export const QuestionCardNoDeps = Def.make({
           .class(styles.head)
           .children(
             h.span.class(classes(styles.eyebrow, docked && model.folded && styles.foldedEyebrow)).children(...eyebrow),
-            h.span.class(styles.trail).children(...place, !(docked && model.folded) && expand(question), ...(docked ? [fold()] : [])),
+            h.span.class(styles.trail).children(...place, ...(inForm ? [] : [!(docked && model.folded) && expand(question), ...(docked ? [fold()] : [])])),
           ),
       ]
     }
@@ -1356,7 +1420,11 @@ export const QuestionCardNoDeps = Def.make({
             .attr('data-question-dock', 'folded')
             .attr('aria-label', open.length === 1 ? 'Question from the agent' : 'Questions from the agent')
             .class(cardClass)
-            .children(...head(active, open.length === 1 ? null : `${String(open.length)} waiting`), ...looks),
+            .children(
+              ...(model.place === 'composer' && open.length > 1 ? [waitingLine(open.length)] : []),
+              ...head(active, open.length === 1 ? null : `${String(open.length)} waiting`, open.length > 1),
+              ...looks,
+            ),
         )
     }
     const question = questions.length === 1 && open.length === 1 ? open[0] : undefined
@@ -1402,25 +1470,31 @@ export const QuestionCardNoDeps = Def.make({
       return withReview(single)
     }
     const allResolved = open.every(each => resolvedOf(model, each))
-    // Who asked, as the asker's id names it (`agent:<name>`): the head says "<name> asked you" over the form's questions.
-    const asker = open[0] !== undefined && open[0].askedBy.startsWith('agent:') ? open[0].askedBy.slice('agent:'.length) : null
     const batchItem = (each: Question, index: number) => {
       const draft = draftOf(model, each.id)
       const skipped = model.skipped[each.id] === true
+      const skip = { message: QuestionCardMessage.SkippedQuestion({ id: each.id }), skipped }
       return h.div
         .key(`question:${each.id}`)
+        .attr('id', `question-item-${each.id}`)
         .attr('data-question-item', each.id)
         .class(styles.batchItem)
         .children(
-          // The first question's head is the batch head's line above (its count, Skip and expand); the others keep their own.
-          ...(index === 0 ? [] : head(each, `${String(index + 1)} of ${String(open.length)}`, true)),
-          // A head with no label holds its question's text; the first question has no head of its own, so its text stands here.
-          ...(index > 0 && untitled(each) ? [] : [prompt(each)]),
+          // Its place in the form ("2 of 3"); a question with no header holds its text in that head instead.
+          ...head(each, `${String(index + 1)} of ${String(open.length)}`, true),
+          ...(untitled(each) ? [] : [prompt(each)]),
           ...(each.preview === null
             ? []
             : [QuestionAnswer.preview(h, { html: each.preview, label: 'Preview', choice: false, picture: pictureOf(each)(each.preview) })]),
           ...(skipped
-            ? [h.p.class(styles.skipped).attr('data-question-skipped', each.id).children('Skipped')]
+            ? [
+                h.div
+                  .class(QuestionAnswer.barClass)
+                  .children(
+                    h.p.class(styles.skipped).attr('data-question-skipped', each.id).children('Skipped'),
+                    QuestionAnswer.skipButton(h, { id: each.id, skipped, busy: model.busy, message: skip.message }),
+                  ),
+              ]
             : [
                 QuestionAnswer.fields(h, {
                   id: each.id,
@@ -1436,6 +1510,8 @@ export const QuestionCardNoDeps = Def.make({
                   onTyped: text => QuestionCardMessage.Typed({ id: each.id, text }),
                   onFile: action => QuestionCardMessage.Files({ id: each.id, threadId: each.threadId ?? model.thread, action }),
                   onUseReply: messageId => QuestionCardMessage.UseReply({ id: each.id, messageId }),
+                  // Its Skip sits in its answer composer, beside the attach button.
+                  ownSkip: skip,
                 }),
               ]),
         )
@@ -1449,50 +1525,12 @@ export const QuestionCardNoDeps = Def.make({
         .class(cardClass)
         .children(
           ...settledView(settled),
-          h.div.class(styles.batchHead).children(
-            h.span.class(styles.batchCount).children(
-              ...(asker === null
-                ? []
-                : [
-                    h.span.attr('data-question-asker', asker).attr('data-question-long', '').children(`${asker} asked you`),
-                    h.span.attr('data-question-long', '').children(' · '),
-                  ]),
-              h.span
-                .attr('data-question-count', String(open.length))
-                .attr('data-question-long', '')
-                .children(`${String(open.length)} questions`),
-              // A short window keeps one line: "1 of 3 · Which database?" (the first question still waits).
-              h.span.attr('data-question-short', '').children(`1 of ${String(open.length)} · ${open[0] === undefined ? '' : shortTitle(open[0])}`),
-            ),
-            // The one head of the batch: the first question's own Skip, expand and fold, then Skip all. Its item head is
-            // not drawn, so the card shows one line above the questions, not two.
-            h.span.class(styles.trail).children(
-              ...(open[0] === undefined
-                ? []
-                : [
-                    h.button
-                      .attr('type', 'button')
-                      .class(styles.action)
-                      .attr('data-question-skip', open[0].id)
-                      .attr('aria-pressed', model.skipped[open[0].id] === true ? 'true' : undefined)
-                      .attr('disabled', model.busy ? '' : undefined)
-                      .on('click', () => QuestionCardMessage.SkippedQuestion({ id: open[0]?.id ?? '' }))
-                      .children(model.skipped[open[0].id] === true ? 'Answer instead' : 'Skip'),
-                    expand(open[0]),
-                  ]),
-              h.button
-                .attr('type', 'button')
-                .class(styles.action)
-                .attr('data-question-skip-form', '')
-                .attr('disabled', model.busy ? '' : undefined)
-                .on('click', () => QuestionCardMessage.Skipped())
-                .children('Skip all'),
-              ...(docked ? [fold()] : []),
-            ),
-          ),
+          // Over the box the form draws its own "To answer" line; in Status there is no box line, so the form keeps none.
+          ...(model.place === 'composer' && open.length > 1 ? [waitingLine(open.length)] : []),
           h.div
             .class(styles.batchBody)
             .attr('data-question-body', '')
+            .attr('data-question-count', String(open.length))
             .children(...open.map(batchItem), h.div.class(styles.batchFade).attr('aria-hidden', 'true')),
           QuestionAnswer.actions(h, {
             id: open[0]?.id ?? '',
@@ -1501,6 +1539,7 @@ export const QuestionCardNoDeps = Def.make({
             answerLabel: 'Submit',
             answer: QuestionCardMessage.Submitted(),
             skip: QuestionCardMessage.Skipped(),
+            skipAll: QuestionCardMessage.Skipped(),
             showSkip: false,
             sticky: false,
             status: allResolved ? undefined : `${String(open.filter(each => resolvedOf(model, each)).length)} of ${String(open.length)} answered`,

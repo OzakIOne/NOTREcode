@@ -838,7 +838,7 @@ const addMenu = SecretsDef.fragment((h, model: SecretsModel) => {
                         ),
                     ),
                     model.providers === null
-                      ? h.div.attr('role', 'status').class(styles.muted).children('Loading providers…')
+                      ? PanelParts.loading(h, { label: 'Reading the providers…', rows: 2, marker: 'data-secrets-providers-loading' })
                       : providers.length === 0
                         ? h.div.class(styles.muted).children('No provider reads a secret here.')
                         : [],
@@ -1010,7 +1010,9 @@ export const SecretsSettingsNoDeps = SecretsDef.make({
         ),
         entries === null
           ? model.busy
-            ? h.p.attr('role', 'status').class(classes(styles.table, styles.empty)).children('Loading secrets…')
+            ? h.div
+                .class(classes(styles.table, styles.empty))
+                .children(PanelParts.loading(h, { label: 'Reading the secrets…', rows: 3, marker: 'data-secrets-loading' }))
             : []
           : shown.length === 0
             ? emptyView(h, model, entries)
