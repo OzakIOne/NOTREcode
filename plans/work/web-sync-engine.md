@@ -129,7 +129,7 @@ Counted with `verification/bench/web-traffic/compare.ts repeats` on a scratch se
 
 ## Open work from the December 7 list
 
-- [ ] `plugins/threads/test/after-send.system.test.ts`, phone case "go-far": now and then a sent message ends below the edge after "Go to my message". Product fault: the newest page can be read before the message is stored, and nothing lands again when it is drawn. Red 3 of 3 with that order forced (`b142c3fed77894d6`), 1 of 10 unforced (`d6b5fe6ef16345b0`). Proposed: the landing stays owed until the newest page is in; scrolling away cancels it. Waits for the lead's yes (ask f4b4bb74) ^aftsd27k
+- [x] `plugins/threads/test/after-send.system.test.ts`, phone case "go-far": a sent message ended below the edge after "Go to my message" when the newest page was read before the message was stored. Fixed on main by 4a4c7ee06504 (newest-draw.test.ts); after-send with the send held until the newest-page read: 4 of 4 green (f09b47684088a617). ^aftsd27k
   - The desktop case timed out once after 30 s in its first scene (run `d4e0e22e0fe0b9dc`): another fault, cause unknown. The same answer says whether it is looked into or quarantined
 - [ ] **NOT STARTED** The thread list is stale until a reload ⚠ still not reproduced on `16360c30` (2026-12-13) — queue C; no plan row ^15rx9zzg
 - [ ] **PARTIAL** dshfiles-density timeline, invisible infinite scroll, auto-resume after a rate or quota limit, presence chevron — queue D (owner 00:00); helper r52-timeline — infinite scroll `10b83bc822`, rate-limit countdown `4bb9c520c9`, density `0ddedc84b9`, groups `ca271b73d5`; the presence chevron is still open ^wspzt4gr
