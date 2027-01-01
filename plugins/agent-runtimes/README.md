@@ -232,8 +232,11 @@ A local CLI turn on an installation with a home (the built-in entry gives it one
    the unacknowledged lines. A dead session's spool may serve several turns (the one it was answering, and the wakes
    of its background tasks): the last of them to settle removes it. A turn whose keeper dies under it notifications within
    `keeperLostMs` (default 5 s), also while it waits on a person, stops what is left of the CLI and withdraws the ask.
-   A spool without the CLI's end settles the turn as "delivery uncertain". After `runs.recover`, a boot sweep removes
-   the spools of runs that already settled.
+   A spool without the CLI's end settles the turn as "delivery uncertain". A run's spool that already settled is listed in
+   Leftovers. A warm session's output file outlives its session until nothing can need it: a start counts the files and what
+   they take from the folder's names and sizes alone, never opening one, and a pass forked once the kernel serves reads them
+   through — what could go, and how many answers the kept ones never posted (`ended-session-sweep.ts`), removing the ones
+   whose session is over for good only with `claudeRemoveEndedSessionSpools` on (off by default).
    The keeper holds only the newest lines in memory (5,000, or 8 MB); a server further behind gets the older ones from
    the spool, a piece at a time. A line leaves memory only once it is written: while the disk refuses (full, or the
    folder is gone), lines stay in memory without a limit and still reach the server, writing is tried again every 5

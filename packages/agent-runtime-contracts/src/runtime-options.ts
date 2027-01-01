@@ -164,6 +164,8 @@ export const ExternalRuntimeOptions = Schema.Struct({
   claudeUnansweredMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   /** How long the run of a background task's report waits for a Claude Code that starts no turn for it. Default 10 min. */
   claudeWakeIdleMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  /** Whether the boot sweep removes the output file of a warm session that ended and that nothing can need any more. Off by default: it only lists them. */
+  claudeRemoveEndedSessionSpools: Schema.optionalKey(Schema.Boolean),
   /** Tells a thread, and those that delegated to it, once when a background command's output file grows too large. Default true. */
   backgroundOutputNotice: Schema.optionalKey(Schema.Boolean),
   /** With backgroundOutputNotice: also tells the person, in their inbox, with a Stop for that command. Default false. */

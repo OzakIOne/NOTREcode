@@ -95,6 +95,7 @@ import { LogNotice } from './keeper/log-notice.ts'
 import { runsStop, runsGet, runsList, runsRecord, runsSignal, runsStart, RunStates, type RunSummary, runsWatch } from '@notrecode/runs/contracts'
 import { continuedElsewhere } from '@notrecode/runs/continued-elsewhere'
 import { ClaudeSessions, type WarmTurn } from './claude-session.ts'
+import { countEndedSessionSpools, sweepEndedSessionSpools } from './ended-session-sweep.ts'
 import { SessionSpool } from './session-spool.ts'
 import { agentExternalCacheWarmClaim, cacheWarmClaimOf } from './cache-warm-check.ts'
 import { restoreCacheWarm } from './cache-warm-restore.ts'
@@ -1284,6 +1285,40 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       /** The output files of this runtime's background commands; none is followed with the notice off. */
       const outputs =
         keeperHome === null || protocol.id !== claudeCodeProtocolId || definition.backgroundOutputNotice === false ? undefined : OutputGuard.of(keeperHome)
+      /** The warm sessions' output files are counted at each start, from the folder and sizes alone: no spool is opened. */
+      const countEndedSpools: Effect.Effect<void, never, Kernel> =
+        keeperHome === null || protocol.id !== claudeCodeProtocolId
+          ? Effect.void
+          : countEndedSessionSpools({ home: keeperHome, fs: fileSystem, path }).pipe(
+              Effect.tap(counted => (counted.files === 0 ? Effect.void : Effect.logInfo('the output files of ended warm sessions', counted))),
+              Effect.catchCause(cause => Effect.logWarning('the output files of ended warm sessions were not counted', { cause })),
+            )
+      /**
+       * Read off the start's own path: the same files read through for the ones nothing can need any more, once the kernel
+       * serves, so a start answers before a spool is read and a short command never reads one. A file goes only with
+       * `claudeRemoveEndedSessionSpools` on (off by default), and always beside Leftovers, which lists them for a person.
+       */
+      const sweepEndedSpools: Effect.Effect<void, never, Kernel> =
+        keeperHome === null || protocol.id !== claudeCodeProtocolId
+          ? Effect.void
+          : Effect.andThen(
+              (yield* KernelHandle).ready,
+              sweepEndedSessionSpools({
+                home: keeperHome,
+                fs: fileSystem,
+                path,
+                kind,
+                gone: host.isGone,
+                remove: definition.claudeRemoveEndedSessionSpools === true,
+              }).pipe(
+                Effect.tap(preview =>
+                  preview.removable + preview.removed + preview.unposted === 0
+                    ? Effect.void
+                    : Effect.logInfo('the output files of ended warm sessions, over for good', preview),
+                ),
+                Effect.catchCause(cause => Effect.logWarning('the output files of ended warm sessions were not swept', { cause })),
+              ),
+            ).pipe(Effect.forkIn(forkScope), Effect.asVoid)
       /**
        * Whether this thread wants the follow-up: its own `agent-runtimes.quotaResume`, else the value the generation was
        * built with (the project's or the installation's). A kernel without `config.resolve` keeps the latter.
@@ -2315,6 +2350,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         fileSystem,
         path,
         rearmWakes,
+        countEndedSpools,
+        sweepEndedSpools,
         resumeUnread,
         recoverWarmSessions: warmRecovery,
         isClaudeCode: options.protocol === claudeCodeProtocolId,

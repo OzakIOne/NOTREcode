@@ -4,8 +4,7 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { leftoverFailure, leftoversReap, leftoversScan, type Leftover } from '@notrecode/runtime-contracts/leftovers'
 import { runsGet } from '@notrecode/runs/contracts'
 import { Clock, Effect, FileSystem, Path, Random } from 'effect'
-import { ClaudeSessions } from './claude-session.ts'
-import { inspectEnded, inspectTurn, overForGood, removeUnchanged, sweepAllowance } from './ended-session.ts'
+import { inspectTurn, removableSessionSpool, removeUnchanged, sweepAllowance } from './ended-session.ts'
 import { KeeperClient } from './keeper/client.ts'
 
 interface Source {
@@ -68,17 +67,11 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
             return
           }
           const shared = key.startsWith('session-')
-          const seen = yield* shared ? inspectEnded(file) : inspectTurn(file)
+          const seen = yield* shared ? removableSessionSpool({ file, keeperId: key, kind, gone }) : inspectTurn(file)
           if (!seen || seen.time > cutoff) return
           const id = 'keeper-spool:' + key + ':' + seen.digest
           if (selected && !selected.has(id)) return
-          if (shared) {
-            const proof = seen.proof
-            if (!gone || !proof || proof.keeperId !== key || !proof.threadId || proof.pid <= 0 || !(yield* gone(proof.pid))) return
-            const lock = yield* ClaudeSessions.startLock(proof.threadId)
-            yield* lock.take
-            if (!(yield* overForGood({ threadId: proof.threadId, kind, keeperId: key }))) return
-          } else {
+          if (!shared) {
             const run = yield* kernel.invoke(runsGet, { runId: key })
             if (run.state !== 'completed' || !run.kind.startsWith('agent.external.')) return
           }

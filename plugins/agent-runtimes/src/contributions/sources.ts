@@ -99,6 +99,10 @@ export interface RuntimeSources {
   readonly path: Path.Path
   /** Re-arms the warm sessions a previous server was waiting on, as each recovery pass opens and ends. */
   readonly rearmWakes: Effect.Effect<void, never, Kernel>
+  /** Counts the warm sessions' output files from the folder alone, so a start opens none of them. */
+  readonly countEndedSpools: Effect.Effect<void, never, Kernel>
+  /** Reads them through once the kernel serves, and removes what `claudeRemoveEndedSessionSpools` allows. */
+  readonly sweepEndedSpools: Effect.Effect<void, never, Kernel>
   /** Starts the turns a handed-off server refused: input left unread on threads whose latest turn settled since boot. */
   readonly resumeUnread: Effect.Effect<void, never, Kernel>
   /** The `agent.external.sessions.*` impls a warm Claude Code session reports its unposted turns through. */

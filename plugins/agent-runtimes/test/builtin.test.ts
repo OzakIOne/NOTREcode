@@ -29,6 +29,7 @@ describe('the agent-runtimes entry', () => {
         claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
+        claudeRemoveEndedSessionSpools: false,
         handoverRetry: 'manual',
       },
       'no auth setting bills the subscription',
@@ -51,6 +52,7 @@ describe('the agent-runtimes entry', () => {
         claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
+        claudeRemoveEndedSessionSpools: false,
         handoverRetry: 'manual',
       },
       'an explicit cli stays explicit',
@@ -73,6 +75,7 @@ describe('the agent-runtimes entry', () => {
         claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
+        claudeRemoveEndedSessionSpools: false,
         handoverRetry: 'manual',
       },
       'the MCP gateway turns off',
@@ -95,6 +98,7 @@ describe('the agent-runtimes entry', () => {
         claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
+        claudeRemoveEndedSessionSpools: false,
         handoverRetry: 'manual',
       },
       "a person's global instructions can be left out",
@@ -117,6 +121,7 @@ describe('the agent-runtimes entry', () => {
         claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
+        claudeRemoveEndedSessionSpools: false,
         handoverRetry: 'manual',
       },
       'each Claude Code token-diet default has its opt-out',
@@ -145,6 +150,14 @@ describe('the agent-runtimes entry', () => {
     assert.isTrue(decode({}).claudeAiSkillsByName, 'on by default')
     assert.isFalse(decode({ claudeAiSkillsByName: false }).claudeAiSkillsByName, 'off: the skills are listed as before')
     assert.throws(() => decode({ claudeAiSkillsByName: 'yes' }), undefined, undefined, 'a yes or no, not a text')
+  })
+
+  /** Removing what a warm session printed is a person's call: a start only counts those files until it is turned on. */
+  it('removes the output files of ended warm sessions only when the setting is on', () => {
+    const decode = Schema.decodeUnknownSync(AgentRuntimesConfig)
+    assert.isFalse(decode({}).claudeRemoveEndedSessionSpools, 'off by default')
+    assert.isTrue(decode({ claudeRemoveEndedSessionSpools: true }).claudeRemoveEndedSessionSpools)
+    assert.throws(() => decode({ claudeRemoveEndedSessionSpools: 'yes' }), undefined, undefined, 'a yes or no, not a text')
   })
 
   it('compares compaction windows only when a trial names a model and windows Claude Code accepts', () => {
