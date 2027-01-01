@@ -168,7 +168,6 @@ const styles = {
     '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
   }),
   main: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0 }),
-  empty: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }),
   /** The key and its verb take the whole row width, above the values and the action column. */
   keyLine: css.class({ gridColumn: '1 / -1', display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1 }),
   verb: css.class({ color: 'fg-muted', fontSize: 'xs' }),
@@ -365,18 +364,11 @@ export const ConfigHistoryNoDeps = HistoryDef.make({
         !model.loaded
           ? []
           : model.changes.length === 0
-            ? h.div.class(styles.empty).children(
-                h.p
-                  .attr('data-history-empty', '')
-                  .class(settingsNote)
-                  .children(filtered ? 'No change matches these filters.' : 'No settings change yet.'),
-                filtered
-                  ? Button(h, { props: { type: 'button' }, onPress: HistoryMessage.ClickedClearFilters() })
-                      .attr('data-action', 'clear-filters')
-                      .class(buttonClasses.secondarySm)
-                      .children('Clear filters')
-                  : [],
-              )
+            ? PanelParts.empty(h, {
+                marker: 'data-history-empty',
+                title: filtered ? 'No change matches these filters.' : 'No settings change yet.',
+                action: filtered ? { label: 'Clear filters', onPress: HistoryMessage.ClickedClearFilters() } : undefined,
+              })
             : days.map(group =>
                 h.div
                   .key(group.day)

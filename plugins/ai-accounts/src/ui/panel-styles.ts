@@ -217,17 +217,6 @@ export const panelStyles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
   }),
-  empty: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 1,
-    padding: 4,
-    color: 'fg-muted',
-    fontSize: 'sm',
-    textAlign: 'center',
-  }),
   notice: css.class({ margin: 0, paddingInline: 3, paddingTop: 1, color: 'fg-muted', fontSize: 'xs' }),
   back: css.class({ display: 'inline-flex' }),
 }

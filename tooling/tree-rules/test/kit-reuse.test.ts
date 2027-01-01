@@ -46,8 +46,6 @@ const shapes: ReadonlyArray<KitShape> = [
 const known: ReadonlyArray<string> = [
   // Its empty state carries the board's ids (`#backlog-empty`, `#backlog-add-empty`) and a primary New, which PanelParts.empty has no slot for.
   'panel empty state: plugins/backlog/src/ui/board.ts',
-  // The accounts panel's "Select an account" pane, a second column, not a lane.
-  'panel empty state: plugins/ai-accounts/src/ui/panel-styles.ts',
 ]
 
 /**

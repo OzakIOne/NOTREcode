@@ -1,6 +1,7 @@
 import { Dialog } from '@effect/ui-kit'
 import { Component, Subscription } from '@effect/ui'
 import { pagePart } from '@notrecode/web-plugin/page-part'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { DragPreviews } from '@notrecode/web-plugin/drag-preview'
 import { Menu } from '@notrecode/web-plugin/menu'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
@@ -600,7 +601,7 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
               : AccountDetail.usageTab(h, model, selectedAccount)
         return [AccountDetail.accountHeader(h, model, selectedAccount), AccountDetail.tabStrip(h, model), body]
       }
-      return [h.p.class(styles.empty).children('Select an account to manage its models, settings and usage.')]
+      return [PanelParts.empty(h, { title: 'Select an account to manage its models, settings and usage.' })]
     }
     const menu = Menu(h, {
       key: 'accounts-panel-menu',
