@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, Stream } from 'effect'
 import { SettingsSectionsMessage as SettingsSectionsPartMessage } from '@notrecode/web-plugin/settings-sections-part'
 import { pageSettingsUrl, pageSettingsUrlDefaults } from '@notrecode/web-plugin/page-settings-url'
 import { SettingsSectionsPart } from '@notrecode/config/web/settings-sections-part'
@@ -15,6 +15,7 @@ describe('web: Settings search and a picked section', () => {
         read: () => ({ ...pageSettingsUrlDefaults, ...address }),
         write: () => undefined,
         patch: () => undefined,
+        changes: Stream.empty,
       })
       const { pushed } = SettingsSectionsPart.init()
       restore()

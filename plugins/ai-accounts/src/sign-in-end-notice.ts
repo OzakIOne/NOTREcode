@@ -7,7 +7,8 @@ import type { AccountState, Store } from './store.ts'
 
 /**
  * The notice that says a CLI sign-in is about to end, and the one that says it has ended: one row per account, updated in
- * place, closed once the account is signed in again. It reads what the last status checks stored and starts no CLI.
+ * place, closed once the account is signed in again. It reads what the last status checks stored and starts no CLI. Its
+ * address names the account, so its Sign in press opens that account's sign-in in Settings › Accounts.
  */
 
 /** The producer identity this notice is published under; a receiver accepts this kind from this owner only. */
@@ -27,7 +28,8 @@ export const signInEndKind = NotificationKinds.define({
   version: 1,
   producer: 'ai-accounts',
   severity: 'info',
-  settingsLabel: 'Sign in…',
+  /** The notice's press: its address names the account, so the section opens that account's sign-in pane. */
+  settingsLabel: 'Sign in',
   payload: Schema.Struct({
     account: Schema.String.check(Schema.isMaxLength(64)),
     step: Schema.Literals(['first', 'second', 'ended']),
@@ -139,7 +141,7 @@ export const signInEndNotices = (options: { readonly store: Pick<Store, 'list' |
         dedupeKey,
         subject: { kind: 'account', id: account.id, label: account.displayName },
         ...wordsOf({ account, notice, now, timeZone: options.timeZone, othersCanWork }),
-        url: '/?settings=plugin:ai-accounts.accounts',
+        url: `/?settings=plugin:ai-accounts.accounts&settingsAccount=${account.id}`,
         occurredAt: now,
         urgency: notice.step === 'ended' ? 'danger' : 'warning',
       }).pipe(asProducer(account.id))

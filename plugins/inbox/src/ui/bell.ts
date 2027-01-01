@@ -331,7 +331,6 @@ type BellH = Html.H<BellMessage>
 const stepOf = (item: InboxItem) =>
   item.answers?.find(
     answer =>
-      answer.primary &&
       (answer.command === 'page.settings.section' ||
         answer.command === 'page.agentloop.review.open' ||
         (answer.command === 'page.thread.open' && answer.input['picker'] === true)),

@@ -63,6 +63,8 @@ export interface PageUrlState {
   readonly configQ: string
   /** Settings' Modified filter: only what differs from the defaults. */
   readonly configOnly: boolean
+  /** The account a Settings section opens on (`settingsAccount`), as a notice's Sign in press asks. */
+  readonly account: string
 }
 
 /** The state of a page whose URL names nothing: the new-thread page with the default list. */
@@ -224,11 +226,13 @@ pageUrl.provide({
 // What a plugin's Settings view reads and writes of the same address bar (`@notrecode/web-plugin/page-settings-url`):
 // the Settings section, origin, search and Modified filter, and a section's own parameter patch. The part moves into
 // `plugins/config` (`A24`), and the page keeps the URL itself.
+const settingsRead = () => {
+  const state = PageUrl.read()
+  return { settings: state.settings, settingsIn: state.settingsIn, configQ: state.configQ, configOnly: state.configOnly, account: state.account }
+}
 pageSettingsUrl.provide({
-  read: () => {
-    const state = PageUrl.read()
-    return { settings: state.settings, settingsIn: state.settingsIn, configQ: state.configQ, configOnly: state.configOnly }
-  },
+  read: settingsRead,
   write: changes => PageUrl.write(encodePageSettingsUrl(changes)),
   patch: changes => PageUrl.write(changes),
+  changes: PageUrl.changes.pipe(Stream.map(settingsRead)),
 })

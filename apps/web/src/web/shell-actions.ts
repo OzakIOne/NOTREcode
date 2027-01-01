@@ -2657,11 +2657,20 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     input: Schema.Struct({
       section: Schema.String.check(Schema.isNonEmpty()),
       query: Schema.optionalKey(Schema.String).annotate({ description: 'Search the settings for this after opening: a key shows that one setting.' }),
+      account: Schema.optionalKey(Schema.String).annotate({
+        description: 'The account the section opens on: its card’s details open (the AI accounts section; a sign-in notice’s Sign in asks for it).',
+      }),
     }),
     // A phone pushes the section past the list, as its own palette row does: the row names the section.
     run: call => [
       call.m.OpenedSettings(),
-      call.m.GotSettingsSectionsMessage({ message: SettingsSectionsMessage.Opened({ value: call.input.section, push: call.model.panels.phone }) }),
+      call.m.GotSettingsSectionsMessage({
+        message: SettingsSectionsMessage.Opened({
+          value: call.input.section,
+          push: call.model.panels.phone,
+          ...(call.input.account === undefined ? {} : { url: { settingsAccount: call.input.account } }),
+        }),
+      }),
       ...(call.input.query === undefined
         ? []
         : [call.m.GotSettingsSectionsMessage({ message: SettingsSectionsMessage.Filtered({ value: call.input.query }) })]),

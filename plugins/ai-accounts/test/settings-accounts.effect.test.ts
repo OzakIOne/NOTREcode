@@ -3,7 +3,8 @@ import { Subscription } from '@effect/ui'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, Stream } from 'effect'
+import { pageSettingsUrl, pageSettingsUrlDefaults } from '@notrecode/web-plugin/page-settings-url'
 import { AddFound, CheckAccount, CopyShell, AccountsEvents, AccountsMessage, AccountsNoDeps } from '../src/ui/settings-accounts.ts'
 
 type View = import('@notrecode/ai-accounts/contracts').AccountView
@@ -427,6 +428,27 @@ describe('Accounts on Effect UI', () => {
       s.subscription(readKey(1), loaded())
     }),
   )
+  it.effect('story: an address that names an account opens that card’s details, where its Sign in command shows', () =>
+    Effect.gen(function* () {
+      const release = pageSettingsUrl.provide({
+        read: () => ({ ...pageSettingsUrlDefaults, account: 'claude-1' }),
+        write: () => undefined,
+        patch: () => undefined,
+        changes: Stream.empty,
+      })
+      const s = yield* Story.make(AccountsNoDeps, {}).pipe(Effect.ensuring(Effect.sync(release)))
+      assert.deepStrictEqual(s.model.opened, ['claude-1'])
+    }),
+  )
+
+  it.effect('story: an address that changes while the section is shown opens the card it names', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(AccountsNoDeps, {})
+      s.send(AccountsMessage.OpenedByUrl({ account: 'claude-2' }))
+      assert.deepStrictEqual(s.model.opened, ['claude-2'])
+    }),
+  )
+
   it.effect('story: the found checklist adds every ticked login and DSH row in one press, then reloads the rows', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(AccountsNoDeps, {})

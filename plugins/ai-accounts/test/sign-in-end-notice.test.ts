@@ -93,7 +93,8 @@ describe('the notice before a sign-in ends', () => {
       assert.lengthOf(first, 1)
       assert.strictEqual(first[0]?.title, 'Claude Home will be signed out by Sun 27 Dec, 02:25')
       assert.strictEqual(first[0]?.body, 'It still works, but could stop sooner.')
-      assert.deepInclude(first[0]?.answers?.[0], { label: 'Sign in…', command: 'page.settings.section', input: { section: 'plugin:ai-accounts.accounts' } })
+      // Its address names the account: the notice's Sign in press opens that account's sign-in in Settings › Accounts.
+      assert.strictEqual(first[0]?.url, '/?settings=plugin:ai-accounts.accounts&settingsAccount=claude-home')
 
       assert.deepStrictEqual([first[0]?.look, first[0]?.notification?.urgency], [{ icon: 'key', label: 'Sign-in' }, 'warning'])
 
@@ -179,4 +180,8 @@ describe('the notice before a sign-in ends', () => {
       assert.include(String(refused), 'use a name like Europe/Paris')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+
+  it('the notice names its account in its address, and its press is the sign-in that account’s pane shows', () => {
+    assert.strictEqual(signInEndKind.definition.settingsLabel, 'Sign in')
+  })
 })

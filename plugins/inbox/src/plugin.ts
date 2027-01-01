@@ -1066,16 +1066,30 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
       }
 
       /**
-       * A notice of no thread whose address names a Settings section has one press that opens it, here and from the bell,
-       * in the words its kind declares.
+       * A notice of no thread whose address names a Settings section has its press that opens it, here and from the bell,
+       * in the words its kind declares. An account in that address (`settingsAccount`, the one a sign-in notice is about)
+       * rides along as the section's input, and the plain Settings press beside it opens the section as it is. When
+       * the notice already carries presses of its own (answers or actions), the press is quiet and sits in their row.
        */
       const withSettings = (item: InboxItem): InboxItem => {
         if (item.thread !== null || item.url === null || !item.url.startsWith('/?')) return item
         const section = decodePageSettingsUrl(item.url.slice(1)).settings
         if (section === '') return item
         const label = declaredKind(item)?.settingsLabel ?? 'Open Settings'
-        const open: InboxAnswer = { label, command: 'page.settings.section', input: { section }, primary: true, quiet: false }
-        return { ...item, answers: [open, ...(item.answers ?? [])] }
+        const ownPresses = (item.answers?.length ?? 0) > 0 || (item.notification?.actions.length ?? 0) > 0
+        const account = new URLSearchParams(item.url.slice(1)).get('settingsAccount') ?? ''
+        const carries = account !== ''
+        const open: InboxAnswer = {
+          label,
+          command: 'page.settings.section',
+          input: carries ? { section, account } : { section },
+          primary: !ownPresses,
+          quiet: ownPresses,
+        }
+        const plain: ReadonlyArray<InboxAnswer> = carries
+          ? [{ label: 'Settings', command: 'page.settings.section', input: { section }, primary: false, quiet: true }]
+          : []
+        return { ...item, answers: [open, ...plain, ...(item.answers ?? [])] }
       }
 
       /**
