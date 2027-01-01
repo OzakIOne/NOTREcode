@@ -53,6 +53,7 @@ import { registerReloadSave } from '@notrecode/web-plugin/reload-save'
 import { ScrollPlace } from '@notrecode/web-plugin/scroll-place'
 import { ReloadIsland } from './reload-island.ts'
 import { isFollowing, ReadingPlace, ReloadScroll, tellPlaces } from './reload-scroll.ts'
+import { KeptSegments } from './kept-segments.ts'
 import {
   decodeRoutePick,
   openThread,
@@ -136,6 +137,7 @@ const readingPlace = (scroller: Element): ReadingPlace => {
 const saveReloadPlace = () => {
   const panels = globalThis.document?.querySelectorAll('[data-thread-panel]') ?? []
   ReloadIsland.save(panels, WallClock.currentTimeMillis())
+  KeptSegments.save(panels, WallClock.currentTimeMillis())
   for (const panel of panels) {
     const threadId = panel.getAttribute('data-thread-panel') ?? ''
     const scroller = panel.querySelector('[data-part="thread-scroll"]')
@@ -202,6 +204,11 @@ export const ThreadPanelModel = Schema.Struct({
   runControl: RunControlModel,
   threadView: ThreadViewModel,
   reloadHeight: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  /**
+   * The widths the seats a plugin's views fill had when this device last drew the thread (`kept-segments.ts`): the first
+   * frame reserves them, so the header's launchers and the composer row's controls do not move when the views come.
+   */
+  keptSegments: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
   /** Where this panel's reader was in the thread; null lets a fresh thread land on its unread line. */
   reading: Schema.NullOr(ReadingPlace),
   /** The newest message there was when the reader left it, 0 when none was loaded: what came later is "2 new". */
@@ -1176,6 +1183,7 @@ export const showThread = (
   return {
     ...model,
     reloadHeight: ReloadIsland.read(thread.threadId, WallClock.currentTimeMillis()),
+    keptSegments: KeptSegments.read(thread.threadId, WallClock.currentTimeMillis()),
     threadView:
       thread.addingProject && !thread.threadId
         ? { ...opened, project: '', start: { ...opened.start, host: '' }, addProject: 'machine', reopenHost: true }
@@ -1522,6 +1530,10 @@ const styles = {
     rowGap: 0.5,
     wide: { justifyContent: 'flex-end' },
     '&[data-header-wrap] [data-part="header-lead"]': { flexBasis: '100%' },
+    // The launcher strip (`thread-launchers.ts`) is one icon until the plugins' kinds register, a render after the first
+    // frame: it keeps the width it had when this device last drew the thread, so the header's end never widens late. Its
+    // icons start at the strip's left, so the one drawn first is already where it stays.
+    '& [data-part="thread-launchers"]': { minWidth: 'var(--kept-launchers, 0px)' },
     // A phone draws the title and the ⋯ on one line, as DSH's phone top bar does: the chips are in the ⋯.
     // Its 44 px targets space themselves, so the gap is half (a pinned chip's gap is title width it does not get).
     // The pinned chips share what the title leaves (`title`'s 160 px floor on a thread) and drop whole from the end when it
@@ -2421,114 +2433,119 @@ const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thread
     runId: runControl.runId,
     runActive: runActive(model),
   })
-  return h.header
-    .class(inputs.label === null ? classes(styles.header, phoneTargets) : classes(styles.header, phoneTargets, styles.sideHeader))
-    .attr('data-part', 'thread-header')
-    .onMount(FitHeader({}).pipe(Mount.map(pinned => inputs.wrap(ThreadPanelMessage.HeaderFitted({ pinned })))))
-    .children(
-      inputs.region(ThreadRegions.header, {
-        // A phone's way out and the project's picture come first, before the lineage and the title (iOS's back arrow, then
-        // the avatar, as WhatsApp and Telegram do).
-        'core:back': () => {
-          if (!showsProject) return null
-          const projectLabel = model.phoneProject.thread === threadView.threadId ? projectLabelOf(model.phoneProject.project) : ''
+  return (
+    h.header
+      .class(inputs.label === null ? classes(styles.header, phoneTargets) : classes(styles.header, phoneTargets, styles.sideHeader))
+      .attr('data-part', 'thread-header')
+      // The width the launcher strip had when this device last drew this thread: its icons come with the plugins' kinds, a
+      // render after the first frame, and the strip keeps their room until they do.
+      .style({ '--kept-launchers': `${String(model.keptSegments?.['launchers'] ?? 0)}px` })
+      .onMount(FitHeader({}).pipe(Mount.map(pinned => inputs.wrap(ThreadPanelMessage.HeaderFitted({ pinned })))))
+      .children(
+        inputs.region(ThreadRegions.header, {
+          // A phone's way out and the project's picture come first, before the lineage and the title (iOS's back arrow, then
+          // the avatar, as WhatsApp and Telegram do).
+          'core:back': () => {
+            if (!showsProject) return null
+            const projectLabel = model.phoneProject.thread === threadView.threadId ? projectLabelOf(model.phoneProject.project) : ''
 
-          return h.span.style({ display: 'contents' }).children(
-            h.button
-              .key('phone-back')
-              .attr('type', 'button')
-              .attr('data-phone-back', '')
-              .attr('aria-label', 'Back')
-              .class(styles.phoneBack)
-              .on('click', inputs.wrap(ThreadPanelMessage.PressedBack()))
-              .children(h.span.class(iconMasks.arrowLeft).attr('aria-hidden', 'true')),
-            ...(projectLabel === ''
-              ? []
-              : [
-                  h.span
-                    .key('phone-project')
-                    .attr('data-phone-project', '')
-                    .class(styles.phoneProject)
-                    .children(ProjectMark.draw(h, { name: projectLabel, icon: model.phoneProject.image })),
-                ]),
-          )
-        },
-        // The start group, then everything after it at the bar's end as DSH's does.
-        'core:lead-actions': () => h.div.class(styles.headerLead).attr('data-part', 'header-lead').children(inputs.headerLead()),
-        'core:launchers': () => inputs.launchers(),
-        'core:trail': () => inputs.trail(),
-        'core:title': () => {
-          const title = (() => {
-            if (model.titleDraft !== null)
-              return h.input
-                .attr('type', 'text')
-                .attr('id', scopedId('thread-title'))
-                .attr('aria-label', 'Rename')
-                .attr('value', model.titleDraft.value)
-                .class(classes(inputs.label === null ? styles.title : styles.sideTitle, styles.titleField))
-                .onMount(FocusTitleField({}))
-                .on('input', ({ value }) => inputs.wrap(ThreadPanelMessage.TypedTitle({ value })))
-                .on(
-                  'keydown',
-                  ({ key }) => {
-                    if (key === 'Enter') return inputs.wrap(ThreadPanelMessage.CommittedTitle())
-                    if (key === 'Escape') return inputs.wrap(ThreadPanelMessage.CancelledTitle())
-                    return undefined
-                  },
-                  { preventDefault: true },
-                )
-                .on('blur', () => inputs.wrap(ThreadPanelMessage.CommittedTitle()))
-            if (inputs.label !== null)
-              return h.div
-                .class(styles.sideName)
-                .children(
-                  h.h2.attr('id', scopedId('thread-title')).class(classes(styles.sideTitle, truncate)).children(inputs.title),
-                  inputs.label !== '' && h.span.class(classes(styles.sideLabel, truncate)).attr('data-part', 'side-label').children(inputs.label),
-                )
-            const heading = h.h1.attr('id', scopedId('thread-title')).class(styles.title).children(h.span.class(truncate).children(inputs.title))
-            // A phone's bar names the thread itself (its strip tab is not drawn there): the title is the field's door, as
-            // Notion's and Linear's titles are. The ⋯'s Edit title opens the same field from the keyboard.
-            return inputs.phone && threadView.threadId !== ''
-              ? heading.on('click', () => inputs.wrap(ThreadPanelMessage.BeganTitle({ title: inputs.title })))
-              : heading
-          })()
-          return title
-        },
-
-        'core:actions': () => inputs.headerSlot(),
-        'core:run-state': () =>
-          h.span
-            .attr('id', scopedId('run-state'))
-            .class(styles.runState)
-            .attr('data-state', shownState)
-            .attr('data-waiting-on', waitingOnOf({ answerWait, held: runControl.held !== null, backgroundWait }))
-            // The line above the composer announces a turn in line: said here too, each step up would be read twice.
-            .attr('aria-live', slot === null ? 'polite' : undefined)
-            .children(
-              machine !== '' &&
-                h.span
-                  .class(styles.machine)
-                  .attr('data-part', 'thread-machine')
-                  .attr('data-tip', `This thread runs on ${machine}`)
+            return h.span.style({ display: 'contents' }).children(
+              h.button
+                .key('phone-back')
+                .attr('type', 'button')
+                .attr('data-phone-back', '')
+                .attr('aria-label', 'Back')
+                .class(styles.phoneBack)
+                .on('click', inputs.wrap(ThreadPanelMessage.PressedBack()))
+                .children(h.span.class(iconMasks.arrowLeft).attr('aria-hidden', 'true')),
+              ...(projectLabel === ''
+                ? []
+                : [
+                    h.span
+                      .key('phone-project')
+                      .attr('data-phone-project', '')
+                      .class(styles.phoneProject)
+                      .children(ProjectMark.draw(h, { name: projectLabel, icon: model.phoneProject.image })),
+                  ]),
+            )
+          },
+          // The start group, then everything after it at the bar's end as DSH's does.
+          'core:lead-actions': () => h.div.class(styles.headerLead).attr('data-part', 'header-lead').children(inputs.headerLead()),
+          'core:launchers': () => inputs.launchers(),
+          'core:trail': () => inputs.trail(),
+          'core:title': () => {
+            const title = (() => {
+              if (model.titleDraft !== null)
+                return h.input
+                  .attr('type', 'text')
+                  .attr('id', scopedId('thread-title'))
+                  .attr('aria-label', 'Rename')
+                  .attr('value', model.titleDraft.value)
+                  .class(classes(inputs.label === null ? styles.title : styles.sideTitle, styles.titleField))
+                  .onMount(FocusTitleField({}))
+                  .on('input', ({ value }) => inputs.wrap(ThreadPanelMessage.TypedTitle({ value })))
+                  .on(
+                    'keydown',
+                    ({ key }) => {
+                      if (key === 'Enter') return inputs.wrap(ThreadPanelMessage.CommittedTitle())
+                      if (key === 'Escape') return inputs.wrap(ThreadPanelMessage.CancelledTitle())
+                      return undefined
+                    },
+                    { preventDefault: true },
+                  )
+                  .on('blur', () => inputs.wrap(ThreadPanelMessage.CommittedTitle()))
+              if (inputs.label !== null)
+                return h.div
+                  .class(styles.sideName)
                   .children(
-                    h.span.class(classes(iconMasks.monitor, styles.runIcon)).attr('aria-hidden', 'true'),
-                    h.span.class(srOnly).children('Runs on '),
-                    h.span.class(truncate).children(machine),
-                  ),
-              ...runStateView(),
-            ),
-        // One home per fact (owner round 44): Replay is the thread ⋯'s entry (`tab-menu-view.ts`); the bar draws only Back
-        // to live, the way out of a replay.
-        'core:replay': () =>
-          threadView.threadId === '' || threadView.replay || threadView.scrub === null
-            ? null
-            : h.button
-                .attrs({ type: 'button', id: scopedId('thread-replay'), 'aria-label': 'Back to live', 'aria-pressed': 'true', 'data-tip': 'Back to live' })
-                .class(styles.replayButton)
-                .on('click', inputs.wrap(fromThreadView(ThreadViewMessage.Replay({ event: ThreadReplayEvent.Scrubbed({ event: ScrubberEvents.Closed() }) }))))
-                .children(h.span.class(iconMasks.clock).attr('aria-hidden', 'true')),
-      }),
-    )
+                    h.h2.attr('id', scopedId('thread-title')).class(classes(styles.sideTitle, truncate)).children(inputs.title),
+                    inputs.label !== '' && h.span.class(classes(styles.sideLabel, truncate)).attr('data-part', 'side-label').children(inputs.label),
+                  )
+              const heading = h.h1.attr('id', scopedId('thread-title')).class(styles.title).children(h.span.class(truncate).children(inputs.title))
+              // A phone's bar names the thread itself (its strip tab is not drawn there): the title is the field's door, as
+              // Notion's and Linear's titles are. The ⋯'s Edit title opens the same field from the keyboard.
+              return inputs.phone && threadView.threadId !== ''
+                ? heading.on('click', () => inputs.wrap(ThreadPanelMessage.BeganTitle({ title: inputs.title })))
+                : heading
+            })()
+            return title
+          },
+
+          'core:actions': () => inputs.headerSlot(),
+          'core:run-state': () =>
+            h.span
+              .attr('id', scopedId('run-state'))
+              .class(styles.runState)
+              .attr('data-state', shownState)
+              .attr('data-waiting-on', waitingOnOf({ answerWait, held: runControl.held !== null, backgroundWait }))
+              // The line above the composer announces a turn in line: said here too, each step up would be read twice.
+              .attr('aria-live', slot === null ? 'polite' : undefined)
+              .children(
+                machine !== '' &&
+                  h.span
+                    .class(styles.machine)
+                    .attr('data-part', 'thread-machine')
+                    .attr('data-tip', `This thread runs on ${machine}`)
+                    .children(
+                      h.span.class(classes(iconMasks.monitor, styles.runIcon)).attr('aria-hidden', 'true'),
+                      h.span.class(srOnly).children('Runs on '),
+                      h.span.class(truncate).children(machine),
+                    ),
+                ...runStateView(),
+              ),
+          // One home per fact (owner round 44): Replay is the thread ⋯'s entry (`tab-menu-view.ts`); the bar draws only Back
+          // to live, the way out of a replay.
+          'core:replay': () =>
+            threadView.threadId === '' || threadView.replay || threadView.scrub === null
+              ? null
+              : h.button
+                  .attrs({ type: 'button', id: scopedId('thread-replay'), 'aria-label': 'Back to live', 'aria-pressed': 'true', 'data-tip': 'Back to live' })
+                  .class(styles.replayButton)
+                  .on('click', inputs.wrap(fromThreadView(ThreadViewMessage.Replay({ event: ThreadReplayEvent.Scrubbed({ event: ScrubberEvents.Closed() }) }))))
+                  .children(h.span.class(iconMasks.clock).attr('aria-hidden', 'true')),
+        }),
+      )
+  )
 }
 
 /**
