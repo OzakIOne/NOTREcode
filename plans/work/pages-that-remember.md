@@ -36,7 +36,7 @@ will want that too".
 
 ## Work lines
 
-- [ ] Find what Pi Roam has that we lack, decide what to take, and build it. Closes when slices 1 to 6 are on main or refused (ask 6aazpwzb) ^pagekeep
+- [x] Find what Pi Roam has that we lack, decide what to take, and build it. Closes when slices 1 to 6 are on main or refused (ask 6aazpwzb). Closed: slices 1 to 6 (with 4b, 5b, 5c) are ticked on main, slice 6 last as a8e6c0a452bf. ^pagekeep
 - [x] Step 0: ten pages by agents, before any code. Shows whether agents keep names and keys stable when they change a page. Proof: nine of ten with fresh agents on 2026-12-27, see "What step 0 showed" (from pagekeep) ^pgtest0a
 - [x] Slice 1: the shared part for any panel, and its first user: a page keeps what people set, on every device, and the agent can read it. Proof: on main as 8692a9be687 on 2026-12-28, with green unit, browser and preflight runs before it (asks n0evg2bb, cc4vy4f5) ^pgkeep1a
 - [x] Finish the slice 1 checks for a page an agent made, including its saved values and the text shown when scripts cannot run. Resume here when fleet verification is allowed again. The lead reviews the result before handover (ask 6aazpwzb) On main: 7e74646874. ^pgfrm5hx
