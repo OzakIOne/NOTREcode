@@ -241,8 +241,6 @@ export const adapters: ReadonlyArray<string> = [
     'verification/bench/evals/hard-tasks/fixtures/hard-rank-ties/test/rank.test.js',
     'verification/bench/evals/hard-tasks/fixtures/hard-tz-dst/test/day.test.js',
   ].flatMap(file => [`${file}: from 'node:assert/strict`, `${file}: from 'node:test`]),
-  // The hand-run carry bench undoes each commit with `git apply -R` on a scratch copy, synchronously between replays.
-  "verification/bench/test-select/carry.ts: from 'node:child_process",
   // The page socket's own test: it has to read the WebSocket wire the page writes — the handshake's accept key and each
   // frame, masked, in order — because the question is what bytes leave the socket. Effect's `ws` server hides frames.
   "packages/web-testing/test/page-socket-cut.test.ts: from 'node:crypto",
@@ -421,8 +419,6 @@ export const processReaders: ReadonlyArray<string> = [
   // The theme frames bench takes its URL, window and profile from `argv` and asks the GPU on the host's platform; it only
   // drives Playwright and reads a Chromium trace.
   'verification/bench/theme-frames/frames.ts',
-  // The carry bench takes its record, window and `--apply` index from `argv` and prints its table to stdout.
-  'verification/bench/test-select/carry.ts',
   // The payload bench reads its own `argv`, spawns one child per candidate with the interpreter that runs it, and samples
   // its own peak RSS: the process it measures is the one it lives in, which Effect does not model.
   'verification/bench/payload/node.ts',

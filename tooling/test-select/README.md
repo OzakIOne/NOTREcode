@@ -180,55 +180,6 @@ paths that are not toolchain — a plugin command, a generated index, a features
 The selection also says so: `Selected.added` carries `['table-readers']`, `node --run test:select` prints
 `added: table-readers` at the end of its summary line, and the land gate's receipt says `plus table-readers`.
 
-## Function-level carry: dropping an import that ran none of the change
-
-The record says which modules a test file loaded, not which code in them it ran. A file selected only because it
-imports a changed module (every `why` is `imports X`) is dropped when its recorded run proves it executed none of the
-change (land's carry, after Ataraxy-Labs/shipbench). `plugins/project-checks/src/function-carry.ts` holds the rule; its
-top comment is the definition.
-
-- **Recording.** Nothing writes one any more (2026-12-31, with the full run on main): the recorder and the script that
-  kept a slice of it up to date are gone, so no file carries today. It took V8's precise coverage per test file, mapped
-  every function that ran back through Vite's source map, and wrote `node_modules/.vitest/coverage/<file>.json`: whether
-  the file passed, and per module it loaded the blob hash plus what it observed (skeleton, called functions, the bindings
-  its code read). The run had to isolate: with a shared module graph a file can call a closure another file created.
-  Isolating the whole project took far too long, so a slice at a time was kept by hand. A gate and `fleet-map.ts` no
-  longer read `coverage.json` either: rows nobody prunes could drop a test wrongly. It was never on because it shortens a
-  small gate, not a batch: with 203 files recorded right before each of main's last 400
-  commits, the carry drops 26 % of the recorded seconds a single commit reaches, 21 % for 5 commits together, 13 % for
-  10 and 1 % for 20 (calculated 2026-12-24 from main's history, no test ran). Most losses are a changed import list or
-  load-time statement.
-  On three real batches of 21 to 91 modules whose reds are known, even a perfect recording brings none of the five reds
-  the budget cuts back, so the recording stays off for good (2026-12-24; calculated on a replay, not a gate run):
-
-  | Landing | Reds in the 900 s cut, today | With a perfect recording | Selected seconds, today | With a perfect recording |
-  | ------- | ---------------------------- | ------------------------ | ----------------------- | ------------------------ |
-  | 3283    | 0 of 2                       | 0 of 2                   | 6,944                   | 6,944                    |
-  | 3285    | 1 of 1                       | 1 of 1                   | 6,579                   | 6,565                    |
-  | 3287    | 3 of 6                       | 3 of 6                   | 8,453                   | 8,218                    |
-
-  Three of the five broke on module-level code, which every loader runs. When an added import or constant counts for nobody,
-  3285 falls to 2,970 s, but that rule is unsafe. The price: 4 s more on a 4.5 s file, and 1 GB compressed for all 3,219
-  unit files.
-
-- **Cut.** A module is a skeleton (top-level statements that run at load, and its import list), bindings (inert
-  top-level declarations: imports, functions, classes of methods and plain fields that extend nothing or a class `effect`
-  builds, consts of literals, functions, `new Map([…])` and `new Set([…])`, and consts built by `Schema.*` or a lazy
-  `Effect.*` from pure arguments) and functions, each hashed on its own text with nested functions and
-  comments cut out. `Schema` and `Effect` count only as the named imports from `effect`, and `Effect.run*` is never
-  pure: the rule trusts that building a schema or an Effect value runs no code of the module's own. A binding also
-  records the local imports it reads at load, and a carry fails when head's bindings read one the recording did not (a
-  new import cycle could leave it undefined).
-- **Carry.** At head, every module the file observed must be the same blob, or keep its skeleton, every function it
-  called, and what every name it read resolves to. A failed recording, an unmapped module, a missing recording or a
-  missing read trace carries nothing: coverage cannot see a file read through `fs` (a generated source a test compares
-  against), so only a file whose trace proves it read nothing changed may be dropped. The answer lists dropped files in `Selected.carried`, and `--why` prints them.
-
-`coverageOf` reads a merged `coverage.json` beside the record, or the `coverage/` folder. Nothing writes either since
-2026-12-31, so nothing is carried today. What it still selects: a new import (it loads a
-module the recording never ran), a new or changed top-level call to the checkout's own code, and an edit inside a
-function the run called.
-
 ## A page source: the web bundle checks
 
 The two unit files that build the web UI and read what Vite rendered (`apps/web/test/bundle-budget.test.ts` measures the
