@@ -1068,7 +1068,8 @@ These were there before the pull request (probe on main `234f285d`, run `6ef9d76
 
 ## Left by the islands tap check (2026-12-30)
 
-- [ ] The checkpoint Diff button (`[data-checkpoint-action="diff"]`) and Find importable (`[data-action="find-importable"]`) miss all four taps 21.5 px from their centre in the islands walk (run `14d2ab5d020cc759`, before the test checked the box first). Unverified: something may cover them, so a person's tap would land on that. Starts with a hit test on a 390 px phone that names the element each tap lands on (lead, mail f7766fe2). ^tapcvr4k
+- [x] The checkpoint Diff button (`[data-checkpoint-action="diff"]`) and Find importable (`[data-action="find-importable"]`) miss all four taps 21.5 px from their centre in the islands walk (run `14d2ab5d020cc759`, before the test checked the box first). Proof: run `52886e2faea1aa93`: the checkpoint probe (`islands.system.test.ts:313`) runs before the failing check (`:342`) and throws nothing; the Find importable test (`:612`) passes; only `toggle-project` (44×24 px) fails. ^tapcvr4k
+- [ ] The islands walk misses the phone taps on Workspaces `toggle-project` (44x24 px, covered by another element; run 52886e2faea1aa93). ^kd7wr3cx
 
 ## Left by the threads that vanished from the list (2026-12-28, ask `1y3z1e98`)
 
