@@ -1103,27 +1103,54 @@ export const workspaceContributions = ({
     })
 
   /**
+   * What a count is of, one line per revision: the commit id of the base and of the revisions above it up to `@`, each
+   * marked when a remote bookmark reaches it — `jjUnpushed` leaves out every revision under one, not only the revision a
+   * bookmark names, and a push moves neither `@` nor the base. One read per repository, no snapshot, and nothing of
+   * another workspace: two workspaces of one repository have one identity each, so a write in one leaves the other's count
+   * standing where it was. Asked only of a repository whose operation heads it could read, which a git one has none of.
+   */
+  const unlandedIdentity = (repo: WorkspaceRepo) =>
+    JjBase.readThrough(jj, { cwd: repo.path, base: repo.base }, base =>
+      jj.text(
+        ['log', '--no-graph', '-r', `(${base}) | ((${base})..@)`, '-T', 'commit_id ++ if(self.contained_in("::remote_bookmarks()"), "+", "") ++ "\n"'],
+        { cwd: repo.path, ignoreWorkingCopy: true },
+      ),
+    )
+
+  /**
    * What the leftovers list counts: the revisions above its base, as the repositories recorded them.
    *
    * Two rules keep that listing cheap, because cards-share re-runs it as soon as the last run finished. No read snapshots
    * the working copy (3.5–7.8 s per workspace on the owner's 74 workspaces, 0.07–0.27 s skipped, for the same revisions),
-   * and a workspace whose repositories did not move answers from the last read: the heads are files under
-   * `.jj/repo/op_heads`, so a hit starts no process. Every recorded change moves them, a snapshot included, so a count is
-   * never stale past the next command. `workspaces.remove` reads the workspace again, snapshot and all, before it deletes.
+   * and a workspace whose own revisions did not move answers from the last read: the heads are files under
+   * `.jj/repo/op_heads`, so a workspace no command touched starts no process. Those heads are the repository's, though,
+   * and a write in ANY of its workspaces moves them (2027-01-01: one write recounted all three test workspaces, 18 `jj`
+   * processes instead of 3). So a moved head only buys one read of this workspace's own revisions (`unlandedIdentity`,
+   * what a count is of: their commit ids, the base's, and which of them a remote bookmark reaches) and answers the kept
+   * count when it stands, so a count is never stale past a revision of its own workspace or a push of one.
+   * `workspaces.remove` reads the workspace again, snapshot and all, before it deletes.
    */
-  const lastUnlanded = new Map<string, { readonly key: string; readonly commits: number }>()
+  const lastUnlanded = new Map<string, { readonly heads: string; readonly identity: string; readonly commits: number }>()
   const unlandedCount = (workspace: Workspace) =>
     Effect.gen(function* () {
       const repos = workspaceRepos(workspace).filter(repo => repo.role !== 'submodule')
       const heads = yield* Effect.forEach(repos, repo => Effect.map(operationHead(repo), head => `${repo.path}:${Option.getOrElse(head, () => '?')}`))
       // A head this cannot read (`?`: a git repository among them) is read in full every time, never answered stale.
       const key = heads.join('|')
-      const known = key.includes('?') ? undefined : lastUnlanded.get(workspace.thread)
-      if (known !== undefined && known.key === key) return known.commits
+      const readable = !key.includes('?')
+      const known = readable ? lastUnlanded.get(workspace.thread) : undefined
+      // Nothing in the repository moved: no workspace's revisions changed.
+      if (known !== undefined && known.heads === key) return known.commits
+      // The repository moved, maybe in another workspace: this one's own revisions say whether its count can have changed.
+      const identity = readable ? (yield* Effect.forEach(repos, unlandedIdentity, { concurrency: 1 })).join('|') : ''
+      if (known !== undefined && known.identity === identity) {
+        lastUnlanded.set(workspace.thread, { heads: key, identity, commits: known.commits })
+        return known.commits
+      }
       const commits = yield* pendingRevisions(workspace, { ignoreWorkingCopy: true }).pipe(
         Effect.map(entries => entries.reduce((total, entry) => total + entry.revisions.length, 0)),
       )
-      if (!key.includes('?')) lastUnlanded.set(workspace.thread, { key, commits })
+      if (readable) lastUnlanded.set(workspace.thread, { heads: key, identity, commits })
 
       return commits
     })
