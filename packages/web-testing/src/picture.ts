@@ -11,9 +11,12 @@ export const trueMachineNames = Effect.gen(function* () {
   return [...new Set([name, name.split('.')[0] ?? name])].filter(each => each !== '')
 }).pipe(Effect.provide(NodeServices.layer))
 
-/** Which of `names` a text holds as a whole word, in any case. */
+/**
+ * Which of `names` a text holds, in any case, where a word starts with one: the name whole or with a suffix (`build-box-2`,
+ * `build-box.local`). A name that only ends a word (`rebuild-box`) is another machine's.
+ */
 export const namesIn = (options: { readonly text: string; readonly names: ReadonlyArray<string> }) =>
-  options.names.filter(name => new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}(?![\\w-])`, 'iu').test(options.text))
+  options.names.filter(name => new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}`, 'iu').test(options.text))
 
 /**
  * A picture for the repository: the full page, or the element `area` names. It fails when the page names the machine it was
