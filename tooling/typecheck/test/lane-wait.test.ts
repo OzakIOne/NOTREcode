@@ -1,7 +1,7 @@
 import { assert, it } from '@effect/vitest'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Clock, Effect, Fiber, FileSystem, Layer, Path, Queue } from 'effect'
-import { IdleTime } from '../../../packages/kernel/test/idle-time.ts'
+import { IdleTime } from '@notrecode/kernel-test/idle-time'
 import { MachineLock } from '../machine-lock.ts'
 
 // f7typ2qe: host.sh samples held-up once a second. A new log line identifies a

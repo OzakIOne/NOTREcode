@@ -368,8 +368,7 @@ const styles = {
     fontSize: 'md',
     fontWeight: 'semibold',
     color: 'fg',
-    // stackText clips it, so the 44 px target is its own box's padding rather than an overlay clipped away.
-    phone: { minHeight: 'tap', paddingBlock: 1.5, boxSizing: 'border-box' },
+    ...fingerReach,
   }),
   /** On a phone the counts sit below the project's name, so neither takes width from the other. */
   counts: css.class({

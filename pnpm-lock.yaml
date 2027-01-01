@@ -319,6 +319,9 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:packages/kernel
+      '@notrecode/kernel-test':
+        specifier: workspace:*
+        version: link:packages/kernel/test
       '@notrecode/project-checks':
         specifier: workspace:*
         version: link:plugins/project-checks

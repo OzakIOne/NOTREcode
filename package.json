@@ -75,6 +75,7 @@
     "@notrecode/host": "workspace:*",
     "@notrecode/integration-queue": "workspace:*",
     "@notrecode/kernel": "workspace:*",
+    "@notrecode/kernel-test": "workspace:*",
     "@notrecode/project-checks": "workspace:*",
     "@notrecode/runtime": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
