@@ -118,6 +118,7 @@ on the next batch instead of blocking (decision 7).
       `apps/work-service` commit is the one-holder slice (checked 2026-12-27, `jj log` over all revisions), so the
       earlier "built and tested locally only" was wrong. It waits for ^k4synca7. It goes online after the outside read
       and the first deploy. ^g2zr6mxa
+- [ ] (ask htg0mt0z) Make the Linear sync two-way as an outside-sync plugin: an edit made in Linear to a field the tracker owns comes back to the work file as a proposed change, never an overwrite (owner, 2027-01-01: "we said we wanted 2 way sync plugin"; decision in plans/09-decisions.md). Starts when a Linear team is linked; the owner does not use Linear now. ^k3wq7hds
 
 ## Work shared with contributors (DECIDED 2026-12-26: a service of our own)
 
@@ -125,6 +126,7 @@ on the next batch instead of blocking (decision 7).
 of the open items could be shared. The owner asked for a small backend of our own on Cloudflare instead, without a web
 page, that others can host too (ask `ehmyszb2`). Sources, costs and what was looked at:
 [research/shared-work-service-2026-12-26.md](../../research/shared-work-service-2026-12-26.md).
+Owner, 2027-01-01: that rejection is for the shared service only. Linear is a two-way sync plugin in the direction (plans/09-decisions.md), and the service stays in this repository ("keep it here").
 
 **A service of our own (DECIDED, owner, 2026-12-26).** It runs on a Cloudflare account of whoever deploys it, on one
 host name they set in the deploy configuration, so no account and no host name is written in this file. A flood is
