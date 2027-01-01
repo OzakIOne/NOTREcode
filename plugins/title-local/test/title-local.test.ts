@@ -13,6 +13,7 @@ import { threadTitlesPlugin } from '@notrecode/thread-titles'
 import { threadsPlugin } from '@notrecode/threads'
 import { messagesSend, threadsCreate, threadsGet, ThreadTitles } from '@notrecode/threads/contracts'
 import { Effect, FileSystem } from 'effect'
+import { TestClock } from 'effect/testing'
 import { beams, type TitleSession } from '../src/beam.ts'
 import { TitleModelUnavailable } from '../src/onnx-session.ts'
 import { type OpenTitleModel, titleLocalPlugin } from '../src/plugin.ts'
@@ -189,6 +190,59 @@ describe('title-local', () => {
       assert.deepInclude(reports[1], { source: 'title-local.model', problem: reports[0]?.problem, status: 'recovered' })
     }).pipe(Effect.provide(NodeServices.layer)),
   )
+
+  it.effect('frees the model after the minutes the setting names, and loads it again for the next title', () => {
+    const log: Array<string> = []
+    const open: OpenTitleModel = () =>
+      Effect.acquireRelease(
+        Effect.sync(() => (log.push('load'), { session: scriptedModel([]), tokenizer })),
+        () => Effect.sync(() => log.push('free')),
+      )
+    return withKernel(titleLocalPlugin({ folder: '/models/title', keepMinutes: 10 }, open), kernel =>
+      Effect.gen(function* () {
+        const thread = yield* started(kernel, 'the login page redirect loops')
+        const title = kernel.invoke(threadsSuggestTitle, { thread: thread.id }).pipe(withInvocation(alice))
+        yield* title
+        yield* TestClock.adjust('9 minutes')
+        yield* title
+        yield* TestClock.adjust('9 minutes')
+        assert.deepStrictEqual(log, ['load'], 'each title starts the minutes again')
+        yield* TestClock.adjust('1 minute')
+        assert.deepStrictEqual(log, ['load', 'free'])
+        yield* title
+        assert.deepStrictEqual(log, ['load', 'free', 'load'])
+      }),
+    )
+  })
+
+  it.effect('writes one title at a time', () => {
+    let writing = 0
+    let most = 0
+    const scripted = scriptedModel([])
+    const session: TitleSession<never> = {
+      vocabulary: scripted.vocabulary,
+      start: ids =>
+        Effect.gen(function* () {
+          most = Math.max(most, ++writing)
+          yield* Effect.yieldNow
+          const run = yield* scripted.start(ids)
+          writing--
+
+          return run
+        }),
+    }
+    return withKernel(
+      titleLocalPlugin({ folder: '/models/title' }, () => Effect.succeed({ session, tokenizer })),
+      kernel =>
+        Effect.gen(function* () {
+          const threads = yield* Effect.forEach(['one', 'two', 'three'], text => started(kernel, `the ${text} page`))
+          yield* Effect.forEach(threads, thread => kernel.invoke(threadsSuggestTitle, { thread: thread.id }).pipe(withInvocation(alice)), {
+            concurrency: 'unbounded',
+          })
+          assert.strictEqual(most, 1)
+        }),
+    )
+  })
 
   it.effect('tries the load again after it failed, so installing the runtime needs no restart', () => {
     let attempts = 0

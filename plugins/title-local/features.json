@@ -4,10 +4,10 @@
     {
       "id": "local-title-model",
       "title": "A small model on this machine names threads, at no cost per title",
-      "summary": "Off by default. Once turned on with a model folder set, it replaces the title source of thread-titles (threads.suggestTitle, overriding thread-titles/model): it reads the first message a person wrote, runs the notre-title T5 model through onnxruntime-node with the same SentencePiece tokenizer, beam search and title picker as the Python reference, and returns the title with costMicros 0 and suggestedBy title-local/model. The setting title-local.size picks the large model (default) or the small one, for a machine short on memory; each is a subfolder of the model folder, and a missing one is named with the setting that uses the other. With no folder it loads nothing and names the setting to fill. A model that does not load is reported to Health until it loads; a failed load is tried again on the next title, so installing the runtime needs no restart. The model is read from the folder only: nothing is downloaded.",
+      "summary": "Off by default. Once turned on with a model folder set, it replaces the title source of thread-titles (threads.suggestTitle, overriding thread-titles/model): it reads the first message a person wrote, runs the notre-title T5 model through onnxruntime-node with the same SentencePiece tokenizer, beam search and title picker as the Python reference, and returns the title with costMicros 0 and suggestedBy title-local/model. The setting title-local.size picks the large model (default) or the small one, for a machine short on memory; each is a subfolder of the model folder, and a missing one is named with the setting that uses the other. The model leaves memory title-local.keepMinutes minutes after the last title (default 5) and is loaded again for the next one. With no folder it loads nothing and names the setting to fill. A model that does not load is reported to Health until it loads; a failed load is tried again on the next title, so installing the runtime needs no restart. The model is read from the folder only: nothing is downloaded.",
       "surfaces": ["agent"],
       "operations": ["threads.suggestTitle"],
-      "settings": ["title-local.folder", "title-local.size", "title-local.threads"],
+      "settings": ["title-local.folder", "title-local.size", "title-local.keepMinutes", "title-local.threads"],
       "vision": ["16.101"],
       "proof": [
         {
@@ -15,7 +15,11 @@
           "file": "plugins/title-local/test/title-local.test.ts",
           "test": "names a thread from its first message with the local model, at no cost"
         },
-        { "kind": "unit", "file": "plugins/title-local/test/title-local.test.ts", "test": "renames a thread after its first answer through thread-titles" },
+        {
+          "kind": "unit",
+          "file": "plugins/title-local/test/title-local.test.ts",
+          "test": "renames a thread after its first answer through thread-titles"
+        },
         {
           "kind": "unit",
           "file": "plugins/title-local/test/title-local.test.ts",
@@ -35,6 +39,16 @@
           "kind": "unit",
           "file": "plugins/title-local/test/title-local.test.ts",
           "test": "names the missing model and the setting that uses the other one, and reports it to Health until a model loads"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/title-local/test/title-local.test.ts",
+          "test": "frees the model after the minutes the setting names, and loads it again for the next title"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/title-local/test/title-local.test.ts",
+          "test": "writes one title at a time"
         }
       ]
     },
