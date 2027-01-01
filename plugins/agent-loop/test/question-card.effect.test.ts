@@ -11,12 +11,12 @@ import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { composerEditorTag, PluginComposer } from '@notrecode/web-plugin/composer'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
-import { Effect, Fiber, Stream } from 'effect'
+import { Deferred, Effect, Fiber, Stream } from 'effect'
 import type { Question, ReviewChange } from '../src/question-contracts.ts'
 import { askToolView, askUserQuestionView, questionTimelineCard } from '../src/ui-metadata.ts'
 import { QuestionCall } from '../src/ui/question-call.ts'
 import { QuestionAnswer } from '../src/ui/question-answer.ts'
-import { holdLine } from '../src/ui/question-hold.ts'
+import { holdLine, lineFolds } from '../src/ui/question-hold.ts'
 import questionCardIsland, {
   AnswerQuestion,
   AnswerQuestions,
@@ -860,6 +860,39 @@ describe('a question rendered rich, recommended and gathered', () => {
       assert.strictEqual(channel.current().docked, '', 'the form is gone from the box')
       assert.isFalse(channel.current().folded, 'a fold does not outlive its form')
       yield* Fiber.interrupt(first)
+    }),
+  )
+
+  // A single question docks no form, so nothing would clear a fold left on the tab's channel: the next question would open folded.
+  it.effect('scene: folding a single question folds its card alone and leaves nothing for the next question of the tab', () =>
+    Effect.gen(function* () {
+      const only = question({ id: 'q-s1', header: 'Release' })
+      const s = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
+        composing(scene.subscription(reading, QuestionCardMessage.Read({ questions: [only], thread: 't-1', place: 'composer', panel: 'panel-single' })), [
+          only,
+        ]),
+      )
+      s.click(Locator.attr('data-question-fold', 'open'))
+      s.expect(Locator.attr('data-question-dock', 'folded')).toExist()
+      assert.isFalse(composerAnswers.of('panel-single').current().folded, 'the tab keeps no fold of a single question')
+    }),
+  )
+
+  it.effect('typing in the message box says nothing about the fold', () =>
+    Effect.gen(function* () {
+      const channel = composerAnswers.of('panel-typing')
+      const heard = yield* Deferred.make<void>()
+      const folds = yield* Effect.forkChild(
+        lineFolds('panel-typing').pipe(
+          Stream.tap(() => Deferred.succeed(heard, undefined)),
+          Stream.take(2),
+          Stream.runCollect,
+        ),
+      )
+      yield* Deferred.await(heard)
+      channel.publish({ ...channel.current(), typing: true })
+      channel.publish({ ...channel.current(), docked: 'q-t1', folded: true })
+      assert.deepStrictEqual(Array.from(yield* Fiber.join(folds)), [false, true])
     }),
   )
 

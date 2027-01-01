@@ -22,7 +22,7 @@ import { Question, QuestionRefused, questionsAnswer, questionsAnswerMany, questi
 import { QuestionPictures } from '../question-pictures.ts'
 import { type PictureOf, QuestionAnswer } from './question-answer.ts'
 import { questionLarge } from './question-large.ts'
-import { holdLine } from './question-hold.ts'
+import { holdLine, lineFolds } from './question-hold.ts'
 import { AnswerOverlay, type PressedAnswer } from './answer-overlay.ts'
 import { reviewsPanel } from '../ui-metadata.ts'
 import { QuestionCall } from './question-call.ts'
@@ -744,13 +744,15 @@ const relayed = (question: Question, thread: string) => question.relayThreadId !
 const publishDocked = ([panel, id]: readonly [string, string]) => holdLine({ panel, key: id })
 
 /** The fold the form reads from the thread line, as the channel holds it. */
-const followLine = (panel: string) =>
-  composerAnswers.of(panel).changes.pipe(Stream.map(answer => QuestionCardMessage.FoldedFromLine({ folded: answer.folded })))
+const followLine = (panel: string) => lineFolds(panel).pipe(Stream.map(folded => QuestionCardMessage.FoldedFromLine({ folded })))
 
-/** Sets the thread line's fold of the docked form: the card and its "To answer" row read the one fact. */
+/**
+ * Sets the thread line's fold of the docked form: the card and its "To answer" row read the one fact. A single question docks
+ * no form, so nothing would clear its fold: it stays on the card, or the next question of the tab would open folded.
+ */
 const foldLine = (panel: string, folded: boolean) => {
   const channel = composerAnswers.of(panel)
-  if (channel.current().folded !== folded) channel.publish({ ...channel.current(), folded })
+  if (channel.current().docked !== '' && channel.current().folded !== folded) channel.publish({ ...channel.current(), folded })
 }
 
 /** The files a person added to the composer while it answers this question: each handful once. */
@@ -1349,7 +1351,7 @@ export const QuestionCardNoDeps = Def.make({
     const untitled = (question: Question) => docked && !model.folded && question.header === undefined && origin(question).length === 0
     // A docked question with a header: the thread line above already states its text ("<agent> asks: …"), so the form shows the header and the choices only.
     const statedAbove = (question: Question) => docked && !model.folded && question.header !== undefined && origin(question).length === 0
-    // A form of several: its line is the "To answer" row the thread line draws (fold, Open large), and each question's Skip
+    // A form of several: its line is the "To answer" row it draws above its questions (fold, Open large), and each question's Skip
     // sits in its answer composer, so a question's head holds its place ("2 of 3") and nothing else.
     const head = (question: Question, progress: string | null, inForm = false) => {
       const place = progress === null ? [] : [h.span.class(styles.progress).attr('data-question-progress', '').children(progress)]
