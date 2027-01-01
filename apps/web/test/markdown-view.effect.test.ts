@@ -471,6 +471,20 @@ describe('what a message names', () => {
     assert.deepStrictEqual(InlineRefs.imagePatternsOf('a plate file: shots/a.png'), [])
   })
 
+  /**
+   * Owner ask00005: an image link with a brace path hung the thread on "Reading the image…". The parse cut the path at
+   * its brace and read the piece after it as a path of its own: `.tmp/{a,b}/x.png` became `/x.png`, a path at the disk's
+   * root that no read can draw, so the page marked it broken and the gallery it opened waited on it forever.
+   */
+  it('never reads the piece after a brace as an image of its own', () => {
+    assert.deepStrictEqual(InlineRefs.imagesOf('the shots: .tmp/{a,b}/x.png and shots/{tmp}/y.png'), [])
+    assert.deepStrictEqual(InlineRefs.localMediaOf('the shots: .tmp/{a,b}/x.png'), [])
+    // A name that goes on with a hyphen after the brace is the same one path, not `x.png`.
+    assert.deepStrictEqual(InlineRefs.imagesOf('the shots: shots/{a,b}-x.png and shots/{a,b}-desktop/y.png'), [])
+    // The whole form was never cut: an embed or a link already stays text, and a bare path is the one that was.
+    assert.deepStrictEqual(InlineRefs.imagesOf('before ![shot](.tmp/{a,b}/x.png) and [shot](.tmp/{a,b}/y.png) after'), [])
+  })
+
   it.effect('draws a claimed token and every image through the refs, and keeps what nobody claims as written', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(RefProse, {

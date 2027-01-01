@@ -1,6 +1,7 @@
 import type { Command } from '@effect/ui'
 import { assert, describe, it } from '@effect/vitest'
 import { Message } from '@notrecode/threads/contracts'
+import { NamedImages } from '@notrecode/threads/web/named-images'
 import { openThread, ThreadViewMessage, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { Schema } from 'effect'
 
@@ -132,6 +133,14 @@ describe('the image links a thread names', () => {
     assert.deepStrictEqual(again.model.unreadable, { 'red/all.png': 'Trying again…' })
     const loaded = ThreadViewPart.update(again.model, ThreadViewMessage.LoadedThumb({ uri: 'red/all.png', dataUrl: 'data:image/png;base64,AA' })).model
     assert.deepStrictEqual(loaded.unreadable, {})
+  })
+
+  // Owner ask00005: a path that holds a brace names candidates, never the piece cut out of it (`/x.png`), which no read
+  // can draw: the page marked that piece broken, and the gallery opened on it waited on "Reading the image…" forever.
+  it('take no image out of a path that holds a brace', () => {
+    assert.deepStrictEqual(NamedImages.of(['the shots: .tmp/{a,b}/x.png']), [])
+    assert.deepStrictEqual(NamedImages.of(['![shot](.tmp/{a,b}/x.png)']), [])
+    assert.deepStrictEqual(NamedImages.embedded([{ text: '![](shots/{tmp}/x.png)', skip: [] }]), [])
   })
 
   it('open the copy their message carries', () => {
