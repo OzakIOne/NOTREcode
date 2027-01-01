@@ -1155,7 +1155,6 @@ const styles = {
   planDisk: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, paddingBottom: 1, color: 'fg-muted', fontSize: 'base' }),
   planDiskSaid: css.class({ color: 'warning-ink' }),
   planRest: css.class({ paddingBottom: 1, color: 'fg-muted', fontSize: 'base', overflowWrap: 'anywhere' }),
-  reading: css.class({ paddingBottom: 1, fontSize: 'base' }),
   // The manager's own last lines, under the tool that failed.
   problem: css.class(mono, {
     margin: 0,
@@ -2003,8 +2002,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
       ]
     }
 
-    const planReading = () =>
-      h.span.attr('role', 'status').attr('data-fleet-plan-reading', '').class(`${styles.reading} ${textShimmer}`).children('Reading what can be updated…')
+    const planReading = () => PanelParts.loading(h, { label: 'Reading what can be updated…', rows: 2, marker: 'data-fleet-plan-reading' })
 
     const planPart = (shown: typeof PlanShown.Type, report: HostToolsReport) => {
       const plan = shown.answer?.machines[0]

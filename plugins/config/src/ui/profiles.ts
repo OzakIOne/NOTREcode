@@ -7,6 +7,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { inlineError, settingsNote, settingsPanel } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { Context, Effect, Schema, Stream } from 'effect'
 
@@ -865,7 +866,7 @@ export const ProfilesNoDeps = ProfilesDef.make({
         !(model.look.theme === null && model.look.layout === null) && h.p.class(settingsNote).children(lookText(model.look)),
         model.list === null
           ? model.error === ''
-            ? h.p.attr('aria-busy', 'true').class(settingsNote).children('Reading profiles…')
+            ? PanelParts.loading(h, { label: 'Reading the profiles…', rows: 3, marker: 'data-profiles-loading' })
             : null
           : h.ul
               .class(styles.list)

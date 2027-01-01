@@ -1973,7 +1973,8 @@ const addsView = (h: Html.H<DiscoverMessage>, anatomy: PluginAnatomy) => {
 /** The steps' answer: still being read, the read's own refusal, or this plugin's steps. */
 const stepsView = (h: Html.H<DiscoverMessage>, steps: ReadonlyArray<OnboardingStepStatus>, model: DiscoverModel, from: string | null) => {
   if (model.stepsError !== '') return h.p.attrs({ id: 'discover-steps', role: 'alert' }).class(panelClasses.note).children(model.stepsError)
-  if (!model.stepsLoaded) return h.p.attrs({ id: 'discover-steps', role: 'status' }).class(panelClasses.note).children('Reading setup steps…')
+  if (!model.stepsLoaded)
+    return PanelParts.loading(h, { label: 'Reading the setup steps…', rows: 3, marker: 'data-discover-steps-loading' }).attr('id', 'discover-steps')
   if (steps.length === 0) return null
   return h.section
     .attr('id', 'discover-steps')

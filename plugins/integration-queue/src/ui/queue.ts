@@ -680,7 +680,7 @@ export const QueueNoDeps = QueueDef.make({
                       text: 'The command palette’s “Landing: Enqueue” adds a thread once its workspace is snapshotted (“Workspaces: Snapshot”); from a terminal, notre landing enqueue --thread <thread> does the same.',
                     }),
                   )
-              : h.p.attr('id', 'queue-reading').attr('role', 'status').class(panelClasses.note).children('Reading the landing queue…')
+              : PanelParts.loading(h, { label: 'Reading the landing queue…', rows: 3, marker: 'data-queue-loading' }).attr('id', 'queue-reading')
           : h.div
               .attr('id', 'queue-groups')
               .class(styles.sections)

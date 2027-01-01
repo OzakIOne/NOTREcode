@@ -7,6 +7,7 @@ import { copyText } from '@notrecode/web-plugin/clipboard'
 import { startDownload } from '@notrecode/web-plugin/download'
 import { describeError, explainError } from '@notrecode/web-plugin/errors'
 import type { PageThemeHost } from '@notrecode/web-plugin/page-theme'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
 import { Effect, Layer, Match, Schema } from 'effect'
 import { fsDownload, fsReadImage, fsReadText } from '../contracts.ts'
@@ -224,8 +225,9 @@ export const FilePageNoDeps = FilePageDef.make({
         .on('click', FilePageMessage.PressedCopy({ text, part }))
         .children(model.copied === part ? 'Copied' : `Copy ${part}`)
     return Match.valueTags(model.shown, {
-      Loading: () => h.div.class(styles.notice).attr('role', 'status').children(`Opening ${name}…`),
-      Gathering: () => h.div.class(styles.notice).attr('role', 'status').children(`Opening ${name} with the files beside it…`),
+      Loading: () => PanelParts.loading(h, { label: `Opening ${name}…`, rows: 4, marker: 'data-file-page-loading' }),
+      Gathering: () =>
+        PanelParts.loading(h, { label: `Opening ${name} with the files beside it…`, rows: 4, marker: 'data-file-page-gathering' }),
       Page: ({ source, missing }) =>
         h.div.class(styles.page).children(
           missing.length > 0 &&

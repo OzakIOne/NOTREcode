@@ -736,7 +736,7 @@ describe('Discover marketplace', () => {
         .resolve(LoadAnatomy, DiscoverMessage.AnatomyLoaded({ id: 'goals', anatomy: { ...anatomy, id: 'goals' } }))
         .resolve(LoadImpact, DiscoverMessage.ImpactLoaded({ id: 'goals', impact: { id: 'goals', core: false, turnsOff: [], degrades: [], ui: [] } }))
         .expect(Locator.attr('id', 'discover-steps'))
-        .toHaveText('Reading setup steps…')
+        .toHaveAttribute('aria-label', 'Reading the setup steps…')
         .resolve(
           LoadSteps,
           DiscoverMessage.LoadedSteps({

@@ -200,7 +200,7 @@ export const projectsListView = <M>(h: Html.H<M>, input: ProjectsListViewInput<M
       ? model.problem !== null
         ? Refusal.view(h, model.problem).attr('data-projects-problem', '')
         : !model.projectsLoaded
-          ? h.p.class(styles.emptyLine).attr('data-projects-reading', 'projects').children('Reading projects…')
+          ? PanelParts.loading(h, { label: 'Reading projects…', rows: 3 }).attr('data-projects-reading', 'projects')
           : PanelParts.empty(h, {
               title: 'No projects yet',
               text: 'Add a project folder to start a thread in it.',

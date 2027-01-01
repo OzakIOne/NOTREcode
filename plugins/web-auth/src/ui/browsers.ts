@@ -8,6 +8,7 @@ import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { askPerson } from '@notrecode/web-plugin/ask-person'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { inlineError, settingsNote, settingsPanel } from '@notrecode/web-plugin/design'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -447,7 +448,7 @@ export const SessionsNoDeps = SessionsDef.make({
                 .children('This device holds a browser session. Signing it out ends it here and on every call it makes.'),
         model.sessions.length === 0
           ? model.loading
-            ? h.p.attr('id', 'sessions-loading').attr('role', 'status').class(settingsNote).children('Reading the browser sessions…')
+            ? PanelParts.loading(h, { label: 'Reading the browser sessions…', rows: 3, marker: 'data-sessions-loading' }).attr('id', 'sessions-loading')
             : []
           : h.ul
               .attr('id', 'sessions-list')

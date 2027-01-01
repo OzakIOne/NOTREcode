@@ -1552,7 +1552,7 @@ const contentOf = Def.fragment((h, model: Model) => {
               h.p
                 .class(styles.stillReading)
                 .children(visible.length === 0 ? 'No matches in recent messages. Scroll for older media.' : 'Scroll for older media'),
-            pending && visible.length === 0 && h.div.class(styles.stillReading).children('Loading…'),
+            pending && visible.length === 0 && PanelParts.loading(h, { label: 'Reading the pictures and files…', rows: 2, marker: 'data-media-page-loading' }),
           ),
         end,
       ),

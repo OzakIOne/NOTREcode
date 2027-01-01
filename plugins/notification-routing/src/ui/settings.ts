@@ -5,6 +5,7 @@ import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, settingsNote, settingsPanel } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { switchControl } from '@notrecode/web-plugin/switch'
 import { inAppChannel } from '@notrecode/runtime-contracts/notifications'
@@ -573,7 +574,11 @@ export const NotificationRulesNoDeps = Definition.make({
       .class(classes(settingsPanel, styles.section))
       .children(
         model.error === '' ? [] : h.p.attr('role', 'alert').class(classes(settingsNote, inlineError)).children(model.error),
-        model.loaded ? [] : h.p.class(settingsNote).attr('data-notification-rules-reading', '').children('Reading your notification settings…'),
+        model.loaded
+          ? []
+          : h.div
+              .class(settingsNote)
+              .children(PanelParts.loading(h, { label: 'Reading your notification settings…', rows: 3, marker: 'data-notification-rules-reading' })),
         !model.read || devices.length === 0
           ? []
           : h.div.class(styles.block).children(

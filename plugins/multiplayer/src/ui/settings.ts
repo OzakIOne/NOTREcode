@@ -12,6 +12,7 @@ import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { copyText } from '@notrecode/web-plugin/clipboard'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { PageAddress } from '@notrecode/web-plugin/page-address'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { type Person, ProfilePictures } from '@notrecode/web-plugin/profile-pictures'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { switchControl } from '@notrecode/web-plugin/switch'
@@ -708,7 +709,9 @@ const Definition = Html.component({ name: 'MultiplayerSettings', model: Model, m
                   .attr('data-multiplayer-reissued', '')
                   .value(model.reissued),
               ),
-        status === null && model.error === '' ? h.p.class(settingsNote).attr('data-multiplayer-reading', '').children('Reading what is shared…') : [],
+        status === null && model.error === ''
+          ? h.div.class(settingsNote).children(PanelParts.loading(h, { label: 'Reading what is shared…', rows: 2, marker: 'data-multiplayer-reading' }))
+          : [],
         status === null
           ? []
           : h.div

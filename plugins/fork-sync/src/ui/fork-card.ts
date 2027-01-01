@@ -10,6 +10,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, settingsNote, settingsPanel, truncate } from '@notrecode/web-plugin/design'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Layer, Schema } from 'effect'
 import { type ChangeKind, forkFetch, forkPreview, ForkStatus, forkStatus, forkSync, SyncDone, SyncPreview, type UpstreamRevision } from '../contracts.ts'
 
@@ -264,7 +265,10 @@ export const ForkCardNoDeps = ForkCardDef.make({
         .class(settingsPanel)
         .attr('id', 'fork-sync')
         .attr('aria-busy', String(model.busy === 'read'))
-        .children(error, model.busy === 'read' ? h.p.class(settingsNote).children('Reading the checkout…') : [])
+        .children(
+          error,
+          model.busy === 'read' ? PanelParts.loading(h, { label: 'Reading the checkout…', rows: 2, marker: 'data-fork-sync-loading' }) : [],
+        )
     const changelog = sections.flatMap(([kind, title]) => {
       const rows = status.changes.filter(change => change.kind === kind)
       if (rows.length === 0) return []

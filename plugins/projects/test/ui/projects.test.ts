@@ -525,7 +525,7 @@ describe('the Projects panel', () => {
   it.effect('shows Reading projects… until the list answers, then No projects yet only for an empty answer, and a failed read names its message and hint', () =>
     Effect.gen(function* () {
       const waiting = yield* opened({ project: '' })
-      waiting.expect(Locator.attr('data-projects-reading', 'projects')).toHaveText('Reading projects…')
+      waiting.expect(Locator.attr('data-projects-reading', 'projects')).toExist()
       waiting.expect(Locator.attr('data-empty', 'projects')).toBeAbsent()
       waiting.subscription(projectsListKey(0), ProjectsMessage.LoadedProjects({ projects: [], now }))
       waiting.expect(Locator.attr('data-empty', 'projects')).toHaveText(/No projects yet/u)

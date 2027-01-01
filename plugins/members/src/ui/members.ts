@@ -45,6 +45,7 @@ import { copyText } from '@notrecode/web-plugin/clipboard'
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { QrCode, qrView } from '@notrecode/web-plugin/qr'
 import { searchField } from '@notrecode/web-plugin/search-field'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 
 /**
  * Settings › Members: who belongs to this installation's organizations, their role and where the member came from, the
@@ -1678,7 +1679,9 @@ export const MembersNoDeps = MembersDef.make({
       .children(
         model.error === '' ? h.p.attr('id', 'members-error') : h.p.attr('id', 'members-error').attr('role', 'alert').class(inlineError).children(model.error),
         model.notice === '' ? [] : h.p.attr('id', 'members-notice').attr('role', 'status').class(settingsNote).children(model.notice),
-        model.busy && model.orgs.length === 0 ? h.p.class(settingsNote).children('Loading…') : [],
+        model.busy && model.orgs.length === 0
+          ? PanelParts.loading(h, { label: 'Reading the organisations…', rows: 2, marker: 'data-members-orgs-loading' })
+          : [],
         model.orgs.length === 0 ? (model.busy ? [] : model.loaded ? emptyView(h, model) : checkAgain(h)) : orgView(h, model),
       ),
 })
