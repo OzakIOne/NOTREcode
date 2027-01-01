@@ -5,7 +5,7 @@ import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Stream } from 'effect'
 import { pageSettingsUrl, pageSettingsUrlDefaults } from '@notrecode/web-plugin/page-settings-url'
-import { AddFound, CheckAccount, CopyShell, AccountsEvents, AccountsMessage, AccountsNoDeps } from '../src/ui/settings-accounts.ts'
+import { AddFound, CheckAccount, CopyShell, AccountsEvents, AccountsMessage, AccountsNoDeps, openedByAddress } from '../src/ui/settings-accounts.ts'
 
 type View = import('@notrecode/ai-accounts/contracts').AccountView
 type ImportRow = import('../src/import-contracts.ts').ImportRow
@@ -438,6 +438,32 @@ describe('Accounts on Effect UI', () => {
       })
       const s = yield* Story.make(AccountsNoDeps, {}).pipe(Effect.ensuring(Effect.sync(release)))
       assert.deepStrictEqual(s.model.opened, ['claude-1'])
+    }),
+  )
+
+  it.effect('an address that changes while the section is shown opens the card it names', () =>
+    Effect.gen(function* () {
+      const release = pageSettingsUrl.provide({
+        read: () => pageSettingsUrlDefaults,
+        write: () => undefined,
+        patch: () => undefined,
+        changes: Stream.make({ ...pageSettingsUrlDefaults, account: 'claude-5' }),
+      })
+      const messages = yield* Stream.runCollect(openedByAddress()).pipe(Effect.ensuring(Effect.sync(release)))
+      assert.deepStrictEqual(messages, [AccountsMessage.OpenedByUrl({ account: '' }), AccountsMessage.OpenedByUrl({ account: 'claude-5' })])
+    }),
+  )
+
+  it.effect('a section that starts when the address already names an account opens that card, as a bell press does after the address was written', () =>
+    Effect.gen(function* () {
+      const release = pageSettingsUrl.provide({
+        read: () => ({ ...pageSettingsUrlDefaults, account: 'claude-4' }),
+        write: () => undefined,
+        patch: () => undefined,
+        changes: Stream.empty,
+      })
+      const messages = yield* Stream.runCollect(openedByAddress()).pipe(Effect.ensuring(Effect.sync(release)))
+      assert.deepStrictEqual(messages, [AccountsMessage.OpenedByUrl({ account: 'claude-4' })])
     }),
   )
 

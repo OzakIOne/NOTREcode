@@ -89,6 +89,11 @@ describe('Notifications: a sign-in that ends', () => {
             yield* seeText(view, '#accounts [data-account-card="claude-home"] [data-health="ending"]', 'Sign-in ending')
             yield* paths.shoot(view, `sign-in-end-notice/after-click-${name}.png`)
           }
+          // The bell's button takes the same step; the page's one already read its row, so this is the other account's.
+          yield* Effect.promise(() => page.getByRole('button', { name: 'Close settings' }).click())
+          yield* Effect.promise(() => page.locator('[data-rail-foot] #open-notifications').click())
+          yield* Effect.promise(() => steps.last().click())
+          yield* seeVisible(page, '#accounts [data-account-details]', 30_000)
           assert.deepStrictEqual(pageErrors, [])
         }).pipe(Effect.scoped),
       // One served session, two pages and a handful of CLI starts.

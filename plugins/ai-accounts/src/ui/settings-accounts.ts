@@ -359,6 +359,13 @@ const foundSources = (model: Model) => {
   }
 }
 
+/** The account the address names: the current one on subscribe, then each change (a notice's Sign in press or a bell press asks for one). */
+export const openedByAddress = () =>
+  Stream.concat(
+    Stream.sync(() => AccountsMessage.OpenedByUrl({ account: pageSettingsUrl.of().read().account })),
+    pageSettingsUrl.of().changes.pipe(Stream.map(state => AccountsMessage.OpenedByUrl({ account: state.account }))),
+  )
+
 export const AccountsNoDeps = AccountsDef.make({
   init: $ =>
     $.set({
@@ -411,7 +418,7 @@ export const AccountsNoDeps = AccountsDef.make({
   },
   subscriptions: ({ model }) => [
     Subscription.make('accounts', model.asked, accountsRead),
-    Subscription.make('settingsAccount', pageSettingsUrl.of().changes.pipe(Stream.map(state => AccountsMessage.OpenedByUrl({ account: state.account })))),
+    Subscription.make('settingsAccount', openedByAddress()),
   ],
   view: (h, model) => {
     const scope = h.props.scope ?? 'accounts'
