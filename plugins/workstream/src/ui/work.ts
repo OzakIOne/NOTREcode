@@ -3535,9 +3535,7 @@ const sectionHead = (
       .children(
         h.span.attr('aria-hidden', 'true').attr('data-work-chevron', '').class(`${iconMasks.chevronDown} ${styles.groupChevron}`),
         input.label,
-        input.count === 0
-          ? []
-          : h.span.attr('data-work-section-count', String(input.count)).class(styles.sectionCount).children(String(input.count)),
+        input.count === 0 ? [] : h.span.attr('data-work-section-count', String(input.count)).class(styles.sectionCount).children(String(input.count)),
       ),
   )
 }

@@ -727,9 +727,7 @@ describe('export and import', () => {
         },
       })
       const source = '/tmp/acme tools; echo hi'
-      const refused = yield* Effect.flip(
-        target.service.import({ document: sourcedDocument(source), plugins: ['acme'], install: true, apply: true }),
-      )
+      const refused = yield* Effect.flip(target.service.import({ document: sourcedDocument(source), plugins: ['acme'], install: true, apply: true }))
       assert.strictEqual(refused._tag, 'ConfigImportInvalid')
       assert.strictEqual(refused.hint, `Install it yourself (\`notre plugins install '${source}'\`), then import again without install.`)
     }),
