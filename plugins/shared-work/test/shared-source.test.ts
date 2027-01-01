@@ -96,7 +96,13 @@ describe('the Shared source of the joined work list', () => {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const home = yield* fs.makeTempDirectoryScoped()
-      const keep = (connection: object) => fs.writeFileString(path.join(home, 'shared-work.json'), JSON.stringify(connection))
+      const keep = (connection: {
+        readonly address: string
+        readonly workspace: string
+        readonly alias: string
+        readonly name?: string
+        readonly role?: string
+      }) => fs.writeFileString(path.join(home, 'shared-work.json'), JSON.stringify(connection))
       const kept = { address: 'http://localhost:9000', workspace: 'acme-docs', alias: 'secret:TEST' }
       yield* withPlugins([fixture(held)], kernel =>
         Effect.gen(function* () {
