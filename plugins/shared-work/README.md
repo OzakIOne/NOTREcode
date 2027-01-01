@@ -24,7 +24,7 @@ refuses, leaves the sheet exactly as it was: no row and no button that would ref
 
 ## Inviting a contributor, for a maintainer
 
-The maintainer's Shared page also holds **Invite a contributor**: type the person's login and press Invite. The link the
+The maintainer's Shared page also holds **Invite a contributor**: type the person's username and press Invite. The link the
 service answers appears once, in a masked field, with the time it has left; **Show** unmasks it to copy, and a refresh
 forgets it. The operation stays off the CLI, the agent tools and the MCP server: a value a person reads once has nowhere
 to go in a terminal history or a tool answer, and only a person sends this link.

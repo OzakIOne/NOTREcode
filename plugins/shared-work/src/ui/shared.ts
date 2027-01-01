@@ -550,13 +550,13 @@ const invite = (h: Html.H<typeof SharedMessage.Type>, model: SharedModel, now: n
     .children(
       h.h2.class(styles.chooseTitle).children('Invite a contributor'),
       h.label.class(styles.field).children(
-        'Their login',
+        'Their username',
         h.input
           .attr('type', 'text')
           .attr('autocomplete', 'off')
           .attr('spellcheck', 'false')
           .attr('data-shared-invitee', '')
-          .attr('placeholder', 'their login')
+          .attr('placeholder', 'their username')
           .class(styles.input)
           .value(model.invitee)
           .on('input', ({ value }) => SharedMessage.TypedInvitee({ value }))
@@ -704,8 +704,10 @@ export const SharedWorkNoDeps = SharedDef.make({
     ShareChoicesFailed: ($, { message }) => $.evolve({ sharingChoices: false, choicesError: message }),
     TypedInvitee: ($, { value }) => $.evolve({ invitee: value, inviteError: '' }),
     PressedInvite: $ => {
+      // Enter in the field is a press too: one invitation at a time, or a second link replaces the one just made.
+      if ($.model.inviting) return $
       const name = $.model.invitee.trim()
-      if (name === '') return $.evolve({ inviteError: 'Type the login of the person to invite.' })
+      if (name === '') return $.evolve({ inviteError: 'Type the username of the person to invite.' })
       return $.evolve({ inviting: true, inviteError: '', invitation: null, revealed: false }).run(InviteContributor.make({ name }))
     },
     Invited: ($, { invitation }) => $.evolve({ inviting: false, invitation, invitee: '', inviteError: '', revealed: false }),
@@ -713,7 +715,27 @@ export const SharedWorkNoDeps = SharedDef.make({
     ToggledInvitation: $ => $.evolve({ revealed: !$.model.revealed }),
     PressedRefresh: $ => $.evolve({ busy: true, notice: '', error: '' }).run(ReadShared.make({})),
     PressedDisconnect: $ => $.evolve({ busy: true }).run(DisconnectShared.make({})),
-    Disconnected: $ => $.evolve({ phase: 'away', list: null, busy: false, taken: [], error: '', notice: '' }),
+    // Everything that belonged to the list goes with it: its invitation link and its picks must not show on the next one.
+    Disconnected: $ =>
+      $.evolve({
+        phase: 'away',
+        list: null,
+        busy: false,
+        taken: [],
+        error: '',
+        notice: '',
+        candidates: [],
+        candidatesRead: false,
+        choices: [],
+        review: null,
+        reviewing: false,
+        choicesError: '',
+        choicesNotice: '',
+        invitee: '',
+        invitation: null,
+        inviteError: '',
+        revealed: false,
+      }),
   },
   view: (h, model) => {
     // The Workstreams entry (`Shared · 3 free`): the count once joined, and nothing at all before that, so the entry

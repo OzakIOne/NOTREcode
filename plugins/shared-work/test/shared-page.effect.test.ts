@@ -401,7 +401,7 @@ describe('Shared page', () => {
         .toBeAbsent()
         .click(Locator.attr('data-shared-invite'))
         .expect(Locator.attr('data-shared-invite-error'))
-        .toHaveText(/Type the login/u)
+        .toHaveText(/Type the username/u)
         .type(Locator.attr('data-shared-invitee'), 'kim')
         .click(Locator.attr('data-shared-invite'))
         .expectExact(InviteContributor.make({ name: 'kim' }))
@@ -432,6 +432,28 @@ describe('Shared page', () => {
       s.resolve(ReadShared, SharedMessage.NotJoined({})).send(invited)
       assert.notInclude(JSON.stringify(Schema.encodeSync(SharedWorkNoDeps.model)(s.model)), link, 'and so is what the page keeps')
       assert.strictEqual(Redacted.value(s.model.invitation?.link ?? Redacted.make('')), link, 'the field draws it from the redacted value')
+    }),
+  )
+
+  // Planted fault: keep the page's state on Disconnect, and the next list a person joins shows the last one's link.
+  it.effect('story: one press makes one invitation, and disconnecting forgets its link and the picks', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' })).resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      s.send(SharedMessage.TypedInvitee({ value: 'kim' }))
+      s.send(SharedMessage.PressedInvite())
+        .expectExact(InviteContributor.make({ name: 'kim' }))
+        .keepPending(InviteContributor.make({ name: 'kim' }))
+      s.send(SharedMessage.PressedInvite())
+      assert.strictEqual(s.pending.filter(entry => entry.command.name === 'shared-work/InviteContributor').length, 1, 'Enter again asks for no second link')
+      s.resolve(InviteContributor, SharedMessage.Invited({ invitation: { link: Redacted.make('the link'), endsAt: now + 48 * hour } }))
+      assert.isNotNull(s.model.invitation)
+      s.send(SharedMessage.Disconnected())
+      assert.strictEqual(s.model.invitation, null)
+      assert.deepStrictEqual(s.model.choices, [])
+      assert.strictEqual(s.model.review, null)
+      assert.strictEqual(s.model.candidatesRead, false, 'the next list reads its own open tasks')
     }),
   )
 
