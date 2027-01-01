@@ -41,7 +41,7 @@ const buildFailed = (error: unknown) =>
 export interface SandboxPages {
   readonly url: string
   readonly port: number
-  readonly files: ReadonlyArray<{ readonly fileName: string; readonly text: string }>
+  readonly files: ReadonlyArray<{ readonly fileName: string; readonly body: string | Uint8Array }>
 }
 
 /**
@@ -68,12 +68,17 @@ export const buildSandbox = (index: ReadonlyArray<SceneIndexEntry>) =>
 
     const outputs = Array.isArray(result) ? result : 'output' in result ? [result] : []
     return outputs.flatMap(output =>
+      // An asset keeps the bytes the build wrote: a font or an image decoded as text loses its invalid bytes (Q64).
       output.output.map(file => ({
         fileName: file.fileName,
-        text: file.type === 'asset' ? (typeof file.source === 'string' ? file.source : new TextDecoder().decode(file.source)) : file.code,
+        body: file.type === 'asset' ? file.source : file.code,
       })),
     )
   })
+
+/** A built file as a response: code and markup as text, an asset as the bytes the build wrote. */
+const fileResponse = (body: string | Uint8Array, options: { readonly headers: Record<string, string> }) =>
+  typeof body === 'string' ? HttpServerResponse.text(body, options) : HttpServerResponse.uint8Array(body, options)
 
 /** The built file a URL asks for: `/` is the page, and a URL the page routes itself answers with the page. */
 const fileFor = (files: SandboxPages['files'], requestUrl: string) => {
@@ -86,6 +91,7 @@ const contentType = (fileName: string): string => {
   if (fileName.endsWith('.css')) return 'text/css; charset=utf-8'
   if (fileName.endsWith('.svg')) return 'image/svg+xml'
   if (fileName.endsWith('.json')) return 'application/json'
+  if (fileName.endsWith('.woff2')) return 'font/woff2'
   return 'text/javascript; charset=utf-8'
 }
 
@@ -108,9 +114,7 @@ export const serveSandbox = Effect.fn('sandbox serve')(function* () {
     Effect.flatMap(HttpServerRequest.HttpServerRequest, request => {
       const found = fileFor(files, request.url)
       if (found === undefined) return Effect.succeed(HttpServerResponse.text('the viewer built no index.html', { status: 500 }))
-      return Effect.succeed(
-        HttpServerResponse.text(found.text, { headers: { 'content-type': contentType(found.fileName), 'cache-control': cacheControl(found.fileName) } }),
-      )
+      return Effect.succeed(fileResponse(found.body, { headers: { 'content-type': contentType(found.fileName), 'cache-control': cacheControl(found.fileName) } }))
     }),
   )
 

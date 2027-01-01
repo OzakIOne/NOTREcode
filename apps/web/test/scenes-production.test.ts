@@ -63,7 +63,7 @@ describe('the production bundle holds no scene tooling', () => {
             [],
             'the viewer kept the app shell assets: it is one page, not the installed app',
           )
-          const code = sandbox.filter(file => file.fileName.endsWith('.js')).map(file => file.text)
+          const code = sandbox.filter(file => file.fileName.endsWith('.js')).flatMap(file => (typeof file.body === 'string' ? [file.body] : []))
           assert.isAbove(code.length, 0, 'the viewer built JavaScript to read')
           // Nothing of the app shell arrives with a scene: the viewer lists scenes, and a scene loads its island alone.
           assert.deepStrictEqual(

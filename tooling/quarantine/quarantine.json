@@ -263,14 +263,6 @@
       "since": "2027-01-01",
       "reason": "red on main a532dcbbc48c (run cac78595c05a8efa): after the restore the line '2 disabled since archived' exists in the page but stays hidden for 45 s. Why it is hidden is not known, and it may be a product fault; the assertions stay",
       "issue": "plans/17-verification-debt.md Q63"
-    },
-    {
-      "file": "apps/web/test/scene-captures.system.test.ts",
-      "name": "the scene captures > in one viewer > scrolls the share sheet list at both viewports and reaches its last row, Lee",
-      "owner": "main-green lead",
-      "since": "2027-01-01",
-      "reason": "red on plain main on one fleet host (run 7b4220d546a55716): the phone case reads the list as scrollable where it expects it to fit. Five probe runs on the other hosts read it as not scrollable (539 of 539 px). Host dependence not reproduced; the likely cause is the Geist webfont not loading in the scene page, so the text uses the host's system font. Assertions stay",
-      "issue": "plans/17-verification-debt.md Q64"
     }
   ]
 }

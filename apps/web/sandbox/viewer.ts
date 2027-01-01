@@ -22,7 +22,13 @@ import { styles } from './styles.ts'
  * strings come from `styles.ts`, which the extractor folds; a `<style>` here keeps the two columns in the page itself,
  * so a scene is drawn where the viewer says it is even when the atomic stylesheet has not loaded yet.
  */
+// The page's Geist face, the one `base.css` declares for the app: the viewer does not load `base.css`, so without this face
+// every host draws the stack's system fallback, and a row that fits on one host wraps on another (Q64). `block` waits for
+// the file, so a picture never shows the fallback.
+const geist = new URL('../src/web/fonts/geist-latin-wght-normal.woff2', import.meta.url).href
+
 const layout = `<style>
+  @font-face { font-family: 'Geist'; font-style: normal; font-display: block; font-weight: 100 900; src: url('${geist}') format('woff2'); }
   #viewer { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100dvh; background: var(--notre-color-bg, #fafafa); color: var(--notre-color-fg, #171717); }
   @media (max-width: 767px) { #viewer { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } }
   /* A plugin page's features: one row per declared feature, its proofs under it (plans/sandbox.md §5B). */
