@@ -26,7 +26,7 @@ import {
   SharedWorkFailure,
 } from './contracts.ts'
 import { previewItems } from './preview.ts'
-import { sharedPage } from './ui-metadata.ts'
+import { sharedItem, sharedPage } from './ui-metadata.ts'
 
 const exposures = exposeTools({
   name: 'shared-work',
@@ -208,7 +208,7 @@ export const sharedWorkPlugin = () =>
         contribute(sharedList).impl({ name: 'service', strength: 'default', run: () => installed(client.list) }),
         contribute(sharedDisconnect).impl({ name: 'service', strength: 'default', run: () => installed(client.disconnect) }),
         whenLoaded(exposures),
-        contributeUi({ plugin: 'shared-work', entries: [sharedPage] }),
+        contributeUi({ plugin: 'shared-work', entries: [sharedPage, sharedItem] }),
       ]
     }),
   })

@@ -18,6 +18,10 @@ disabling Workstreams leaves the shared list, take and hand in working.
 A maintainer who runs their own service connects with its address instead: `notre shared-work connect --address
 https://<service address> --workspace <workspace> --alias secret:<ALIAS>`.
 
+A maintainer shares a task from the task itself: open it in Workstreams and its sheet ends with **Others will see**, the
+exact public title and text, then **Share this task**. An installation without a joined list, or a task the review
+refuses, leaves the sheet exactly as it was: no row and no button that would refuse.
+
 ## Operations
 
 | Operation               | Who             | What                                                                                   |
@@ -52,7 +56,10 @@ hint is `notre plugins enable workstream`, then review the tasks again. The othe
 - `test/shared-preview.test.ts`: the explicit public fields, and each refusal.
 - `test/shared-person.test.ts` checks the seven public tools and the actions reserved for a person.
 - `test/shared-address.test.ts`: the origin is checked before the token is read.
-- `test/switched-off.test.ts`: workstream alone, both on, and shared-work alone with a typed refusal that names Workstreams.
+- `test/switched-off.test.ts`: workstream alone, both on, shared-work alone with a typed refusal that names Workstreams,
+  the item sheet with shared work off (no empty row, no dead button), and Workstreams naming none of these operations.
+- `test/shared-item.effect.test.ts`: the sheet's item — the public text, Share sending exactly the review, a task already
+  shared, a refused share, and nothing at all when there is nothing to say.
 - `apps/work-service/test/worker.system.test.ts`: the take, hand-in and share paths against the Worker fixture.
 
 ## Settings and secrets
