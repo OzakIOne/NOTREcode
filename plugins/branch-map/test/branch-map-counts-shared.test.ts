@@ -127,7 +127,7 @@ describe('branchMap.counts', () => {
 
       assert.strictEqual(workReads(asked), 1, 'the second thread answers from the first thread of its repository')
       assert.deepStrictEqual(second, first)
-      assert.strictEqual(second.root, folderOf({ thread: 't-twin-a' }), "the answer is the read that filled it, another workspace of the repository")
+      assert.strictEqual(second.root, folderOf({ thread: 't-twin-a' }), 'the answer is the read that filled it, another workspace of the repository')
       // Both threads' branches are counted, whatever thread asked: nothing in the answer is per thread.
       assert.strictEqual(second.parked, 2)
     }),

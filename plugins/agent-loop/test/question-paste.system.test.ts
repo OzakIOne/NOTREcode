@@ -69,11 +69,7 @@ it.layer(platform, { excludeTestServices: true })(it => {
         yield* Effect.logInfo(`paste picture: ${JSON.stringify(afterImage)}`)
         // A later frame: the upload ends, the tile leaves "Uploading…" and the picture is a finished tile (not stuck).
         yield* Effect.promise(() =>
-          page.waitForFunction(
-            sel => !(document.querySelector(sel)?.textContent ?? '').includes('Uploading'),
-            card,
-            { timeout: 30_000 },
-          ),
+          page.waitForFunction(sel => !(document.querySelector(sel)?.textContent ?? '').includes('Uploading'), card, { timeout: 30_000 }),
         )
         const doneImage = yield* facts(page, card)
         yield* Effect.logInfo(`paste picture done: ${JSON.stringify(doneImage)}`)

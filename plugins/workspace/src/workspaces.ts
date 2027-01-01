@@ -1111,10 +1111,10 @@ export const workspaceContributions = ({
    */
   const unlandedIdentity = (repo: WorkspaceRepo) =>
     JjBase.readThrough(jj, { cwd: repo.path, base: repo.base }, base =>
-      jj.text(
-        ['log', '--no-graph', '-r', `(${base}) | ((${base})..@)`, '-T', 'commit_id ++ if(self.contained_in("::remote_bookmarks()"), "+", "") ++ "\n"'],
-        { cwd: repo.path, ignoreWorkingCopy: true },
-      ),
+      jj.text(['log', '--no-graph', '-r', `(${base}) | ((${base})..@)`, '-T', 'commit_id ++ if(self.contained_in("::remote_bookmarks()"), "+", "") ++ "\n"'], {
+        cwd: repo.path,
+        ignoreWorkingCopy: true,
+      }),
     )
 
   /**

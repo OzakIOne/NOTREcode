@@ -125,7 +125,11 @@ describe.concurrent('the leftovers list counts unlanded work per workspace', () 
         // A write in one workspace is not a count of the others (2027-01-01: one listing recounted all three after one
         // write, 18 processes against 3 for the workspace that stood still, so the two answered at the price of five).
         const [oneCost, everyCost] = [oneRuns - quietRuns, everyRuns - quietRuns]
-        assert.isBelow(oneCost, everyCost * 0.75, `one workspace's write cost ${String(oneCost)} jj processes of a count that every workspace's write costs (${String(everyCost)})`)
+        assert.isBelow(
+          oneCost,
+          everyCost * 0.75,
+          `one workspace's write cost ${String(oneCost)} jj processes of a count that every workspace's write costs (${String(everyCost)})`,
+        )
       }).pipe(Effect.provide(services)),
     60_000,
   )
@@ -178,20 +182,12 @@ describe.concurrent('the leftovers list counts unlanded work per workspace', () 
         yield* repo.jj.text(['describe', '-m', 'stacked work'], { cwd: stacked.path })
         yield* repo.jj.text(['bookmark', 'create', 'l-stacked', '-r', '@'], { cwd: stacked.path })
         yield* repo.jj.text(['git', 'push', '--bookmark', 'l-stacked'], { cwd: stacked.path })
-        assert.deepStrictEqual(
-          commitsOf(yield* listing(kernel)),
-          new Map([[under.id, 0]]),
-          "the first workspace's revision stands under that remote bookmark",
-        )
+        assert.deepStrictEqual(commitsOf(yield* listing(kernel)), new Map([[under.id, 0]]), "the first workspace's revision stands under that remote bookmark")
 
         // The bookmark goes, locally and on the remote: no remote holds that work any more.
         yield* repo.jj.text(['bookmark', 'delete', 'l-stacked'], { cwd: stacked.path })
         yield* repo.jj.text(['git', 'push', '--deleted'], { cwd: stacked.path })
-        assert.deepStrictEqual(
-          commitsOf(yield* listing(kernel)),
-          new Map([[under.id, 1]]),
-          'a work nobody pushed holds its own revisions again',
-        )
+        assert.deepStrictEqual(commitsOf(yield* listing(kernel)), new Map([[under.id, 1]]), 'a work nobody pushed holds its own revisions again')
       }).pipe(Effect.provide(services)),
     60_000,
   )
