@@ -74,9 +74,7 @@ const heldRecipe = Effect.gen(function* () {
   const file = path.resolve(import.meta.dirname, '../src/web/shell/regions.ts')
   const source = yield* fs.readFileString(file)
   const extractor = createCssExtractionService({ preset: notrecodePreset, matchers: ['@notrecode/design/css'] })
-  const held = objectsIn(extractor.extractStyles(source, file, new Set(['css']))).find(recipe =>
-    Object.keys(recipe).some(key => key.includes(':empty')),
-  )
+  const held = objectsIn(extractor.extractStyles(source, file, new Set(['css']))).find(recipe => Object.keys(recipe).some(key => key.includes(':empty')))
   assert.isDefined(held, 'regions.ts draws the seat’s hold as styles.held')
 
   return held ?? {}
@@ -157,8 +155,7 @@ const wrapper = (element: Element, id: string) => element.querySelector(`[data-u
 const seat = (element: Element, id: string) => wrapper(element, id)?.getAttribute('data-ui-hold')
 
 /** The hold states an item's wrapper is in now: `styles.held` holds the square in exactly one of these, or in none. */
-const statesOf = (element: Element, id: string) =>
-  holdStates.filter(state => wrapper(element, id)?.matches(state.slice(1)) === true)
+const statesOf = (element: Element, id: string) => holdStates.filter(state => wrapper(element, id)?.matches(state.slice(1)) === true)
 
 describe('the rail foot’s seats while a plugin’s item waits', () => {
   it.live('holds the square only in the states it waits in, on the class the CSS reads', () =>
@@ -230,7 +227,9 @@ describe('the rail foot’s seats while a plugin’s item waits', () => {
       const kernel = yield* SceneKernel.make({ scene: 'region-rail-foot-hold', fixtures: [] })
       // The launcher's code is in the page, and its first frames draw a hidden span marked waiting.
       yield* Effect.acquireRelease(
-        Effect.sync(() => PluginUi.registerContributions({ registry, entries: [notificationsLauncher], invoke: kernel.client.invoke, island: islandOf(Waiting) })),
+        Effect.sync(() =>
+          PluginUi.registerContributions({ registry, entries: [notificationsLauncher], invoke: kernel.client.invoke, island: islandOf(Waiting) }),
+        ),
         dispose => Effect.sync(dispose),
       )
       const { element, root } = yield* mount(registry, kernel)
@@ -253,7 +252,9 @@ describe('the rail foot’s seats while a plugin’s item waits', () => {
       const kernel = yield* SceneKernel.make({ scene: 'region-rail-foot-hold', fixtures: [] })
       // An item whose view hides itself for good: copy-url's own answer, with no waiting marker on it.
       yield* Effect.acquireRelease(
-        Effect.sync(() => PluginUi.registerContributions({ registry, entries: [notificationsLauncher], invoke: kernel.client.invoke, island: islandOf(Nothing) })),
+        Effect.sync(() =>
+          PluginUi.registerContributions({ registry, entries: [notificationsLauncher], invoke: kernel.client.invoke, island: islandOf(Nothing) }),
+        ),
         dispose => Effect.sync(dispose),
       )
       const { element, root } = yield* mount(registry, kernel)
