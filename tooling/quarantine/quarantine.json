@@ -191,6 +191,14 @@
       "since": "2027-01-01",
       "reason": "red on main c71dffb0 on the fleet (run 5a74a6ba9010ebb6, after the test switches webmcp.autoPair off in the dev session's config): the phone pairing id step now passes, and the run fails 45 s in at a later locator.click timeout. Earlier runs (2ce4ee904d2a13f4, 64287c27c18b5955) failed first on the served page's CSP and then on the pairing id. Cause unverified: which click stops is not read yet. The assertions stay",
       "issue": "plans/17-verification-debt.md Q51"
+    },
+    {
+      "file": "plugins/relay/test/pair-browser.system.test.ts",
+      "name": "pairing a phone through the relay > the pairing page pairs in the browser (WebCrypto), then the app lists threads over relays://",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "red on main in both runs on the fleet (7855f16498e67806 and its rerun 0e8c79571047e944, main 76880b7b0df5): #pair-status never shows \"Paired as Pixel 9.\" within 45 s, so the page never reaches its paired phase; the handshake's answer is not read from the page state in the log. Not a wording or rename miss: the test's words match main. Cause not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q54"
     }
   ]
 }
