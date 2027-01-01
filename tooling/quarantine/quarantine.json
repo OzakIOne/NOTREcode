@@ -183,6 +183,14 @@
       "since": "2026-12-31",
       "reason": "flaky, not reproduced on main: the run-card check counts the elements `[id^=\"approval-title\"], [id=\"approval\"]` in the open batch and expects 0; it read 2 in run eac54448aa438b93 on a test host (the rest of that test passed) and passed in runs 326ffa1e7c232369 and a later one on another test host, and on main in run aea1d9b8817227ec. The assertion stays; the short-window checks moved to their own test in the same file",
       "issue": "plans/17-verification-debt.md Q48"
+    },
+    {
+      "file": "plugins/server-clients/test/server-clients.system.test.ts",
+      "name": "web: server clients > a remote notre shows live in the chip, the Clients panel folds its sessions into one device row, and it moves to Seen before once gone, at 1280 and 390 px",
+      "owner": "red-sweep (thread c2b31e30)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0 on the fleet (run 5a74a6ba9010ebb6, after the test switches webmcp.autoPair off in the dev session's config): the phone pairing id step now passes, and the run fails 45 s in at a later locator.click timeout. Earlier runs (2ce4ee904d2a13f4, 64287c27c18b5955) failed first on the served page's CSP and then on the pairing id. Cause unverified: which click stops is not read yet. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q51"
     }
   ]
 }

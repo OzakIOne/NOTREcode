@@ -10,11 +10,9 @@ import {
   openThreads,
   pairedTools,
   platform,
-  pointAtServer,
   seeAttached,
   seePopoverContract,
   seeText,
-  setupLeft,
   stopSupervisorOnClose,
   type Viewport,
   webmcpBrowser,
@@ -23,10 +21,10 @@ import {
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
- * The `server-clients` web surface on the real thing: a real `notre serve` process tracks its connections, a real `notre`
+ * The `server-clients` web surface on the real thing: the dev session's own server tracks its connections, a real `notre`
  * command from another home calls it over this machine's own address (`--remote-url http://<lan-ip>:<port>`, so the
- * server records a remote session, not loopback), and the page — served by the dev Vite server, pointed at that server
- * — shows it live: the status-bar chip counts it, and the Clients panel folds the CLI's one-shot calls and its live watcher
+ * server records a remote session, not loopback), and the page — served by the dev Vite server, talking to that server —
+ * shows it live: the status-bar chip counts it, and the Clients panel folds the CLI's one-shot calls and its live watcher
  * into one device row (who, what client, where, since when, what it runs), expandable to its sessions, that moves to
  * "Seen before" once the watcher stops. `NOTRECODE_SCREENSHOTS=1` writes
  * `plugins/server-clients/artifacts/server-clients-{desktop,phone}-0{1,2,3}-*.png`.
@@ -65,26 +63,6 @@ const runIn = (options: { readonly home: string; readonly args: ReadonlyArray<st
         stderr: 'pipe',
       }),
     )
-  })
-
-/** What `notre serve --json` prints once bound: the endpoints it serves. */
-const Endpoints = Schema.fromJsonString(Schema.Struct({ url: Schema.String, wsUrl: Schema.String }))
-
-/** `notre serve --json` prints its endpoints on stdout once bound; stderr is drained so the server never blocks on a pipe. */
-const startServe = (options: { readonly home: string; readonly env: Readonly<Record<string, string>> }) =>
-  Effect.gen(function* () {
-    const child = yield* runIn({ home: options.home, args: ['serve', '--no-hot', '--json', '--port', '0'], env: options.env })
-    yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
-    const line = yield* child.stdout.pipe(
-      Stream.decodeText,
-      Stream.splitLines,
-      Stream.filter(candidate => candidate.startsWith('{')),
-      Stream.runHead,
-    )
-    if (Option.isNone(line)) return yield* Effect.die(new Error(`notre serve exited ${yield* child.exitCode} before printing its address`))
-    const endpoints = yield* Schema.decodeUnknownEffect(Endpoints)(line.value)
-
-    return { child, url: endpoints.url }
   })
 
 /** The address this machine answers on, so the CLI's call reaches the server from a non-loopback one: the point. */
@@ -243,59 +221,48 @@ describe('web: server clients', () => {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-web-clients-' })
-          const serveHome = path.join(scratch, 'serve')
           const cliHome = path.join(scratch, 'cli')
           const webToken = `web-${WallClock.randomId()}`
           const remoteToken = `remote-${WallClock.randomId()}`
           const secrets = { NOTRECODE_SECRET_WEB: webToken, NOTRECODE_SECRET_REMOTE: remoteToken }
-          yield* fs.makeDirectory(serveHome, { recursive: true })
           yield* fs.makeDirectory(cliHome, { recursive: true })
-          yield* stopSupervisorOnClose({ home: serveHome })
           yield* stopSupervisorOnClose({ home: cliHome })
-          yield* fs.writeFileString(
-            path.join(serveHome, 'config.json'),
-            `${JSON.stringify(
-              setupLeft({
-                participant: { id: 'owner', kind: 'human' },
-                // Off by default: the test opens its panel through the page's own tools.
-                plugins: { builtin: { webmcp: { enabled: true } } },
-                server: {
-                  host: '0.0.0.0',
-                  port: 0,
-                  tokens: [
-                    { token: 'secret:WEB', participant: { id: 'owner', kind: 'human' } },
-                    { token: 'secret:REMOTE', participant: { id: 'remote-cli', kind: 'human' } },
-                  ],
-                  // Who is connected is @admin only (rule 11): the server must serve it to this token.
-                  expose: ['@default', '@ui', '@admin', '@tools'],
-                },
-              }),
-              null,
-              2,
-            )}\n`,
-          )
           yield* fs.writeFileString(
             path.join(cliHome, 'config.json'),
             `${JSON.stringify({ server: { tokens: [{ token: 'secret:REMOTE', participant: { id: 'remote-cli', kind: 'human' } }] } }, null, 2)}\n`,
           )
 
-          const serve = yield* Effect.acquireRelease(startServe({ home: serveHome, env: secrets }), ({ child }) => child.kill().pipe(Effect.ignore))
-          const port = serve.url.slice(serve.url.lastIndexOf(':') + 1)
+          // The remote CLI calls this machine's own address, not loopback, so the server records a remote session. The dev
+          // session listens on every interface (loopback still reaches it for the login) and takes the remote CLI as its
+          // second participant: no second server.
           const address = yield* localAddress
           if (address === '') return yield* Effect.die(new Error('this machine has no non-loopback address, so a remote session cannot be proven'))
-          const remoteUrl = `http://${address}:${port}`
           const host = 'my-machine'
           const remoteEnv = { NOTRECODE_SECRET_REMOTE: remoteToken }
           // Chromium 159's local-network check refuses the page's own loopback WebSocket; this suite drives a real server
           // on this machine, so the check is off for the browser (the app itself is unchanged).
-          const { openAt, pageErrors } = yield* openSession(script, {
+          const { openAt, pageErrors, home: serveHome } = yield* openSession(script, {
             browserArgs: [...webmcpBrowser, '--disable-features=LocalNetworkAccessChecks'],
-            devArgs: ['--token', webToken],
+            devArgs: ['--token', webToken, '--host', '0.0.0.0'],
+            env: { NOTRECODE_WEB_SECOND_PARTICIPANT: 'remote-cli', NOTRECODE_WEB_SECOND_TOKEN: remoteToken },
           })
+          // The dev session's loopback tab pairs itself (`webmcp.autoPair` is on by default), so the phone's Pair WebMCP press
+          // never shows the pairing id the helper waits for. This switches the automatic pairing off in the session's own config.
+          const serveConfig = path.join(serveHome, 'config.json')
+          const serveConfigBody = (yield* fs.exists(serveConfig)) ? JSON.parse(yield* fs.readFileString(serveConfig)) : {}
+          yield* fs.writeFileString(
+            serveConfig,
+            `${JSON.stringify({ ...serveConfigBody, plugins: { ...serveConfigBody.plugins, builtin: { ...serveConfigBody.plugins?.builtin, webmcp: { config: { autoPair: false } } } } }, null, 2)}\n`,
+          )
 
           for (const viewport of viewports) {
             const page = yield* openAt(viewport, '/', { serviceWorkers: 'block' })
-            yield* pointAtServer(page, `ws://127.0.0.1:${port}`)
+            // The page talks to this session's own server: its port is the one the remote CLI dials on this machine's address,
+            // and the login dials on loopback.
+            const served = yield* Effect.promise(() => page.locator('meta[name="notrecode-server"]').getAttribute('content'))
+            const port = new URL(served ?? '').port
+            const remoteUrl = `http://${address}:${port}`
+            const loginOrigin = `http://127.0.0.1:${port}`
             yield* openThreads(page, viewport)
             yield* openStatusRow(page, viewport)
             // Nothing remote is connected yet: the status bar shows nothing, not an empty chip.
@@ -374,7 +341,6 @@ describe('web: server clients', () => {
             // Owner-decided (2026-12-05): Revoke also ends a browser login. A client on a login's token (minted by
             // `notre web sign-in`, traded at POST /web/login) is that login's row; its Revoke… asks in an alert dialog.
             // It stays on loopback: a login is bound to the host it signed in on, and none is minted for a plain-HTTP LAN one.
-            const loginOrigin = `http://127.0.0.1:${port}`
             const token = yield* loginToken({ home: serveHome, origin: loginOrigin, env: secrets })
             const loginHome = path.join(scratch, `login-${viewport.name}`)
             yield* fs.makeDirectory(loginHome, { recursive: true })
@@ -397,7 +363,7 @@ describe('web: server clients', () => {
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),
-      // Boots Vite and its runtime, a real `notre serve`, Chromium and, per viewport, a remote CLI watcher that must start,
+      // Boots Vite and its runtime, Chromium and, per viewport, a remote CLI watcher that must start,
       // connect, show up, stop and close; the work is cross-process by design and the machine may be loaded.
       240_000,
     )
