@@ -25,7 +25,7 @@ export interface SectionKernel {
   readonly invoke: (operation: string, input: Schema.Json) => Effect.Effect<Schema.Json, SectionCallFailed>
 }
 
-class SectionCallFailed extends Schema.TaggedError<SectionCallFailed>()('SectionCallFailed', {
+export class SectionCallFailed extends Schema.TaggedError<SectionCallFailed>()('SectionCallFailed', {
   operation: Schema.String,
   message: Schema.String,
   hint: Schema.String,

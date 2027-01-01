@@ -44,6 +44,7 @@ import { pluginKvTransfer } from '@notrecode/storage/plugin-kv'
 import { ConfigStoreFailure, type ConfigStoreShape, type ConfigTarget, type JsonObject } from '@notrecode/runtime-contracts/services'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { shellWord } from '@notrecode/runtime-contracts/notre-command'
 
 /** Restoring stored plugin data from an import is a person's step, and the owner's own agent in full access takes it too. */
 const restoreDataStep = {
@@ -334,7 +335,7 @@ const Installed = Schema.Struct({ version: Schema.String, lock: Schema.Struct({ 
 const notInstalledHint = (id: string, source: string | undefined): string =>
   source === undefined
     ? `${id} is not installed here: install it (\`notre plugins install <its directory, a git URL or npm:package>\`), then import again; its settings are skipped until then.`
-    : `${id} is not installed here: install it from the document's own source (\`notre plugins install ${source}\`), then import again; its settings are skipped until then.`
+    : `${id} is not installed here: install it from the document's own source (\`notre plugins install ${shellWord(source)}\`), then import again; its settings are skipped until then.`
 
 /** The list without `kind: 'builtin'` rows: the built-ins ship with every installation, so a share names only what to install. */
 const nonBuiltinRows = (installed: Schema.Json | null): Schema.Json | null => {
@@ -1579,7 +1580,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
             error =>
               new ConfigImportInvalid({
                 message: `${plugin.id} could not be installed from ${plugin.source}: ${error.message}`,
-                hint: `Install it yourself (\`notre plugins install ${plugin.source}\`), then import again without install.`,
+                hint: `Install it yourself (\`notre plugins install ${shellWord(plugin.source)}\`), then import again without install.`,
               }),
           ),
         ),
