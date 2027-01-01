@@ -10,7 +10,7 @@ import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { workstreamPlugin } from '@notrecode/workstream'
 import { workstreamBoard } from '@notrecode/workstream/contracts'
 import { WorkSources, type SourceAnswer, type SourceRow, workstreamRows, workstreamSources } from '@notrecode/workstream/sources'
-import { Effect, Schema } from 'effect'
+import { Effect, FileSystem, Path, Schema, type Scope } from 'effect'
 import { scratchRepository } from './work-fixture.ts'
 
 const exposureBase = definePlugin({
@@ -23,17 +23,17 @@ const exposureBase = definePlugin({
 const projectsList = defineOperation({
   id: 'projects.list',
   kind: 'query',
-  description: 'The scratch repository as the only project.',
+  description: 'The scratch repository and whichever project a test adds beside it.',
   input: Schema.Struct({ images: Schema.optionalKey(Schema.Boolean) }),
   output: Schema.Struct({ projects: Schema.Array(Schema.Struct({ path: Schema.String })) }),
 })
 
-const inProject = (root: string) =>
+const inProject = (...roots: ReadonlyArray<string>) =>
   definePlugin({
     id: 'one-project',
     version: '1.0.0',
     operations: [projectsList],
-    setup: Effect.succeed([contribute(projectsList).impl({ name: 'one', run: () => Effect.succeed({ projects: [{ path: root }] }) })]),
+    setup: Effect.succeed([contribute(projectsList).impl({ name: 'one', run: () => Effect.succeed({ projects: roots.map(root => ({ path: root })) }) })]),
   })
 
 /** A plugin workstream has never heard of, with its own words for its states. */
@@ -57,11 +57,26 @@ const bed = (over: Partial<SourceRow> = {}): SourceRow => ({
   ...over,
 })
 
-const withPlugins = <A, E>(plugins: ReadonlyArray<Plugin>, body: (kernel: KernelShape) => Effect.Effect<A, E>) =>
+/** A project no read can open: its work root is a file, so not one work file of it can be listed. */
+const unreadableProject = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const folder = yield* fs.makeTempDirectoryScoped()
+  yield* fs.writeFileString(path.join(folder, 'plans'), 'not a folder of work files')
+
+  return folder
+})
+
+const withPlugins = <A, E>(
+  plugins: ReadonlyArray<Plugin>,
+  body: (kernel: KernelShape) => Effect.Effect<A, E>,
+  besides: Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path | Scope.Scope> = Effect.succeed([]),
+) =>
   Effect.gen(function* () {
     const scratch = yield* scratchRepository
+    const projects = [scratch.root, ...(yield* besides)]
     return yield* Effect.gen(function* () {
-      return yield* body(yield* makeKernel([exposureBase, workstreamPlugin(), inProject(scratch.root), ...plugins]))
+      return yield* body(yield* makeKernel([exposureBase, workstreamPlugin(), inProject(...projects), ...plugins]))
     }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
@@ -156,6 +171,28 @@ describe('the joined work list', () => {
           const broken = yield* kernel.invoke(workstreamRows, { source: 'broken' })
           assert.deepStrictEqual([broken.sources[0]?.state, broken.sources[0]?.reason], ['failed', 'Could not read Broken. Sign in again.'])
         }),
+    ),
+  )
+
+  it.effect('names a project the board could not read, instead of leaving it out of the answer', () =>
+    withPlugins(
+      [],
+      kernel =>
+        Effect.gen(function* () {
+          const board = yield* kernel.invoke(workstreamBoard, { changelog: false })
+          const unreadable = board.projects.filter(project => project.error !== null)
+          assert.strictEqual(unreadable.length, 1, 'the board read one project and not the other')
+          const name = unreadable[0]?.name ?? ''
+          const joined = yield* kernel.invoke(workstreamRows, {})
+          const named = joined.sources.filter(status => status.title === name)
+          assert.deepStrictEqual(named.map(status => status.state), ['failed'], 'the project no read could open is named, once')
+          assert.deepStrictEqual(
+            named.map(status => status.reason.includes('the work files could not be read')),
+            [true],
+            'with the reason the board gave',
+          )
+        }),
+      Effect.map(Effect.orDie(unreadableProject), folder => [folder]),
     ),
   )
 

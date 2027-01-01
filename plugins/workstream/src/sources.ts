@@ -103,6 +103,11 @@ export interface SourceAnswer {
   readonly lines?: ReadonlyArray<SourceLine>
   readonly more?: boolean
   readonly behind?: boolean
+  /**
+   * The projects its read could not open at all, each with the reason the board gave (`projects[].error`): their rows are
+   * missing, which the joined list then says instead of leaving them out of the answer.
+   */
+  readonly unreadable?: ReadonlyArray<{ readonly name: string; readonly error: string }>
 }
 
 /** The reason a source's stages are the last known ones: its board reads new commits behind the answer. */
@@ -198,7 +203,8 @@ const joinWork = (parts: ReadonlyArray<WorkRows>): WorkRows => {
   const placed = Map.groupBy(waiting, line => placeOf(line.of.source, line.of.id))
 
   return {
-    sources: parts.flatMap(part => part.sources),
+    // One status per id: two sources that read the same board name one project they could not open once, not twice.
+    sources: [...new Map(parts.flatMap(part => part.sources).map(status => [status.id, status])).values()],
     rows: inPlace(
       rows
         .map(row => {
@@ -217,6 +223,18 @@ const failedSource = (source: Pick<WorkSource, 'id' | 'title'>, reason: string):
   sources: [{ id: source.id, title: source.title, state: 'failed', reason }],
   rows: [],
   unplaced: [],
+})
+
+/**
+ * A project a source's read could not open, carried the way a failed source is: one status per project, so every view that
+ * draws a source's state draws this one too and names the project it could not read. Its id names no source, so two sources
+ * reading one board say it once.
+ */
+const unreadableStatus = (each: { readonly name: string; readonly error: string }): SourceStatus => ({
+  id: `project:${each.name}`,
+  title: each.name,
+  state: 'failed',
+  reason: `Could not read ${each.name}: ${each.error}`,
 })
 
 const Hinted = Schema.Struct({ hint: Schema.NonEmptyString })
@@ -251,10 +269,13 @@ const defineWorkSource = (definition: {
       match: { keys: [source.id] },
       run: ({ waitMs = defaultWaitMs }) =>
         read.pipe(
-          Effect.map(({ rows = [], lines = [], more = false, behind = false }) =>
+          Effect.map(({ rows = [], lines = [], more = false, behind = false, unreadable = [] }) =>
             joinWork([
               {
-                sources: [behind ? statusOf(source, 'behind', behindReason) : statusOf(source, more ? 'more' : 'complete')],
+                sources: [
+                  behind ? statusOf(source, 'behind', behindReason) : statusOf(source, more ? 'more' : 'complete'),
+                  ...unreadable.map(unreadableStatus),
+                ],
                 rows: rows.map(row => ({ ...row, source: source.id, lines: [] })),
                 unplaced: lines.map(line => ({ ...line, by: source.id })),
               },

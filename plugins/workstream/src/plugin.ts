@@ -2080,9 +2080,15 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             source: ownSources[kind],
             read: Effect.gen(function* () {
               const board = yield* (yield* Kernel).invoke(workstreamBoard, { kind, changelog: false })
+              // A project its read could not open holds no row here: the joined list names it instead of leaving it out.
+              const unreadable = board.projects.flatMap(project => (project.error === null ? [] : [{ name: project.name, error: project.error }]))
 
               // The rows are the last known stages while a project's commits are behind: the source says so, never complete.
-              return { rows: board.rows.map(ownRow), behind: board.projects.some(project => project.commits !== 'current') }
+              return {
+                rows: board.rows.map(ownRow),
+                behind: board.projects.some(project => project.commits !== 'current'),
+                ...(unreadable.length === 0 ? {} : { unreadable }),
+              }
             }),
           }),
         ),
