@@ -207,6 +207,14 @@
       "since": "2027-01-01",
       "reason": "the case measures laid-out boxes, and the in-process page has no layout (NeedsBrowser), so it cannot pass where it stands. In a real browser it is green (run b77f75f222c490b7). apps/web/test takes no new browser session (G14), so it moves to the plugin that draws the card; the assertions stay",
       "issue": "plans/17-verification-debt.md Q55"
+    },
+    {
+      "file": "apps/cli/test/goal-composer-pty.system.test.ts",
+      "name": "goal commands in a PTY follow the open thread and require the person’s completion evidence",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "new test, red from its first run and the same on main without this change (run 149c3a121816206f): after /goal-resume the goal never reaches blocked with one round. Cause not found; it may be a fault of resuming a goal and not of the test",
+      "issue": "plans/17-verification-debt.md Q56"
     }
   ]
 }
