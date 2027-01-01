@@ -112,8 +112,6 @@ const elementRules: ReadonlyArray<ElementRule> = [
       'tab strip: plugins/config/src/ui/settings-sections-component.ts', // the settings fold, a vertical tablist over its own group rows
       'tab strip: plugins/docklayout/src/ui/view.ts', // the dock strips and the rail: drag-aware tab rows of its own
       'tab strip: plugins/memory/src/ui/memory.ts', // the memory panel's own tab row
-      'tab strip: plugins/plugin-manager/src/ui/discover/steps.ts', // to fix: b3mt6ys8
-      'tab strip: plugins/pr-cockpit/src/ui/pull-request-review/writing-field.ts', // to fix: b3mt6ys8
     ],
   },
   {

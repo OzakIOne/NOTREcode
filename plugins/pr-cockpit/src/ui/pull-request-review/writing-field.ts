@@ -7,6 +7,7 @@ import type { MentionSuggestion } from '../../domain/writing-completion.ts'
 import { Markdown, parseMarkdown } from '../components/markdown.ts'
 import { remarkLinkMessageFor } from '../pull-request-detail/remark-link-press.ts'
 import { css } from '@notrecode/design/css'
+import { tabStrip } from '@notrecode/web-plugin/tab-strip'
 import { ReviewMessage, reviewFieldKey } from './pull-request-review-message.ts'
 import type { ReviewField } from './pull-request-review-message.ts'
 import { reviewing } from './review-context.ts'
@@ -135,41 +136,6 @@ export const writingTabRefAt = (field: ReviewField, mode: WritingMode) => Writin
 const styles = {
   root: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),
   tabsRow: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, paddingInline: 1.5, paddingTop: 0.75, paddingBottom: 0.5 }),
-  tabs: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 0.25,
-    padding: 0.25,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'md',
-    backgroundColor: 'bg-muted',
-  }),
-  tab: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: '24px',
-    paddingInline: 0.75,
-    paddingBlock: 0.25,
-    borderWidth: '0',
-    borderRadius: 'sm',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    fontFamily: 'sans',
-    fontSize: 'xs',
-    fontWeight: 'medium',
-    cursor: 'pointer',
-    transitionProperty: 'background-color, color',
-    transitionDuration: 'fast',
-    transitionTimingFunction: 'hover',
-    _hover: { color: 'fg' },
-    '&[aria-selected="true"]': { backgroundColor: 'bg-raised', color: 'fg', $raw: { boxShadow: '0 1px 2px rgb(0 0 0 / 0.12)' } },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    _motionReduce: { transitionProperty: 'none' },
-    phone: { minHeight: 'tap', paddingInline: 1 },
-  }),
   stack: css.class({ display: 'grid', minWidth: 0 }),
   panel: css.class({ gridArea: '1 / 1', minWidth: 0 }),
   textarea: css.class({
@@ -360,7 +326,7 @@ export const WritingFieldSurface = (h: ReviewH, props: WritingFieldProps) => {
       .attr('aria-controls', panelId)
       .attr('tabIndex', props.mode === which ? '0' : '-1')
       .ref(writingTabRefAt(props.field, which))
-      .class(`${styles.tab} ${phoneTargets}`)
+      .class(tabStrip.tab)
       .disabled(props.disabled === true)
       .on('click', ({ pointerType }) => reviewing(ReviewMessage.SelectedWritingMode({ field: props.field, mode: which, focusTextarea: pointerType !== '' })))
       .on(
@@ -499,7 +465,7 @@ export const WritingFieldSurface = (h: ReviewH, props: WritingFieldProps) => {
     .children(
       h.div.class(styles.tabsRow).children(
         h.div
-          .class(styles.tabs)
+          .class(tabStrip.list)
           .attr('role', 'tablist')
           .attr('aria-label', `${props.label} writing mode`)
           .children(tab('write', ids.writeTab, ids.writePanel, 'Write'), tab('preview', ids.previewTab, ids.previewPanel, 'Preview')),

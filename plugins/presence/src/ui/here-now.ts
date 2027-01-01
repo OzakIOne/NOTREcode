@@ -5,6 +5,7 @@ import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { CountBadge } from '@notrecode/web-plugin/count-badge'
 import { classes, phoneTargets, truncate } from '@notrecode/web-plugin/design'
 import { deviceStore } from '@notrecode/web-plugin/device-store'
 import { closeButton } from '@notrecode/web-plugin/dialog-chrome'
@@ -285,16 +286,6 @@ const styles = {
   chevron: css.class({ flex: 'none', transitionProperty: 'transform', transitionDuration: 'fast', transitionTimingFunction: 'out' }),
   chevronOpen: css.class({ transform: 'rotate(90deg)' }),
   label: css.class({ flex: 1, minWidth: 0 }),
-  count: css.class({
-    flex: 'none',
-    minWidth: '18px',
-    paddingInline: 0.75,
-    borderRadius: 'full',
-    backgroundColor: 'bg-hover',
-    color: 'fg-muted',
-    textAlign: 'center',
-    fontVariantNumeric: 'tabular-nums',
-  }),
   rows: css.class({ display: 'flex', flexDirection: 'column', gap: 'px', margin: 0, padding: 0, listStyle: 'none' }),
   nested: css.class({ paddingLeft: 2 }),
   entry: css.class({ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0 }),
@@ -903,7 +894,7 @@ export const HereNowNoDeps = Def.make({
               h.span.class(classes(iconMasks.chevron, styles.chevron, model.collapsed ? false : styles.chevronOpen)).attr('aria-hidden', 'true'),
               h.span.class(classes(styles.label, truncate)).children('Here now'),
               // Nobody here but who left: no "0" beside them.
-              total > 0 && h.span.class(styles.count).attr('data-part', 'here-count').children(String(total)),
+              total > 0 && h.span.class(CountBadge.pill).attr('data-part', 'here-count').children(CountBadge.text(total)),
             ),
           agentsMenu(h, model),
         ),
