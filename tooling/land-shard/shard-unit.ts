@@ -32,7 +32,7 @@ import { ShardSkips } from './shard-skips.ts'
  * there), the other hosts start at once.
  *
  * `SHARD_LIKELY_RED` names a list of files that lead those of `SHARD_FIRST` and are planned before the longer ones, so they
- * run in the first batches (the gate's likely reds, `late_to_rest` in tooling/land-queue/land-git.sh).
+ * run in the first batches (the files an earlier gate on that host refused a line for, `land-git.sh`'s `failed.files`).
  *
  * `SHARD_AWAY_FILES` names a list of files the local host runs itself (a gate's floor: the line's own test files). Those
  * whose tests may skip here (`hostBound`) also run on the first other host that answers, with its first batch, whatever

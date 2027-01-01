@@ -134,18 +134,20 @@ check "the phases are written down" 'grep -q "	floor\$" "$G/phases.tsv" && grep 
 fi
 
 if want likely; then
-# The files earlier gates saw red (lander red-first) lead the shards' list, so this host starts no run of its own for them.
+# The files earlier gates saw red (lander red-first) lead the floor, which no deadline cuts: this host runs them itself,
+# right after the early floor, and the rest goes to the shards.
 mkdir -p "$T/x/logs/20261222-101500-one"; echo src/a.ts >"$T/x/logs/20261222-101500-one/changed.files"
 printf '%s\n' "extra2.test.ts > it > holds" "guard.test.ts > it > holds" >"$T/x/logs/20261222-101500-one/tests.failing"
 run guard.test.ts changed.test.ts extra1.test.ts extra2.test.ts
-check "a likely-red file leads the shards' files, named to them as first, and this host starts no third run" '[ "$RC" = 0 ] && [ "$(cat "$T/shard-files")" = "extra2.test.ts extra1.test.ts" ] && grep -q "extra2.test.ts" "$T/shard-first" && ! grep -q "extra" "$T/runs" && [ "$(grep -c . "$T/runs")" = 1 ] && ! grep -q "floor-late" "$G/phases.tsv"'
-check "a likely-red file the early floor holds does not run twice, and four files are counted" '[ "$(ran guard.test.ts)" = 1 ] && [ "$(cat "$G/tests.ran")" = 4 ]'
+check "a likely-red file runs here in the floor, once, and the shards get only the rest" '[ "$RC" = 0 ] && [ "$(ran extra2.test.ts)" = 1 ] && [ "$(cat "$T/shard-files")" = "extra1.test.ts" ] && [ "$(cat "$G/tests.ran")" = 4 ]'
+check "it is the floor file the early floor does not hold, so it runs right after it" 'grep -qx extra2.test.ts "$G/floor.files" && [ "$(grep -c . "$T/runs")" = 2 ] && grep -q "floor-late" "$G/phases.tsv"'
+
 echo extra2.test.ts >"$T/red"; run guard.test.ts changed.test.ts extra1.test.ts extra2.test.ts
-check "a red in a likely-red file is red, under a green floor" 'red && [ "$(cat "$G/tests.floor.rc")" = 0 ] && grep -q "FAIL  extra2.test.ts" "$G/tests.log"'
+check "a red in a likely-red file is red, and it is the floor's red now" 'red && [ "$(cat "$G/tests.floor.rc")" = 1 ] && grep -q "FAIL  extra2.test.ts" "$G/tests.log"'
 : >"$T/red"; OWN=slow.test.ts run guard.test.ts changed.test.ts slow.test.ts extra1.test.ts extra2.test.ts
-check "the line's own file over the per-file cap stays in the floor while the likely-red one moves" '[ "$RC" = 0 ] && [ "$(ran slow.test.ts)" = 1 ] && [ "$(cat "$T/shard-files")" = "extra2.test.ts extra1.test.ts" ] && [ "$(cat "$G/floor.moved")" = extra2.test.ts ] && [ "$(cat "$G/tests.ran")" = 5 ]'
+check "the line's own file over the per-file cap and the likely-red one both run here, ahead of the rest" '[ "$RC" = 0 ] && [ "$(ran slow.test.ts)" = 1 ] && [ "$(ran extra2.test.ts)" = 1 ] && [ "$(cat "$T/shard-files")" = "extra1.test.ts" ] && [ "$(cat "$G/tests.ran")" = 5 ]'
 SINGLE=1 run guard.test.ts changed.test.ts extra1.test.ts extra2.test.ts
-check "without shards it leads the rest: two runs, every file once" '[ "$RC" = 0 ] && [ "$(grep -c . "$T/runs")" = 2 ] && [ "$(ran extra2.test.ts)" = 1 ] && [ "$(ran extra1.test.ts)" = 1 ] && [ "$(cat "$G/tests.ran")" = 4 ]'
+check "without shards every selected file still runs exactly once, here" '[ "$RC" = 0 ] && [ -z "$(grep -o "[a-z0-9]*\.test\.ts" "$T/runs" | sort | uniq -d)" ] && [ "$(cat "$G/tests.ran")" = 4 ]'
 rm -rf "$T/x/logs"/*; : >"$T/red"
 fi
 
@@ -260,7 +262,7 @@ run
 everywhere() { { grep -o '[a-z0-9]*\.test\.ts' "$T/runs"; tr ' ' '\n' <"$T/shard-files"; } | sort; }
 check "by default the selection gets both settings and the reds of the kept gate" '[ "$(cat "$G/red-before.files")" = "$(printf "extra2.test.ts\nguard.test.ts\ntwo.test.ts")" ] && grep -q "\"unrelated\":{\"files\":\[\"two.test.ts\"\]" "$G/select.json" && grep -q "\"slow\":\[\"slow.test.ts\"\]" "$G/select.json"'
 check "early floor, floor and shards together run every selected file once, and nothing else" '[ "$RC" = 0 ] && [ "$(everywhere)" = "$(printf "%s.test.ts\n" changed extra1 extra2 guard)" ] && [ "$(cat "$G/tests.ran")" = 4 ]'
-check "a file that was red before leads the shards' files, and does not run here as well" '[ -z "$(ran extra2.test.ts | grep -v "^0$")" ] && [ "$(cat "$T/shard-files")" = "extra2.test.ts extra1.test.ts" ]'
+check "a file that was red before runs here in the floor and once, and the shards get the rest" '[ "$(ran extra2.test.ts)" = 1 ] && [ "$(cat "$T/shard-files")" = "extra1.test.ts" ]'
 SINGLE=1 run
 check "so does an unsharded gate" '[ "$RC" = 0 ] && [ "$(grep -o "[a-z0-9]*\.test\.ts" "$T/runs" | sort)" = "$(printf "%s.test.ts\n" changed extra1 extra2 guard)" ]'
 rm "$T/case.json"

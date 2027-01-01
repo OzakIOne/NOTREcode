@@ -693,7 +693,7 @@ system file (`own`, `cut` and `reached`, and any `*.system.test.ts` whatever its
 files closest to the change first, at most `unitLimit` (300) of them, then `skipped<TAB><file>` rows for the rest. The
 cap always holds, and it applies to the linked files too. Files with no known link (`unit` rows, from `unrun.files`)
 compete for those places only with `LAND_RUN_CUT_FIRST=1`; without it they are written as `unit` rows and are never queued.
-The closeness order is `direct.unrun`, `moved.untested` and `failed an earlier gate`, then `joins` and `changed`, then
+The closeness order is `direct.unrun` and `failed an earlier gate`, then `joins` and `changed`, then
 `traced` naming a path outside a `package.json`, then `probed`, then a test in a package the landing changed, then
 `traced` only through `package.json`, then the other `links` kinds in their order, then the rest; ties keep the old kind
 order. A path is written once, with the first kind it could have. If the chooser fails the gate keeps the uncapped list
@@ -760,15 +760,14 @@ owe and one `VOID-DONE` when it stops. A file red once and green alone voids not
 ## The rest starts with the files most likely red
 
 `red_first` picks at most `LAND_RED_FIRST_FILES` (24, `0` is off) files and gives Vitest their order in `LAND_RED_FIRST`.
-Those the early floor does not hold lead the rest (`late_to_rest`): the first files of an unsharded run, in the first
-batches of the shards (`SHARD_LIKELY_RED` of `shard-unit.ts`). The files an earlier gate on this host refused a line for
-(`red-before.files`) come next and lead the shards' first batches too, then the line's direct tests, then the others. A file
+They lead the floor, which the deadline never cuts, in an unsharded run and beside the shards alike. The files an earlier
+gate on this host refused a line for (`red-before.files`) come next and lead the shards' first batches too
+(`SHARD_LIKELY_RED` of `shard-unit.ts`), then the line's direct tests, then the others. A file
 leaves that list after ten gates there ran it green (`LAND_RED_BEFORE_GREEN`; each gate notes its own under `green-before`
 beside the known reds), and its next red brings it back. Until 2026-12-24 they had a Vitest run of
-their own between the floor and the rest. The deadline can cut them now, and never a tree guard or a test file of the
-line. The verdict names one that was cut (`likely-red files not run: …`), and it goes on the
-after-push list as `near`. Without an early floor they lead the
-floor. The others still run longest first inside each environment. A file scores for being changed, for sharing a folder or a name with a changed path, and for being red in earlier gates (`changed.files` and `tests.failing` under the gate logs),
+their own between the floor and the rest; until 2026-12-25 a floor file the early floor did not hold started the rest
+instead (`late_to_rest`), which kept its red behind a run the deadline can cut and showed no gain over ten gates, so such a
+file stays in the floor. The others still run longest first inside each environment. A file scores for being changed, for sharing a folder or a name with a changed path, and for being red in earlier gates (`changed.files` and `tests.failing` under the gate logs),
 more so when those gates touched the same paths; a slow file ranks after a short one. With nothing to score, today's
 order stays. The gate still runs to its end: this shows a red sooner and makes the deadline less likely to cut it.
 
