@@ -17,17 +17,18 @@ import { LoadTiming, LoadTurns, MeterReadings, ThreadMeterMessage, ThreadMeterNo
  * also lists the thread's turns to jump to (the turn rail's own list).
  */
 
+/** Invented totals (round-ish, each shape the formatter handles): grouping, K/M shortening, cents, a two-digit turn count. */
 const usage = {
-  turns: 298,
-  steps: 5327,
-  tokens: 3_005_068_751,
-  cacheHit: 97.14,
-  costMicros: 1_177_430_000,
-  uncachedInputTokens: 10_902,
-  cachedInputTokens: 2_897_202_208,
-  cacheWriteTokens: 103_976_176,
-  outputTokens: 3_879_465,
-  tokensPerSecond: 78.4,
+  turns: 42,
+  steps: 1284,
+  tokens: 412_512_000,
+  cacheHit: 96.5,
+  costMicros: 1_234_500_000,
+  uncachedInputTokens: 12_000,
+  cachedInputTokens: 402_000_000,
+  cacheWriteTokens: 9_000_000,
+  outputTokens: 1_500_000,
+  tokensPerSecond: 64.2,
 }
 
 /** The scene's name for the one stream the meter follows (`usage.watchThread`). */
@@ -40,15 +41,15 @@ describe('the thread meter on the composer’s meter line', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
       s.subscription(told, loaded())
-      s.expect(Locator.attr('data-meter', 'stats')).toHaveText('298 turns · 5327 steps · 78 tok/s')
-      s.expect(Locator.attr('data-meter', 'tokens')).toHaveText('3005M tok · Cache hit 97.14% · ≈$1,177')
+      s.expect(Locator.attr('data-meter', 'stats')).toHaveText('42 turns · 1284 steps · 64 tok/s')
+      s.expect(Locator.attr('data-meter', 'tokens')).toHaveText('413M tok · Cache hit 96.50% · ≈$1,235')
     }),
   )
 
   it('leaves the speed out when the last turn was not measured, and never rounds a slow one to 0', () => {
     const texts = (tokensPerSecond: number | null) => MeterReadings.stats({ ...usage, tokensPerSecond }).map(segment => segment.text)
-    assert.deepStrictEqual(texts(null), ['298 turns', '5327 steps'])
-    assert.deepStrictEqual(texts(0.4), ['298 turns', '5327 steps', '0.4 tok/s'])
+    assert.deepStrictEqual(texts(null), ['42 turns', '1284 steps'])
+    assert.deepStrictEqual(texts(0.4), ['42 turns', '1284 steps', '0.4 tok/s'])
   })
 
   it.effect('opens Thread statistics, reads the timing then, and drops what nothing measured', () =>
@@ -59,29 +60,29 @@ describe('the thread meter on the composer’s meter line', () => {
       s.expect(Locator.attr('data-meter', 'stats')).toHaveAttribute('aria-expanded', 'true')
       s.expectHas(LoadTiming.make()).resolve(
         LoadTiming,
-        ThreadMeterMessage.TimingLoaded({ timing: { llmMs: 39_660_000, toolMs: null, turnMs: null, activeMs: null, ttftMs: 3_600, tokensPerSecond: 191.4 } }),
+        ThreadMeterMessage.TimingLoaded({ timing: { llmMs: 1_815_000, toolMs: null, turnMs: null, activeMs: null, ttftMs: 2_400, tokensPerSecond: 58.6 } }),
       )
       s.expectHas(LoadTurns.make()).resolve(LoadTurns, ThreadMeterMessage.TurnsRead({ turns: [] }))
-      s.expect(Locator.attr('data-meter-rows', 'stats')).toHaveText('LLM time11h 01mAvg time to first token (TTFT)3.6sTokens per second (TPS)191 tok/s')
+      s.expect(Locator.attr('data-meter-rows', 'stats')).toHaveText('LLM time30m 15sAvg time to first token (TTFT)2.4sTokens per second (TPS)59 tok/s')
     }),
   )
 
   it.effect('lists the token buckets under the exact total, and leaves out a cache that was never written', () =>
     Effect.gen(function* () {
       assert.deepStrictEqual(MeterReadings.usage(usage), [
-        ['Cache hit', '97.14%'],
-        ['Uncached input', '10,902 tok'],
-        ['Cached input', '2,897,202,208 tok'],
-        ['Cache write', '103,976,176 tok'],
-        ['Output', '3,879,465 tok'],
-        ['Cost', '≈$1,177.43'],
+        ['Cache hit', '96.50%'],
+        ['Uncached input', '12,000 tok'],
+        ['Cached input', '402,000,000 tok'],
+        ['Cache write', '9,000,000 tok'],
+        ['Output', '1,500,000 tok'],
+        ['Cost', '≈$1,234.50'],
       ])
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
       s.subscription(told, loaded({ cacheWriteTokens: 0, cacheHit: 0, costMicros: 0 }))
       // A zero cache hit and no cost leave the pill; the popover still lists the cache hit.
-      s.expect(Locator.attr('data-meter', 'tokens')).toHaveText('3005M tok')
+      s.expect(Locator.attr('data-meter', 'tokens')).toHaveText('413M tok')
       s.childEmit(Popover, 'meter-tokens', PopoverEvents.RequestedOpen({ triggerId: 'meter-tokens-t1-p1', reason: 'trigger-press' }))
-      s.expect(Locator.attr('data-meter-rows', 'tokens')).toHaveText('Cache hit0.00%Uncached input10,902 tokCached input2,897,202,208 tokOutput3,879,465 tok')
+      s.expect(Locator.attr('data-meter-rows', 'tokens')).toHaveText('Cache hit0.00%Uncached input12,000 tokCached input402,000,000 tokOutput1,500,000 tok')
     }),
   )
 

@@ -15,17 +15,18 @@ import type { UsageBucket, UsageDashboard, UsageTotals } from '../src/usage-cont
  * `forecast-fixture.ts`.
  */
 
+/** Invented totals for the meter scenes: round-ish, and each shape the formatter must handle (grouping, K/M, cents). */
 const threadUsage = {
-  turns: 298,
-  steps: 5327,
-  tokens: 3_005_068_751,
-  cacheHit: 97,
-  costMicros: 1_177_430_000,
-  uncachedInputTokens: 10_902,
-  cachedInputTokens: 2_897_202_208,
-  cacheWriteTokens: 103_976_176,
-  outputTokens: 3_879_465,
-  tokensPerSecond: 78.4,
+  turns: 42,
+  steps: 1284,
+  tokens: 412_512_000,
+  cacheHit: 96.5,
+  costMicros: 1_234_500_000,
+  uncachedInputTokens: 12_000,
+  cachedInputTokens: 402_000_000,
+  cacheWriteTokens: 9_000_000,
+  outputTokens: 1_500_000,
+  tokensPerSecond: 64.2,
 }
 
 const meterFixtures = [
@@ -34,7 +35,7 @@ const meterFixtures = [
     operation: 'usage.threadTiming',
     reply: {
       ok: true as const,
-      output: { llmMs: 39_660_000, toolMs: 114_000_000, turnMs: 150_000_000, activeMs: 118_000_000, ttftMs: 3_600, tokensPerSecond: 191.4 },
+      output: { llmMs: 1_815_000, toolMs: 612_000, turnMs: 2_100_000, activeMs: 1_980_000, ttftMs: 2_400, tokensPerSecond: 58.6 },
     },
   },
 ]
