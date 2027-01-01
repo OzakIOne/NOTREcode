@@ -7,6 +7,7 @@ import { SceneIndex } from '@notrecode/web-testing/scenes/discovery'
 import { sceneIsland } from '../sandbox/islands.ts'
 import { sandboxIndex, serveSandbox } from '../sandbox/serve.ts'
 import {
+  captureDirectory,
   captureFile,
   captureLink,
   capturedPlugin,
@@ -32,6 +33,10 @@ import { assertHeader, headerOf } from './workspace-header.ts'
  */
 
 const appRoot = (path: Effect.Success<typeof Path.Path>) => path.join(import.meta.dirname, '..')
+
+/** A plugin's scenes, each with the plugin it belongs to: a capture is routed by its plugin and its own picture folder. */
+const withPlugin = <Scene extends object>(entry: { readonly scenes: { readonly plugin: string; readonly scenes: ReadonlyArray<Scene> } }) =>
+  entry.scenes.scenes.map(scene => ({ ...scene, plugin: entry.scenes.plugin }))
 
 const committedFile = Effect.fn('scene committed file')(function* (file: string) {
   const fs = yield* FileSystem.FileSystem
@@ -86,7 +91,7 @@ class Viewer extends Context.Service<Viewer>()('test/scene-captures/Viewer', {
     // A phone page is its scene's island, so no two phone pictures may be the same: the last case compares them all.
     const phone: Array<PhoneShot> = []
 
-    return { url: pages.url, browser, mounted, drawn: mounted.flatMap(entry => entry.scenes.scenes), opened, phone }
+    return { url: pages.url, browser, mounted, drawn: mounted.flatMap(entry => withPlugin(entry)), opened, phone }
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make)
@@ -156,9 +161,9 @@ describe('the scene captures', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path
         const { index } = yield* Declared
-        const scenes = index.flatMap(entry => entry.scenes.scenes)
+        const scenes = index.flatMap(entry => withPlugin(entry))
         const files = yield* Effect.forEach(scenes, scene =>
-          captureFile({ root: appRoot(path), scene: scene.id, viewport: scene.viewport === 'phone' ? '390' : '1280', scheme: captureScheme }),
+          captureFile({ root: appRoot(path), plugin: scene.plugin, scene, viewport: scene.viewport === 'phone' ? '390' : '1280', scheme: captureScheme }),
         )
         const names = files.map(file => path.basename(file))
         // Derived from the index, not pinned: a pinned list went stale at 50 names while plugins declared 111 scenes, and
@@ -170,7 +175,11 @@ describe('the scene captures', () => {
         assert.include(names, 'scene-health-loading-1280-dark.webp')
         assert.include(names, 'scene-health-phone-390-dark.webp')
         assert.strictEqual(new Set(names).size, names.length, 'two scenes never share a capture')
-        for (const file of files) assert.strictEqual(path.dirname(file), path.join(appRoot(path), 'artifacts'))
+        for (const [at, file] of files.entries())
+          assert.strictEqual(
+            path.dirname(file),
+            yield* captureDirectory({ root: appRoot(path), plugin: scenes[at]!.plugin, picture: scenes[at]!.picture }),
+          )
       }),
     )
 
@@ -190,12 +199,13 @@ describe('the scene captures', () => {
         const repository = path.resolve(import.meta.dirname, '../../..')
         const { index } = yield* Declared
         const root = appRoot(path)
-        const mounted = index.filter(entry => sceneIsland(entry.scenes.plugin) !== undefined).flatMap(entry => entry.scenes.scenes)
+        const mounted = index.filter(entry => sceneIsland(entry.scenes.plugin) !== undefined).flatMap(entry => withPlugin(entry))
         assert.isAtLeast(mounted.length, 1, 'the index declares web-mountable scenes to require committed captures for')
         for (const scene of mounted) {
           const file = yield* captureFile({
             root,
-            scene: scene.id,
+            plugin: scene.plugin,
+            scene,
             viewport: scene.viewport === 'phone' ? '390' : '1280',
             scheme: captureScheme,
           })
@@ -268,7 +278,7 @@ describe('the scene captures', () => {
               yield* openScene(page, scene, '1280')
               // A normal run takes no picture: only a capture run needs it.
               if (!capturing) continue
-              const file = yield* captureFile({ root: appRoot(path), scene: scene.id, viewport: '1280', scheme: captureScheme })
+              const file = yield* captureFile({ root: appRoot(path), plugin: scene.plugin, scene, viewport: '1280', scheme: captureScheme })
               yield* writeCapture(file, yield* capturePicture(page, '1280'))
             }
           }),
@@ -295,7 +305,7 @@ describe('the scene captures', () => {
                 `${scene.id}: the scene root starts inside the 390 × 844 viewport, not below a list that fills it`,
               )
               yield* assertIslandBox(page, scene.id, bytes)
-              const file = yield* captureFile({ root: appRoot(path), scene: scene.id, viewport: '390', scheme: captureScheme })
+              const file = yield* captureFile({ root: appRoot(path), plugin: scene.plugin, scene, viewport: '390', scheme: captureScheme })
               if (capturing) yield* writeCapture(file, bytes)
               phone.push({ scene: scene.id, file: capturing ? file : yield* committedFile(file), bytes })
             }

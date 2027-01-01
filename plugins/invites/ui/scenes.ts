@@ -155,6 +155,24 @@ const pending = {
   },
 }
 
+/** The relay link phones ask on, invented: it names no host or thread of a real installation. */
+const REQUESTS_LINK = 'https://app.notrecode.test/#ask=r.example~abc~did~t1'
+
+/**
+ * The shared Share sheet with the phone requests row (M63): `invites.list` carries `phones` (the relay is loaded) and, while
+ * the thread is open to requests, the relay link. It replaces the `invites.list` answer of `reads`: one answer per operation.
+ */
+const requests = (askLink: string | null) => [
+  ...reads(shared).filter(entry => entry.operation !== 'invites.list'),
+  {
+    operation: 'invites.list',
+    reply: {
+      ok: true as const,
+      output: { thread: 't1', invites: [...shared.invites], phones: true, ...(askLink === null ? {} : { askLink }) },
+    },
+  },
+]
+
 export default defineScenes({
   plugin: 'invites',
   scenes: [
@@ -227,5 +245,25 @@ export default defineScenes({
         { operation: 'orgs.list', reply: { ok: true as const, output: { enforced: true, orgs: [team('acme', 'Acme', 9), team('backend', 'Backend', 4)] } } },
       ],
     },
+    // Phone requests (M63): the thread's row reads open once invites.list carries the relay link, and closed without it.
+    // The link view (the ask panel) opens on a click, so a scene cannot draw it (share.ts askShown starts false).
+    {
+      id: 'invites-requests-open',
+      picture: 'phone-requests',
+      label: 'Open to phone requests: the row reads open and the relay link is kept',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: requests(REQUESTS_LINK),
+    },
+    {
+      id: 'invites-requests-closed',
+      picture: 'phone-requests',
+      label: 'Phone requests closed: the row offers Open to phone requests',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: requests(null),
+    },
+    { id: 'invites-requests-open-phone', label: 'The same open phone requests row on a phone', state: 'phone', viewport: 'phone', picture: 'phone-requests', fixtures: requests(REQUESTS_LINK) },
+    { id: 'invites-requests-closed-phone', label: 'The same closed phone requests row on a phone', state: 'phone', viewport: 'phone', picture: 'phone-requests', fixtures: requests(null) },
   ],
 })
