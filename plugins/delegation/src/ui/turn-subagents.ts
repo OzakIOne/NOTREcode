@@ -5,6 +5,7 @@ import { TextKit, wallSeconds } from '@notrecode/runtime-contracts/text'
 import { runsRetry } from '@notrecode/runs/contracts'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { askPerson } from '@notrecode/web-plugin/ask-person'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { pageBatch, perConnection } from '@notrecode/web-plugin/page-batch'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
@@ -707,20 +708,8 @@ const styles = {
   }),
   previewItem: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }),
   // Its own ↗ beside the row (dshfiles' action column): the thread a delegation ran in, or the CLI's call in this thread.
-  go: css.class({
-    display: 'inline-flex',
-    flex: 'none',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '32px',
-    border: 0,
-    backgroundColor: 'transparent',
-    color: 'fg-subtle',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    touch: { width: 'tap' },
-  }),
+  // `buttonClasses.iconSm` draws it; the line only keeps it its own width, level with the row's middle on a second-line row.
+  goSlot: css.class({ flex: 'none', alignSelf: 'center' }),
   // The whole task, first in the opened row: the line above only had room for the name.
   task: css.class({
     alignSelf: 'stretch',
@@ -805,34 +794,7 @@ const styles = {
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
   }),
-  open: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 0.5,
-    minHeight: '28px',
-    paddingInline: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'transparent',
-    color: 'fg',
-    font: 'inherit',
-    fontSize: 'xs',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover' },
-    _active: { backgroundColor: 'bg-active' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    touch: { minHeight: 'tap' },
-    phone: { minHeight: 'tap' },
-  }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
-  // The opened failed row's one primary verb (DESIGN: the inverse fill, not the accent).
-  primary: css.class({
-    '&:not([disabled])': { borderColor: 'fg', backgroundColor: 'fg', color: 'bg' },
-    hoverable: { '&:not([disabled]):hover': { backgroundColor: 'fg', opacity: 0.9 } },
-    '&[disabled]': { borderColor: 'border', backgroundColor: 'transparent', color: 'fg-subtle', cursor: 'not-allowed' },
-  }),
   openIcon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
   time: css.class({
     gridArea: 'time',
@@ -983,7 +945,7 @@ const retryView = Def.fragment((h, model: Model, row: TurnChild) => {
   if (row.retryBlockedBy === null)
     return h.button
       .attr('type', 'button')
-      .class(classes(styles.open, styles.primary))
+      .class(buttonClasses.primarySm)
       .attr('data-part', 'retry')
       .disabled(model.retrying.includes(row.id))
       .on('click', TurnSubagentsMessage.PressedRetry({ id: row.id }))
@@ -991,7 +953,7 @@ const retryView = Def.fragment((h, model: Model, row: TurnChild) => {
   if (row.source === 'cli')
     return h.button
       .attr('type', 'button')
-      .class(styles.open)
+      .class(buttonClasses.secondarySm)
       .attr('data-part', 'copy-failure')
       .attr('data-tip', 'Its task, last steps and error, to paste back into the turn')
       .on('click', TurnSubagentsMessage.PressedCopy({ id: row.id }))
@@ -1123,7 +1085,7 @@ const bodyView = Def.fragment((h, model: Model, row: TurnChild, childCount: numb
           shownOf(row) === 'redone' &&
             h.button
               .attr('type', 'button')
-              .class(classes(styles.open, styles.primary))
+              .class(buttonClasses.primarySm)
               .attr('data-part', 'redo')
               .on('click', TurnSubagentsMessage.PressedRedo({ id: row.id }))
               .children('Open the redo', h.span.class(classes(stackIcons.external, styles.openIcon)).attr('aria-hidden', 'true')),
@@ -1131,7 +1093,7 @@ const bodyView = Def.fragment((h, model: Model, row: TurnChild, childCount: numb
           row.source !== 'cli' &&
             h.button
               .attr('type', 'button')
-              .class(styles.open)
+              .class(buttonClasses.secondarySm)
               .attr('data-part', 'open')
               .on('click', TurnSubagentsMessage.Pressed({ id: row.id }))
               .children(goLabel, h.span.class(classes(stackIcons.external, styles.openIcon)).attr('aria-hidden', 'true')),
@@ -1140,7 +1102,7 @@ const bodyView = Def.fragment((h, model: Model, row: TurnChild, childCount: numb
             row.source === 'notrecode' &&
             h.button
               .attr('type', 'button')
-              .class(styles.open)
+              .class(buttonClasses.secondarySm)
               .attr('data-part', 'stop')
               .disabled(model.stopping.includes(row.id))
               .on('click', TurnSubagentsMessage.PressedStop({ id: row.id }))
@@ -1217,7 +1179,7 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild, place: 'alone' | 
           ),
         h.button
           .attr('type', 'button')
-          .class(styles.go)
+          .class(classes(styles.goSlot, buttonClasses.iconSm))
           .attr('data-part', 'go')
           .attr('data-turn-subagent-go', row.id)
           .attr('aria-label', `${goLabel}: ${row.name}`)
@@ -1229,7 +1191,7 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild, place: 'alone' | 
           shownOf(row) === 'redone' &&
           h.button
             .attr('type', 'button')
-            .class(styles.go)
+            .class(classes(styles.goSlot, buttonClasses.iconSm))
             .attr('data-part', 'redo')
             .attr('data-turn-subagent-redo', row.id)
             .attr('aria-label', `Open the redo: ${row.name}`)
@@ -1241,7 +1203,7 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild, place: 'alone' | 
           row.callId !== null &&
           h.button
             .attr('type', 'button')
-            .class(styles.go)
+            .class(classes(styles.goSlot, buttonClasses.iconSm))
             .attr('data-part', 'call')
             .attr('data-turn-subagent-call', row.id)
             .attr('aria-label', `Show the call that started it: ${row.name}`)
