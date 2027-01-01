@@ -57,6 +57,7 @@ The Issues backend registers no operation of its own: it implements the workstre
 
 ## Tests
 
-`test/github-backend.test.ts` drives the whole adapter against `test/fixtures/fake-gh.mjs` (issue and milestone verbs,
-a state file the test owns): a preview plans without writing, a real pass creates the objects, the second pass plans
-nothing, a lost create is found by its marker, and a milestone is reused by title. No network, no real account.
+`pnpm exec vitest run plugins/workstream-github`
+
+The adapter runs against `test/fixtures/fake-gh.mjs`, a stand-in for `gh` with a state file the test owns: no
+network and no real account, so nothing here has talked to a real repository.

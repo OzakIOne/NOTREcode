@@ -1,6 +1,6 @@
 # Owner asks audit, 2026-12-05 11:00 → 2026-12-07 11:00 (r69-audit, read-only)
 
-Sources: the lead thread's raw log (DSH session d19f2b7f, 55 owner messages, decompressed into `lead-tools/.tmp/`), the lead's replies after each one, `lead-tools/queue.md`, `landed.log` and `land-queue.txt`, owner briefs r26–r38, `main@origin` e53b367aa265 (log since 12-05 10:00, 1 107 commits, `plans/work/open-work-2026-12-07.md`, docs/research), and the `agent-web-ux-r54-review` workspace. States: (a) answered, and landed or closed; (b) answered or decided, but not built, not landed, or never reported back; (c) never answered.
+Sources: the lead thread's raw log (DSH session d19f2b7f, 55 owner messages, decompressed into `lead-tools/.tmp/`), the lead's replies after each one, `lead-tools/queue.md`, `landed.log` and `land-queue.txt`, owner briefs r26–r38, `main@origin` e53b367aa265 (log since 12-05 10:00, 1 107 commits, the December 7 worklist, since deleted, docs/research), and the `agent-web-ux-r54-review` workspace. States: (a) answered, and landed or closed; (b) answered or decided, but not built, not landed, or never reported back; (c) never answered.
 
 ## §1 The sidebar / "open in sidebar OR main tab" answer
 

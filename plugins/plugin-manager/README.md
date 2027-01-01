@@ -318,27 +318,14 @@ of the `notre` command, which it does not run (`src/command-bundle.ts`):
 
 ## Tests
 
-`pnpm exec vitest run plugins/plugin-manager`:
+`pnpm exec vitest run plugins/plugin-manager`
 
-1. `test/manager.test.ts` (unit, real runtime on a home inside the package so the plugin's imports resolve):
-   1. installing a local directory writes the lock entry (integrity), the shim and `plugins.installed.greeter.enabled`, serves `greet.say` in the same process and in the next one; list, query and info report it;
-   2. configure refuses `{ greeting: '', times: 9, extra: true }` with the three paths and a hint (and a built-in's invalid config, and a config for a plugin that takes none), applies a valid one live, completes the onboarding step, and `null` restores the defaults; a greeter whose `greeting` is required (`writeGreeter({ requiresGreeting: true })`), installed disabled, refuses `plugins.enable` with `needs a config before it can be enabled`, the `greeting` path and the `notre plugins configure` hint, then enables and serves once configured;
-   3. enable/disable apply live for an installed plugin and a built-in (`inbox.list` disappears and comes back); enabling `budgets` with `usage` off fails with `enable it: notre plugins enable usage`; disabling `usage` while `budgets` is on is refused; the manager refuses to disable itself; an unknown id is `PluginNotFound`;
-   4. a trusted project disables an installed plugin for itself only (another project still serves it);
-   5. `plugins.sync` on a home without the plugin files refetches them with the same integrity, is idempotent, and refuses a source whose content changed (`plugins.lock.json says …`, hint `notre plugins update`);
-   6. packs: the built-in ones are listed; `coding-default` is refused in a runtime without `models` (with the hint to add a source); a pack document installs, enables and configures in one reload; `packs.export` round-trips into `<home>/packs` (installed plugins with their lock entry), which `packs.list` reports applied;
-   7. `onboarding.status`: the harness lead and tail around plugin steps, unavailable steps never blocking `complete`, `onboarding.skip` and its reversal (`<home>/onboarding.json`), first thread done after `threads.create`; the network-sandbox step: with a configured wrapper that does not exist an installed plugin without `net` is refused, its choices come from `plugins.isolation`, `plugins.allowNetwork` grants `net` (the plugin still serves) or sets `allowUnenforced`;
-   8. every manager operation is in `tools.list` (MCP) with `plugins.remove` and `packs.install` destructive; with `mcp` disabled the manager marks nothing and the generation still loads;
-   9. `plugins.remove` without `confirm` is `InvalidInput`; with it the files, lock entry and settings go and the plugin unloads.
-2. `test/packs.test.ts` (unit, real runtime): export → install on a fresh home reproduces agents, skills, triggers, MCP servers (literal credentials exported as references) and prompts, the preview lists each item, a second preview is all `unchanged`, remove reverts each and deletes the record; the Claude Code fixture (`test/fixtures/claude-marketplace`) maps commands, agents, skills, MCP servers and hooks and reports ten unmapped parts, installs (folder copied, triggers disabled) and removes; a marketplace with two plugins asks which; update diffs (changed agent, added skill, dropped trigger) and remove after update restores the user's own agent; an unknown schema fails as a whole and a failing item rolls back what the install applied; real plugins from `~/.references` (joelclaw gateway, paperclip, the claude-code `privacy` mod) preview with their session hooks and host-loaded hook module reported (skipped without the checkouts).
-3. `test/git.system.test.ts` (system, spawns git): install from a temp repository at `#main` with a subpath; a second home installing the same ref writes byte-identical `plugins.lock.json`; after the branch moves, `plugins.sync` reproduces the locked commit and `plugins.update` loads the new one live and locks its commit.
-
-4. `test/create.system.test.ts` (system, spawns vitest): `plugins.create { activate: true }` writes the seven files into the project plugin directory, its test passes, it is installed (shim under `<home>/plugins`), `notes-demo.hello` answers in the same process and after a restart (fails when activation is skipped); activation runs it isolated with the grants its manifest declares (`lock.grant` is `[]`, tier `isolated`), `trusted` only when the caller passes it; without `activate` nothing loads and the result names `notre plugins install`; a non-empty directory is refused and left untouched.
-5. `test/requirements.test.ts` (unit, real runtime): a dependency outside its range is refused before the lockfile or the shim is written, a newer one satisfies it, and updating the dependency past the range is refused while the old version keeps serving; a plugin API range above this notrecode's is refused and `^1` installs; one report lists a missing binary and an unset environment variable, the install succeeds once both exist and never prints the variable's value, a memory requirement above the machine's is refused (also on enable, after a disabled install), and `placement: "worker"` is recorded, shown on the summary and detailed with the `runs it local` diagnostic.
-
-The web first-run card and the full-page first run (`?setup`) are this plugin's: `src/ui/onboarding.ts`, mounted by the shell's card and by the `./page/setup` page route (a `Connected` `PageRoute`: it takes the page on its connection instead of the shell), with its scenes in `test/onboarding.effect.test.ts` and `test/setup-page.effect.test.ts`.
-
-CLI and web proofs live with those apps: `apps/cli/test/plugins.test.ts` (recorded output in `apps/cli/artifacts/plugins-*.txt`, `setup.txt`, `packs-*.txt`) and `apps/web/test/plugins.system.test.ts` (screenshots `apps/web/artifacts/plugins-{desktop,phone}-*.png`).
+Against a real runtime on a scratch home: install, configure, enable and disable, sync, update, packs, onboarding and
+removal, plus an install from a git repository, `plugins.create` in an isolated worker and the requirements report. A
+marketplace or reference-repository fixture is skipped where its checkout is absent, so those previews prove
+nothing on a machine without them. The CLI and web proofs live with those apps (`apps/cli/artifacts/plugins-*.txt`,
+`apps/web/artifacts/plugins-{desktop,phone}-*.png`), and the first-run card and the `?setup` page are this plugin's
+own screens.
 
 ## Open
 

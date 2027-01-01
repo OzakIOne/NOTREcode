@@ -234,8 +234,9 @@ meant to, the coverage line under §4 says which slice closes which row.
 ## A long command does not hold a turn: what is left (2026-12-23)
 
 2026-12-27 · byzyrw7v, 52ad26eh, 1bjrwr2y. The warning times in `tools.shellWarningMs` are first guesses
-from a few samples. Allow 10 s for `jj status` (0.3 s free, up to 9.2 s held in [open work](open-work-2026-12-07.md)),
-60 s for `jj workspace add` (up to 33.7 s in the [workspace benchmark](../../verification/bench/workspace-lock/README.md))
+from a few samples. Allow 10 s for `jj status` (0.3 s free, up to 9.2 s held in the December 7 ledger, since deleted:
+`jj file show --ignore-working-copy -r 8350ffdc2d5c plans/work/open-work-2026-12-07.md`), 60 s for `jj workspace add`
+(up to 33.7 s in the [workspace benchmark](../../verification/bench/workspace-lock/README.md))
 and 60 s otherwise. A warning never ends the command. A full job pool leaves it in the foreground. Only name
 a lock holder when the OS identifies both the blocked process and the matching lock.
 

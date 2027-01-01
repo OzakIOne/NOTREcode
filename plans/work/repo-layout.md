@@ -48,9 +48,10 @@ way of being referenced. `.notrecode/evals/` is not a fifth copy: those are this
 
 The second question, `plans/{xxx}`, has an existing answer that was never applied to the files: `plans/work/work-hierarchy.md`
 is `DECIDED` (2026-12-06) for Workstream › Phase › Plan › Item with markdown front matter (`work: workstream|phase|plan`),
-and the plugin and check for it are built (`plugins/workstream`, `plans:check`). Only four files under `plans/` carry that
-front matter today: `plans/work/work-hierarchy.md`, `plans/work/asks.md` (workstream `wsasks01`),
-`plans/work/notrecode-roadmap.md` (workstream `rcjhw814`) and `plans/work/open-work-2026-12-07.md`. Everything else is a
+and the plugin and check for it are built (`plugins/workstream`, `plans:check`). Four files under `plans/` carried that
+front matter, three of them still there: `plans/work/work-hierarchy.md`, `plans/work/asks.md` (workstream `wsasks01`)
+and `plans/work/notrecode-roadmap.md` (workstream `rcjhw814`); the fourth was the December 7 ledger, since deleted
+(`jj file show --ignore-working-copy -r 8350ffdc2d5c plans/work/open-work-2026-12-07.md`). Everything else is a
 free-standing markdown file, two number prefixes are used twice (`23-dshfiles-review.md` + `23-starwatch.md`,
 `24-star-scout.md` + `24-user-preferences.md`), and `plans/work/` mixes live plans with parked roadmaps.
 
@@ -62,9 +63,11 @@ broken link.
 
 The third question, `tooling/`: 45 directories, no index, and no rule for what belongs there. One has no caller at all
 (`tooling/cpu-attribution`: no script, no import, no doc; its own two tests are the only thing that loads it), one is a
-hand-run helper a VISION line names (`tooling/our-free-model`: `VISION.md` 43 and
-`plans/work/open-work-2026-12-07.md` V16.43); several are generators only `regen` or another tooling entry runs by path;
-the `land-*` directories are fleet tools whose deployed copies live outside the repository.
+hand-run helper a VISION line names (`tooling/our-free-model`: `VISION.md` 43 and V16.43 of the December 7 ledger,
+since deleted; read it with
+`jj file show --ignore-working-copy -r 8350ffdc2d5c plans/work/open-work-2026-12-07.md`); several are generators only
+`regen` or another tooling entry runs by path; the `land-*` directories are fleet tools whose deployed copies live
+outside the repository.
 
 The fourth question, packages that are really plugins, has exactly one clear answer today: `packages/docklayout`
 contributes `docklayout.*` operations, named presets, a stored layout document with its migration, `src/ui` parts and a
@@ -286,8 +289,9 @@ that answers for all of them stays at the root.
 
 Files that stay at the root because they answer for every workstream: `00-charter` (product intent), `09-decisions`
 (the register), `31-deferred` (the deferral index), `upstream-issues`, `README` (becomes the map). Two files dissolve:
-`notrecode-roadmap.md` (its content is the six workstream files this split creates) and `open-work-2026-12-07.md`
-(its ledger moves to `plans/open-work.md` at the root, beside the deferral index, because it names items of every
+`notrecode-roadmap.md` (its content is the six workstream files this split creates) and `open-work-2026-12-07.md`,
+since deleted (read it with `jj file show --ignore-working-copy -r 8350ffdc2d5c plans/work/open-work-2026-12-07.md`):
+its ledger moves to `plans/open-work.md` at the root, beside the deferral index, because it names items of every
 workstream). `plans/work/work-hierarchy.md` stays the model's own plan under `repo` until its last slice lands, then its
 living rules move to `plans/README.md` (the `complete-plan` skill).
 
@@ -310,9 +314,10 @@ it names, inserts the four-line front matter (`work`, `id`, `workstream`, `phase
 3. **The two hand-run tools, decided by consumer** (`DECIDED` 2026-12-13, lead; owner delegated):
    `tooling/cpu-attribution` is **deleted** (no `package.json` script, no import, no doc outside itself; its two tests
    only load it, so they go with it and `tsconfig.json` keeps no entry). `tooling/our-free-model` **stays** where it is:
-   `VISION.md` 43 and `plans/work/open-work-2026-12-07.md` V16.43 name `tooling/our-free-model/catalog.ts` as the current
-   implementation of an open item, so it is not dead and it is not proof either (it reads a model catalog), and a move
-   under `verification/` would only break those two references.
+   `VISION.md` 43 and V16.43 of the December 7 ledger, since deleted
+   (`jj file show --ignore-working-copy -r 8350ffdc2d5c plans/work/open-work-2026-12-07.md`), name
+   `tooling/our-free-model/catalog.ts` as the current implementation of an open item, so it is not dead and it is not
+   proof either (it reads a model catalog), and a move under `verification/` would only break those two references.
 4. **The fleet tools** (`land-queue`, `land-line`, `land-shard`, `fleet-lead`, `gate-cache`, `cache`) stay in
    `tooling/`, but the plan records that their deployed copies (`~/fleet/bin/land-git.sh` on a fleet host and a test host,
    `classify.sh`, `set-budgets.sh`) hard-code four budget-file paths, one of which Slice 1 moves
