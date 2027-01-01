@@ -31366,8 +31366,8 @@
                   },
                   {
                     "kind": "token",
-                    "id": "josselin",
-                    "label": "josselin signs in with a server token"
+                    "id": "cleo",
+                    "label": "cleo signs in with a server token"
                   }
                 ]
               }
@@ -31411,8 +31411,8 @@
                   },
                   {
                     "kind": "token",
-                    "id": "josselin",
-                    "label": "josselin signs in with a server token"
+                    "id": "cleo",
+                    "label": "cleo signs in with a server token"
                   }
                 ]
               }

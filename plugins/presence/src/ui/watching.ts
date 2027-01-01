@@ -329,7 +329,7 @@ const withActivity = (text: string, watcher: Watcher) => {
   const activity = activityOf(watcher)
   return activity === null ? text : `${text} · ${activityWords[activity]}`
 }
-/** `notrecode · on mac-1 · mine`: where an agent runs and for whom, words the server resolved; an unread part is left out. */
+/** `notrecode · on my-machine · mine`: where an agent runs and for whom, words the server resolved; an unread part is left out. */
 const withOrigin = (text: string, watcher: Watcher) => {
   const origin = watcher.origin
   if (origin === null) return text

@@ -1,6 +1,6 @@
 $ notre machine metrics, host processes, host kill (one scratch home, this Mac)
 $ notre machine metrics
-mac-1.home · darwin · 10 cores
+my-machine.home · darwin · 10 cores
 cpu     75.6%
 load    26.11 27.11 24.05
 memory  13.7 GiB of 24.0 GiB

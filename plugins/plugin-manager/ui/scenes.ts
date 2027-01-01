@@ -222,7 +222,7 @@ const held = {
     { kind: 'data', id: 'members_orgs', label: '1 organization' },
     { kind: 'data', id: 'invites', label: '3 invitations' },
     { kind: 'data', id: 'comments', label: '12 comments' },
-    { kind: 'token', id: 'josselin', label: 'josselin signs in with a server token' },
+    { kind: 'token', id: 'cleo', label: 'cleo signs in with a server token' },
   ],
 }
 
