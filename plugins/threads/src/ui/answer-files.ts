@@ -6,6 +6,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { loadChunk } from '@notrecode/web-plugin/chunk-load'
 import { pagePart } from '@notrecode/web-plugin/page-part'
 import { addedFilesNotice, PickedFile, Pending, maxPending } from '@notrecode/threads/web/attachments'
+import { LargePaste } from './attachments.ts'
 import { AnswerFile, AnswerFiles } from '@notrecode/threads/contracts/answer-files'
 
 const io = loadChunk(() => import('@notrecode/threads/web/attachment-io'))
@@ -141,10 +142,13 @@ export const fileInput = Mount.makeStream('AnswerFileInput', { args: { id: Schem
       Effect.sync(() => {
         const take = (event: ClipboardEvent) => {
           const files = Array.from(event.clipboardData?.files ?? [])
-          if (!files.length) return
+          // A long text paste is a text file here too, as in the chat composer (`attachments.ts`); a short one stays text.
+          const text = files.length === 0 ? (event.clipboardData?.getData('text/plain') ?? '') : ''
+          const pasted = LargePaste.is(text) ? [LargePaste.file({ text, at: new Date() })] : files
+          if (!pasted.length) return
           event.preventDefault()
           event.stopPropagation()
-          Queue.offerUnsafe(queue, files)
+          Queue.offerUnsafe(queue, pasted)
         }
         node.addEventListener('paste', take, true)
         return () => node.removeEventListener('paste', take, true)

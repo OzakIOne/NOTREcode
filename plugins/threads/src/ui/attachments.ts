@@ -52,6 +52,12 @@ const pastedFile = (input: { readonly text: string; readonly at: Date }): global
   return new File([input.text], name, { type: 'text/plain', lastModified: at.getTime() })
 }
 
+/** A long text paste as a text file, for the chat composer and a question's own answer alike. */
+export class LargePaste {
+  static readonly is = isLargePaste
+  static readonly file = pastedFile
+}
+
 const imageTypes: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 const isImage = (mediaType: string) => imageTypes.has(mediaType)
 
