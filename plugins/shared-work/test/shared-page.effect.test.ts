@@ -1,6 +1,7 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { endsIn } from '@notrecode/workstream/sources'
 import { Effect, Redacted, Schema } from 'effect'
 import SharedIsland, {
   ConnectShared,
@@ -16,7 +17,6 @@ import SharedIsland, {
   SharedWorkNoDeps,
   TakeShared,
   rowState,
-  timeLeft,
 } from '../src/ui/shared.ts'
 import { sharedPage } from '../src/ui-metadata.ts'
 
@@ -105,12 +105,12 @@ describe('Shared page', () => {
     }),
   )
 
-  it.effect('a claim says the time left in its coarsest unit, and each row one state', () =>
+  it.effect('a claim says when it ends in TextKit.until’s words, and each row one state', () =>
     Effect.sync(() => {
-      assert.strictEqual(timeLeft(now + 50 * hour, now), '2 d left')
-      assert.strictEqual(timeLeft(now + 5 * hour, now), '5 h left')
-      assert.strictEqual(timeLeft(now + 60_000, now), 'ends soon')
-      assert.strictEqual(timeLeft(now - 1, now), 'ended')
+      assert.strictEqual(endsIn({ now, at: now + 50 * hour }), 'ends in 2d')
+      assert.strictEqual(endsIn({ now, at: now + 5 * hour }), 'ends in 5h')
+      assert.strictEqual(endsIn({ now, at: now + 60_000 }), 'ends in 1m')
+      assert.strictEqual(endsIn({ now, at: now - 1 }), 'ends now')
       assert.deepStrictEqual(list.items.map(rowState), ['free', 'taken', 'handed-in', 'done'])
     }),
   )
@@ -198,7 +198,7 @@ describe('Shared page', () => {
         .expect(Locator.attr('data-shared-take'))
         .toHaveCount(1)
         .expect(Locator.inside(Locator.attr('data-shared-row', 'b'), Locator.attr('data-shared-holder')))
-        .toHaveText(/sam · 2 d left/u)
+        .toHaveText(/sam · ends in 2d/u)
         .expect(Locator.inside(Locator.attr('data-shared-row', 'c'), Locator.attr('data-shared-holder')))
         .toHaveText(/kim · handed in #42/u)
         .expect(Locator.inside(Locator.attr('data-shared-row', 'd'), Locator.attr('data-shared-state')))
@@ -412,7 +412,7 @@ describe('Shared page', () => {
         .toHaveAttribute('readonly', '')
         .expect(Locator.attr('data-shared-invitation-link'))
         .toHaveValue(link)
-        .expect(Locator.inside(Locator.attr('data-shared-invitation'), Locator.text('It works once, and it ends 2 d left.')))
+        .expect(Locator.inside(Locator.attr('data-shared-invitation'), Locator.text('It works once, and it ends in 2d.')))
         .toExist()
         // Masked until the person asks to read it, and masked again on a refresh: the field is the only place it lives.
         .click(Locator.attr('data-shared-invite-reveal'))

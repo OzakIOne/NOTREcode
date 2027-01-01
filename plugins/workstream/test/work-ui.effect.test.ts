@@ -772,6 +772,31 @@ describe('Workstreams panel', () => {
     }),
   )
 
+  // Another machine's clock, one second ahead of this page: a stamp that has not happened yet is clock skew, and a row
+  // date says an age (`TextKit.age` reads it as `now`). Only a row whose source says its date is an end reads as the time
+  // left, so a commit that lands a second ahead must not turn into a deadline.
+  it.effect('scene: a row dated one second ahead still says now, never the time left', () =>
+    Effect.gen(function* () {
+      const ahead: BoardView = {
+        ...board,
+        rows: [
+          row({
+            id: 'tm000020',
+            text: 'A commit from a clock a second ahead',
+            stage: 'in-progress',
+            commits: [{ id: 'dddddddd', onTrunk: true, at: now + 1_000 }],
+          }),
+        ],
+      }
+      const s = yield* workScene()
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: ahead, now }))
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000020'), Locator.attr('data-work-age')))
+        .toHaveText('now')
+    }),
+  )
+
   it.effect('scene: a shared plan is named once in the page header, not in every row’s meta column', () =>
     Effect.gen(function* () {
       const same: BoardView = { ...board, rows: rows.map(each => ({ ...each, plan: { id: 'pn000001', title: 'Highlighting' } })) }

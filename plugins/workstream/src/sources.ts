@@ -1,6 +1,7 @@
 import { contribute, type Contribution } from '@notrecode/kernel/contribution'
 import type { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Cause, Effect, Schema } from 'effect'
 
 /**
@@ -59,6 +60,11 @@ export const SourceRow = Schema.Struct({
   owner: Schema.NullOr(Schema.String),
   /** When it last changed, in ms; null when its source does not know. */
   at: Schema.NullOr(Schema.Int),
+  /**
+   * What `at` is, when it is not when the row last changed: `end` for a date that falls due (a held shared task carries
+   * its claim's end), which a list words as the time left. Absent for every other row, which reads as an age.
+   */
+  dateIs: Schema.optionalKey(Schema.Literals(['end'])),
   open: Schema.NullOr(OpenPanel),
   /**
    * Its place among the rows a person puts in order together (a plan's queue, a column): rows of one state and one `in`
@@ -67,6 +73,13 @@ export const SourceRow = Schema.Struct({
   place: Schema.optionalKey(Schema.Struct({ in: Schema.NonEmptyString, at: Schema.Int })),
 })
 export type SourceRow = typeof SourceRow.Type
+
+/**
+ * What a row whose date is an end says: `ends in 2d`, `ends in 5h` — one word around `TextKit.until`'s, so the Workstreams
+ * list and the Shared page word one claim the same way. Every other date reads as an age, which `TextKit.age` answers
+ * `now` for a stamp a second ahead: another machine's clock is clock skew, never a deadline.
+ */
+export const endsIn = (options: { readonly now: number; readonly at: number }): string => `ends ${TextKit.until(options)}`
 
 /**
  * What one source says about another source's row (a shared task about its backlog item). It carries no title: a caller

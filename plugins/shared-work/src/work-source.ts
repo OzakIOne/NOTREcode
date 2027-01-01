@@ -27,6 +27,8 @@ export const heldRows = (list: typeof sharedList.output.Type, mine: string): Rea
         attention: null,
         owner: claim.holder,
         at: claim.endsAt,
+        // Its date is the claim's end, so Workstreams words it as the time left rather than as the age of a change.
+        dateIs: 'end' as const,
         open: null,
       },
     ]

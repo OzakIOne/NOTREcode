@@ -41,7 +41,17 @@ import {
   workstreamItemsMove,
 } from '../contracts.ts'
 import { WorkstreamFilters } from '../filters.ts'
-import { WorkSources, type WorkRow, WorkRows as RowsRead, WorkSource, WorkState, workStateWords, workstreamRows, workstreamSources } from '../sources.ts'
+import {
+  endsIn,
+  WorkSources,
+  type WorkRow,
+  WorkRows as RowsRead,
+  WorkSource,
+  WorkState,
+  workStateWords,
+  workstreamRows,
+  workstreamSources,
+} from '../sources.ts'
 import { rankGroupOf } from '../own-rows.ts'
 import { Joined, joinedFields, joinedStart } from './joined.ts'
 import { WorkThreads } from './work-threads.ts'
@@ -123,7 +133,8 @@ export const workUrl = PanelUrl.make({
 
 type WorkUrl = typeof workUrl.defaults
 
-const day = 24 * 3_600_000
+const hour = 3_600_000
+const day = 24 * hour
 const windowDays = { '7d': 7, '30d': 30, '90d': 90 } as const satisfies Record<Window, number>
 
 export const WorkMessage = UiSchema.TaggedEnum({
@@ -2133,7 +2144,13 @@ const stateRef = (state: WorkState) => Html.ref(`WorkState-${state}`, 'button')
 /** A list group's way to its hidden rows: its Show N more, or its folded Show. */
 const groupRestRef = (stage: BoardStage) => Html.ref(`WorkGroupRest-${stage}`, 'button')
 
-const ageOf = (model: Pick<WorkModel, 'now'>, at: number | null) => (at === null ? '' : TextKit.age({ now: model.now, at, style: 'row' }))
+/**
+ * A row's own date: how long ago it changed, or — for a row whose source marks its date as an end (a shared task the
+ * person holds carries its claim's end) — how long is left, in the one wording both pages read. Every other stamp keeps
+ * `TextKit.age`, which answers `now` for a stamp a second ahead: another machine's clock is clock skew, not a deadline.
+ */
+const ageOf = (model: Pick<WorkModel, 'now'>, at: number | null, dateIs?: 'end') =>
+  at === null ? '' : dateIs === 'end' ? endsIn({ now: model.now, at }) : TextKit.age({ now: model.now, at, style: 'row' })
 
 /** The row's own date: its newest commit, else the handoff that stalled. Never invented. */ const rowDate = (row: BoardRow) => {
   const newest = row.commits.reduce<number | null>((at, commit) => (commit.at === null ? at : at === null ? commit.at : Math.max(at, commit.at)), null)
@@ -2907,7 +2924,10 @@ const joinedRowView = WorkDef.fragment((h, model: WorkModel, row: WorkRow) => {
               .attr('data-tip', row.owner)
               .class(styles.joinedOwner)
               .children(avatarOf(h, row.owner), h.span.class(srOnly).children(row.owner)),
-        h.span.attr('data-work-age', '').class(styles.joinedAge).children(ageOf(model, row.at)),
+        h.span
+          .attr('data-work-age', '')
+          .class(styles.joinedAge)
+          .children(ageOf(model, row.at, row.dateIs)),
         ...row.lines.map(line =>
           h.span
             .attr('data-work-line', line.by)

@@ -7,6 +7,7 @@ import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { PanelParts } from '@notrecode/web-plugin/panel'
+import { endsIn } from '@notrecode/workstream/sources'
 import { Effect, Option, Redacted, Schema } from 'effect'
 import {
   sharedConnect,
@@ -344,17 +345,6 @@ const SharedModel = Schema.Struct({
 })
 type SharedModel = typeof SharedModel.Type
 
-const hour = 3_600_000
-
-/** What is left of a claim, in the coarsest unit that still says something: `2 d left`, `5 h left`, `ends soon`. */
-export const timeLeft = (endsAt: number, now: number): string => {
-  const left = endsAt - now
-  if (left <= 0) return 'ended'
-  if (left >= 48 * hour) return `${Math.floor(left / (24 * hour))} d left`
-  if (left >= hour) return `${Math.floor(left / hour)} h left`
-  return 'ends soon'
-}
-
 /** Free, held by someone until a time, handed in with its pull request, or done: the one word a row's status says. */
 export const rowState = (row: Row): 'free' | 'taken' | 'handed-in' | 'done' => {
   if (row.done) return 'done'
@@ -542,7 +532,7 @@ const invite = (h: Html.H<typeof SharedMessage.Type>, model: SharedModel, now: n
                 .class(styles.input)
                 .value(Redacted.value(invitation.link)),
             ),
-            h.p.class(styles.hint).children(`It works once, and it ends ${timeLeft(invitation.endsAt, now)}. It is not shown again.`),
+            h.p.class(styles.hint).children(`It works once, and it ${endsIn({ now, at: invitation.endsAt })}. It is not shown again.`),
             h.div.class(styles.actions).children(
               h.button
                 .attr('type', 'button')
@@ -904,7 +894,7 @@ export const SharedWorkNoDeps = SharedDef.make({
                   .children(row.avatarInitial ?? ''),
                 state === 'handed-in'
                   ? `${row.claim.holder} · handed in${row.pullRequest === null ? '' : ` #${String(row.pullRequest)}`}`
-                  : `${row.claim.holder} · ${timeLeft(row.claim.endsAt, list.now)}`,
+                  : `${row.claim.holder} · ${endsIn({ now: list.now, at: row.claim.endsAt })}`,
               )
       return h.li
         .key(row.id)

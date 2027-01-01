@@ -185,7 +185,10 @@ const unread: WorkRows = {
   unplaced: [],
 }
 
-/** One task this person holds, as the shared list joins it (`plugins/shared-work/src/work-source.ts`): the claim's end is its date. */
+/**
+ * One task this person holds, as the shared list joins it (`plugins/shared-work/src/work-source.ts`): the claim's end is
+ * its date, and it says the date is an end, so the row reads as the time left rather than as an age.
+ */
 const held = (over: Pick<SourceRow, 'id' | 'title' | 'word' | 'at'>): SourceRow => ({
   ref: `s:${over.id}`,
   id: over.id,
@@ -195,6 +198,7 @@ const held = (over: Pick<SourceRow, 'id' | 'title' | 'word' | 'at'>): SourceRow 
   attention: null,
   owner: 'sam',
   at: over.at,
+  dateIs: 'end',
   open: null,
 })
 
