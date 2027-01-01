@@ -104,7 +104,7 @@ describe('MCP over Streamable HTTP', () => {
         // Same session, no second initialize: the app is built once, so its session table outlives the generation.
         const listed = yield* server.post(listTools(3), session)
         assert.strictEqual(listed.session, undefined)
-        assert.deepStrictEqual(namesOf(listed.body), ['notes.add', 'notes.list', 'notes.count'])
+        assert.deepStrictEqual(namesOf(listed.body), ['notes.add', 'notes.count', 'notes.list'])
         const called = yield* server.post({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'notes.count', arguments: {} } }, session)
         const result = Effect.runSync(Schema.decodeUnknownEffect(CountResult)(JSON.parse(called.body)))
         assert.isNotTrue(result.result.isError)

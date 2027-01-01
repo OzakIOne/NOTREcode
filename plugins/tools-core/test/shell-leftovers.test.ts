@@ -88,7 +88,7 @@ describe('a background job and the ownership ledger', () => {
         assert.strictEqual(owned.call, 'own')
         if (owned.call !== 'own') return assert.fail('expected the job to record itself first')
         assert.strictEqual(owned.input.kind, 'process')
-        assert.strictEqual(owned.input.title, `background job ${started.jobId}`)
+        assert.strictEqual(owned.input.title, `background command ${started.jobId}`)
         assert.strictEqual(owned.input.detail, `/bin/sleep 30 in ${root}`)
         assert.strictEqual(owned.input.pid, null, 'a job this process runs carries no pid of its own')
         assert.deepInclude(owned.input.owner, { thread: 'thread-7', test: false, pid: null })
