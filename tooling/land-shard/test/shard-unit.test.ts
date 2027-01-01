@@ -5,12 +5,12 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 /**
  * `shard-unit.ts` against the fake fleet the shell stubs carry: the queue hands out files, a dead host's files are
- * retried elsewhere, a selected list and an empty one behave, and a reserve host joins only under the minimum capacity.
+ * retried elsewhere, a selected list and an empty one behave, and a host that is landing is left alone.
  */
 const timeout = 90_000
 const queueStub = new URL('./queue-stub.sh', import.meta.url).pathname
 const shardUnit = new URL('../shard-unit.ts', import.meta.url).pathname
-const reserveStub = new URL('./reserve-stub.sh', import.meta.url).pathname
+const capacityStub = new URL('./capacity-stub.sh', import.meta.url).pathname
 
 /** Without the settings of a gate that runs this file in a shard of its own: its `SHARD_FILES` replaced the fixture's. */
 const inherited = Record.filter(globalThis.process.env, (value, name): value is string => value !== undefined && !name.startsWith('SHARD_'))
@@ -78,7 +78,7 @@ const stubCases = [
   ["a gate's likely reds and direct tests are claimed before every other file", queueStub, 'first'],
   ['a prepared tree is not sent again, unless it or the host changed', queueStub, 'prepared'],
   ['a host with a nearly full disk gets no share and no files', queueStub, 'disk'],
-  ['a reserve host joins only when the capacity others offer is under the minimum', reserveStub, 'capacity'],
+  ['an unreachable, a one-worker and a landing host: who is taken, and who is left alone', capacityStub, 'all'],
 ] as const
 
 describe.concurrent('shard-unit', () => {

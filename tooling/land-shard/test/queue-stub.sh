@@ -16,7 +16,7 @@ pass=0 fail=0
 wc() { command wc "$@" | tr -d ' '; }
 check() { if eval "$2"; then echo "ok   $1"; pass=$((pass + 1)); else echo "FAIL $1"; fail=$((fail + 1)); fi; }
 unset FAKE_HOST
-# A real shard's env reaches the tests it runs locally (main-check exports SHARD_RESERVE, SHARD_MIN_CAPACITY, LANDER_CONFIG):
+# A real shard's env reaches the tests it runs locally (shard-unit.ts reads SHARD_MIN_CAPACITY, LANDER_CONFIG):
 # this fake fleet starts from none of them.
 unset $(compgen -v | grep -E '^(SHARD|LANDER)_')
 mkdir -p "$S/bin" "$S/hosts" "$S/tree" "$S/hosts/eve@eve" "$S/hosts/me@cascade"

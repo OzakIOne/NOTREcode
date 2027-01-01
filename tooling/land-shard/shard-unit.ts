@@ -264,7 +264,6 @@ const program = Effect.gen(function* () {
   const only = yield* envString('SHARD_ONLY')
   const pnpm = yield* envString('SHARD_PNPM', 'pnpm')
   const excludePattern = compilePattern(yield* envString('SHARD_EXCLUDE'))
-  const reservePattern = compilePattern(yield* envString('SHARD_RESERVE'))
   const promote = (yield* envString('SHARD_PROMOTE', '1')) === '1'
   const hasTimeout = yield* Runner.detectTimeout
   // Only the lander itself signs: a signing key is never used on a shard's copy of the tree (tooling/cache/README.md,
@@ -365,7 +364,6 @@ const program = Effect.gen(function* () {
   const workers: Record<string, number> = {}
   const active: Array<string> = []
   const skipped: Array<{ readonly name: string; readonly why: string; readonly maxWorkers: number; readonly cores: string }> = []
-  const reserve: Array<{ readonly name: string; readonly workers: number }> = []
   let skipNote = ''
 
   // The list and every probe start together: a host that is off holds its probe for the whole ConnectTimeout, and one
@@ -416,11 +414,6 @@ const program = Effect.gen(function* () {
     if (probed.workers === 0) {
       skipNote += ` ${name} skipped (${probed.why});`
       skipped.push({ name, why: probed.why, maxWorkers: Number(maxw), cores })
-      continue
-    }
-    if (matches(reservePattern, name)) {
-      skipNote += ` ${name} reserve;`
-      reserve.push({ name, workers: probed.workers })
       continue
     }
     workers[name] = probed.workers
@@ -532,14 +525,6 @@ const program = Effect.gen(function* () {
   }
 
   let capacity = active.reduce((sum, h) => sum + (workers[h] ?? 0), 0)
-  if (capacity < minCapacity) {
-    for (const entry of reserve) {
-      workers[entry.name] = entry.workers
-      active.push(entry.name)
-      capacity += entry.workers
-      skipNote = skipNote.replace(` ${entry.name} reserve;`, ` ${entry.name} reserve taken (others under ${minCapacity} workers);`)
-    }
-  }
   if (capacity < minCapacity) {
     for (const entry of skipped) {
       if (entry.why.includes('unreachable') || entry.why === 'landing' || entry.why.startsWith('disk-')) continue

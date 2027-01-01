@@ -23,9 +23,7 @@ line at load 30–60, OOM-killed twice in a row on main-check, so two or three l
    The last column names the Vitest pool of the host's batches in a gate: `forks` starts worker processes, which run a
    many-core Linux host's files 11 to 19 % sooner at 3 workers for about 0.4 GB more, and gain nothing at one (eve,
    102 files, three rounds each, 2026-12-23). Without it, the project's own pool stays.
-   `SHARD_EXCLUDE=<regex>` leaves hosts out; `SHARD_RESERVE=<regex>` keeps them in reserve, used only when the others'
-   capacity is under `SHARD_MIN_CAPACITY` (a gate reserves the lander, so a run with eve down and cascade loaded still
-   completes; `test/reserve-stub.sh [<shard-unit.ts>]`).
+   `SHARD_EXCLUDE=<regex>` leaves hosts out (`test/capacity-stub.sh [<shard-unit.ts>]` covers which hosts a run takes).
 2. **One shared queue, planned again at every claim (2026-12-23).** `vitest list --filesOnly --project unit` names the
    files. Each file has its own time per host: the one recorded there (`host-durations.json`), else its time on another
    host by the median ratio of the files both ran, else `$SHARD_DURATIONS` (Vitest's `results.json` of the last full run,
