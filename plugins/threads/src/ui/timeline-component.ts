@@ -4450,6 +4450,7 @@ export const Timeline = TimelineDef.make({
           h.div
             .key(item.key)
             .class(item.open ? classes(styles.foldActions, styles.foldSticky) : styles.foldActions)
+            .attr('data-part', 'fold-head')
             .children(
               h.button
                 .attr('type', 'button')

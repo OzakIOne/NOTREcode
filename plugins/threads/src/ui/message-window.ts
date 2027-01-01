@@ -30,8 +30,12 @@ const newestLineRoom = 72
 
 const uncut: WindowEdges = { from: null, until: null }
 
-/** What stands between or around the rows: a day, the space of messages not loaded, and the thread's one line, which stays whatever is loaded. */
-const notRows = new Set(['divider', 'timeline-history-reserve', laterPart, 'thread-lane'])
+/**
+ * What stands between or around the rows: a day, the space of messages not loaded, and the thread's one line, which stays
+ * whatever is loaded. An open turn's header is sticky: it stays at the pane's top while its turn's rows land under it, and it
+ * moves against the scroll, so neither a row that says an older page landed nor the one a hold follows is answered here.
+ */
+const notRows = new Set(['divider', 'timeline-history-reserve', laterPart, 'thread-lane', 'fold-head'])
 
 /** A row that stays while its message is loaded. A day's divider does not: it moves up when an older page of its day lands. */
 const isRow = (row: Element) => row.getAttribute('aria-hidden') !== 'true' && !notRows.has(row.getAttribute('data-part') ?? '')
