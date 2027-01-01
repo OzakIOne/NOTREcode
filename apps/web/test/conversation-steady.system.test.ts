@@ -51,7 +51,8 @@ const conversationBoxes = (page: Page) =>
 const afterAnswer = (page: Page, text: string) =>
   Effect.gen(function* () {
     yield* seeText(page, answer, text)
-    yield* seeAttached(page, lane)
+    // The answer's text arrives before its turn ends: until then the line still holds the running status.
+    yield* seeAttached(page, `${lane}:has(> [hidden]:only-child)`)
 
     return yield* conversationBoxes(page)
   })
