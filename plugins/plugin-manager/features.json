@@ -1241,7 +1241,7 @@
     {
       "id": "change-a-built-in-plugin",
       "title": "Change a built-in plugin from a source checkout",
-      "summary": "plugins.edit.start copies the package folder of a built-in plugin (its sources, its manifest and its guide) into a draft when the installation runs from a source checkout, leaving out the installed dependencies and the folders a build wrote into, and answers the same draft when it is called again on that folder; a built-in whose source this installation does not carry, as a release does not, is refused with what to do instead; and plugins.edit.apply refuses a built-in's draft, saying the draft is kept, so the version that runs stays what it is.",
+      "summary": "plugins.edit.start copies the package folder of a built-in plugin (its sources, its manifest and its guide) into a draft when the installation runs from a source checkout, leaving out the installed dependencies and the folders a build wrote into, and answers the same draft when it is called again on that folder; a built-in whose source this installation neither carries nor can look up is refused with what to do instead; and plugins.edit.apply refuses a built-in's draft, saying the draft is kept, so the version that runs stays what it is.",
       "surfaces": ["agent", "mcp"],
       "operations": ["plugins.edit.start", "plugins.edit.apply"],
       "settings": [],

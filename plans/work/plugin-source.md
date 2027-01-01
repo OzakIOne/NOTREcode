@@ -417,11 +417,14 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         `b1380e8cdd02a38e`, whose five reds are main's own — `5119311c86e0179a`, `e8189dec5af49e30`). The text half is
         `node-diff3` 4.0.0 (MIT, no dependencies), adopted for its regions rather than for its text ^psgrdn8k
   - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the built-ins carried
-        across `installation.update`, and a merge measured over the replay's real plugin histories (asks `vdj2nm0v`, `h1pwavw0`): in slices below ^psgrnxt7
+        across `installation.update`, a way to settle a conflict for a person, and a merge measured over the replay's real
+        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): in slices below ^psgrnxt7
     - [ ] Step 4.1 `plugins.edit.integrate` (`@admin`) puts live only the stored merge the person agreed to (its hash under
           `plugin-updates/<id>/incoming/`); another version is refused in every mode; in full access the agent takes it
           and the person gets a notice with the plugin, version, each new right and the undo command; in other modes an
           agent's call asks a person. A test for each refusal; on screen "the author's update" waits:psgrdn8k ^ps4ntg7b
+    - [ ] The notice of that update and of an applied built-in change goes through the person gate's telling half, so a
+          full-access action reaches a person one way waits:ps4ntg7b,ps3apl8q ^psgm5pg8
     - [x] Step 4.2 The reading agent: the preset `plugin-reader` offers `fs.read`, `fs.glob`, `fs.grep` and writes inside
           the draft folder only, and the host refuses the rest: no shell, network, secrets, mail or other thread. The
           template `plugin-reader` runs it. Test: an incoming file that tells the agent to run something runs nothing
@@ -458,6 +461,7 @@ then explain how it works & show me how anyone can locally update any plugin (wh
   - [x] The import scan reads regular expressions as the language does (the case the landing lead named in mail
         e1e2e36b and its review 58dd1c1f); red `38d9a1fefbe09127` and `4d2e6de0f519fb11`, green `3666fced76e88744`
         ^psgk7rx3
+  - [ ] The import scan reads JSX text as code, not yet as text; left for now ^psgj6qx9
 - [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
       `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
 - [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
