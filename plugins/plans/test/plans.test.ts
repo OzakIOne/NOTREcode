@@ -5,9 +5,11 @@ import { todosWrite } from '@notrecode/agent-plan/contracts'
 import { CallerGrant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { runsGet, runsKinds, runsList, runsStart } from '@notrecode/runs'
+import type { NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { runsSignal } from '@notrecode/runs'
-import { Effect, FileSystem, Path, type Scope } from 'effect'
+import { Deferred, Effect, FileSystem, Path, Ref, type Scope } from 'effect'
 import { SqlClient } from 'effect/sql'
 import {
   type Condition,
@@ -222,6 +224,51 @@ describe('plans', () => {
     }),
   )
 
+  it.effect(
+    'the owner’s agent in full access approves a plan step from another thread, the owner is told once, and never from the plan’s own thread',
+    () =>
+      Effect.gen(function* () {
+        const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+        // A mark's notice comes from an observer, after the call returned.
+        const first = yield* Deferred.make<NotificationEvent>()
+        yield* session({
+          home: yield* databaseFile,
+          plugins: [
+            personGateStandIn(true, event =>
+              Effect.andThen(
+                Ref.update(kept, notices => [...notices, event]),
+                Deferred.succeed(first, event),
+              ),
+            ),
+          ],
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* threadOf(kernel, 'approve it for me')
+            const elsewhere = yield* threadOf(kernel, 'where the owner talks to their agent')
+            const started = yield* kernel.invoke(plansStart, { threadId: thread.id, plan: gated }).pipe(withInvocation(alice))
+            yield* kernel.invoke(runsSignal, { event: 'plan.ci', runId: started.runId, data: { conclusion: 'success' } }).pipe(withInvocation(alice))
+            yield* untilApproval(started.runId)
+
+            const inThread = yield* Effect.flip(kernel.invoke(plansApprove, { id: started.id, key: 'ship' }).pipe(withInvocation(agentIn(thread.id))))
+            assert.strictEqual(inThread._tag, 'PlansRefused')
+            assert.include(inThread.message, 'works on this plan’s steps in its thread')
+
+            const approved = yield* kernel.invoke(plansApprove, { id: started.id, key: 'ship' }).pipe(withInvocation(agentIn(elsewhere.id)))
+            assert.isTrue(['running', 'completed'].includes(approved.state))
+            yield* untilState(started.runId, 'completed')
+            const notice = yield* Deferred.await(first)
+            assert.deepStrictEqual([notice.kind, notice.title], ['person-gate.acted', 'Your agent ran plans.approve in full access'])
+            assert.deepStrictEqual(
+              (yield* Ref.get(kept)).map(told => told.title),
+              ['Your agent ran plans.approve in full access'],
+              'the refused approval told nobody, and the run approval inside is the same step',
+            )
+          }),
+        })
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    20_000,
+  )
+
   scenario('plans.cancel ends a plan parked on a condition, and the plan reads back as cancelled', kernel =>
     Effect.gen(function* () {
       const thread = yield* threadOf(kernel, 'cancel it')
@@ -346,20 +393,62 @@ describe('the approval rule', () => {
   })
 
   it('refuses an agent, a stranger and whoever did the work', () => {
-    const agent = PlanRules.mayApprove({ participant: { id: 'agent:default', kind: 'agent' }, owner: 'alice', approvers, workers: [] })
+    const agent = PlanRules.mayApprove({
+      participant: { id: 'agent:default', kind: 'agent' },
+      answer: 'refused',
+      inPlanThread: false,
+      owner: 'alice',
+      approvers,
+      workers: [],
+    })
     assert.strictEqual(agent?.message, 'only a person may decide a plan approval (agent:default is agent)')
     const relayed = PlanRules.mayApprove({
       participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+      answer: 'refused',
+      inPlanThread: false,
       owner: 'alice',
       approvers,
       workers: [],
     })
     assert.include(relayed?.message, 'only a person may decide a plan approval')
-    const stranger = PlanRules.mayApprove({ participant: { id: 'carol', kind: 'human' }, owner: 'alice', approvers, workers: [] })
+    const stranger = PlanRules.mayApprove({
+      participant: { id: 'carol', kind: 'human' },
+      answer: 'person',
+      inPlanThread: false,
+      owner: 'alice',
+      approvers,
+      workers: [],
+    })
     assert.include(stranger?.message, 'carol is not an approver')
-    const worker = PlanRules.mayApprove({ participant: { id: 'bob', kind: 'human' }, owner: 'alice', approvers, workers: ['bob'] })
+    const worker = PlanRules.mayApprove({
+      participant: { id: 'bob', kind: 'human' },
+      answer: 'person',
+      inPlanThread: false,
+      owner: 'alice',
+      approvers,
+      workers: ['bob'],
+    })
     assert.include(worker?.message, 'did this step’s work and cannot approve it')
-    assert.isNull(PlanRules.mayApprove({ participant: { id: 'bob', kind: 'human' }, owner: 'alice', approvers, workers: [] }))
+    assert.isNull(
+      PlanRules.mayApprove({ participant: { id: 'bob', kind: 'human' }, answer: 'person', inPlanThread: true, owner: 'alice', approvers, workers: [] }),
+    )
+  })
+
+  it('lets the owner’s agent in full access decide as the owner, never from the plan’s own thread nor for someone else', () => {
+    const ownAgent = { id: 'agent:default', kind: 'agent' as const, onBehalfOf: { id: 'alice', kind: 'human' as const } }
+    const inThread = PlanRules.mayApprove({ participant: ownAgent, answer: 'full-access', inPlanThread: true, owner: 'alice', approvers, workers: [] })
+    assert.include(inThread?.message, 'works on this plan’s steps in its thread')
+    assert.isNull(PlanRules.mayApprove({ participant: ownAgent, answer: 'full-access', inPlanThread: false, owner: 'alice', approvers, workers: [] }))
+    const forCarol = { ...ownAgent, onBehalfOf: { id: 'carol', kind: 'human' as const } }
+    assert.include(
+      PlanRules.mayApprove({ participant: forCarol, answer: 'full-access', inPlanThread: false, owner: 'alice', approvers, workers: [] })?.message,
+      'carol is not an approver',
+    )
+    assert.include(
+      PlanRules.mayApprove({ participant: ownAgent, answer: 'full-access', inPlanThread: false, owner: 'alice', approvers, workers: ['agent:default'] })
+        ?.message,
+      'did this step’s work',
+    )
   })
 
   it('needs no reason on a step that is not a gate', () => {

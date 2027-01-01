@@ -122,7 +122,7 @@ export const personGateFullAccess = defineOperation({
 })
 
 /** Who is deciding: a person themselves, the owner's own agent in full access, or neither. */
-type PersonGateAnswer = 'person' | 'full-access' | 'refused'
+export type PersonGateAnswer = 'person' | 'full-access' | 'refused'
 
 /** What `approvals.fullAccessAgent` answers; no kernel, no answerer, or a failed one, is no. */
 const askFullAccess = Effect.gen(function* () {

@@ -470,8 +470,12 @@ export const plansApprove = defineOperation({
   id: 'plans.approve',
   kind: 'mutation',
   approval: true,
+  personOnly: {
+    step: 'approve it in the plan or with `notre plans approve`',
+    undo: 'cancel the plan with `notre plans cancel`',
+  },
   description:
-    'Approves the person a plan step waits for and resumes the plan. `key` names the step whose plan approval to answer, when the plan has several; it defaults to the step waiting now. The approvers are the plan’s owner plus the participants the step names in `by`; the agent or run that did the step’s work can never approve it, and neither can an agent, bot or service. Recorded once per wait. Runs only when the person asked.',
+    'Approves the person a plan step waits for and resumes the plan. `key` names the step whose plan approval to answer, when the plan has several; it defaults to the step waiting now. The approvers are the plan’s owner plus the participants the step names in `by`. The agent or run that did the step’s work can never approve it, nor can an agent, bot or service, except the owner’s own agent in full access from another thread than the plan’s, as the owner, who is told. Recorded once per wait. Runs only when the person asked.',
   input: Schema.Struct({
     ...Target,
     key: Schema.optionalKey(StepKey).annotate({ description: 'The step whose plan approval to answer; defaults to the step waiting now.' }),
@@ -490,6 +494,10 @@ export const plansReject = defineOperation({
   id: 'plans.reject',
   kind: 'mutation',
   approval: true,
+  personOnly: {
+    step: 'reject it in the plan or with `notre plans reject`',
+    undo: 'ask again with `notre plans extend`',
+  },
   description:
     'Rejects the person a plan step waits for, with the reason the approver gives. The step parks (`ApprovalMode` return): the plan records what was rejected and waits, instead of failing and losing the work; a later `plans.extend` runs a repair round and asks again. Same approvers as `plans.approve`. Runs only when the person asked.',
   input: Schema.Struct({

@@ -91,8 +91,8 @@ const ownerOf = (participant: Participant): string => (participant.kind === 'hum
 const openStates: ReadonlyArray<RunState> = ['queued', 'running', 'waitingApproval', 'waiting', 'paused']
 
 /**
- * A step's work is done by agent turns, and `mayApprove` already refuses every non-person: the agent that did the work
- * can never sign it off. What is left is a person who did the work by hand, which a plan does not track yet, so this
+ * A step's work is done by agent turns of the plan's thread, and `mayApprove` refuses every agent there: the agent that
+ * did the work can never sign it off. What is left is a person who did the work by hand, which a plan does not track yet, so this
  * list stays empty rather than guessing an approver out of somebody's way.
  */
 const noWorkers: ReadonlyArray<string> = []
@@ -552,6 +552,8 @@ export const plansPlugin = (options: PlansOptions = {}) =>
             )
           const gate = PlanRules.mayApprove({
             participant: invocation.participant,
+            answer: yield* PersonGate.decides,
+            inPlanThread: invocation.scope.thread === row.threadId,
             owner: row.owner,
             approvers: PlanRules.approversOf({ owner: row.owner, step }),
             workers: noWorkers,

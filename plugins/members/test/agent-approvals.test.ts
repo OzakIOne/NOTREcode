@@ -7,7 +7,9 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { exposeTools, toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { threadsPlugin } from '@notrecode/threads'
-import { Effect, Exit, Schema } from 'effect'
+import type { NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
+import { Effect, Exit, Ref, Schema } from 'effect'
 import { type ApprovalPolicy, membersAdd, orgsCreate, type Right, threadsAccess, threadsApprovalsSet, threadsShare, threadsUnshare } from '../src/contracts.ts'
 import { makeMembersPlugin } from '../src/plugin.ts'
 import { alice, bob, createThread, database, root } from './harness.ts'
@@ -391,13 +393,32 @@ describe('who must approve agent changes in a shared thread (multiplayer D48)', 
     }).pipe(Effect.provide(database)),
   )
 
+  it.effect('the sharer’s own agent in full access changes the policy, and the sharer is told', () =>
+    Effect.gen(function* () {
+      const told = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+      const kernel = yield* makeKernelWithBus([
+        threadsPlugin,
+        fixtureTools,
+        makeMembersPlugin({ owners: ['root'] }),
+        personGateStandIn(true, event => Ref.update(told, notices => [...notices, event])),
+      ])
+      const thread = (yield* createThread(kernel, root, 'Retries')).id
+      yield* kernel.invoke(threadsApprovalsSet, { thread, policy: 'nobody' }).pipe(withInvocation(agentFor(root, thread)))
+      assert.strictEqual((yield* kernel.invoke(threadsAccess, { thread }).pipe(withInvocation(root))).approvals, 'nobody')
+      assert.deepStrictEqual(
+        (yield* Ref.get(told)).map(notice => notice.title),
+        ['Your agent ran threads.approvals.set in full access'],
+      )
+    }).pipe(Effect.provide(database)),
+  )
+
   it.effect('only a person who manages the thread changes its policy, never an agent', () =>
     Effect.gen(function* () {
       const { kernel, thread } = yield* setUp
       const byGuest = yield* Effect.exit(kernel.invoke(threadsApprovalsSet, { thread, policy: 'nobody' }).pipe(withInvocation(reviewer)))
       assert.isTrue(Exit.isFailure(byGuest), 'a guest without manage is refused')
       const byAgent = yield* Effect.exit(kernel.invoke(threadsApprovalsSet, { thread, policy: 'nobody' }).pipe(withInvocation(agentFor(root, thread))))
-      assert.isTrue(Exit.isFailure(byAgent), 'an agent acting for the sharer is refused: a person decides who approves')
+      assert.isTrue(Exit.isFailure(byAgent), 'an agent acting for the sharer is refused outside full access: a person decides who approves')
       const relayed = { ...root, participant: { ...root.participant, onBehalfOf: alice.participant } }
       const forAlice = yield* Effect.exit(kernel.invoke(threadsApprovalsSet, { thread, policy: 'nobody' }).pipe(withInvocation(relayed)))
       assert.isTrue(Exit.isFailure(forAlice), 'a person acting for another is refused as well')
