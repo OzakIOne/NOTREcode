@@ -52,9 +52,9 @@ Which operations that sign somebody in are kept for a person is decided with thi
 
 | Caller | What it starts | What it needs |
 | --- | --- | --- |
-| cascade, `notrecode-serve.service` | `notre serve` | nothing: a server is nobody's command (`takesRuns`) |
-| m1, launchd `notre-fleet-worker` | `notre plugins enable fleet`, then `notre worker join` | nothing new: enabling is not reserved for a person, and the worker joins with its own credential |
-| cascade, `notre-fleet-worker.service` | the same script by name; its text was read on the Mac's copy only | the same |
+| a fleet host, `notrecode-serve.service` | `notre serve` | nothing: a server is nobody's command (`takesRuns`) |
+| a fleet host, launchd `notre-fleet-worker` | `notre plugins enable fleet`, then `notre worker join` | nothing new: enabling is not reserved for a person, and the worker joins with its own credential |
+| a fleet host, `notre-fleet-worker.service` | the same script by name; its text was read on the Mac's copy only | the same |
 | Hetzner machines, `notrecode-worker.service` | the worker command with a token from a root-only file | nothing new |
 | Triggers and plans inside the server | operations, no command | nothing: they act under their own names |
 

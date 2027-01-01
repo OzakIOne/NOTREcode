@@ -10,10 +10,10 @@ A reload was first reported to leave the server without an answer for 0.8 to 1.2
 request was also the first request for the page that server ever got, and that one reads and compresses the whole built page
 (`plugins/web-app/src/assets-source.ts`). All six slow answers were that first request; no later one took over 200 ms.
 
-Checked with no update running (cascade, five fresh servers, load 28 to 48): the first request for the page took 2114 ms
+Checked with no update running (a fleet host, five fresh servers, load 28 to 48): the first request for the page took 2114 ms
 (median, 1279 to 2521), each later one 7 ms (4 to 11).
 
-One trace of a real `notre serve --pinned` on cascade (2026-12-24, three updates of one plugin, a request every 20 ms, a
+One trace of a real `notre serve --pinned` on a fleet host (2026-12-24, three updates of one plugin, a request every 20 ms, a
 CPU profile, load 19 to 28):
 
 | Update | The reload took | Longest time without an answer while it ran | What ran then                                                                       |
@@ -31,7 +31,7 @@ over only once the next server has answered its own page (`^warmpage`). Not trac
 
 ## 2. A day of real updates (`^p1nn3dda`)
 
-`DECIDED` (orchestrator, 2026-12-24, the owner may veto): on cascade, once `--pinned` is on main, not before 08:00 and on the
+`DECIDED` (orchestrator, 2026-12-24, the owner may veto): on a fleet host, once `--pinned` is on main, not before 08:00 and on the
 orchestrator's word. A scratch home, a folder of its own, an ephemeral port, no provider account. A system unit named after
 the thread that owns it, low priority, with a memory limit and an end after 24 hours; it stops itself when memory is short or
 the disk has less than 15 GB left. Nothing by replay. The restart cascade still needs is one of the cases: a server killed in

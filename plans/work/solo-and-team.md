@@ -60,7 +60,7 @@ switch between the two is config editing. Multiplayer features themselves: [mult
 | M7 | Presence gate reads share state | `apps/web/test/composer-presence.test.ts`: an unshared thread makes 0 `presence.read` calls over a TestClock minute (today: one per heartbeat) | — | open |
 | M4 | `plugins.on/off` in `UserProfileFile` | `packages/runtime/test/user-profiles.test.ts`: decode, merge order, an `off` beating a pack's `on` | — | open |
 | M1 | `minimal` as the solo default (multiplayer plugins off) | the minimal boot-closure test (gate 2) | M4 | open |
-| M2 | `sharing-entry` and lazy switch-on | `apps/web/test/first-share.system.test.ts` (cascade): `minimal` → press Share → preview names the plugins → apply → share dialog, one generation | M1 | open |
+| M2 | `sharing-entry` and lazy switch-on | `apps/web/test/first-share.system.test.ts` (a fleet host): `minimal` → press Share → preview names the plugins → apply → share dialog, one generation | M1 | open |
 | M3 | `team` profile, `team` preset removed | `packages/runtime/test/user-profiles.test.ts`: team resolves the multiplayer set and web-auth on | M4 | open |
 | M5 | Indicator and switch on web, TUI, CLI | a web scene (desktop and phone) and `apps/cli/test/profiles-use.test.ts` | M1, M3 | open |
 | M8 | `daily` preset removed | `plugins/plugin-manager/test/presets.test.ts` | — | open (`daily` still in `preset-document.ts`) |

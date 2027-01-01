@@ -92,7 +92,7 @@ panels" group became "Palette and pickers" plus "Thread list" (the S5 split, don
 5. Sheet rows: `J`/`K`, `Home`/`End`, `P`/`E`/`H`/`U` in a new group "Thread list" (`shortcuts-list.ts`) and the handler
    literals in `test/shortcuts.effect.test.ts:24-41`.
 6. Fails first: scene with three rows: ArrowDown moves `document.activeElement` from row 1 to row 2; only one row has
-   `tabindex=0`. Extend `keyboard-walk.system.test.ts` (on cascade): Enter on a row then `activeElement` is `#message-draft`.
+   `tabindex=0`. Extend `keyboard-walk.system.test.ts` (on a fleet host): Enter on a row then `activeElement` is `#message-draft`.
 
 ### S3 — `/` focuses the thread search; `Alt+↑`/`Alt+↓` previous/next thread (F4) — **implemented**
 
@@ -141,13 +141,13 @@ As built: `WebKeys` (`ui-control/key-bindings.ts`: the always-on bindings, `keys
 2. `Mod+B` toggles the sidebar (dshfiles), `Mod+[`/`Mod+]` Back/Forward (only when not in a field), `F6`/`Shift+F6`
    cycles sidebar → tab strip → timeline → composer (VS Code). A visually hidden "Skip to conversation" link first in Tab
    order. Sidebar wrapped in `nav aria-label="Threads"`; `main` labelled by the open view's title.
-3. Fails first: a Playwright walk (cascade) — first Tab stop is the skip link; `Mod+B` hides `#sidebar-toggle`'s region;
+3. Fails first: a Playwright walk (a fleet host) — first Tab stop is the skip link; `Mod+B` hides `#sidebar-toggle`'s region;
    landmark list contains `nav[Threads]`.
 
 ### S7 — board sheet returns focus to its card (F9)
 
 1. Files: `plugins/backlog/src/ui/board.ts` (store the opening card id; on close `HtmlCommand.focus` it),
-   `apps/web/test/keyboard-walk.system.test.ts:284-287` flips its `oneOf` to the card. Run on cascade.
+   `apps/web/test/keyboard-walk.system.test.ts:284-287` flips its `oneOf` to the card. Run on a fleet host.
 
 ### S8 — Escape stack as data (audit follow-up)
 

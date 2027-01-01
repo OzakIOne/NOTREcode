@@ -52,7 +52,7 @@ will want that too".
 - [ ] Security and trust item: a follow-up of `pgbaxt3k`, details kept out of this file. waits:pgbaxt3k ^pghrwn5k
 - [ ] Following inside a page has its proof: a run of the new tests failing on main, a system test, and pictures of a follower's page scrolled with the person (desktop 1280, phone 390). Held back by owner order 416mw5f0 until batch time. waits:pgscr7wk ^pgscrpc6
 - [ ] Posted pages have their proof: a green run of the page-post tests and preflight, and pictures of the card for a reader who may not approve, before and after a take-back (desktop 1280, phone 390). Held back by owner order 416mw5f0 until batch time. waits:pgseen7a ^pgseenp4
-- [ ] A layout change made less than 400 ms before a reload or a closed tab is kept: the page sends its waiting save at once when the tab is hidden, and the copy the tab keeps records which server layout it was made on, so the next load does not read it as another device's. Found by the counter test's reload (`ctrcpy7m`, recorded on m1, landing lead, 31 Dec). Starts after a council on the design. ^pgsvhdn3
+- [ ] A layout change made less than 400 ms before a reload or a closed tab is kept: the page sends its waiting save at once when the tab is hidden, and the copy the tab keeps records which server layout it was made on, so the next load does not read it as another device's. Found by the counter test's reload (`ctrcpy7m`, recorded on a fleet host, landing lead, 31 Dec). Starts after a council on the design. ^pgsvhdn3
 - [ ] After a lost connection a panel is sent only what changed since (`since` on `sharedPanels.watch`). Its answer must also say when it is complete, or own changes would wait for ever. Left out of slice 2 by its council: sending everything is correct. Starts when a measurement shows that opening large boards again is slow (from pagekeep) Server side on main (786adf2898c: `since` on the watch, `upTo` says how far an answer reaches); waits for the client to send `since`, plan 35 S4 ^pgsnce4r
 - [ ] Plan 35 S4c, first slice: the transport `optimistic` overlay, in memory only. It settles a guess on a read sent after the write succeeded; an unknown delivery outcome drops the guess and shows the server state. Parked after three council rounds under the bar of 8 (orchestrator, 2026-12-31: no fourth round). Starts again with a design where revisions, not send order, prove a read's snapshot order ^s4cvrt9m
 - [ ] Plan 35 S4e: a call whose answer was lost is sent again with its first client and count, in its writer's order, only while the server still keeps its write record. Starts when the first S4c slice is on main waits:s4cvrt9m ^s4ertry7
@@ -76,11 +76,11 @@ will want that too".
 - [x] Slice 5c: `notre.compose(text)` after a press in the page; the card then offers **Put in the composer**, which adds the text, escaped, to the thread's draft and never sends it. Starts once 5b is handed over (from pghear3b) On main as c6ba2e614ca (main@origin, 2026-12-30). ^pgcmp5cq
 - [x] A page's own write is recorded as the page open in that person's browser, not as the person, so the agent's notice says which. Starts with 5c (from pghear3b) On main as ea0c9715499 (main@origin, 2026-12-30). ^pgpwr5dm
 - [ ] Text a page prepared and a person put in a draft others share carries no mark of who put it in; waits until shared drafts show who wrote what (from pgcmp5cq) ^pgmrk6dz
-- [x] A guest invited into a thread keeps a page's card when the page reports an error (from pghear3b). Closed, not done: it cannot be reached as written, because a guest is never drawn a page's card: its tool call's result is hidden from a person who may not approve (browser run 7995e05ba1724a92 on m1). Showing it is `pgcrdg7w`; the reports themselves are kept from people who may post. ^pggst5kw
+- [x] A guest invited into a thread keeps a page's card when the page reports an error (from pghear3b). Closed, not done: it cannot be reached as written, because a guest is never drawn a page's card: its tool call's result is hidden from a person who may not approve (browser run 7995e05ba1724a92 on a fleet host). Showing it is `pgcrdg7w`; the reports themselves are kept from people who may post. ^pggst5kw
 - [ ] A guest is drawn a page's card: the card finds the page its tool call stored when the call's result is not shown to that person. It shows a guest what a tool call made, a permission change of its own. The lead said no for now (30 Dec): recorded, not built, until the lead or the owner asks for it ^pgcrdg7w
 - [ ] A guest sees what people set on a page and keeps what they change on it: `sharedPanels.watch` and `.look` (and `.set` for a guest who may edit) on `@guest`, a permission change of its own. The lead said no for now (30 Dec), as for `pgcrdg7w`: recorded, not built ^pggstv7k
 - [x] Opening a page again does not count the same errors again: today every load of the frame reports what the page threw, so a page opened twice reads "4 errors" for 2 faults. Waits for the owner's review of 5b; a load could send one key per report and the server count a key once a day (from pghear3b) On main as ead20362baf (main@origin, 2026-12-30). ^pgdbx5rk
-- [x] A page's errors reach the agent with nobody pressing anything, as a notice at its next step, behind a setting that is off. Starts once 5b is on main (from pghear3b). Written, red before the change (run `6928ceb44435e473`), unit files green on m1 (run `4a570796ed6056cf`), not yet landed ^pgerat7k
+- [x] A page's errors reach the agent with nobody pressing anything, as a notice at its next step, behind a setting that is off. Starts once 5b is on main (from pghear3b). Written, red before the change (run `6928ceb44435e473`), unit files green on a fleet host (run `4a570796ed6056cf`), not yet landed ^pgerat7k
 - [x] `artifacts.pageErrors.report` takes any artifact id: an unknown one or one of another thread still makes a row, and rows per thread have no limit. Check the artifact belongs to the thread and cap the rows; starts once 5b is on main (the lead's read of 5b) On main: 518d2b0164. ^pgrpt6kz
 - [x] `artifacts.pageErrors.get` hands the page's texts to the agent without marking them as the page's own words, as `tell` does. Mark them the same way; starts once 5b is on main (the lead's read of 5b) On main: 940dc790e7. ^pgget7wq
 - [ ] The message Tell the agent posts shows the person a raw ```text line, because a person's own messages are not drawn as Markdown. Post the quote in a form a person's message draws; starts once 5b is on main (the lead's read of 5b) ^pgfnc8tx
@@ -552,26 +552,26 @@ On a scratch home, not kept as product code:
 
 | Line | State |
 | --- | --- |
-| The last checks of slice 1 (`^pgfrm5hx`): the page an agent made, its saved values, the text shown when scripts cannot run | Written; browser run on m1 |
+| The last checks of slice 1 (`^pgfrm5hx`): the page an agent made, its saved values, the text shown when scripts cannot run | Written; browser run on a fleet host |
 | The trial | Written (`plugins/shared-panels/test/trial-board.test.ts`, its own revision, never handed over); numbers below once it ran |
 | The store: `startsFrom`, `from`, `together`, the check sees the key | Written, unit tests; owners (project, installation) not yet |
 | The browser side: `openSharedPanel` sends `from` and groups, merges what gave way (`merge`), three times at most | Written, unit tests of its steps |
 | The merge of one shape by parts (`plugins/whiteboard/src/merge.ts`) | Written, unit tests |
 | Owners other than a thread (a project, the installation), rights asked by `shared-panels` itself | Written, unit tests |
 | A plugin gives a panel its first values in one call (`sharedPanels.seed`) | Written, unit tests |
-| Old boards and pictures: `whiteboard.open` copies a board once, checks it, keeps the original beside it | Written, unit tests green on m1 (run ac30e2e2dce92c21 after two fixes) |
-| The canvas: stored values plus own unsent changes, sends a shape when it is let go, never replaces one in the hand | Written; browser test with two pages on one board green on m1 |
+| Old boards and pictures: `whiteboard.open` copies a board once, checks it, keeps the original beside it | Written, unit tests green on a fleet host (run ac30e2e2dce92c21 after two fixes) |
+| The canvas: stored values plus own unsent changes, sends a shape when it is let go, never replaces one in the hand | Written; browser test with two pages on one board green on a fleet host |
 | `draw` and `update` through the panel; a board revision is its panel's, and may be 0 | Written, unit tests; `idempotencyKey` left out (`^pgdemp3k`) |
 | A board whose thread is deleted for good moves to the installation | Written, unit test; the preview naming it left (`^pgwbprg4`) |
-| The whole slice, `skskzotp` to `pvvulkzv` | Handed to the landing lead on 2026-12-30 with preflight `ded9bbbeb471c406` green on m1; lands after the owner's Good on its pictures |
-| A board opened by somebody who may only look: the drawing, no tools, and why (`board-look-only.system.test.ts`) | Green on m1 (run `efaa41d6188c62b0`); its desktop and phone pictures are in the owner's review `07deb16b` |
+| The whole slice, `skskzotp` to `pvvulkzv` | Handed to the landing lead on 2026-12-30 with preflight `ded9bbbeb471c406` green on a fleet host; lands after the owner's Good on its pictures |
+| A board opened by somebody who may only look: the drawing, no tools, and why (`board-look-only.system.test.ts`) | Green on a fleet host (run `efaa41d6188c62b0`); its desktop and phone pictures are in the owner's review `07deb16b` |
 
 **Resume here:** slice 2 waits for the owner's Good and then the landing queue; tick `^pgdraw5e` with its sha once it is on
 main. Slice 3 is built on top of it, from "Slice 3, as its council left it".
 
 ### What the trial showed
 
-Run on m1 (`ed43f175c377a063`, 2026-12-30, scratch database, `plugins/shared-panels/test/trial-board.test.ts`, never
+Run on a fleet host (`ed43f175c377a063`, 2026-12-30, scratch database, `plugins/shared-panels/test/trial-board.test.ts`, never
 handed over).
 
 1. Two editors and an agent changing the same ten shapes, 1,000 steps with lost answers: 235 changes tried, 149 stored,
@@ -688,13 +688,13 @@ The round is kept under `.tmp/shared-panels/2026-12-30/council-s3/` and in the c
 
 | Line | State |
 | --- | --- |
-| Conditions checked inside the write (refused with reason `condition`), values per person (`me/` rewritten to `person/<id>/`, `you` on the feed, `people` on `get`) | Written, unit tests green on m1 (run `9b2e26ffd7ad0e3d`) |
+| Conditions checked inside the write (refused with reason `condition`), values per person (`me/` rewritten to `person/<id>/`, `you` on the feed, `people` on `get`) | Written, unit tests green on a fleet host (run `9b2e26ffd7ad0e3d`) |
 | `whiteboard.open` needs the right to draw, since it writes the copy | Fixed in slice 2's line, with the thread rights test |
-| NOTREui cards in shared panels: one panel per card and one for the thread's `@` values; the send of a message answers, locks and closes; `notreui.card.open` copies an old card once; the old state and closed operations are gone | Written, unit tests green on m1 (run `9779be959ce641dc`) |
+| NOTREui cards in shared panels: one panel per card and one for the thread's `@` values; the send of a message answers, locks and closes; `notreui.card.open` copies an old card once; the old state and closed operations are gone | Written, unit tests green on a fleet host (run `9779be959ce641dc`) |
 | A page's own values ("your vote") | Its own line, `^pgmyvt3k` |
 | Somebody who may only read the thread sees a card's answers and that it is closed, and can change nothing | Fixed at the lead's request: red before (run `4f6863f830c9f605`), green after (`7c2ef723b619aa79`) |
-| Two windows of one thread: a card answered in one shows answered and locked in the other (`plugins/notreui/test/card-live.system.test.ts`) | Green on m1 (run `69ab28aa9b008b99`); its pictures went to the orchestrator |
-| The whole slice, `vpwmtmlq` and `qotstmqy` | Handed to the landing lead on 2026-12-30 with preflight `fe27dd3d29e87d2a` green on m1, then again after the reader fix: unit files and typecheck `d236e4859c9b861d`, preflight `de25ed4b4efa8f60`; the cards look as on main (scene captures `16d443de87701333`); lands after slice 2 |
+| Two windows of one thread: a card answered in one shows answered and locked in the other (`plugins/notreui/test/card-live.system.test.ts`) | Green on a fleet host (run `69ab28aa9b008b99`); its pictures went to the orchestrator |
+| The whole slice, `vpwmtmlq` and `qotstmqy` | Handed to the landing lead on 2026-12-30 with preflight `fe27dd3d29e87d2a` green on a fleet host, then again after the reader fix: unit files and typecheck `d236e4859c9b861d`, preflight `de25ed4b4efa8f60`; the cards look as on main (scene captures `16d443de87701333`); lands after slice 2 |
 
 **Resume here (slice 3):** waits for slice 2 and then the landing queue; tick `^pgcards2` with its sha once it is on main.
 
@@ -741,12 +741,12 @@ followed view leaving or hiding.
 
 | Part | State |
 | --- | --- |
-| Contract (`PanelPlace`, `People`, `Moved`, `look`, `show`, `seen`), rooms, presence's answer, members rights | Written, unit tests and typecheck green on m1 (runs `9779be959ce641dc`, `d59b300cd3d9608f`) |
-| Web client `people` and `show`, the board's cursors and following | Written, pure parts tested (`lookers.test.ts`); two people on one board in a real serve, desktop and phone, green on m1 (`board-cursors.system.test.ts`, run `e78631df177ac638`) |
+| Contract (`PanelPlace`, `People`, `Moved`, `look`, `show`, `seen`), rooms, presence's answer, members rights | Written, unit tests and typecheck green on a fleet host (runs `9779be959ce641dc`, `d59b300cd3d9608f`) |
+| Web client `people` and `show`, the board's cursors and following | Written, pure parts tested (`lookers.test.ts`); two people on one board in a real serve, desktop and phone, green on a fleet host (`board-cursors.system.test.ts`, run `e78631df177ac638`) |
 | Found by that test | Presence refused to load without shared panels (its answer now waits for the operation, `status.test.ts`); a board opened where others already look drew nobody until somebody moved (the list is kept and drawn once the scene is loaded; seen on the phone picture, no assertion) |
 | Presence focus `shared: {kind, id}` and following from the thread's faces; a page's items and its frame (points 5, 6) | 4b below; a page's own items and scroll wait on `^pgscr7wk` |
 | The lead's review | Hiding (Hide where I am, Invisible, or the older `presence.setVisibility {where: false}`) removes the person from every panel they look at at once: presence calls the internal `sharedPanels.seenChanged`, on the server only, whose one effect is to remove; showing again comes back at the next move or look (red without it `a27f9c66f9375a0e`, green `282215daed75306d`; the older call red without it `7e3e31fb3c5f3555`); a page or a guest calling it is refused at the server as not exposed; a reader who hides is not among who looks and nobody without the read right hears a guest's place. The changed files `86ede74715c15f06` and `7e24a4d1ef54475b` |
-| The whole slice, `rrxovyst` | Handed to the landing lead on 2026-12-30, again after the lead's reviews with preflight `e33134a2b7cba38c` green on m1; pictures in owner review `e7c2a302`; lands after slices 2 and 3 |
+| The whole slice, `rrxovyst` | Handed to the landing lead on 2026-12-30, again after the lead's reviews with preflight `e33134a2b7cba38c` green on a fleet host; pictures in owner review `e7c2a302`; lands after slices 2 and 3 |
 
 **Slice 4b, as built.** A heartbeat's focus may name the shared panel the person works in, `shared: {kind, id}`: the one
 holding the keyboard (a frame inside a page's card too), else the one last pressed, read from `data-shared-panel` and
@@ -764,9 +764,9 @@ press, key or wheel, which also fixes following from the faces in its list. The 
 
 | Part | State |
 | --- | --- |
-| Focus `shared`, kept and given by `whereabouts`; the shell's follow, the board's following | Written; real browsers on a served installation green on m1 (`board-follow.system.test.ts`, `35122ba5aa0b169c`), desktop pictures `plugins/whiteboard/artifacts/wb-follow-desktop-*`; on a phone the tag's Show brings it forward (`^pgphn4vw`, red `1a17b1f69b5b7cfd`, green `abe684afcb790e80`, pictures `wb-follow-phone-*`) |
+| Focus `shared`, kept and given by `whereabouts`; the shell's follow, the board's following | Written; real browsers on a served installation green on a fleet host (`board-follow.system.test.ts`, `35122ba5aa0b169c`), desktop pictures `plugins/whiteboard/artifacts/wb-follow-desktop-*`; on a phone the tag's Show brings it forward (`^pgphn4vw`, red `1a17b1f69b5b7cfd`, green `abe684afcb790e80`, pictures `wb-follow-phone-*`) |
 | A page telling its items and how far down, so a follower follows inside a page | Not built: `^pgscr7wk` |
-| The whole slice, `omqtnkrk` | Handed to the landing lead on 2026-12-30 with preflight `e74491e2260ae258` green on m1 (unit files `e6f43a5727e3ff50` and `ca05d6b52e204be5` but one, fixed since); lands after 4a |
+| The whole slice, `omqtnkrk` | Handed to the landing lead on 2026-12-30 with preflight `e74491e2260ae258` green on a fleet host (unit files `e6f43a5727e3ff50` and `ca05d6b52e204be5` but one, fixed since); lands after 4a |
 
 **Resume here (slice 4):** 4a waits for slices 2 and 3 and then the landing queue; 4b (`^pgface4b`) is built on top of
 `owtwyxml`, handed over, and waits for the owner's review and the landing queue; tick both with their sha once on main.
@@ -801,10 +801,10 @@ and pages reaching the agent, or the composer, with nobody pressing anything.
 
 | Line | State |
 | --- | --- |
-| 5a: a notice per changed shared panel at the agent's next step (`agent.context.inject`, kind `shared-panel`), never a wake; no panel title exists, so the notice names the kind and the panel; keys of people counted, never named; a new notice only after a newer change by somebody else and at most one per panel per 30 s; `sharedPanels.agentHears` | Written, unit files green on m1 (run `1bae6808c3c5f5ba`) |
+| 5a: a notice per changed shared panel at the agent's next step (`agent.context.inject`, kind `shared-panel`), never a wake; no panel title exists, so the notice names the kind and the panel; keys of people counted, never named; a new notice only after a newer change by somebody else and at most one per panel per 30 s; `sharedPanels.agentHears` | Written, unit files green on a fleet host (run `1bae6808c3c5f5ba`) |
 | 5a: `sharedPanels.change`, all or none, a conflict answers only the changed keys | Written, same run |
-| The whole of 5a, `znokstor` | Handed to the landing lead on 2026-12-30 with preflight `6a1553dfd557990a`; sent back for rights, asking, the feature map and a bounded memo; fixed, hidden writers told as somebody through the internal `sharedPanels.seenOf`, handed again with units `05df86941071e4ad`, `cli.system` `13650e69cfcf8507` (4a `f34db19b95c9c21e`) and preflight `1732a8710e96017f` green on m1; lands after 4b |
-| 5a, second review | Seen and seenOf also check the Invisible kept for another installation's people (`invisibleAmong`); tested against presence's real answer; 5a `6c508f65890b`, units `6b87532474016223` green on m1. 4a `2207b384ca88`, docs `e76dd3d5d3d1`, 4b `c1edde11a9ad` accepted by the lead |
+| The whole of 5a, `znokstor` | Handed to the landing lead on 2026-12-30 with preflight `6a1553dfd557990a`; sent back for rights, asking, the feature map and a bounded memo; fixed, hidden writers told as somebody through the internal `sharedPanels.seenOf`, handed again with units `05df86941071e4ad`, `cli.system` `13650e69cfcf8507` (4a `f34db19b95c9c21e`) and preflight `1732a8710e96017f` green on a fleet host; lands after 4b |
+| 5a, second review | Seen and seenOf also check the Invisible kept for another installation's people (`invisibleAmong`); tested against presence's real answer; 5a `6c508f65890b`, units `6b87532474016223` green on a fleet host. 4a `2207b384ca88`, docs `e76dd3d5d3d1`, 4b `c1edde11a9ad` accepted by the lead |
 | 5b: a page's errors (`^pgerr5bx`) | Designed, being built in `wrrtrkoz`: the frame document (ours) reports `error`, `unhandledrejection` and `securitypolicyviolation`, each cut to 300 characters and at most 20 per load, as `notre.page-error` to the card's port; the port calls `artifacts.pageErrors.report` (thread, artifact); the server counts per page per day in `artifact_page_errors` and keeps the last 5 texts; `artifacts.pageErrors.get` feeds the card line "The page reported N errors today" with **Tell the agent**, which runs `artifacts.pageErrors.tell` and posts them as the person's message, quoted as the page's text. 5c (`notre.compose`) and the page's own writes follow as their own lines. The three operations are served to `@default`: an island call its connection is not served takes the card out of its slot (`plugin-island.ts`), which first hid every card whose page reported an error |
 | 5c: a page prepares a message (`^pgcmp5cq`) | Built in `qvqvqqmv`: `notre.compose(text)` in the frame posts `notre.compose` only right after a press in the page (`userActivation.isActive`) and for 1 to 4000 characters; the port keeps the latest text (a new one replaces it, the card reads it once); the card shows "The page prepared a message for you:" with **Put in the composer** and **Dismiss**. Put runs the shell's `composer.type` (append, new paragraph, this thread), the same path as the comments plugin's Quote, after a line `From the page "<title>":`; control and format characters are dropped and `@` becomes `＠`, so the text mentions nobody and hides nothing. Nothing is sent and the page is never told what the person did. Decided against: sending from the page (the person decides), a page-side reply (no channel back), a mark of who put the text in a shared draft (`^pgmrk6dz`) |
 | Page's own writes (`^pgpwr5dm`) | Built in `vwsmoxuv` on 5c: a change of `sharedPanels.set` may say `pressed: false`, which the browser sends for each change no person pressed for (only the page port writes so); the store keeps it per value (migration `003-shared-panel-unpressed`), and the agent's notice names "the page open in the browser of <name>" ("the view…" for another kind) instead of the person. A press inside the page still writes as the person. 5c's page title is now cleaned like its text, on one line, after the lead's read |

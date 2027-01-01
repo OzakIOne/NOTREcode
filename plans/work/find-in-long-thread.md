@@ -101,7 +101,7 @@ hold over 50 ms; a jump is one page.
 
 Built and measured on the same thread (runs `dcccd024cdff28aa` and `e7aa9d92bc9cb1ca`): the first answer about messages is one call of 3 to 92 ms and 16 kB at most,
 the whole thread four calls and 208 to 371 ms; tool calls answer first after 1 to 504 ms. Neither run held the server longer than 34 ms. One earlier run on a
-busy m1 held it 61 to 112 ms for one question, where the old way held it 104 ms as well. Table: verification/bench/thread-search.
+busy a fleet host held it 61 to 112 ms for one question, where the old way held it 104 ms as well. Table: verification/bench/thread-search.
 
 The contract (`plugins/threads/src/contracts.ts`):
 

@@ -104,7 +104,7 @@ the pipe `bwrap --seccomp 9` reads, so there is no file to leave behind. They re
 (it makes sockets without that call) and the x32 call table, and kill a 32-bit program, which numbers its calls otherwise.
 "Only reads" (^sc3readh in [web-thread-ux.md](web-thread-ux.md)) uses the same filter.
 
-- [x] With `tools.sandbox` at `mode: enforce` on Linux, a command could connect to `/run/docker.sock`, `/run/dbus/system_bus_socket`, `/run/user/<uid>/bus` and `/nix/var/nix/daemon-socket/socket`, with the network denied too, and ask the service behind them to write outside the workspace. The connections were measured on cascade on 2026-12-24; such a write was not tried. `enforce` is no default anywhere, only what a person or a project's file sets (found under ask a41krges) ^sckfktcs
+- [x] With `tools.sandbox` at `mode: enforce` on Linux, a command could connect to `/run/docker.sock`, `/run/dbus/system_bus_socket`, `/run/user/<uid>/bus` and `/nix/var/nix/daemon-socket/socket`, with the network denied too, and ask the service behind them to write outside the workspace. The connections were measured on a fleet host on 2026-12-24; such a write was not tried. `enforce` is no default anywhere, only what a person or a project's file sets (found under ask a41krges) ^sckfktcs
 - [ ] The filter runs on Linux on arm64: the machine's own architecture and `socket` numbers in `machines`, and `plugins/tools-core/test/sandbox.system.test.ts` green on such a machine. Until then `enforce` refuses every command there (from ask a41krges) ^scarm64x
 - [ ] On macOS `enforce` with `network: true` closes local sockets too, Docker's first. Read in the profile (`(allow default)` with only the network rule denied), not tried (from ask a41krges) ^scmacskt
 

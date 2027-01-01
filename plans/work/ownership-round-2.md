@@ -77,7 +77,7 @@ Each W row is the web audit's row 7, 18, 19, E2, 11, 12 and PP8; the files are `
 ## 2. Slices
 
 Ranked by user value (what a person or plugin author can do afterwards), with disjoint file sets. Every slice: Phase 0
-`jj git fetch` and rebase on `main@origin`; gates of `briefs/00-rules.md` rule 6; multi-file vitest on cascade
+`jj git fetch` and rebase on `main@origin`; gates of `briefs/00-rules.md` rule 6; multi-file vitest on a fleet host
 (`remote-test.sh`).
 
 **S1 — exposure entries to their owners (M1). L, staged.** (a) Move `toolsExposed` (+ `Exposure` Schema) from

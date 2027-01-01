@@ -236,8 +236,8 @@ Files: the region that remounts (find first: `shell/regions.ts` / `shell/chrome-
      between its own buttons from a move out) until the focus leaves it, so the next Tab is the composer's, while a
      press's focus still lets the button go at once. `plugins/threads/test/thread-edge.effect.test.ts` holds it (red
      `6540b6d22bdc9122` with the draw's old condition, green `eeeb8c20fb4c1038`). `keyboard-walk.system` green 5 of 5
-     alone on cascade and 5 of 5 on eve (`40b16e4f50ba3db0`, ten runs; before the fix 1 red in 10, and 2 red in 5 on
-     cascade with the earlier `65272adbfb1f8ace`), `card-boxes.system` green 5 of 5 on cascade (`8e4d266ca49237f2`).
+     alone on a fleet host and 5 of 5 on eve (`40b16e4f50ba3db0`, ten runs; before the fix 1 red in 10, and 2 red in 5 on
+     a fleet host with the earlier `65272adbfb1f8ace`), `card-boxes.system` green 5 of 5 on a fleet host (`8e4d266ca49237f2`).
      Both left `tooling/quarantine/quarantine.json`, so they run in the gate again; before and after pictures in
      `.tmp/keyboard-walk/2026-12-27/`
 2. `installation.updates` and `processes.count` start after the first frame and the first `threads.list` answer

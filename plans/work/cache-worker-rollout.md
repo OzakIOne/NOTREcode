@@ -278,7 +278,7 @@ Verdict: the lane works across two machines and a hit is ~0.3 s per gate. It doe
 landing: a land gates a freshly rebased tree no trusted writer has gated before (agents never write, §9.1), so the first
 attempt is always cold. It pays only on a re-land of the same tree (a later gate or a test flake failed): ~50 s of static
 gates on M1 Pro today through the existing env opt-in (`NOTRECODE_CACHE_URL` set, `--no-cache` to skip). Wiring the land's
-`tests` gate through the unit cache is not done: it would only speed those retries. cascade was not enrolled: platform
+`tests` gate through the unit cache is not done: it would only speed those retries. a fleet host was not enrolled: platform
 is in every key, so a linux pass never serves the darwin lander. Not recorded: the §6 receipt pair (no `wrangler tail`
 during the runs, so no `wire` block).
 

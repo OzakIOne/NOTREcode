@@ -91,7 +91,7 @@ process lifetime is not turn lifetime.
    default comes from the host: free memory ÷ the measured per-process size, at most 16. It bounds only **idle**
    processes kept warm for steering. A running turn is never refused or queued by it. When a turn starts over the cap,
    the least recently used idle process is reaped first. dshfiles' fixed 6 is rejected as too limiting.
-   Measured: a warm claude holds about 250 MB (245–270 MB RSS on cascade), so the default is one per 2 GB of memory, at most 16 (12 on a 24 GB Mac, about 3 GB idle; 2026-12-11b).
+   Measured: a warm claude holds about 250 MB (245–270 MB RSS on a fleet host), so the default is one per 2 GB of memory, at most 16 (12 on a 24 GB Mac, about 3 GB idle; 2026-12-11b).
 7. Codex's app-server joins the same pool in a later plan (one `SessionPool` service, rule 15), not in these slices.
 
 ### D2 Durable inbound queue — nothing typed is ever lost (PREFERRED)
@@ -334,7 +334,7 @@ has no CLI to kill); `claudeStdin` as a per-spawn prompt (`protocols.ts:411-421`
 2. **Durable-run model vs a process spanning runs.** Receipts are keyed by uuid sets, not seq ranges. A crash
    mid-turn leaves the run **uncertain** until re-attach settles it from the spool, or a reviewed fresh Retry
    replaces it. No second CLI (rule 14).
-3. **Memory and quota.** Measured on cascade (2026-12-11, below): a warm `claude` 2.1.332 holds 245–270 MB RSS,
+3. **Memory and quota.** Measured on a fleet host (2026-12-11, below): a warm `claude` 2.1.332 holds 245–270 MB RSS,
    not dshfiles' ~150 MB. The host-derived warm-idle default divides a quarter of the memory by 250 MB (S8). dshfiles labels `CLAUDE_CODE_ENTRYPOINT` because the default `sdk-cli` label drains the 5-hour window faster
    (`claude-cli.ts:488`, ⚠ unverified claim); notrecode sets none today — measure, then decide (separate slice).
 4. **Session file races.** A person running `claude --resume <id>` in a terminal while the live process holds it
@@ -378,7 +378,7 @@ delta per turn: input (whole prompt) / cached / output / cost in µ$.
 
 ### Where the extra warm tokens come from (traced 2026-12-11)
 
-A second real run on cascade with the same login (claude 2.1.332, Claude Work checked; 3 turns per mode). A `claude` shim
+A second real run on a fleet host with the same login (claude 2.1.332, Claude Work checked; 3 turns per mode). A `claude` shim
 logged each start's argv, stdin and stdout, and each mode's Claude session transcript was kept. Per-result `usage`:
 
 | turn | per-turn input / cache_read / cache_creation / output | warm input / cache_read / cache_creation / output |

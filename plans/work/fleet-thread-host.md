@@ -8,7 +8,7 @@ Status: `DECIDED` (owner approved the design as designed, 2026-12-21: "yeah that
 
 Put the threads where the compute is and the credentials where they already live.
 
-1. **One dedicated thread host** (an always-on Linux fleet machine; candidate `cascade`, owner picks; `eve` is not
+1. **One dedicated thread host** (an always-on Linux fleet machine; candidate: a fleet host, owner picks; `eve` is not
    touched) runs the whole installation: `notre serve`, SQLite, the project clone, per-thread jj workspaces, the native
    agent loop, official CLI runtimes and subagents. A thread is a thread on that host; `agent.delegate` children are
    child threads there too. The M4 runs no thread, turn, subagent, build, test or gate.
@@ -53,7 +53,7 @@ secrets). This avoids copying a 2 GB live SQLite database and dozens of absolute
 | `agent.delegate` tasks have no `execution` field. | `plugins/delegation/src/contracts.ts` (`DelegateTask`, `agentDelegate`) | Moving subagents to workers would need a contract change and native-loop execution support; moving the server avoids that. |
 | `WorkspacePlacements` routes an allowlist of path operations to a worker, but the default is `noPlacements` (local) and only fleet tests provide `makeWorkspacePlacements`. | `plugins/fleet/src/workspace-operations.ts:50-67`, `plugins/fleet/test/workspace-worker.system.test.ts` | Routing file/shell tools to workers is not a production path; snapshots exclude `.jj`/`.git` and are discarded after the turn. |
 | All AI accounts are host-local today. `remoteTurns` is off by default; `accounts.provision` policy sends CLI OAuth logins as `relay` only (the target signs in there); decision 12 rejects a copied rotating auth home. | `plugins/ai-accounts/README.md` "Turns on a remote worker", "Provisioning an account onto another machine", "Design decisions" 12; `plugins/ai-accounts/src/options.ts` (`remoteTurns`) | Per-host CLI sign-in (the old path) is rejected by the owner for this work and by the rotating-login race. The gateway is the alternative. |
-| No harness CLI is installed or signed in on `eve`/`cascade`; installing the binary is fine, signing in there is what we avoid. | Thread 78883032 reading; owner note | Thread host needs harness binaries installed (no login); the gateway supplies the provider identity. |
+| No harness CLI is installed or signed in on `eve` or on a fleet host; installing the binary is fine, signing in there is what we avoid. | Thread 78883032 reading; owner note | Thread host needs harness binaries installed (no login); the gateway supplies the provider identity. |
 | Fleet wire-version negotiation exists: both sides list versions in `Hello`/`Welcome`, the coordinator picks the highest common one, refuses no-overlap before spending the token, and capabilities (`streams`, `sealKey`, `readsHost`) gate newer frames. Unknown legacy sides read as version 1. | `plugins/fleet/src/protocol.ts:83-113`, `plugins/fleet/src/coordinator.ts:646-701`, `plugins/fleet/README.md:155` | Mixed versions are designed for the WS lane, not yet proven across every pair or for the new gateway; slices S5 and S6 make it a tested contract. |
 | `fleet.drain` stops placing work, waits for in-flight work, revokes the rejoin token and closes with 4001 so a drained worker does not come back. | `plugins/fleet/README.md` "Draining a worker" | This is the safe update primitive for S6. |
 | The harness fleet updater already exists in ai-accounts: `harness.fleetPlan`, `harness.fleetUpdate`, `harness.grant`/`grantRevoke`, `harness.peerEnroll`/`peers`, `harness.receipts`; each target machine runs its own installer after its own grant check and its version is re-read. | `plugins/ai-accounts/src/maintenance.ts`, `maintenance-channel-federation.ts`, `test/harness-fleet.system.test.ts`, `test/harness-consent.system.test.ts` | `^qbxhs5ap` is mostly an answer ("it is `notre harness plan fleet` / `notre harness update fleet`"), plus the bridge for worker-only hosts that have no `notre serve` maintenance face. |
@@ -184,7 +184,7 @@ slices.
   each account in through its own official flow. Falsifier: any non-loopback interface answers provider wire, or a
   request without the plugin token reaches CLIProxyAPI. Check: local health answers on loopback; a connection to the M4
   mesh address is refused; the auth dir is 0600 and absent from every profile export.
-- **G0.2 — Thread host provisioning** (candidate `cascade`, owner picks; blocks S2 live proof, S3.1, G0.4). Nix toolchain
+- **G0.2 — Thread host provisioning** (candidate: a fleet host, owner picks; blocks S2 live proof, S3.1, G0.4). Nix toolchain
   and harness CLIs installed with no provider login; fresh `notre` home from the exported profile/config (no
   accounts/secrets, no M4 database); clone + jj workspace; private-network URL reachable from desktop and phone.
   Falsifier: the host holds a provider login/key/env or a copied M4 home, or the M4 still runs a thread process. Check:

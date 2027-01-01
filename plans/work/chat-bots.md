@@ -8,7 +8,7 @@ audience: internal
 
 # Chat bots plan
 
-Status: `MUST` (owner round 17, 2026-12-04; was `CANDIDATE` 2026-11-29). Owner bot and server provided 2026-12-05 (`secret:DISCORD_BOT_TOKEN`, #maobot); deployment target notre-live on cascade. **Resume here:** the mirror slice (below) is built and proven live; next is guest turns from chat (CB2 policy, CB3 budgets) on the same `ChatAdapter`, then Slack. This is the versioned refinement of the teams draft §2c and T27–T30 (CB1–CB4 respectively); do not dispatch both sets of orders. T21–T26 and T31–T33 are not replaced. The [reference decision ledger](../15-inspiration.md#chat-platform-bots-2026-11-29) is the source for adopt/adapt/reject verdicts.
+Status: `MUST` (owner round 17, 2026-12-04; was `CANDIDATE` 2026-11-29). Owner bot and server provided 2026-12-05 (`secret:DISCORD_BOT_TOKEN`, #maobot); deployment target notre-live on a fleet host. **Resume here:** the mirror slice (below) is built and proven live; next is guest turns from chat (CB2 policy, CB3 budgets) on the same `ChatAdapter`, then Slack. This is the versioned refinement of the teams draft §2c and T27–T30 (CB1–CB4 respectively); do not dispatch both sets of orders. T21–T26 and T31–T33 are not replaced. The [reference decision ledger](../15-inspiration.md#chat-platform-bots-2026-11-29) is the source for adopt/adapt/reject verdicts.
 
 ## Context
 

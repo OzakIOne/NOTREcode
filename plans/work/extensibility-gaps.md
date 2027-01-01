@@ -47,7 +47,7 @@ fetch for first-party code (bundled map first).
 | ----- | ---- | ----------- | ------- | ----- |
 | X4 | Params Schemas in `slotCatalog` | `apps/web/test/slot-catalog.test.ts`: a `SlotItem` on `thread.header.actions` whose island reads an undeclared param fails | — | open (new case in existing test) |
 | X3a | `Module` decorations | shared with themes-v2 T6 | — | landed (`packages/web-plugin/src/theme-painter.ts`) |
-| X5 | Third-party fixture plugin and its system test (panel and slot item first) | `verification/test/third-party-parity.system.test.ts` (cascade) | — | open |
+| X5 | Third-party fixture plugin and its system test (panel and slot item first) | `verification/test/third-party-parity.system.test.ts` (a fleet host) | — | open |
 | X1 | `shell.frame` declaration and replacement | `apps/web/test/shell-frame.test.ts`: a fixture frame adds a region; safe mode ignores it | r40 design (landed 2026-12-06) | open |
 | X2 | TUI region slots | `apps/tui/test/regions.test.ts`: a plugin item replaces the status bar's core item; `verification/bench/tui-frame` unchanged | X4 | open (new case in existing test) |
 | X3b | `Module` TUI screens and CLI handlers | the X5 fixture's screen and command | X5 | open |
