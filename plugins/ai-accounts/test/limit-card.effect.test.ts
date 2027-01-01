@@ -103,6 +103,7 @@ const cardClient = (options: {
                     kind: entry.kind,
                     account: entry.account,
                     pinned: entry.pinned ?? false,
+                    setBy: 'person',
                   })),
                 }
               : undefined

@@ -821,7 +821,16 @@ export const accountsThread = defineOperation({
     'The account each kind of turn on `thread` was last routed to (accounts.select with that thread), and the one that stood in for a chosen account on its last turn. Read-only; spends nothing.',
   input: Schema.Struct({ thread: Schema.String.annotate({ description: 'Thread id whose last routed account is read.' }) }),
   output: Schema.Struct({
-    accounts: Schema.Array(Schema.Struct({ kind: AccountKind, account: AccountId, pinned: Schema.Boolean, standIn: Schema.optionalKey(AccountId) })),
+    accounts: Schema.Array(
+      Schema.Struct({
+        kind: AccountKind,
+        account: AccountId,
+        pinned: Schema.Boolean,
+        /** Who set the last pin on this kind: a person, or an agent. Only a person's pin holds a stopped subagent. */
+        setBy: Schema.Literals(['person', 'agent']),
+        standIn: Schema.optionalKey(AccountId),
+      }),
+    ),
   }),
   error: AccountsError,
 })

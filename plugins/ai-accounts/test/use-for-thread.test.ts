@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -74,16 +75,22 @@ describe('accounts.useForThread', () => {
       })
       assert.strictEqual(yield* select('t'), 'low', "the person's choice leads under priority")
       assert.strictEqual(yield* select('other'), 'high', 'only for that thread')
-      assert.deepStrictEqual((yield* kernel.invoke(accountsThread, { thread: 't' })).accounts, [{ kind: 'claude', account: 'low', pinned: true }])
+      assert.deepStrictEqual((yield* kernel.invoke(accountsThread, { thread: 't' })).accounts, [
+        { kind: 'claude', account: 'low', pinned: true, setBy: 'person' },
+      ])
 
       // Spent: another account stands in, and the choice is still there for when it resets.
       yield* kernel.invoke(accountsMarkRefused, { account: 'low', refusal: 'quota', message: 'usage limit reached' })
       assert.strictEqual(yield* select('t'), 'high')
-      assert.deepStrictEqual((yield* kernel.invoke(accountsThread, { thread: 't' })).accounts, [{ kind: 'claude', account: 'low', pinned: true }])
+      assert.deepStrictEqual((yield* kernel.invoke(accountsThread, { thread: 't' })).accounts, [
+        { kind: 'claude', account: 'low', pinned: true, setBy: 'person' },
+      ])
 
       yield* kernel.invoke(accountsUseForThread, { thread: 't', account: 'low', release: true })
       assert.strictEqual(yield* select('t'), 'high')
-      assert.deepStrictEqual((yield* kernel.invoke(accountsThread, { thread: 't' })).accounts, [{ kind: 'claude', account: 'high', pinned: false }])
+      assert.deepStrictEqual((yield* kernel.invoke(accountsThread, { thread: 't' })).accounts, [
+        { kind: 'claude', account: 'high', pinned: false, setBy: 'person' },
+      ])
       const missing = yield* Effect.flip(kernel.invoke(accountsUseForThread, { thread: 't', account: 'nobody' }))
       assert.strictEqual(missing._tag, 'AccountNotFound')
     }),
@@ -104,13 +111,34 @@ describe('accounts.useForThread', () => {
         assert.deepStrictEqual(yield* stored, [])
 
         yield* choose('cc-one')
-        assert.deepStrictEqual(yield* stored, [{ kind: 'claude', account: 'cc-one', pinned: true }])
+        assert.deepStrictEqual(yield* stored, [{ kind: 'claude', account: 'cc-one', pinned: true, setBy: 'person' }])
         yield* Effect.flip(choose('cc-other'))
-        assert.deepStrictEqual(yield* stored, [{ kind: 'claude', account: 'cc-one', pinned: true }], 'a refusal keeps the earlier choice')
+        assert.deepStrictEqual(yield* stored, [{ kind: 'claude', account: 'cc-one', pinned: true, setBy: 'person' }], 'a refusal keeps the earlier choice')
         // Letting go never needs the agent's leave: a choice made before the agent was limited must be removable.
         assert.isFalse((yield* release('cc-other')).pinned)
       }),
     )
+
+  it.effect('records whether a person or an agent set the pin: whoever pins last is its author', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel()
+      yield* kernel.invoke(accountsAdd, { id: 'cc-one', kind: 'claude', priority: 0 })
+      const asAgent = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(Effect.provideService(CurrentInvocation, { participant: { id: 'agent:planner', kind: 'agent' }, scope: {}, correlationId: 'agent-pin' }))
+
+      yield* asAgent(kernel.invoke(accountsUseForThread, { thread: 't', account: 'cc-one' }))
+      assert.deepStrictEqual((yield* kernel.invoke(accountsThread, { thread: 't' })).accounts, [
+        { kind: 'claude', account: 'cc-one', pinned: true, setBy: 'agent' },
+      ])
+
+      yield* kernel.invoke(accountsUseForThread, { thread: 't', account: 'cc-one' })
+      assert.deepStrictEqual(
+        (yield* kernel.invoke(accountsThread, { thread: 't' })).accounts,
+        [{ kind: 'claude', account: 'cc-one', pinned: true, setBy: 'person' }],
+        'the person who pins last is the author',
+      )
+    }),
+  )
 
   it.effect('says when an account a person picked with the model is used instead, and nothing about one nobody picked', () =>
     Effect.gen(function* () {

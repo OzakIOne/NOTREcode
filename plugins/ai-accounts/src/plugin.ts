@@ -2054,7 +2054,9 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                   message: `${limit.agent}, the agent of this thread, runs only as ${limit.ids.join(', ')}, so ${id} was not chosen`,
                   hint: 'Choose one of those, or change the accounts this agent may use on its page (Agents).',
                 })
-              yield* store.pin(input.thread, kind, input.release === true ? null : input.account)
+              // Who pins: a person's call is a person's pin, anything else (an agent's turn, a service) is an agent's.
+              const setBy = (yield* callerIsPerson) ? 'person' : 'agent'
+              yield* store.pin(input.thread, kind, input.release === true ? null : input.account, setBy)
               const answer = { thread: input.thread, kind, account: input.account, pinned: input.release !== true }
               const overruledBy = input.release === true ? null : yield* accountPickedInRoute(input.thread, runtimes)
 
