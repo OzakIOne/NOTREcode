@@ -1627,30 +1627,28 @@ export const ConfigNoDeps = ConfigDef.make({
         .class(settingsPanel)
         .children(targetView(h, model), noticeView(h, model), groups.map(rows), model.error === '' ? [] : errorView(h, model))
     const searching = props.query !== '' || props.modifiedOnly
+    // Nothing read yet: the form waits, and says so where its rows will be (a reload paints Saving to in place).
+    const reading = model.settings.length === 0 && model.error === ''
     // General opens on the web UI's own settings; every plugin's follow under one heading, each group folded.
     const grouped = searching ? groups : groups.filter(group => group.plugin.id !== generalPlugin)
     return h.section
       .attr('id', 'config')
       .class(settingsPanel)
       .children(
+        // A count, never a wait line: the row above the target must hold the same room once read as while reading, or the
+        // target lands 45 px low on the first frame and jumps up when the settings arrive (`#config-wait` says what the
+        // form waits for, under the target, where nothing above it moves).
         h.p
           .attr('id', 'config-count')
           .class(settingsNote)
           .attr('aria-live', 'polite')
-          .attr('aria-busy', String(model.settings.length === 0 && model.error === ''))
+          .attr('aria-busy', String(reading))
           // General names no count once read (DSH's General); the search results say how many matched.
-          .attr('hidden', model.settings.length > 0 && !searching ? '' : undefined)
-          .children(
-            model.settings.length === 0
-              ? model.error === ''
-                ? 'Reading settings…'
-                : ''
-              : searching
-                ? `${visible.length} of ${model.settings.length} settings`
-                : '',
-          ),
+          .attr('hidden', reading || (model.settings.length > 0 && !searching) ? '' : undefined)
+          .children(searching && model.settings.length > 0 ? `${visible.length} of ${model.settings.length} settings` : ''),
         // The target first, as VS Code's User / Workspace row sits under its search (council rounds 1 and 2).
         targetView(h, model),
+        reading ? h.p.attr('id', 'config-wait').class(settingsNote).attr('role', 'status').children('Reading settings…') : [],
         searching ? [] : generalView(h, model, byKey),
         searching || grouped.length === 0 ? [] : h.h3.class(styles.topicTitle).attr('id', 'config-every').children('Plugins and server'),
         noticeView(h, model),
