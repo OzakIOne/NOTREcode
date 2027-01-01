@@ -2281,6 +2281,8 @@ export const RecommendedPlugin = Schema.Struct({
   kind: Schema.Literals(['builtin', 'index']),
   /** What `plugins.install` takes, for a plugin only the catalog lists; `null` for a built-in. */
   install: Schema.NullOr(Schema.String),
+  /** The subdirectory of `install` that holds the plugin (a monorepo layout); `null` for the source's root or a built-in. */
+  path: Schema.NullOr(Schema.String),
 })
 
 export const pluginsRecommended = defineOperation({

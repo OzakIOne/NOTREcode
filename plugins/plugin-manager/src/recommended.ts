@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import type { MarketEntry } from './contracts.ts'
+import { installCommand } from './install-command.ts'
 import type { makeManager } from './manager.ts'
 
 /**
@@ -26,6 +27,7 @@ const make = <E extends { readonly message: string }, R>(options: {
       pitch: entry.pitch ?? entry.description,
       kind: entry.kind === 'index' ? ('index' as const) : ('builtin' as const),
       install: entry.install,
+      path: entry.path,
     }))
 
   const list = Effect.gen(function* () {
@@ -58,17 +60,23 @@ const make = <E extends { readonly message: string }, R>(options: {
         else pending.push({ id: choice.id, reason: result.failure.message, command: `notre plugins enable ${choice.id}` })
         continue
       }
-      const result = yield* Effect.result(options.manager.install({ source: choice.install }))
+      // A catalog plugin kept in a subfolder of its source installs from that folder: the source's root holds no plugin.
+      const result = yield* Effect.result(
+        options.manager.install(choice.path === null ? { source: choice.install } : { source: choice.install, path: choice.path }),
+      )
       if (result._tag === 'Success') {
         installed.push(choice.id)
         continue
       }
       const failure = result.failure
-      const grants = failure._tag === 'PluginPermissionsMissing' ? failure.missing.map(token => ` --grant ${token}`).join('') : ''
       pending.push({
         id: choice.id,
         reason: failure._tag === 'PluginPermissionsMissing' ? `asks for ${failure.missing.join(', ')}` : failure.message,
-        command: `notre plugins add ${choice.install}${grants}`,
+        command: installCommand({
+          source: choice.install,
+          path: choice.path,
+          grants: failure._tag === 'PluginPermissionsMissing' ? failure.missing : [],
+        }),
       })
     }
     yield* options.manager.decide(stepKey)
