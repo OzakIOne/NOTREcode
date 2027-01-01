@@ -137,11 +137,24 @@ describe('web: the question card layout and the status fold', () => {
             0,
             'the run card offers no Answer button that would open a side panel or do nothing in the thread',
           )
-          assert.strictEqual(
-            yield* Effect.promise(() => first.locator('[id^="approval-title"], [id="approval"]').count()),
-            0,
-            'the run card draws no second card for the batch: the form card is the one card',
-          )
+          if (inBrowser) {
+            // Only the run card's nodes that are drawn count: a node the form card hides (display: none) is not a second card.
+            // Every match is named in the message, drawn or not, so a red run says which node it is.
+            const runCards = yield* Effect.promise(() =>
+              first.locator('[id^="approval-title"], [id="approval"]').evaluateAll(nodes =>
+                nodes.map(node => {
+                  const box = node.getBoundingClientRect()
+                  const state = box.width > 0 && box.height > 0 ? 'drawn' : 'hidden'
+                  return `${node.id} ${state}: ${(node.textContent ?? '').trim().slice(0, 48)}`
+                }),
+              ),
+            )
+            assert.deepStrictEqual(
+              runCards.filter(line => line.includes(' drawn: ')),
+              [],
+              `the run card draws no second card for the batch: the form card is the one card (matches: ${runCards.join(' | ') || 'none'})`,
+            )
+          }
           yield* rowTold(first, { size: 'desktop', state: 'waiting', words: 'Waiting for you' })
           yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(first, 'batch-desktop-01-open.png')
@@ -677,6 +690,18 @@ describe('web: the question card layout and the status fold', () => {
           const firstThread = threads[0] ?? ''
           yield* openFold(first, firstThread)
           yield* Effect.promise(() => first.waitForLoadState('networkidle', { timeout: 30_000 }))
+          // The fold fills once the other threads' questions arrive, after the network is quiet: wait for what it names, the
+          // same words the assertion below reads, rather than for the network alone.
+          yield* Effect.promise(() =>
+            first.waitForFunction(
+              () =>
+                /\b6 (questions|to answer)|\b1 question\b[\s\S]*\b5 in 5 other threads/u.test(
+                  document.querySelector('[data-part="thread-status"]')?.textContent ?? '',
+                ),
+              undefined,
+              { timeout: 30_000 },
+            ),
+          )
           const desktopFold = yield* Effect.promise(() => fold(first).innerText())
           yield* shoot(first, 'fold-desktop-01-open.png')
           const desktopSubmit = yield* Effect.promise(() => first.locator('[data-part="thread-status"] [data-question-submit]').count())
