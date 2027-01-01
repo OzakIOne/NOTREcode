@@ -46,8 +46,8 @@ const Entry = Schema.Struct({
 type Entry = Schema.Schema.Type<typeof Entry>
 
 /**
- * The moment every entry was queued, fixed: a row older than a day prints that date, so the frames stay the same on any
- * day this suite runs (the relative ages are the HTML scenes' and the live app's to show).
+ * The moment every entry was queued, fixed in a past year: such a row prints its date with the year, so the frames stay
+ * the same on any day this suite runs (the relative ages are the HTML scenes' and the live app's to show).
  */
 const queuedAt = 1_767_225_600_000
 

@@ -4,8 +4,8 @@
 │                      ││                                                      │
 │                      ││                                                      │
 │ ┌─ Landing queue · acme#main · 3 ──────────────────────────────────────────┐ │
-│ │ › ✓ 6b1d0f2a landed                     queued Jan 1 · attempt 1         │ │
-│ │   ◌ aa11bb22 queued                     queued Jan 1                     │ │
+│ │ › ✓ 6b1d0f2a landed                     queued Jan 1, 2026 · attempt 1   │ │
+│ │   ◌ aa11bb22 queued                     queued Jan 1, 2026               │ │
 │ │   ! d21b3e44 not landed: no-bad failed… bad.txt is in the stacked tree … │ │
 │ │                                                                          │ │
 │ │ [t] Remove the entry twice  [esc] close                                  │ │

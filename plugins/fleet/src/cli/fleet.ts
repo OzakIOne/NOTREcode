@@ -25,7 +25,7 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
  * What a read says when nothing on this installation hosts a coordinator: the subject an empty result would print, and
  * one command to change that. Both lines fit 80 cells, and the switches the hint does not name are in `notre help fleet`.
  */
-const noCoordinator = () => failure('no fleet coordinator on this installation', '`notre config set fleet.enabled true` — then `notre serve` machines it.')
+const noCoordinator = () => failure('no fleet coordinator on this installation', '`notre config set fleet.enabled true` — then `notre serve` hosts it.')
 
 /**
  * The failure this CLI's own target resolution raises for a `--server` name nothing is paired under: it names the flag
@@ -235,7 +235,7 @@ const hostTable = (hosts: ReadonlyArray<FleetHost>, now: number) => ({
 })
 
 /** Every machine the coordinator knows, connected or not, with its pause: what `notre fleet pause` and `resume` act on. */
-const hosts = Effect.fn('fleet hosts')(function* () {
+const hosts = Effect.fn('fleet machines')(function* () {
   const server = yield* Server
   const out = yield* Output
   const known = yield* onFleet(server.invoke(fleetHosts, {}))

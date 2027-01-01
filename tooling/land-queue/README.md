@@ -596,7 +596,7 @@ never enters `flakes.txt`, so every gate that meets it reruns and names it until
 file, or the `X-stub.sh` beside an `X.test.ts`, the other host's pass does not clear it; a change to any other file the test
 runs is not seen. The last run that held the file is the pass, so a host that skipped the red case is never named as the one
 it passes on. The gate prints one `HOST_RED <red on> <passes on> <id>` line per test; the queue puts it in the pushed
-ledger row and, once per test and day, in the `main_check_notify` log as `MAIN-RED (host m1) <id> passes on cascade, <day>`.
+ledger row and, once per test and day, in the `main_check_notify` log as `MAIN-RED (machine m1) <id> passes on cascade, <day>`.
 A rerun the deadline stops decides nothing here, and neither does the system gate's, which runs on one host only. A flake `flakes.txt` excuses without a rerun is written there as
 `line=known:<line>`: only a rerun that passed starts a new window of `LAND_FLAKE_DAYS`. Landing 3249 (2026-12-23) had three such rows for
 10 s time limits on the cascade shard, which would have renewed their own excuse.

@@ -41,7 +41,7 @@
         {
           "kind": "unit",
           "file": "plugins/tools-core/test/approvals.test.ts",
-          "test": "every mutating tool says in its description that it runs only when the user asked"
+          "test": "every mutating tool says in its description that it runs only when the person asked"
         }
       ]
     },

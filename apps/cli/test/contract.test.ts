@@ -53,7 +53,7 @@ describe('command table', () => {
     Effect.gen(function* () {
       const dirs = yield* scratch
       // One of each kind through the real renderer; `command-table.test.ts` holds every command's description to its row.
-      for (const path of ['', 'status', 'fleet hosts']) {
+      for (const path of ['', 'status', 'fleet machines']) {
         const entry = visibleCommands.find(each => each.path === path)
         // The root's flags are under the full tree: `notre --help` is the tiered screen, which has no flags of its own.
         const args = path === '' ? ['--help', '--all'] : [...path.split(' '), '--help']
