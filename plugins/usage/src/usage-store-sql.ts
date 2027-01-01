@@ -149,6 +149,16 @@ const migrations: ReadonlyArray<Migration> = [
     id: '016_usage_run_index_dropped',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`DROP INDEX usage_entries_run`)),
   },
+  {
+    // A name is deleted with the call it names instead of outliving it. The names written before this column keep null:
+    // nothing says which call each of them counted, and deleting one whose call is still stored would count a line twice.
+    id: '026_usage_once_call',
+    run: Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`ALTER TABLE usage_once ADD COLUMN call INTEGER`
+      yield* sql`CREATE INDEX usage_once_call ON usage_once (call)`
+    }),
+  },
 ]
 
 const CacheMissesJson = Schema.fromJsonString(CacheMisses)
@@ -460,11 +470,11 @@ export const sqlUsageStore: Layer.Layer<UsageStore, SqlError, SqlClient.SqlClien
       return UsageHours.laterOf(yield* UsageHours.lastPruned({ from, to, thread, where }), yield* UsageHours.lastUnnamed({ from, to, where }))
     })
     const insertEntry = (entry: UsageEntry) =>
-      sql`INSERT INTO usage_entries (provider, model, participant, thread, account, project, input_tokens, output_tokens, cached_tokens, cache_write_tokens, reasoning_tokens, model_calls, cost_micros, measured,
+      sql<{ readonly id: number }>`INSERT INTO usage_entries (provider, model, participant, thread, account, project, input_tokens, output_tokens, cached_tokens, cache_write_tokens, reasoning_tokens, model_calls, cost_micros, measured,
           purpose, outcome, duration_ms, ttft_ms, reason, at, run_id, cache_misses, output_ms)
         VALUES (${entry.provider}, ${entry.model}, ${entry.participant}, ${entry.thread ?? null}, ${entry.account}, ${entry.project}, ${entry.inputTokens}, ${entry.outputTokens},
           ${entry.cachedTokens}, ${entry.cacheWriteTokens}, ${entry.reasoningTokens}, ${entry.modelCalls ?? 1}, ${entry.costMicros}, ${entry.measured ? 1 : 0}, ${entry.purpose}, ${entry.outcome}, ${entry.durationMs},
-          ${entry.ttftMs}, ${entry.reason}, ${entry.at}, ${entry.run ?? null}, ${entry.cacheMisses === undefined ? null : encodeCacheMisses(entry.cacheMisses)}, ${entry.outputMs ?? null})`
+          ${entry.ttftMs}, ${entry.reason}, ${entry.at}, ${entry.run ?? null}, ${entry.cacheMisses === undefined ? null : encodeCacheMisses(entry.cacheMisses)}, ${entry.outputMs ?? null}) RETURNING id`
 
     return {
       runCalls: ids =>
@@ -549,7 +559,9 @@ export const sqlUsageStore: Layer.Layer<UsageStore, SqlError, SqlClient.SqlClien
               // Write first: the transaction holds the lock before it reads, so a second process sees the name.
               const named = yield* sql`INSERT INTO usage_once (once) VALUES (${once}) ON CONFLICT DO NOTHING RETURNING 1`
               if (named.length === 0) return false
-              yield* insertEntry(entry)
+              const [call] = yield* insertEntry(entry)
+              // The name remembers its call: whatever deletes the call deletes the name in the same step.
+              if (call !== undefined) yield* sql`UPDATE usage_once SET call = ${call.id} WHERE once = ${once}`
 
               return true
             }).pipe(sql.withTransaction, Effect.mapError(toStoreError)),

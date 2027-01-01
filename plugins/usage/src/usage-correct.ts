@@ -168,6 +168,7 @@ const changeCall = (change: Change) =>
       yield* sql`INSERT INTO usage_corrections (call, at, thread, fault, proof, corrected_at, old, new) VALUES (${change.id}, ${change.at}, ${change.thread},
         ${change.fault}, ${change.proof}, ${yield* Clock.currentTimeMillis}, ${JSON.stringify(old)}, ${JSON.stringify(next)})`
     else yield* sql`DELETE FROM usage_corrections WHERE call = ${change.id}`
+    // The call comes back under the same id just below, so a name that counted it stays: deleting it would count the line twice.
     yield* sql`DELETE FROM usage_entries WHERE id = ${change.id}`
     yield* sql`INSERT INTO usage_entries ${sql.insert({ ...found, ...next })}`
     const copied = (amounts: CallAmounts) => ({ inputTokens: amounts.inputTokens, outputTokens: amounts.outputTokens, costMicros: amounts.costMicros })
