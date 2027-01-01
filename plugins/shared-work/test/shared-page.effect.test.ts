@@ -70,6 +70,14 @@ const maintained = { ...list, me: { name: 'main', role: 'maintainer' as const } 
 /** The open tasks of the project the maintainer picks from. */
 const openTasks = { items: [{ id: 'e', title: 'Tidy the headers' }] } as const
 
+/** The same chooser with two tasks picked from, each with the public text it reviews to. */
+const candidates = [
+  { id: 'e', title: 'Tidy the headers', text: 'Every heading says what the section holds.' },
+  { id: 'f', title: 'Sort the list', text: 'Newest first, and the sort a person chose.' },
+] as const
+/** What the chooser is told: the id and the title the page draws, never the text it reviews to. */
+const picked = candidates.map(({ id, title }) => ({ id, title }))
+
 /** The review of one task, as `sharedWork.preview` answers it. */
 const review = {
   address: 'https://work.example.com',
@@ -78,6 +86,15 @@ const review = {
   epoch: 'e1',
   publicItems: [{ id: 'e', title: 'Tidy the headers', text: 'Every heading says what the section holds.' }],
 } as const
+
+/** The review of exactly these tasks, in the order they were ticked: what a review command for them answers. */
+const reviewOf = (...ids: ReadonlyArray<string>) => ({
+  ...review,
+  publicItems: ids.map(id => {
+    const chosen = candidates.find(each => each.id === id)
+    return { id, title: chosen?.title ?? id, text: chosen?.text ?? '' }
+  }),
+})
 
 describe('Shared page', () => {
   it.effect('the module the Work page loads is the component, in the Workstreams pages slot', () =>
@@ -302,6 +319,71 @@ describe('Shared page', () => {
         .expectExact(ReadShared.make({}))
         .resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
         .resolve(ReadChoices, SharedMessage.GotChoices({ items: [] }))
+    }),
+  )
+
+  // A review is bound to what is ticked, not to whatever answer lands first. Planted fault: keep every answer, and a
+  // late one for `e` and `f` replaces the one for `e` alone, so Share publishes `f` although it is unticked.
+  it.effect('story: an answer for a selection the person has since changed is dropped, and the ticked one is kept', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      // Two reviews on their way at once is the whole case: each one waits, so the person may press again before it lands.
+      s.send(SharedMessage.ToggledChoice({ item: 'e' }))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .keepPending(ReviewChoices.make({ ids: ['e'] }))
+      s.send(SharedMessage.ToggledChoice({ item: 'f' }))
+        .expectHas(ReviewChoices.make({ ids: ['e', 'f'] }))
+        .keepPending(ReviewChoices.make({ ids: ['e', 'f'] }))
+      s.send(SharedMessage.ToggledChoice({ item: 'f' })).expectHas(ReviewChoices.make({ ids: ['e'] }))
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e', 'f') }))
+      assert.strictEqual(s.model.review, null, 'the answer begun before `f` was unticked is dropped, so Share stays off')
+      assert.strictEqual(s.model.reviewing, true, 'the answer for what is ticked is still on its way')
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      assert.deepStrictEqual(s.model.review?.publicItems.map(item => item.id), ['e'])
+      assert.strictEqual(s.model.reviewing, false)
+      // And an answer that lands after the right one does not replace it either.
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e', 'f') }))
+      assert.deepStrictEqual(s.model.review?.publicItems.map(item => item.id), ['e'])
+    }),
+  )
+
+  // Planted fault: turn Share on for any answer, and unticking everything while a review runs still turns it on.
+  it.effect('story: unticking everything while a review runs keeps Share off when the answer comes', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' }))
+        .expectExact(ReviewChoices.make({ ids: ['e'] }))
+        .keepPending(ReviewChoices.make({ ids: ['e'] }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' }))
+      assert.deepStrictEqual(s.model.choices, [])
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      assert.strictEqual(s.model.review, null, 'a review of what is no longer ticked turns nothing on')
+      s.send(SharedMessage.PressedShareChoices())
+      assert.strictEqual(s.model.sharingChoices, false, 'Share stays off: no answer matches the empty selection')
+    }),
+  )
+
+  // Planted fault: take a tick while Share runs, and the text published is not the text the person approved.
+  it.effect('story: a tick while Share runs is ignored, so the review it publishes is the one it sent', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained })).resolve(ReadChoices, SharedMessage.GotChoices({ items: picked }))
+      s.send(SharedMessage.ToggledChoice({ item: 'e' })).expectExact(ReviewChoices.make({ ids: ['e'] }))
+      s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
+      s.send(SharedMessage.PressedShareChoices())
+        .expectExact(ShareChoices.make({ review: reviewOf('e') }))
+        .keepPending(ShareChoices.make({ review: reviewOf('e') }))
+      assert.strictEqual(s.model.sharingChoices, true)
+      s.send(SharedMessage.ToggledChoice({ item: 'f' }))
+      assert.deepStrictEqual(s.model.choices, ['e'], 'a press while sharing changes nothing')
+      assert.strictEqual(
+        s.pending.filter(entry => entry.command.name === 'shared-work/ReviewChoices').length,
+        0,
+        'and asks for no review of it',
+      )
+      s.resolve(ShareChoices, SharedMessage.ShareChoicesFailed({ message: 'The service refused the publication.' }))
     }),
   )
 

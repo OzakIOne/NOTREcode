@@ -679,12 +679,23 @@ export const SharedWorkNoDeps = SharedDef.make({
       }),
     ChoicesFailed: ($, { message }) => $.evolve({ candidatesRead: true, candidates: [], choicesError: message }),
     ToggledChoice: ($, { item }) => {
+      // A press while Share runs would change the selection under the review on its way, so it waits for the answer.
+      if ($.model.sharingChoices) return $
       const picked = $.model.choices.includes(item) ? $.model.choices.filter(each => each !== item) : [...$.model.choices, item]
       const toggled = $.evolve({ choices: picked, choicesNotice: '', review: picked.length === 0 ? null : $.model.review })
 
       return picked.length === 0 ? toggled.evolve({ reviewing: false }) : toggled.evolve({ reviewing: true }).run(ReviewChoices.make({ ids: picked }))
     },
-    Reviewed: ($, { review }) => $.evolve({ review, reviewing: false, choicesError: '', choicesNotice: '' }),
+    Reviewed: ($, { review }) => {
+      // A review is bound to the exact tasks that were ticked when it began: an answer for another selection (a press
+      // that landed while it ran) says nothing about what the person is looking at now, and sharing it would publish a
+      // task they unticked. Nothing ticked has no answer, so Share stays off.
+      const ticked = [...$.model.choices].sort()
+      const answered = review.publicItems.map(item => item.id).sort()
+      if (ticked.length === 0 || ticked.length !== answered.length || ticked.some((id, index) => id !== answered[index])) return $
+
+      return $.evolve({ review, reviewing: false, choicesError: '', choicesNotice: '' })
+    },
     ReviewRefused: ($, { message }) => $.evolve({ review: null, reviewing: false, choicesError: message }),
     PressedShareChoices: $ => {
       const review = $.model.review
