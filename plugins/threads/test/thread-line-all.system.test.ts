@@ -56,6 +56,23 @@ const covered = (page: Page, selector: string) =>
     }, selector),
   )
 
+/** The drawn buttons of the row that overlap a drawn row of the open list, by name: none may stand over one of its rows. */
+const overlapping = (page: Page, rows: ReadonlyArray<string>) =>
+  Effect.promise(() =>
+    page.evaluate(
+      wanted => {
+        const drawn = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter(element => element.checkVisibility())
+        const meet = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        return drawn('[data-part="thread-edge"] button').flatMap(button =>
+          drawn(wanted.rows.join(', '))
+            .filter(row => meet(button.getBoundingClientRect(), row.getBoundingClientRect()))
+            .map(row => `${button.textContent?.trim() ?? button.tagName} over ${row.textContent?.trim().slice(0, 40) ?? row.tagName}`),
+        )
+      },
+      { rows },
+    ),
+  )
+
 /** Waits until every point of the button answers, then names those that do not. */
 const seeWhole = (page: Page, when: string) =>
   Effect.gen(function* () {
@@ -143,17 +160,24 @@ describe('web: all six bands of a thread are one line', () => {
             yield* Effect.promise(() => page.locator(row).filter({ visible: true }).first().waitFor({ timeout: 20_000 })).pipe(
               Effect.withSpan(`the row ${name} is in the list`),
             )
-          yield* seeWhole(page, 'over the open list')
+          // Over the open list no button of the row stands on one of its rows: the words of the newest ones wait until it closes.
+          assert.deepStrictEqual(yield* overlapping(page, Object.values(rows)), [], 'no button stands over a row of the open list')
           yield* shoot('02-list-over-the-messages')
           yield* Effect.promise(() => page.setViewportSize({ width: viewport.width, height: 520 }))
-          yield* seeWhole(page, 'over the open list in a low window')
+          assert.deepStrictEqual(yield* overlapping(page, Object.values(rows)), [], 'no button stands over a row of the open list in a low window')
           yield* shoot('03-list-in-a-low-window')
           yield* Effect.promise(() => page.setViewportSize({ width: viewport.width, height: viewport.height }))
 
-          // Down at the newest message: one line says it all.
+          // Down at the newest message, then the list again: the way back is pressed with the list closed, where it stands whole.
+          if (viewport.touch === true) yield* closeStatus(page)
+          else yield* Effect.promise(() => page.locator(line).filter({ visible: true }).first().click())
+          yield* seeGone(page, status)
+          yield* seeWhole(page, 'over the messages, with the list closed')
           yield* Effect.promise(() => page.locator(back).filter({ visible: true }).click())
           yield* seeGone(page, '[data-part="thread-edge"][data-away]')
+          yield* openStatus(page, '', rows.Subagents)
           yield* seeVisible(page, status)
+          assert.deepStrictEqual(yield* overlapping(page, Object.values(rows)), [], 'no button stands over a row of the list at the newest message')
           yield* shoot('04-list')
           if (viewport.touch === true) yield* closeStatus(page)
           else yield* Effect.promise(() => page.locator(line).filter({ visible: true }).first().click())
