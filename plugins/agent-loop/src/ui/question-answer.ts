@@ -663,7 +663,13 @@ export class QuestionAnswer {
                   .class(buttonClasses.composerPlus)
                   .on('click', attach({ _tag: 'Pick' }))
                   .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
-              options.ownSkip !== undefined && QuestionAnswer.skipButton(h, { id: options.id, skipped: options.ownSkip.skipped, busy: options.busy === true, message: options.ownSkip.message }),
+              options.ownSkip !== undefined &&
+                QuestionAnswer.skipButton(h, {
+                  id: options.id,
+                  skipped: options.ownSkip.skipped,
+                  busy: options.busy === true,
+                  message: options.ownSkip.message,
+                }),
             ),
         ),
     )

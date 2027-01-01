@@ -57,8 +57,7 @@ export class StartWaiting extends Command.Service<StartWaiting>()('question-wait
 }
 
 /** Whether a form of several is docked over this tab's box, as the composer channel holds it. */
-const followLine = (panel: string) =>
-  composerAnswers.of(panel).changes.pipe(Stream.map(answer => WaitingMessage.LineChanged({ docked: answer.docked !== '' })))
+const followLine = (panel: string) => composerAnswers.of(panel).changes.pipe(Stream.map(answer => WaitingMessage.LineChanged({ docked: answer.docked !== '' })))
 
 /** The counts, read again after each burst of question writes; a server without the operation leaves the row away. */
 const readWaiting = (threadId: string) =>

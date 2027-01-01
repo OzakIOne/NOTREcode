@@ -30,7 +30,9 @@ describe('the To answer row of the thread line', () => {
   it.effect('draws nothing while no question waits on the person', () =>
     Effect.gen(function* () {
       const s = yield* started()
-      s.subscription(Subscription.keyOf('waiting', 't-1'), WaitingMessage.Loaded({ counts: counts(0) })).expect(row).toBeAbsent()
+      s.subscription(Subscription.keyOf('waiting', 't-1'), WaitingMessage.Loaded({ counts: counts(0) }))
+        .expect(row)
+        .toBeAbsent()
     }),
   )
 

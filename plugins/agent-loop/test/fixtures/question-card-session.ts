@@ -5,7 +5,6 @@ import { builtCli, openSession } from '@notrecode/web-testing'
 
 /** The helpers the To answer line's browser test shares: one scripted agent that asks, one installation to open in a real browser. */
 
-
 const asked = 'Ship the release?'
 /** The form that answers it, on the message box. */
 export const form = '[data-part="composer-dock"] [data-question="open"]'
@@ -72,7 +71,6 @@ const works = (options: { readonly home: string; readonly args: ReadonlyArray<st
       ? Effect.succeed(result.stdout)
       : Effect.die(new Error(`notre ${options.args.join(' ')} exited ${result.code}: ${result.stdout}${result.stderr}`)),
   )
-
 
 /** Executable `claude` on `PATH`, answering from the plugin's own fake (`fake-ask-cli.mjs`): never a real provider CLI. */
 const claudeShim = (directory: string) =>

@@ -48,7 +48,11 @@ describe('web: the To answer line over an ordinary form of three', () => {
             yield* seeVisible(page, `${box} ${row}`)
             // This thread's own line: the one in its docked box. Other threads' questions are listed beside it (see below).
             const rows = yield* Effect.promise(() =>
-              page.locator(`${box} ${row}`).evaluateAll(nodes => nodes.map(node => `${node.closest('[data-part]')?.getAttribute('data-part') ?? 'none'}: ${(node.textContent ?? '').trim().slice(0, 80)}`)),
+              page
+                .locator(`${box} ${row}`)
+                .evaluateAll(nodes =>
+                  nodes.map(node => `${node.closest('[data-part]')?.getAttribute('data-part') ?? 'none'}: ${(node.textContent ?? '').trim().slice(0, 80)}`),
+                ),
             )
             assert.strictEqual(rows.length, 1, `${size.name}: one To answer line in the docked box, found ${JSON.stringify(rows)}`)
             // A form docked here with questions in another thread: the other thread's count stays listed, in its own part.

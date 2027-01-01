@@ -5,19 +5,30 @@
 
 const questions = {
   'ask batch': [
-    { question: 'Which database?', header: 'Database', multiSelect: false, options: [{ label: 'SQLite', description: 'the file on disk' }, { label: 'Postgres' }] },
+    {
+      question: 'Which database?',
+      header: 'Database',
+      multiSelect: false,
+      options: [{ label: 'SQLite', description: 'the file on disk' }, { label: 'Postgres' }],
+    },
     { question: 'Which runtime?', header: 'Runtime', multiSelect: false, options: [{ label: 'Node' }, { label: 'Bun' }] },
     { question: 'Which cache?', header: 'Cache', multiSelect: false, options: [{ label: 'Memory' }, { label: 'Disk' }] },
   ],
   // A long first question with four options, and a second with three: the card of two that the fit test measures.
   'ask long': [
     {
-      question: 'Which pipeline should the release use to build the fleet images and publish them to every host once the gate is green and the notes are written?',
+      question:
+        'Which pipeline should the release use to build the fleet images and publish them to every host once the gate is green and the notes are written?',
       header: 'Pipeline',
       multiSelect: false,
       options: [{ label: 'Alpha' }, { label: 'Beta' }, { label: 'Gamma' }, { label: 'Delta' }],
     },
-    { question: 'Which cache should the release use?', header: 'Cache', multiSelect: false, options: [{ label: 'Memory' }, { label: 'Disk' }, { label: 'Remote' }] },
+    {
+      question: 'Which cache should the release use?',
+      header: 'Cache',
+      multiSelect: false,
+      options: [{ label: 'Memory' }, { label: 'Disk' }, { label: 'Remote' }],
+    },
   ],
   'ask single': [{ question: 'Ship the release?', header: 'Release', multiSelect: false, allowCustom: true, options: [{ label: 'Yes' }, { label: 'No' }] }],
 }
@@ -28,12 +39,14 @@ const write = line => {
   const tagged = line.type === 'assistant' || line.type === 'user' ? { uuid: `line-${++named}`, ...line } : line
   process.stdout.write(`${JSON.stringify(tagged)}\n`)
 }
-const result = () => write({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: session, usage: { input_tokens: 10, output_tokens: 5 } })
+const result = () =>
+  write({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: session, usage: { input_tokens: 10, output_tokens: 5 } })
 
-const textOf = line => (Array.isArray(line.message?.content) ? line.message.content : [])
-  .filter(block => block.type === 'text')
-  .map(block => block.text)
-  .join('\n')
+const textOf = line =>
+  (Array.isArray(line.message?.content) ? line.message.content : [])
+    .filter(block => block.type === 'text')
+    .map(block => block.text)
+    .join('\n')
 
 let buffer = ''
 let pending = null
@@ -56,11 +69,19 @@ process.stdin.on('data', chunk => {
         write({ type: 'assistant', session_id: session, message: { content: [{ type: 'tool_use', id: 'toolu-q', name: 'AskUserQuestion', input }] } })
         pending = response => {
           const answers = response.response?.response?.updatedInput?.answers ?? {}
-          write({ type: 'user', session_id: session, message: { content: [{ type: 'tool_result', tool_use_id: 'toolu-q', content: JSON.stringify(answers), is_error: false }] } })
+          write({
+            type: 'user',
+            session_id: session,
+            message: { content: [{ type: 'tool_result', tool_use_id: 'toolu-q', content: JSON.stringify(answers), is_error: false }] },
+          })
           write({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text: `answers:${JSON.stringify(answers)}` }] } })
           result()
         }
-        write({ type: 'control_request', request_id: 'req-q', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 'toolu-q', input } })
+        write({
+          type: 'control_request',
+          request_id: 'req-q',
+          request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 'toolu-q', input },
+        })
       }
     }
     if (line.type === 'control_response' && pending !== null) {
