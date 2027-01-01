@@ -1321,10 +1321,22 @@ const codeView = (h: Html.H<ShareMessage>, model: Model) =>
 /** `https://box.tail0000.ts.net:8443` → `box.tail0000.ts.net:8443`: the address a person reads, the copy carries the rest. */
 const hostOf = (origin: string) => (URL.canParse(origin) ? new URL(origin).host : origin)
 
+/** A tailnet-only origin (`*.ts.net`, `100.64.0.0/10`, `fd7a:115c:a1e0::/48`): unreachable from the public internet while no tunnel is running. */
+const isTailnetOrigin = (origin: string): boolean => {
+  if (!URL.canParse(origin)) return false
+  const host = new URL(origin).hostname.toLowerCase().replace(/^\[|\]$/gu, '')
+  if (host.endsWith('.ts.net') || host.startsWith('fd7a:115c:a1e0:')) return true
+  const parts = host.split('.')
+  if (parts.length !== 4 || !parts.every(part => /^\d+$/u.test(part))) return false
+  const first = Number(parts[0])
+  const second = Number(parts[1])
+  return first === 100 && second >= 64 && second <= 127
+}
+
 /**
  * Tailscale's Funnel switch in its admin, VS Code's port visibility: under General access, whether people elsewhere can
- * open this server's links. Off and sharing from this computer: Turn on, with what it uses in one line. On: the address
- * and Stop. A server with a public address set by hand needs neither.
+ * open this server's links. Off and sharing from this computer (or only reachable on a private tailnet): Turn on, with
+ * what it uses in one line. On: the address and Stop. A server with a public internet address set by hand needs neither.
  */
 const reachRow = (h: Html.H<ShareMessage>, model: Model, sharing: boolean) => {
   const reach = model.reach
@@ -1375,14 +1387,17 @@ const reachRow = (h: Html.H<ShareMessage>, model: Model, sharing: boolean) => {
         ),
       failed,
     )
-  if (reach.origin !== null || (!sharing && model.pending === null) || !needsReach(model)) return null
+  const tailnetOnly = reach.origin !== null && isTailnetOrigin(reach.origin)
+  if (!tailnetOnly && (reach.origin !== null || (!sharing && model.pending === null) || !needsReach(model))) return null
   const picked = reach.provider === 'none' ? null : reach.provider
   // A Funnel the tailnet has not allowed yet still starts: its start answers Tailscale's one-click page (Allow Funnel).
   const facts =
     picked === null
       ? (reach.why ?? 'Install Tailscale or cloudflared to share outside this computer')
       : reach.usable.includes(picked)
-        ? `${providerLabel[picked]} gives this server a public https address until notrecode stops`
+        ? tailnetOnly
+          ? `Tailnet only (${hostOf(reach.origin)}) · ${providerLabel[picked]} gives a public https address until notrecode stops`
+          : `${providerLabel[picked]} gives this server a public https address until notrecode stops`
         : (reach.why ?? `${providerLabel[picked]} needs one more step`)
   return h.div.class(styles.section).children(
     h.div
