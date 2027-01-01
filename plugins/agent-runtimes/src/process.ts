@@ -1189,7 +1189,7 @@ export const runExternalProcess = <E>(
           kill = yield* Effect.cached(
             tools
               .lookBeforeKill(handle.pid)
-              .pipe(Effect.andThen(kill), Effect.andThen(tools.end({ cli: handle.pid, grace: Duration.seconds(1) })), Effect.uninterruptible),
+              .pipe(Effect.andThen(kill), Effect.andThen(tools.end({ cli: handle.pid, grace: Duration.seconds(1) })), Effect.asVoid, Effect.uninterruptible),
           )
           yield* Effect.addFinalizer(exit => (Exit.hasInterrupts(exit) ? kill : Effect.void))
         }
