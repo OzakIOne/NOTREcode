@@ -117,6 +117,10 @@ describe('web: a View invitation for someone outside the team (C8)', () => {
 
           // Vi opens it in a browser of her own, on her phone: it waits for Sam with two words.
           const vi = yield* open(phone, 'vi phone')
+          // Keep the guest browser summary deterministic across macOS and Linux hosts (avoids leaking macOS hostnames).
+          yield* Effect.promise(() =>
+            vi.setExtraHTTPHeaders({ 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' }),
+          )
           yield* Effect.promise(() => vi.goto(link))
           yield* visible(vi, '#guest-waiting')
           const match = (yield* Effect.promise(() => vi.locator('#guest-waiting [data-access-match]').first().getAttribute('data-access-match'))) ?? ''
@@ -179,8 +183,7 @@ describe('web: a View invitation for someone outside the team (C8)', () => {
           yield* visible(sam, `[data-share-invite="${inviteId}"]`, 'Guest ·')
           assert.include(yield* Effect.promise(() => sam.locator(`[data-share-invite="${inviteId}"]`).innerText()), 'Vi')
           yield* shoot(sam, 'desktop-04-share.png')
-          yield* Effect.promise(() => sam.locator(`[data-select-field="share-role-${inviteId}"]`).click())
-          yield* Effect.promise(() => sam.locator(`[data-select-option="share-role-${inviteId}"][data-value="remove"]`).click())
+          yield* Effect.promise(() => sam.locator(`[data-share-invite="${inviteId}"] [data-share="revoke-access"]`).click())
           yield* Effect.promise(() => sam.locator('#page-dialog-confirm').click())
           yield* Effect.promise(() => vi.locator('#login').waitFor({ state: 'visible', timeout: 30_000 }))
           assert.strictEqual(yield* Effect.promise(() => vi.locator(`[data-thread-panel="${thread}"]`).count()), 0, 'the thread is closed to her')
