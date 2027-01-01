@@ -382,12 +382,33 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'min(85dvh, calc(var(--app-height, 100dvh) - 24px))',
     count: 1,
   },
-  { file: '../../plugins/threads/src/ui/project-picker.ts', recipe: 'styles.popup.phone', property: 'bottom', value: 'var(--keyboard-inset, 0px)', count: 1 },
   {
-    file: '../../plugins/threads/src/ui/project-picker.ts',
-    recipe: 'styles.popup.phone',
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone',
+    property: 'bottom',
+    value: 'var(--keyboard-inset, 0px)',
+    count: 1,
+  },
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone',
     property: 'maxHeight',
     value: 'min(80dvh, calc(var(--app-height, 100dvh) - 24px))',
+    count: 1,
+  },
+  // Over the iOS soft keyboard, a phone sheet with a search input pins to the visible visual viewport so its search stays in view (`theme-boot.js`).
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone.:root[data-keyboard] &',
+    property: 'top',
+    value: 'var(--app-top, 0px)',
+    count: 1,
+  },
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone.:root[data-keyboard] &',
+    property: 'maxHeight',
+    value: 'var(--app-height, 80dvh)',
     count: 1,
   },
   // The solid strip over the status bar's band is exactly as tall as the band iOS reports.

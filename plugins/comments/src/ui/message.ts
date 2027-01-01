@@ -201,13 +201,28 @@ export const Popover = Mount.makeStream('CommentsPopover', { args: {} }, (elemen
           if (!(element instanceof HTMLElement) || !(trigger instanceof HTMLElement)) return
           if (window.matchMedia(phoneQuery).matches) {
             element.style.removeProperty('left')
-            element.style.removeProperty('top')
-            // iOS Safari keeps the layout viewport when the keyboard opens (it ignores `interactive-widget`), so a sheet
-            // fixed at the window's foot would sit behind the keys: it stands on the visible viewport's foot instead.
+            // iOS Safari keeps the layout viewport when the keyboard opens (and `window.innerHeight` may shrink to
+            // match `visualViewport.height` while `position: fixed; bottom: 0` still anchors to the full layout
+            // viewport), so anchoring with `top` inside the visual viewport keeps the comment field above the keys.
             const view = window.visualViewport
-            const visibleBottom = view === null ? window.innerHeight : view.offsetTop + view.height
-            element.style.bottom = `${String(Math.max(0, Math.round(window.innerHeight - visibleBottom)))}px`
-            element.style.maxHeight = `${String(Math.round((view?.height ?? window.innerHeight) * 0.8))}px`
+            const root = document.documentElement
+            const layoutHeight = Math.max(root.clientHeight, window.innerHeight)
+            const cssHeight = Number.parseFloat(root.style.getPropertyValue('--app-height'))
+            const cssTop = Number.parseFloat(root.style.getPropertyValue('--app-top'))
+            const shrunk = view !== null && layoutHeight - view.height > 100
+            const visibleHeight = shrunk ? view.height : Number.isFinite(cssHeight) ? cssHeight : (view?.height ?? window.innerHeight)
+            const visibleTop = shrunk ? view.offsetTop : Number.isFinite(cssTop) ? cssTop : (view?.offsetTop ?? 0)
+            const keyboardUp = root.hasAttribute('data-keyboard') || shrunk
+            const maxH = Math.round(visibleHeight * 0.8)
+            element.style.maxHeight = `${String(maxH)}px`
+            if (keyboardUp) {
+              const height = Math.min(element.offsetHeight, maxH)
+              element.style.top = `${String(Math.max(0, Math.round(visibleTop + visibleHeight - height)))}px`
+              element.style.bottom = 'auto'
+            } else {
+              element.style.removeProperty('top')
+              element.style.bottom = '0px'
+            }
             return
           }
           element.style.removeProperty('bottom')
@@ -223,13 +238,29 @@ export const Popover = Mount.makeStream('CommentsPopover', { args: {} }, (elemen
           element.style.top = `${String(Math.round(top))}px`
         }
         const onPointer = (event: PointerEvent) => {
-          if (event.target instanceof Node && !element.contains(event.target) && !(trigger?.contains(event.target) ?? false))
+          if (event.target instanceof Node && !element.contains(event.target) && !(trigger?.contains(event.target) ?? false)) {
             Queue.offerUnsafe(queue, CommentsMessage.Closed())
+            if (window.matchMedia(phoneQuery).matches) {
+              const blockClick = (clickEvent: MouseEvent) => {
+                if (clickEvent.target instanceof Node && element.contains(clickEvent.target)) return
+                clickEvent.preventDefault()
+                clickEvent.stopPropagation()
+                clickEvent.stopImmediatePropagation()
+              }
+              document.addEventListener('click', blockClick, { capture: true, once: true })
+              window.addEventListener('pointerdown', () => document.removeEventListener('click', blockClick, { capture: true }), { capture: true, once: true })
+            }
+          }
         }
         const onKey = (event: KeyboardEvent) => {
           if (event.key === 'Escape') Queue.offerUnsafe(queue, CommentsMessage.Closed())
         }
         place()
+        // Re-anchor when the sheet grows (multi-line comment) or when `theme-boot.js` toggles `data-keyboard`.
+        const resized = new ResizeObserver(place)
+        resized.observe(element)
+        const keyboardChanged = new MutationObserver(place)
+        keyboardChanged.observe(document.documentElement, { attributes: true, attributeFilter: ['data-keyboard', 'style'] })
         // An empty card is for writing, so its field takes the keys (Notion); a card with a discussion is read first, so
         // the dialog takes them and the field shows no focus ring until the person goes to it (Linear).
         const field = element.querySelector('textarea')
@@ -242,6 +273,8 @@ export const Popover = Mount.makeStream('CommentsPopover', { args: {} }, (elemen
         window.visualViewport?.addEventListener('resize', place)
         window.visualViewport?.addEventListener('scroll', place)
         return () => {
+          resized.disconnect()
+          keyboardChanged.disconnect()
           document.removeEventListener('pointerdown', onPointer, true)
           document.removeEventListener('keydown', onKey)
           window.removeEventListener('scroll', place, true)

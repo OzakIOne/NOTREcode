@@ -48,6 +48,8 @@ export class PhoneLook {
           parts = undefined
           return false
         })
-  /** What a phone's sheet adds while the look is on: its handle, the pull that closes it, and the backdrop. `undefined` otherwise. */
+  /** True while the viewport is phone-sized (`<= 767 px`). */
+  static readonly isPhone = (): boolean => globalThis.matchMedia?.('(max-width: 767px)').matches ?? false
+  /** What a sheet adds while the look is on: its handle, the pull that closes it, and the backdrop. `undefined` otherwise. */
   static readonly sheet = () => parts?.sheet()
 }

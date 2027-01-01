@@ -8,6 +8,7 @@ import { classes, truncate } from '@notrecode/web-plugin/design'
 import { hoverCard } from '@notrecode/web-plugin/hover-card'
 import { hoverIntent, HoverIntent, LeftAt } from '@notrecode/web-plugin/hover-intent'
 import { PhoneLook } from '@notrecode/web-plugin/phone-look'
+import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
 import { css } from '@notrecode/design/css'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -361,19 +362,6 @@ const styles = {
     color: 'fg',
     boxShadow: 'popover',
     outline: 'none',
-    // A phone's menu is a bottom sheet, as the folder picker's is.
-    phone: {
-      position: 'fixed',
-      right: 0,
-      left: 0,
-      bottom: 0,
-      width: 'auto',
-      maxHeight: '80dvh',
-      borderBottomWidth: 0,
-      borderBottomLeftRadius: 0,
-      borderBottomRightRadius: 0,
-      paddingBottom: 1.5,
-    },
   }),
   wide: css.class({ width: '380px' }),
   // A name, the one word that says why it cannot be picked, and nothing more: the rest waits in the row's hover card.
@@ -774,6 +762,7 @@ export const StartBarNoDeps = StartBarDef.make({
         .on('click', StartBarMessage.FilteredRefs({ refs: scope }))
         .children(label)
     const sheet = PhoneLook.sheet()
+    const phone = PhoneLook.isPhone()
     const whereHidden = props.newPage === true && props.mode === 'folder'
     const where =
       vcs === null
@@ -795,7 +784,7 @@ export const StartBarNoDeps = StartBarDef.make({
               filteredItems: rows.map(row => ({ value: row.value, label: row.label, group: row.section })),
               multiple: true,
               value: [],
-              ...(sheet === undefined ? {} : { modal: true }),
+              ...(phone ? { modal: true } : {}),
               inputInPopup: true,
               autoHighlight: true,
               id: `${props.id}-where`,
@@ -830,11 +819,12 @@ export const StartBarNoDeps = StartBarDef.make({
                     h.span.class(truncate).children(whereLabel),
                     h.span.class(iconMasks.chevronDown).attr('aria-hidden', 'true'),
                   ),
-                sheet !== undefined && combobox.backdrop(h.div.class(sheet.backdropClass)),
+                combobox.backdrop(h.div.class(classes(anchoredPanel.backdrop, sheet?.backdropClass ?? false))),
                 combobox.positioner(h.div.class(styles.positioner)).children(
                   combobox
-                    .popup(h.div.class(classes(styles.popup, styles.wide)))
+                    .popup(h.div.class(classes(styles.popup, anchoredPanel.searchSheet, styles.wide)))
                     .attr('id', `${props.id}-where-popup`)
+                    .attr('data-start-where-popup', '')
                     .children(
                       sheet?.handle(h, () => StartBarMessage.ToggledWhere({ open: false })),
                       h.div
@@ -907,7 +897,7 @@ export const StartBarNoDeps = StartBarDef.make({
           // The focus lands on the first row however it opened, as VS Code's quick pick and Linear's menus do.
           openMethod: 'keyboard',
           autoHighlight: true,
-          ...(sheet === undefined ? {} : { modal: true }),
+          ...(phone ? { modal: true } : {}),
         },
         onEmit: {
           Picked: ({ value }) => StartBarMessage.Picked({ value }),
@@ -922,7 +912,7 @@ export const StartBarNoDeps = StartBarDef.make({
         view: menu => {
           const list = menu.positioner(h.div.class(styles.positioner)).children(
             menu
-              .popup(h.div.class(classes(styles.popup, styles.hosts)))
+              .popup(h.div.class(classes(styles.popup, anchoredPanel.searchSheet, styles.hosts)))
               .attr('id', `${props.id}-host-popup`)
               .attr('aria-label', 'Runs on')
               .children(
@@ -972,7 +962,7 @@ export const StartBarNoDeps = StartBarDef.make({
                   ),
               ),
           )
-          return sheet === undefined ? list : h.span.children(menu.backdrop(h.div.class(sheet.backdropClass)), list)
+          return h.span.children(menu.backdrop(h.div.class(classes(anchoredPanel.backdrop, sheet?.backdropClass ?? false))), list)
         },
       })
     /**

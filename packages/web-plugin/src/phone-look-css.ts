@@ -62,9 +62,9 @@ export const phoneLookCss = `
       display: block; position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
       background-color: var(--notre-color-backdrop);
     }
-    & [data-project-picker] { border-top-left-radius: var(--notre-radius-xl); border-top-right-radius: var(--notre-radius-xl); }
+    & :is([data-project-picker], [data-start-where-popup]) { border-top-left-radius: var(--notre-radius-xl); border-top-right-radius: var(--notre-radius-xl); }
     /* Over the iOS keyboard a sheet with a search field fills what the person can see, so the field stays in view. */
-    &[data-keyboard] [data-project-picker] { bottom: auto; border-radius: 0; top: var(--app-top, 0px); max-height: var(--app-height, 80dvh); }
+    &[data-keyboard] :is([data-project-picker], [data-start-where-popup]) { bottom: auto; border-radius: 0; top: var(--app-top, 0px); max-height: var(--app-height, 80dvh); }
     /* With the popup's 1 px gap, 6 px under the handle, as in the model sheet. */
     & [data-sheet-search] { margin-top: 5px; }
     /* In a sheet laid out as a grid the handle stands in the middle too. */

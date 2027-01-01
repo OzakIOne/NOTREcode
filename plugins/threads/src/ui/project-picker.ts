@@ -7,6 +7,7 @@ import { Effect, Schema, Stream } from 'effect'
 import { classes, phoneTargets, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { PhoneLook } from '@notrecode/web-plugin/phone-look'
+import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
 import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
@@ -299,19 +300,6 @@ const styles = {
     color: 'fg',
     boxShadow: 'popover',
     outline: 'none',
-    // A phone's picker is a bottom sheet (DSH): the whole width, over the home bar. iPhone Safari keeps the layout
-    // viewport under its keyboard, so the sheet sits on the keyboard and its search stays in sight (`theme-boot.js`).
-    phone: {
-      position: 'fixed',
-      right: 0,
-      left: 0,
-      width: 'auto',
-      $raw: { bottom: 'var(--keyboard-inset, 0px)', maxHeight: 'min(80dvh, calc(var(--app-height, 100dvh) - 24px))' },
-      borderBottomWidth: 0,
-      borderBottomLeftRadius: 0,
-      borderBottomRightRadius: 0,
-      paddingBottom: 1.5,
-    },
   }),
   searchBox: css.class({ position: 'relative', flex: 'none', marginBottom: 0.5, color: 'fg-subtle' }),
   searchIcon: css.class({ position: 'absolute', top: 0, bottom: 0, left: '10px', display: 'flex', alignItems: 'center', pointerEvents: 'none' }),
@@ -768,6 +756,7 @@ export const ProjectPickerNoDeps = PickerDef.make({
         )
     }
     const sheet = PhoneLook.sheet()
+    const phone = PhoneLook.isPhone()
     return Combobox(h, {
       key: 'project-picker',
       props: {
@@ -778,7 +767,7 @@ export const ProjectPickerNoDeps = PickerDef.make({
         // A list of picks the kit keeps open on (`multiple`, always empty): opening a folder stays in the popup, and a
         // pick that chooses a folder closes it here.
         multiple: true,
-        ...(sheet === undefined ? {} : { modal: true }),
+        ...(phone ? { modal: true } : {}),
         value: [],
         inputInPopup: true,
         // An unseen trigger cannot take focus back: `returnFocus` names who does.
@@ -869,10 +858,10 @@ export const ProjectPickerNoDeps = PickerDef.make({
             : trigger
         return h.span.children(
           target,
-          sheet !== undefined && combobox.backdrop(h.div.class(sheet.backdropClass)),
+          combobox.backdrop(h.div.class(classes(anchoredPanel.backdrop, sheet?.backdropClass ?? false))),
           combobox.positioner(h.div.class(styles.positioner)).children(
             combobox
-              .popup(h.div.class(styles.popup))
+              .popup(h.div.class(classes(styles.popup, anchoredPanel.searchSheet)))
               .attr('id', `${props.id}-popup`)
               .attr('data-project-picker', props.mode)
               .children(
