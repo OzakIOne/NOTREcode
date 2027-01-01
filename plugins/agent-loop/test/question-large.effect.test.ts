@@ -105,7 +105,8 @@ describe('a question opened large', () => {
   it.effect('in a form it goes to the next question without an answer, then sends them together', () =>
     Effect.gen(function* () {
       const s = yield* card(question(), second)
-      s.click(large('q-1'))
+      // Open large is the thread line's, which counts its press on the composer channel: the card hears it there.
+      s.subscription(Subscription.keyOf('line', 'p1'), QuestionCardMessage.OpenedLarge({ id: 'q-1' }))
         .expect(Locator.attr('data-question-place'))
         .toHaveText('Question 1 of 2')
         .click(Locator.attr('data-question-large-skip'))

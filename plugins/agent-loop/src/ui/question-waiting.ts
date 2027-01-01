@@ -3,11 +3,12 @@ import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { classes } from '@notrecode/web-plugin/design'
+import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
+import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { stackBanner, stackCard } from '@notrecode/web-plugin/stack-card'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import { questionsWaiting } from '../question-contracts.ts'
 import { questionChanges } from './question-changes.ts'
 
@@ -27,23 +28,44 @@ const Counts = Schema.Struct({
 type Counts = typeof Counts.Type
 
 export const WaitingMessage = UiSchema.TaggedEnum({
-  Started: { threadId: Schema.String },
+  Started: { threadId: Schema.String, panel: Schema.String },
   Loaded: { counts: Counts },
   Failed: {},
   Opened: { panel: Schema.Literals(['questions', 'reviews', 'elsewhere']) },
+  /** The docked form of this tab, as the composer channel holds it: the card's fold and its first question's Open large. */
+  LineChanged: { docked: Schema.Boolean, folded: Schema.Boolean, large: Schema.String },
+  /** The chevron: folds or opens the docked form of several above the composer. */
+  FoldPressed: {},
+  /** Open large: the docked form's first question, opened over the window by the card. */
+  LargePressed: {},
 })
 
-const Model = Schema.Struct({ threadId: Schema.String, counts: Schema.NullOr(Counts) })
+const Model = Schema.Struct({
+  threadId: Schema.String,
+  panel: Schema.String,
+  counts: Schema.NullOr(Counts),
+  docked: Schema.Boolean,
+  folded: Schema.Boolean,
+  large: Schema.String,
+})
 
 export class StartWaiting extends Command.Service<StartWaiting>()('question-waiting/Start', { args: {}, success: WaitingMessage }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const threadId = (yield* IslandParams)['threadId'] ?? ''
+      const params = yield* IslandParams
+      const threadId = params['threadId'] ?? ''
+      const panel = params['panel'] ?? ''
 
-      return () => Effect.succeed(WaitingMessage.Started({ threadId }))
+      return () => Effect.succeed(WaitingMessage.Started({ threadId, panel }))
     }),
   )
 }
+
+/** The docked form of this tab as the composer channel holds it: the card's fold and Open large are read here, not in the card. */
+const followLine = (panel: string) =>
+  composerAnswers.of(panel).changes.pipe(
+    Stream.map(answer => WaitingMessage.LineChanged({ docked: answer.docked !== '', folded: answer.folded, large: answer.large })),
+  )
 
 /** The counts, read again after each burst of question writes; a server without the operation leaves the row away. */
 const readWaiting = (threadId: string) =>
@@ -116,19 +138,70 @@ const styles = {
     phone: { '&::after': { content: '""', position: 'absolute', inset: 'min(0px, calc((100% - 44px) / 2))' } },
   }),
   elsewhere: css.class({ color: 'fg-muted' }),
+  // The chevron at the row's left and the Open large button at its right: quiet, 24 px on a pointer and 44 on touch.
+  fold: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 'none',
+    width: '24px',
+    height: '24px',
+    padding: 0,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    cursor: 'pointer',
+    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { width: 'tap', height: 'tap' },
+  }),
+  maximize: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 'none',
+    width: '24px',
+    height: '24px',
+    padding: 0,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    cursor: 'pointer',
+    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { width: 'tap', height: 'tap' },
+  }),
+  maximizeIcon: css.class({ width: '14px', height: '14px' }),
 }
 
 const Def = Html.component({ name: 'QuestionWaiting', model: Model, message: WaitingMessage, events: IslandEvents })
 
 export const QuestionWaitingNoDeps = Def.make({
-  init: $ => $.set({ threadId: '', counts: null }).run(StartWaiting.make()),
-  subscriptions: ({ model }) => [model.threadId !== '' && Subscription.make('waiting', model.threadId, readWaiting)],
+  init: $ => $.set({ threadId: '', panel: '', counts: null, docked: false, folded: false, large: '' }).run(StartWaiting.make()),
+  subscriptions: ({ model }) => [
+    model.threadId !== '' && Subscription.make('waiting', model.threadId, readWaiting),
+    model.panel !== '' && Subscription.make('line', model.panel, followLine),
+  ],
   update: {
-    Started: ($, { threadId }) => $.evolve({ threadId }),
+    Started: ($, { threadId, panel }) => $.evolve({ threadId, panel }),
     Loaded: ($, { counts }) => $.evolve({ counts }),
     // A count that cannot be read keeps the one drawn; with none, the row stays away.
     Failed: $ => $,
     Opened: ($, { panel }) => $.emit(panelOf(panel, $.model.threadId)),
+    LineChanged: ($, { docked, folded, large }) => $.evolve({ docked, folded, large }),
+    // The fold is the composer channel's fact: the card reads it there, so the row only writes it.
+    FoldPressed: $ => {
+      const channel = composerAnswers.of($.model.panel)
+      channel.publish({ ...channel.current(), folded: !channel.current().folded })
+      return $
+    },
+    LargePressed: $ => {
+      const channel = composerAnswers.of($.model.panel)
+      if (channel.current().large !== '') channel.publish({ ...channel.current(), largePressed: channel.current().largePressed + 1 })
+      return $
+    },
   },
   view: (h, model) => {
     const parts = model.counts === null ? [] : waitingParts(model.counts)
@@ -140,7 +213,17 @@ export const QuestionWaitingNoDeps = Def.make({
             .class(classes(stackCard, stackBanner.bar))
             .attr('data-question-waiting', 'row')
             .children(
-              h.span.class(stackBanner.lead).attr('aria-hidden', 'true').children(h.span.class(iconMasks.chat)),
+              // Docked, the row folds the form it names: its chevron is the first thing on the line, as a sibling row's is.
+              model.docked
+                ? h.button
+                    .attr('type', 'button')
+                    .class(classes(styles.fold, phoneTargets))
+                    .attr('data-question-waiting', 'fold')
+                    .attr('aria-expanded', model.folded ? 'false' : 'true')
+                    .attr('aria-label', model.folded ? 'Show the questions' : 'Fold the questions')
+                    .on('click', WaitingMessage.FoldPressed())
+                    .children(h.span.class(model.folded ? iconMasks.chevron : iconMasks.chevronDown).attr('aria-hidden', 'true'))
+                : h.span.class(stackBanner.lead).attr('aria-hidden', 'true').children(h.span.class(iconMasks.chat)),
               h.span
                 .class(styles.text)
                 .attr('data-question-waiting', 'text')
@@ -157,6 +240,17 @@ export const QuestionWaitingNoDeps = Def.make({
                       .children(part.text),
                   ]),
                 ),
+              // Open large: the last thing on the line, at the far right, for a docked form's first question when it opens large.
+              model.docked &&
+                model.large !== '' &&
+                h.button
+                  .attr('type', 'button')
+                  .class(classes(styles.maximize, phoneTargets))
+                  .attr('data-question-waiting', 'large')
+                  .attr('aria-label', 'Open the question large')
+                  .attr('data-tip', 'Open large')
+                  .on('click', WaitingMessage.LargePressed())
+                  .children(h.span.class(classes(iconMasks.expand, styles.maximizeIcon)).attr('aria-hidden', 'true')),
             )
     return h.div.class(styles.host).attr('data-question-waiting', 'host').children(row)
   },

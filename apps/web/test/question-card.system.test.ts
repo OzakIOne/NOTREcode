@@ -465,7 +465,7 @@ describe('web: the question card layout and the status fold', () => {
           yield* seeText(first, form, 'Which database?')
           yield* seeText(first, form, 'Which runtime?')
           yield* seeText(first, form, 'Which cache?')
-          yield* waitText(first, `${form} [data-question-count]`, '3 questions')
+          yield* seeVisible(first, `${form} [data-question-count="3"]`)
           yield* waitText(first, `${form} [data-question-skip-form]`, 'Skip all')
           assert.strictEqual(yield* Effect.promise(() => first.locator(form).count()), 1, 'one form holds the batch')
           assert.strictEqual(
@@ -565,7 +565,7 @@ describe('web: the question card layout and the status fold', () => {
           yield* seeVisible(narrow, form, 45_000)
           yield* seeText(narrow, form, 'Which database?')
           yield* seeText(narrow, form, 'Which cache?')
-          yield* waitText(narrow, `${form} [data-question-count]`, '3 questions')
+          yield* seeVisible(narrow, `${form} [data-question-count="3"]`)
           yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           // A short phone (390 × 440), where the status fold's rows above the form take the room (ask hzxabq1v): the picture
