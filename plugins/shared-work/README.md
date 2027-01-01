@@ -22,6 +22,18 @@ A maintainer shares a task from the task itself: open it in Workstreams and its 
 exact public title and text, then **Share this task**. An installation without a joined list, or a task the review
 refuses, leaves the sheet exactly as it was: no row and no button that would refuse.
 
+## In the Workstreams list
+
+The tasks a contributor holds join the Workstreams list itself (`workstream.sources`, source **Shared**): one row per
+held task, the contributor as its owner and its claim's end as its date, so the work is where the rest of the person's
+work is. A free task and another person's stay on the Shared page — they are nobody's to work on from the list, and
+taking one is a press there, where the claim is confirmed. With nothing joined the source holds no rows and says nothing;
+with shared work off it leaves the list with its plugin.
+
+Who this installation is comes from the list: joining answers the person's name and role. A connection made with a
+token (`connect`) answers the role alone — the service tells a maintainer who may share, and answers nobody else — and
+their name stays unknown, so their own held tasks stay on the Shared page until they join as a person.
+
 ## Operations
 
 | Operation               | Who             | What                                                                                   |
@@ -58,6 +70,8 @@ hint is `notre plugins enable workstream`, then review the tasks again. The othe
 - `test/shared-address.test.ts`: the origin is checked before the token is read.
 - `test/switched-off.test.ts`: workstream alone, both on, shared-work alone with a typed refusal that names Workstreams,
   the item sheet with shared work off (no empty row, no dead button), and Workstreams naming none of these operations.
+- `test/shared-source.test.ts`: the Shared source — this person's tasks only, free and other people's left out, gone
+  with its plugin, and a connection that answers no name holding nothing.
 - `test/shared-item.effect.test.ts`: the sheet's item — the public text, Share sending exactly the review, a task already
   shared, a refused share, and nothing at all when there is nothing to say.
 - `apps/work-service/test/worker.system.test.ts`: the take, hand-in and share paths against the Worker fixture.

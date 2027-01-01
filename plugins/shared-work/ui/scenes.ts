@@ -21,6 +21,7 @@ const list = {
   epoch: 'epoch-1',
   now,
   workspace: 'acme-docs',
+  me: { name: 'sam', role: 'maintainer' as const },
   items: [
     row('ab12cd34', 'Fix the broken links on the install page', 'Three links point at the old docs host.'),
     row('ef56ab78', 'Add a phone screenshot to the quick start', 'The quick start shows only the desktop layout.'),

@@ -1,7 +1,7 @@
 import { TakeInput, HandInInput } from '@notrecode/work-service-contract/contract'
 import { isWorkServiceAddress, makeWorkService } from '@notrecode/work-service-contract/client'
 import { Effect, FileSystem, Path, Schema, Context, Redacted } from 'effect'
-import { type Preview, Connection, SharedWorkFailure } from './contracts.ts'
+import { type Preview, Connection, type SharedRole, SharedWorkFailure } from './contracts.ts'
 
 type Show = (value: Redacted.Redacted<string>) => Effect.Effect<void>
 /** Supplied only for the lifetime of a person's protected field, outside command data. */
@@ -12,13 +12,27 @@ const failure = () => new SharedWorkFailure({ message: 'Cannot read shared work.
 /** Nothing came back at all: the kept address, workspace and alias may be right, so the reason says only that. */
 const unanswered = () =>
   new SharedWorkFailure({ message: 'The shared work service did not answer.', hint: 'Check that it is running and reachable, then try again.' })
+
+/**
+ * What `shared-work.json` keeps: where the workspace is, the token's `secret:` reference, and who this installation is
+ * there. `name` stays null for a connection made with a token, since the service names a person only when they join;
+ * `role` is read once, when the connection is made, and never guessed again.
+ */
+const Kept = Schema.Struct({
+  address: Connection.fields.address,
+  workspace: Connection.fields.workspace,
+  alias: Connection.fields.alias,
+  name: Schema.NullOr(Schema.String),
+  role: Schema.Literals(['maintainer', 'contributor']),
+})
+
 export const sharedClient = (directory: string, resolve: (alias: string) => Effect.Effect<Redacted.Redacted<string>, unknown>) => {
   const file = Effect.gen(function* () {
     const path = yield* Path.Path
 
     return path.join(directory, 'shared-work.json')
   })
-  const open = (connection: typeof Connection.Type) =>
+  const open = <C extends Pick<typeof Connection.Type, 'address' | 'workspace' | 'alias'>>(connection: C) =>
     Effect.gen(function* () {
       const { address, workspace, alias } = connection
       if (!isWorkServiceAddress(address) || new URL(address).origin !== address) return yield* Effect.fail(failure())
@@ -40,7 +54,7 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
         notConnected: true,
       })
 
-    return yield* open(yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Connection))(yield* fs.readFileString(path)))
+    return yield* open(yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Kept))(yield* fs.readFileString(path)))
   }).pipe(Effect.mapError(error => (error instanceof SharedWorkFailure ? error : failure())))
   return {
     take: (input: typeof TakeInput.Type) =>
@@ -84,7 +98,10 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
         const alias = yield* store(token)
         const fs = yield* FileSystem.FileSystem
         yield* fs.makeDirectory(directory, { recursive: true })
-        yield* fs.writeFileString(yield* file, JSON.stringify({ address: url.origin, workspace, alias }), { mode: 0o600 })
+        // Joining answers who this installation is and what it may do, so the list needs no second question.
+        yield* fs.writeFileString(yield* file, JSON.stringify({ address: url.origin, workspace, alias, name: joined.name, role: joined.role }), {
+          mode: 0o600,
+        })
 
         return { workspace, name: joined.name }
       }).pipe(
@@ -136,6 +153,7 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
       Effect.map(({ connection, result }) => ({
         ...result,
         workspace: connection.workspace,
+        me: { name: connection.name, role: connection.role },
         items: result.items.map(item => ({
           ...item,
           canTake: !item.done && item.claim === null,
@@ -145,13 +163,24 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
     ),
     connect: (connection: typeof Connection.Type) =>
       Effect.gen(function* () {
-        const { result } = yield* open(connection)
+        const { service, result } = yield* open(connection)
+        // Who may share and invite here: the service answers `People` to a maintainer alone, so its refusal is the
+        // contributor's own answer. Nothing is guessed from which connection a person made, and a service that did not
+        // answer leaves no role at all: connecting fails as it does when the list does not answer.
+        const role = yield* service.send({ _tag: 'People' }).pipe(
+          Effect.match({
+            onSuccess: () => 'maintainer' as SharedRole,
+            onFailure: error => (error.status === 403 ? ('contributor' as SharedRole) : undefined),
+          }),
+        )
+        if (role === undefined) return yield* unanswered()
         const fs = yield* FileSystem.FileSystem
         yield* fs.makeDirectory(directory, { recursive: true })
-        yield* fs.writeFileString(yield* file, JSON.stringify(connection), { mode: 0o600 })
+        // A token never names the person holding it: the name stays unknown until they take a task or join.
+        yield* fs.writeFileString(yield* file, JSON.stringify({ ...connection, name: null, role }), { mode: 0o600 })
 
         return { workspace: connection.workspace, count: result.items.length }
-      }).pipe(Effect.mapError(failure)),
+      }).pipe(Effect.mapError(error => (error instanceof SharedWorkFailure ? error : failure()))),
     disconnect: Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       yield* fs.remove(yield* file, { force: true })

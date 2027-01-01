@@ -25,14 +25,26 @@ export const sharedConnect = defineOperation({
   output: Schema.Struct({ workspace: Schema.String, count: Schema.Int }),
   error: SharedWorkFailure,
 })
+/** What a person may do on a shared list: only a maintainer shares tasks and invites contributors. */
+export const SharedRole = Schema.Literals(['maintainer', 'contributor'])
+export type SharedRole = typeof SharedRole.Type
+
+/**
+ * Who this installation is on the list, so a view can tell a task held by this person from another person's, and a
+ * maintainer from a contributor. `name` is null until the list says it: joining answers it, a token connection does not.
+ */
+export const Me = Schema.Struct({ name: Schema.NullOr(Schema.String), role: SharedRole })
+export type Me = typeof Me.Type
+
 export const sharedList = defineOperation({
   id: 'sharedWork.list',
   kind: 'query',
-  description: 'List shared work and its holders.',
+  description: 'List shared work, its holders, and who this installation is on the list.',
   input: Schema.Struct({}),
   output: Schema.Struct({
     ...WorkList.fields,
     workspace: Schema.String,
+    me: Me,
     items: Schema.Array(Schema.Struct({ ...ListedItem.fields, canTake: Schema.Boolean, avatarInitial: Schema.NullOr(Schema.String) })),
   }),
   error: SharedWorkFailure,

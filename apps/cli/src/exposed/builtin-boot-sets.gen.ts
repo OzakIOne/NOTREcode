@@ -922,6 +922,8 @@ export const builtinContributors: Contributors = {
   "workstream.link": ["mcp","members","self-improve"],
   "workstream.recap": ["members"],
   "workstream.restore": ["mcp","self-improve"],
+  "workstream.rows": ["shared-work"],
+  "workstream.sources": ["shared-work"],
   "workstream.start": ["mcp","members","self-improve"],
   "workstream.sync": ["mcp","members","self-improve"],
   "workstream.syncAfterLanding": ["mcp","members","self-improve","tools"],

@@ -32,6 +32,7 @@ const list = {
   epoch: 'e1',
   now,
   workspace: 'my-project',
+  me: { name: 'me', role: 'maintainer' as const },
   items: [
     { id: 'a', title: 'Fix the parser', text: 'It drops a comment.', done: false, claim: null, pullRequest: null, canTake: true, avatarInitial: null },
     {

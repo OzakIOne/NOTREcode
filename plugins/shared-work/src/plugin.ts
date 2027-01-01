@@ -27,6 +27,7 @@ import {
 } from './contracts.ts'
 import { previewItems } from './preview.ts'
 import { sharedItem, sharedPage } from './ui-metadata.ts'
+import { sharedWorkSource } from './work-source.ts'
 
 const exposures = exposeTools({
   name: 'shared-work',
@@ -208,6 +209,8 @@ export const sharedWorkPlugin = () =>
         contribute(sharedList).impl({ name: 'service', strength: 'default', run: () => installed(client.list) }),
         contribute(sharedDisconnect).impl({ name: 'service', strength: 'default', run: () => installed(client.disconnect) }),
         whenLoaded(exposures),
+        // Its own rows in the Workstreams list (`workstream.sources`, source `Shared`), only while Workstreams is on.
+        ...sharedWorkSource.map(whenLoaded),
         contributeUi({ plugin: 'shared-work', entries: [sharedPage, sharedItem] }),
       ]
     }),
