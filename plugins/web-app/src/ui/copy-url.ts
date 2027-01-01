@@ -1,7 +1,7 @@
 import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
-import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
+import { IslandEvents, type IslandModule, IslandParams, uiWait } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { srOnly } from '@notrecode/web-plugin/design'
 import { copyText } from '@notrecode/web-plugin/clipboard'
@@ -99,7 +99,8 @@ export const CopyUrlNoDeps = Def.make({
     Settled: $ => $.evolve({ state: 'idle' }),
   },
   view: (h, model) => {
-    if (model.compact === null) return h.span.attr('hidden', '')
+    // The placement is still unknown: the rail foot holds this item's square until it is (`styles.held`, regions.ts).
+    if (model.compact === null) return h.span.attr('hidden', '').attr(uiWait, '')
     const copied = model.state === 'copied'
     const label =
       model.state === 'copied'

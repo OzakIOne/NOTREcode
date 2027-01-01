@@ -3,7 +3,7 @@ import { Html, HtmlSubscription } from '@effect/ui/html'
 import { Menu } from '@notrecode/web-plugin/menu'
 import { css } from '@notrecode/design/css'
 import { threadsGet } from '@notrecode/threads/contracts'
-import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
+import { IslandEvents, type IslandModule, IslandParams, uiWait } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { CountBadge } from '@notrecode/web-plugin/count-badge'
@@ -489,7 +489,8 @@ export const InboxBellNoDeps = Def.make({
     Faces: ($, { pictures }) => $.evolve({ faces: pictures }),
   },
   view: (h, model) => {
-    if (model.compact === null) return h.span.attr('hidden', '')
+    // The placement is still unknown: the rail foot holds this item's square until it is (`styles.held`, regions.ts).
+    if (model.compact === null) return h.span.attr('hidden', '').attr(uiWait, '')
     // The pill draws `inbox.counts`' number (owner 2026-12-22: the agents' runs must not reach it): `inbox.badge` says
     // what it counts, and the phone's menu row and the panel's badge draw the same one.
     const count = model.badge

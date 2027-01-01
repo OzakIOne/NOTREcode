@@ -161,6 +161,9 @@ export const IslandEvents = UiSchema.TaggedEnum({
 })
 export type IslandEvents = typeof IslandEvents.Type
 
+/** The attribute an island puts on the root of what it draws while it waits for its first answer: the shell holds that item's square until the answer draws something else. */
+export const uiWait = 'data-ui-wait'
+
 /** The default export at a plugin's `./ui/*` package subpath. The host loads it only when drawn. */
 export interface IslandModule<Events = IslandEvents, R = KernelClient | IslandParams> {
   readonly component: Component.Mountable<{}, Events, R, never>

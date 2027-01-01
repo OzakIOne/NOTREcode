@@ -317,6 +317,21 @@ const styles = {
   // A draggable item needs a box of its own (a `display: contents` element starts no drag); it centres its control as
   // the rail foot's column does.
   dragged: css.class({ display: 'flex', flexDirection: 'column', alignItems: 'center' }),
+  // A plugin's item holds the square of the control it draws (`buttonClasses.iconHeader`, 30 px) only while it waits for
+  // that control: the wrapper draws nothing yet, the layout's loading placeholder stands in for the item's code, or the
+  // island's root carries the waiting marker (`uiWait`, `@notrecode/web-plugin`) while its first answer is on its way.
+  // An item that has given that answer holds nothing, so a view that hides itself for good (a page that offers no
+  // install) leaves no 30 px hole. The shell's own items and the plugins' command items draw on the first frame and hold
+  // none either. Held for as long as the item lived, the square came back as a hole; held only until the code arrived, it
+  // came back too early — the item's own first frames still draw nothing, and `load-steady.system.test.ts` counted the
+  // foot growing and shrinking between them on every reload. Only a box of its own holds a square, and the wrapper says
+  // it is such a seat with `data-ui-hold`, so a test reads the DOM rather than this object. The marker is spelled out in
+  // the selectors below: the extractor folds a literal alone, so a constant would fold no rule at all.
+  held: css.class({
+    '&:empty': { minHeight: '30px' },
+    '&:has([data-wb-body-loading])': { minHeight: '30px' },
+    '&:has([data-ui-wait])': { minHeight: '30px' },
+  }),
   // A status bar item: a box of its own in the row; another item dropped on it goes before it.
   // An item that draws nothing now (keep-awake while the machine is idle) takes no room and no gap in the row.
   draggedRow: css.class({
@@ -444,6 +459,14 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
           const viewMode = source?.viewModes ? Regions.viewMode(model.regionLayout, source) : ''
           const content = input.core[item.id]
           const command = 'command' in item ? item.command : undefined
+          // A plugin's item is drawn by its island: the code arrives after the first frame, and the island's own first
+          // frames may still draw nothing (a view that waits for its first answer). Its wrapper is a seat that holds the
+          // square of the control it will draw, and holds it only while it waits (`styles.held`). The shell's own items
+          // (`content`) and a command draw on the first frame: neither is a seat.
+          const seat = source !== undefined && content === undefined && command === undefined
+          // Only a box of its own holds a square: a status bar's row and a `display: contents` wrapper draw none.
+          const holds = seat && input.drag !== undefined && input.dragAxis !== 'row'
+          const box = input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged
           const drawn = () => {
             if (content !== undefined) return content()
             if (command !== undefined) return input.command?.({ id: item.id, title: item.title, icon: item.icon, command }) ?? null
@@ -457,8 +480,9 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
           }
           let wrapper = h.div
             .key(item.id)
-            .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
+            .class(holds ? `${box} ${styles.held}` : box)
             .attr('data-ui-item', item.id)
+            .attr('data-ui-hold', holds ? '30px' : undefined)
             .attr('data-ui-view', viewMode || undefined)
             .attr('data-ui-moved', placement(part))
           if (('hideable' in item && item.hideable !== undefined) || source?.destinations || source?.viewModes) {
