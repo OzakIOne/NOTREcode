@@ -438,7 +438,7 @@
         {
           "kind": "system",
           "file": "plugins/ai-accounts/test/sign-in-end-notice.system.test.ts",
-          "test": "one row per account says by when it will be signed out or that it is signed out, and its button opens Settings › Accounts"
+          "test": "one row per account says by when it will be signed out or that it is signed out; its Sign in button starts that sign-in and Settings opens Settings › Accounts"
         },
         {
           "kind": "screenshot",
