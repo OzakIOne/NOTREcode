@@ -2,6 +2,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
+import type { AnyOperation } from '@notrecode/kernel/operation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { Cause, Clock, Context, Deferred, Effect, Exit, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
@@ -193,6 +194,34 @@ const DrawnHere = Context.Reference<boolean>('notrecode/ui-host/DrawnHere', { de
 /** The entries the host reads to draw cards, bands and status items itself, with no check of the other kinds. */
 const declarations = (kernel: KernelShape) => kernel.invoke(uiContributions, {}).pipe(Effect.provideService(DrawnHere, true))
 
+/** What an entry encodes to, read once through the schema the wire form is. */
+type Json = typeof Schema.Json.Type
+const decodeJson = Schema.decodeUnknownOption(Schema.Json)
+
+/**
+ * Every string an entry carries, at any depth. No kind says which of its fields names an operation, and the ones that do
+ * sit levels deep in nested declarations (`SlotItem.requires`, a badge's `operation`, a page command's `run.operation`),
+ * so a page's ids are collected by their shape rather than by a table that would go stale with the next kind.
+ */
+const stringsOf = (value: Json | undefined, into: Array<string>): Array<string> => {
+  // Read once as JSON at the top, then walked as it is, with no decode at each level.
+  if (typeof value === 'string') into.push(value)
+  else if (Array.isArray(value)) for (const item of value) stringsOf(item, into)
+  else if (typeof value === 'object' && value !== null) for (const item of Object.values(value)) stringsOf(item, into)
+
+  return into
+}
+
+/**
+ * Whether the caller that asked can reach `operation`, as far as a page reads it: a client audience serves it
+ * (`exposure`: a server offers it on a wire, `docs/guide/channels.md` calls an operation that declares none Internal), a
+ * declaration of the page names its id (the page draws that item or reads that badge by id, whatever its audience), or
+ * the credential was granted the id itself (`CallerGrant`: a token, a paired device, a guest's ceiling). Every other
+ * operation of the generation is served in-process only, so a page is told no id it could not call.
+ */
+const reachable = (options: { readonly operation: AnyOperation; readonly named: ReadonlySet<string>; readonly grant: ReadonlySet<string> | undefined }) =>
+  (options.operation.exposure?.length ?? 0) > 0 || options.named.has(options.operation.id) || options.grant?.has(options.operation.id) === true
+
 /**
  * How the cards, the bands and the status items read an operation by id. What every plugin declares is taken as it is:
  * each of them decodes the few entries of its own kind, so writing all of them as JSON first (360 entries, 150 KB with the
@@ -204,6 +233,25 @@ const readBy = (kernel: KernelShape) => (operation: string, payload: Schema.Json
 /** Each entry's verdict, once: `null` when it encodes, else why not. The entries a plugin declares are the same objects on every read. */
 const verdicts = new WeakMap<UiContribution, string | null>()
 const encodeEntry = Schema.encodeUnknownExit(UiContribution)
+
+/** Each entry's strings, once, as `verdicts` keeps its verdict: encoding every entry on each read was the cost. */
+const namedBy = new WeakMap<UiContribution, ReadonlyArray<string>>()
+
+/** The ids a page's own declarations read by id; an entry the page could not be sent names none. */
+const idsNamedBy = (entries: ReadonlyArray<UiContribution>) => {
+  const named = new Set<string>()
+  for (const entry of entries) {
+    let strings = namedBy.get(entry)
+    if (strings === undefined) {
+      const encoded = encodeEntry(entry)
+      strings = Exit.isSuccess(encoded) ? stringsOf(Option.getOrUndefined(decodeJson(encoded.value)), []) : []
+      namedBy.set(entry, strings)
+    }
+    for (const value of strings) named.add(value)
+  }
+
+  return named
+}
 
 /**
  * Leaves out the entries a page could not decode, so one wrong entry of one plugin (a panel's `instanceKey` that is not
@@ -320,12 +368,17 @@ export const uiHostPlugin = (options: UiHostOptions = {}) =>
           name: 'served',
           strength: 'default',
           run: () =>
-            Effect.flatMap(Kernel, kernel =>
-              Effect.map(kernel.operations, operations => ({
-                queries: operations.filter(operation => operation.kind === 'query').map(operation => operation.id),
-                others: operations.filter(operation => operation.kind !== 'query').map(operation => operation.id),
-              })),
-            ),
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const grant = yield* CallerGrant
+              const named = idsNamedBy(yield* declarations(kernel))
+              const listed = (yield* kernel.operations).filter(operation => reachable({ operation, named, grant }))
+
+              return {
+                queries: listed.filter(operation => operation.kind === 'query').map(operation => operation.id),
+                others: listed.filter(operation => operation.kind !== 'query').map(operation => operation.id),
+              }
+            }),
         }),
         // Each item's and card's query is read through the kernel by operation id, so the host knows no plugin's query.
         contribute(uiStatusItems).impl({

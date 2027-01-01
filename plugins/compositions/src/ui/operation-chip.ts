@@ -2,6 +2,7 @@ import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
+import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes } from '@notrecode/web-plugin/design'
 import { codeSpan } from '@notrecode/web-plugin/markdown-blocks'
 import { pageOperations } from '@notrecode/web-plugin/page-sources'
@@ -13,6 +14,10 @@ import { operationsPanel } from '../ui-metadata.ts'
  * (dshfiles chat `inline-references.tsx`): the same code span, in the accent, opening the Operations panel on that
  * operation. A slot item of `markdown.inline:code`, drawn only for operation-shaped spans; one the page's enabled plugins
  * do not serve (`pageOperations`: `foo.ts`, a removed operation) stays code.
+ *
+ * The boot list names only the ids a page can call (`ui.operations`), while the Operations panel shows every operation,
+ * those served in-process only too. An id missing from the list is looked up once (`operations.explain`, the read the
+ * panel makes when the row opens), and the answer is kept for the page, so the boot answer does not grow for the chips.
  */
 
 export const Message = UiSchema.TaggedEnum({
@@ -21,11 +26,28 @@ export const Message = UiSchema.TaggedEnum({
   Clicked: {},
 })
 
+/** What the lookup answered for an id the boot list does not name, for the page's life: the generation rarely changes. */
+const looked = new Map<string, boolean>()
+
 export class ReadParams extends Command.Service<ReadParams>()('operation-chip/ReadParams', { args: {}, success: Message }) {
   static readonly layer = this.toLayer(
-    Effect.map(IslandParams, params => () => {
-      const id = params['value'] ?? ''
-      return Effect.succeed(Message.Params({ id, known: id !== '' && pageOperations.serves([id]) }))
+    Effect.gen(function* () {
+      const params = yield* IslandParams
+      const client = yield* KernelClient
+
+      return () => {
+        const id = params['value'] ?? ''
+        if (id === '') return Effect.succeed(Message.Params({ id, known: false }))
+        if (pageOperations.serves([id])) return Effect.succeed(Message.Params({ id, known: true }))
+        const kept = looked.get(id)
+        if (kept !== undefined) return Effect.succeed(Message.Params({ id, known: kept }))
+
+        return client.invokeById('operations.explain', { operation: id }, { readOnly: true, keep: true }).pipe(
+          Effect.match({ onSuccess: () => true, onFailure: () => false }),
+          Effect.tap(known => Effect.sync(() => looked.set(id, known))),
+          Effect.map(known => Message.Params({ id, known })),
+        )
+      }
     }),
   )
 }
