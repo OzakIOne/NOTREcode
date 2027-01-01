@@ -23,7 +23,7 @@ the M and L items, after the owner has looked at the S batch on screen.
 
 - [x] Rule: `kit-reuse.test.ts` moves from copied CSS to element rules (9 patterns), adds a capped ghost-button signature, a kit-duplicate scan and `no-restricted-imports` for markdown and clipboard; M, not visible. Done: 8 element rules, the known sites listed (fleet run ddc47569d2ea718b). (ask 0p97w6zs) ^v9tq2kx6
 - [ ] Question large view: pass `onFile` to `QuestionAnswer.composer` and drop its own "Attach files" tray; built in thread `1972c4b6`'s question-card pass, not on main yet ^q7kx2m9b
-- [ ] One `PluginComposer.attach` control for the question, the annotations layer and the mockup, the paperclip becoming the `+`; built in thread `1972c4b6`'s question-card pass, not on main yet ^a8jd3wq5
+- [ ] One `PluginComposer.attach` control for the question, the annotations layer and the mockup, the paperclip becoming the `+`; starts after the question-card pass from thread `1972c4b6` lands, because it edits the same question files. (ask 0p97w6zs) ^a8jd3wq5
 - [x] Status box subagent list: `go`, `open` and `primary` become `buttonClasses.iconSm`/`secondarySm`/`primarySm` (turn-subagents.ts:710-835); S, visible. Done: the three copies gone, only `goSlot`'s `flex: none` and `alignSelf: center` left, the ghost cap 106 → 105 (revision `nzpvuxltoxrk`, handover `5ee24de5e7b4d22b`, unit `ed87e0c455ab0512`). (ask 0p97w6zs) ^s9bw4kd2
 - [ ] Hand-made dialog closes on `closeButton`, after a look at which of the 33 `iconMasks.close` files are dialog closes (artifacts media, clone dialog, comments); S, visible. (ask 0p97w6zs) ^d6fx2jw9
 - [ ] pr-cockpit Write/Preview and plugin-manager steps tabs on `segmented`/`tabStrip`; memory, presence and sessions counts on `CountBadge.pill`; S, visible. (ask 0p97w6zs) ^b3mt6ys8
@@ -31,6 +31,7 @@ the M and L items, after the owner has looked at the S batch on screen.
 - [ ] Side chat island: delete it if the side-thread column replaced it, otherwise `PluginComposer`, `markdownNodes` and `Identity`; S–M, visible. (ask 0p97w6zs) ^e7nc4vb9
 - [ ] Private empty paragraphs on `PanelParts.empty`, or one shared `emptyLine` class (17 files); S–M, visible. (ask 0p97w6zs) ^n7qh4gk2
 - [ ] pr-cockpit, artifacts and threads clipboard code on `copyText`/`copyRich`; S, not visible. (ask 0p97w6zs) ^k4vm9cz3
+- [ ] Kit-internal duplicates: compactAge (compact-age.ts) duplicates TextKit.age (packages/runtime-contracts/src/text.ts), and searchField (search-field.ts) duplicates panelClasses.search (panel.ts); keep one of each, migrate callers, and make kit-reuse.test.ts scan the kit itself for such twins; S (ask 0p97w6zs) ^k7wd3nx5
 - [ ] Comments on a thread message: `PluginComposer` fields, `anchoredPanel` or the ui-kit Popover, `closeButton` (comments message.ts:193-697); M, visible. (ask 0p97w6zs) ^c3vn8rt4
 - [ ] Mockup and visual-review comment fields on `PluginComposer`, and attachments in the visual review like the question and mockup; M, visible. (ask 0p97w6zs) ^m5gt9hc7
 - [ ] Delete `compactAge`, route its 8 users and the 11 private "… ago" helpers through `TextKit.age`; M, visible. (ask 0p97w6zs) ^w3yk8fm2
