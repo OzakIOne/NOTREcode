@@ -210,7 +210,7 @@ describe('web: the Leftovers panel', () => {
             yield* fs.writeFileString(path.join(folder, '.tmp/report.md'), 'edited after the save')
             yield* Effect.promise(() => page.locator('[role="alertdialog"] [data-receipt-run="remove"]').click())
             yield* seeGone(page, '[role="alertdialog"]')
-            yield* seeText(page, '[data-leftovers-notice]', 'now holds 1 unsaved file: report.md (no longer matches its saved copy). Save it, then try again.')
+            yield* seeText(page, '[data-leftovers-notice]', 'now holds 1 unsaved file: report.md (no longer matches its saved copy). Save it, then retry.')
             for (const file of reading) assert.isTrue(yield* fs.exists(path.join(folder, file)), `${file} was deleted`)
             // The whole clean-up was refused, the trigger too, and the list says why without another press.
             yield* seeText(page, '[data-leftovers-panel]', 'Disable')
