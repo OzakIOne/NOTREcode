@@ -73,12 +73,17 @@ const rowOf = (entry: MarketEntry): DiscoverRow => ({
 
 /** The command a reader runs next: install it, turn it on, or read what it holds. */
 const nextOf = (entry: MarketEntry) => {
-  if (entry.install !== null)
+  if (entry.install !== null) {
+    // A plugin kept in a subfolder of its source (a repository holding several) installs from that folder, and only
+    // `plugins add --path` says so: without it the line fetches the repository's root, or nothing the plugin needs.
+    const folder = entry.path === null || entry.path === '' ? '' : ` --path ${entry.path}`
+    // A registry that published a hash binds the install: the command carries it, so the CLI and Discover agree.
+    const integrity = entry.integrity === null ? '' : ` --expected-integrity ${entry.integrity}`
     return {
-      // A registry that published a hash binds the install: the command carries it, so the CLI and Discover agree.
-      command: `notre plugins add ${entry.install}${entry.integrity === null ? '' : ` --expected-integrity ${entry.integrity}`}`,
+      command: `notre plugins add ${entry.install}${folder}${integrity}`,
       why: `the catalog ${entry.listedBy ?? ''} lists it and this installation does not have it`,
     }
+  }
   if (stateOf(entry) === 'off') return { command: `notre plugins enable ${entry.id}`, why: 'this installation has it off' }
   return { command: `notre plugins info ${entry.id}`, why: 'it is on: its settings, requirements and onboarding steps' }
 }

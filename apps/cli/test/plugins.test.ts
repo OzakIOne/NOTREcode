@@ -5,6 +5,8 @@ import { type CliResult, runCliIn } from '@notrecode/cli-testing'
 import { recordOutput } from '@notrecode/cli-testing/recording'
 import { scratch } from '@notrecode/cli-testing/scratch'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { makeNodeHttpServer } from '@notrecode/transport'
+import { HttpServer, HttpServerResponse } from 'effect/http'
 
 /** A plugin source the CLI installs: `greet.say`, a config Schema and one onboarding step. */
 const greeterFiles = {
@@ -170,6 +172,63 @@ describe('notre plugins, packs and setup', () => {
         yield* record('plugins-remove', removeArgs, removed)
       }).pipe(Effect.provide(NodeServices.layer)),
     // About twenty full CLI boots (every capability plus the plugin host), each importing plugin modules from disk.
+    120_000,
+  )
+})
+
+describe('notre plugins discover suggests the command that installs a catalog plugin', () => {
+  /**
+   * The one command a catalog plugin's page prints (`next`) is the line a person pastes. A plugin kept in a subfolder of
+   * a repository that holds several (the `scratchpad` entry in the plan's catalog) is installed from that folder
+   * (`plugins.add --path`), so a line that leaves it out installs the wrong folder or fails.
+   */
+  it.live(
+    'the suggested install command names the plugin’s folder',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const server = yield* makeNodeHttpServer({ port: 0, host: '127.0.0.1' })
+        // A version 2 catalog, the one that carries a release's `path`: one plugin in a subfolder of its repository,
+        // one at the root of its own.
+        const catalog = {
+          version: 2,
+          plugins: [
+            {
+              id: 'scratchpad',
+              name: 'Scratchpad',
+              description: 'A place to think beside the thread.',
+              source: 'github:ada/plugins#v1.2.0',
+              version: '1.2.0',
+              path: 'plugins/scratchpad',
+            },
+            { id: 'standup-log', name: 'Standup log', description: 'What each day said.', source: 'github:ada/standup-log#v2.0.0', version: '2.0.0' },
+          ],
+        }
+        yield* server.serve(Effect.succeed(HttpServerResponse.text(JSON.stringify(catalog), { contentType: 'application/json' })))
+        yield* fs.writeFileString(
+          path.join(dirs.home, 'config.json'),
+          `${JSON.stringify({
+            plugins: {
+              builtin: {
+                'plugin-manager': { config: { catalog: { sources: [{ url: `${HttpServer.formatAddress(server.address)}/notrecode.catalog.json` }] } } },
+              },
+            },
+          })}\n`,
+        )
+        const notre = (...args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args })
+
+        const subfolder = yield* notre('plugins', 'discover', 'scratchpad')
+        assert.isTrue(subfolder.success, subfolder.output)
+        assert.include(subfolder.stdout, 'next      notre plugins add github:ada/plugins#v1.2.0 --path plugins/scratchpad')
+
+        const root = yield* notre('plugins', 'discover', 'standup-log')
+        assert.isTrue(root.success, root.output)
+        assert.include(root.stdout, 'next      notre plugins add github:ada/standup-log#v2.0.0')
+        assert.notInclude(root.stdout, '--path', 'a plugin at its source’s root is installed from the source itself')
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.orDie),
+    // Two in-process boots of the full CLI profile, one local catalog.
     120_000,
   )
 })
