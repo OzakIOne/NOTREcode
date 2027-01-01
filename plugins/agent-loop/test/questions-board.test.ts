@@ -60,7 +60,8 @@ const asked = (kernel: KernelShape, thread: string, question: string, runId: str
     // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- waits for another fiber's insert, yielding between reads
     while (true) {
       const listed = yield* kernel.invoke(questionsList, { status: 'open' }).pipe(withInvocation(alice))
-      const found = listed.find(each => each.question === question)
+      // This call's own question: the same text asked earlier in the thread is another row, and it may be listed first.
+      const found = listed.find(each => each.question === question && each.runId === runId)
       if (found !== undefined) return { asking, question: found, callId: `call-${runId}`, messageId: call.id }
       yield* Effect.yieldNow
     }
