@@ -23,7 +23,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Discover Core filter, filters rehydrated from the URL, and the whole card as the link ^ask00008 state:landed rev:08a1cbc241 owner:agent
 - [ ] A disabled plugin settings collapsed with Enable, and the filter field over the section list ^ask00009 state:decided owner:agent
 - [ ] Wider or narrower Settings content ^ask00010 state:landed seen:#41828 rev:b898e968d6 owner:agent
-- [ ] Compare dshfiles always-visible tools such as render HTML ^ask00011 state:answered seen:#41828 owner:agent
+- [ ] Compare dshfiles always-visible tools such as render HTML ^ask00011 state:answered seen:#41828 owner:agent reason:"answered by plans/23-dshfiles-review.md, one verdict per dshfiles package and UI item (sweep 2027-01-01)"
 - [x] Remember where each panel kind was last placed (closed by owner) ^ask00012 state:closed-by-owner rev:13f8aad2c5 owner:person reason:"all 3 already landed, tick its box for me this time"
   - question: Where does a plain click open a panel?
   - option A: Where that panel kind was last placed, remembered per device, with a reset in the chevron
@@ -56,8 +56,8 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Shell UI moves into slots ^ask00024 state:answered seen:#39298 owner:agent
 - [ ] Chat bridge channels from a list, an agent profile per channel, and a links braindump channel ^ask00025 state:answered seen:#36081 owner:agent
 - [ ] Chat bridge on Cloudflare live: owner to Discord mapping, relay, control from any host, no lock ^ask00026 state:answered owner:agent
-- [ ] Secret sharing slice 2 with persistent grants ^ask00027 state:answered seen:#35034 owner:agent
-- [ ] WebMCP native registration ^ask00028 state:decided seen:#38737 owner:person
+- [ ] Secret sharing slice 2 with persistent grants ^ask00027 state:answered seen:#35034 owner:agent reason:"slice 1 shipped; slice 2 is deferred in plans/work/secret-sharing-plan.md (sweep 2027-01-01)"
+- [ ] WebMCP native registration ^ask00028 state:decided seen:#38737 owner:person reason:"decision A below: no native registration, notre page stays the page channel (sweep 2027-01-01)"
   - question: Should the page register its tools natively on document.modelContext?
   - option A: No: `notre page` stays the page channel (nothing is registered by default, a native callback cannot authenticate a session, and the stub that registers refuses every call)
   - option B: Register natively as the README describes
@@ -86,7 +86,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Build ask00012: each panel kind remembers its last place per device, with a reset in the chevron ^ask00037 state:landed rev:13f8aad2c5 owner:agent
 - [ ] A Copy / Run split button for CLI commands: run in the integrated terminal in the right folder, or in Ghostty, or copy ^ekhmzxqr state:open waits:gsty2v7x seen:#1797457002000
 - [x] Copy leads, its chevron opens Run in terminal then Open in <app> in the kit's menu; the owner said Good, and the council has its three seats (codex 8, vibe 7, Opus 4 for faults since repaired; median 7); left from ask ekhmzxqr. Landed in e062d78bc2 ^sbtn7k2m
-- [ ] Open in Ghostty: a terminal emulator started at the thread's folder by an operation that only the person may run and that no page served from another machine draws; left from ask ekhmzxqr, before the split button ^gsty2v7x
+- [x] Open in Ghostty: a terminal emulator started at the thread's folder by an operation that only the person may run and that no page served from another machine draws; left from ask ekhmzxqr, before the split button Proof: e062d78bc2c6 ^gsty2v7x
 - [x] Pictures of Open in <app> before and after at 1280 and 390, for the owner's review, from a test-only harness: the frame, the code, Copy and Run in terminal are the real timeline's in a real browser, and the harness draws the third button, since no test host is a Mac (`apps/web/test/code-block-bar-picture.system.test.ts`); at 390 px that button leaves Copy outside the frame, which the split decides ^pctr7kqm state:built owner:agent
 - [ ] Split the terminal plugin: Open in <app> took it past the size limits (over 1500 source lines, 9 operations against 8), and its reviewed god-plugins row keeps it whole for now; left from ask ekhmzxqr, starts again when the run engine changes next ^rwsd8kmp
 - [ ] See on a Mac that a new terminal no longer starts with a restored session when the server was started from Terminal.app: its three session variables are dropped and tested, but the cause was read from macOS zsh's files, not reproduced; left from ask 1twjhxft ^zshq4rst
@@ -147,15 +147,15 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] HMR page reload keeps the chat scroll position: when HMR reloads the web page, the thread view restores the scroll offset it had instead of jumping to the newest message (owner, 2026-12-21). ^hscr0w7k state:landed rev:7938d499003
 - [ ] Goal ref in chat: a thread running under a goal shows the goal reference (id/title, link to the goal) in the chat view (owner, 2026-12-21).
 - [ ] Hot env leak: the live --hot successor sets NOTRECODE_HOT_SINCE and never clears it, so every agent session inherits it and any `notre serve --hot` an agent starts hands over at boot. Fix: delete it from process.env once the successor has read it (packages/runtime/src/hot-plugins.ts:608), or scrub it from the agent spawn env (thread b6b03aff, 2026-12-21). ^henv7ekz state:landed rev:0bfed9c0c26a
-- [ ] vibe lostDispatch auto-retry: a vibe run whose dispatch was lost is not retried automatically (thread b6b03aff, 2026-12-21).
+- [x] vibe lostDispatch auto-retry: a vibe run whose dispatch was lost is not retried automatically (thread b6b03aff, 2026-12-21). Settled by D4 in plans/work/claude-runtime.md: a drive never redispatches on its own, a person retries (sweep 2027-01-01).
 - [ ] Claude Code's fast mode can never be on in a thread NOTREcode runs: every Claude profile this installation writes says `fastMode: false`, and `cli.claude.fastMode` is the one setting that allows it ^a4es76nh state:landed rev:3b1ea3041495 owner:agent reason:"i dont want to use the fast mode tho"
 - [ ] Fast mode toggle inside the model picker ^ask00038 state:declined owner:person reason:"i dont want to use the fast mode tho"
 - [ ] Smart backlog resolution when a linked thread finishes ^ask00039 state:open owner:agent
 - [ ] Cmd+W closes the PWA window instead of the current tab ^ask00040 state:landed rev:3993c2842a3d owner:agent
 - [ ] Closing the whole window ends its list of closed tabs, while a closed New thread tab's unsent draft stays on the device with no way back to it (left from ask00040, "Cmd+W closes the PWA window instead of the current tab"); waits because the reviewer asked to record it, not build it; starts again when the owner or the lead picks how such a draft is found again ^tabwnd40
-- [ ] Applying another layout empties the list of closed tabs, so the unsent draft of a closed second New thread tab stays on the device with no dependable way back to it (left from ask00040, "Cmd+W closes the PWA window instead of the current tab"; found by reading, not by a run); waits because the reviewer asked to record it, not build it; starts again with the decision on the line above (tabwnd40), which asks the same question ^tabwndap
+- [ ] Applying another layout empties the list of closed tabs, so the unsent draft of a closed second New thread tab stays on the device with no dependable way back to it (left from ask00040, "Cmd+W closes the PWA window instead of the current tab"; found by reading, not by a run); waits because the reviewer asked to record it, not build it; starts again with the decision on the line above (tabwnd40), which asks the same question waits:tabwnd40 ^tabwndap
 - [ ] Allow deleting manually added models from AI Accounts ^ask00041 state:landed rev:e4ba541b6e96 owner:agent reason:"Custom row menu calls accounts.modelSettings.update removeModel (plugins/ai-accounts/src/ui/panel.ts:128,297 and model-curation.ts:138)"
-- [ ] Configurable keybindings for any operation or composition (megacook) ^ask00042 state:open owner:agent
+- [ ] Configurable keybindings for any operation or composition (megacook) ^ask00042 state:open owner:agent reason:"settled: user-remappable web keys deferred by the lead on 2026-12-04, plans/31-deferred.md"
 - [ ] Backlog issue versioning ^ask00043 state:landed rev:1a47458397 owner:agent
 - [ ] Integrate work onto a branch other than main (for a long-lived branch), and recognize workspaces integrated into other bookmarks ^ask00044 state:open owner:agent
 - [ ] Super easy way to add a project on a remote host (t3code-style setup) ^ask00045 state:landed rev:8de5df6027 owner:agent
@@ -181,7 +181,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Diffmap-style design reviews for agent changes ^ask00065 state:open owner:agent
 - [ ] Let agents send documents to an inbox for async review ^ask00066 state:open owner:agent
 - [x] Measure the cost of a parent thread that waits on subagents ^ask00067 state:landed rev:80ad21df80 owner:agent
-- [ ] Show what the agent understood before the prompt is sent ^ask00068 state:open owner:agent reason:"rev ddb7800bc344 never reached main (kept on keep/read-your-draft-reading-model); plans/work/draft-names.md (dnm4k7q2) replaced its direction and holds what is left"
+- [ ] Show what the agent understood before the prompt is sent ^ask00068 state:open owner:agent reason:"rev ddb7800bc344 never reached main (kept on keep/read-your-draft-reading-model); the draft-names plugin (dnm4k7q2) replaced its direction, and the owner dropped that plugin on 2027-01-01, so it was removed"
 - [ ] Make the Jujutsu source control view easier to read ^ask00069 state:open owner:agent
 - [ ] Graph view of agent memory ^ask00070 state:open owner:agent
 - [ ] Meeting-notes layout for thread summaries ^ask00071 state:landed rev:fa33f6784d owner:agent
@@ -205,7 +205,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Show the call path of a change as a tree in code review ^ask00089 state:open owner:agent
 - [ ] Reasoning effort, provider and workspace in the persona prompt (optional) ^ask00090 state:landed rev:674904efa6f8 owner:agent
 - [ ] Tab switcher that shows tab previews ^ask00091 state:built rev:2104345cf430 owner:agent
-- [ ] Audit log flow with charts in the activity timeline ^ask00092 state:open owner:agent
+- [ ] Audit log flow with charts in the activity timeline ^ask00092 state:open owner:agent reason:"settled: the Activity panel kind was removed, plans/31-deferred.md (DECIDED) and plans/33-backlog-harvest.md record it as dropped"
 - [ ] Run parallel browser test agents on a project ^ask00093 state:open owner:agent
 - [ ] Show backlog dependencies on a timeline (Gantt) ^ask00094 state:open owner:agent
 - [ ] Decide whether to cache resolved secrets to avoid slow keychain reads (secret-stores, not prio) ^ask00095 state:open owner:agent
@@ -214,10 +214,10 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] idea: Scope a new backlog item (from the composer) to a project, with a quick project combobox ^ask00098 state:landed rev:6da28eeb4c04 owner:agent
 - [ ] idea: Evaluate group commit for session persistence ^ask00099 state:open owner:agent
 - [ ] idea: Let agents control the user's own Chrome, like Playwriter ^ask00100 state:landed rev:c0f9af2fb836 owner:agent
-- [ ] idea: Computer use: let agents operate desktop apps (evaluate agent-desktop) ^ask00101 state:open owner:agent
+- [ ] idea: Computer use: let agents operate desktop apps (evaluate agent-desktop) ^ask00101 state:open owner:agent reason:"settled: later in plans/15-inspiration.md (BR19) and plans/33-backlog-harvest.md; the browser half shipped as plugins/browser-use"
 - [ ] idea: Let agent threads run on a sandboxed computer, like Cua Spaces ^ask00102 state:open owner:agent
 - [ ] idea: Mission timeline: the agent fleet on one live timeline ^ask00103 state:open owner:agent
-- [ ] idea: Explore a node canvas for the thread composer ^ask00104 state:open owner:agent
+- [ ] idea: Explore a node canvas for the thread composer ^ask00104 state:open owner:agent reason:"dropped 2027-01-01: the owner said the node canvas is not now (orchestrator mail 6e6631e9)"
 - [ ] idea: Temporary chat? ^ask00105 state:open owner:agent
 - [ ] idea: Recreate a UI animation from a video or GIF ^ask00106 state:open owner:agent
 - [ ] idea: Take ideas from a minimalist workflow builder UI ^ask00107 state:open owner:agent

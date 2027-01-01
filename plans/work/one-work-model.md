@@ -187,7 +187,7 @@ Tests that fail first:
 - [x] A goal that waits, with Plans off, says to turn on Plans. ^gw41tpn5
       Proof: `plugins/goals/test/waits.test.ts`, on main as 1dd092e62ea3, 2026-12-28.
 - [x] The copied title, kind and path leave `workstream_thread_links`. ^5k3xpz2m
-- [ ] The GitHub adapter moves to `packages/outside-sync`. ^9y4859s2
+- [x] The GitHub adapter moves to `packages/outside-sync`. Proof: settled by plan 35 E1 (1a1aaf4d4ee4): the GitHub tracker runs on outside-sync and stays in backlog ^9y4859s2
 - [ ] Add shared rows to the joined list after the first slice. The plugin and its operations are tracked
       under `shwpkgn2` in `plans/work/workstream-backends.md`. ^y29ppdzb
 - [ ] Rows from elsewhere on the Board view of Workstreams, and actions on them. ^mak4temx

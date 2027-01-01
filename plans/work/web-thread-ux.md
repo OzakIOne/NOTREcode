@@ -939,7 +939,7 @@ From ask 30mcfkkc. Reasons: [plans/31-deferred.md](../31-deferred.md#files-hande
 ## Left by the `load-steady` quarantine (2026-12-26, R13-L, line `6614816a`)
 
 - [ ] The reload's layout shift (R13-L): the bar, the body's 8 px and the panel column are in; the 124 px was `minHeight: 100%` replacing a flex item's `min-height: auto`, so `flex-shrink: 1` squashed the column (`flexShrink: 0`, 07756e6e34bd94c2). Left (2027-01-01): the composer row's ⋯ and model chip still widen it 86 → 206 px with Status, and a phone's `message-actions` 48 → 94. 23 moved boxes now (run `9fbd4fc919169b9b`) against 34 (`80cff548d57fcf88`). ^pnthfrst
-- [ ] The reload's island: 44 → 191 is one step (0.0318) and the composer bar widens late. The 21 px author line and the "Since you left" are fixed (`8e51f71b`). 2027-01-01: the launcher strip no longer widens late — it keeps the width it had when this device last drew the thread (`kept-segments.ts`), so its four lines left `load-steady` (run `9fbd4fc919169b9b`). Left: the composer's own late seats. ^snd8hgt2
+- [ ] The reload's island: 44 → 191 is one step (0.0318) and the composer bar widens late. The 21 px author line and the "Since you left" are fixed (`8e51f71b`). 2027-01-01: the launcher strip no longer widens late — it keeps the width it had when this device last drew the thread (`kept-segments.ts`, feff00dac520), so its four lines left `load-steady` (run `9fbd4fc919169b9b`). Left: the composer's own late seats. ^snd8hgt2
 - [ ] A thread's name that arrives after the page is drawn must fill a place that is already there. The drawer's rows hold. The strip keeps today's `web.tabWidth: fit` by design: a rename widens the tab and moves the tabs to its right. After 0a7683c3's tab line is on main: check on the `fixed` look at 1280, without pinned tabs. No tab style of ours, and a phone draws no strip (message 6d4218c4). ^nmvtabs2
 
 ## Left by looking at the palette's action list (2026-12-27, ask `ask00072`)
@@ -1079,3 +1079,7 @@ These were there before the pull request (probe on main `234f285d`, run `6ef9d76
 ## Left by the threads that vanished from the list (2026-12-28, ask `1y3z1e98`)
 
 - [ ] A subagent whose last turn failed, under a parent that is idle, is not drawn when Show has Needs you alone: `threads.counts` names only the subagents that work or wait (`activeSubagents`), and the Needs you count is of top rows only. It waits because naming failed subagents changes the counts contract and every number read from it. Start with a scene of an idle parent with a failed subagent, grouped by state and by none. The person asked: “maybe we can find other bugs like this in threadbar”. ^f8wq3nzk
+
+## Left by the lead's review of the launcher strip's kept width (2027-01-01)
+
+- [ ] The launcher strip's kept width stays a floor for the page's life: a launcher that goes away during the session (its plugin disabled) leaves its room empty until the next load. Drop the floor once the strip has drawn its own icons (lead review, mail 43563df3) ^kptw3n8d

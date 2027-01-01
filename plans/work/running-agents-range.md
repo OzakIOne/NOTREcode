@@ -156,7 +156,7 @@ Median 7 of three providers; `council:check` counted the round (`.tmp/running-ra
 
 - [ ] **NOT STARTED** A subagent that waits on a person's approval no longer shows above its parent thread's composer (main 0d30cfa43399 dropped that row): decide where the parent thread shows it, and test that place (VISION item 67) ^d0ckappr
 - [ ] **WAITS FOR THE OWNER** The Subagents card's tab says "Running 1" over a subagent that only waits. Yes or no: call that tab "Active"? The owner chose the names "Running" and "All" on 2026-12-18, so nothing changes before their answer; the orchestrator puts it on the morning list with `plugins/delegation/artifacts/row-subagents/wide-09-subagents-card.webp` (ask 7ckyd2b4) ^tbrn7q4w
-- [ ] **NOT STARTED** A subagent that waits for a fleet test job names the job, not its place in the test queue (ask 7ckyd2b4). Nothing reads a running Claude command's output today: its file is named only in the call's first result, and its last line is often empty (`| tail`). Surer: ask the test queue by run id; its host script already works out the place (`queued-before`). No new operation before both are weighed. Starts after the marker check, step B and the readable wait line ^hvyq3rnm
+- [x] A subagent that waits for a fleet test job names the job, not its place in the test queue (ask 7ckyd2b4). Nothing reads a running Claude command's output today: its file is named only in the call's first result, and its last line is often empty (`| tail`). Surer: ask the test queue by run id; its host script already works out the place (`queued-before`). No new operation before both are weighed. Starts after the marker check, step B and the readable wait line Proof: 4a47d382a6bb ^hvyq3rnm
 
 ## 13. The line that lands is the engine (2026-12-27)
 

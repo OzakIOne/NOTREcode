@@ -35,7 +35,7 @@ IDs are distinct 16-digit hex strings or UUIDs. File lines contain a path ending
 
 [Vercel Task](https://elements.ai-sdk.dev/components/task) groups work under a label. [assistant-ui ToolFallback](https://www.assistant-ui.com/elements/tool-fallback) separates tool status from details. [Thesys C1](https://docs.thesys.dev/legacy/library) offers a component library for structured responses. [Slack context blocks](https://docs.slack.dev/reference/block-kit/blocks/context-block/) keep metadata compact. Keep visible results and quiet identifiers together, with a specific accessible copy label.
 
-- [ ] “handover open” for Runs and Changes. The orchestrator deferred static checks to the combined pass. Inspected all 12 desktop and phone captures in `.tmp/notreui/2026-12-27/compact/review/` (run 3471092f65a3d486). The comparison page is `compact/index.html`. The orchestrator opens the owner review. Drawing and aggregate-only scripts in `.tmp/notreui/2026-12-27/`. ^v4n7x2aq
+- [x] “handover open” for Runs and Changes. The orchestrator deferred static checks to the combined pass. Inspected all 12 desktop and phone captures in `.tmp/notreui/2026-12-27/compact/review/` (run 3471092f65a3d486). The comparison page is `compact/index.html`. The orchestrator opens the owner review. Drawing and aggregate-only scripts in `.tmp/notreui/2026-12-27/`. Proof: ec272a9ec737 and 96d3c58ec9a0, plugins/notreui/src/card-text.ts ^v4n7x2aq
 
 ## Test runs and changed files, second drawing (2026-12-27)
 

@@ -142,7 +142,7 @@ Not accepted as work. Each needs a reason beyond tidiness to start.
 - **Large with one job**: the rest of `threads` (search, board, mentions, quotes, attachments, drafts, archive, unread), `agent-runtimes`, `integration-queue`, `triggers`, `federation`, `web-auth`, `usage`, and the core of `runs`, `delegation`, `agent-loop` and `workspace`. `fleet` is judged again after its redesign.
 - **Close but different jobs, not merged**: `workstream`, `backlog`, `plans`, `goals`, `agent-plan`, `task-collab` and `decisions`; `reviews`, `comments` and `annotations`; `guards` and `policies`.
 - **Small plugins**: no needless split found among them.
-- The draft question ([draft names](draft-names.md)) and what still works with a plugin off ([composition audit](composition-audit-disable.md)) have their own plans.
+- What still works with a plugin off has its own plan ([composition audit](composition-audit-disable.md)).
 
 ## Against the existing audit
 

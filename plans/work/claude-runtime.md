@@ -209,7 +209,7 @@ the newer turn was using.
 Limits: a session started before this change has no such guard, and a server on older code can still end it. A report the
 CLI prints in a turn of its own after that newer answer, for a task that ended before it, has no wake run waiting for it.
 
-- [ ] The stall check and a wake run left by a restart never end a session a newer run uses, and the old record is settled (agent mail c227b842, incident of 2026-12-24 05:05). ^s5w7k3ne
+- [x] The stall check and a wake run left by a restart never end a session a newer run uses, and the old record is settled (agent mail c227b842, incident of 2026-12-24 05:05). Proof: 63502f6dc0c6 on main, `plugins/agent-runtimes/test/keeper-closing.system.test.ts` (sweep of 2027-01-01) ^s5w7k3ne
 - [x] A server that goes away while it stops a CLI for a spent plan (the seconds between the stop and the turn's end) no longer loses the turn: the next server ends it as stopped by its plan and it goes on, instead of "delivery uncertain" (agent mail c6bb62cc, incident of 2026-12-24 14:28). ^n4k7r2vs
   - The next server asks the plan again (`agent.external.planCheck`) before it resumes the turn; no reason is left on disk.
 - [x] A retry, or the follow-up of a spent plan, whose message its session already holds asks the session to go on; before, the CLI dropped the message and the run failed with "already holds message" (ask spee7nbc). ^h7wq3cdn
