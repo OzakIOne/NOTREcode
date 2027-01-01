@@ -218,6 +218,15 @@ const drawn = {
           const contracts = yield* loading(() => import('@notrecode/threads/contracts'))
           const messages = yield* loading(() => import('@notrecode/threads/web/message-list-component'))
           const { turns } = yield* client.invoke(contracts.threadsTurns, { thread: 'bookshop' }).pipe(Effect.orDie)
+          const box = panelBox(element, state === 'phone' ? '640px' : '720px')
+          box.style.position = 'relative'
+          // The list hangs from the `messages-open-<panel>` element the thread panel draws (read from the page, not a prop). The
+          // scene draws no panel, so it draws that anchor at the foot of its box, as the composer scene does; without it the list
+          // opens at the page's corner over the viewer's own menu.
+          const anchor = document.createElement('div')
+          anchor.id = 'messages-open-scene-messages'
+          anchor.className = boxFoot
+          box.append(anchor)
           yield* mountIsland({
             component: messages.MessageList,
             events: messages.MessageListEvents,
@@ -233,7 +242,7 @@ const drawn = {
               callsHidden: false,
               offersCalls: false,
             },
-            element: panelBox(element, state === 'phone' ? '640px' : '720px'),
+            element: box,
             layer: kernelLayer(client),
             onEvent: () => {},
           })
