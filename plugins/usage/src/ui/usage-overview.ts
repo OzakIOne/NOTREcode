@@ -1,3 +1,5 @@
+import { RunWaits } from '@notrecode/runs/contracts'
+import { providerIcon } from '@notrecode/web-plugin/provider-icon'
 import type { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { panelClasses } from '@notrecode/web-plugin/panel'
@@ -56,6 +58,11 @@ const styles = {
     borderBottomColor: 'border',
   }),
   thNumber: css.class({ textAlign: 'right' }),
+  runPhone: css.class({ display: 'none', phone: { display: 'block' }, paneNarrow: { display: 'block' }, fontVariantNumeric: 'tabular-nums' }),
+  runName: css.class({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', overflowWrap: 'anywhere', minWidth: 0 }),
+  runDetails: css.class({ paddingBlock: 1, borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'border' }),
+  runSummary: css.class({ display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '44px', gap: 1, cursor: 'pointer' }),
+  runTop: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }),
   wide: css.class({ paneNarrow: { display: 'none' }, phone: { display: 'none' } }),
   nameCell: css.class({ paneNarrow: { width: '100%', maxWidth: '0px' }, phone: { width: '100%', maxWidth: '0px' } }),
   td: css.class({ paddingBlock: 0.75, paddingInline: 1, borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'border', maxWidth: '28ch' }),
@@ -716,6 +723,116 @@ const topThreadsCard = (h: Html.H<UsageMsg>, model: UsageModel, dashboard: Usage
           ),
   )
 
+type RunRow = NonNullable<UsageModel['runStats']>['rows'][number]
+const runTime = (ms: number | null) => {
+  if (ms === null) return '—'
+  return ms >= 60000 ? RunWaits.duration(ms) : UsageFormat.duration(ms)
+}
+const runTokens = (h: Html.H<UsageMsg>, row: RunRow) => {
+  if (row.tokensPerRun === null) return '—'
+  const tokens = Math.round(row.tokensPerRun)
+  const exact = UsageFormat.count(tokens)
+  return h.span
+    .attr('role', 'img')
+    .attr('data-tip', exact + ' tokens per run · ' + tokenHint(row))
+    .attr('aria-label', exact)
+    .children(UsageFormat.tokens(tokens))
+}
+const runName = (h: Html.H<UsageMsg>, row: RunRow) =>
+  h.span
+    .class(styles.runName)
+    .children(
+      row.route === null
+        ? row.mixed
+          ? 'Mixed'
+          : 'Unknown'
+        : [
+            providerIcon(h, { agent: '', provider: row.route.provider, model: row.route.model }),
+            row.route.model,
+            h.span.class(styles.causeMeaning).children(row.route.harness),
+          ],
+    )
+const completedHint = 'Completed means the run ended without an error.'
+const timeHint = 'Time from creation to last update, including waits.'
+const tokenHint = (row: RunRow) => 'Measured runs (n): ' + UsageFormat.count(row.measuredRuns)
+export const runsCard = (h: Html.H<UsageMsg>, model: UsageModel) => {
+  const stats = model.runStats
+  const rows = (stats?.rows ?? []).toSorted((a, b) => Number(a.route === null && !a.mixed) - Number(b.route === null && !b.mixed) || b.runs - a.runs)
+  const number = (text: string, failed = false) => h.td.class(styles.td, UsageParts.partStyles.number, failed ? styles.failed : '').children(text)
+  const head = (text: string, hint: string) => h.th.attr('scope', 'col').attr('data-tip', hint).class(styles.th, styles.thNumber).children(text)
+  const window = model.dashboard ?? UsageUrl.windowOf(model.filters, model.now)
+  const note =
+    stats?.since === undefined
+      ? UsageFormat.windowLabel(window.from, window.to)
+      : `Since ${UsageFormat.dayLabel(stats.since)}, last ${UsageFormat.count(stats.sampled ?? 0)} finished runs`
+  const heading = { id: 'usage-runs', title: 'Runs', note }
+  if (model.runsLoading) return UsageParts.card(h, heading, 'Loading runs…')
+  if (stats === null || stats.sampled === null) return UsageParts.card(h, heading, '—')
+  if (rows.length === 0) return UsageParts.card(h, heading, 'No finished runs')
+  return UsageParts.card(
+    h,
+    heading,
+    h.div
+      .class(styles.scroll, styles.wide)
+      .children(
+        h.table
+          .class(styles.table)
+          .children(
+            h.thead.children(
+              h.tr.children(
+                h.th.attr('scope', 'col').class(styles.th).children('Model'),
+                head('Runs', 'Finished runs'),
+                head('Completed', completedHint),
+                head('Stopped', 'Stopped runs'),
+                head('Failed', 'Failed runs'),
+                head('Median', timeHint),
+                head('9 of 10 under', 'Nine out of ten runs took this long or less. ' + timeHint),
+                head('Tokens per run', 'Average input and output tokens across measured runs (n).'),
+              ),
+            ),
+            h.tbody.children(
+              rows.map(row =>
+                h.tr.children(
+                  h.td.class(styles.td).children(runName(h, row)),
+                  number(UsageFormat.count(row.runs)),
+                  number(UsageFormat.count(row.completed)),
+                  number(UsageFormat.count(row.stopped)),
+                  number(UsageFormat.count(row.failed), row.failed > 0),
+                  number(runTime(row.medianMs)),
+                  number(runTime(row.p90Ms)),
+                  h.td.class(styles.td, UsageParts.partStyles.number).children(runTokens(h, row)),
+                ),
+              ),
+            ),
+          ),
+      ),
+    h.div
+      .class(styles.runPhone)
+      .children(
+        rows.map(row =>
+          h.details
+            .class(styles.runDetails)
+            .children(
+              h.summary
+                .class(styles.runSummary)
+                .children(
+                  h.span.class(styles.runTop).children(runName(h, row), h.strong.children(UsageFormat.count(row.runs))),
+                  h.span
+                    .class(styles.causeMeaning)
+                    .children(
+                      row.completed > 0 && `${UsageFormat.count(row.completed)} completed · `,
+                      row.stopped > 0 && `${UsageFormat.count(row.stopped)} stopped · `,
+                      row.failed > 0 && [h.span.class(styles.failed).children(`${UsageFormat.count(row.failed)} failed`), ' · '],
+                      runTime(row.medianMs),
+                    ),
+                ),
+              h.div.class(styles.causeMeaning).children('9 of 10 under ', runTime(row.p90Ms), ' · Tokens per run ', runTokens(h, row)),
+            ),
+        ),
+      ),
+  )
+}
+
 export const overview = (h: Html.H<UsageMsg>, model: UsageModel, dashboard: UsageDashboard) => {
   const [tokensCard, cacheCard, requestsCard, latencyCard] = chartsCards(h, model, dashboard)
   return h.div
@@ -727,6 +844,7 @@ export const overview = (h: Html.H<UsageMsg>, model: UsageModel, dashboard: Usag
       model.history !== null && model.history.readings !== null && quotaCard(h, dashboard, model.history),
       whereCard(h, model, dashboard),
       tableCard(h, model, dashboard),
+      runsCard(h, model),
       cacheHitCard(h, model, dashboard),
       cacheMissesCard(h, dashboard),
       h.div.class(UsageParts.partStyles.twoUp).children(calendarCard(h, model, dashboard), tokensCard ?? null),

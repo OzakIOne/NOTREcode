@@ -15,6 +15,7 @@ import {
   LoadForecast,
   LoadQuota,
   LoadRequests,
+  LoadRuns,
   LoadSkills,
   LoadTools,
   openingSorts,
@@ -34,7 +35,7 @@ import {
   usageUrl,
 } from './usage-model.ts'
 import { quotaColumns, requestsColumns, skillsColumns, toolsColumns } from './usage-columns.ts'
-import { overview } from './usage-overview.ts'
+import { overview, runsCard } from './usage-overview.ts'
 import { UsageSort } from './usage-sort.ts'
 import { quotaForecastView } from './usage-forecast.ts'
 import { UsageTabs } from './usage-tabs.ts'
@@ -51,6 +52,7 @@ export {
   LoadForecast,
   LoadQuota,
   LoadRequests,
+  LoadRuns,
   LoadSkills,
   LoadTools,
   ReadInstance,
@@ -71,7 +73,7 @@ const hasTitles = (model: UsageModel) => Object.keys(model.titles).length > 0
 /** The reads a tab needs for its filters; Quota's accounts read the dashboard too, for each one's spend in the window. */
 const loadsOf = (tab: UsageTab, filters: UsageFilters, requests: RequestFilters, withTitles = true) => {
   const dashboard = LoadDashboard.make({ key: UsageUrl.dashboardKey(filters), filters, withTitles })
-  if (tab === 'overview') return [dashboard]
+  if (tab === 'overview') return [dashboard, LoadRuns.make({ key: UsageUrl.dashboardKey(filters), filters })]
   if (tab === 'quota') return filters.quotaView === 'accounts' ? [LoadQuota.make({}), dashboard] : [LoadForecast.make({})]
   if (tab === 'requests') return [LoadRequests.make({ key: UsageUrl.requestsKey(filters, requests, 0), filters, requests, offset: 0, withTitles })]
   if (tab === 'skills') return [LoadSkills.make({ key: UsageUrl.toolsKey(filters), filters })]
@@ -87,6 +89,8 @@ const pending = (tab: UsageTab, filters: UsageFilters, requests: RequestFilters)
   dashboardKey: UsageUrl.dashboardKey(filters),
   dashboardLoading: tab === 'overview' || (tab === 'quota' && filters.quotaView === 'accounts'),
   dashboardError: '',
+  runStats: null,
+  runsLoading: tab === 'overview',
   cache: null,
   history: null,
   requestsKey: UsageUrl.requestsKey(filters, requests, 0),
@@ -193,6 +197,7 @@ const overviewBody = (h: Html.H<UsageMsg>, model: UsageModel) => {
     return h.div
       .attr('id', 'usage-empty')
       .children(
+        runsCard(h, model),
         PanelParts.empty(h, { title: 'No model call in this window', text: 'A model call records its tokens, cost and timing here.' }),
         h.button
           .attr('type', 'button')
@@ -395,6 +400,7 @@ export const UsageNoDeps = UsageDef.make({
       $.emit(UsageEvents.RunCommand(Link.command({ command: 'thread.open', input: { threadId, title } }, intent ?? 'current'))),
     ClickedStartThread: $ => $.emit(UsageEvents.RunCommand({ command: 'thread.new', input: {} })),
     ClickedOpenAccounts: $ => $.emit(UsageEvents.OpenPanel({ kind: 'ai-accounts', params: {} })),
+    LoadedRuns: ($, { key, stats }) => (key === $.model.dashboardKey ? $.evolve({ runStats: stats, runsLoading: false }) : $),
     LoadedDashboard: ($, { key, dashboard, titles, now, cache, history, accounts }) =>
       key === $.model.dashboardKey
         ? $.evolve({
@@ -473,6 +479,7 @@ export const UsageNoDeps = UsageDef.make({
 
 /** Usage on Effect UI: its Commands read through the page's connection, provided by the island at mount. */
 export const Usage = UsageNoDeps.pipe(
+  Component.provide(LoadRuns.layer),
   Component.provide(LoadDashboard.layer),
   Component.provide(LoadRequests.layer),
   Component.provide(LoadTools.layer),

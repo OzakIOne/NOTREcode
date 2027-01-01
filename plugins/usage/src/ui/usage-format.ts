@@ -117,6 +117,7 @@ export class UsageFormat {
   static readonly percent = percent
   static readonly delta = delta
   static readonly bucketLabels = bucketLabels
+  static readonly dayLabel = (at: number) => dayLabel.format(at)
   static readonly windowLabel = windowLabel
   static readonly spanLabel = spanLabel
   static readonly utcDay = (at: number) => utcDay.format(at)

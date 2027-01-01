@@ -265,6 +265,7 @@ export const memoryUsageStore: Layer.Layer<UsageStore> = Layer.sync(UsageStore, 
           if (!turn || turn.threadId !== e.thread || e.at < turn.createdAt || e.at > turn.updatedAt) continue
           rows.push({
             run: e.run,
+            account: e.account,
             model: e.model,
             participant: e.participant,
             provider: e.provider,

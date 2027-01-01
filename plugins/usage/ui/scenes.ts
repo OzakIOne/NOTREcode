@@ -141,6 +141,73 @@ const chartFixtures = (days: number, withCache = false) => {
     topThreads: [{ thread: 't1', project: '/home/me/dev/site', ...amount }],
   }
   return [
+    ...(days === 1
+      ? []
+      : [
+          {
+            operation: 'usage.runStats',
+            reply: {
+              ok: true as const,
+              output: {
+                sampled: days === 365 ? 0 : 1000,
+                ...(days === 30 ? { since: lastDay - 2 * day } : {}),
+                rows:
+                  days === 365
+                    ? []
+                    : [
+                        {
+                          route: { provider: 'claude-code', model: 'Opus 5.6', harness: 'Claude Code' },
+                          mixed: false,
+                          runs: 200,
+                          completed: 186,
+                          stopped: 11,
+                          failed: 3,
+                          medianMs: 48000,
+                          p90Ms: 120000,
+                          tokensPerRun: 125000,
+                          measuredRuns: 197,
+                        },
+                        {
+                          route: null,
+                          mixed: false,
+                          runs: 6,
+                          completed: 3,
+                          stopped: 3,
+                          failed: 0,
+                          medianMs: 9000,
+                          p90Ms: 40000,
+                          tokensPerRun: null,
+                          measuredRuns: 0,
+                        },
+                        {
+                          route: { provider: 'codex', model: 'GPT-6.3 Astra', harness: 'Codex' },
+                          mixed: false,
+                          runs: 150,
+                          completed: 141,
+                          stopped: 9,
+                          failed: 0,
+                          medianMs: 75000,
+                          p90Ms: 210000,
+                          tokensPerRun: 110000,
+                          measuredRuns: 150,
+                        },
+                        {
+                          route: { provider: 'deepseek', model: 'DeepSeek V4.1 Flash', harness: 'OpenCode Go' },
+                          mixed: false,
+                          runs: 90,
+                          completed: 84,
+                          stopped: 5,
+                          failed: 1,
+                          medianMs: 20000,
+                          p90Ms: 55000,
+                          tokensPerRun: 96000,
+                          measuredRuns: 88,
+                        },
+                      ],
+              },
+            },
+          },
+        ]),
     { operation: 'usage.dashboard', reply: { ok: true as const, output: dashboard } },
     { operation: 'usage.report', reply: { ok: true as const, output: { groups: [] } } },
     { operation: 'threads.list', reply: { ok: true as const, output: { threads: [], next: null, empty: [] } } },
@@ -240,6 +307,13 @@ export default defineScenes({
       state: 'populated',
       viewport: 'desktop',
       fixtures: chartFixtures(30),
+    },
+    {
+      id: 'usage-chart-runs-loading',
+      label: 'Usage while runs are loading',
+      state: 'loading',
+      viewport: 'desktop',
+      fixtures: chartFixtures(1),
     },
     {
       id: 'usage-cache-card',

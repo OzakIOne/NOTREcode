@@ -21,6 +21,7 @@ export interface RunWindow {
 }
 
 export interface RunCall {
+  readonly account?: string | null
   readonly run: string
   readonly provider: string
   readonly model: string

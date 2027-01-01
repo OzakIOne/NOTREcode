@@ -114,6 +114,7 @@ const waitLine = (input: { readonly reason: WaitReason; readonly until: number |
     : `${input.reason.label} · retrying in ${countdown(input.until - input.now)}${input.until - input.now < namesClock ? '' : `, at ${clock({ at: input.until, now: input.now })}`}${input.reason.attempt === null || input.reason.attempts === null ? '' : ` · attempt ${input.reason.attempt} of ${input.reason.attempts}`}`
 
 export class RunWaits {
+  static readonly duration = countdown
   static readonly line = waitLine
   static readonly clock = clock
 }

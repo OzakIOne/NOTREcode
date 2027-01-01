@@ -67677,6 +67677,78 @@
         "viewport": "desktop",
         "fixtures": [
           {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "since": 1796256000000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 218,
+                    "completed": 201,
+                    "stopped": 14,
+                    "failed": 3,
+                    "medianMs": 45000,
+                    "p90Ms": 131000,
+                    "tokensPerRun": 142856,
+                    "measuredRuns": 213
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 7,
+                    "completed": 4,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9200,
+                    "p90Ms": 42700,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 162,
+                    "completed": 153,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 73000,
+                    "p90Ms": 224000,
+                    "tokensPerRun": 114061,
+                    "measuredRuns": 162
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 98,
+                    "completed": 93,
+                    "stopped": 4,
+                    "failed": 1,
+                    "medianMs": 18900,
+                    "p90Ms": 59000,
+                    "tokensPerRun": 98462,
+                    "measuredRuns": 96
+                  }
+                ]
+              }
+            }
+          },
+          {
             "operation": "usage.dashboard",
             "reply": {
               "ok": true,
@@ -71585,11 +71657,200 @@
         ]
       },
       {
+        "id": "usage-chart-runs-loading",
+        "label": "Usage while runs are loading",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "usage.dashboard",
+            "reply": {
+              "ok": true,
+              "output": {
+                "from": 1796428800000,
+                "to": 1796515200000,
+                "previousFrom": 1796342400000,
+                "grain": "day",
+                "group": "model",
+                "totals": {
+                  "requests": 9,
+                  "failures": 0,
+                  "threads": 1,
+                  "inputTokens": 855000,
+                  "cachedTokens": 720000,
+                  "cacheWriteTokens": 54000,
+                  "outputTokens": 27000,
+                  "costMicros": 1440000,
+                  "estimatedCalls": 0
+                },
+                "previous": {
+                  "requests": 0,
+                  "failures": 0,
+                  "threads": 0,
+                  "inputTokens": 0,
+                  "cachedTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "outputTokens": 0,
+                  "costMicros": 0,
+                  "estimatedCalls": 0
+                },
+                "cacheMisses": {
+                  "current": {
+                    "newText": 135000,
+                    "compaction": 0,
+                    "expired": 0,
+                    "rewritten": 0,
+                    "firstCall": 0,
+                    "switched": 0,
+                    "unclassified": 0
+                  },
+                  "previous": {
+                    "newText": 0,
+                    "compaction": 0,
+                    "expired": 0,
+                    "rewritten": 0,
+                    "firstCall": 0,
+                    "switched": 0,
+                    "unclassified": 0
+                  }
+                },
+                "series": ["anthropic/claude-opus-4.5"],
+                "other": false,
+                "buckets": [
+                  {
+                    "start": 1796428800000,
+                    "series": [
+                      {
+                        "requests": 9,
+                        "tokens": 882000,
+                        "costMicros": 1440000
+                      }
+                    ],
+                    "uncachedTokens": 81000,
+                    "cachedTokens": 720000,
+                    "cacheWriteTokens": 54000,
+                    "outputTokens": 27000,
+                    "requests": 9,
+                    "failures": 0,
+                    "ttftP50": 900,
+                    "ttftP90": 2100,
+                    "durationP50": 9000,
+                    "durationP90": 21000
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "anthropic/claude-opus-4.5",
+                    "requests": 9,
+                    "failures": 0,
+                    "threads": 1,
+                    "inputTokens": 855000,
+                    "cachedTokens": 720000,
+                    "cacheWriteTokens": 54000,
+                    "outputTokens": 27000,
+                    "costMicros": 1440000,
+                    "estimatedCalls": 0
+                  }
+                ],
+                "shares": {
+                  "model": [
+                    {
+                      "key": "anthropic/claude-opus-4.5",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "account": [
+                    {
+                      "key": "claude-work",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "project": [
+                    {
+                      "key": "/home/me/dev/site",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "purpose": [
+                    {
+                      "key": "agent",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ]
+                },
+                "days": [
+                  {
+                    "start": 1796428800000,
+                    "requests": 9,
+                    "tokens": 882000,
+                    "costMicros": 1440000
+                  }
+                ],
+                "topThreads": [
+                  {
+                    "thread": "t1",
+                    "project": "/home/me/dev/site",
+                    "requests": 9,
+                    "tokens": 882000,
+                    "costMicros": 1440000
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "usage.report",
+            "reply": {
+              "ok": true,
+              "output": {
+                "groups": []
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [],
+                "next": null,
+                "empty": []
+              }
+            }
+          },
+          {
+            "operation": "accounts.list",
+            "reply": {
+              "ok": true,
+              "output": []
+            }
+          }
+        ]
+      },
+      {
         "id": "usage-chart-year",
         "label": "The Usage page over a year on a phone: 365 bars that touch, and whole dates under them",
         "state": "phone",
         "viewport": "phone",
         "fixtures": [
+          {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 0,
+                "rows": []
+              }
+            }
+          },
           {
             "operation": "usage.dashboard",
             "reply": {

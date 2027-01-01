@@ -59,6 +59,7 @@ describe.each(stores)('usage.thread on the %s store', (_, store) => {
   it.effect('counts a run once across calls and keeps a run without usage', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernel([runsPlugin(), turns, usagePlugin])
+      yield* TestClock.setTime(1000)
       for (const runId of ['r1', 'r2']) {
         yield* kernel.invoke(runsStart, { kind: 'agent.turn', input: {}, threadId: 'th', runId }).pipe(asBuilder)
         yield* kernel.stream(runsWatch, { runId }).pipe(
@@ -68,10 +69,19 @@ describe.each(stores)('usage.thread on the %s store', (_, store) => {
       }
       for (const inputTokens of [100, 200])
         yield* kernel
-          .invoke(usageRecord, call({ thread: 'th', purpose: 'agent', inputTokens }))
+          .invoke(usageRecord, call({ thread: 'th', account: 'profile', purpose: 'agent', inputTokens }))
           .pipe(withInvocation(agent('agent:builder', { correlationId: 'r1' })))
       const result = yield* kernel.invoke(usageRunStats, { limit: 2 }).pipe(asBuilder)
       assert.strictEqual(result.sampled, 2)
+      assert.strictEqual(result.since, 1000)
+      const covered = yield* kernel.invoke(usageRunStats, { limit: 2, from: 1000 }).pipe(asBuilder)
+      assert.isUndefined(covered.since)
+      const short = yield* kernel.invoke(usageRunStats, { limit: 3, from: 0 }).pipe(asBuilder)
+      assert.isUndefined(short.since)
+      const filtered = yield* kernel.invoke(usageRunStats, { limit: 2, account: 'profile' }).pipe(asBuilder)
+      assert.strictEqual(filtered.rows.length, 1)
+      const outside = yield* kernel.invoke(usageRunStats, { limit: 2, to: 0 }).pipe(asBuilder)
+      assert.deepStrictEqual(outside.rows, [])
       assert.strictEqual(result.rows.find(row => row.route === null)?.tokensPerRun, null)
       const row = result.rows.find(item => item.route?.model === 'small')
       assert.strictEqual(row?.completed, 1)

@@ -154,12 +154,17 @@ export const usageRunStats = defineOperation({
   description:
     'Agent turns among the latest terminal runs by last update. Completion describes process state only. Durations span creation to last update, including waits. Tokens average measured runs only. Null means unknown. Mixed routes count once.',
   input: Schema.Struct({
+    from: Schema.optionalKey(Count.annotate({ description: 'Start of the window, epoch milliseconds, inclusive.' })),
+    to: Schema.optionalKey(Count.annotate({ description: 'End of the window, epoch milliseconds, exclusive.' })),
+    account: Schema.optionalKey(Schema.String.annotate({ description: 'Only runs this account paid for (`notre accounts list`).' })),
     limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })).annotate({
       description: 'How many of the latest finished runs to read, newest first: 1 to 1,000.',
     }),
   }),
   output: Schema.Struct({
     sampled: Schema.NullOr(Count),
+    /** Earliest result when the latest runs do not cover the beginning of the requested range. */
+    since: Schema.optionalKey(Count),
     rows: Schema.Array(
       Schema.Struct({
         route: Schema.NullOr(Schema.Struct({ provider: Schema.String, model: Schema.String, harness: Schema.String })),

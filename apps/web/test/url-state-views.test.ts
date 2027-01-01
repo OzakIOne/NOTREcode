@@ -9,7 +9,7 @@ import { Story } from '@effect/ui/testing'
 import { Effect } from 'effect'
 import { LoadThreadsPage, ReadClock, SearchThreads, ThreadListMessage, ThreadListNoDeps } from '@notrecode/threads/ui/thread-list'
 import { UsageDashboards } from '@notrecode/usage/dashboard'
-import { LoadDashboard, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '@notrecode/usage/ui/usage'
+import { LoadRuns, LoadDashboard, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '@notrecode/usage/ui/usage'
 import { LoadPluginDetail, LoadPlugins, managerUrl, PluginManagerMessage, PluginManagerNoDeps } from '@notrecode/plugin-manager/ui/manager'
 import { PageUrl } from '../src/web/url-state.ts'
 import { LoadTraces, OpenTrace, TracesMessage, TracesNoDeps, tracesUrl } from '@notrecode/tracing/ui/traces'
@@ -80,14 +80,18 @@ describe('a view writes the choice it owns to the URL', () => {
           now: 0,
         })
       page.resolve(ReadInstance, UsageMessage.Placed({ scope: '' })).resolve(usageUrl.reading, usageUrl.defaults)
-      page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
+      page
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: page.model.dashboardKey, stats: { sampled: 0, rows: [] } }))
+        .resolve(LoadDashboard, loaded(page.model.dashboardKey))
       page.send(UsageMessage.ChoseRange({ range: '30d' }))
       page.expectHas(
         UsageUrl.save({ tab: 'overview', filters: page.model.filters, requests: page.model.requestFilters, sorts: UsageUrl.sortsOf(page.model), mode: 'push' }),
       )
       Effect.runSync(usageUrl.write({ range: '30d' }, 'push'))
       page.resolve(usageUrl.writing, undefined)
-      page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
+      page
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: page.model.dashboardKey, stats: { sampled: 0, rows: [] } }))
+        .resolve(LoadDashboard, loaded(page.model.dashboardKey))
       assert.include(search(), 'p.usage.range=30d')
       page.send(UsageMessage.ChoseGroup({ group: 'account' }))
       page.expectHas(
@@ -95,7 +99,9 @@ describe('a view writes the choice it owns to the URL', () => {
       )
       Effect.runSync(usageUrl.write({ group: 'account' }, 'push'))
       page.resolve(usageUrl.writing, undefined)
-      page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
+      page
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: page.model.dashboardKey, stats: { sampled: 0, rows: [] } }))
+        .resolve(LoadDashboard, loaded(page.model.dashboardKey))
       assert.include(search(), 'p.usage.group=account')
 
       // Back: the address bar names the last window again, and the page follows it without another choice.
@@ -110,7 +116,9 @@ describe('a view writes the choice it owns to the URL', () => {
       )
       assert.strictEqual(page.model.filters.group, 'model')
       assert.strictEqual(page.model.filters.range, '30d')
-      page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
+      page
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: page.model.dashboardKey, stats: { sampled: 0, rows: [] } }))
+        .resolve(LoadDashboard, loaded(page.model.dashboardKey))
     }),
   )
 

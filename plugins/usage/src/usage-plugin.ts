@@ -484,21 +484,24 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
         contribute(usageReport).impl({ name: 'store', run: query => store.report(query) }),
         contribute(usageRunStats).impl({
           name: 'store',
-          run: Effect.fn('usage run statistics')(function* ({ limit }) {
+          run: Effect.fn('usage run statistics')(function* ({ limit, from, to, account }) {
             const kernel = yield* Kernel
             const ended = yield* kernel.invokeEncoded('runs.list', { states: ['completed', 'cancelled', 'failed'], limit }).pipe(
               Effect.flatMap(decodeEnded),
               Effect.orElseSucceed(() => null),
             )
             if (ended === null) return { sampled: null, rows: [] }
-            const turns = ended.filter(UsageTurns.isTurn)
+            const turns = ended.filter(t => UsageTurns.isTurn(t) && (from === undefined || t.updatedAt >= from) && (to === undefined || t.updatedAt < to))
             const calls = turns.length === 0 ? [] : yield* store.runCalls(turns)
             if (calls.length > callLimit)
               return yield* Effect.fail(
                 new UsageStoreError({ reason: 'Too many model calls for this sample.', hint: 'Request fewer runs with a smaller limit.' }),
               )
 
-            return { sampled: ended.length, rows: runStats(turns, calls) }
+            const selected = account === undefined ? null : new Set(calls.filter(c => c.account === account).map(c => c.run))
+            const oldest = ended.at(-1)?.updatedAt
+            const coverage = ended.length === limit && oldest !== undefined && oldest > (from ?? 0) ? { since: oldest } : {}
+            return { ...coverage, sampled: ended.length, rows: runStats(selected === null ? turns : turns.filter(t => selected.has(t.runId)), calls) }
           }),
         }),
         contribute(usageRequests).impl({ name: 'store', run: query => store.requests(query) }),

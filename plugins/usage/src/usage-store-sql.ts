@@ -468,7 +468,7 @@ export const sqlUsageStore: Layer.Layer<UsageStore, SqlError, SqlClient.SqlClien
 
     return {
       runCalls: ids =>
-        sql<RunCall>`SELECT run_id AS run, provider, model, participant, input_tokens + output_tokens AS tokens, measured
+        sql<RunCall>`SELECT run_id AS run, account, provider, model, participant, input_tokens + output_tokens AS tokens, measured
  FROM json_each(${JSON.stringify(ids)}) AS t CROSS JOIN usage_entries INDEXED BY usage_entries_thread_at
  WHERE thread=json_extract(t.value,'$.threadId') AND at BETWEEN json_extract(t.value,'$.createdAt') AND json_extract(t.value,'$.updatedAt')
  AND run_id=json_extract(t.value,'$.runId') AND purpose='agent' LIMIT ${callLimit + 1}`.pipe(withSql, Effect.mapError(toStoreError)),

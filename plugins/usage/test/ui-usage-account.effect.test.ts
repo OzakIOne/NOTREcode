@@ -17,7 +17,7 @@ import { type UsageRecordInput, usageRecord } from '@notrecode/runtime-contracts
 import { Effect, Layer, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
-import { LoadDashboard, LoadQuota, LoadRequests, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '../src/ui/usage.ts'
+import { LoadRuns, LoadDashboard, LoadQuota, LoadRequests, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '../src/ui/usage.ts'
 import { defaultFilters, type UsageFilters } from '../src/ui/usage-model.ts'
 
 /**
@@ -127,6 +127,7 @@ describe('Usage for one account', () => {
       const s = yield* HtmlScene.make(UsageNoDeps, {})
       s.resolve(ReadInstance, UsageMessage.Placed({ scope: '' }))
         .resolve(usageUrl.reading, Effect.runSync(usageUrl.read))
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } }))
         .resolve(LoadDashboard, yield* loaded(kernel))
         .expect(Locator.attr('id', 'usage-total-requests'))
         .toHaveText('Requests1No previous period')
@@ -152,13 +153,18 @@ describe('Usage for one account', () => {
         UsageUrl.save({ tab: 'overview', filters: s.model.filters, requests: s.model.requestFilters, sorts: UsageUrl.sortsOf(s.model), mode: 'replace' }),
       )
       s.resolve(usageUrl.writing, undefined)
-      s.resolve(LoadDashboard, UsageMessage.FailedLoad({ part: 'dashboard', key: 'settled', message: '' }))
+      s.resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } })).resolve(
+        LoadDashboard,
+        UsageMessage.FailedLoad({ part: 'dashboard', key: 'settled', message: '' }),
+      )
 
       globalThis.history.replaceState(null, '', '/?p.usage.account=claude-home')
       const linked = yield* Story.make(UsageNoDeps, {})
       linked.resolve(ReadInstance, UsageMessage.Placed({ scope: '', account: 'codex-work' })).resolve(usageUrl.reading, Effect.runSync(usageUrl.read))
       assert.strictEqual(linked.model.filters.account, 'claude-home')
-      linked.resolve(LoadDashboard, UsageMessage.FailedLoad({ part: 'dashboard', key: 'settled', message: '' }))
+      linked
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } }))
+        .resolve(LoadDashboard, UsageMessage.FailedLoad({ part: 'dashboard', key: 'settled', message: '' }))
       globalThis.history.replaceState(null, '', '/')
     }),
   )

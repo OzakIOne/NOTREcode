@@ -8,7 +8,7 @@ import { PageUrl } from '../src/web/url-state.ts'
 import { ListUrl, LoadThreadsPage, ReadClock, ThreadListMessage, ThreadListNoDeps } from '@notrecode/threads/ui/thread-list'
 import { BacklogMessage, BacklogNoDeps, boardUrl, viewFromUrl } from '@notrecode/backlog/ui/board'
 import { UsageDashboards } from '@notrecode/usage/dashboard'
-import { LoadDashboard, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '@notrecode/usage/ui/usage'
+import { LoadRuns, LoadDashboard, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '@notrecode/usage/ui/usage'
 import { SettingsSectionsMessage, type SettingsSectionsModel } from '@notrecode/web-plugin/settings-sections-part'
 import { SettingsSectionsPart } from '@notrecode/config/web/settings-sections-part'
 import { LoadPlugins, managerUrl, PluginManagerMessage, PluginManagerNoDeps } from '@notrecode/plugin-manager/ui/manager'
@@ -162,12 +162,16 @@ const usage = (): Surface => {
       Effect.gen(function* () {
         let page = yield* Story.make(UsageNoDeps, {})
         page = page.resolve(ReadInstance, UsageMessage.Placed({ scope: '' })).resolve(usageUrl.reading, Effect.runSync(usageUrl.read))
-        page = page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
+        page = page
+          .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: page.model.dashboardKey, stats: { sampled: 0, rows: [] } }))
+          .resolve(LoadDashboard, loaded(page.model.dashboardKey))
         choose = () => {
           page = page.send(UsageMessage.ChoseRange({ range: '30d' }))
           Effect.runSync(usageUrl.write({ range: '30d' }, 'push'))
           page = page.resolve(usageUrl.writing, undefined)
-          page = page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
+          page = page
+            .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: page.model.dashboardKey, stats: { sampled: 0, rows: [] } }))
+            .resolve(LoadDashboard, loaded(page.model.dashboardKey))
         }
         // The page asks again only when the address bar names a different window.
         readUrl = () => {
@@ -181,7 +185,10 @@ const usage = (): Surface => {
               sorts: UsageUrl.sortsOf(page.model),
             }),
           )
-          if (asked) page = page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
+          if (asked)
+            page = page
+              .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: page.model.dashboardKey, stats: { sampled: 0, rows: [] } }))
+              .resolve(LoadDashboard, loaded(page.model.dashboardKey))
         }
         chosen = () => (page.model.filters.range === '7d' ? '' : page.model.filters.range)
       }),
