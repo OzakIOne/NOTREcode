@@ -353,15 +353,17 @@ then explain how it works & show me how anyone can locally update any plugin (wh
 `vdj2nm0v`, `h1pwavw0`, `qp815fhz`). Lines in delivery order; the first open one starts next.
 
 - [x] Step 1, protect edits: an update, reinstall, sync or removal never loses a local edit (a93eb12678d, 01edb7775d5) ^pse1prt0
-- [ ] Step 2, an agent changes one installed plugin: `plugins.edit.start`, `plugins.edit.apply`, `plugins.edit.undo` in
+- [x] Step 2, an agent changes one installed plugin: `plugins.edit.start`, `plugins.edit.apply`, `plugins.edit.undo` in
       `plugins/plugin-manager` (contracts, manager, an edit store; the lock names the original tree and the edited tree
       that runs), and `plugins.update` / `plugins.sync` leave an edited plugin running and say so. Proof on a scratch home
-      with `docs/guide/hello-panel`, as step 2 above says (asks `vdj2nm0v`, `h1pwavw0`) ^pse2edt7
+      with `docs/guide/hello-panel`, as step 2 above says (asks `vdj2nm0v`, `h1pwavw0`). The operations are built
+      (change `uxzxysln`, preflight `0c9d53c8c62f6e99`); its proof and last test moved to `psgd2cv7` and `psgd3tf8` ^pse2edt7
 - [ ] An agent finds what to change: `ui.provenance` exposed to agents (`plugins/inspect/src/contracts.ts`),
       `plugins.anatomy` names the source folder and author guide, `plugins.conformance` exposed and able to check a draft.
-      Starts after `pse2edt7` (ask `h1pwavw0`). First part built (change `mknmomyl`: `ui.provenance` to every channel,
-      new `ui.regions`, preflight `85187412fdefd117`); `plugins.anatomy` and `plugins.conformance` remain
-      waits:pse2edt7 ^pse3dsc4
+      Starts after `pse2edt7` (ask `h1pwavw0`). First part landed (458bbff92fa6: `ui.provenance` to every channel, new
+      `ui.regions`). Remaining: `plugins.anatomy` and `plugins.conformance`, and from the lead's review (mail 0bf28a32):
+      `notre ui regions` prints "1 items", and a failed `ui.contributions` read becomes an empty list, so the CLI says no
+      plugin fills a region when it does not know waits:pse2edt7 ^pse3dsc4
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
       builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
       `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
@@ -378,13 +380,22 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       `.git` is skipped before the link check; (4) the import scan stops after 200 files without saying so and still
       admits; (5) an import in a comment or string refuses, though a heuristic never should; (6) `./icon.svg?url` and
       `./View` for `View.jsx` are reported missing; (7) a hand-written `lib/main.js` is called built output; (8) with the
-      source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit ^pse6adm9
+      source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit.
+      The 8 fixes and the check at install, update, sync and restore landed (change `lmwzlrkw`, preflight
+      `fad2c3239dabdf49`). Still left: the publish gate, pack members, legacy
+      entries quarantined, and the flagged files shown at update and sync as they are at install ^pse6adm9
 - [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
       `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
 - [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
       (ask `h1pwavw0`) waits:pse2edt7 ^pse8xpt5
 - [ ] A short guide, with command output recorded on a scratch home: how a plugin runs from its source, how anyone
       patches any plugin locally and how updates stay easy (ask `qp815fhz`) waits:pse2edt7 ^pse9gd6k
+  - [ ] The step 2 proof for change `uxzxysln` (`plugins.edit.*`): start, apply and undo `docs/guide/hello-panel` on a
+        scratch home with the CLI, the session recorded next to the plugin, then `features.json` names the `cli` surface;
+        on the same home, record `artifacts/plugins-anatomy-impact.txt` again now that `plugins.anatomy` answers `source`
+        and `guide` (change `mqzwxrmo`) (orchestrator, 1 January 2027, asks `vdj2nm0v`, `qp815fhz`) waits:pse2edt7 ^psgd2cv7
+  - [ ] A test for change `uxzxysln`: `plugins.edit.apply` refuses a draft whose own `test/` folder is red and leaves
+        the running version (implemented, untested) waits:pse2edt7 ^psgd3tf8
 
 ## Still open
 
