@@ -87,4 +87,16 @@ describe('what a live subagent says of itself', () => {
     assert.strictEqual(reading.waitingOn, 'a message (its timer was due and did not wake it)')
     assert.strictEqual(reading.resumesItself, false)
   })
+
+  // Work item hw4tr8sk: the thread list row and the run card already say when only trust is missing; a subagent's row follows them.
+  it('one its project holds back says when only trust is missing, and keeps the other words otherwise', () => {
+    const held = (untrusted: boolean) => run({ state: 'running', held: { needsYou: true, why: 'w', command: 'c', project: 'proj', untrusted } })
+    const says = (turn: Option.Option<ChildRun>, over: Partial<PlacementFacts> | undefined) =>
+      ChildState.of({ run: turn, placed: over === undefined ? undefined : placed(over), now }).waitingOn
+    assert.deepStrictEqual(
+      [says(held(true), { state: 'waiting', waitingOn: 'held' }), says(held(false), { state: 'waiting', waitingOn: 'held' })],
+      ['You: project not trusted', 'You, to run it in its project'],
+    )
+    assert.deepStrictEqual([says(held(true), undefined), says(held(false), undefined)], ['You: project not trusted', "Its project's own settings"])
+  })
 })
