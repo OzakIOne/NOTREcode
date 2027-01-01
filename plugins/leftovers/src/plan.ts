@@ -111,7 +111,7 @@ const failureOf = (items: ReadonlyArray<Planned & { readonly id: string }>): str
   return said.length === 0 ? null : said.join(' ')
 }
 
-/** What turning an automation off costs: it stays in the Automations list, where a person turns it on again. */
+/** What disabling a trigger costs: it stays in the trigger list, where a person enables it again. */
 const turnedOff = 'can be enabled again'
 
 /** The least size worth a word: "8 B" beside a deleted folder only makes a person wonder what it means. */
@@ -226,7 +226,7 @@ const namedCount = (items: ReadonlyArray<{ readonly id: string }>): string => {
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** What the confirm button says it does, with the thing each number counts: `Turn off 1 automation, delete 1 folder`. */
+/** What the confirm button says it does, with the thing each number counts: `Disable 1 trigger, delete 1 folder`. */
 const answerOf = (items: ReadonlyArray<Planned & { readonly id: string }>): string =>
   capital(
     countsOf(items)
@@ -256,7 +256,7 @@ const finalLineOf = (items: ReadonlyArray<Leftover>): string | null => {
   return line === '' ? null : capital(line)
 }
 
-/** `1 automation, by turning it on again; 5 files, from their copies`: what a person can get back after the press, and how; null when nothing. */
+/** `1 trigger, by enabling it again; 5 files, from their copies`: what a person can get back after the press, and how; null when nothing. */
 const backLineOf = (items: ReadonlyArray<Leftover>): string | null => {
   const off = items.filter(item => item.plan?.verb === 'turn-off')
   const files = items.reduce((sum, item) => sum + (item.plan?.verb === 'delete' ? (item.saved?.count ?? 0) : 0), 0)
@@ -271,7 +271,7 @@ const backLineOf = (items: ReadonlyArray<Leftover>): string | null => {
 const comparable = (item: Leftover): boolean =>
   (item.id.startsWith('owned:bookmark/') || item.id.startsWith('owned:remote-branch/')) && item.plan?.verb === 'keep' && item.path != null
 
-/** `Turn off 1 · delete 2 · keep 2`: what the card and the review say first, in the confirm button's verbs. */
+/** `Disable 1 · delete 2 · keep 2`: what the card and the review say first, in the confirm button's verbs. */
 const headOf = (items: ReadonlyArray<Planned>): string => {
   const kept = items.filter(item => item.plan?.verb === 'keep').length
   if (kept < items.length)
@@ -283,7 +283,7 @@ const headOf = (items: ReadonlyArray<Planned>): string => {
   return ['Nothing to clean up', kept === 0 ? null : `keep ${kept}`].filter(part => part !== null).join(' · ')
 }
 
-/** The same line with the thing each number counts, where there is room for it: `Turn off 1 automation · keep 1 folder`. */
+/** The same line with the thing each number counts, where there is room for it: `Disable 1 trigger · keep 1 folder`. */
 const reviewOf = (items: ReadonlyArray<Planned & { readonly id: string }>): string => {
   const said = countsOf(items).map(({ verb }) => `${labels[verb].toLowerCase()} ${namedCount(items.filter(item => item.plan?.verb === verb))}`)
   return items.every(item => item.plan?.verb === 'keep') ? ['Nothing to clean up', ...said].join(' · ') : capital(said.join(' · '))
