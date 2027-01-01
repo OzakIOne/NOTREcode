@@ -12,8 +12,18 @@ this folder run from that workspace's own `tooling/land-line`: `jj new` changes 
 
 For a pull request taken whole, keep the merge with today's main first and the author's head second. Push the
 reviewed tip, including any corrections above the merge, as a fleet branch and use `landq.sh enqueue <branch>`.
-The staging command refuses a merge before forgetting a workspace or rebasing. Direct `gh pr merge` skips the
-landing checks and is refused in an agent shell in a queue checkout.
+When main moves under that merge the lander refuses it (`CONFLICTS rebuild merge … with main … first and the PR head
+second`), so [`remerge.ts`](remerge.ts) remakes it in one command: `node tooling/land-line/remerge.ts <tip commit id>
+[--repo <jj repo>]` takes the line's tip (the merge, or a correction above it), finds the one merge in
+`main@origin..<tip>`, checks that the head its `Pull-Request: #<number> at <head>` line names is its own second parent,
+fetches, and copies the merge and the corrections above it with `jj duplicate` onto `main@origin` and that head, so the
+new merge keeps the same text and what the old one held itself (a conflict resolved in it, a hand edit), with the
+corrections above it in order. A conflict with the base stops it and names the conflicted files and the change id of the
+copy that holds it: it never resolves one by picking a side; a person resolves it there and takes that line on, with no
+second run. It prints the new tip commit id, then `jj git push -b <bookmark> && …/landq.sh enqueue <bookmark>`; it never
+pushes, never writes to the author's branch, and leaves the old commits and their bookmarks as they were. The staging command refuses a
+merge before forgetting a workspace or rebasing. Direct `gh pr merge` skips the landing checks and is refused in an
+agent shell in a queue checkout.
 
 ## What it does, in order
 

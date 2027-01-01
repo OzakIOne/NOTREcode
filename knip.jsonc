@@ -75,6 +75,9 @@
         "tooling/land-line/set-budgets.ts",
         // `node tooling/land-line/fold.ts` folds a megaland's lines, run by path from the fold loop.
         "tooling/land-line/fold.ts",
+        // `node tooling/land-line/remerge.ts <tip>` remakes a pull request's merge on the newest main, run by path by the
+        // landing lead.
+        "tooling/land-line/remerge.ts",
         // `node tooling/land-queue/retake-main.ts` is the post-push capture retake hook landq.conf runs by path.
         "tooling/land-queue/retake-main.ts",
         // `node tooling/land-queue/orphan-sweep.ts` is the shared orphan rule the lander gate and the periodic check run by
