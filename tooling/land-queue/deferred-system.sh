@@ -9,15 +9,16 @@
 # CACHE only after it. That answer
 # counts only when it names the files it missed and looked at every unit file asked: one about fewer files, or without a
 # misses list, proves nothing, so nothing is cached and every unit file runs.
-# --recorded-seconds caps the recorded test seconds this run may start; files that do not fit are named as over-limit,
-# stay on their list, and are not run. Prints, tab-separated after DEFERRED:
+# --recorded-seconds is what is left of the day's limit. A file starts only when its recorded price fits in it, and the
+# real seconds it ran are then charged against it; a file whose price does not fit is named as over-limit, stays on its
+# list, and is not run. Prints, tab-separated after DEFERRED:
 #   cached <file>                a stored pass served it: not run
 #   done <file> <seconds>        it ran to its end, red or green
 #   red <file> <test id>         failed twice (or ran past --file-seconds, once)
 #   flaky <file>                 failed, then passed
 #   not-run <file> <why>         quarantined, or an acceptance file past --seconds, or no project has it: never a red
-#   spent <file> <seconds>       recorded seconds this file was charged against --recorded-seconds
-#   over-limit <file> <seconds>  its recorded seconds did not fit the limit left: kept, not run
+#   spent <file> <seconds>       the seconds the file really ran, second try included, also when a landing stopped it
+#   over-limit <file> <seconds>  its recorded price did not fit the limit left: kept, not run
 #   stopped gate|time|owner [<file it interrupted>]
 #   end                          always last; without it the host or the connection failed
 # What the unit files it ran read stays in <dir>/record, one vitest record for all of them, until the next run.
@@ -80,6 +81,15 @@ keep_record() { # what vitest recorded of unit file $1, gathered in $out/record 
   echo "deferred-system: WARNING what $1 read was not recorded; the test map keeps its row"
 }
 price_of() { awk -F'\t' -v file="$1" '$1 == file { print $2; exit }' "$out/prices.tsv" 2>/dev/null; }
+charge() { # charge <file> <seconds>: what the day has left, less the seconds the file really ran
+  [ "$recorded_left" -ge 0 ] || return 0
+  say spent "$1" "$2"
+  recorded_left=$((recorded_left - $2))
+  # A file can run longer than its price, and recorded_left below 0 means "no limit" here: a negative rest would make
+  # the rest of the day unlimited. Clamped, the next file is priced against nothing left.
+  [ "$recorded_left" -lt 0 ] && recorded_left=0
+  return 0
+}
 # The vitest project of each file on this checkout: the list was written by a gate, and main may have quarantined one since.
 node "$here/system-plan-main.ts" projects -- "$@" >"$out/projects.tsv" 2>"$out/projects.err" || echo "deferred-system: WARNING the files' projects are unknown, all run as system ($out/projects.err)"
 : >"$out/cached.files"
@@ -126,18 +136,19 @@ for file in "$@"; do
       continue
     fi
     if [ "$price" -gt "$recorded_left" ]; then say over-limit "$file" "$price"; continue; fi
-    recorded_left=$((recorded_left - price))
-    say spent "$file" "$price"
   fi
   log=$out/logs/$(git rev-parse --short=12 HEAD)-${file//\//-}.log t=$SECONDS
   run_file "$project" "$file" "$log"
   if [ -z "$WHY" ] && [ "$RC" != 0 ] && collected_none "$log"; then
+    charge "$file" $((SECONDS - t))
     say not-run "$file" "the $project project has no such file"; continue
   fi
   if [ -z "$WHY" ] && [ "$RC" != 0 ] && [ "$RC" != 124 ]; then
     mv "$log" "$log.first"; run_file "$project" "$file" "$log"
     [ -z "$WHY" ] && [ "$RC" = 0 ] && say flaky "$file"
   fi
+  # Charged once a started file is done, before any way out of this round: a stopped one says spent, then stopped.
+  charge "$file" $((SECONDS - t))
   [ -n "$WHY" ] && { say stopped "$WHY" "$file"; break; }
   [ "$RC" = 124 ] || { keep_time "$file"; keep_record "$file"; }
   [ "$RC" = 124 ] && [ "$project" = acceptance ] && { say not-run "$file" "an acceptance file over ${limit}s"; continue; }

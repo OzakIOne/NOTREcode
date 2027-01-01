@@ -717,19 +717,20 @@ finished and its list file is removed, but that names file stays. Unit files run
 the store that names no misses, or that looked at fewer files than it was asked about, caches nothing and every unit file
 runs. A `system` file is never cached there, so it always runs.
 
-The run is capped at `main_check_deferred_seconds` recorded test seconds per day (default 25200, seven worker-hours). It
-is a safety stop, not the normal case. Calculated, not measured, from the ready gate logs of 2026-12-27 (104 logs, 107
-pushes): the always-run part is 6.06 worker-hours after removing repeats, 2.00 of near unit files and 4.06 of system
-files (0.20 own, 3.86 reached), against 9.20 recorded worker-hours for one full system run. That busiest day fits with
-0.94 h to spare, so a file a push leaves out still runs. A day around a tenth busier starts to leave reached system files
-over, and those are named, never silently dropped.
+The run is capped at `main_check_deferred_seconds` test seconds per day (default 25200, seven worker-hours), counted as
+the seconds its files really took. A file's recorded time only decides whether it may start: a file is charged what it
+took, its second try and a run a gate stopped included, and a file served from a stored pass costs nothing. It is a
+safety stop, not the normal case. Calculated, not measured, from the ready gate logs of 2026-12-27 (104 logs, 107
+pushes), on recorded times: the always-run part is 6.06 worker-hours after removing repeats, 2.00 of near unit files and
+4.06 of system files (0.20 own, 3.86 reached), against 9.20 recorded worker-hours for one full system run. That busiest day fits with 0.94 h to spare, so a file a push leaves out still
+runs. A day around a tenth busier starts to leave reached system files over, and those are named, never silently dropped.
 
-A file over the limit is named `over-limit` and not run. It stays on its list and is never counted as passed, and a file
-never leaves a list without running. When a day reaches the limit it starts nothing more and asks no lander, so a start
-every minute costs nothing: the files that wait are named once that day, in plain words (`N file(s) left, nobody runs
-them today`), and marked in their list files with the day as a fourth cell. They run first on the next day, before newer
-files of any kind; a list file without the mark still reads. A start that fits nothing books the rest of that day as
-used up, rather than preparing a worktree every minute for nothing.
+A file whose recorded time does not fit what the day has left is named `over-limit` and not run. It stays on its list
+and is never counted as passed, and a file never leaves a list without running. When a day reaches the limit it starts
+nothing more and asks no lander, so a start every minute costs nothing: the files that wait are named once that day, in
+plain words (`N file(s) left, nobody runs them today`), and marked in their list files with the day as a fourth cell.
+They run first on the next day, before newer files of any kind; a list file without the mark still reads. A start that
+fits nothing books the rest of that day as used up, rather than preparing a worktree every minute for nothing.
 
 A gate that starts stops the running file within seconds: the finished and cached files count, the interrupted file and
 the rest stay on their lists for a free lander or later. A list nobody can take is named in `deferred-system.log`,

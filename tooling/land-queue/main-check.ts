@@ -20,11 +20,12 @@ import { type DeferredList, type DeferredReport, SystemDeferred } from './system
  *   main_check_wt              the lander-side worktree of the static steps is `<main_check_wt>-static` (never the lander's
  *                              _lander or _lander-main)
  *   main_check_out             the lander-side folder they write to is `<main_check_out>-static`
- *   main_check_deferred_seconds optional, 25200 unless set: recorded test seconds the after-push run may spend per day on
- *                              the files gates left out (system cut/reached/own and near unit files). A safety stop, not
- *                              the normal case: the busiest day calculated needs 6.06 of the 7 worker-hours. Files over it
- *                              stay on their list, are named as not run once that day, never count as passed, and go first
- *                              on the next day
+ *   main_check_deferred_seconds optional, 25200 unless set: test seconds the after-push run may spend per day on the
+ *                              files gates left out (system cut/reached/own and near unit files), counting the seconds
+ *                              the files really ran; a file's recorded price only decides whether it may start. A safety
+ *                              stop, not the normal case: the busiest day calculated needs 6.06 of the 7 worker-hours.
+ *                              Files over it stay on their list, are named as not run once that day, never count as
+ *                              passed, and go first on the next day
  *   main_check_deferred_never  optional names (`one two`): no after-push file starts on these landers. Only this run
  *                              leaves them out; the `never=` and `spare=` lines alone say where gates may go
  *   main_check_leads           optional, told about a new red: `thread:<id>` or `agent:<id>` (NOTREcode), else a DSH session
@@ -47,10 +48,11 @@ import { type DeferredList, type DeferredReport, SystemDeferred } from './system
  * leaves its list only when it ran to its end, was served from a pass, or no project has it; a red is told to
  * `main_check_leads` with the landings that left the file out.
  *
- * The run stops at `main_check_deferred_seconds` recorded seconds a day. Once a day is used up nothing starts, no lander
- * is asked, and the files that wait are named once as not run and marked in their lists: they run first on the next day,
- * before newer files of any kind. A file over the limit is never counted as passed and never leaves a list unrun: a cut
- * test nobody ever runs would hide a red of main.
+ * The run stops at `main_check_deferred_seconds` seconds a day, counted as the seconds its files really ran, second
+ * tries and stopped files included; their recorded price only decides whether one may start. Once a day is used up
+ * nothing starts, no lander is asked, and the files that wait are named once as not run and marked in their lists: they
+ * run first on the next day, before newer files of any kind. A file over the limit is never counted as passed and never
+ * leaves a list unrun: a cut test nobody ever runs would hide a red of main.
  *
  * What the run saw is kept for the gates: which modules and files each unit file read goes into the test map
  * (`merge-record.ts --unite`), and which files passed or are red into main's known reds. It is brought here first
@@ -102,11 +104,13 @@ class Unconfigured extends Schema.TaggedError<Unconfigured>()('Unconfigured', { 
 }
 
 /**
- * Recorded test seconds the after-push run may spend per day on its always-run files (system cut/reached/own and near
- * unit files). Calculated, not measured, from the ready gate logs of 2026-12-27 (104 logs, 107 pushes): removing repeats
- * leaves 2.00 worker-hours of near unit files and 4.06 of system files, 6.06 in all, against 9.20 recorded worker-hours
- * of one full system run. The limit is a safety stop, not the normal case: that busiest day fits with 0.94 h to spare,
- * and a file a push leaves out must still run. What does not fit waits, named, and goes first on the next day.
+ * Test seconds the after-push run may spend per day on its always-run files (system cut/reached/own and near unit
+ * files), counted as the seconds the files really ran; a file's recorded price only decides whether it may start.
+ * Calculated, not measured, from the ready gate logs of 2026-12-27 (104 logs, 107 pushes): removing repeats leaves 2.00
+ * worker-hours of near unit files and 4.06 of system files, 6.06 in all, against 9.20 recorded worker-hours of one full
+ * system run. Those are recorded times; on the four full days before 2027-01-02 the files really ran less than that.
+ * The limit is a safety stop, not the normal case: that busiest day fits with 0.94 h to spare, and a file a push leaves
+ * out must still run. What does not fit waits, named, and goes first on the next day.
  */
 const DEFERRED_DAILY_SECONDS = 25_200
 
@@ -622,7 +626,7 @@ const program = Effect.gen(function* () {
       return list.files.length === 0 ? fs.remove(file, { force: true }) : fs.writeFileString(file, SystemDeferred.format(list))
     }
 
-    /** The local day and the recorded seconds already spent today by the after-push run. */
+    /** The local day and the seconds its files really ran today, for the after-push run's daily limit. */
     const secondsFile = path.join(deferredDir, 'recorded-seconds')
     /** The day whose waiting files were last named as not run: that line goes out once a day, not every minute. */
     const namedFile = path.join(deferredDir, 'named-day')
@@ -642,11 +646,11 @@ const program = Effect.gen(function* () {
       const waiting = SystemDeferred.queue(known)
       if (waiting.length === 0) return
       if (trimAll(yield* readText(namedFile)) === day) {
-        yield* say(`recorded limit ${String(deferredDailySeconds)}s for ${day} used up; ${String(waiting.length)} file(s) still wait, named earlier today`)
+        yield* say(`daily limit ${String(deferredDailySeconds)}s for ${day} used up; ${String(waiting.length)} file(s) still wait, named earlier today`)
         return
       }
       yield* say(
-        `recorded limit ${String(deferredDailySeconds)}s for ${day} used up; ${String(waiting.length)} file(s) left, nobody runs them today, they go first tomorrow: ${waiting.join(', ')}`,
+        `daily limit ${String(deferredDailySeconds)}s for ${day} used up; ${String(waiting.length)} file(s) left, nobody runs them today, they go first tomorrow: ${waiting.join(', ')}`,
       )
       yield* fs.writeFileString(namedFile, `${day}\n`)
       yield* Effect.forEach(SystemDeferred.leftOver(known, waiting, day), store, { discard: true })
@@ -854,14 +858,16 @@ const program = Effect.gen(function* () {
       yield* Console.log(trimTrailingNewlines(ran.stdout))
       const report = SystemDeferred.report(ran.stdout)
       // Nothing started and nothing left the lists, with files over the limit: the rest of the day cannot fit them either,
-      // so book it. Without this a start every minute prepared a worktree and planned for nothing until midnight.
+      // so book it. Without this a start every minute prepared a worktree and planned for nothing until midnight. A file
+      // a gate stopped in its first second reports spent 0 (bash counts whole seconds), and booking the day there would
+      // end the rest of it for nothing: an interrupted file means a file did start, so the day is not used up.
       const moved = gone.length + report.done.length + report.cached.length
-      if (report.spent === 0 && moved === 0 && report.overLimit.length > 0) {
+      if (report.spent === 0 && moved === 0 && report.overLimit.length > 0 && report.interrupted === undefined) {
         yield* fs.writeFileString(secondsFile, `${day} ${String(deferredDailySeconds)}\n`)
       } else if (report.spent > 0) yield* fs.writeFileString(secondsFile, `${day} ${String(used + report.spent)}\n`)
       if (report.overLimit.length > 0)
         yield* say(
-          `${String(report.overLimit.length)} file(s) over today's recorded limit (${String(Math.max(0, left - report.spent))}s left), not run: ${report.overLimit.join(', ')}`,
+          `${String(report.overLimit.length)} file(s) over today's limit (${String(Math.max(0, left - report.spent))}s left), not run: ${report.overLimit.join(', ')}`,
         )
       if (!report.ended) {
         const why = /^rc=.*reason=(.*)$/mu.exec(ran.stdout)?.[1] ?? (trimAll(ran.stderr).split('\n').at(-1) || 'the connection ended')

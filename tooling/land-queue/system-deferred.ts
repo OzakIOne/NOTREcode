@@ -1,12 +1,13 @@
 /**
  * The test files a landing gate left out (too slow, past its wall, or cut at its deadline), and their run on main after
  * the push. The gate writes a list per commit (`land-git.sh`, `system-deferred/<sha>` beside its known reds):
- * `branch<TAB><name>` lines, then `<kind><TAB><file><TAB><stops>` lines, and a `<day>` as a fourth cell for a file a
- * day's recorded limit left over, which goes first the next day. The gate keeps every left-out system file and at most the
- * 300 closest left-out unit files (`deferred-choice.ts`); a unit file cut from that list is kept as `skipped<TAB><file>`,
- * never run, so its name stays readable per landing. `main-check.ts --deferred-system` collects the lists, writes their
- * skipped names to a file per sha, runs the files on a lander with no gate (`deferred-system.sh`) and takes each off once
- * it ran to its end.
+ * `branch<TAB><name>` lines, then `<kind><TAB><file><TAB><stops>` lines, and a `<day>` as a fourth cell for a file the
+ * day's limit left over, which goes first the next day. That limit counts the seconds the files really ran, second tries
+ * and stopped files included; a file's recorded time only decides whether it may start. The gate keeps every left-out
+ * system file and at most the 300 closest left-out unit files (`deferred-choice.ts`); a unit file cut from that list is
+ * kept as `skipped<TAB><file>`, never run, so its name stays readable per landing.
+ * `main-check.ts --deferred-system` collects the lists, writes their skipped names to a file per sha, runs the files on a
+ * lander with no gate (`deferred-system.sh`) and takes each off once it ran to its end.
  */
 
 const kinds = ['own', 'cut', 'near', 'unit', 'reached'] as const
@@ -28,7 +29,7 @@ interface DeferredFile {
   readonly file: string
   /** Runs a landing gate interrupted: a file that never fits a gap must not hold the ones behind it. */
   readonly stops: number
-  /** The day whose recorded limit left it: empty until one did, then it runs before newer files of any kind. */
+  /** The day whose limit left it: empty until one did, then it runs before newer files of any kind. */
   readonly leftOver: string
 }
 
@@ -45,9 +46,9 @@ export interface DeferredReport {
   readonly cached: ReadonlyArray<string>
   readonly reds: ReadonlyArray<{ readonly file: string; readonly id: string }>
   readonly flaky: ReadonlyArray<string>
-  /** Recorded seconds of the files this run started, for the daily limit. */
+  /** The seconds the files this run started really ran, second tries and stopped files included, for the daily limit. */
   readonly spent: number
-  /** Files over the daily recorded limit: named as not run and kept on their lists. */
+  /** Files over today's limit, by their recorded price: named as not run and kept on their lists. */
   readonly overLimit: ReadonlyArray<string>
   /** No project of this run has the file, or its own did not fit the time: neither green nor red. */
   readonly notRun: ReadonlyArray<{ readonly file: string; readonly why: string }>

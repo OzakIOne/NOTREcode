@@ -44,8 +44,9 @@ exec "$(command -v rsync)" "\${args[@]}"
 EOS
 # What vitest and the read tracer leave of a unit file: a row that loaded src/<name>.ts and read data/<name>.json.
 MAPDIR=$(sed -n 's/^MAPDIR=//p' "$Q/land-git.sh")
-# vitest: each file does what behave/<name> says (green when unset). `hold` waits in a child until it is killed. A file
-# its --project does not collect gets vitest's real answer, colours included.
+# vitest: each file does what behave/<name> says (green when unset). `hold` waits in a child until it is killed. `nap <s>`
+# sleeps that long first, `nap-red <s>` sleeps, then fails as a red: the seconds a file really took are the subject of the
+# daily limit, so those two take real time. A file its --project does not collect gets vitest's real answer, colours included.
 cat >"$T/bin/pnpm" <<EOS
 #!/usr/bin/env bash
 [ "\$1" = install ] && { [ ! -e "$T/no-install" ]; exit; }
@@ -58,6 +59,10 @@ project=unit; case \$f in *.system.test.ts) project=system ;; esac; case \$f in 
 case "\$name \$*" in shaky*|nowhere*) project=none ;; esac
 case " \$* " in *" --project \$project "*) ;; *)
   printf '\n RUN  v5\n\n\033[31mNo test files found, exiting with code 1\n\033[39m\nfilter: %s\n' "\$f"; exit 1 ;;
+esac
+case "\$does" in
+  nap-red*) sleep "\${does#nap-red}"; does=red ;;
+  nap*) sleep "\${does#nap}" ;;
 esac
 [ "\$does" = flaky ] && { does=red; echo green >"$T/behave/\$name"; }
 if [ "\$project" = unit ]; then
@@ -213,15 +218,17 @@ check "a gate starting mid-part yields without losing the file or counting it pa
 ungate; rm -f "$T/held"; echo green >"$T/behave/yield"; go
 check "after the gate the unfinished file runs and leaves the list" 'grep -q "yield" "$T/runs" && [ ! -e "$D/$TWO" ]'
 
-# 7. Over the daily recorded limit a file stays named as not run and keeps its list. One start ends with a second pass,
-# which finds nothing that fits and books the rest of the day, so the next start names the leftovers once and asks no lander.
-rm -f "$D/recorded-seconds" "$D/named-day"; sed 's/^main_check_deferred_seconds=.*/main_check_deferred_seconds=8/' "$T/landq.conf" >"$T/landq-low.conf"
+# 7. Over the daily limit a file stays named as not run and keeps its list. The limit counts the seconds the files really
+# ran: the near file (price 4) takes about nothing, so the day has its 4 s back, and the files priced 5 never fit. One
+# start ends with a second pass, which finds nothing that fits and books the rest of the day, so the next start names the
+# leftovers once and asks no lander.
+rm -f "$D/recorded-seconds" "$D/named-day"; sed 's/^main_check_deferred_seconds=.*/main_check_deferred_seconds=4/' "$T/landq.conf" >"$T/landq-low.conf"
 defer one "$TWO" line-limit near=x/near.test.ts near=x/other.test.ts reached=s/old.system.test.ts
 go "$T/landq-low.conf"
-check "over the daily recorded limit a file stays named as not run and keeps its list" 'ran "one near " && grep -q "2 file(s) over today.s recorded limit" "$T/out" && grep -q "not run: x/other.test.ts, s/old.system.test.ts" "$T/out" && grep -q "x/other.test.ts" "$D/$TWO" && grep -q "s/old.system.test.ts" "$D/$TWO"'
-check "a pass that fits nothing books the rest of the day as used up" '[ "$(awk "{print \$2}" "$D/recorded-seconds")" = 8 ]'
+check "over the daily limit a file stays named as not run and keeps its list" 'ran "one near " && grep -q "2 file(s) over today.s limit" "$T/out" && grep -q "not run: x/other.test.ts, s/old.system.test.ts" "$T/out" && grep -q "x/other.test.ts" "$D/$TWO" && grep -q "s/old.system.test.ts" "$D/$TWO"'
+check "a pass that fits nothing books the rest of the day as used up" '[ "$(awk "{print \$2}" "$D/recorded-seconds")" = 4 ]'
 go "$T/landq-low.conf"
-check "the limit reached: what waits is named once, as not run, and is marked to go first tomorrow" 'ran "" && grep -q "limit 8s for .* used up; 2 file(s) left, nobody runs them today, they go first tomorrow: x/other.test.ts, s/old.system.test.ts" "$T/out" && [ "$(awk "NF > 3 { print \$4 }" "$D/$TWO" | sort -u)" = "$(date +%F)" ]'
+check "the limit reached: what waits is named once, as not run, and is marked to go first tomorrow" 'ran "" && grep -q "limit 4s for .* used up; 2 file(s) left, nobody runs them today, they go first tomorrow: x/other.test.ts, s/old.system.test.ts" "$T/out" && [ "$(awk "NF > 3 { print \$4 }" "$D/$TWO" | sort -u)" = "$(date +%F)" ]'
 : >"$T/ssh-calls"
 go "$T/landq-low.conf"
 check "a later start that day asks no lander and names no file a second time" '[ ! -s "$T/ssh-calls" ] && grep -q "named earlier today" "$T/out" && ! grep -q "go first tomorrow" "$T/out"'
@@ -353,6 +360,68 @@ rm -rf "$STORE"; : >"$T/kill-run"; defer one "$TWO" line-void near=x/near.test.t
 check "a run killed before it reads the answer leaves the whole list owed" '[ "$(cut -f2 "$OWED" | sort | paste -sd" " -)" = "down one rest-box two" ] && [ -d "$D/.lock" ]'
 rm -f "$T/kill-run"; go
 check "the next start clears its lock and pays" '[ ! -s "$OWED" ] && [ ! -e "$D/.lock" ] && [ "$(void_of "$STORE" x/near.test.ts)" = 1 ] && [ "$(void_of "$T/down-store" x/near.test.ts)" = 1 ]'
+
+# 17. The day's limit charges the seconds a file really ran, not its recorded price: the price only decides whether a file
+# may start. behave/<name> says `nap <s>` or `nap-red <s>` where the fake vitest must take real time, so a file can run
+# longer or shorter than its price. These cases call deferred-system.sh itself, with the prices they wrote into the book.
+: >"$T/src/s/charge-a.system.test.ts"; : >"$T/src/s/charge-b.system.test.ts"
+: >"$T/src/s/charge-long.system.test.ts"; : >"$T/src/s/charge-next.system.test.ts"
+: >"$T/src/s/charge-red.system.test.ts"; : >"$T/src/s/holder.system.test.ts"
+commit charge-files >/dev/null; push
+rm -f "$T/behave/charge-a" "$T/behave/charge-b" "$T/behave/charge-long" "$T/behave/charge-next" "$T/behave/charge-red" "$T/behave/holder"
+book() { printf '%s\t%s\n' "$1" "$2" >>"$T/fleet/system-durations.tsv"; } # book <file> <milliseconds>
+direct() { # direct <out folder> <run seconds> <recorded seconds> <files>...: one run of deferred-system.sh in the test checkout
+  local o=$1 secs=$2 rec=$3; shift 3
+  (cd "$T/src" && PATH="$T/bin:$PATH" LANDER_CONFIG="$T/two/lander.conf" bash tooling/land-queue/deferred-system.sh \
+    --out "$T/$o" --owner $$ --lock "$T/two/lock" --seconds "$secs" --recorded-seconds "$rec" "$@" >"$T/out" 2>&1)
+}
+spent_of() { awk -F'\t' -v f="$1" '$2 == "spent" && $3 == f { print $4 }' "$T/out"; }
+spent_lines() { awk -F'\t' -v f="$1" '$2 == "spent" && $3 == f' "$T/out" | wc -l | tr -d ' '; }
+price_seen() { awk -F'\t' -v f="$1" '$1 == f { print $2; exit }' "$T/$2/prices.tsv"; }
+over_names() { awk -F'\t' '$2 == "over-limit" { print $3 }' "$T/out" | paste -sd, -; }
+
+# a) Each price fits alone, the two together do not (4 + 5 over 8). The first really takes about nothing, so the second
+# still fits what the day has left.
+book s/charge-a.system.test.ts 4000; book s/charge-b.system.test.ts 5000
+: >"$T/runs"
+direct d-short 60 8 s/charge-a.system.test.ts s/charge-b.system.test.ts
+check "both files start where the first really took less than its 4s price" '[ "$(price_seen s/charge-a.system.test.ts d-short)" = 4 ] && [ "$(price_seen s/charge-b.system.test.ts d-short)" = 5 ] && [ "$(cut -d" " -f2 "$T/runs" | paste -sd" " -)" = "charge-a charge-b" ]'
+check "the first is charged the seconds it ran, below its 4s price" '[ "$(spent_of s/charge-a.system.test.ts)" -lt 4 ]'
+
+# b) A file priced 1 s that really takes 2, with 1 s left: the rest is clamped at 0, so the next file's price never fits
+# and the day does not become unlimited.
+book s/charge-long.system.test.ts 1000; book s/charge-next.system.test.ts 1000
+echo "nap 2" >"$T/behave/charge-long"; : >"$T/runs"
+direct d-long 60 1 s/charge-long.system.test.ts s/charge-next.system.test.ts
+check "a file that runs longer than its price is charged what it took" '[ "$(price_seen s/charge-long.system.test.ts d-long)" = 1 ] && [ "$(spent_of s/charge-long.system.test.ts)" -ge 2 ]'
+check "the day never becomes unlimited: the next file is over the limit and does not run" '[ "$(over_names)" = "s/charge-next.system.test.ts" ] && ! grep -q charge-next "$T/runs"'
+
+# c) A red file runs twice: its second try is charged too, and one spent line covers both runs.
+book s/charge-red.system.test.ts 1000
+echo "nap-red 2" >"$T/behave/charge-red"; : >"$T/runs"
+direct d-red 60 60 s/charge-red.system.test.ts
+check "a red file's second try is charged, in one spent line of at least the two runs it took" '[ "$(spent_lines s/charge-red.system.test.ts)" = 1 ] && [ "$(grep -c charge-red "$T/runs")" = 2 ] && [ "$(spent_of s/charge-red.system.test.ts)" -ge 4 ]'
+
+# e) A file served from a stored pass costs nothing: no spent line, and its price is not charged.
+direct d-cached 60 4 x/cached.test.ts
+check "a file served from a stored pass prints no spent line" 'grep -qF "$(printf "DEFERRED\tcached\tx/cached.test.ts")" "$T/out" && [ "$(spent_lines x/cached.test.ts)" = 0 ]'
+
+# d) A landing stops the file: the spent line comes before the stopped one, and it is the seconds the file ran, not the
+# 5000 s it is priced at.
+book s/holder.system.test.ts 5000000
+echo hold >"$T/behave/holder"; rm -f "$T/held"
+direct d-held 60 100000 s/holder.system.test.ts & rund=$!
+until_file "$T/held"; sleep 2; gate two; wait "$rund"
+check "a file a landing stopped is charged the seconds it ran, before the stopped line" '[ "$(price_seen s/holder.system.test.ts d-held)" = 5000 ] && grep -qF "$(printf "DEFERRED\tstopped\tgate\ts/holder.system.test.ts")" "$T/out" && [ "$(spent_of s/holder.system.test.ts)" -ge 1 ] && [ "$(spent_of s/holder.system.test.ts)" -lt 500 ] && [ "$(grep -n "DEFERRED.spent.s/holder.system.test.ts" "$T/out" | cut -d: -f1)" -lt "$(grep -n "DEFERRED.stopped" "$T/out" | cut -d: -f1)" ]'
+ungate; rm -f "$T/held"; [ -n "$GATE" ] && kill $GATE 2>/dev/null; GATE=""
+# The same end to end: the day holds the seconds the stopped run really took, and nothing of its price.
+defer one "$TWO" line-charge own=holder
+rm -f "$D/recorded-seconds" "$D/named-day" "$T/held"
+go & run=$!
+until_file "$T/held"; sleep 2; gate one; gate two; wait "$run"
+check "end to end the day is charged the seconds the stopped file ran, not its price" '[ "$(cut -d" " -f2 "$D/recorded-seconds")" -ge 1 ] && [ "$(cut -d" " -f2 "$D/recorded-seconds")" -lt 500 ]'
+ungate; rm -f "$T/held" "$D/recorded-seconds" "$D/named-day" "$D/$TWO"; echo green >"$T/behave/holder"
+[ -n "$GATE" ] && kill $GATE 2>/dev/null; GATE=""
 
 echo "pass=$pass fail=$fail"
 [ "$fail" = 0 ]
