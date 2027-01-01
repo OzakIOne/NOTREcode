@@ -112,6 +112,15 @@ export class LandedOutput {
   }
 }
 
+/**
+ * The pull request a squash merge on GitHub names in a commit subject: `fix(threads): a row (#159)` is pull request 159. A
+ * commit the queue itself wrote has no such tail, so a main moved by a merge is told from a main moved by another lane.
+ */
+export const pullRequestOfSubject = (subject: string): Option.Option<number> => {
+  const found = /\(#(\d+)\)\s*$/u.exec(subject)
+  return found === null ? Option.none() : Option.some(Number(found[1]))
+}
+
 export const makeLandingPush = Effect.fnUntraced(function* (input: {
   readonly directory: string
   /** The bare repository this host pushes main from (`$REPO`), and the origin it is created with when missing. */
@@ -438,5 +447,27 @@ export const makeLandingPush = Effect.fnUntraced(function* (input: {
     return matched
   })
 
-  return { begin, owns, ours, end, acquire, release, carry, fetchVerified, pushVerified, publish, verify, pullRequestLine }
+  /** The pull request the head of main is a merge of, read after a main that moved: none when another lane's commit is on it. */
+  const mainPullRequest = Effect.fn('landing push main pull request')(function* (): Effect.fn.Return<Option.Option<number>> {
+    if (!(yield* ensureRepo())) return Option.none()
+    const head = yield* inRepo(['log', '-1', '--format=%s', `refs/remotes/origin/${base}`])
+
+    return head.ok ? pullRequestOfSubject(head.text) : Option.none()
+  })
+
+  return {
+    begin,
+    owns,
+    ours,
+    end,
+    acquire,
+    release,
+    carry,
+    fetchVerified,
+    pushVerified,
+    publish,
+    verify,
+    pullRequestLine,
+    mainPullRequest,
+  }
 })
