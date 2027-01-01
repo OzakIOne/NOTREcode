@@ -933,16 +933,15 @@ export const SharedWorkNoDeps = SharedDef.make({
           : h.ul.class(styles.list).children(...list.items.map(rowView)),
         list.me.role === 'maintainer' && chooser(h, model),
         list.me.role === 'maintainer' && invite(h, model, list.now),
-        h.div
-          .class(styles.actions)
-          .children(
-            h.button
-              .attr('type', 'button')
-              .attr('data-shared-disconnect', '')
-              .class(classes(buttonClasses.ghostSm, phoneTargets))
-              .on('click', SharedMessage.PressedDisconnect())
-              .children('Disconnect'),
-          ),
+        h.div.class(styles.actions).children(
+          h.button
+            .attr('type', 'button')
+            .attr('data-shared-disconnect', '')
+            // Its own edge starts where the page's text does: a bare ghost showed only its padding, ten pixels in.
+            .class(classes(buttonClasses.secondarySm, phoneTargets))
+            .on('click', SharedMessage.PressedDisconnect())
+            .children('Disconnect'),
+        ),
       )
   },
 })
