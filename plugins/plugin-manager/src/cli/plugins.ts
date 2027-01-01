@@ -424,6 +424,7 @@ const updateWith = (options: {
           for (const each of results) {
             yield* out.line(each.changed ? `${each.id}: ${each.from.slice(0, 19)}… → ${each.to.slice(0, 19)}…` : `${each.id}: up to date`)
             for (const saved of each.kept ?? []) yield* out.line(saved.change)
+            for (const flagged of each.flagged ?? []) yield* out.line(`  ${flagged.file}: ${flagged.change}`)
           }
         }),
       )

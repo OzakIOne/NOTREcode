@@ -4,7 +4,7 @@
     {
       "id": "install-and-update",
       "title": "Install, sync, update and remove a plugin from anywhere",
-      "summary": "plugins.install takes a local directory, a git URL at a ref or an npm spec, locks its integrity, loads it live and returns its onboarding; plugins.sync reinstalls exactly what the lockfile holds and refuses content that changed, and plugins.update refetches a branch or npm range. plugins.list shows every plugin with its status, version, source, operations, permissions and unmet requirements, plugins.info opens one, and plugins.remove deletes files, lock entry and settings only with an explicit confirm.",
+      "summary": "plugins.install takes a local directory, a git URL at a ref or an npm spec, locks its integrity, loads it live and returns its onboarding; plugins.sync reinstalls exactly what the lockfile holds and refuses content that changed, and plugins.update refetches a branch or npm range. A plugin that arrives without the source a person edits is refused before anything is written, and a file that only looks built (a bundle wrapper, a minified line) is named as flagged in the answer to install, update and sync. plugins.list shows every plugin with its status, version, source, operations, permissions and unmet requirements, plugins.info opens one, and plugins.remove deletes files, lock entry and settings only with an explicit confirm.",
       "surfaces": ["web", "cli", "agent", "mcp"],
       "operations": ["plugins.install", "plugins.sync", "plugins.update", "plugins.remove", "plugins.list", "plugins.info", "plugins.permissions"],
       "settings": [],
@@ -18,6 +18,11 @@
           "kind": "unit",
           "file": "plugins/plugin-manager/test/manager.test.ts",
           "test": "sync reinstalls from the lockfile with the same integrity, and refuses changed content"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/manager.test.ts",
+          "test": "names the minified file a plugin carries in an update and in a sync, and both still succeed"
         },
         {
           "kind": "unit",
@@ -128,7 +133,7 @@
     {
       "id": "packs",
       "title": "A shareable setup in one document",
-      "summary": "A pack is one schema 2 document holding plugins with their lock entries and config, agents, skills, triggers, MCP servers and prompts, or a Claude Code plugin folder mapped onto them. packs.preview lists every item with its action and says what a Claude plugin leaves unmapped, packs.install applies it in one reload and puts back what already applied when an item fails, packs.remove restores what it changed, packs.update applies the diff, and packs.export writes the whole setup out.",
+      "summary": "A pack is one schema 2 document holding plugins with their lock entries and config, agents, skills, triggers, MCP servers and prompts, or a Claude Code plugin folder mapped onto them. packs.preview lists every item with its action and says what a Claude plugin leaves unmapped, packs.install applies it in one reload and puts back what already applied when an item fails, packs.remove restores what it changed, packs.update applies the diff, and packs.export writes the whole setup out. A member that arrives without the source a person edits refuses the whole pack before anything is placed, naming the member and the files it is missing.",
       "surfaces": ["web", "cli", "agent", "mcp"],
       "operations": ["packs.list", "packs.preview", "packs.install", "packs.remove", "packs.update", "packs.export"],
       "proof": [
@@ -136,6 +141,11 @@
           "kind": "unit",
           "file": "plugins/plugin-manager/test/packs.test.ts",
           "test": "export → install on a fresh home reproduces agents, skills, triggers, MCP servers and prompts; preview lists each; remove reverts each"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/packs.test.ts",
+          "test": "a pack with one output-only member writes nothing, and names the member and the files it is missing"
         },
         {
           "kind": "unit",
@@ -217,7 +227,7 @@
     {
       "id": "publish-github",
       "title": "Publish a plugin on GitHub",
-      "summary": "`notre plugins publish` checks a plugin is ready to share — a valid manifest, a GitHub remote, a clean tree, a version tag — and names the one line others install it with (`notre plugins add github:owner/repo#v1.2.0`). It changes nothing until `--push` tags the version and pushes the tag.",
+      "summary": "`notre plugins publish` checks a plugin is ready to share — a manifest whose source is in the tree it would tag, a GitHub remote, a clean tree, a version tag that names the commit it publishes — and names the one line others install it with (`notre plugins add github:owner/repo#v1.2.0`). It changes nothing until `--push` tags the version and pushes the tag; a release that carries only its built output, or a tag already pointing at another commit, is refused with what to include or review.",
       "surfaces": ["cli", "agent"],
       "operations": ["plugins.publish"],
       "settings": [],
@@ -226,6 +236,16 @@
           "kind": "unit",
           "file": "plugins/plugin-manager/test/publish.test.ts",
           "test": "a clean, untagged plugin names its install line and the tag it still needs; nothing is pushed"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/publish.test.ts",
+          "test": "a plugin that carries only built output is refused, and neither a tag nor a registry entry is written"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/publish.test.ts",
+          "test": "a tag that already points at another commit is refused, naming the commit it points at"
         },
         {
           "kind": "unit",

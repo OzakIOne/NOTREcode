@@ -62,7 +62,7 @@ import {
   terminalFollowId,
   terminalOpenId,
 } from './contracts.ts'
-import { admitSource, type AdmissionNote } from './admission.ts'
+import { admitSource, type AdmissionNote, type AdmissionReport } from './admission.ts'
 import { Anatomy } from './anatomy.ts'
 import { personRequest } from './edit-request.ts'
 import { appendEdit, readEdits } from './edits.ts'
@@ -1701,20 +1701,36 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   const flaggedChanges = (notes: ReadonlyArray<AdmissionNote>) =>
     notes.map(note => Store.describeChange(note.path, `${note.reason}; look at it before you rely on it`))
 
+  /** The paths a refused tree is missing: what its imports asked for, or else every path the check refused. */
+  const missingPathsOf = (report: AdmissionReport) => {
+    const paths = report.unresolved.length > 0 ? report.unresolved : report.refusals.map(refusal => refusal.path)
+    return paths.length === 0 ? 'the source a person edits' : paths.join(', ')
+  }
+
   /**
-   * The tree install, update, sync and a restore put live: a plugin that does not carry the source a person edits is
-   * refused here, before anything is written (plans/work/plugin-source.md, step 5). A flag never refuses.
+   * The tree install, update, sync, a restore and a pack member put live: a plugin that does not carry the source a
+   * person edits is refused here, before anything is written (plans/work/plugin-source.md, step 5). A flag never refuses.
    */
   const stage = (request: {
     readonly source: PluginSource
     readonly pin?: LockEntry | undefined
     /** What a person runs to try again; `plugins.sync` refetches every locked plugin, so it retries any of them. */
     readonly retry?: string | undefined
+    /** The pack whose member this tree is: a refusal then names the pack, the member and the files it is missing. */
+    readonly pack?: string | undefined
   }) =>
     Effect.gen(function* () {
       const staged = yield* fetchSource(request)
       const report = yield* admitSource({ root: staged.ready, manifest: staged.manifest })
-      if (!report.admitted) return yield* Store.failed(report.message, `${report.hint} Retry with \`${request.retry ?? 'notre plugins sync'}\`.`)
+      if (!report.admitted)
+        return yield* Store.failed(
+          request.pack === undefined
+            ? report.message
+            : `the pack ${request.pack} was not installed: its member ${staged.manifest.id} is missing ${missingPathsOf(report)}`,
+          request.pack === undefined
+            ? `${report.hint} Retry with \`${request.retry ?? 'notre plugins sync'}\`.`
+            : `${report.hint} Nothing from ${request.pack} was written, so fix that member, then retry with \`${request.retry ?? 'notre plugins sync'}\`.`,
+        )
 
       return { ...staged, flagged: report.flagged }
     }).pipe(Effect.withSpan('plugin stage', { attributes: { source: request.source._tag } }))
@@ -2107,6 +2123,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
               entry: { ...staged.entry, grant: granted },
               manifest: staged.manifest,
               previousVersion: entry.version,
+              flagged: flaggedChanges(staged.flagged),
             }
           }),
         { concurrency: 4 },
@@ -2126,7 +2143,20 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       }
       const kept = changed.length > 0 ? (yield* applyContent(changed, [])).kept : undefined
       const rows = new Map(
-        results.map(each => [each.id, { id: each.id, from: each.from, to: each.to, changed: each.changed, ...keptResult(kept?.get(each.id)) }] as const),
+        results.map(
+          each =>
+            [
+              each.id,
+              {
+                id: each.id,
+                from: each.from,
+                to: each.to,
+                changed: each.changed,
+                ...keptResult(kept?.get(each.id)),
+                ...flaggedResult(each.flagged),
+              },
+            ] as const,
+        ),
       )
 
       return entries.map(
@@ -2147,6 +2177,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     }).pipe(Effect.scoped)
 
   const keptResult = (kept: ReadonlyArray<FileChange> | undefined) => (kept?.length ? { kept } : {})
+
+  /** A flagged file is a change to look at, never a refusal: it goes out the way `plugins.install` names it, and only when there is one. */
+  const flaggedResult = (flagged: ReadonlyArray<FileChange> | undefined) => (flagged?.length ? { flagged } : {})
 
   // The incoming lock may have changed or dropped the entry. The shim still names the local tree.
   const editedRoot = (id: string, integrity: string) =>
@@ -2185,22 +2218,22 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
               `Copy \`plugins/${id}\` and \`plugins.lock.json\` over from the machine that changed it, or go back to the author's version with \`notre plugins edit undo ${id} --to original\` (or \`notre plugins remove ${id}\`), then \`notre plugins sync\`.`,
             )
 
-          return { id, entry, ready: undefined, edited: undefined, settled: true }
+          return { id, entry, ready: undefined, edited: undefined, settled: true, flagged: [] }
         }
         const served = yield* servedIntegrity(id)
         const old = served !== undefined && served !== entry.integrity ? yield* editedRoot(id, served) : undefined
         const target = contentRoot(id, entry)
         const present = yield* matches(target, entry.integrity)
         const edited = old ?? (!present && (yield* fs.exists(target)) ? target : undefined)
-        const ready = present ? undefined : (yield* stage({ source: entry.source, pin: entry, retry: 'notre plugins sync' })).ready
+        const staged = present ? undefined : yield* stage({ source: entry.source, pin: entry, retry: 'notre plugins sync' })
 
-        return { id, entry, ready, edited, settled: false }
+        return { id, entry, ready: staged?.ready, edited, settled: false, flagged: flaggedChanges(staged?.flagged ?? []) }
       }),
     )
     const applicable = pending.filter(each => each.edited === undefined && !each.settled)
-    const results = yield* Effect.forEach(pending, ({ id, entry, ready, edited }) =>
+    const results = yield* Effect.forEach(pending, ({ id, entry, ready, edited, flagged }) =>
       Effect.gen(function* () {
-        const row = { id, integrity: entry.integrity, fetched: ready !== undefined }
+        const row = { id, integrity: entry.integrity, fetched: ready !== undefined, ...flaggedResult(flagged) }
         if (edited === undefined) return row
         let file = contentRoot(id, entry)
         if (ready !== undefined) {
@@ -2215,7 +2248,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         }
 
         const message = `Sync left your edits in place at ${edited}. Compare the locked version at ${file} before updating.`
-        return { id, integrity: entry.integrity, fetched: ready !== undefined, kept: [Store.describeChange(file, message)] }
+        return { id, integrity: entry.integrity, fetched: ready !== undefined, kept: [Store.describeChange(file, message)], ...flaggedResult(flagged) }
       }),
     )
     if (applicable.length > 0) {

@@ -98,6 +98,9 @@ export interface PackDeps<V extends PackView> {
   readonly stage: (request: {
     readonly source: PluginSource
     readonly pin?: LockEntry | undefined
+    /** The command a refusal names, and the pack whose member this tree is: it names both. */
+    readonly retry: string
+    readonly pack: string
   }) => Effect.Effect<
     { readonly entry: LockEntry; readonly manifest: Manifest & { readonly id: string }; readonly ready: string },
     Failure,
@@ -1574,9 +1577,10 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
   /**
    * Applies a resolved pack (a fresh install, or an update against the recorded installation) and writes the record.
    * Callers run it, and `remove`, to completion: the reload in its middle replaces the web server that carries a page's
-   * own call, and a write cut there would leave the pack's values with no record of what they replaced.
+   * own call, and a write cut there would leave the pack's values with no record of what they replaced. `retry` is the
+   * command a refusal names, so it is the one the caller actually ran.
    */
-  const apply = (resolved: Resolved, scope: ConfigScope | undefined, grant: ReadonlyArray<string> | undefined) =>
+  const apply = (resolved: Resolved, scope: ConfigScope | undefined, grant: ReadonlyArray<string> | undefined, retry: string) =>
     Effect.gen(function* () {
       const previous = yield* readRecord(resolved.document.name)
       const recordScope: ConfigScope = scope ?? Option.match(previous, { onNone: () => 'installation' as const, onSome: record => record.scope })
@@ -1597,6 +1601,26 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
             file => Effect.map(Store.snapshot(file), text => [file, Option.getOrNull(text)] as const),
           ).pipe(Effect.map(entries => Object.fromEntries(entries) as Record.ReadonlyRecord<string, string | null>))
 
+      // Every member is checked before any of them is placed (plans/work/plugin-source.md, point 4): one member that
+      // does not carry the source a person edits refuses the pack, and the refusal names the pack, the member and the
+      // files it is missing. Staging writes into the pack's own temporary folder, so a refusal here leaves nothing.
+      const staged = yield* Effect.forEach(
+        planned.toInstall,
+        plugin =>
+          Effect.gen(function* () {
+            const source = plugin.lock?.source ?? (yield* deps.parse({ source: plugin.source ?? '', path: plugin.path }))
+            const result = yield* deps.stage({ source, pin: plugin.lock, retry, pack: resolved.document.name })
+            if (result.manifest.id !== plugin.id)
+              return yield* failed(`${plugin.source ?? plugin.id} holds ${result.manifest.id}, not ${plugin.id}`, 'Fix the id or the source in the pack.')
+            // Packs install plugins with the permissions the pack (and the caller) grant, checked as plugins.install checks them.
+            const granted = Grants.merge(plugin.lock?.grant, plugin.grant, grant)
+            if (plugin.enabled !== false) yield* deps.checkGrant({ id: plugin.id, manifest: result.manifest, granted, retry })
+
+            return { id: plugin.id, entry: { ...result.entry, grant: granted }, ready: result.ready }
+          }),
+        { concurrency: 4 },
+      )
+
       const run = Effect.gen(function* () {
         // Items the new version dropped go first, so a renamed trigger or skill does not clash with its old self.
         if (planned.dropped.length > 0) {
@@ -1612,23 +1636,6 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
           applied.push({ kind: 'files', id: resolved.document.name, previous: null, applied: { path: copy.to } })
           files.push(Store.describeChange(copy.to, 'copied'))
         }
-        const staged = yield* Effect.forEach(
-          planned.toInstall,
-          plugin =>
-            Effect.gen(function* () {
-              const source = plugin.lock?.source ?? (yield* deps.parse({ source: plugin.source ?? '', path: plugin.path }))
-              const result = yield* deps.stage({ source, pin: plugin.lock })
-              if (result.manifest.id !== plugin.id)
-                return yield* failed(`${plugin.source ?? plugin.id} holds ${result.manifest.id}, not ${plugin.id}`, 'Fix the id or the source in the pack.')
-              // Packs install plugins with the permissions the pack (and the caller) grant, checked as plugins.install checks them.
-              const granted = Grants.merge(plugin.lock?.grant, plugin.grant, grant)
-              if (plugin.enabled !== false)
-                yield* deps.checkGrant({ id: plugin.id, manifest: result.manifest, granted, retry: `notre packs install ${resolved.document.name}` })
-
-              return { id: plugin.id, entry: { ...result.entry, grant: granted }, ready: result.ready }
-            }),
-          { concurrency: 4 },
-        )
         const agentEdit: ReadonlyArray<Edit> =
           planned.agentValues.length === 0
             ? []
@@ -1720,7 +1727,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
       Effect.gen(function* () {
         const resolved = yield* resolve(input, stage)
         yield* expectState({ resolved, scope: input.scope, expect: input.expect })
-        return yield* apply(resolved, input.scope, input.grant)
+        return yield* apply(resolved, input.scope, input.grant, `notre packs install ${resolved.document.name}`)
       }),
     ).pipe(ToCompletion.run, Effect.withSpan('pack install', { attributes: { source: input.source === undefined ? 'name' : 'source' } }))
 
@@ -1802,7 +1809,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
               `Install it as a new pack (notre packs install), or remove ${input.name} first.`,
             )
           yield* expectState({ resolved, scope: record.value.scope, expect: input.expect })
-          return yield* apply(resolved, record.value.scope, input.grant)
+          return yield* apply(resolved, record.value.scope, input.grant, `notre packs update ${resolved.document.name}`)
         }),
       )
     }).pipe(ToCompletion.run, Effect.withSpan('pack update'))

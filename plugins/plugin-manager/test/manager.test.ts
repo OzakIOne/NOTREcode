@@ -719,7 +719,12 @@ export default definePlugin({
           home: dirs.home,
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
-            assert.deepStrictEqual(yield* kernel.invoke(pluginsSync, {}), [{ id: 'greeter', integrity: installed.lock.integrity, fetched: true }])
+            // The row also names the file the check only flagged (the fixture's template with an expression in it).
+            assert.deepInclude((yield* kernel.invoke(pluginsSync, {}))[0] ?? {}, {
+              id: 'greeter',
+              integrity: installed.lock.integrity,
+              fetched: true,
+            })
             assert.strictEqual(yield* greet('ada'), 'hello ada')
             assert.deepStrictEqual(
               yield* kernel.invoke(pluginsSync, {}),
@@ -1122,6 +1127,44 @@ describe.concurrent('the source check where a plugin is staged', () => {
             assert.isDefined(named)
             assert.include(named.change, '1 000 characters')
             assert.include(named.change, 'look at it before you rely on it')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'names the minified file a plugin carries in an update and in a sync, and both still succeed',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const source = path.join(dirs.sources, 'flagged')
+        yield* writeFixture({ directory: source, id: 'flagged' })
+        yield* fs.writeFileString(path.join(source, 'src', 'bundle.js'), `${'const a = 1;'.repeat(120)}\nexport { a }\n`)
+        const installed = yield* session({ home: dirs.home, use: installFixture(source) })
+        yield* session({
+          home: dirs.home,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const [updated] = yield* kernel.invoke(pluginsUpdate, { id: 'flagged' })
+            assert.isFalse(updated?.changed, 'the same source is fetched again')
+            const named = updated?.flagged?.[0]
+            assert.isDefined(named, 'the update names the file it only flags')
+            assert.strictEqual(named.file, 'src/bundle.js')
+            assert.include(named.change, '1 000 characters')
+            assert.include(named.change, 'look at it before you rely on it')
+            // Another machine: the lockfile is here, the plugin files are not, so sync fetches them again.
+            yield* fs.remove(path.join(dirs.home, 'plugins', 'flagged'), { recursive: true })
+            const [synced] = yield* kernel.invoke(pluginsSync, {})
+            assert.isTrue(synced?.fetched)
+            assert.strictEqual(synced?.integrity, installed.lock.integrity)
+            const flagged = synced?.flagged?.[0]
+            assert.isDefined(flagged, 'the sync names it too')
+            assert.strictEqual(flagged.file, 'src/bundle.js')
+            assert.include(flagged.change, '1 000 characters')
+            assert.isUndefined((yield* kernel.invoke(pluginsSync, {}))[0]?.flagged, 'a sync that fetches nothing names nothing to look at')
           }),
         })
       }).pipe(Effect.provide(NodeServices.layer)),

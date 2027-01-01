@@ -1,4 +1,6 @@
+import type { PluginManifest } from '@notrecode/runtime'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { admitSource } from './admission.ts'
 import type { PublishIndexEntry, PublishPlan } from './contracts.ts'
 import { Sources } from './sources.ts'
 import { Store } from './store.ts'
@@ -91,6 +93,45 @@ const writeIndex = Effect.fn('plugin publish index')(function* (options: {
 })
 
 /**
+ * Whether the release carries the source a person edits (plans/work/plugin-source.md, point 4): the tree at `commit`,
+ * unpacked into a folder of its own and read as files. It is the tree a tag publishes, never the working folder, so an
+ * ignored file or a build nobody committed cannot stand in for the source. A refusal keeps `admitSource`'s own words and
+ * names the command that retries the publish.
+ */
+const admitRelease = Effect.fn('plugin publish source')(function* (options: {
+  /** The repository's top folder: `git archive` reads its tree-ish from there and filters by the folder it runs in. */
+  readonly top: string
+  readonly commit: string
+  readonly subdirectory: string
+  readonly manifest: PluginManifest
+  readonly retry: string
+}) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const work = yield* fs.makeTempDirectory({ prefix: 'notrecode-publish-' })
+  const archive = path.join(work, 'tree.tar')
+  const root = path.join(work, 'tree')
+
+  return yield* Effect.gen(function* () {
+    yield* Sources.runCommand({
+      command: 'git',
+      args: ['archive', '--format=tar', `--output=${archive}`, options.subdirectory === '' ? options.commit : `${options.commit}:${options.subdirectory}`],
+      cwd: options.top,
+      hint: 'Commit the plugin folder first (`git add` and `git commit`): a tag publishes what its commit holds.',
+    })
+    yield* fs.makeDirectory(root, { recursive: true })
+    yield* Sources.runCommand({ command: 'tar', args: ['-xf', archive, '-C', root], cwd: work, hint: 'Check that tar is installed.' })
+    const report = yield* admitSource({ root, manifest: options.manifest })
+    if (!report.admitted) return yield* Store.failed(report.message, `${report.hint} Commit the source, then retry with \`${options.retry}\`.`)
+
+    return report
+  }).pipe(
+    Effect.ensuring(fs.remove(work, { recursive: true, force: true }).pipe(Effect.orElseSucceed(() => undefined))),
+    Store.orFail('Check the plugin folder, git, tar and this installation’s temporary folder, then retry.'),
+  )
+})
+
+/**
  * Publishing on GitHub (plans/work/marketplace-plan.md D6): a plugin in a public repository is installable as
  * `github:owner/repo#tag` with no registry, account or token. The plan reads the manifest the install would read, the
  * remote, the tree and the tag; `push` creates and pushes the tag only when every other check holds.
@@ -119,6 +160,19 @@ const plan = Effect.fn('plugin publish plan')(function* (options: {
   const hasTag = Option.match(tagged, { onNone: () => false, onSome: text => text === tag })
   const clean = Option.match(status, { onNone: () => false, onSome: text => text === '' })
   const subdirectory = Option.match(top, { onNone: () => '', onSome: root => path.relative(root, directory) })
+  const toplevel = Option.getOrNull(top)
+  /** The commit a tag would name: the one this publish reviews, and the only one it pushes. */
+  const head = Option.isNone(top) ? null : Option.getOrNull(yield* ask(directory, 'rev-parse', 'HEAD'))
+  const taggedCommit = hasTag ? Option.getOrNull(yield* ask(directory, 'rev-parse', `${tag}^{commit}`)) : null
+  const retry = `notre plugins publish${options.path === undefined ? '' : ` --path ${options.path}`}`
+  // A tag is read before it is written: one that already names another commit is refused, never moved, because that
+  // commit is what a later install would fetch under the version this release claims.
+  if (head !== null && taggedCommit !== null && taggedCommit !== head)
+    return yield* Store.failed(
+      `${tag} already points at ${taggedCommit}, not at ${head}, the commit this publish read`,
+      `Review ${taggedCommit} (\`git show ${taggedCommit}\`), or bump the version in the manifest and run \`${retry}\`. If nobody installed from ${tag} yet, move it: \`git tag -f ${tag} ${head}\`.`,
+    )
+  const report = head === null || toplevel === null ? null : yield* admitRelease({ top: toplevel, commit: head, subdirectory, manifest, retry })
   const source = repository === null ? null : `github:${repository}#${tag}`
   const install = source === null ? null : `notre plugins add ${source}${subdirectory === '' ? '' : ` --path ${subdirectory}`}`
   const checks: ReadonlyArray<Check> = [
@@ -140,29 +194,31 @@ const plan = Effect.fn('plugin publish plan')(function* (options: {
       detail: clean ? 'nothing uncommitted' : 'uncommitted changes',
       fix: `commit them first: git add . && git commit -m "${manifest.id} ${version}"`,
     }),
+    // The source check is the one that never passes on a plan: a tree without it is refused before this list exists.
+    ...(report === null ? [] : [check({ check: 'source', ok: true, detail: report.message, fix: '' })]),
     check({ check: 'tagged', ok: hasTag, detail: hasTag ? `${tag} exists` : `no ${tag} tag yet`, fix: 'notre plugins publish --push' }),
   ]
   const blocking = checks.filter(each => !each.ok && each.check !== 'tagged')
-  const pushed =
-    options.push && blocking.length === 0
-      ? yield* Effect.gen(function* () {
-          if (!hasTag)
-            yield* Sources.runCommand({
-              command: 'git',
-              args: ['tag', '-a', tag, '-m', `${manifest.id} ${version}`],
-              cwd: directory,
-              hint: 'Check that you may write tags in this repository.',
-            })
-          yield* Sources.runCommand({
-            command: 'git',
-            args: ['push', 'origin', tag],
-            cwd: directory,
-            hint: 'Check your access to the GitHub repository (gh auth status) and retry.',
-          })
+  /** Tags exactly the commit this plan reviewed and pushes that tag; never whatever the folder holds by then. */
+  const publish = (commit: string) =>
+    Effect.gen(function* () {
+      if (!hasTag)
+        yield* Sources.runCommand({
+          command: 'git',
+          args: ['tag', '-a', tag, '-m', `${manifest.id} ${version}`, commit],
+          cwd: directory,
+          hint: 'Check that you may write tags in this repository.',
+        })
+      yield* Sources.runCommand({
+        command: 'git',
+        args: ['push', 'origin', tag],
+        cwd: directory,
+        hint: 'Check your access to the GitHub repository (gh auth status) and retry.',
+      })
 
-          return true
-        }).pipe(Effect.withSpan('plugin publish', { attributes: { plugin: manifest.id, tag } }))
-      : false
+      return true
+    }).pipe(Effect.withSpan('plugin publish', { attributes: { plugin: manifest.id, tag } }))
+  const pushed = options.push && blocking.length === 0 && head !== null ? yield* publish(head) : false
 
   const integrity = yield* Store.contentHash(directory)
   const entry = source === null || repository === null ? null : entryOf({ manifest, source, version, integrity, repository, tag, subdirectory })

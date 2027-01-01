@@ -356,7 +356,15 @@ export const pluginsUpdate = defineOperation({
     }),
   }),
   output: Schema.Array(
-    Schema.Struct({ id: Schema.String, from: Schema.String, to: Schema.String, changed: Schema.Boolean, kept: Schema.optionalKey(Schema.Array(FileChange)) }),
+    Schema.Struct({
+      id: Schema.String,
+      from: Schema.String,
+      to: Schema.String,
+      changed: Schema.Boolean,
+      kept: Schema.optionalKey(Schema.Array(FileChange)),
+      /** The files the source check only flagged (a bundle wrapper, minified code), worded as a change: they never refuse an update. */
+      flagged: Schema.optionalKey(Schema.Array(FileChange)),
+    }),
   ),
   error: PluginManagerError,
 })
@@ -370,7 +378,14 @@ export const pluginsSync = defineOperation({
     'Make the installed plugins match plugins.lock.json: fetch each at its locked commit or version and verify its content hash. Use after copying a lockfile to another machine. Runs only when a person asked.',
   input: Schema.Struct({}),
   output: Schema.Array(
-    Schema.Struct({ id: Schema.String, integrity: Schema.String, fetched: Schema.Boolean, kept: Schema.optionalKey(Schema.Array(FileChange)) }),
+    Schema.Struct({
+      id: Schema.String,
+      integrity: Schema.String,
+      fetched: Schema.Boolean,
+      kept: Schema.optionalKey(Schema.Array(FileChange)),
+      /** The files the source check only flagged (a bundle wrapper, minified code), worded as a change: they never refuse a sync. */
+      flagged: Schema.optionalKey(Schema.Array(FileChange)),
+    }),
   ),
   error: PluginManagerError,
 })

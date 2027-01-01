@@ -26,7 +26,7 @@ import {
   pluginsInfo,
   type PackPlan,
 } from '../src/contracts.ts'
-import { managerBuiltins, scratch, session } from './harness.ts'
+import { managerBuiltins, scratch, session, writeFixture } from './harness.ts'
 
 /** The agent loop as configuration only: packs write its `agents`; no model is needed to check them. */
 const agentLoop = builtin({
@@ -41,6 +41,9 @@ const profile = { builtins: () => [...managerBuiltins, agentLoop] }
 const fixtures = (path: Path.Path) => path.join(import.meta.dirname, 'fixtures', 'claude-marketplace')
 
 const actions = (plan: { readonly items: PackPlan['items'] }) => plan.items.map(item => `${item.action} ${item.kind} ${item.id}`)
+
+/** A lockfile read only for the ids it holds, when a test proves that nothing was locked. */
+const LockedPlugins = Schema.Struct({ plugins: Schema.Record(Schema.String, Schema.Json) })
 
 const agentsOf = Effect.gen(function* () {
   const kernel = yield* Kernel
@@ -757,6 +760,56 @@ describe('packs schema 2', () => {
           assert.notInclude(failure.message, 'OperationFailed', 'the reason is the triggers plugin’s own, not its envelope')
           assert.deepStrictEqual(yield* agentsOf, [], 'the agent the install had added is gone again')
           assert.isTrue(Option.isNone(Option.fromNullishOr((yield* kernel.invoke(packsList, {})).find(pack => pack.name === 'broken'))))
+        }),
+      })
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
+  /**
+   * A pack is one decision (plans/work/plugin-source.md, point 4): every member carries the source a person edits
+   * before any of them is placed, so one output-only member refuses the whole pack and writes nothing.
+   */
+  it.live('a pack with one output-only member writes nothing, and names the member and the files it is missing', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const path = yield* Path.Path
+      const fs = yield* FileSystem.FileSystem
+      const good = path.join(dirs.sources, 'good')
+      yield* writeFixture({ directory: good, id: 'good' })
+      const bundled = path.join(dirs.sources, 'bundled')
+      yield* fs.makeDirectory(path.join(bundled, 'dist'), { recursive: true })
+      yield* fs.writeFileString(
+        path.join(bundled, 'notrecode.plugin.json'),
+        JSON.stringify({ id: 'bundled', version: '1.0.0', entry: 'dist/main.js', capabilities: { operations: [], permissions: [] } }),
+      )
+      yield* fs.writeFileString(path.join(bundled, 'dist', 'main.js'), 'export default 1\n')
+      yield* session({
+        home: dirs.home,
+        profile,
+        use: Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const pack: PackDocument = {
+            format: 'notrecode.pack',
+            schema: 2,
+            name: 'mixed',
+            description: 'One member carries no source.',
+            plugins: [
+              { id: 'good', source: good, grant: ['trusted'] },
+              { id: 'bundled', source: bundled, grant: ['trusted'] },
+            ],
+          }
+          const refused = yield* Effect.flip(kernel.invoke(packsInstall, { pack, confirm: true }))
+          assert.include(refused.message, 'mixed', 'the pack is named')
+          assert.include(refused.message, 'bundled', 'the member is named')
+          assert.include(refused.message, 'src/main.ts', 'the file it is missing is named')
+          assert.include(refused.hint, 'notre packs install mixed')
+          // Nothing from the pack: no member placed, no lock entry, no record.
+          assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'good')))
+          assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'bundled')))
+          assert.isFalse(yield* fs.exists(path.join(dirs.home, 'packs', 'installed', 'mixed.json')))
+          const lock = path.join(dirs.home, 'plugins.lock.json')
+          const locked = (yield* fs.exists(lock)) ? Schema.decodeUnknownSync(Schema.fromJsonString(LockedPlugins))(yield* fs.readFileString(lock)).plugins : {}
+          assert.deepStrictEqual(Object.keys(locked), [], 'no member is locked')
         }),
       })
     }).pipe(Effect.provide(NodeServices.layer)),
