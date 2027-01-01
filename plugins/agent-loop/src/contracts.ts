@@ -7,7 +7,7 @@ import { AccountChoice } from '@notrecode/runtime-contracts/account-choice'
 import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { RouteMove, RoutePickedBy } from '@notrecode/runtime-contracts/route-pick'
 import { TurnIsolation } from '@notrecode/runtime-contracts/turn-isolation'
-import { RunState, StoppedBy } from '@notrecode/runs/follow-contracts'
+import { RunFailureAction, RunState, StoppedBy } from '@notrecode/runs/follow-contracts'
 import { MessageAttachmentFailed, MessagePart, ThreadArchived, ThreadNotFound, ThreadsStorageFailure } from '@notrecode/threads/follow-contracts'
 import { Schema } from 'effect'
 
@@ -190,6 +190,8 @@ export class AgentLoopFailure extends Schema.TaggedError<AgentLoopFailure>()('Ag
   hint: Schema.String,
   /** Set when the turn was refused before starting because the thread's saved agent cannot take it (`'saved-agent'`). */
   refusal: Schema.optionalKey(Schema.Literal('saved-agent')),
+  /** The one next step a failed run offers beside Retry: `agent.compactAndContinue` or `agent.startNewThread`. */
+  action: Schema.optionalKey(RunFailureAction),
 }) {}
 
 export const ThreadErrors = [ThreadNotFound, ThreadArchived, ThreadsStorageFailure, MessageAttachmentFailed] as const
@@ -542,6 +544,35 @@ export const CompactResult = Schema.Struct({
 })
 export type CompactResult = typeof CompactResult.Type
 
+/**
+ * "Compact and continue" on a failed run: compacts the run's thread by force, then starts the run again (`runs.retry`).
+ * Offered when the history is too long for the model and one automatic compaction did not bring it under (turn.ts).
+ */
+export const agentCompactAndContinue = defineOperation({
+  id: 'agent.compactAndContinue',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description:
+    'Compacts the thread of a failed run by force (older turns become a summary), then retries the run. Spends model tokens. Runs only when the person asked.',
+  input: Schema.Struct({ runId: Schema.String }),
+  output: Schema.Struct({ runId: Schema.String, compacted: Schema.Boolean }),
+  error: Schema.Union([AgentLoopFailure, AgentRunNotFound]),
+})
+
+/**
+ * "Start a new thread" on a failed run whose fixed prompt alone is too long for the model: a new thread with the same
+ * title and project, where the person sends the next message.
+ */
+export const agentStartNewThread = defineOperation({
+  id: 'agent.startNewThread',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description: 'Starts a new thread with the same title and project as the thread of a failed run. Runs only when the person asked.',
+  input: Schema.Struct({ runId: Schema.String }),
+  output: Schema.Struct({ threadId: Schema.String }),
+  error: Schema.Union([AgentLoopFailure, AgentRunNotFound]),
+})
+
 export const contextCompact = defineOperation({
   id: 'context.compact',
   kind: 'mutation',
@@ -728,6 +759,8 @@ export const operations = [
   agentsOfThread,
   agentTools,
   contextCompact,
+  agentCompactAndContinue,
+  agentStartNewThread,
   agentEvents,
   agentContextInject,
   agentThreadRoute,

@@ -230,7 +230,7 @@ describe('what a thread reaches outside itself follows the rights in that thread
             ['landing.drop', { bookmark, reason: 'not needed' }],
           ]
           const reorder: Call = ['landing.reorder', { bookmark: 'l-shared' }]
-          const leftovers = ['abandon', 'land', 'remove', 'rescue'].map((verb): Call => [`leftovers.${verb}`, { ids: ['workspace:none'], confirm: true }])
+          const leftovers = ['abandon', 'land', 'remove', 'keepCopy'].map((verb): Call => [`leftovers.${verb}`, { ids: ['workspace:none'], confirm: true }])
           for (const [name, who] of strangers)
             yield* refused(made, who, [...on('l-secret'), ...on('l-lead'), ...on('l-none'), reorder, ...leftovers], true, name)
           for (const [name, who] of readers) yield* refused(made, who, on('l-shared'), true, name)

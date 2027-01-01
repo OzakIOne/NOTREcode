@@ -17,7 +17,7 @@ import {
 import { accountsImportFrom, ImportResult, type ImportRow } from '../import-contracts.ts'
 import { pagePart } from '@notrecode/web-plugin/page-part'
 import type { IslandModule } from '@notrecode/web-plugin'
-import { Clock, Context, Effect, Schema } from 'effect'
+import { Clock, Context, Effect, Schema, Stream } from 'effect'
 import { copyText, CopyUnavailable } from '@notrecode/web-plugin/clipboard'
 import { AccountNames } from '../account-names.ts'
 import { AccountParts } from './parts.ts'
@@ -33,6 +33,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { changeEvents } from '@notrecode/web-plugin/change-signals'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { pageSettingsUrl } from '@notrecode/web-plugin/page-settings-url'
 
 /**
  * Settings › Accounts as an Effect UI component: the CLI logins detected on this machine, one row per account with its
@@ -160,6 +161,8 @@ export const AccountsMessage = UiSchema.TaggedEnum({
   Copied: { account: Schema.String },
   /** An account's Details disclosure was pressed: its sign-in prose shown, or hidden again. */
   ToggledDetails: { account: Schema.String },
+  /** The address named an account (a notice's Sign in press), now or after the section was shown: its card's details open. */
+  OpenedByUrl: { account: Schema.String },
   /** Open AI accounts: the panel holding each account's usage, models and settings, instead of a copy of it here. */
   ClickedOpenPanel: {},
   /** A found login or DSH row was ticked or unticked. */
@@ -356,6 +359,13 @@ const foundSources = (model: Model) => {
   }
 }
 
+/** The account the address names: the current one on subscribe, then each change (a notice's Sign in press or a bell press asks for one). */
+export const openedByAddress = () =>
+  Stream.concat(
+    Stream.sync(() => AccountsMessage.OpenedByUrl({ account: pageSettingsUrl.of().read().account })),
+    pageSettingsUrl.of().changes.pipe(Stream.map(state => AccountsMessage.OpenedByUrl({ account: state.account }))),
+  )
+
 export const AccountsNoDeps = AccountsDef.make({
   init: $ =>
     $.set({
@@ -366,7 +376,8 @@ export const AccountsNoDeps = AccountsDef.make({
       copied: '',
       busy: false,
       error: '',
-      opened: [],
+      // The account the address names (a notice's Sign in press) opens on its card, where its sign-in command shows.
+      opened: pageSettingsUrl.of().read().account === '' ? [] : [pageSettingsUrl.of().read().account],
       dsh: null,
       unticked: [],
       now: 0,
@@ -397,6 +408,7 @@ export const AccountsNoDeps = AccountsDef.make({
     ClickedCheck: ($, { account }) => $.evolve({ busy: true, copied: '' }).run(CheckAccount.make({ account })),
     ClickedCopy: ($, { account, shell }) => $.run(CopyShell.make({ account, shell })),
     Copied: ($, { account }) => $.evolve({ copied: account }),
+    OpenedByUrl: ($, { account }) => ($.model.opened.includes(account) || account === '' ? $ : $.evolve({ opened: open => [...open, account] })),
     ToggledDetails: ($, { account }) => $.evolve({ opened: open => (open.includes(account) ? open.filter(each => each !== account) : [...open, account]) }),
     ClickedOpenPanel: $ => $.emit(AccountsEvents.OpenPanel({ kind: 'ai-accounts', params: {} })),
     Failed: ($, { message }) => $.evolve({ busy: false, error: message }),
@@ -404,7 +416,7 @@ export const AccountsNoDeps = AccountsDef.make({
     ClickedAddFound: $ => $.evolve({ busy: true, error: '' }).run(AddFound.make(foundSources($.model))),
     Imported: $ => $.evolve({ busy: false, unticked: [], error: '', asked: $.model.asked + 1 }).emit(AccountsEvents.Changed()),
   },
-  subscriptions: ({ model }) => [Subscription.make('accounts', model.asked, accountsRead)],
+  subscriptions: ({ model }) => [Subscription.make('accounts', model.asked, accountsRead), Subscription.make('settingsAccount', openedByAddress())],
   view: (h, model) => {
     const scope = h.props.scope ?? 'accounts'
     const id = (name: string) => `${scope}-${name}`

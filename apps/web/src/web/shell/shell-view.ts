@@ -1,6 +1,7 @@
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { type Panel, Layouts, Rails } from '@notrecode/runtime-contracts/layout'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { pagePart } from '@notrecode/web-plugin/page-part'
 import { HintActions } from '@notrecode/web-plugin/hint-actions'
 import { SettingsGroups } from '@notrecode/web-plugin/settings-groups'
@@ -133,7 +134,7 @@ const splitStyles = {
 /** The time of day a side chat was made, with its date once that is another day. */
 const clockOf = (at: number): string => {
   const made = new Date(at)
-  const time = made.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const time = TextKit.time({ at })
   return made.toDateString() === new Date(WallClock.currentTimeMillis()).toDateString()
     ? time
     : `${made.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`

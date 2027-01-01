@@ -28,6 +28,7 @@ import { CompactingFor } from './turn-messages.ts'
 import { agentsDetailDomain } from './contributions/agents-detail.ts'
 import { agentsDomain } from './contributions/agents.ts'
 import { compactionDomain } from './contributions/compaction.ts'
+import { failureActionDomain } from './contributions/failure-actions.ts'
 import { composerDomain } from './contributions/composer.ts'
 import { contextDomain } from './contributions/context.ts'
 import { contextReportDomain } from './contributions/context-report.ts'
@@ -72,6 +73,7 @@ export const agentLoopContributionDomains: ReadonlyArray<ContributionDomain> = [
   contextReportDomain,
   toolsDomain,
   compactionDomain,
+  failureActionDomain,
   settingsDomain,
   exposureDomain,
   eventsDomain,

@@ -74,8 +74,25 @@ yes; that is wanted: an answer gets lost, a line does not.
 
 Limits: five tasks only show a large difference. It was a small scratch project with stand-in Work tools, the bugs were
 put in by the author of the trial, who also judged it knowing which side was which, and the project's own notes named the
-plan file, which helps both sides. What the text costs in long, real turns is not measured
-(`^wq5t8n3c` in [plans/work/lead-tools-in-repo.md](../../plans/work/lead-tools-in-repo.md)).
+plan file, which helps both sides.
+
+The first week of real use (25 December 2026 to 1 January 2027), counted read-only:
+
+| New open lines in the plans, all agents               | Share        |
+| ----------------------------------------------------- | ------------ |
+| Finished by the end of the week                       | about 35 %   |
+| Second line for the same work                         | about 0.5 %  |
+| Dropped, or overtaken by another change               | about 0.7 %  |
+| **Output tokens of Claude Code**                      |              |
+| Steps that read the board or save, of turns that save | 12 to 19 %   |
+| The same steps, of all output                         | 1.6 to 2.5 % |
+
+The lower share counts only the calls themselves, the higher one everything the agent wrote in the same step.
+
+Limits: there is no week without the text to compare with, so this shows what saving costs, not what the text causes. Planned
+steps of a plan count as lines too. Second lines were found by comparing texts and reading the closest pairs, so the real
+share can be higher. The token shares come from the session files still on disk, about half of that week's Claude Code
+output. Asks are another matter: about 15 % of the captured ones were merged as duplicates.
 
 ## What an item waits on
 

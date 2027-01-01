@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
-import { describe, it } from '@effect/vitest'
+import { assert, describe, it } from '@effect/vitest'
 import type { ReplayMarker } from '@notrecode/threads/contracts'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Effect } from 'effect'
 import { ScrubberEvents } from '@notrecode/threads/web/scrub'
 import { Scrubber, type ScrubberProps } from '@notrecode/threads/web/scrubber'
@@ -165,10 +166,14 @@ describe('the replay scrubber', () => {
 
   it.effect('the transport is icons with the time and the step count beside them, and Live at the end', () =>
     Effect.gen(function* () {
+      // A local 01:01: the reader's own clock form (12 or 24 hours) from the one function, which writes no leading zero.
       const minute = 60_000
-      const markers = [marker('ask', 0, { at: 0 }), marker('edit', 1, { at: minute, kind: 'edit' }), marker('later', 2, { at: 2 * minute })]
+      const edit = new Date(2026, 11, 9, 1, 1).getTime()
+      const clock = TextKit.time({ at: edit })
+      assert.notMatch(clock, /^0\d:/u, 'the hour has no leading zero')
+      const markers = [marker('ask', 0, { at: edit - minute }), marker('edit', 1, { at: edit, kind: 'edit' }), marker('later', 2, { at: edit + minute })]
       const s = yield* HtmlScene.make(Scrubber, { ...base, markers, at: 'edit', timeline: true })
-      s.expect(control('replay-time')).toHaveText(`${new Date(minute).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · 2/3`)
+      s.expect(control('replay-time')).toHaveText(`${clock} · 2/3`)
       s.expect(control('replay-play')).toHaveAttribute('aria-label', 'Play')
       s.expect(control('replay-close')).toHaveAttribute('aria-label', 'Back to live')
     }),

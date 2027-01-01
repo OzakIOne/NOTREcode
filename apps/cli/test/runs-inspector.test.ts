@@ -82,7 +82,7 @@ describe('notre runs timeline / children and notre pr-steward', () => {
         assert.isTrue(enabled.success, enabled.output)
         const watched = yield* notre(['pr-steward', 'watch', 'acme/app', '--number', '12', '--thread', threadId, '--gh', gh, '--every', '5m'])
         assert.isTrue(watched.success, watched.output)
-        assert.include(watched.stdout, 'PR acme/app#12 "Add durable sagas": OPEN · review CHANGES_REQUESTED · checks failing (lint) · behind base')
+        assert.include(watched.stdout, 'pull request acme/app#12 "Add durable sagas": OPEN · review CHANGES_REQUESTED · checks failing (lint) · behind base')
         assert.include(watched.stdout, 'updated-branch')
         assert.include(watched.stdout, 'woke-agent')
         yield* notre(['pr-steward', 'list'])

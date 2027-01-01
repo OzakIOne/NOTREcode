@@ -19,6 +19,7 @@ const lockedStore = Layer.succeed(UsageStore, {
   append: () => Effect.fail(new UsageStoreError({ reason: 'database is locked' })),
   report: () => Effect.succeed({ groups: [] }),
   calls: () => Effect.succeed([]),
+  runCalls: () => Effect.fail(new UsageStoreError({ reason: 'database is locked' })),
   timing: () => Effect.succeed({ ttftCalls: 0, ttftMs: 0, outputMs: 0, outputTokens: 0 }),
   lastTurn: () => Effect.succeed({ outputMs: 0, outputTokens: 0 }),
   turns: () => Effect.succeed({ readTo: { updatedAt: 0, runId: '' }, ended: { toolMs: 0, activeMs: 0, waitingMs: 0 }, open: [] }),

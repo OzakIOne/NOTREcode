@@ -172,6 +172,8 @@ describe('Terminal panel', () => {
           const answer = { text: ['Say hello:\n\n```bash\necho "ran $((40 + 2)) from the answer"\n```'] }
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([answer, answer]), {
             devArgs: ['--default-model', 'scripted/default', '--token', 'web-test-owner'],
+            // The folder a reused terminal is typed into (`cd '<folder>'`) shows in the picture: a fixture name, not the runner's.
+            homeName: 'example-project',
             // The same shell and prompt on every machine: a person's own prompt puts their account and machine name in the
             // screenshots. Bash runs PROMPT_COMMAND before each prompt, so after the machine's own profile set another one.
             env: { NOTRECODE_WEB_OWNER: '1', SHELL: '/bin/bash', PROMPT_COMMAND: "PS1='$ '", BASH_SILENCE_DEPRECATION_WARNING: '1' },

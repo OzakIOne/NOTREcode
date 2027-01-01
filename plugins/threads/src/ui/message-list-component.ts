@@ -69,6 +69,9 @@ const MessageListDef = Html.component({
   events: Event,
 })
 
+/** What the list emits, for a host that mounts it on its own (the scene viewer's island). */
+export const MessageListEvents = Event
+
 const styles = {
   /** Takes no place of its own in the row of buttons it stands in. */
   // The row it hangs in lets presses through to the messages; the list takes them.

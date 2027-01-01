@@ -4,6 +4,7 @@ import { Button } from '@effect/ui-kit'
 import { Context, Effect, Schema, Stream } from 'effect'
 import { panelClasses, panelIcons, PanelParts } from '@notrecode/web-plugin/panel'
 import { css } from '@notrecode/design/css'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
@@ -120,7 +121,7 @@ const styles = {
 const AccessDef = Html.component({ name: 'AccessRequests', model: Model, message: AccessMessage, events: IslandEvents })
 
 /** `12:04` on the owner's machine: when the request stops waiting. */
-const expires = (at: number): string => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+const expires = (at: number): string => TextKit.time({ at })
 
 const rowView = AccessDef.fragment((h, model: Model, request: typeof AccessRequest.Type) =>
   h.li

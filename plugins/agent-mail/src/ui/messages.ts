@@ -1,6 +1,7 @@
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -69,7 +70,7 @@ const styles = {
   body: css.class({ margin: 0, fontSize: 'sm', color: 'fg', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }),
 }
 
-const time = (at: number | null) => (at === null ? '' : new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+const time = (at: number | null) => (at === null ? '' : TextKit.time({ at }))
 
 /** When it was sent, read and answered: the moments it has reached, in order. */
 const moments = (mail: Mail) => [time(mail.createdAt), time(mail.readAt), time(mail.answeredAt)].filter(text => text !== '').join(' · ')

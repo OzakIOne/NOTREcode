@@ -155,7 +155,7 @@ describe('notre secrets', () => {
       // One literal space after the id column, so an id that fills the column never runs into the writes cell.
       assert.match(backends.stdout, /^BACKEND {7}WRITES {2}STATE {4}WHERE$/mu, backends.stdout)
       assert.match(backends.stdout, /^file +yes +ready +.*store\.json \(plain text, 0600\)$/mu, backends.stdout)
-      assert.include(backends.stdout, 'a new key is written to file')
+      assert.include(backends.stdout, 'a new secret is written to file')
       assert.notInclude(backends.stdout, '\t')
       // `--json` is the same report it always was: the rendering is text, never the data.
       const json = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['secrets', 'backends', '--json'] })

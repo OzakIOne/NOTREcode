@@ -134,7 +134,7 @@ describe('accounts.working', () => {
       yield* kernel.invoke(accountsAdd, { id: 'other', kind: 'claude' })
       const choose = kernel.invoke(accountsUseForThread, { thread: 'works', account: 'chosen' })
       const thread = kernel.invoke(accountsThread, { thread: 'works' }).pipe(Effect.map(found => found.accounts))
-      const chosen = { kind: 'claude' as const, account: 'chosen', pinned: true }
+      const chosen = { kind: 'claude' as const, account: 'chosen', pinned: true, setBy: 'person' as const }
       yield* choose
       assert.deepStrictEqual(yield* thread, [chosen], 'no turn yet')
       yield* TestClock.adjust('1 minute')

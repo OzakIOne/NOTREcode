@@ -1,7 +1,8 @@
 ┌─ threads 0 ──────────┐┌─ new thread ─────────────────────────────────────────┐
-│/┌─ Notification rules · quiet hours · 27 ──────────────────────────────────┐ │
+│/┌─ Notification rules · quiet hours · 29 ──────────────────────────────────┐ │
 │ │ › Quiet hours                           off                              │ │
 │ │   ● All notifications                   on                               │ │
+│ │   ● A background command writes a lot … on                               │ │
 │ │   ● A budget is exceeded                on                               │ │
 │ │   ● A budget nears its limit            on                               │ │
 │ │   ● A change did not land               on                               │ │
@@ -16,8 +17,7 @@
 │ │   ● Agent mail arrives                  on                               │ │
 │ │   ● An account sign-in ends soon, or h… on                               │ │
 │ │   ● An account sign-in waits for you    on                               │ │
-│ │   ● An agent CLI asks for attention     on                               │ │
-│ │   ● An agent CLI update is available    on                               │─┘
+│ │   ● An agent CLI asks for attention     on                               │─┘
 │ │ [q] Quiet hours on or off  [b] Blocking breaks through  [esc] close      │─┐
 │ └──────────────────────────────────────────────────────────────────────────┘ │
 └──────────────────────┘└──────────────────────────────────────────────────────┘

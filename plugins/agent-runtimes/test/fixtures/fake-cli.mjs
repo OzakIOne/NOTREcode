@@ -547,6 +547,31 @@ if (mode === 'codex' && argv.includes('app-server')) {
     { question: 'Which runtime?', header: 'Runtime', multiSelect: false, options: [{ label: 'Node' }, { label: 'Bun' }] },
     { question: 'Which cache?', header: 'Cache', multiSelect: false, options: [{ label: 'Memory' }, { label: 'Disk' }] },
   ]
+  // A batch as agents really ask: a paragraph with described choices, one very long question, one short.
+  const longBatchQuestions = [
+    {
+      question:
+        'The review folder still holds the before and after pictures of the last three reviews, about 40 MB in all. Nobody has looked at two of them yet, and the newest one was answered this morning. Should I delete the pictures of the answered review now, keep every picture until each review is answered, or move them into the archive folder and keep only the newest set here?',
+      header: 'Old pictures',
+      multiSelect: false,
+      options: [
+        { label: 'Keep all', description: 'Nothing is deleted until every review is answered' },
+        { label: 'Delete answered', description: 'Only the pictures of the review answered this morning go' },
+        { label: 'Archive', description: 'Move them to the archive folder, keep the newest set here' },
+      ],
+    },
+    {
+      question: Array.from(
+        { length: 14 },
+        (_, index) =>
+          `Step ${String(index + 1)}: the retention job reads the folder, compares each picture with the review that asked for it, and keeps the ones a person has not answered yet.`,
+      ).join('\n\n'),
+      header: 'Retention',
+      multiSelect: false,
+      options: [{ label: 'Run it nightly' }, { label: 'Run it weekly' }],
+    },
+    { question: 'Tell the other lead?', header: 'Notice', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] },
+  ]
   const singleQuestions = [
     { question: 'Ship the release?', header: 'Release', multiSelect: false, allowCustom: true, options: [{ label: 'Yes' }, { label: 'No' }] },
   ]
@@ -562,6 +587,7 @@ if (mode === 'codex' && argv.includes('app-server')) {
         read(line.uuid)
         // Only this prompt asks; any other turn plays the recorded one, with its stdin still open until the result.
         if (parkedDirectory !== undefined) passParked()
+        else if (text.includes('ask long batch')) ask(longBatchQuestions)
         else if (text.includes('ask batch')) ask(batchQuestions)
         else if (text.includes('ask single')) ask(singleQuestions)
         else if (text.includes('one-field form')) passForm({ approve: { type: 'boolean' } })

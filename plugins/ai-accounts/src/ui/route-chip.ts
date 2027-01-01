@@ -1,4 +1,5 @@
 import { defaultAgents } from '../default-agents.ts'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { threadChanged } from '@notrecode/threads/latest-messages'
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html, HtmlSubscription } from '@effect/ui/html'
@@ -14,7 +15,6 @@ import { providerIcon } from '@notrecode/web-plugin/provider-icon'
 import { css } from '@notrecode/design/css'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { accountsList, accountsThread } from '../contracts.ts'
-import { TextKit } from '@notrecode/runtime-contracts/text'
 
 /**
  * The thread header names the account, the model and the reasoning effort the thread runs on (owner rounds 8 and 11):
@@ -296,16 +296,16 @@ const shortModel = (model: string) => model.slice(model.indexOf('/') + 1)
 const routeWords = (route: { readonly account: string | null; readonly model: string; readonly effort: string | null }) =>
   [route.account, shortModel(route.model), route.effort].filter(word => word !== null).join(' · ')
 
-const timeOf = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+const timeOf = (date: Date) => TextKit.time({ at: date.getTime() })
 const dayOf = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
 
 /** `14:02–15:40` within one day, `2 Dec 14:02 – 3 Dec 09:10` across days. */
 const spanWords = (row: RouteRow) => {
   const first = new Date(row.firstAt)
   const last = new Date(row.lastAt)
-  if (first.toDateString() !== last.toDateString()) return `${dayOf.format(first)} ${timeOf.format(first)} – ${dayOf.format(last)} ${timeOf.format(last)}`
+  if (first.toDateString() !== last.toDateString()) return `${dayOf.format(first)} ${timeOf(first)} – ${dayOf.format(last)} ${timeOf(last)}`
   const day = first.toDateString() === new Date().toDateString() ? '' : `${dayOf.format(first)} `
-  const [from, to] = [timeOf.format(first), timeOf.format(last)]
+  const [from, to] = [timeOf(first), timeOf(last)]
   return from === to ? `${day}${from}` : `${day}${from}–${to}`
 }
 

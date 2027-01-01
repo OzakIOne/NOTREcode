@@ -108,6 +108,18 @@ LAND_RED_BEFORE=off run_gate
 check "LAND_RED_BEFORE=off keeps the usual order" '! echo "$SELECTARGS" | grep -q -- --red-before'
 run_gate
 check "the selector gets the reds of the kept gates by default" 'echo "$SELECTARGS" | grep -q -- "--red-before $G/red-before.files" && [ "$(cat "$G/red-before.files")" = "$(printf "a.test.ts\nb.test.ts")" ]'
+# b.test.ts runs green in that gate and a.test.ts is red in it; the gate's folder goes, its note of the green one stays.
+printf ' \342\234\223 |unit| b.test.ts (1 test) 3ms\n \342\235\257 |unit| a.test.ts (1 test | 1 failed) 3ms\n   \303\227 holds 3ms\n' >"$G/tests.log"
+keep_logs() { (LAND_SOURCE_ONLY=1; . "$LG"; MEMBERS=(l-two); rm -rf "$(keep_gate_logs "$1")"); }
+keep_logs host
+LAND_RED_BEFORE_GREEN=1 run_gate
+check "a gate its host broke lets no file leave the reds of the kept gates" '[ "$(cat "$G/red-before.files")" = "$(printf "a.test.ts\nb.test.ts")" ]'
+printf ' \342\234\223 |unit| b.test.ts (1 test) 3ms\n \342\235\257 |unit| a.test.ts (1 test | 1 failed) 3ms\n   \303\227 holds 3ms\n' >"$G/tests.log"
+keep_logs ready
+run_gate
+check "one green gate is not enough by default" '[ "$(cat "$G/red-before.files")" = "$(printf "a.test.ts\nb.test.ts")" ]'
+LAND_RED_BEFORE_GREEN=1 run_gate
+check "a file that ran green in enough later gates leaves them, a red one stays" '[ "$(cat "$G/red-before.files")" = a.test.ts ]'
 printf "if (arg === '--budget') {}\n" >"$W/tooling/test-select/main.ts"
 run_gate
 check "a tree whose selector lacks --red-before gets the call without it" 'echo "$SELECTARGS" | grep -q -- --budget && ! echo "$SELECTARGS" | grep -q -- --red-before'

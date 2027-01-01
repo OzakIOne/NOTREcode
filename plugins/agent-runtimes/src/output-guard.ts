@@ -17,12 +17,16 @@ interface Followed {
   readonly owner: Owner
   readonly taskId: string
   name: string
+  /** The call that started the command (`tool_use_id` of its `task_started`): what the person's Stop names. */
+  callId: string | undefined
   /** Where its output goes, once the CLI said it. Nothing is read before. */
   file: string | undefined
   size: number
   /** When it was first seen or last grew. */
   grewAt: number
   told: boolean
+  /** The person's own row was written for it (`notices`), so its end updates that row. */
+  noticed: boolean
   /** Not told again before this: the last try failed. */
   retryAt: number
 }
@@ -34,8 +38,26 @@ export interface LargeOutput {
   readonly name: string
   readonly file: string
   readonly size: number
+  /** The call that started the command, when Claude Code named it. */
+  readonly callId?: string | undefined
   /** The free space of its disk, when that is why it is told. */
   readonly free?: number | undefined
+}
+
+/** A command the person's row is about ended: by a stop Claude Code confirmed, or by itself. */
+export interface CommandEnd {
+  readonly owner: Owner
+  readonly taskId: string
+  readonly callId: string
+  readonly name: string
+  readonly size: number
+  readonly stopped: boolean
+}
+
+/** The person's own row of each such command (`background-output-notice.ts`); none when the setting is off. */
+export interface PersonNotices<R> {
+  readonly told: (output: LargeOutput) => Effect.Effect<void, never, R>
+  readonly ended: (end: CommandEnd) => Effect.Effect<void, never, R>
 }
 
 /** All in bytes. */
@@ -51,7 +73,8 @@ const retryAfterMs = 60_000
 
 const once = ({ owner, taskId }: Pick<LargeOutput, 'owner' | 'taskId'>) => `background-output:${owner.threadId}:${taskId}`
 
-const wordsOf = (output: LargeOutput, title: string) => {
+/** The words a running turn reads of its command (the steer): kept as they were, the person's row says the rest. */
+export const wordsOf = (output: LargeOutput, title: string) => {
   const thread = title === '' ? `thread:${output.owner.threadId}` : `"${title}" (thread:${output.owner.threadId})`
   const command = output.name === '' ? 'A background command' : `The background command "${output.name}"`
   const low = output.free === undefined ? '' : ` The disk has only ${TextKit.bytes(output.free)} left.`
@@ -65,6 +88,8 @@ const wordsOf = (output: LargeOutput, title: string) => {
  */
 export class OutputGuard {
   readonly #commands = new Map<string, Followed>()
+  /** The ends of commands whose person's row is open, read since the last check: written there, once. */
+  readonly #ends: Array<CommandEnd> = []
 
   /** One per installation home of this process, so a settings change does not forget the commands that run. */
   static readonly of = (home: string): OutputGuard => {
@@ -81,27 +106,41 @@ export class OutputGuard {
     for (const { taskId, file } of SessionLines.outputsNamed(line)) this.follow(owner, { taskId, file })
     if (line.type !== 'system') return
     if (line.subtype === 'task_notification') {
-      if (line.task_id !== undefined) this.#commands.delete(once({ owner, taskId: line.task_id }))
+      if (line.task_id === undefined) return
+      const key = once({ owner, taskId: line.task_id })
+      const known = this.#commands.get(key)
+      // A command whose person's row is open says how it ended: a stop Claude Code confirmed, or its own end.
+      if (known?.noticed === true && known.callId !== undefined)
+        this.#ends.push({ owner, taskId: known.taskId, callId: known.callId, name: known.name, size: known.size, stopped: line.status === 'stopped' })
+      this.#commands.delete(key)
       return
     }
-    const started = line.subtype === 'task_started' && line.task_id !== undefined ? [{ task_id: line.task_id, description: line.description }] : []
-    for (const { task_id: taskId, description: name } of [...started, ...(line.tasks ?? [])]) if (name !== undefined) this.follow(owner, { taskId, name })
+    // The call that started a command is named by its `task_started` only; a listed task keeps the call it was given.
+    if (line.subtype === 'task_started' && line.task_id !== undefined && line.description !== undefined)
+      this.follow(owner, { taskId: line.task_id, name: line.description, callId: line.tool_use_id })
+    for (const { task_id: taskId, description: name } of line.tasks ?? []) if (name !== undefined) this.follow(owner, { taskId, name })
   }
 
-  readonly follow = (owner: Owner, command: { readonly taskId: string; readonly name?: string | undefined; readonly file?: string | undefined }): void => {
+  readonly follow = (
+    owner: Owner,
+    command: { readonly taskId: string; readonly name?: string | undefined; readonly file?: string | undefined; readonly callId?: string | undefined },
+  ): void => {
     const key = once({ owner, taskId: command.taskId })
     const known = this.#commands.get(key) ?? {
       owner,
       taskId: command.taskId,
       name: '',
+      callId: undefined,
       file: undefined,
       size: 0,
       grewAt: Number.NaN,
       told: false,
+      noticed: false,
       retryAt: 0,
     }
     known.name = command.name?.replaceAll(/\s+/gu, ' ').trim().slice(0, 200) ?? known.name
     known.file = command.file ?? known.file
+    known.callId = command.callId ?? known.callId
     this.#commands.set(key, known)
   }
 
@@ -109,15 +148,21 @@ export class OutputGuard {
    * One size read per followed file, and one of the free space only when a file is past `suspect`. A file that is gone, and
    * a command that wrote nothing for `quietMs`, are followed no more: a CLI that was killed reports no end.
    */
-  readonly check = <E, R, E2, R2>(options: {
+  readonly check = <E, R, E2, R2, R3 = never>(options: {
     readonly limits: OutputLimits
     readonly quietMs: number
     readonly freeBytes: (directory: string) => Effect.Effect<number, E, R>
     readonly tell: (output: LargeOutput) => Effect.Effect<void, E2, R2>
+    /** The person's own row, when `backgroundOutputPersonNotice` is on; absent, no row is written or updated. */
+    readonly notices?: PersonNotices<R3> | undefined
   }) => {
     const commands = this.#commands
+    const ends = this.#ends
+    const notices = options.notices
 
     return Effect.gen(function* () {
+      const finished = ends.splice(0)
+      if (notices !== undefined) yield* Effect.forEach(finished, end => notices.ended(end), { discard: true })
       if (commands.size === 0) return
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -134,13 +179,27 @@ export class OutputGuard {
         if (file === undefined || gone || command.told || now < command.retryAt || size <= Math.min(options.limits.suspect, options.limits.size)) return
         const free = size > options.limits.size ? undefined : Option.getOrUndefined(yield* Effect.option(options.freeBytes(path.dirname(file))))
         if (size <= options.limits.size && (free === undefined || free >= options.limits.free)) return
-        command.told = yield* options.tell({ owner: command.owner, taskId: command.taskId, name: command.name, file, size, free }).pipe(
+        const output: LargeOutput = {
+          owner: command.owner,
+          taskId: command.taskId,
+          name: command.name,
+          file,
+          size,
+          free,
+          ...(command.callId === undefined ? {} : { callId: command.callId }),
+        }
+        command.told = yield* options.tell(output).pipe(
           Effect.as(true),
           Effect.catchCause(cause =>
             Effect.as(Effect.logWarning('the notice of a large background output was not posted; it is tried again in a minute', { cause }), false),
           ),
         )
         if (!command.told) command.retryAt = now + retryAfterMs
+        // The person's row names the call that started the command: without it there is no Stop to offer, so no row.
+        if (command.told && notices !== undefined && command.callId !== undefined) {
+          command.noticed = true
+          yield* notices.told(output)
+        }
       })
       yield* Effect.forEach([...commands], ([key, command]) => look(key, command), { discard: true })
     })

@@ -212,6 +212,43 @@ const drawn = {
   threads: {
     draw: ({ element, client, state, scene }: SceneDraw) =>
       Effect.gen(function* () {
+        // The Messages list over a thread (`threads-messages*`): the turns come through the scene's own `threads.turns` answer,
+        // as the thread panel reads them, and the list opens on them (`plugins/threads/src/ui/message-list-component.ts`).
+        if (scene.startsWith('threads-messages')) {
+          const contracts = yield* loading(() => import('@notrecode/threads/contracts'))
+          const messages = yield* loading(() => import('@notrecode/threads/web/message-list-component'))
+          const { turns } = yield* client.invoke(contracts.threadsTurns, { thread: 'bookshop' }).pipe(Effect.orDie)
+          const box = panelBox(element, state === 'phone' ? '640px' : '720px')
+          box.style.position = 'relative'
+          // The list hangs from the `messages-open-<panel>` element the thread panel draws (read from the page, not a prop). The
+          // scene draws no panel, so it draws that anchor at the foot of its box, as the composer scene does; without it the list
+          // opens at the page's corner over the viewer's own menu.
+          const anchor = document.createElement('div')
+          anchor.id = 'messages-open-scene-messages'
+          anchor.className = boxFoot
+          box.append(anchor)
+          yield* mountIsland({
+            component: messages.MessageList,
+            events: messages.MessageListEvents,
+            props: {
+              open: true,
+              panel: 'scene-messages',
+              // The list opens at the newest message's time: a fixed instant, so the day names never read the real clock.
+              at: turns.at(-1)?.at ?? 0,
+              turns,
+              read: 'done',
+              failedLatest: false,
+              seq: null,
+              callsHidden: false,
+              offersCalls: false,
+            },
+            element: box,
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          yield* whenDrawn(element, '[data-part="message-list"]', 'show')
+          return
+        }
         // The threads over a folded sidebar's rail (`threads-rail-*`): the island draws in a 60 px column, the rail's own
         // width, so a picture of it is a picture of the rail's section.
         if (scene.startsWith('threads-rail')) {

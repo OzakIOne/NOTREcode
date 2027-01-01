@@ -129,6 +129,8 @@ export const RunControlFacts = Schema.Struct({
   pendingApproval: Schema.NullOr(RunApproval),
   /** The explained wait the run rests in: the card's countdown line with Retry now and Stop. */
   pendingWait: Schema.NullOr(RunWait),
+  /** The next step a failed run offers beside Retry: its button's label and the operation a press calls with `{ runId }`. */
+  action: Schema.NullOr(Schema.Struct({ label: Schema.String, operation: Schema.String })),
   /** The run is held back for its project's settings: the card says why, with the command to copy. */
   held: Schema.NullOr(RunHeld),
   /** The held run's command was copied from the card. */
@@ -162,6 +164,7 @@ const emptyFacts: RunControlFacts = {
   reason: '',
   pendingApproval: null,
   pendingWait: null,
+  action: null,
   held: null,
   copied: false,
   decided: null,

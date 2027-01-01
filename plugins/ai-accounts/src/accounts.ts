@@ -521,7 +521,9 @@ export const makeAccounts = (deps: AccountsDeps) => {
       secret: input.secret ?? null,
       provider: input.provider ?? null,
       enabled: input.enabled ?? true,
-      priority: input.priority ?? 0,
+      // The first account of a kind is its default (lowest priority wins); a later one goes last, so it never takes the
+      // default from the account the kind already has, even after that one was moved back and the default removed.
+      priority: input.priority ?? existing.reduce((last, each) => Math.max(last, each.account.priority + 1), 0),
       labels: input.labels ?? [],
       allowExtraUsage: input.allowExtraUsage ?? false,
       ...(input.expectedIdentity === undefined ? {} : { expectedIdentity: input.expectedIdentity }),

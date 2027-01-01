@@ -499,12 +499,8 @@ const blockedOf = (status: UpdateStatus): string | null => {
     : 'This checkout cannot be fast-forwarded from here: update it by hand with the commands below.'
 }
 
-/** `HH:MM` in the reader's zone for a local deadline. */
-const clockOf = (at: number | null): string => {
-  if (at === null) return ''
-  const date = new Date(at)
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
+/** The clock of a local deadline, in the reader's own form: `9:05`. */
+const clockOf = (at: number | null): string => (at === null ? '' : TextKit.time({ at }))
 
 /** One revision row: short id (linked on GitHub), subject, author and age. */
 const revisionRow = UpdateDef.fragment((h, model: UpdateModel, input: { readonly repository: string | null; readonly revision: IncomingRevision }) => {

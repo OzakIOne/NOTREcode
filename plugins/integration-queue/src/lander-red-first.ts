@@ -68,8 +68,27 @@ const head = (input: {
     .map(entry => entry.file)
 }
 
-/** Every file that was a new red in one of these gates, a broken gate left out. */
-const before = (gates: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray<string> =>
-  [...new Set(gates.map(red => new Set(red)).flatMap(red => (red.size >= brokenGate ? [] : [...red])))].toSorted()
+/** The test files one earlier gate named, and when it ran (`20261222-101500`, the head of its folder's name). */
+interface Named {
+  readonly at: string
+  readonly files: ReadonlyArray<string>
+}
+
+/**
+ * Every file that was a new red in one of these gates, a broken gate left out, until `leaveAfter` later gates ran it
+ * green. Its next new red brings it back. With 0 a file stays as long as the gate that saw it red is kept.
+ */
+const before = (input: { readonly reds: ReadonlyArray<Named>; readonly greens: ReadonlyArray<Named>; readonly leaveAfter: number }): ReadonlyArray<string> => {
+  const lastRed = new Map<string, string>()
+  for (const { at, files } of input.reds) {
+    const red = new Set(files)
+    if (red.size >= brokenGate) continue
+    for (const file of red) if (at > (lastRed.get(file) ?? '')) lastRed.set(file, at)
+  }
+  const green = new Map<string, number>()
+  for (const { at, files } of input.greens) for (const file of new Set(files)) if (at > (lastRed.get(file) ?? at)) add(green, file)
+
+  return [...lastRed.keys()].filter(file => input.leaveAfter === 0 || (green.get(file) ?? 0) < input.leaveAfter).toSorted()
+}
 
 export const LanderRedFirst = { before, head }

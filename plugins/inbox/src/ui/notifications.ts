@@ -1000,7 +1000,8 @@ export const NotificationInboxNoDeps = Definition.make({
                     )
                   : [],
               // Otherwise only the decisions the row carries as data: a surface never invents an answer for it.
-              actions.length === 0
+              // Decisions and declared answers share one row, so a notice's presses read side by side, never as two stacked blocks.
+              actions.length === 0 && (answers.length === 0 || choices.length > 0)
                 ? []
                 : h.div
                     .attr('data-part', 'actions')
@@ -1014,13 +1015,8 @@ export const NotificationInboxNoDeps = Definition.make({
                           .class(decisionButtons[action.style], styles.touch)
                           .children(action.label),
                       ),
+                      answers.length === 0 || choices.length > 0 ? [] : answers.map((answer, index) => answerButton(item, answer, index)),
                     ),
-              answers.length === 0 || choices.length > 0
-                ? []
-                : h.div
-                    .attr('data-part', 'answers')
-                    .class(styles.actions)
-                    .children(answers.map((answer, index) => answerButton(item, answer, index))),
             ),
         )
     }

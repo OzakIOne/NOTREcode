@@ -303,6 +303,7 @@ and says which of its own lines it retracts.
       their cache away. Starts again: no turn on that thread for 4 hours; then
       `notre config unset agent-loop.modelRoute --scope thread --thread <id> --remote` for each id in
       `.tmp/opus-default/2026-12-29/claude-work-pinned-5-6.txt` of the orchestrator's folder. ^pm6w3k2q
+- [ ] API-key accounts all share the kind `api`, so the rule that an added account becomes the default only when it is the first of its kind (gs5pcb4p, `plugins/ai-accounts/src/accounts.ts`, the priority given on add) lets a second provider's first key land behind another provider's keys: for API-key accounts "first of its kind" must mean "first of its provider". From gs5pcb4p. ^apkyf7r2
 
 ## Can one model have defaults across providers and harnesses? (6e1e5tze)
 

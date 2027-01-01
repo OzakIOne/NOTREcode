@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { SceneIndex } from '@notrecode/ui-scenes/discovery'
 import { SceneKernel } from '@notrecode/ui-scenes/kernel'
 import { threadsAtWork } from '@notrecode/threads/at-work'
-import { threadsList } from '../src/contracts.ts'
+import { threadsList, threadsTurns } from '../src/contracts.ts'
 import { threadsFacts } from '../src/facts-contracts.ts'
 import { projectsList } from '../src/projects-contracts.ts'
 import { RailThreads } from '../src/ui/rail-threads.ts'
@@ -18,11 +18,13 @@ const kernelFor = (id: string) => {
 }
 
 describe('the thread scenes', () => {
-  it('declares one scene per state of the list, the phone, and the folded rail in 0, 3 and 12 threads', () => {
+  it('declares one scene per state of the list, the phone, the Messages list and the folded rail in 0, 3 and 12 threads', () => {
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/threads/ui/scenes.ts', scenes }]).toSorted(), [
       'threads-empty',
       'threads-error',
       'threads-loading',
+      'threads-messages',
+      'threads-messages-phone',
       'threads-phone',
       'threads-populated',
       'threads-rail-none',
@@ -46,6 +48,23 @@ describe('the thread scenes', () => {
         assert.strictEqual(drawn.tiles.length, tiles)
         assert.strictEqual(drawn.more, more)
         for (const row of rows.groups.flatMap(group => group.rows)) assert.isNumber(row.since, `${row.id}: a moment to count from`)
+        assert.deepStrictEqual(kernel.refusedCalls(), [])
+      }),
+    )
+
+  // The Messages list reads its turns through `threads.turns`: the scene's answer decodes as that operation's output, and a
+  // night of agents' work shows as one turn with its own count.
+  for (const id of ['threads-messages', 'threads-messages-phone'])
+    it.effect(`${id} decodes as the thread's turns: the person's messages, and the night after one of them`, () =>
+      Effect.gen(function* () {
+        const kernel = kernelFor(id)
+        const { turns } = yield* kernel.client.invoke(threadsTurns, { thread: 'bookshop' })
+        assert.deepStrictEqual(
+          turns.map(each => each.seq),
+          [2, 9, 20, 40, 130, 136],
+        )
+        const night = turns.find(each => each.work !== undefined && each.work !== null)
+        assert.strictEqual(night?.work?.messages, 300)
         assert.deepStrictEqual(kernel.refusedCalls(), [])
       }),
     )

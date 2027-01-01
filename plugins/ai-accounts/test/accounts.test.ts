@@ -29,7 +29,7 @@ import {
   accountsStatus,
 } from '../src/contracts.ts'
 import { signInEndKind, signInEndNotices, signInEndNotificationKinds } from '../src/sign-in-end-notice.ts'
-import { accountsClearRefusal, accountsRecovery, accountsUpdate } from '../src/panel-contracts.ts'
+import { accountsClearRefusal, accountsMove, accountsRecovery, accountsUpdate } from '../src/panel-contracts.ts'
 import { accountsKernel, fakeCli, recordingTracer, scratch, sentinel, withEnv } from './harness.ts'
 
 const minute = 60_000
@@ -152,6 +152,56 @@ describe('accounts.add', () => {
       assert.strictEqual(refused._tag, 'InvalidInput')
       const adopt = yield* Effect.flip(kernel.invokeEncoded('accounts.adopt', { kinds: ['nope'] }))
       assert.strictEqual(adopt._tag, 'InvalidInput')
+    }),
+  )
+})
+
+// Owner ask gs5pcb4p: a newly added account becomes its provider's default only when it is the first account of that kind;
+// adding a second or later one never changes the default, and a default a person chose is never overwritten.
+describe('the first account of a kind is its default', () => {
+  const defaultOf = (kernel: KernelShape, kind: 'claude' | 'codex') => Effect.map(kernel.invoke(accountsSelect, { kind }), selection => selection.account.id)
+
+  it.effect('the first account of a kind is its default; a second one does not take it', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel()
+      yield* kernel.invoke(accountsAdd, { id: 'claude-first', kind: 'claude' })
+      assert.strictEqual(yield* defaultOf(kernel, 'claude'), 'claude-first')
+      yield* kernel.invoke(accountsAdd, { id: 'claude-second', kind: 'claude' })
+      assert.strictEqual(yield* defaultOf(kernel, 'claude'), 'claude-first')
+    }),
+  )
+
+  it.effect('the first account of another kind is its default the same way', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel()
+      yield* kernel.invoke(accountsAdd, { id: 'codex-first', kind: 'codex' })
+      yield* kernel.invoke(accountsAdd, { id: 'codex-second', kind: 'codex' })
+      assert.strictEqual(yield* defaultOf(kernel, 'codex'), 'codex-first')
+    }),
+  )
+
+  it.effect('a default a person set is kept when a third account is added', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel()
+      yield* kernel.invoke(accountsAdd, { id: 'claude-first', kind: 'claude' })
+      yield* kernel.invoke(accountsAdd, { id: 'claude-second', kind: 'claude' })
+      yield* kernel.invoke(accountsMove, { account: 'claude-second', before: 'claude-first' })
+      assert.strictEqual(yield* defaultOf(kernel, 'claude'), 'claude-second')
+      yield* kernel.invoke(accountsAdd, { id: 'claude-third', kind: 'claude' })
+      assert.strictEqual(yield* defaultOf(kernel, 'claude'), 'claude-second')
+    }),
+  )
+
+  it.effect('a later account does not jump ahead of the remaining account after the default was removed', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel()
+      yield* kernel.invoke(accountsAdd, { id: 'claude-first', kind: 'claude' })
+      yield* kernel.invoke(accountsAdd, { id: 'claude-second', kind: 'claude' })
+      yield* kernel.invoke(accountsMove, { account: 'claude-second', before: 'claude-first' })
+      yield* kernel.invoke(accountsRemove, { account: 'claude-second', confirm: true })
+      assert.strictEqual(yield* defaultOf(kernel, 'claude'), 'claude-first')
+      yield* kernel.invoke(accountsAdd, { id: 'claude-third', kind: 'claude' })
+      assert.strictEqual(yield* defaultOf(kernel, 'claude'), 'claude-first')
     }),
   )
 })

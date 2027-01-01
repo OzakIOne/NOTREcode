@@ -16,6 +16,7 @@ const board = {
   startsFrom: null,
   whenThreadGoes: 'removed',
   personal: false,
+  secret: false,
 }
 
 /** A client whose only answer is the list of shared panel kinds; anything else it is asked fails the test. */

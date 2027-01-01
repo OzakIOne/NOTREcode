@@ -169,7 +169,7 @@ describe('quota through the official CLIs', () => {
         assert.match(old.reason ?? '', /2\.2\.0/)
         const copilot = yield* kernel.invoke(accountsQuota, { account: 'copilot-1' })
         assert.deepInclude(copilot, { state: 'known', exhausted: false, remainingPercent: 40 })
-        assert.deepInclude(copilot.windows[0], { id: 'premium_interactions', used: 180, limit: 300, resetsAt: Date.UTC(2027, 0, 1) })
+        assert.deepInclude(copilot.windows[0], { id: 'premium_interactions', used: 180, limit: 300, resetsAt: Date.UTC(2030, 0, 1) })
         // Signed in by a token reference: the CLI gets the token as a turn does, and nothing recorded carries it.
         yield* kernel.invoke(accountsAdd, { id: 'copilot-token', kind: 'copilot', secret: 'secret:COPILOT_TEST_TOKEN' })
         const byToken = yield* kernel.invoke(accountsQuota, { account: 'copilot-token' }).pipe(withEnv({ COPILOT_TEST_TOKEN: sentinel }))

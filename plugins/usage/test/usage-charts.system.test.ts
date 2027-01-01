@@ -42,12 +42,13 @@ const hiddenInChart = (page: Page): Effect.Effect<Seen> =>
     }),
   )
 
-const shot = (page: Page, name: string) =>
+const shot = (page: Page, name: string, area: 'chart' | 'viewport' = 'chart') =>
   Effect.gen(function* () {
     if (!capturing) return
     const path = yield* Path.Path
     // The viewer's own way back floats over a phone page, on the chart's first date.
-    const bytes = yield* Effect.promise(() => page.locator('#usage-chart').screenshot({ animations: 'disabled', style: '#scene-back { display: none }' }))
+    const target = area === 'chart' ? page.locator('#usage-chart') : page
+    const bytes = yield* Effect.promise(() => target.screenshot({ animations: 'disabled', style: '#scene-back { display: none }' }))
     yield* writeScreenshotReported({ file: path.join(import.meta.dirname, '..', 'artifacts', 'usage-panel', name), bytes })
   })
 
@@ -83,6 +84,57 @@ describe('web: the Usage chart', () => {
             }
           }
           assert.deepStrictEqual(found, wanted)
+          for (const width of [1280, 390]) {
+            for (const scheme of ['light', 'dark'] as const) {
+              for (const [scene, state] of [
+                ['usage-chart-month', 'rows'],
+                ['usage-chart-year', 'empty'],
+                ['usage-chart-runs-loading', 'loading'],
+              ] as const) {
+                const page = yield* Effect.promise(() =>
+                  browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: scheme, reducedMotion: 'reduce' }),
+                )
+                const runs = page.locator('#usage-runs')
+                yield* Effect.promise(async () => {
+                  await page.clock.setFixedTime(sceneClock)
+                  await page.goto(sandbox.url + captureLink(scene, width === 390 ? '390' : '1280', scheme))
+                  await page.locator('#scene-frame[data-scene-mount="mounted"]').waitFor()
+                  if (state === 'rows') {
+                    await runs.getByText('Opus 5.6', { exact: false }).first().waitFor({ state: 'attached' })
+                    const names = await runs.locator(width === 390 ? 'summary:visible' : 'tbody tr:visible').allInnerTexts()
+                    assert.strictEqual(names.length, 4)
+                    assert.include(names.at(-1) ?? '', 'Unknown')
+                    assert.include(await runs.innerText(), '1,000 finished runs')
+                    if (width === 390) {
+                      assert.include(names[0] ?? '', '186 completed · 11 stopped · 3 failed · 48 s')
+                      assert.notInclude(names[1] ?? '', '0 failed')
+                    } else {
+                      assert.include(names[0] ?? '', '2 min')
+                      assert.include(await runs.innerText(), '9 of 10 under')
+                    }
+                  } else await runs.getByText(state === 'empty' ? 'No finished runs' : 'Loading runs…').waitFor()
+                  await page.addStyleTag({
+                    content: `
+ body{margin:0!important} #usage-runs{scroll-margin-top:260px}
+ #viewer-list,#scene-header,#viewer-toolbar,#scene-nav{display:none!important}
+ #viewer,#viewer>main,#scene-panel,#scene-frame{display:block!important;box-sizing:border-box!important;width:100%!important;max-width:none!important;height:100dvh!important;padding:0!important;border:0!important;overflow:hidden!important}
+ `,
+                  })
+                  await runs.evaluate(element => element.scrollIntoView({ block: 'start' }))
+                })
+                yield* shot(page, `runs-${width}-${scheme}-${state}.png`, 'viewport')
+                if (state === 'rows')
+                  yield* Effect.promise(async () => {
+                    if (width === 390) await runs.locator('summary').first().click()
+                    const tokens = runs.getByText('125K', { exact: true }).filter({ visible: true }).first()
+                    assert.include(await tokens.getAttribute('data-tip'), '125,000')
+                    assert.equal(await tokens.getAttribute('aria-label'), '125,000')
+                  })
+                if (width === 390 && state === 'rows') yield* shot(page, `runs-390-${scheme}-expanded.png`, 'viewport')
+                yield* Effect.promise(() => page.close())
+              }
+            }
+          }
         }).pipe(Effect.scoped),
       // Justified: one build of the scene viewer and a real browser over four pages.
       90_000,

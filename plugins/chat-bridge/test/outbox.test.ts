@@ -1,7 +1,8 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { runsList } from '@notrecode/runs/contracts'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { Effect } from 'effect'
+import { Effect, FileSystem, Path } from 'effect'
 import { chatBridgeBind } from '../src/index.ts'
 import { messagesOf, session as sessionWith, textOf } from './harness.ts'
 
@@ -11,6 +12,44 @@ const session: <A, E>(use: Parameters<typeof sessionWith<A, E>>[1]) => ReturnTyp
 const timeout = 20_000
 
 describe('chat bridge outbox', () => {
+  it.live(
+    'a message the server was posting when it stopped is never posted a second time when it starts again',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const home = path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-chat-outbox-' }), 'home')
+        // First process: the platform takes the message and the server stops before it settles the row.
+        const first = yield* sessionWith({ home, retryDelay: '20 millis' }, ({ kernel, chat }) =>
+          Effect.gen(function* () {
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'Fix the parser' })
+            yield* kernel.invoke(chatBridgeBind, { thread: thread.id })
+            yield* chat.nextPost
+            yield* chat.stallNextPosts(1)
+            yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'fix it please' }] })
+            const taken = yield* chat.nextPost
+            assert.include(taken.text, 'fix it please')
+
+            return { thread: thread.id, posts: chat.posts.map(post => post.text) }
+          }),
+        )
+        // Second process on the same database: the row it left is not posted again; the next message is, and it is the
+        // one the platform hears next.
+        const second = yield* sessionWith({ home, retryDelay: '20 millis' }, ({ kernel, chat }) =>
+          Effect.gen(function* () {
+            yield* kernel.invoke(messagesSend, { thread: first.thread, parts: [{ _tag: 'Text', text: 'after the restart' }] })
+            const next = yield* chat.nextPost
+            assert.include(next.text, 'after the restart', 'the message left behind by the stopped server is not posted again')
+
+            return chat.posts.map(post => post.text)
+          }),
+        )
+        const received = [...first.posts, ...second].filter(text => text.includes('fix it please'))
+        assert.lengthOf(received, 1, 'the platform received the message exactly once')
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    timeout,
+  )
+
   it.live(
     'a failed post is retried with backoff and delivered once, without rerunning anything that wrote the message',
     () =>

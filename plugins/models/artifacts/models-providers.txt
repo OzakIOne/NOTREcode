@@ -519,6 +519,6 @@ added mine	api	local
 next: notre accounts status mine
 
 $ NOTRECODE_HOME=<scratch> notre accounts list
-ACCOUNT  KIND  HOST   ON  AUTH       LEFT  AS OF
-mine     api   local  on  unchecked  -     -
+ACCOUNT  KIND  MACHINE  ON  AUTH       LEFT  AS OF
+mine     api   local    on  unchecked  -     -
 1 account(s); `notre accounts status <id>` checks a login, `notre models list` shows which models they serve

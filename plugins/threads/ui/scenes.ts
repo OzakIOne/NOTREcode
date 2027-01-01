@@ -130,6 +130,48 @@ const listed = answers({
   projects: [project('shop', 3), project('website', 2)],
 })
 
+/**
+ * The Messages list over one invented thread: what the person wrote, oldest first as `threads.turns` answers it, with a night
+ * of agents' work after the fourth message (`work`, one line for it in the list). Nothing here is a real name or a real figure.
+ */
+type Work = {
+  readonly seq: number
+  readonly until: number
+  readonly messages: number
+  readonly failures: number
+  readonly edits: number
+  readonly last: string
+}
+
+const turn = (seq: number, minutesAgo: number, label: string, preview: string, state: 'answered' | 'edited' | 'commands', work: Work | null = null) => ({
+  seq,
+  at: now - minutesAgo * minute,
+  label,
+  preview,
+  state,
+  failed: false,
+  question: false,
+  work,
+})
+
+const messagesTurns = [
+  turn(2, 410, 'Set up the bookshop site from the old export', 'The export has 4,210 books. The ids are kept, so old links still work.', 'answered'),
+  turn(9, 380, 'The covers are blurry on my laptop', 'They were scaled up from small thumbnails. The site asks for the larger ones now.', 'edited'),
+  turn(20, 330, 'Can people search by author?', 'Yes: the search box takes a title, an author or an ISBN.', 'answered'),
+  turn(40, 240, 'Prices are in, import them again', 'All 12 are in the shop. Nothing else changed.', 'commands', {
+    seq: 118,
+    until: now - 21 * minute,
+    messages: 300,
+    failures: 5,
+    edits: 30,
+    last: 'The night is done: mails and returns page finished, payments wait for the test key.',
+  }),
+  turn(130, 20, 'Good morning, what is the state?', 'The mails and the returns page are done. Payments wait for your test key.', 'answered'),
+  turn(136, 4, 'Shorten the subject line', 'It reads “Your order is on its way” now.', 'edited'),
+]
+
+const messagesFixtures = [{ operation: 'threads.turns', reply: { ok: true as const, output: { thread: 'bookshop', turns: messagesTurns } } }]
+
 /** A `threads.atWork` row: a thread by its name, what it does or waits for, and what a press opens. */
 const atWorkRow = (id: string, title: string, detail: string, state: 'asks' | 'working', minutesAgo: number) => ({
   id,
@@ -231,6 +273,24 @@ export default defineScenes({
       fixtures: listed,
     },
     { id: 'threads-phone', label: 'The same list on a phone, under its one-tap filters', state: 'phone', viewport: 'phone', fixtures: listed },
+    // The Messages list over a thread (`plugins/threads/src/ui/message-list-component.ts`): the person's messages, newest first,
+    // with a night of agents' work as one line. Its pictures live beside the feature's own (`plugins/threads/artifacts/message-list`).
+    {
+      id: 'threads-messages',
+      label: 'The Messages list over a thread, with a night of agents’ work',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: messagesFixtures,
+      picture: 'message-list',
+    },
+    {
+      id: 'threads-messages-phone',
+      label: 'The Messages list on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: messagesFixtures,
+      picture: 'message-list',
+    },
     // Over a folded sidebar's rail (`plugins/threads/src/ui/rail-threads.ts`): what a person loses sight of when the list
     // folds away, in 0, 3 and 12 threads — the last one showing how the rail says how many it leaves out.
     {

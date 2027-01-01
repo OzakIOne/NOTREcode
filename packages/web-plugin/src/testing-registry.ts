@@ -32,6 +32,8 @@ interface SessionOptions {
   readonly browserArgs?: ReadonlyArray<string>
   /** The folder this browser chose last for a new thread. */
   readonly lastFolder?: string
+  /** The scratch folder that is the person's home and a new thread's folder; default `user-home`. A picture that shows a folder names it here. */
+  readonly homeName?: string
   /** Where screenshots go (`paths.artifacts` and `paths.shoot`); absent means the app's own `apps/web/artifacts`. */
   readonly artifacts?: string
   /** `vite` for a test that reads modules through Vite or edits a source; every other session gets the page built once per content. */

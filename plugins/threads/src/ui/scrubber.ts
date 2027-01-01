@@ -8,6 +8,7 @@ import { ReplayMarker } from '@notrecode/threads/contracts'
 import { Schema } from 'effect'
 import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Scrub, ScrubberEvents } from './scrub.ts'
 import { ScrubRail } from './scrub-rail.ts'
 
@@ -272,7 +273,7 @@ const styles = {
   pickMark: css.class({ width: '16px', flex: 'none', color: 'accent-ink' }),
 }
 
-const shortClock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const shortClock = (at: number) => TextKit.time({ at })
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 

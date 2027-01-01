@@ -14,7 +14,7 @@ const answer = (counts: Omit<BranchMapCounts, 'root' | 'readAt'>) =>
 const openMap = { command: 'page.panel.open', input: { kind: 'branch-map', params: { threadId: 't1' } } }
 
 describe('the Branch map card', () => {
-  it('says how many branches are live and parked, gives each state that holds one a row with its mark and count, and each row opens the map', () => {
+  it('says how many branches are live and inactive, gives each state that holds one a row with its mark and count, and each row opens the map', () => {
     const card = ContextCards.view({
       now: 0,
       card: branchMapCard,
@@ -35,7 +35,7 @@ describe('the Branch map card', () => {
       }),
       threadId: 't1',
     })
-    assert.strictEqual(card?.summary, '8 live · 151 parked')
+    assert.strictEqual(card?.summary, '8 live · 151 inactive')
     assert.deepStrictEqual(card?.facts, [])
     assert.deepStrictEqual(
       card?.rows.map(row => [row.label, row.state, row.value]),
@@ -68,7 +68,7 @@ describe('the Branch map card', () => {
       answer: answer({ question: 0, conflict: 0, landing: 0, working: 0, live: 0, parked: 0, states: [] }),
       threadId: 't1',
     })
-    assert.strictEqual(card?.summary, '0 live · 0 parked')
+    assert.strictEqual(card?.summary, '0 live · 0 inactive')
     assert.deepStrictEqual(card?.rows, [])
     assert.strictEqual(card?.strip, 'never')
   })

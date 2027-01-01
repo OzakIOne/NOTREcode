@@ -12,7 +12,7 @@ import { sqlUsageStore } from '@notrecode/usage/store-sql'
 import { Effect, Layer } from 'effect'
 import { UsageFormat } from '../src/ui/usage-format.ts'
 import { defaultFilters } from '../src/ui/usage-model.ts'
-import { LoadDashboard, LoadRequests, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '../src/ui/usage.ts'
+import { LoadRuns, LoadDashboard, LoadRequests, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '../src/ui/usage.ts'
 
 /**
  * Archived days kept no thread or harness at first, and single calls are stored for 30 days. A view that misses some of
@@ -58,6 +58,7 @@ const overview = (missing: Pick<UsageDashboard, 'threadsUncountedBefore' | 'late
     const s = yield* HtmlScene.make(UsageNoDeps, {})
     s.resolve(ReadInstance, UsageMessage.Placed({ scope: '' }))
       .resolve(usageUrl.reading, usageUrl.defaults)
+      .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } }))
       .resolve(
         LoadDashboard,
         UsageMessage.LoadedDashboard({ key: UsageUrl.dashboardKey(defaultFilters), dashboard: { ...dashboard, ...missing }, titles: {}, now }),

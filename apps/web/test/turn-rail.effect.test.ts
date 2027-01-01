@@ -79,11 +79,11 @@ describe('the turn rail', () => {
       }
       // The first mark of the thread also names its day, in the machine's language.
       // The message and its answer first, then the work: how long, from when to when, what it did.
-      const after = String.raw`\D*\d+\D*Ask nI start with the mails`
+      const after = String.raw`\D*\d+\D*\d{4}\D*Ask nI start with the mails`
       const did = String.raw`\d+:\d\d.* – \d+:\d\d.*30 file edits · 5 failed tool callsThe night is done$`
       ;(yield* cardOf('all', false)).toHaveText(new RegExp(`^User message${after}Agent worked 10 hours${did}`, 'u'))
       ;(yield* cardOf('all', true)).toHaveText(new RegExp(`^User message${after}Error after 10 hours${did}`, 'u'))
-      ;(yield* cardOf('users', false)).toHaveText(/^User message\D*\d+\D*Ask n$/u)
+      ;(yield* cardOf('users', false)).toHaveText(/^User message\D*\d+\D*\d{4}\D*Ask n$/u)
     }),
   )
 

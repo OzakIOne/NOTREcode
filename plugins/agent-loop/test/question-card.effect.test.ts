@@ -341,6 +341,40 @@ describe('the question card', () => {
     }),
   )
 
+  it.effect('scene: a very long question stops under a fade with Show more, a short one reads whole with none', () =>
+    Effect.gen(function* () {
+      const short = question({ id: 'q-1', header: 'Database', question: 'Which database?', options: [{ label: 'SQLite' }], allowCustom: false })
+      const long = question({
+        id: 'q-2',
+        header: 'Retention',
+        question: Array.from({ length: 14 }, (_, index) => `Step ${String(index + 1)}: keep what nobody answered.`).join('\n\n'),
+        options: [{ label: 'Nightly' }, { label: 'Weekly' }],
+        allowCustom: false,
+        batch: { id: 'q-1', index: 1, total: 2 },
+      })
+      const s = yield* loadedMany([short, long])
+      s.expect(Locator.inside(Locator.attr('data-question-item', 'q-1'), Locator.attr('data-question-more')))
+        .toBeAbsent()
+        .expect(Locator.attr('data-question-clamped'))
+        .toHaveCount(1)
+        .expect(Locator.attr('data-question-more', 'q-2'))
+        .toHaveText('Show more')
+        .expect(Locator.attr('data-question-more', 'q-2'))
+        .toHaveAttribute('aria-expanded', 'false')
+        // Its choices are drawn under the cut text, not behind it.
+        .expect(Locator.attr('data-question-choice', 'Weekly'))
+        .toExist()
+        .click(Locator.attr('data-question-more', 'q-2'))
+        .expect(Locator.attr('data-question-clamped'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-question-more', 'q-2'))
+        .toHaveText('Show less')
+        .click(Locator.attr('data-question-more', 'q-2'))
+        .expect(Locator.attr('data-question-clamped'))
+        .toHaveCount(1)
+    }),
+  )
+
   it.effect('scene: Skip toggles one question of a batch skipped and Submit sends the skips with the answers', () =>
     Effect.gen(function* () {
       const first = question({ id: 'q-1', question: 'Ship today?', options: [{ label: 'Yes' }], allowCustom: false })

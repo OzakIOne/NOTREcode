@@ -20,7 +20,7 @@ describe('the backlog exposures', () => {
     assert.deepStrictEqual(text(created, item), ['b:k3f9\tinbox\tmedium\t-\tRecord T6'])
     assert.deepStrictEqual(text(started, { item: { ...item, status: 'doing' }, runId: 'r1', threadId: 't1', workspace: null, reviewMode: 'human' }), [
       'b:k3f9 doing: run r1 on thread t1',
-      '! next: `notre runs show r1` (a parked run: `notre runs approve r1`), then `notre review list` (review gate: human)',
+      '! next: `notre runs show r1` (a parked run: `notre runs approve r1`), then `notre review list` (review: human)',
     ])
   })
 

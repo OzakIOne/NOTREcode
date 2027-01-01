@@ -1,6 +1,7 @@
 import { Command, Subscription, UiSchema } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { HeldRun, PendingApproval, PendingWait, RunEvent, runsGet, runsSignal, runsWatch } from '../follow-contracts.ts'
+import { RunFailureAction } from '../run-schemas.ts'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Effect, Layer, Match, Option, Queue, Schema, Stream } from 'effect'
 import { pageCode, pagePart } from '@notrecode/web-plugin/page-part'
@@ -27,6 +28,8 @@ export const RunControlModel = Schema.Struct({
   runId: Schema.String,
   state: Schema.String,
   reason: Schema.String,
+  /** The next step a failed run offers beside Retry; null otherwise. */
+  action: Schema.NullOr(RunFailureAction),
   /** A queued turn's place in the line for a slot; null once it runs, or while it waits for something else. */
   place: Schema.NullOr(SlotPlace),
   pendingApproval: Schema.NullOr(PendingApproval),
@@ -73,6 +76,8 @@ export const RunControlMessage = UiSchema.TaggedEnum({
   Reject: { reason: Schema.String },
   /** Retry on the failed run's line, or `page.run.retry`: `runs.retry` runs the turn again from its journal. */
   Retry: {},
+  /** The failed run's own next step (`RunControlModel.action`): its operation is called with the run id. */
+  RunAction: {},
   /** `approval`: the wait this answer was for; the reply can arrive after the run's stream already moved on. */
   Answered: { approval: Schema.String, state: Schema.String, decided: Decided },
   /** `participants.resolve` named the participant who answered: the receipt reads the name, not the id. */
@@ -103,6 +108,8 @@ export const RunControlMessage = UiSchema.TaggedEnum({
   AnswerQuestion: { attachments: AnswerFiles, selected: Schema.Array(Schema.String), custom: Schema.String, threadId: Schema.String },
   /** The signal or the stop was delivered; the run's own events move the line. */
   Delivered: {},
+  /** The action named a thread it made (`agent.startNewThread`): the page opens that thread. */
+  OpenedThread: { threadId: Schema.String },
   /** `questions.answer` took the answer to the question this wait asked. */
   AnsweredQuestion: { approval: Schema.String, answer: Schema.String },
   Failed: { message: Schema.String, tag: Schema.String },
@@ -206,7 +213,11 @@ class InvokeOperation extends Command.Service<InvokeOperation>()('InvokeOperatio
 
       return ({ operation, input }) =>
         client.invokeById(operation, input).pipe(
-          Effect.as(RunControlMessage.Delivered()),
+          Effect.map(output => {
+            // An action that made a thread names it in its output; the card opens that thread.
+            const threadId = typeof output === 'object' && output !== null && 'threadId' in output ? output.threadId : undefined
+            return typeof threadId === 'string' ? RunControlMessage.OpenedThread({ threadId }) : RunControlMessage.Delivered()
+          }),
           Effect.catch(error => Effect.succeed(runFailed(error))),
         )
     }),
@@ -314,6 +325,7 @@ const init = (runId: string): RunControlModel => ({
   runId,
   state: '',
   reason: '',
+  action: null,
   place: null,
   pendingApproval: null,
   pendingWait: null,
@@ -381,6 +393,7 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
         ...model,
         state: event.state,
         reason: event.reason ?? '',
+        action: event.action ?? null,
         place: event.state === 'queued' ? model.place : null,
         pendingApproval: event.pendingApproval,
         pendingWait: event.state === 'waiting' ? (event.pendingWait ?? null) : null,
@@ -446,6 +459,13 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
       // The stream already took the answered wait away: its state is newer than the reply's.
       return { model: model.pendingApproval === null ? settled : { ...settled, state: message.state, pendingApproval: null }, commands: [] }
     },
+    RunAction: (): RunControlStep =>
+      model.action === null || model.state !== 'failed' || model.answering || model.runId === ''
+        ? { model, commands: [] }
+        : {
+            model: { ...model, answering: true, error: '', errorTag: '' },
+            commands: [InvokeOperation.make({ operation: model.action.operation, input: { runId: model.runId } })],
+          },
     Retried: (message): RunControlStep => ({
       model: { ...model, state: message.state, reason: '', answering: false, decided: null, error: '', errorTag: '' },
       commands: [],
@@ -518,6 +538,10 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
       }
     },
     Delivered: (): RunControlStep => ({ model: { ...model, answering: false }, commands: [] }),
+    OpenedThread: (message): RunControlStep => ({
+      model: { ...model, answering: false },
+      commands: [RunDeclaredPage.make({ command: 'page.thread.open', input: { threadId: message.threadId } })],
+    }),
     AnsweredQuestion: (message): RunControlStep => ({
       model: { ...model, answering: false, answeredWait: message.approval, answeredWith: message.answer },
       commands: [],
@@ -599,6 +623,7 @@ const answerOf = (event: typeof RunControlEvents.Type, threadId: string): RunCon
     ApproveForThread: (): RunControlMessage => RunControlMessage.ApproveForThread(),
     Reject: (event): RunControlMessage => RunControlMessage.Reject({ reason: event.reason }),
     Retry: (): RunControlMessage => RunControlMessage.Retry(),
+    RunAction: (): RunControlMessage => RunControlMessage.RunAction(),
     RetryNow: (): RunControlMessage => RunControlMessage.RetryNow(),
     Stop: (): RunControlMessage => RunControlMessage.Stop(),
     CopyHeld: (): RunControlMessage => RunControlMessage.CopyHeld(),
@@ -613,6 +638,7 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
       scope: scopedId('').replace(/^--/u, ''),
       state: model.state,
       reason: model.reason,
+      action: model.action,
       pendingApproval: model.pendingApproval,
       pendingWait: model.pendingWait,
       held: model.held,

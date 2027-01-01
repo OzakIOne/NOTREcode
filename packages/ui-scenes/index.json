@@ -24596,6 +24596,1682 @@
             }
           }
         ]
+      },
+      {
+        "id": "inbox-background-off",
+        "label": "Notice off: the inbox has no background command row",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 5,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 3,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-writing",
+        "label": "A command writes a lot of output: its row offers Stop",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": true,
+                    "title": "A background command in \"Fix login\" is writing a lot of output",
+                    "body": "\"npm run watch\" has written 1.2 GiB. Stop ends that command; its output file stays until it is emptied.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [
+                        {
+                          "id": "stop",
+                          "label": "Stop",
+                          "operation": "agent.stopBackgroundCommand",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-writing-phone",
+        "label": "The row with Stop, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": true,
+                    "title": "A background command in \"Fix login\" is writing a lot of output",
+                    "body": "\"npm run watch\" has written 1.2 GiB. Stop ends that command; its output file stays until it is emptied.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [
+                        {
+                          "id": "stop",
+                          "label": "Stop",
+                          "operation": "agent.stopBackgroundCommand",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-stopped",
+        "label": "After Stop: Claude Code confirmed the command ended",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" was stopped",
+                    "body": "Claude Code confirmed that \"npm run watch\" ended. The turn and the other commands went on.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-stopped-phone",
+        "label": "Confirmed stopped, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" was stopped",
+                    "body": "Claude Code confirmed that \"npm run watch\" ended. The turn and the other commands went on.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-unstopped",
+        "label": "After Stop: the command could not be stopped, with the reason",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" could not be stopped",
+                    "body": "The command had already finished, so Stop found nothing to end.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
+      },
+      {
+        "id": "inbox-background-unstopped-phone",
+        "label": "Could not stop, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "inbox.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "inbox-web-access",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "needsApproval",
+                    "needsYou": true,
+                    "title": "Someone asks to sign in to 127.0.0.1:3000 · maple-otter",
+                    "body": "A visitor asks to sign in. Match code maple-otter. Approve: `notre approve maple-otter` · deny: `notre deny maple-otter`. The request expires in five minutes.",
+                    "url": "/u/web-app",
+                    "source": {
+                      "kind": "web-app",
+                      "id": "access_7c1n"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765999940000,
+                    "updatedAt": 1765999940000,
+                    "notification": {
+                      "producer": "web-app",
+                      "kind": "web.access-request",
+                      "kindVersion": 1,
+                      "eventId": "web.access-request:access_7c1n",
+                      "severity": "blocking",
+                      "subject": {
+                        "kind": "web.access-request",
+                        "id": "access_7c1n",
+                        "label": "maple-otter"
+                      },
+                      "actions": [
+                        {
+                          "id": "approve",
+                          "label": "Approve",
+                          "operation": "web.approveAccess",
+                          "fields": [],
+                          "style": "primary"
+                        },
+                        {
+                          "id": "deny",
+                          "label": "Deny",
+                          "operation": "web.denyAccess",
+                          "fields": [],
+                          "style": "danger"
+                        }
+                      ],
+                      "groupKey": "web.access-request:access_7c1n"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  },
+                  {
+                    "id": "inbox-background-output",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The background command in \"Fix login\" could not be stopped",
+                    "body": "The command had already finished, so Stop found nothing to end.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765999880000,
+                    "updatedAt": 1765999880000,
+                    "notification": {
+                      "producer": "agent-runtimes",
+                      "kind": "agent-runtimes.background-output",
+                      "kindVersion": 1,
+                      "eventId": "agent-runtimes.background-output:t1:toolu-invented-1",
+                      "severity": "info",
+                      "subject": {
+                        "kind": "background-command",
+                        "id": "toolu-invented-1",
+                        "label": "npm run watch",
+                        "thread": "t1"
+                      },
+                      "actions": [],
+                      "groupKey": "agent-runtimes.background-output:t1:toolu-invented-1"
+                    },
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-failed",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-1",
+                    "kind": "failed",
+                    "needsYou": false,
+                    "title": "The run failed: Open a scene by its URL",
+                    "body": "The run stopped after 2 steps: the fixture does not match its output. Retry it with `notre runs retry run-scene-1`.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765998800000,
+                    "updatedAt": 1765998800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-mention",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": null,
+                    "kind": "mentioned",
+                    "needsYou": false,
+                    "title": "Pat mentioned you in t1",
+                    "body": "Can you look at the fixture the capture runner picked?",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765997600000,
+                    "updatedAt": 1765997600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-run-finished",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": "t1",
+                    "runId": "run-scene-2",
+                    "kind": "finished",
+                    "needsYou": false,
+                    "title": "The run finished: Group the viewer list by plugin",
+                    "body": "Every scene of every plugin, listed under the plugin that owns it.",
+                    "url": null,
+                    "source": null,
+                    "status": "unread",
+                    "createdAt": 1765994600000,
+                    "updatedAt": 1765994600000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null,
+                    "threadTitle": "Fix login"
+                  },
+                  {
+                    "id": "inbox-process",
+                    "participant": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "thread": null,
+                    "runId": null,
+                    "kind": "notification",
+                    "needsYou": false,
+                    "title": "The dev server is listening on 5173",
+                    "body": "The process dev-server answered on its first port.",
+                    "url": null,
+                    "source": {
+                      "kind": "process",
+                      "id": "dev-server"
+                    },
+                    "status": "unread",
+                    "createdAt": 1765992800000,
+                    "updatedAt": 1765992800000,
+                    "notification": null,
+                    "seenAt": null,
+                    "archivedAt": null,
+                    "snooze": null,
+                    "expiresAt": null,
+                    "resolvedAt": null,
+                    "resolution": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "inbox.counts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "unread": 6,
+                "needsYou": 1,
+                "forYou": 1,
+                "needsAction": 1,
+                "agents": 4,
+                "badge": 2,
+                "badgeTabs": ["for-you", "needs-action"],
+                "byKind": []
+              }
+            }
+          }
+        ],
+        "picture": "background-output"
       }
     ]
   },
@@ -49043,6 +50719,180 @@
         ]
       },
       {
+        "id": "threads-messages",
+        "label": "The Messages list over a thread, with a night of agents’ work",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "threads.turns",
+            "reply": {
+              "ok": true,
+              "output": {
+                "thread": "bookshop",
+                "turns": [
+                  {
+                    "seq": 2,
+                    "at": 1796465400000,
+                    "label": "Set up the bookshop site from the old export",
+                    "preview": "The export has 4,210 books. The ids are kept, so old links still work.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 9,
+                    "at": 1796467200000,
+                    "label": "The covers are blurry on my laptop",
+                    "preview": "They were scaled up from small thumbnails. The site asks for the larger ones now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 20,
+                    "at": 1796470200000,
+                    "label": "Can people search by author?",
+                    "preview": "Yes: the search box takes a title, an author or an ISBN.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 40,
+                    "at": 1796475600000,
+                    "label": "Prices are in, import them again",
+                    "preview": "All 12 are in the shop. Nothing else changed.",
+                    "state": "commands",
+                    "failed": false,
+                    "question": false,
+                    "work": {
+                      "seq": 118,
+                      "until": 1796488740000,
+                      "messages": 300,
+                      "failures": 5,
+                      "edits": 30,
+                      "last": "The night is done: mails and returns page finished, payments wait for the test key."
+                    }
+                  },
+                  {
+                    "seq": 130,
+                    "at": 1796488800000,
+                    "label": "Good morning, what is the state?",
+                    "preview": "The mails and the returns page are done. Payments wait for your test key.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 136,
+                    "at": 1796489760000,
+                    "label": "Shorten the subject line",
+                    "preview": "It reads “Your order is on its way” now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "picture": "message-list"
+      },
+      {
+        "id": "threads-messages-phone",
+        "label": "The Messages list on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "threads.turns",
+            "reply": {
+              "ok": true,
+              "output": {
+                "thread": "bookshop",
+                "turns": [
+                  {
+                    "seq": 2,
+                    "at": 1796465400000,
+                    "label": "Set up the bookshop site from the old export",
+                    "preview": "The export has 4,210 books. The ids are kept, so old links still work.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 9,
+                    "at": 1796467200000,
+                    "label": "The covers are blurry on my laptop",
+                    "preview": "They were scaled up from small thumbnails. The site asks for the larger ones now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 20,
+                    "at": 1796470200000,
+                    "label": "Can people search by author?",
+                    "preview": "Yes: the search box takes a title, an author or an ISBN.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 40,
+                    "at": 1796475600000,
+                    "label": "Prices are in, import them again",
+                    "preview": "All 12 are in the shop. Nothing else changed.",
+                    "state": "commands",
+                    "failed": false,
+                    "question": false,
+                    "work": {
+                      "seq": 118,
+                      "until": 1796488740000,
+                      "messages": 300,
+                      "failures": 5,
+                      "edits": 30,
+                      "last": "The night is done: mails and returns page finished, payments wait for the test key."
+                    }
+                  },
+                  {
+                    "seq": 130,
+                    "at": 1796488800000,
+                    "label": "Good morning, what is the state?",
+                    "preview": "The mails and the returns page are done. Payments wait for your test key.",
+                    "state": "answered",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  },
+                  {
+                    "seq": 136,
+                    "at": 1796489760000,
+                    "label": "Shorten the subject line",
+                    "preview": "It reads “Your order is on its way” now.",
+                    "state": "edited",
+                    "failed": false,
+                    "question": false,
+                    "work": null
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "picture": "message-list"
+      },
+      {
         "id": "threads-rail-none",
         "label": "Folded sidebar with nothing running and nothing waiting",
         "state": "empty",
@@ -67521,16 +69371,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67539,12 +69389,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67561,16 +69411,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67579,12 +69429,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67601,16 +69451,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67619,12 +69469,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67641,16 +69491,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67659,12 +69509,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67676,6 +69526,78 @@
         "state": "populated",
         "viewport": "desktop",
         "fixtures": [
+          {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "since": 1796256000000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
           {
             "operation": "usage.dashboard",
             "reply": {
@@ -68605,11 +70527,263 @@
         ]
       },
       {
+        "id": "usage-chart-runs-loading",
+        "label": "Usage while runs are loading",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "usage.dashboard",
+            "reply": {
+              "ok": true,
+              "output": {
+                "from": 1796428800000,
+                "to": 1796515200000,
+                "previousFrom": 1796342400000,
+                "grain": "day",
+                "group": "model",
+                "totals": {
+                  "requests": 9,
+                  "failures": 0,
+                  "threads": 1,
+                  "inputTokens": 855000,
+                  "cachedTokens": 720000,
+                  "cacheWriteTokens": 54000,
+                  "outputTokens": 27000,
+                  "costMicros": 1440000,
+                  "estimatedCalls": 0
+                },
+                "previous": {
+                  "requests": 0,
+                  "failures": 0,
+                  "threads": 0,
+                  "inputTokens": 0,
+                  "cachedTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "outputTokens": 0,
+                  "costMicros": 0,
+                  "estimatedCalls": 0
+                },
+                "cacheMisses": {
+                  "current": {
+                    "newText": 135000,
+                    "compaction": 0,
+                    "expired": 0,
+                    "rewritten": 0,
+                    "firstCall": 0,
+                    "switched": 0,
+                    "unclassified": 0
+                  },
+                  "previous": {
+                    "newText": 0,
+                    "compaction": 0,
+                    "expired": 0,
+                    "rewritten": 0,
+                    "firstCall": 0,
+                    "switched": 0,
+                    "unclassified": 0
+                  }
+                },
+                "series": ["anthropic/claude-opus-4.5"],
+                "other": false,
+                "cacheByModel": [],
+                "buckets": [
+                  {
+                    "start": 1796428800000,
+                    "series": [
+                      {
+                        "requests": 9,
+                        "tokens": 882000,
+                        "costMicros": 1440000
+                      }
+                    ],
+                    "uncachedTokens": 81000,
+                    "cachedTokens": 720000,
+                    "cacheWriteTokens": 54000,
+                    "outputTokens": 27000,
+                    "requests": 9,
+                    "failures": 0,
+                    "ttftP50": 900,
+                    "ttftP90": 2100,
+                    "durationP50": 9000,
+                    "durationP90": 21000
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "anthropic/claude-opus-4.5",
+                    "requests": 9,
+                    "failures": 0,
+                    "threads": 1,
+                    "inputTokens": 855000,
+                    "cachedTokens": 720000,
+                    "cacheWriteTokens": 54000,
+                    "outputTokens": 27000,
+                    "costMicros": 1440000,
+                    "estimatedCalls": 0
+                  }
+                ],
+                "shares": {
+                  "model": [
+                    {
+                      "key": "anthropic/claude-opus-4.5",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "account": [
+                    {
+                      "key": "claude-work",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "project": [
+                    {
+                      "key": "/home/me/dev/site",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "purpose": [
+                    {
+                      "key": "agent",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ]
+                },
+                "days": [
+                  {
+                    "start": 1796428800000,
+                    "requests": 9,
+                    "tokens": 882000,
+                    "costMicros": 1440000
+                  }
+                ],
+                "topThreads": [
+                  {
+                    "thread": "t1",
+                    "project": "/home/me/dev/site",
+                    "requests": 9,
+                    "tokens": 882000,
+                    "costMicros": 1440000
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "usage.report",
+            "reply": {
+              "ok": true,
+              "output": {
+                "groups": []
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [],
+                "next": null,
+                "empty": []
+              }
+            }
+          },
+          {
+            "operation": "accounts.list",
+            "reply": {
+              "ok": true,
+              "output": []
+            }
+          }
+        ]
+      },
+      {
         "id": "usage-cache-card",
         "label": "The cache hit ratio over 30 days, one line per model, a gap where a model had too few calls",
         "state": "populated",
         "viewport": "desktop",
         "fixtures": [
+          {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "since": 1796256000000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
           {
             "operation": "usage.dashboard",
             "reply": {
@@ -70101,6 +72275,78 @@
         "viewport": "phone",
         "fixtures": [
           {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "since": 1796256000000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
+          {
             "operation": "usage.dashboard",
             "reply": {
               "ok": true,
@@ -71590,6 +73836,16 @@
         "state": "phone",
         "viewport": "phone",
         "fixtures": [
+          {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 0,
+                "rows": []
+              }
+            }
+          },
           {
             "operation": "usage.dashboard",
             "reply": {
@@ -81235,6 +83491,77 @@
         "viewport": "desktop",
         "fixtures": [
           {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
+          {
             "operation": "usage.dashboard",
             "reply": {
               "ok": true,
@@ -82892,6 +85219,77 @@
         "viewport": "desktop",
         "fixtures": [
           {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
+          {
             "operation": "usage.dashboard",
             "reply": {
               "ok": true,
@@ -84131,6 +86529,77 @@
         "state": "phone",
         "viewport": "phone",
         "fixtures": [
+          {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
           {
             "operation": "usage.dashboard",
             "reply": {

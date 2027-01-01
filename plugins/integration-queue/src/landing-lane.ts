@@ -29,6 +29,16 @@ type Ledger = HostLedger
 type Pusher = Effect.Success<ReturnType<typeof makeLandingPush>>
 type Verdicts = ReturnType<typeof makeLandingVerdicts>
 
+/**
+ * The ledger's words for a batch gated again because main moved. A merge on GitHub names its pull request in the head of main,
+ * so the row says so; another lane's push (no such head) keeps the words it always had.
+ */
+export const regatingNote = (lane: number, pullRequest: Option.Option<number>): string =>
+  Option.match(pullRequest, {
+    onNone: () => `re-gating on new main (lane ${String(lane)}, the other lane pushed first)`,
+    onSome: number => `re-gating on new main (lane ${String(lane)}, main moved by a GitHub merge of pull request #${String(number)})`,
+  })
+
 interface BatchLine {
   readonly seq: number
   readonly branch: string
@@ -1276,9 +1286,8 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
         // A batch with a withdrawn line is not gated again in place: its other lines requeue, and the ledger ends that one.
         if (why === 'main-moved' && !regated && !partial && Array.isReadonlyArrayEmpty(yield* withdrawnOf(lines))) {
           regated = true
-          yield* each(lines, line =>
-            ledger.append(line.seq, line.branch, 'running', `re-gating on new main (lane ${String(input.lane)}, the other lane pushed first)`),
-          )
+          const note = regatingNote(input.lane, yield* input.pusher.mainPullRequest())
+          yield* each(lines, line => ledger.append(line.seq, line.branch, 'running', note))
           yield* input.pusher.end(token)
           yield* remove(out)
           continue

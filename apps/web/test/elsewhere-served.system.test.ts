@@ -5,7 +5,7 @@ import { mintOwnerLink, onCalls, platform, servedBundle, startServe, writeScreen
 
 /**
  * The "Running elsewhere" panel on the real served route (VISION 7.18): a built CLI bundle serving a scratch home, the
- * owner signing in from a `web.signIn` link, and the panel opened from the palette.
+ * owner signing in from a `web.signIn` link, and the Machine panel, which holds that section, opened from the palette.
  *
  * VISION 7.18 keeps "nothing runs here" meaning exactly here: an answer that covered this installation alone says so,
  * and the one check that asks the peers is a person's click, never a timer. This proof is that shape on the served UI —
@@ -168,7 +168,7 @@ describe('web: the Elsewhere panel on `notre serve`', () => {
             yield* Effect.promise(() => page.goto(address))
             yield* seen(page, '#connection[data-status="connected"]')
 
-            yield* palette(page, 'Open Running elsewhere', viewport.touch ? '#palette-list' : '#palette')
+            yield* palette(page, 'Open Machine', viewport.touch ? '#palette-list' : '#palette')
             yield* shown(page, '[data-elsewhere-panel]')
             // Nothing to filter yet: the filter bar draws only over places.
             assert.strictEqual(yield* count(page, '[data-elsewhere-filter]'), 0)

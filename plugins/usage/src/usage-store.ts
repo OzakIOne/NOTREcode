@@ -1,3 +1,4 @@
+import { callLimit, type RunCall, type RunWindow } from './usage-run-stats.ts'
 import { Context, Effect, Layer } from 'effect'
 import type { UsageEntry, UsageGroup, UsageQuery, UsageReport, UsageStoreError } from '@notrecode/runtime-contracts/usage'
 import type { UsageRequests, UsageRequestsQuery } from './usage-contracts.ts'
@@ -40,6 +41,7 @@ export interface UsageStoreShape {
   readonly turns: (thread: string) => Effect.Effect<KeptTurns, UsageStoreError>
   readonly keepTurns: (turns: KeepTurns) => Effect.Effect<void, UsageStoreError>
   /** The request log: one page newest first, and the per-outcome counts the filters match. */
+  readonly runCalls: (ids: ReadonlyArray<RunWindow>) => Effect.Effect<ReadonlyArray<RunCall>, UsageStoreError>
   readonly requests: (query: UsageRequestsQuery) => Effect.Effect<UsageRequests, UsageStoreError>
   /** `usage.dashboard`'s rows: the calls of both windows added up per slot, and each bar's latencies. */
   readonly dashboard: (read: UsageDashboardRead) => Effect.Effect<UsageDashboardRows, UsageStoreError>
@@ -253,6 +255,27 @@ export const memoryUsageStore: Layer.Layer<UsageStore> = Layer.sync(UsageStore, 
         return { imported: fresh.length, skipped: input.entries.length - fresh.length }
       }),
     report: query => Effect.sync(() => aggregate(entries, query)),
+    runCalls: ids =>
+      Effect.sync(() => {
+        const selected = new Map(ids.map(t => [t.runId, t]))
+        const rows: RunCall[] = []
+        for (const e of entries) {
+          if (e.run === undefined || e.purpose !== 'agent') continue
+          const turn = selected.get(e.run)
+          if (!turn || turn.threadId !== e.thread || e.at < turn.createdAt || e.at > turn.updatedAt) continue
+          rows.push({
+            run: e.run,
+            account: e.account,
+            model: e.model,
+            participant: e.participant,
+            provider: e.provider,
+            tokens: e.inputTokens + e.outputTokens,
+            measured: Number(e.measured),
+          })
+          if (rows.length > callLimit) break
+        }
+        return rows
+      }),
     requests: query => Effect.sync(() => requestsOf(entries, query)),
     timing: query => Effect.sync(() => timingOf(entries.filter(entry => entry.thread === query.thread))),
     lastTurn: query =>

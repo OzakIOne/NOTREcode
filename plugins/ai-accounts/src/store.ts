@@ -50,6 +50,9 @@ const renameAccount = Effect.fn('ai accounts rename account')(function* (options
   yield* sql`INSERT INTO ai_account_ids (old_id, new_id) VALUES (${options.from}, ${options.to})`
 })
 
+/** Who set a thread's account pin: a person, or an agent (anything that is not a person acting for nobody). */
+export type PinAuthor = 'person' | 'agent'
+
 export const migrations: ReadonlyArray<Migration> = [
   {
     id: '001-ai-accounts',
@@ -223,6 +226,15 @@ export const migrations: ReadonlyArray<Migration> = [
     // When a person chose the thread's account: a turn that ran since says which account really answers.
     id: '018-ai-accounts-sticky-pinned-at',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE ai_accounts_sticky ADD COLUMN pinned_at INTEGER NOT NULL DEFAULT 0`),
+  },
+  {
+    // Who set the thread's account pin, a person or an agent: only a person's pin holds a stopped subagent. A row written
+    // before this column existed has no author, so it counts as set by an agent.
+    id: '020-ai-accounts-sticky-set-by',
+    run: Effect.flatMap(
+      Effect.service(SqlClient.SqlClient),
+      sql => sql`ALTER TABLE ai_accounts_sticky ADD COLUMN set_by TEXT NOT NULL DEFAULT 'agent' CHECK (set_by IN ('person', 'agent'))`,
+    ),
   },
 ]
 
@@ -689,8 +701,9 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
           readonly account_id: string
           readonly pinned: number
           readonly pinned_at: number
+          readonly set_by: PinAuthor
           readonly provider: string | null
-        }>`SELECT s.thread_id, s.kind, s.account_id, s.pinned, s.pinned_at, a.provider FROM ai_accounts_sticky s JOIN ai_accounts a ON a.id = s.account_id
+        }>`SELECT s.thread_id, s.kind, s.account_id, s.pinned, s.pinned_at, s.set_by, a.provider FROM ai_accounts_sticky s JOIN ai_accounts a ON a.id = s.account_id
           WHERE ${sql.in('s.thread_id', threads)} ORDER BY s.thread_id, s.kind`.pipe(Effect.mapError(storeFailure('read the thread accounts')))
 
   /** Every kind's account `thread` was last routed to, and whether a person chose it. */
@@ -700,7 +713,8 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
       readonly account_id: string
       readonly pinned: number
       readonly pinned_at: number
-    }>`SELECT kind, account_id, pinned, pinned_at FROM ai_accounts_sticky WHERE thread_id = ${thread} ORDER BY kind`.pipe(
+      readonly set_by: PinAuthor
+    }>`SELECT kind, account_id, pinned, pinned_at, set_by FROM ai_accounts_sticky WHERE thread_id = ${thread} ORDER BY kind`.pipe(
       Effect.mapError(storeFailure('read the thread accounts')),
     )
 
@@ -711,14 +725,14 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
       Effect.mapError(storeFailure('read the thread account')),
     )
 
-  /** Pins `account` for `thread`'s turns of `kind`, or (`account: null`) lets routing choose again. */
-  const pin = (thread: string, kind: string, account: string | null) =>
+  /** Pins `account` for `thread`'s turns of `kind`, set by `setBy`, or (`account: null`) lets routing choose again. */
+  const pin = (thread: string, kind: string, account: string | null, setBy: PinAuthor) =>
     (account === null
       ? sql`UPDATE ai_accounts_sticky SET pinned = 0 WHERE thread_id = ${thread} AND kind = ${kind}`
       : Effect.flatMap(
           Clock.currentTimeMillis,
-          now => sql`INSERT INTO ai_accounts_sticky (thread_id, kind, account_id, pinned, pinned_at) VALUES (${thread}, ${kind}, ${account}, 1, ${now})
-          ON CONFLICT (thread_id, kind) DO UPDATE SET account_id = excluded.account_id, pinned = 1, pinned_at = excluded.pinned_at`,
+          now => sql`INSERT INTO ai_accounts_sticky (thread_id, kind, account_id, pinned, pinned_at, set_by) VALUES (${thread}, ${kind}, ${account}, 1, ${now}, ${setBy})
+          ON CONFLICT (thread_id, kind) DO UPDATE SET account_id = excluded.account_id, pinned = 1, pinned_at = excluded.pinned_at, set_by = excluded.set_by`,
         )
     ).pipe(Effect.asVoid, Effect.mapError(storeFailure('record the thread account')), announce(account ?? '', 'state'))
 

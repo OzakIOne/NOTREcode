@@ -399,6 +399,8 @@ export const defaultOperationRights = {
   // health.threads has no separate role requirement, just like health.list.
   'health.startThread': 'queue',
   'threads.createTemporary': 'queue',
+  // A failed run's next step: it starts a thread, and the thread is judged as the person who pressed, by threads.create's own project rule.
+  'agent.startNewThread': 'steer',
   'agent.run': 'steer',
   // Its own start asks for `steer` again: someone who may only post still leaves the message, as two calls did.
   'agent.prompt': 'queue',
@@ -417,6 +419,8 @@ export const defaultOperationRights = {
   'runs.pause': 'steer',
   'runs.resume': 'steer',
   'runs.retry': 'steer',
+  // A failed run's next step: the compaction spends model tokens and runs the run again, as runs.retry and agent.run do.
+  'agent.compactAndContinue': 'steer',
   'runs.signal': 'steer',
   'runs.approve': 'approve',
   'runs.reject': 'approve',

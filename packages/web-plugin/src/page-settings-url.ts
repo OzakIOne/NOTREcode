@@ -1,4 +1,4 @@
-import { Option, Schema } from 'effect'
+import { Option, Schema, Stream } from 'effect'
 import type { UrlPatch } from './page-url.ts'
 import { SettingsOrigin } from './settings-origin.ts'
 
@@ -19,7 +19,7 @@ const SettingsSection = Schema.String.check(
 )
 
 /** The page's Settings parameters, as the address bar spells their names. */
-export const pageSettingsUrlKeys = ['settings', 'settingsIn', 'configQ', 'configOnly'] as const
+export const pageSettingsUrlKeys = ['settings', 'settingsIn', 'configQ', 'configOnly', 'settingsAccount'] as const
 
 /** The Settings view's parameters, decoded and with their defaults filled in. */
 export interface PageSettingsUrlState {
@@ -27,6 +27,8 @@ export interface PageSettingsUrlState {
   readonly settingsIn: SettingsOrigin
   readonly configQ: string
   readonly configOnly: boolean
+  /** The account a section opens on (`settingsAccount`): its card's details open, as a notice's Sign in press asks. */
+  readonly account: string
 }
 
 /** The state of a page whose URL names no Settings parameter. */
@@ -35,6 +37,7 @@ export const pageSettingsUrlDefaults: PageSettingsUrlState = {
   settingsIn: 'all',
   configQ: '',
   configOnly: false,
+  account: '',
 }
 
 const raw = (search: URLSearchParams, name: string): string => search.get(name) ?? ''
@@ -51,6 +54,7 @@ export const decodePageSettingsUrl = (search: string): PageSettingsUrlState => {
     settingsIn: decoded(SettingsOrigin, raw(params, 'settingsIn'), pageSettingsUrlDefaults.settingsIn),
     configQ: raw(params, 'configQ'),
     configOnly: params.get('configOnly') === '1',
+    account: raw(params, 'settingsAccount'),
   }
 }
 
@@ -61,6 +65,7 @@ export const encodePageSettingsUrl = (changes: Partial<PageSettingsUrlState>): U
   if (changes.settingsIn !== undefined) patch['settingsIn'] = changes.settingsIn === 'all' ? null : changes.settingsIn
   if (changes.configQ !== undefined) patch['configQ'] = changes.configQ === '' ? null : changes.configQ
   if (changes.configOnly !== undefined) patch['configOnly'] = changes.configOnly ? '1' : null
+  if (changes.account !== undefined) patch['settingsAccount'] = changes.account === '' ? null : changes.account
   return patch
 }
 
@@ -72,12 +77,15 @@ export interface PageSettingsUrlView {
   readonly write: (changes: Partial<PageSettingsUrlState>) => void
   /** Writes one raw parameter patch (a section's own URL state and the page's fields). */
   readonly patch: (changes: UrlPatch) => void
+  /** The Settings parameters each time the address bar changes, so a section already shown follows a link to it. */
+  readonly changes: Stream.Stream<PageSettingsUrlState>
 }
 
 const empty: PageSettingsUrlView = {
   read: () => pageSettingsUrlDefaults,
   write: () => undefined,
   patch: () => undefined,
+  changes: Stream.empty,
 }
 
 let view: PageSettingsUrlView = empty

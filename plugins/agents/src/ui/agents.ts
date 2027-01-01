@@ -1669,7 +1669,7 @@ const whyText = (skip: { readonly reason: string; readonly until: number | null 
   const until = new Date(skip.until)
   // Within a day the hour alone names one moment, and the shorter text leaves a phone row's payer on one line.
   const withinDay = skip.until - now < 86_400_000
-  return `${reason} until ${withinDay ? until.toLocaleTimeString([], time) : until.toLocaleString([], { day: 'numeric', month: 'short', ...time })}`
+  return `${reason} until ${withinDay ? TextKit.time({ at: skip.until }) : until.toLocaleString([], { day: 'numeric', month: 'short', ...time })}`
 }
 
 /** Why the plan skips `account` on route `index`, or `''`. */

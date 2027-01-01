@@ -23,7 +23,7 @@ const root = new URL('../../../', import.meta.url).pathname.replace(/(?<=.)\/$/u
 const featuresRoute = /^\/plugins\/([a-z][a-z\d]*(?:-[a-z\d]+)*)\/features\.json$/u
 
 /** The built file a URL asks for: `/` is the page, and a URL the page routes itself answers with the page. */
-const fileFor = (files: ReadonlyArray<{ readonly fileName: string; readonly text: string }>, requestUrl: string) => {
+const fileFor = (files: ReadonlyArray<{ readonly fileName: string; readonly body: string | Uint8Array }>, requestUrl: string) => {
   const pathname = new URL(requestUrl, 'http://sandbox.invalid').pathname.replace(/^\//u, '')
   return files.find(file => file.fileName === (pathname === '' ? 'index.html' : pathname)) ?? files.find(file => file.fileName === 'index.html')
 }
@@ -33,8 +33,13 @@ const contentType = (fileName: string): string => {
   if (fileName.endsWith('.css')) return 'text/css; charset=utf-8'
   if (fileName.endsWith('.svg')) return 'image/svg+xml'
   if (fileName.endsWith('.json')) return 'application/json'
+  if (fileName.endsWith('.woff2')) return 'font/woff2'
   return 'text/javascript; charset=utf-8'
 }
+
+/** A built file as a response: code and markup as text, an asset as the bytes the build wrote (the same as `serve.ts`). */
+const fileResponse = (body: string | Uint8Array, options: { readonly headers: Record<string, string> }) =>
+  typeof body === 'string' ? HttpServerResponse.text(body, options) : HttpServerResponse.uint8Array(body, options)
 
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
@@ -60,7 +65,7 @@ const program = Effect.gen(function* () {
       }
       const found = fileFor(files, request.url)
       if (found === undefined) return Effect.succeed(HttpServerResponse.text('the viewer built no index.html', { status: 500 }))
-      return Effect.succeed(HttpServerResponse.text(found.text, { headers: { 'content-type': contentType(found.fileName), 'cache-control': 'no-store' } }))
+      return Effect.succeed(fileResponse(found.body, { headers: { 'content-type': contentType(found.fileName), 'cache-control': 'no-store' } }))
     }),
   )
   const url = HttpServer.formatAddress(server.address)

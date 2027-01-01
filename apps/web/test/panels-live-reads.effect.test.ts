@@ -466,7 +466,7 @@ describe('the account chips of the focused thread', () => {
         }
         if (id !== 'accounts.thread' || thread === undefined) return yield* notServed(id)
 
-        return { accounts: [{ kind: 'codex', account: inUse[thread], pinned: false }] }
+        return { accounts: [{ kind: 'codex', account: inUse[thread], pinned: false, setBy: 'agent' }] }
       })
       const client = KernelClient.of({
         participant: { id: 'alice', kind: 'human' },

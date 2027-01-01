@@ -1,3 +1,4 @@
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import type { QuotaWindow } from './contracts.ts'
 import { QuotaLanes } from './quota-lanes.ts'
 
@@ -56,11 +57,8 @@ const formatResetShort = (resetsAt: number | null, now: number): string | null =
   return `${Math.max(1, minutes)}m`
 }
 
-/** The local clock of a reset: "03:00". */
-const clockOf = (millis: number) => {
-  const date = new Date(millis)
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
+/** The local clock of a reset: "3:00", "3:00 AM" in a 12-hour reader's locale. */
+const clockOf = (millis: number) => TextKit.time({ at: millis })
 
 /** The hour alone reads as today, so a reset more than a day away says how long it is: "It resets in 2d 2h." */
 const nextReset = (resetsAt: number | null, now: number) => {
@@ -68,11 +66,10 @@ const nextReset = (resetsAt: number | null, now: number) => {
   return resetsAt - now < 86_400_000 ? `It resets at ${clockOf(resetsAt)}.` : `It resets in ${formatResetShort(resetsAt, now)}.`
 }
 
-/** The local weekday and 24-hour clock of a reset: "Thu 03:00". */
+/** The local weekday and clock of a reset: "Thu 3:00". */
 const resetClock = (resetsAt: number) => {
   const date = new Date(resetsAt)
-  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  return `${date.toLocaleDateString(undefined, { weekday: 'short' })} ${clock}`
+  return `${date.toLocaleDateString(undefined, { weekday: 'short' })} ${TextKit.time({ at: resetsAt })}`
 }
 
 /** One window in the hover card (DSH's `windowTooltipLine`): "Weekly limit: 51% left · resets in 1d 21h · Thu 03:00". */

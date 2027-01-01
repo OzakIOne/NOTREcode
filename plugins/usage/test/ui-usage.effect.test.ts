@@ -14,6 +14,7 @@ import { type UsageRecordInput, usageRecord, usageReport } from '@notrecode/runt
 import { Effect, Layer } from 'effect'
 import { TestClock } from 'effect/testing'
 import {
+  LoadRuns,
   LoadDashboard,
   LoadQuota,
   LoadRequests,
@@ -142,6 +143,7 @@ describe('Usage overview over the real store', () => {
         .resolve(usageUrl.reading, usageUrl.defaults)
         .expect(Locator.attr('data-usage-loading', ''))
         .toExist()
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } }))
         .resolve(LoadDashboard, yield* dashboardOf(kernel))
         .expect(Locator.attr('id', 'usage-total-cost'))
         // $4.50 this week against $1.00 the week before.
@@ -187,6 +189,7 @@ describe('Usage overview over the real store', () => {
       const s = yield* HtmlScene.make(UsageNoDeps, {})
       s.resolve(ReadInstance, UsageMessage.Placed({ scope: '' }))
         .resolve(usageUrl.reading, usageUrl.defaults)
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } }))
         .resolve(LoadDashboard, yield* dashboardOf(kernel))
         .expect(textOf('compaction'))
         .toHaveText('After compactionShortened prompt, written again30015.0%↑ 15.0 pt')
@@ -212,6 +215,7 @@ describe('Usage overview over the real store', () => {
       const s = yield* HtmlScene.make(UsageNoDeps, {})
       s.resolve(ReadInstance, UsageMessage.Placed({ scope: '' }))
         .resolve(usageUrl.reading, usageUrl.defaults)
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } }))
         .resolve(LoadDashboard, yield* dashboardOf(kernel))
         .expect(Locator.attr('data-cause', 'compaction'))
         .toHaveText('After compactionShortened prompt, written again40040.0%–')
@@ -226,6 +230,7 @@ describe('Usage overview over the real store', () => {
       const s = yield* HtmlScene.make(UsageNoDeps, {})
       s.resolve(ReadInstance, UsageMessage.Placed({ scope: '' }))
         .resolve(usageUrl.reading, usageUrl.defaults)
+        .resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } }))
         .resolve(LoadDashboard, yield* dashboardOf(kernel))
         .expect(Locator.attr('id', 'usage-cache-hit'))
         .toExist()
@@ -255,7 +260,10 @@ describe('Usage overview over the real store', () => {
       yield* seed(kernel)
       const s = yield* Story.make(UsageNoDeps, {})
       s.resolve(ReadInstance, UsageMessage.Placed({ scope: '' })).resolve(usageUrl.reading, usageUrl.defaults)
-      s.resolve(LoadDashboard, yield* dashboardOf(kernel))
+      s.resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } })).resolve(
+        LoadDashboard,
+        yield* dashboardOf(kernel),
+      )
       s.send(UsageMessage.ChoseShare({ share: 'purpose' }))
       const purposes = s.model.dashboard?.shares.purpose.map(share => [share.key, share.costMicros])
       assert.deepStrictEqual(purposes, [
@@ -388,7 +396,10 @@ describe('Usage overview over the real store', () => {
       s.resolve(usageUrl.writing, undefined)
       s.send(stale)
       assert.isNull(s.model.dashboard, 'the 7-day answer arrived after the person chose 30 days')
-      s.resolve(LoadDashboard, UsageMessage.FailedLoad({ part: 'dashboard', key: 'settled', message: '' }))
+      s.resolve(LoadRuns, UsageMessage.LoadedRuns({ key: UsageUrl.dashboardKey(usageUrl.defaults), stats: { sampled: 0, rows: [] } })).resolve(
+        LoadDashboard,
+        UsageMessage.FailedLoad({ part: 'dashboard', key: 'settled', message: '' }),
+      )
       globalThis.history.replaceState(null, '', '/')
     }).pipe(Effect.provide(store)),
   )

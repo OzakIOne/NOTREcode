@@ -499,6 +499,11 @@ the thread's own commands are followed at once and a subagent's from the thread'
 other agents and turns on a remote worker are not watched. Nothing is stopped or deleted; `backgroundOutputNotice: false`
 turns the notification off.
 
+The agent's steer text is unchanged. A person can also get an inbox notice, `agent-runtimes.background-output`, when the
+command starts writing too much: it names the thread and the command, carries a **Stop** action bound to
+`agent.stopBackgroundCommand` (person only), and after a stop says whether Claude Code confirmed it or why it could not stop.
+It is off by default: turn it on with `backgroundOutputPersonNotice: true` in the agent runtime's options.
+
 What a session prints is stored once, whoever reads it. The keeper keeps one mark, the last line stored in the thread. Only
 a reader that stores lines moves it, one line at a time without a gap; a watcher reads without moving it, and the next turn
 starts from it. A session with no task running is still watched, quietly: no run shows, the session may end when it idles,

@@ -40,6 +40,14 @@ const event = {
 /** A kind that says what the button to its Settings section reads. */
 const worded = NotificationKinds.define({ ...kind.definition, id: 'fixture.worded', settingsLabel: 'Sign in…', look: { icon: 'key', label: 'Sign-in' } })
 
+/** A kind whose notice carries a press of its own, so its Settings press stays quiet beside it. */
+const pressAction = NotificationKinds.action({
+  descriptor: { id: 'press', label: 'Press', fields: [], style: 'primary' },
+  target: inboxGet,
+  fixed: () => ({ id: 'none' }),
+})
+const pressing = NotificationKinds.define({ ...kind.definition, id: 'fixture.pressing', actions: [pressAction] })
+
 /** A signal, not an ask, whose kind says what it is about. */
 const signal = NotificationKinds.define({ ...worded.definition, id: 'fixture.signal', severity: 'info' })
 /** A signal whose kind declares no look. */
@@ -55,6 +63,7 @@ const boot = () =>
         { kind: worded, owner: aliceRef },
         { kind: signal, owner: aliceRef },
         { kind: plain, owner: aliceRef },
+        { kind: pressing, owner: aliceRef },
       ],
     }),
   ])
@@ -107,6 +116,56 @@ describe('notification center state', () => {
       assert.isTrue(answers.has('elsewhere') && answers.has('misspelled'))
       assert.isUndefined(answers.get('elsewhere'))
       assert.isUndefined(answers.get('misspelled'))
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a notice whose address names an account opens that account with its press, and a plain Settings press beside it', () =>
+    Effect.gen(function* () {
+      const kernel = yield* boot()
+      const address = '/?settings=plugin:ai-accounts.accounts&settingsAccount=claude-1'
+      yield* kernel
+        .invoke(notifyPublish, { ...event, kind: worded.id, eventId: 'named', dedupeKey: 'named', groupKey: 'named', title: 'named', url: address })
+        .pipe(withInvocation(alice))
+      const [item] = (yield* listInbox(kernel)).items
+      assert.deepStrictEqual(item?.answers, [
+        {
+          label: 'Sign in…',
+          command: 'page.settings.section',
+          input: { section: 'plugin:ai-accounts.accounts', account: 'claude-1' },
+          primary: true,
+          quiet: false,
+        },
+        { label: 'Settings', command: 'page.settings.section', input: { section: 'plugin:ai-accounts.accounts' }, primary: false, quiet: true },
+      ])
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a notice with a press of its own keeps its Settings press quiet; a notice without one keeps it primary', () =>
+    Effect.gen(function* () {
+      const kernel = yield* boot()
+      const publish = (id: string, of: string) =>
+        kernel
+          .invoke(notifyPublish, {
+            ...event,
+            kind: of,
+            eventId: id,
+            dedupeKey: id,
+            groupKey: id,
+            title: id,
+            url: '/?settings=plugin:ai-accounts.accounts',
+            actions: of === pressing.id ? [pressAction.descriptor] : [],
+          })
+          .pipe(withInvocation(alice))
+      yield* publish('alone', kind.id)
+      yield* publish('pressed', pressing.id)
+      const items = new Map((yield* listInbox(kernel)).items.map(item => [item.title, item]))
+      assert.deepStrictEqual(items.get('alone')?.answers, [
+        { label: 'Open Settings', command: 'page.settings.section', input: { section: 'plugin:ai-accounts.accounts' }, primary: true, quiet: false },
+      ])
+      assert.deepStrictEqual(items.get('pressed')?.answers, [
+        { label: 'Open Settings', command: 'page.settings.section', input: { section: 'plugin:ai-accounts.accounts' }, primary: false, quiet: true },
+      ])
+      assert.strictEqual(items.get('pressed')?.notification?.actions[0]?.id, 'press')
     }).pipe(Effect.provide(database)),
   )
 

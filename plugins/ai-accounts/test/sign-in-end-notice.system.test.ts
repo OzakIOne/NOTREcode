@@ -24,7 +24,7 @@ const used = Effect.fn('account used')(function* (home: string, account: string,
 describe('Notifications: a sign-in that ends', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
-      'one row per account says by when it will be signed out or that it is signed out, and its button opens Settings › Accounts',
+      'one row per account says by when it will be signed out or that it is signed out; its Sign in button starts that sign-in and Settings opens Settings › Accounts',
       () =>
         Effect.gen(function* () {
           const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({ prefix: 'notrecode-sign-in-notice-' })
@@ -69,21 +69,31 @@ describe('Notifications: a sign-in that ends', () => {
             yield* Effect.promise(() => view.locator('#notification-inbox [data-inbox-view="agents"]').click())
             yield* seeText(view, '#notification-inbox', 'It still works, but could stop sooner.')
             yield* seeText(view, '#notification-inbox', 'Claude Work is signed out')
-            const buttons = view.locator('#notification-inbox [data-answer="Sign in…"]')
-            assert.strictEqual(yield* Effect.promise(() => buttons.count()), 2, 'each account has one row with one button')
+            const signIns = view.locator('#notification-inbox [data-answer="Sign in"]')
+            assert.strictEqual(yield* Effect.promise(() => signIns.count()), 2, 'each account has one row with its Sign in press')
+            const quiet = view.locator('#notification-inbox [data-answer="Settings"]')
+            assert.strictEqual(yield* Effect.promise(() => quiet.count()), 2, 'and a quiet Settings press beside it, for each row')
             yield* paths.shoot(view, `sign-in-end-notice/page-${name}.png`)
-            yield* Effect.promise(() => buttons.first().click())
-            yield* seeVisible(view, '#accounts [data-account-card="claude-home"]', 30_000)
-            // The account that is still signed in offers the sign-in too: the notice's step is never missing there.
-            yield* seeText(view, '#accounts-details-claude-home', 'Sign in')
+            // The Claude Home row’s Sign in: the section opens on that account, its details expanded with the sign-in command.
+            // The row is the nearest one around the Claude Home title that holds a Sign in press: its own press, not the other row's.
+            const claudeHome = view
+              .locator('#notification-inbox')
+              .getByText('Claude Home will be signed out')
+              .first()
+              .locator('xpath=ancestor::*[.//*[@data-answer="Sign in"]][1]')
+              .locator('[data-answer="Sign in"]')
+            assert.strictEqual(yield* Effect.promise(() => claudeHome.count()), 1, 'the Claude Home row offers its Sign in press')
+            yield* Effect.promise(() => claudeHome.click())
+            yield* seeVisible(view, '#accounts [data-account-details="claude-home"]', 30_000)
+            yield* seeText(view, '[data-account-details="claude-home"]', 'auth login')
             yield* seeText(view, '#accounts [data-account-card="claude-home"] [data-health="ending"]', 'Sign-in ending')
-            yield* paths.shoot(view, `sign-in-end-notice/settings-${name}.png`)
+            yield* paths.shoot(view, `sign-in-end-notice/after-click-${name}.png`)
           }
           // The bell's button takes the same step; the page's one already read its row, so this is the other account's.
           yield* Effect.promise(() => page.getByRole('button', { name: 'Close settings' }).click())
           yield* Effect.promise(() => page.locator('[data-rail-foot] #open-notifications').click())
           yield* Effect.promise(() => steps.last().click())
-          yield* seeVisible(page, '#accounts [data-account-card="claude-home"]', 30_000)
+          yield* seeVisible(page, '#accounts [data-account-details]', 30_000)
           assert.deepStrictEqual(pageErrors, [])
         }).pipe(Effect.scoped),
       // One served session, two pages and a handful of CLI starts.

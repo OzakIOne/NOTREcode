@@ -85,6 +85,7 @@ describe('the viewer lists every declared scene', () => {
             'usage-meter-tokens',
             'usage-meter-phone',
             'usage-chart-month',
+            'usage-chart-runs-loading',
             'usage-cache-card',
             'usage-cache-card-phone',
             'usage-chart-year',

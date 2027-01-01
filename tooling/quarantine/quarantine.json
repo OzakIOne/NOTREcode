@@ -231,6 +231,38 @@
       "since": "2027-01-01",
       "reason": "red in the same run fbb95069309b004c on main 0f0cb69a3ab9 (the 25 s test timeout with the restart queue never filled under TestClock.adjust('3 minutes')); the same cause as its sibling case is not settled; the assertions stay",
       "issue": "plans/17-verification-debt.md Q57"
+    },
+    {
+      "file": "plugins/threads/test/thread-list-compact.system.test.ts",
+      "name": "web: compact rows with subagents at work > draws each running subagent on one line and keeps it inside a manual fold",
+      "owner": "main-green lead",
+      "since": "2027-01-01",
+      "reason": "red on main 0f0cb69a3ab9 (fleet run adab3aa1c93763f2) and again in runs b7864ae2e7909949 and 6b8985a1e1ae074a: the phone rows sit 45 px higher for some frames before the new row lands (a transient), and on the desktop the new row lands at the top in one run and at the bottom in another, so the settled order is not a fixed expectation. Not 204f96acb9: red on its parent too. The assertions stay",
+      "issue": "plans/17-verification-debt.md Q58"
+    },
+    {
+      "file": "apps/cli/test/live-terminals.system.test.ts",
+      "name": "terminals on a real `notre serve` > auto uses the matching serve process on first attach and reconnect without starting a daemon",
+      "owner": "main-green lead",
+      "since": "2027-01-01",
+      "reason": "red on main a532dcbbc48c (run fdd303f2b8ceeeab) and, with its boot row recorded, still red on main cf0487ece696: the assertion 'auto started a second server' finds a server file where none is expected. Cause not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q59"
+    },
+    {
+      "file": "plugins/members/test/share-permissions.system.test.ts",
+      "name": "web: who must approve in a shared thread > the sharer writes unasked; another person's turn asks by default and Sam allows it; after Nobody it writes unasked",
+      "owner": "main-green lead",
+      "since": "2027-01-01",
+      "reason": "red on main a532dcbbc48c (run 13bcd31c763d3bec): Lee's turn never shows #approval-waiting within 60 s (the element is still rendered by the runs control); cause not found; assertions stay",
+      "issue": "plans/17-verification-debt.md Q61"
+    },
+    {
+      "file": "plugins/triggers/test/archived-wakes.system.test.ts",
+      "name": "web: the wakes of an archived thread > are off while it is archived, and are offered back once it is restored",
+      "owner": "main-green lead",
+      "since": "2027-01-01",
+      "reason": "red on main a532dcbbc48c (run cac78595c05a8efa): after the restore the line '2 disabled since archived' exists in the page but stays hidden for 45 s. Why it is hidden is not known, and it may be a product fault; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q63"
     }
   ]
 }

@@ -166,6 +166,8 @@ export const ExternalRuntimeOptions = Schema.Struct({
   claudeWakeIdleMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   /** Tells a thread, and those that delegated to it, once when a background command's output file grows too large. Default true. */
   backgroundOutputNotice: Schema.optionalKey(Schema.Boolean),
+  /** With backgroundOutputNotice: also tells the person, in their inbox, with a Stop for that command. Default false. */
+  backgroundOutputPersonNotice: Schema.optionalKey(Schema.Boolean),
   /** From which size, in MB. Default 1024. */
   backgroundOutputLimitMb: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   /** With less than this free, in MB, a file past `backgroundOutputLowDiskFileMb` is told too. 0 is off. Default 3072. */

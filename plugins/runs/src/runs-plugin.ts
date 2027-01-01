@@ -98,7 +98,7 @@ import { RunRecords } from './records.ts'
 import { journalOrder, replayRun } from './replay.ts'
 import { type Journal, makeJournal, migrations, type ProjectScope, type RunRow, type RunSummaryRow, type SignalRow } from './journal.ts'
 import { type LifecycleView, type MachineEvent, RunLifecycle, viewOf } from './run-machine.ts'
-import { parkedStates } from './run-schemas.ts'
+import { parkedStates, RunFailureAction } from './run-schemas.ts'
 import { type ChildStatus, CurrentRunScope, type RunScopeShape, type SagaAttempt } from './run-scope.ts'
 import { runsSimulate, simulateRuns } from './simulate.ts'
 import { statusLines } from './status-lines.ts'
@@ -202,6 +202,7 @@ const summaryOf = (row: Omit<RunSummaryRow, 'snapshot'>, view: LifecycleView): R
   if (row.compensation !== null) base.compensation = { state: row.compensation, error: row.compensation_error }
   if (row.timeout_millis !== null) base.timeoutMillis = row.timeout_millis
   if (view.stoppedBy !== null) base.stoppedBy = view.stoppedBy
+  if (view.action !== null) base.action = view.action
   if (row.agent_id !== null)
     base.agent =
       row.agent_account === null ? { id: row.agent_id, model: row.agent_model } : { id: row.agent_id, model: row.agent_model, account: row.agent_account }
@@ -332,6 +333,7 @@ const lifecycleEvent = (view: LifecycleView, answered?: LifecycleEvent['answered
     reason: view.reason,
     pendingApproval: view.pendingApproval,
     pendingWait: view.pendingWait,
+    ...(view.action === null ? {} : { action: view.action }),
   }
   const stopped = view.stoppedBy !== null && (view.state === 'cancelled' || view.state === 'paused') ? { ...event, stoppedBy: view.stoppedBy } : event
   return answered === undefined ? stopped : { ...stopped, answered }
@@ -1447,11 +1449,11 @@ const makeEngine = (options: {
       const cursor = makeCursor(row, input.epoch, kernel)
       if (input.mode === 'compensate') return yield* runCompensations(row, input.epoch, cursor)
       // A stop recorded before the body failed is how the run ended: `failed` would let whoever retries a failure undo it.
-      const fail = (reason: string) =>
+      const fail = (reason: string, action?: RunFailureAction) =>
         Effect.gen(function* () {
           const stopped = (yield* journal.pendingSignals(row.run_id)).some(signal => signal.kind === 'cancel')
           if (stopped) yield* cursor.drain
-          if (!stopped || cursor.view().state === 'running') yield* cursor.transition({ type: 'fail', reason })
+          if (!stopped || cursor.view().state === 'running') yield* cursor.transition({ type: 'fail', reason, action: action ?? null })
 
           return Option.none<typeof Schema.Json.Type>()
         })
@@ -1471,7 +1473,7 @@ const makeEngine = (options: {
         Effect.map(Option.some),
         Effect.catchTags({
           RunSuspended: () => Effect.succeedNone,
-          RunBodyFailed: error => fail(error.message),
+          RunBodyFailed: error => fail(error.message, error.action),
           ResolutionError: error =>
             fail(error.kind === 'MissingImpl' ? `no plugin registers run kind ${row.kind}; install it, then runs.retry` : `${error._tag}: ${error.message}`),
           OperationDenied: error => fail(`${error._tag}: ${error.reason}`),
@@ -1895,7 +1897,7 @@ const makeEngine = (options: {
       }
       if (lostDependencies.length > 0) {
         if (cursor.view().state === 'queued') yield* cursor.transition({ type: 'start' })
-        yield* cursor.transition({ type: 'fail', reason: pluginsGoneReason({ runId, removed: lostDependencies }) })
+        yield* cursor.transition({ type: 'fail', reason: pluginsGoneReason({ runId, removed: lostDependencies }), action: null })
         const stopped = yield* load(runId)
         yield* afterSettled(stopped, epoch, pinOf(row))
         yield* settlePin(stopped)
@@ -1926,7 +1928,7 @@ const makeEngine = (options: {
           )
           // A stranded run is `queued` or `running`; from `queued` the machine needs `start` before it can `fail`.
           if (cursor.view().state === 'queued') yield* cursor.transition({ type: 'start' })
-          yield* cursor.transition({ type: 'fail', reason: redriveCapReason({ runId, redrives, maxRedrives, notes }) })
+          yield* cursor.transition({ type: 'fail', reason: redriveCapReason({ runId, redrives, maxRedrives, notes }), action: null })
           const capped = yield* load(runId)
           yield* afterSettled(capped, epoch, pinOf(row))
           yield* settlePin(capped)
@@ -3265,7 +3267,7 @@ const makeEngine = (options: {
       // The drive ends after the run failed: it then reads that nobody continues the run, and stops its process.
       yield* Effect.gen(function* () {
         yield* cursor.drain
-        if (cursor.view().state === 'running') yield* cursor.transition({ type: 'fail', reason })
+        if (cursor.view().state === 'running') yield* cursor.transition({ type: 'fail', reason, action: null })
       }).pipe(
         Effect.ensuring(
           Effect.suspend(() => {

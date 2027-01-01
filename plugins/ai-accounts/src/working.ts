@@ -37,7 +37,7 @@ export const threadAccounts = Effect.fn('thread accounts read')(function* (store
 
   return rows.flatMap(row => {
     if (!Schema.is(AccountKind)(row.kind)) return []
-    const entry = { kind: row.kind, account: row.account_id, pinned: row.pinned === 1 }
+    const entry = { kind: row.kind, account: row.account_id, pinned: row.pinned === 1, setBy: row.set_by }
     const standIn = standInFor(row, last)
     return [standIn === null ? entry : { ...entry, standIn }]
   })

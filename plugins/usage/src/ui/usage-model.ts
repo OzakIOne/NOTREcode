@@ -7,7 +7,17 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { PanelUrl, type PanelUrlValues } from '@notrecode/web-plugin/url-state'
 import { UsageEntry } from '@notrecode/runtime-contracts/usage'
 import { QuotaForecast, usageQuotaForecast } from '../usage-forecast-contracts.ts'
-import { QuotaReading, QuotaRise, UsageDashboard, usageDashboard, UsageDimension, UsageGrain, usageQuotaRises, usageRequests } from '../usage-contracts.ts'
+import {
+  QuotaReading,
+  QuotaRise,
+  UsageDashboard,
+  usageDashboard,
+  usageRunStats,
+  UsageDimension,
+  UsageGrain,
+  usageQuotaRises,
+  usageRequests,
+} from '../usage-contracts.ts'
 import { TableSort } from './usage-sort.ts'
 
 /**
@@ -424,6 +434,7 @@ export const UsageMessage = UiSchema.TaggedEnum({
   ClickedStartThread: {},
   /** Quota's empty state: the AI accounts panel adds the account whose limits this tab shows. */
   ClickedOpenAccounts: {},
+  LoadedRuns: { key: Schema.String, stats: Schema.NullOr(usageRunStats.output) },
   LoadedDashboard: {
     key: Schema.String,
     dashboard: UsageDashboard,
@@ -537,6 +548,28 @@ const requestsQuery = (options: { readonly filters: UsageFilters; readonly reque
   const search = options.requests.search.trim()
   if (search !== '') query.search = search
   return query
+}
+
+export class LoadRuns extends Command.Service<LoadRuns>()('usage/LoadRuns', {
+  args: { key: Schema.String, filters: UsageFilters },
+  success: UsageMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ key, filters }) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis
+          const stats = yield* client
+            .invoke(usageRunStats, { limit: 1000, ...windowOf(filters, now), ...(filters.account === '' ? {} : { account: filters.account }) })
+            .pipe(Effect.orElseSucceed(() => null))
+
+          return UsageMessage.LoadedRuns({ key, stats })
+        })
+    }),
+  )
 }
 
 export class LoadDashboard extends Command.Service<LoadDashboard>()('usage/LoadDashboard', {
@@ -776,6 +809,8 @@ export const UsageShape = Schema.Struct({
   cacheGroup: UsageCacheGroup,
   moreNumbers: Schema.Boolean,
   breakdown: Schema.Boolean,
+  runStats: Schema.NullOr(usageRunStats.output),
+  runsLoading: Schema.Boolean,
   dashboard: Schema.NullOr(UsageDashboard),
   dashboardKey: Schema.String,
   dashboardLoading: Schema.Boolean,

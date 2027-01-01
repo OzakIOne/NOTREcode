@@ -29,7 +29,11 @@ interface SpentRow {
 const decodeRoom = Schema.decodeUnknownOption(Schema.Struct({ waitsUntil: Schema.NullOr(Schema.Finite), proven: Schema.Boolean }))
 const decodeMoved = Schema.decodeUnknownEffect(Schema.Struct({ runId: Schema.NullOr(Schema.String) }))
 const decodeAgents = Schema.decodeUnknownOption(Schema.Array(Schema.Struct({ id: Schema.String, external: Schema.optionalKey(Schema.Boolean) })))
-const decodePins = Schema.decodeUnknownEffect(Schema.Struct({ accounts: Schema.Array(Schema.Struct({ kind: Schema.String, pinned: Schema.Boolean })) }))
+const decodePins = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    accounts: Schema.Array(Schema.Struct({ kind: Schema.String, pinned: Schema.Boolean, setBy: Schema.Literals(['person', 'agent']) })),
+  }),
+)
 const decodeChanges = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -261,7 +265,8 @@ export class SpentSweep {
       if (Option.exists(route, kept => kept.pickedBy === 'person')) return true
       if (yield* has('accounts.thread')) {
         const pins = yield* Effect.flatMap(kernel.invokeEncoded('accounts.thread', { thread: threadId }), decodePins)
-        if (pins.accounts.some(each => each.pinned && stop.ran.agent.startsWith(each.kind))) return true
+        // Only a pin a person set holds the child: an agent's pin is a routing choice the sweep may move past.
+        if (pins.accounts.some(each => each.pinned && each.setBy === 'person' && stop.ran.agent.startsWith(each.kind))) return true
       }
       // The route says who picked its account, not who picked its model: the change that wrote it does.
       if (!(yield* has('config.history'))) return false

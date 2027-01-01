@@ -1,4 +1,5 @@
 import { afterAll, afterEach, assert, beforeAll, describe, it } from '@effect/vitest'
+import { Stream } from 'effect'
 import { pageSettingsUrl, decodePageSettingsUrl, encodePageSettingsUrl, pageSettingsUrlDefaults } from '../src/page-settings-url.ts'
 
 /**
@@ -20,7 +21,8 @@ afterAll(() => releaseBaseline())
 describe('the page-settings URL seam', () => {
   it('decodes the Settings parameters with their defaults and ignores a value it cannot read', () => {
     assert.deepStrictEqual(decodePageSettingsUrl(''), pageSettingsUrlDefaults)
-    assert.deepStrictEqual(decodePageSettingsUrl('?settingsIn=plugins&configQ=git&configOnly=1&settings=plugin:webmcp'), {
+    assert.deepStrictEqual(decodePageSettingsUrl('?settingsIn=plugins&configQ=git&configOnly=1&settings=plugin:webmcp&settingsAccount=claude-1'), {
+      account: 'claude-1',
       settings: 'plugin:webmcp',
       settingsIn: 'plugins',
       configQ: 'git',
@@ -59,6 +61,7 @@ describe('the page-settings URL seam', () => {
         patch: changes => {
           written.push(`patch:${JSON.stringify(changes)}`)
         },
+        changes: Stream.empty,
       }),
     )
     assert.strictEqual(pageSettingsUrl.of().read().settingsIn, 'harness')

@@ -36,7 +36,15 @@ import { assemblePrompt } from './context.ts'
 import { liveGoalRounds } from './goal-rounds.ts'
 import type { ContextInjection } from './context-injection-contracts.ts'
 import { StoredContextInjection } from './context-injection.ts'
-import { type AgentEvent, AgentLoopFailure, type AgentMode, contextCompact, ThreadModelRoute } from './contracts.ts'
+import {
+  type AgentEvent,
+  AgentLoopFailure,
+  agentCompactAndContinue,
+  agentStartNewThread,
+  type AgentMode,
+  contextCompact,
+  ThreadModelRoute,
+} from './contracts.ts'
 import { DeferredTools } from './deferred.ts'
 import { callModel } from './engine.ts'
 import { postOnce } from './post-once.ts'
@@ -664,8 +672,9 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
         const fixedTokens = Conversation.estimateTokens({ system: assembled.prompt.system, messages: [], tools: assembled.prompt.tools })
         if (stalled !== undefined && fixedTokens > windowTokens)
           return yield* new AgentLoopFailure({
-            message: `The system prompt and tool specs alone take about ${fixedTokens} tokens, more than the ${windowTokens}-token context window of ${input.model}.`,
-            hint: stalled,
+            message: `The system prompt and tool specs alone take about ${fixedTokens} tokens, more than the ${windowTokens}-token context window of ${input.model}. Compaction cannot help: the thread is not the cause.`,
+            hint: `${stalled} Start a new thread: the next message goes there.`,
+            action: { label: 'Start a new thread', operation: agentStartNewThread.id },
           })
         const drift = assembled.prompt.drift
         // A change to the frozen system prompt's live pieces (an instruction file edited, memory saved or cleared, the
@@ -1290,6 +1299,13 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
                     yield* deps.publish({ _tag: 'PartialDropped', ...base, step })
                     continue
                   }
+                  // The second refusal after the automatic compaction: a person's Compact and continue, then the run again.
+                  if (error._tag === 'ModelError' && error.reason === 'context-length')
+                    return yield* new AgentLoopFailure({
+                      message: `The thread is longer than ${input.model} accepts, even after an automatic compaction.`,
+                      hint: 'Compact and continue shortens earlier turns into a summary and runs again, or start a new thread.',
+                      action: { label: 'Compact and continue', operation: agentCompactAndContinue.id },
+                    })
                   if (error._tag === 'ModelError') {
                     const limited = deps.settings.modelRetry.maxAttempts === 0 ? undefined : ModelRetry.limitedOf(error)
                     if (limited !== undefined) return limited

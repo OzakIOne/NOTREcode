@@ -46,9 +46,23 @@ describe('the Inbox from its scenes', () => {
         'inbox-phone phone phone',
         'inbox-email-populated populated desktop',
         'inbox-email-phone phone phone',
+        'inbox-background-off populated desktop',
+        'inbox-background-writing populated desktop',
+        'inbox-background-writing-phone phone phone',
+        'inbox-background-stopped populated desktop',
+        'inbox-background-stopped-phone phone phone',
+        'inbox-background-unstopped populated desktop',
+        'inbox-background-unstopped-phone phone phone',
       ],
     )
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/inbox/ui/scenes.ts', scenes }]), [
+      'inbox-background-off',
+      'inbox-background-stopped',
+      'inbox-background-stopped-phone',
+      'inbox-background-unstopped',
+      'inbox-background-unstopped-phone',
+      'inbox-background-writing',
+      'inbox-background-writing-phone',
       'inbox-email-phone',
       'inbox-email-populated',
       'inbox-empty',
@@ -72,6 +86,24 @@ describe('the Inbox from its scenes', () => {
     // The sign-in row's body is the published one: the two commands stay in the text; the island drops them beside buttons.
     assert.include(rows[0]?.body ?? '', 'Match code maple-otter.')
     assert.isNull(rows[0]?.resolvedAt)
+  })
+
+  it('the background command row offers Stop only while the command writes, and the notice off has no such row', () => {
+    const backgroundOf = (scene: string) =>
+      rowsOf(scene).filter(row => row.kind === 'notification' && row.notification?.kind === 'agent-runtimes.background-output')
+    assert.deepStrictEqual(backgroundOf('inbox-background-off'), [])
+    assert.deepStrictEqual(
+      backgroundOf('inbox-background-writing').map(row => row.notification?.actions.map(action => action.id)),
+      [['stop']],
+    )
+    assert.deepStrictEqual(
+      backgroundOf('inbox-background-stopped').map(row => row.notification?.actions.map(action => action.id)),
+      [[]],
+    )
+    assert.deepStrictEqual(
+      backgroundOf('inbox-background-unstopped').map(row => row.notification?.actions.map(action => action.id)),
+      [[]],
+    )
   })
 
   it('one press sends inbox.act with the row, its event and the action InboxActions chose', () => {

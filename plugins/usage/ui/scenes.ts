@@ -15,17 +15,18 @@ import type { UsageBucket, UsageDashboard, UsageTotals } from '../src/usage-cont
  * `forecast-fixture.ts`.
  */
 
+/** Invented totals for the meter scenes: round-ish, and each shape the formatter must handle (grouping, K/M, cents). */
 const threadUsage = {
-  turns: 298,
-  steps: 5327,
-  tokens: 3_005_068_751,
-  cacheHit: 97,
-  costMicros: 1_177_430_000,
-  uncachedInputTokens: 10_902,
-  cachedInputTokens: 2_897_202_208,
-  cacheWriteTokens: 103_976_176,
-  outputTokens: 3_879_465,
-  tokensPerSecond: 78.4,
+  turns: 42,
+  steps: 1284,
+  tokens: 412_512_000,
+  cacheHit: 96.5,
+  costMicros: 1_234_500_000,
+  uncachedInputTokens: 12_000,
+  cachedInputTokens: 402_000_000,
+  cacheWriteTokens: 9_000_000,
+  outputTokens: 1_500_000,
+  tokensPerSecond: 64.2,
 }
 
 const meterFixtures = [
@@ -34,7 +35,7 @@ const meterFixtures = [
     operation: 'usage.threadTiming',
     reply: {
       ok: true as const,
-      output: { llmMs: 39_660_000, toolMs: 114_000_000, turnMs: 150_000_000, activeMs: 118_000_000, ttftMs: 3_600, tokensPerSecond: 191.4 },
+      output: { llmMs: 1_815_000, toolMs: 612_000, turnMs: 2_100_000, activeMs: 1_980_000, ttftMs: 2_400, tokensPerSecond: 58.6 },
     },
   },
 ]
@@ -141,6 +142,73 @@ const chartFixtures = (days: number, withCache = false) => {
     topThreads: [{ thread: 't1', project: '/home/me/dev/site', ...amount }],
   }
   return [
+    ...(days === 1
+      ? []
+      : [
+          {
+            operation: 'usage.runStats',
+            reply: {
+              ok: true as const,
+              output: {
+                sampled: days === 365 ? 0 : 1000,
+                ...(days === 30 ? { since: lastDay - 2 * day } : {}),
+                rows:
+                  days === 365
+                    ? []
+                    : [
+                        {
+                          route: { provider: 'claude-code', model: 'Opus 5.6', harness: 'Claude Code' },
+                          mixed: false,
+                          runs: 200,
+                          completed: 186,
+                          stopped: 11,
+                          failed: 3,
+                          medianMs: 48000,
+                          p90Ms: 120000,
+                          tokensPerRun: 125000,
+                          measuredRuns: 197,
+                        },
+                        {
+                          route: null,
+                          mixed: false,
+                          runs: 6,
+                          completed: 3,
+                          stopped: 3,
+                          failed: 0,
+                          medianMs: 9000,
+                          p90Ms: 40000,
+                          tokensPerRun: null,
+                          measuredRuns: 0,
+                        },
+                        {
+                          route: { provider: 'codex', model: 'GPT-6.3 Astra', harness: 'Codex' },
+                          mixed: false,
+                          runs: 150,
+                          completed: 141,
+                          stopped: 9,
+                          failed: 0,
+                          medianMs: 75000,
+                          p90Ms: 210000,
+                          tokensPerRun: 110000,
+                          measuredRuns: 150,
+                        },
+                        {
+                          route: { provider: 'deepseek', model: 'DeepSeek V4.1 Flash', harness: 'OpenCode Go' },
+                          mixed: false,
+                          runs: 90,
+                          completed: 84,
+                          stopped: 5,
+                          failed: 1,
+                          medianMs: 20000,
+                          p90Ms: 55000,
+                          tokensPerRun: 96000,
+                          measuredRuns: 88,
+                        },
+                      ],
+              },
+            },
+          },
+        ]),
     { operation: 'usage.dashboard', reply: { ok: true as const, output: dashboard } },
     { operation: 'usage.report', reply: { ok: true as const, output: { groups: [] } } },
     { operation: 'threads.list', reply: { ok: true as const, output: { threads: [], next: null, empty: [] } } },
@@ -240,6 +308,13 @@ export default defineScenes({
       state: 'populated',
       viewport: 'desktop',
       fixtures: chartFixtures(30),
+    },
+    {
+      id: 'usage-chart-runs-loading',
+      label: 'Usage while runs are loading',
+      state: 'loading',
+      viewport: 'desktop',
+      fixtures: chartFixtures(1),
     },
     {
       id: 'usage-cache-card',

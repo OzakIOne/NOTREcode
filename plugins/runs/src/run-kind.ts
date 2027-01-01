@@ -2,8 +2,13 @@ import { contribute, type Contribution } from '@notrecode/kernel/contribution'
 import { type Kernel } from '@notrecode/kernel/kernel-service'
 import { Duration, Effect, Schema } from 'effect'
 import { type JournaledStep, RunBodyFailed, RunKindInfo, runsBody, runsForkInput, runsKinds } from './contracts.ts'
+import { RunFailureAction } from './run-schemas.ts'
 import { describe, isRunControl } from './run-control.ts'
 import { CurrentRunScope, type NamedFailure, RunScope } from './run-scope.ts'
+
+/** The next step a body's own error declares (`action`, as `AgentLoopFailure` carries it); none when it names none. */
+const actionOf = (error: unknown): { readonly action?: RunFailureAction } =>
+  typeof error === 'object' && error !== null && 'action' in error && Schema.is(RunFailureAction)(error.action) ? { action: error.action } : {}
 
 interface KindInfoFields {
   kind: string
@@ -106,7 +111,7 @@ export const runKind = <I, O, E>(definition: {
           )
           const output = yield* definition.run(input).pipe(
             Effect.provideService(RunScope, scope),
-            Effect.mapError(error => (isRunControl(error) ? error : new RunBodyFailed({ message: describe(error) }))),
+            Effect.mapError(error => (isRunControl(error) ? error : new RunBodyFailed({ message: describe(error), ...actionOf(error) }))),
           )
           return yield* Effect.flatMap(encodeOutput(output), toJson).pipe(
             Effect.mapError(error => new RunBodyFailed({ message: `invalid output of ${definition.kind}: ${error.message}` })),

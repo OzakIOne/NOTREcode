@@ -83,6 +83,14 @@ export const WaitReason = Schema.Struct({
 })
 export type WaitReason = typeof WaitReason.Type
 
+/**
+ * The one next step a failed run offers beside Retry: `label` is its button, `operation` the operation a press calls
+ * with `{ runId }`. Declared by the plugin that fails the run, next to that operation, so every surface draws the same
+ * button (golden rule 16).
+ */
+export const RunFailureAction = Schema.Struct({ label: Schema.String, operation: Schema.String })
+export type RunFailureAction = typeof RunFailureAction.Type
+
 /** "42 s", "3 min 05 s", "1 h 12 min": how long until a wait ends, to the second while it is short. */
 const countdown = (millis: number): string => {
   const seconds = Math.max(0, Math.ceil(millis / 1000))
@@ -114,6 +122,7 @@ const waitLine = (input: { readonly reason: WaitReason; readonly until: number |
     : `${input.reason.label} · retrying in ${countdown(input.until - input.now)}${input.until - input.now < namesClock ? '' : `, at ${clock({ at: input.until, now: input.now })}`}${input.reason.attempt === null || input.reason.attempts === null ? '' : ` · attempt ${input.reason.attempt} of ${input.reason.attempts}`}`
 
 export class RunWaits {
+  static readonly duration = countdown
   static readonly line = waitLine
   static readonly clock = clock
 }

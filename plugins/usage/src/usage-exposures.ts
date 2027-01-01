@@ -7,6 +7,27 @@ const threadArgument = (field: string) => ({ field, env: 'NOTRE_THREAD_ID' })
 export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
+    operation: 'usage.runStats',
+    render: {
+      _tag: 'Table',
+      rows: 'rows',
+      columns: [
+        { label: 'MODEL', value: '{route.model|default:(unknown)}' },
+        { label: 'HARNESS', value: '{route.harness|default:(unknown)}' },
+        { label: 'RUNS', value: '{runs}' },
+        { label: 'DONE', value: '{completed}' },
+        { label: 'STOPPED', value: '{stopped|unless:0}' },
+        { label: 'FAILED', value: '{failed|unless:0}' },
+        { label: 'MEDIAN', value: '{medianMs|default:-}' },
+        { label: 'P90', value: '{p90Ms|default:-}' },
+        { label: 'TOKENS', value: '{tokensPerRun|default:-}' },
+      ],
+      empty: 'no finished agent run in the latest 1,000; a run that ends records one (for example `notre chat new "hi"`).',
+      after: [{ status: '[[{sampled} run(s) read, model and harness together]]' }],
+    },
+  },
+  {
+    _tag: 'Tool',
     operation: 'usage.report',
     render: {
       _tag: 'Table',
