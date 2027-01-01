@@ -6,8 +6,7 @@ import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, IslandParams, type IslandModule } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { iconMasks } from '@notrecode/web-plugin/icons'
-import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
+import { classes, inlineError } from '@notrecode/web-plugin/design'
 import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { compactAge } from '@notrecode/web-plugin/compact-age'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
@@ -679,13 +678,7 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
             filesView(h, draft, file, buttonClasses.secondarySm, false, scope, 'compact'),
           model.error !== '' && h.p.attr('role', 'alert').class(inlineError).children(model.error),
           h.div.class(styles.actions).children(
-            h.button
-              .attr('type', 'button')
-              .attr('aria-label', 'Attach files')
-              .attr('data-tip', 'Attach files')
-              .class(classes(styles.attach, buttonClasses.composerPlus, phoneTargets))
-              .on('click', file({ _tag: 'Pick' }))
-              .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
+            PluginComposer.attach(h, { onPress: file({ _tag: 'Pick' }), class: styles.attach }),
             h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', LayerMessage.Cancelled()).children('Cancel'),
             h.button
               .attr('type', 'button')

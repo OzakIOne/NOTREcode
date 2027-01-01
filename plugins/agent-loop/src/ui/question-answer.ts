@@ -613,7 +613,8 @@ export class QuestionAnswer {
   /**
    * The own-answer composer: the thread composer the page lends (`@` and `/` references drawn as chips), never a bare
    * textarea, with its completion list hung off it. One card (`PluginComposer.card`, the page's composer chrome) holds the
-   * attachments above the text and a bar with the round `+` that attaches files, the same control the page's composer and annotations draw. Enter sends what `onSend` names, Shift+Enter breaks the line.
+   * attachments above the text and a bar with the round `+` that attaches files, the kit's one such control
+   * (`PluginComposer.attach`). Enter sends what `onSend` names, Shift+Enter breaks the line.
    * A pasted or dropped file is an attachment (the form's own paste and drop listeners).
    */
   static readonly composer = <M>(
@@ -654,15 +655,7 @@ export class QuestionAnswer {
           (attach !== undefined || options.ownSkip !== undefined) &&
             h.div.class(styles.bar).children(
               attach !== undefined &&
-                h.button
-                  .attr('type', 'button')
-                  .attr('aria-label', 'Attach files')
-                  .attr('data-tip', 'Attach files')
-                  .attr('data-question-attach', options.id)
-                  .attr('disabled', options.busy ? '' : undefined)
-                  .class(buttonClasses.composerPlus)
-                  .on('click', attach({ _tag: 'Pick' }))
-                  .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
+                PluginComposer.attach(h, { onPress: attach({ _tag: 'Pick' }), disabled: options.busy === true }).attr('data-question-attach', options.id),
               options.ownSkip !== undefined &&
                 QuestionAnswer.skipButton(h, {
                   id: options.id,
