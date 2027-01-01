@@ -133,7 +133,7 @@ export const builtinPlacements: ReadonlyArray<BuiltinPlacement> = [
   {"id":"diagrams","enabled":true,"conditional":false,"people":false,"operations":[],"requires":[]},
   {"id":"notreui","enabled":true,"conditional":false,"people":false,"operations":[],"requires":[]},
   {"id":"fork-sync","enabled":true,"conditional":false,"people":false,"operations":["fork.*"],"requires":[]},
-  {"id":"inspect","enabled":false,"conditional":false,"people":false,"operations":["ui.provenance","inspect.*"],"requires":[]},
+  {"id":"inspect","enabled":false,"conditional":false,"people":false,"operations":["ui.provenance","ui.regions","inspect.*"],"requires":[]},
   {"id":"annotations","enabled":true,"conditional":false,"people":false,"operations":["annotations.*"],"requires":["threads"]},
   {"id":"acp","enabled":true,"conditional":false,"people":false,"operations":[],"requires":[]},
   {"id":"cli-chat","enabled":true,"conditional":false,"people":false,"operations":[],"requires":[]},

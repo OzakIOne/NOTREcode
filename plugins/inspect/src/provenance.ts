@@ -4,7 +4,7 @@ import { configResolve, type ResolvedSource } from '@notrecode/runtime-contracts
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { Effect, Option, Schema } from 'effect'
-import { dockRegion, HideFailed, type ItemProvenance, type RegionProvenance } from './contracts.ts'
+import { dockRegion, HideFailed, type ItemProvenance, type RegionEntry, type RegionProvenance } from './contracts.ts'
 
 type SlotItem = Extract<UiContribution, { readonly _tag: 'SlotItem' }>
 type PanelKind = Extract<UiContribution, { readonly _tag: 'PanelKind' }>
@@ -99,6 +99,35 @@ export const regionProvenance = Effect.fn('region provenance')(function* (input:
     }
   })
   return { regionId: input.regionId, items: described } satisfies RegionProvenance
+})
+
+/** The region a contribution fills: the slot its `SlotItem` names, `dock.panels` for a panel kind, none for any other kind. */
+const regionOf = (entry: UiContribution): string | undefined => {
+  if (entry._tag === 'SlotItem') return entry.slot
+  return entry._tag === 'PanelKind' ? dockRegion : undefined
+}
+
+/**
+ * Every region a plugin fills, with the plugins and item ids of each: the way in for a caller that was told where a
+ * place on the screen is but not what the page calls that region.
+ */
+export const regionList = Effect.fn('region list')(function* () {
+  const kernel = yield* Kernel
+  const entries = yield* kernel.invoke(uiContributions, {}).pipe(Effect.orElseSucceed((): ReadonlyArray<UiContribution> => []))
+  const byRegion = new Map<string, { readonly plugins: Array<string>; readonly items: Array<string> }>()
+  for (const entry of entries) {
+    const regionId = regionOf(entry)
+    if (regionId === undefined) continue
+    const region = byRegion.get(regionId) ?? { plugins: [], items: [] }
+    if (!region.plugins.includes(entry.plugin)) region.plugins.push(entry.plugin)
+    region.items.push(entry.id)
+    byRegion.set(regionId, region)
+  }
+  const regions = [...byRegion]
+    .map(([regionId, region]): RegionEntry => ({ regionId, plugins: region.plugins, items: region.items }))
+    .sort((left, right) => (left.regionId < right.regionId ? -1 : left.regionId > right.regionId ? 1 : 0))
+
+  return { regions }
 })
 
 /**

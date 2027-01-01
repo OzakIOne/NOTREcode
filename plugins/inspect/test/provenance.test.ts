@@ -1,17 +1,18 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { withConfigBuiltin } from '@notrecode/config/builtin'
-import { inspectHide, uiProvenance } from '@notrecode/inspect/contracts'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { inspectHide, uiProvenance, uiRegions } from '@notrecode/inspect/contracts'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { human } from '@notrecode/kernel-test/invocation'
+import { agent, human } from '@notrecode/kernel-test/invocation'
 import { local } from '@notrecode/runtime'
+import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { ConfigProvider, Effect, FileSystem, Layer } from 'effect'
 
 /**
- * `ui.provenance` on the real local runtime with the goals plugin, the slots and the inspect plugin turned
- * on: what the shell knows when it fills a slot, asked as one query.
+ * `ui.provenance` and `ui.regions` on the real local runtime with the goals plugin, the slots and the inspect plugin
+ * turned on: what the shell knows when it fills a slot, asked as one query, by a person's page and by an agent.
  */
 
 const person = human('alice', { correlationId: 'inspect-test' })
@@ -77,6 +78,45 @@ describe('ui.provenance', () => {
           yield* kernel.invoke(inspectHide, { regionId: 'thread.composer.dock', itemId: 'goals.row', hidden: false })
           const shown = yield* kernel.invoke(uiProvenance, { regionId: 'thread.composer.dock', itemId: 'goals.row' })
           assert.isFalse(shown.items[0]?.layout.hidden)
+        }),
+      ),
+    30_000,
+  )
+
+  // Owner ask (plans/work/plugin-source.md, "make this panel narrower"): an agent told about a place on the screen finds
+  // the plugin that draws it, without a page to ask and without knowing what the page calls that region.
+  it.effect(
+    'answers an agent caller the regions a plugin fills and the plugin behind a slot item, and keeps the page’s own audience',
+    () =>
+      withRuntime(
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const operations = yield* kernel.operations
+          // A client token is any caller that is not the page: an agent over MCP, a paired view device, and the page's
+          // own server (whose `server.expose` names `@default` too). Both reads are `@default`, so both reach every one.
+          const servedTo = (expose: ReadonlyArray<string>) => [...exposureOf({ expose, operations })]
+          assert.includeMembers(servedTo(['@default']), [uiRegions.id, uiProvenance.id], 'a client token is served both reads')
+          assert.includeMembers(servedTo(['@default', '@ui']), [uiRegions.id, uiProvenance.id], 'the page keeps both reads')
+
+          const agentCaller = withInvocation(agent('agent:coder'))
+          const regions = yield* kernel.invoke(uiRegions, {}).pipe(agentCaller)
+          assert.deepStrictEqual(
+            regions.regions.map(region => region.regionId),
+            regions.regions.map(region => region.regionId).toSorted(),
+            'the regions read in a stable order',
+          )
+          const dock = regions.regions.find(region => region.regionId === 'thread.composer.dock')
+          assert.isDefined(dock, `the region list names where the goal row is drawn: ${regions.regions.map(region => region.regionId).join(', ')}`)
+          if (dock === undefined) return
+          assert.include(dock.plugins, 'goals', 'the region names the plugin that fills it')
+          assert.include(dock.items, 'goals.row')
+
+          const answer = yield* kernel.invoke(uiProvenance, { regionId: dock.regionId, itemId: 'goals.row' }).pipe(agentCaller)
+          assert.deepStrictEqual(
+            answer.items.map(item => [item.itemId, item.plugin.id, item.loads]),
+            [['goals.row', 'goals', 'island @notrecode/goals/ui/goal-row']],
+            'an agent reads the same provenance the panel draws',
+          )
         }),
       ),
     30_000,
