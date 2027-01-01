@@ -229,6 +229,64 @@ describe('the scene captures', () => {
   // the first quarter of the scenes then took 72 s on a busy host, where the other three took 21 to 31 s.
   // It keeps the 120 s the bundling had inside a case: over 60 s once on a host that was swapping.
   it.layer(Viewer.layer.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestServices: true, timeout: '120 seconds' })('in one viewer', it => {
+    it.effect('scrolls the share sheet list at both viewports and reaches its last row, Lee', () =>
+      Effect.gen(function* () {
+        const cases: ReadonlyArray<{ readonly id: string; readonly state: string; readonly viewport: '1280' | '390' }> = [
+          { id: 'invites-requests-open', state: 'populated', viewport: '1280' },
+          { id: 'invites-requests-open-phone', state: 'phone', viewport: '390' },
+        ]
+        const { url } = yield* Viewer
+        for (const scene of cases) {
+          const page = yield* scenePage(scene.viewport)
+          // A navigation of its own, not openScene: the scenes this case opens are not counted as the picture cases' scenes.
+          yield* Effect.promise(() => page.goto(`${url}${captureLink(scene.id, scene.viewport)}`))
+          yield* sceneReady(page, scene)
+          yield* Effect.promise(() => page.locator('[data-share="sheet"]').waitFor({ state: 'visible' }))
+          // The sheet's list is the one element inside it that scrolls; the sheet keeps the viewport's height.
+          const measure = () =>
+            page.evaluate(() => {
+              const sheet = document.querySelector('[data-share="sheet"]')
+              const found = sheet ? [...sheet.querySelectorAll('*')].find(element => getComputedStyle(element).overflowY === 'auto') : undefined
+              if (!(found instanceof HTMLElement)) return null
+              const box = found.getBoundingClientRect()
+              const style = getComputedStyle(found)
+              return {
+                scrollable: found.scrollHeight > found.clientHeight,
+                shadow: style.backgroundAttachment,
+                top: box.top,
+                bottom: box.bottom,
+              }
+            })
+          const before = yield* Effect.promise(measure)
+          assert.isNotNull(before, `${scene.id}: the sheet has a list`)
+          if (scene.viewport === '1280') {
+            // Desktop: more rows lie below the list, so it scrolls and its bottom shadow is a layer of it.
+            assert.isTrue(before!.scrollable, `${scene.id}: rows lie below the list, so it scrolls`)
+            assert.include(before!.shadow, 'scroll', `${scene.id}: the bottom shadow is a layer of the list`)
+          } else {
+            // Phone: the rows fit the sheet now that a member row stays on one line, so nothing is cut off and nothing scrolls.
+            assert.isFalse(before!.scrollable, `${scene.id}: the rows fit the sheet, so the list does not scroll`)
+          }
+
+          yield* Effect.promise(() =>
+            page.evaluate(() => {
+              const sheet = document.querySelector('[data-share="sheet"]')
+              const found = sheet ? [...sheet.querySelectorAll('*')].find(element => getComputedStyle(element).overflowY === 'auto') : undefined
+              if (found instanceof HTMLElement) found.scrollTop = found.scrollHeight
+            }),
+          )
+          const lee = yield* Effect.promise(() =>
+            page.locator('[data-share="sheet"]').getByText('Lee', { exact: true }).first().boundingBox(),
+          )
+          const after = yield* Effect.promise(measure)
+          assert.isNotNull(lee, `${scene.id}: Lee's row is in the list`)
+          assert.isNotNull(after, `${scene.id}: the list is still there after scrolling`)
+          assert.isAtLeast(lee!.y, after!.top - 1, `${scene.id}: Lee's row starts inside the list after scrolling`)
+          assert.isAtMost(lee!.y + lee!.height, after!.bottom + 1, `${scene.id}: Lee's row ends inside the list after scrolling`)
+        }
+      }),
+    )
+
     it.effect('counts a scene as drawn only once its own content is on screen, and holds a scene that draws nothing to that', () =>
       Effect.gen(function* () {
         const page = yield* scenePage('390')

@@ -847,6 +847,19 @@ const styles = {
   // A row wraps its controls under the name when they do not fit beside it: a pending person carries a copy button,
   // Show code, Invite a phone and the role, wider than the 420 px sheet at 1280x800 and a 390 px phone (M53, M61).
   row: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.25, minHeight: '44px', paddingBlock: 0.5 }),
+  // A member's row keeps its name, Needs permission and picker on one line on a phone: the name shrinks before they wrap.
+  memberRow: css.class({ phone: { flexWrap: 'nowrap' } }),
+  memberTrail: css.class({ phone: { flexWrap: 'nowrap' } }),
+  // The list's bottom edge: a shadow where more rows lie below. The cover is the sheet's own colour and moves with the
+  // rows (local), so at the end of the list it hides the shadow and no row is faded; before the end the shadow shows.
+  sheetList: css.class({
+    backgroundImage:
+      'linear-gradient(to top, var(--notre-color-bg-raised) 70%, transparent), linear-gradient(to top, color-mix(in srgb, var(--notre-color-fg) 14%, transparent), transparent)',
+    backgroundPosition: 'center bottom, center bottom',
+    backgroundSize: '100% 1.5rem, 100% 0.75rem',
+    backgroundRepeat: 'no-repeat, no-repeat',
+    backgroundAttachment: 'local, scroll',
+  }),
   // A person is a circle with their initials (council round 40: Figma, Docs, Notion, Linear); a link keeps a 6 px square.
   tile: css.class({
     flex: 'none',
@@ -1080,7 +1093,7 @@ const personRow = (
 ) =>
   h.li
     .key(row.key)
-    .class(styles.row)
+    .class(row.attr === 'data-share-invite' ? styles.row : classes(styles.row, styles.memberRow))
     .attr(row.attr, row.key)
     .attr('data-role', row.role)
     .children(
@@ -1106,7 +1119,7 @@ const personRow = (
           row.facts !== '' && h.span.class(styles.facts).children(row.facts),
         ),
       h.span
-        .class(styles.trail)
+        .class(row.attr === 'data-share-invite' ? styles.trail : classes(styles.trail, styles.memberTrail))
         .attr('data-share', 'trail')
         .children(
           row.needsApproval &&
@@ -1497,7 +1510,7 @@ const sheetView = (h: Html.H<ShareMessage>, model: Model, access: typeof ThreadA
       : `${links.reduce((sum, each) => sum + each.uses, 0)} of ${links.reduce((sum, each) => sum + each.maxUses, 0)} used · ends in ${until(model.now, link.expiresAt)}`
   return [
     sheetHeader(h, model),
-    h.div.class(anchoredPanel.body).children(
+    h.div.class(classes(anchoredPanel.body, styles.sheetList)).children(
       h.section.class(styles.section).children(
         h.h3.class(styles.label).children('Invite by name'),
         h.form

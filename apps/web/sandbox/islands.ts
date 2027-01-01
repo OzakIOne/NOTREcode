@@ -1109,6 +1109,14 @@ const drawn = {
         const module = yield* loading(() => import('@notrecode/invites/ui/share'))
         // Share opens its sheet over the page, a sheet at the phone's foot: the box is the page the sheet covers.
         const box = panelBox(element, state === 'phone' ? '100dvh' : '560px')
+        // A thread's header puts Share at its right end, and the sheet hangs from it aligned to that end. The frame draws
+        // the button where the island's own markup puts it, at the left, so the sheet would reach past the list: a desktop
+        // box lays its button out at the right end, as the header does.
+        if (state !== 'phone') {
+          box.style.display = 'flex'
+          box.style.justifyContent = 'flex-end'
+          box.style.alignItems = 'flex-start'
+        }
         yield* mountIsland({
           component: module.default.component,
           events: module.default.events,
