@@ -46,8 +46,32 @@ const Mail = Schema.Struct({
 const decodePart = Schema.decodeUnknownOption(Schema.Struct({ mailId: Schema.String, wake: Schema.Boolean }))
 const decodeMail = Schema.decodeUnknownEffect(Schema.Array(Mail))
 
+/** Why the turn that would read a thread's mail did not start, as its sender hears it. */
+export type WaitingReason = 'spent' | 'failed' | 'model'
+
 export class WaitingMail {
-  static readonly notify = (recipient: string, waking: ReadonlyArray<Message>, reason: 'spent' | 'failed') =>
+  /** What the sender reads: why its mail waits, and the one step that helps. */
+  static readonly text = (input: { readonly recipient: string; readonly reason: WaitingReason; readonly model: string | null }) => {
+    const why =
+      input.reason === 'spent'
+        ? 'no account has room'
+        : input.reason === 'model'
+          ? `the thread is set to ${input.model ?? 'a model of another program'}, which its agent cannot run`
+          : 'the turn could not start'
+    // Only a model of another program leaves the sender a step of its own; the other two wait on the thread.
+    const step =
+      input.reason === 'model'
+        ? "Switch that thread's model, or send the message to another thread."
+        : 'The thread will retry automatically. You can check its account settings now.'
+
+    return `Your message to thread:${input.recipient} is still unread because ${why}. ${step}`
+  }
+
+  /**
+   * One message per mail: its id is the correlation id, so a retry round that runs again says nothing new. `model` names
+   * the model the thread is set to, when that is why nothing runs its mail.
+   */
+  static readonly notify = (recipient: string, waking: ReadonlyArray<Message>, reason: WaitingReason, model: string | null = null) =>
     Effect.gen(function* () {
       // The wake flag lives on the extension, not on the delivery record. Look up only pending ids,
       // newest first, so unrelated traffic cannot push them out of a mailbox page.
@@ -80,8 +104,7 @@ export class WaitingMail {
         yield* Effect.gen(function* () {
           const said = yield* kernel.invoke(messagesList, { thread, correlationId, limit: 1 })
           if (said.messages.length > 0) return
-          const why = reason === 'spent' ? 'no account has room' : 'the turn could not start'
-          const text = `Your message to thread:${recipient} is still unread because ${why}. The thread will retry automatically. You can check its account settings now.`
+          const text = WaitingMail.text({ recipient, reason, model })
           yield* kernel
             .invoke(messagesSend, {
               thread,

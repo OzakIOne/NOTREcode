@@ -1719,6 +1719,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               )
             }
             yield* lockFor(latest.threadId).withPermit(UnreadNotice.post({ turn: turn.value, agent: definition.id, model, unread }))
+            // Its mail's sender hears it too, once per mail: nothing here runs the thread, so only a person can move it on.
+            yield* WaitingMail.notify(latest.threadId, waking, 'model', model)
             yield* UnreadRetry.keep({ agent: definition.id, threadId: latest.threadId, reason: `the thread is set to ${model}`, model })
             return false
           }

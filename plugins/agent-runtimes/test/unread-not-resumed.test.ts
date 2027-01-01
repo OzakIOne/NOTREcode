@@ -92,3 +92,28 @@ live(
     ),
   10000,
 )
+
+live(
+  'tells the sender of mail that a model of another program blocks, once per mail',
+  () =>
+    withSession('claude', () =>
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const invocation = yield* CurrentInvocation
+        const sender = yield* threadWith('sender')
+        const recipient = yield* threadWith('recipient')
+        yield* kernel
+          .invokeEncoded('agents.send', { to: `thread:${recipient}`, body: 'task' })
+          .pipe(withInvocation({ ...invocation, scope: { thread: sender } }))
+        const pending = yield* messagesOf(recipient)
+        yield* WaitingMail.notify(recipient, pending, 'model', 'codex/gpt-5.5')
+        yield* WaitingMail.notify(recipient, pending, 'model', 'codex/gpt-5.5')
+        // The sender's own message, then the one notice: a second retry says nothing new, and the step that helps is named.
+        const told = yield* messagesOf(sender)
+        assert.lengthOf(told, 2)
+        assert.include(textOf(told), 'still unread because the thread is set to codex/gpt-5.5')
+        assert.include(textOf(told), "Switch that thread's model, or send the message to another thread.")
+      }),
+    ),
+  10000,
+)
