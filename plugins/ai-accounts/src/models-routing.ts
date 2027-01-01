@@ -151,6 +151,19 @@ const noUsableAccount = (input: {
     hint: input.error.hint,
   })
 
+/**
+ * A Mistral key written straight into `models.accounts` has no account row here, so it carries no **Spend API credit**
+ * switch: with ai-accounts loaded it never pays, and the call names the account that would let it.
+ */
+const settingsOnlyMistral = (input: { readonly model: string; readonly id: string }) =>
+  new ModelError({
+    model: input.model,
+    provider: 'mistral',
+    reason: 'missing-account',
+    message: `the Mistral key ${input.id} set in models.accounts has no account here, so its API credit is off: it cannot pay for ${input.model}`,
+    hint: 'Add the key as an account (notre accounts add), then turn on its credit (notre accounts update <id> --spend-credit).',
+  })
+
 /** An explicit `account` is a pin: it answers on its own terms or fails with why, never on a sibling. */
 const routePinned = (next: Next, request: ModelRequest, account: string): Stream.Stream<ModelPart, ModelError | InvokeError, Kernel> =>
   Stream.unwrap(
@@ -385,7 +398,8 @@ const payersFor = Effect.fn('accounts payers')(function* (provider: string, cliK
  * Routes `models.invoke` through ai-accounts' API-key accounts: `models.account` selects among them, a refusal falls
  * back to the next account, and `models.list` marks providers with an enabled key as available. Loaded with the
  * ai-accounts built-in; contributes nothing when the models plugin is off. Providers without a local API-key account
- * keep the `models.accounts` settings, and a row on a fleet worker is never routed here: its key lives on that worker.
+ * keep the `models.accounts` settings, except Mistral: a key set only there has no credit switch, so it never pays. A
+ * row on a fleet worker is never routed here: its key lives on that worker.
  */
 export const aiAccountsModelsPlugin = (agents: Readonly<Record<string, AccountKind>> = defaultAgents) =>
   definePlugin({
@@ -399,7 +413,12 @@ export const aiAccountsModelsPlugin = (agents: Readonly<Record<string, AccountKi
           run: (input, previous) =>
             Effect.gen(function* () {
               const kernel = yield* Kernel
-              const fallThrough = Option.match(previous, { onNone: () => Effect.succeed(null), onSome: settings => settings(input) })
+              const settingsAccount = Option.match(previous, { onNone: () => Effect.succeed(null), onSome: settings => settings(input) })
+              // The settings answer for a provider this plugin does not manage here, except a Mistral key: no account row
+              // means no Spend API credit switch, so the call is refused rather than billed.
+              const fallThrough = Effect.flatMap(settingsAccount, found =>
+                found !== null && input.provider === 'mistral' ? Effect.fail(settingsOnlyMistral({ model: input.model, id: found.id })) : Effect.succeed(found),
+              )
               if (input.account !== undefined) {
                 // The pin is looked up among every row, not the local ones: a known remote id is refused, never unknown,
                 // because falling through would hand the call to a configured key it was not pinned to.
@@ -449,7 +468,8 @@ export const aiAccountsModelsPlugin = (agents: Readonly<Record<string, AccountKi
               const rowsFor = (provider: string) => views.filter(view => view.account.provider === provider)
               return models.map(model => {
                 const rows = rowsFor(model.provider)
-                if (rows.length === 0) return model
+                // A Mistral key set only in the settings has no account row, so no switch turns its credit on: nothing pays it.
+                if (rows.length === 0) return model.provider === 'mistral' ? { ...model, available: false } : model
                 const paying = rows.filter(view => !MistralCredit.isOff(view.account))
                 const allowed = paying.some(view => view.account.models === undefined || view.account.models.includes(model.id))
                 return allowed ? { ...model, available: true } : { ...model, available: false }
