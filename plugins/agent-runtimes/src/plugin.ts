@@ -1526,12 +1526,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         return { started: false }
       })
       /**
-       * Once a turn of `threadId` settled, a person's message it never read starts the next one: a message that arrived
-       * while that turn was finishing joined it after its prompt was read, and a wake run reads no new input (owner
-       * 2026-12-11: such a message waited, unanswered, until the next message). Only input past the settled turn's prompt
-       * (`through`) counts, so a turn that failed on its own prompt is not started again. A refused start goes on to
-       * `resumeLatest`, which tells the thread why and keeps the input for the next try. An isolated turn is one turn:
-       * nothing follows it, since what followed would run with the profile and the tools it was kept from.
+       * Once a turn of `threadId` settled, a person's message it never read starts the next one, in that person's name:
+       * a message that arrived while that turn was finishing joined it after its prompt was read, and a wake run reads no
+       * new input (owner 2026-12-11: such a message waited, unanswered, until the next message). Only input past the
+       * settled turn's prompt (`through`) counts, so a turn that failed on its own prompt is not started again. A refused
+       * start goes on to `resumeLatest`, which tells the thread why and keeps the input for the next try. An isolated turn
+       * is one turn: nothing follows it, since what followed would run with the profile and the tools it was kept from.
        */
       const followUp = (settled: { readonly turn: ExternalTurnInput; readonly state: string; readonly at: number; readonly stopped: boolean }) =>
         Effect.gen(function* () {
@@ -1553,12 +1553,16 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           if (pending === null || waking.length === 0) return
           if (yield* UnreadNotice.readElsewhere({ threadId: turn.threadId, kind, unread: waking })) return
           if (settled.state === 'cancelled' && (yield* waitsForRoom(turn.threadId, waking))) return
-          yield* startReading(unread, {
-            threadId: turn.threadId,
-            agent: definition.id,
-            ...profileOf(Option.some(turn)),
-            ...(unread.every(UnreadMail.isMail) ? UnreadMail.continuation(turn) : {}),
-          })
+          yield* startReading(
+            unread,
+            {
+              threadId: turn.threadId,
+              agent: definition.id,
+              ...profileOf(Option.some(turn)),
+              ...(unread.every(UnreadMail.isMail) ? UnreadMail.continuation(turn) : {}),
+            },
+            { asWriter: true },
+          )
         }).pipe(Effect.catchCause(() => resumeLatest(settled.turn.threadId)))
       const threadModel = (threadId: string) =>
         Effect.map(
