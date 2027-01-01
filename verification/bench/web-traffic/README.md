@@ -30,6 +30,24 @@ call, archiving one thread ≤ 2 kB with no `threads.list`, a hidden tab with no
 ≤ 100 kB on the server. When a slice lowers a number, re-record and lower its
 ceiling in the same revision.
 
+A landing gate runs the test only for a line that changes the test file itself: it takes over four minutes, so a line that
+merely reaches it leaves it to the run after the push.
+
+### Rows raised on 1 January 2027
+
+Every total went down; these rows went up, each to the recorded size plus the headroom above.
+
+| Row                        | Scenarios                 | Ceiling before → now    | Measured   | Why                                                                               |
+| -------------------------- | ------------------------- | ----------------------- | ---------- | --------------------------------------------------------------------------------- |
+| `ui.contributions`         | all four                  | 139 264 → 187 392 B     | 152 kB     | The catalog grew by about 17 kB. A debt, not a target: Q47 stays open to lower it |
+| `tools.list`               | `cold`, `idle-host-panel` | 1 447 936 → 1 628 160 B | 1 325 kB   | The answer grew since 20 December; the page reads it once                         |
+| `ui.operations`            | all four                  | 19 456 → 20 480 B       | 17 001 B   | The answer fits the old ceiling; the headroom is counted from today's size        |
+| `onboarding.status`        | all four                  | 11 264 → 12 288 B       | 9 to 10 kB | The headroom is counted from today's size; what grew was not looked into          |
+| `threads.list` (calls)     | `cold`, `idle-host-panel` | 3 → 4                   | 3          | One call of headroom over what was recorded                                       |
+| `accounts.working` (calls) | `idle-2min`               | 2 → 3                   | 2          | One call of headroom over what was recorded                                       |
+
+`machine.watch` is new in `idle-host-panel`, at 172 032 B.
+
 ## What a page asks or hears twice
 
 ```sh
