@@ -22,6 +22,8 @@ export const approvalModeChip = {
   plugin: 'tools-core',
   slot: 'thread.composer.start',
   id: 'tools-core.approval-mode',
+  destinations: [{ slot: 'thread.composer.meter', title: 'footer under the message box' }],
+  hideable: { peer: { slot: 'thread.composer.meter', id: 'tools-core.approval-mode-meter' } },
   title: 'Approval mode',
   after: ['core:attach'],
   // An open thread on a wide page shows it on the meter line instead (`approvalModeMeterChip`).
@@ -39,6 +41,8 @@ export const approvalModeMeterChip = {
   ...approvalModeChip,
   slot: 'thread.composer.meter',
   id: 'tools-core.approval-mode-meter',
+  destinations: [{ slot: 'thread.composer.start', title: 'message box' }],
+  hideable: { peer: { slot: 'thread.composer.start', id: 'tools-core.approval-mode' } },
   after: ['core:folder'],
   rank: 200,
   when: [{ param: 'controls', equals: 'meter' }],
@@ -197,7 +201,7 @@ export const filesDownloadCommand = {
   id: 'page.toolscore.files.download',
   title: 'Download a file',
   description:
-    "Download `path` to this browser: a file in the focused thread's workspace, or an absolute or `~/…` path on the server for its owner. The browser saves it as any download, whatever its size. A folder is refused: archive it first. Run only when the user asked.",
+    "Download `path` to this browser: a file in the focused thread's workspace, or an absolute or `~/…` path on the server for its owner. The browser saves it as any download, whatever its size. A folder is refused: archive it first. Run only when the person asked.",
   input: PageCommands.input(Schema.Struct({ path: Schema.NonEmptyString })),
   authority: 'human',
   needsThread: true,
@@ -237,7 +241,7 @@ export const revealPageCommand = {
   id: 'page.toolscore.reveal',
   title: 'Show a file in Finder',
   description:
-    "Show a workspace file or folder in the file manager of the machine notrecode runs on (`fs.reveal`), as a file reference's Show in Finder does. Only on that machine; run only when the user asked.",
+    "Show a workspace file or folder in the file manager of the machine notrecode runs on (`fs.reveal`), as a file reference's Show in Finder does. Only on that machine; run only when the person asked.",
   input: PageCommands.input(Schema.Struct({ path: Schema.NonEmptyString })),
   authority: 'human',
   run: { _tag: 'Operation', operation: 'fs.reveal', input: { path: '{input.path}' } },

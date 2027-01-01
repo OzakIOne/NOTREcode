@@ -1,6 +1,6 @@
 export { createRegistry, slotItemKey, type Body, type Registry } from './ui/body.ts'
 export { LayoutMessage } from './ui/model.ts'
-export { kernelStore, LayoutStore, type Invoke, type LayoutStoreShape } from './store.ts'
+export { kernelStore, LayoutStore, type Invoke, type KernelLayoutStore, type LayoutStoreShape, type ServerLayoutStands } from './store.ts'
 export { browserStore } from './browser-store.ts'
 export type { Orderable } from '@notrecode/runtime-contracts/slot-order'
 export type { DropTarget, Layout, LayoutDocument, Panel } from '@notrecode/runtime-contracts/layout'

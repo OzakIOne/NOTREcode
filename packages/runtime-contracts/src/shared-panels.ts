@@ -57,6 +57,11 @@ const SharedPanelKind = Schema.Struct({
   whenThreadGoes: Schema.Literals(['removed', 'installation']),
   /** Each person keeps their own values under `me/`, stored as `person/<id>/`. */
   personal: Schema.Boolean,
+  /**
+   * With `personal`: a person who may only read the thread sees their own values and no other person's, and nobody's
+   * name either. False shows every person's values to everybody who reads the thread.
+   */
+  secret: Schema.Boolean,
 })
 
 /**
@@ -95,7 +100,7 @@ export const sharedPanelsCheck = defineOperation({
     ...panelOwnerFields,
     kind: PanelKind,
     id: PanelId,
-    changes: Schema.Array(Schema.Struct({ key: PanelKey, value: Schema.optionalKey(Schema.Json) })),
+    changes: Schema.Array(Schema.Struct({ key: PanelKey, text: Schema.optionalKey(Schema.Boolean), value: Schema.optionalKey(Schema.Json) })),
   }).check(oneOwner),
   output: Schema.Union([
     Schema.TaggedStruct('Unknown', {}),
@@ -115,7 +120,7 @@ export const sharedPanelsRefresh = defineOperation({
   id: 'sharedPanels.refresh',
   kind: 'mutation',
   description:
-    "Tells every open view of a kind in a thread, a project or the installation to ask its owner again which panel it stands for. Runs only when the owning plugin's answer changed; it stores nothing.",
+    "Tells every open panel of a kind in a thread, a project or the installation to ask its owner again which panel it stands for. Runs only when the owning plugin's answer changed; it stores nothing.",
   input: Schema.Struct({ ...panelOwnerFields, kind: PanelKind }).check(oneOwner),
   output: Schema.Void,
 })
@@ -252,6 +257,8 @@ type Admit = (input: {
   readonly changes: ReadonlyArray<{ readonly key: string; readonly value?: Schema.Json }>
 }) => Effect.Effect<Admitted, unknown, Kernel>
 
+export const SharedText = Schema.String.annotate({ description: 'Plain text edited together through Yjs.' })
+
 /** Shares one kind of panel: put what it returns in the plugin's list of contributions. */
 export const sharePanel = (options: {
   readonly kind: string
@@ -288,6 +295,13 @@ export const sharePanel = (options: {
    */
   readonly personal?: boolean
   /**
+   * With `personal`, the option of a secret ballot, off by default: a person who may only read the thread (no `edit`,
+   * `approve` or `manage` on it) sees their own values and not those of the other people, and no names of them either.
+   * Somebody who may write or approve sees every person's values. Off, everybody who reads the thread sees each vote, and
+   * the card says so.
+   */
+  readonly secret?: boolean
+  /**
    * Looks at a call as a whole, after `resolve`: the values its kind does not take beyond their Schema, and the
    * conditions the store checks inside the write, such as "not answered yet". Derive the conditions from the keys the
    * call changes, so that no client can leave one out. It runs before the write and never calls `sharedPanels.set`.
@@ -302,6 +316,7 @@ export const sharePanel = (options: {
     startsFrom: options.startsFrom ?? null,
     whenThreadGoes: options.whenThreadGoes ?? ('removed' as const),
     personal: options.personal === true,
+    secret: options.secret === true,
   }
   const resolve: Resolve = options.resolve ?? (input => Effect.succeed({ panel: input.id }))
   const { value } = options
@@ -317,15 +332,16 @@ export const sharePanel = (options: {
         error =>
           new SharedPanelFailure({
             message: `the plugin "${options.plugin}" could not say which ${options.kind} this is (${labelOf(error)})`,
-            hint: `Try again. If it goes on, look at the plugin with \`notre plugins info ${options.plugin}\`.`,
+            hint: `Retry. If it goes on, look at the plugin with \`notre plugins info ${options.plugin}\`.`,
           }),
       ),
     )
     if (found === undefined) return { _tag: 'Unknown' as const }
 
-    const refused = yield* Effect.filter(input.changes, change =>
-      change.value === undefined ? Effect.succeed(false) : Effect.map(accepts(change.key, change.value), taken => !taken),
-    )
+    const refused = yield* Effect.filter(input.changes, change => {
+      if ((schemaOf(change.key) === SharedText) !== (change.text === true)) return Effect.succeed(true)
+      return change.value === undefined ? Effect.succeed(false) : Effect.map(accepts(change.key, change.value), taken => !taken)
+    })
     const admitted: Admitted =
       options.admit === undefined || input.changes.length === 0
         ? {}

@@ -1,6 +1,7 @@
 import { principalOf } from '@notrecode/kernel/delegation'
 import { following } from '@notrecode/kernel/following'
-import { callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { Verdict } from '@notrecode/kernel/contribution'
+import { callerIsPerson, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { type BuiltinPlugin, ConfigLayers, InstallationConfigFile, ProjectConfigFile, requestedBuiltinIds } from '@notrecode/runtime'
 import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
@@ -38,7 +39,8 @@ import type { ConfigHistoryShape } from './history.ts'
 import { type SettingDefinition, SettingsCatalog, type SettingsRegistry } from './registry.ts'
 import { PersonalFields } from '@notrecode/runtime-contracts/personal-fields'
 import { ConfigDocument, type FileLayer, type Layers, type ProfileLayer, resolveSetting, validateDocument } from './resolve.ts'
-import type { ConfigStoreFailure, ConfigStoreShape, ConfigTarget, JsonObject } from '@notrecode/runtime-contracts/services'
+import { pluginKvTransfer } from '@notrecode/storage/plugin-kv'
+import { ConfigStoreFailure, type ConfigStoreShape, type ConfigTarget, type JsonObject } from '@notrecode/runtime-contracts/services'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
@@ -74,7 +76,9 @@ interface SwappedWritten {
   readonly whole: boolean
 }
 
+const storageFailure = (error: { message: string; hint: string }) => new ConfigStoreFailure({ location: 'plugin_kv', message: error.message, hint: error.hint })
 export interface ConfigServiceOptions {
+  readonly transfer?: Effect.Success<typeof pluginKvTransfer>
   readonly registry: SettingsRegistry
   readonly store: ConfigStoreShape
   /** The runtime's project; `null` when it runs without one. */
@@ -414,6 +418,7 @@ export class ConfigAccess {
 }
 
 export const makeConfigService = Effect.fn('config service make')(function* (options: ConfigServiceOptions) {
+  const transfer = options.transfer ?? (yield* pluginKvTransfer)
   const registry = options.registry
   const store = options.store
   // audit-justified unbounded-queue: one change per config write, at human speed; watchers need every scope that changed
@@ -645,7 +650,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
         return yield* new ConfigScopeRefused({
           key: definition.info.key,
           scope,
-          message: `${definition.info.key} cannot be set at the ${scope} scope`,
+          message: `${definition.info.key} cannot be set at the ${scope} layer`,
           hint: `It takes ${definition.info.scopes.join(', ')}.${definition.info.scopes.includes('installation') ? ' Drop --project/--thread to set it for the installation.' : definition.info.scopes.length === 1 && definition.info.scopes[0] === 'thread' ? ' Name the thread with --thread <id>.' : ''}`,
         })
       const key = definition?.info.key ?? scope
@@ -655,7 +660,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
           return yield* new ConfigScopeRefused({
             key,
             scope,
-            message: 'the thread scope needs a thread id',
+            message: 'the thread layer needs a thread id',
             hint: 'Pass --thread <id> (or set NOTRE_THREAD_ID).',
           })
         return { scope, thread: where.thread } satisfies ConfigTarget
@@ -665,7 +670,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
         return yield* new ConfigScopeRefused({
           key,
           scope,
-          message: 'the project scope needs a project',
+          message: 'the project layer needs a project',
           hint: 'Run it inside the project, or pass --project <dir>.',
         })
 
@@ -1194,7 +1199,13 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     const asked = input.sections ?? []
     const sectionsRead =
       asked.length === 0 ? null : yield* PortableSections.export({ kernel: options.sections, sections: asked, device: input.device, redacted })
+    const data =
+      input.includePlugins !== false && input.keys === undefined && input.scopes === undefined && (yield* callerIsPerson) && (yield* callerRootedAtOwner)
+        ? yield* transfer.export(input.plugins).pipe(Effect.mapError(storageFailure))
+        : []
+    const pluginData = data.map(row => ({ ...row, value: SecretReferences.redact(row.value, `pluginData:${row.plugin}.${row.key}`, redacted) }))
     const base: ConfigExport = {
+      ...(pluginData.length ? { pluginData } : {}),
       format: 'notrecode.config',
       version: 1,
       exportedAt: new Date(yield* Clock.currentTimeMillis).toISOString(),
@@ -1202,6 +1213,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       settings,
       plugins,
       secrets: SecretReferences.aliases([
+        ...pluginData.map(row => row.value),
         ...settings.map(setting => setting.value),
         ...(installed ?? []),
         ...(sectionsRead === null ? [] : [JSON.stringify(sectionsRead.sections)]),
@@ -1277,6 +1289,9 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     const wanted = input.plugins === undefined ? null : new Set(input.plugins)
     const where: Where = { project: input.project }
     const pluginOfKey = (key: string) => registry.find(key)?.info.plugin ?? key.split('.')[0] ?? key
+    const pluginData = (document.pluginData ?? []).filter(row => wanted === null || wanted.has(row.plugin))
+    if (pluginData.length && !(yield* callerRootedAtOwner))
+      return yield* new ConfigImportInvalid({ message: 'Only the installation owner can restore plugin data.', hint: 'Ask the owner to import this document.' })
     const entries = document.settings.filter(entry => wanted === null || wanted.has(pluginOfKey(entry.key)))
     const known = entries.flatMap(entry => {
       const definition = registry.find(entry.key)
@@ -1479,11 +1494,22 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
 
       return live
     })
-    const appliedLive = applied ? yield* withWriteLock(false, commitImport) : null
-    if (applied) yield* portable.apply
-    const total = effective.length + sectionWrites + installs.length
+    const commit = transfer
+      .import(
+        pluginData,
+        Effect.tap(commitImport, () => portable.apply),
+      )
+      .pipe(
+        Effect.catchTags({
+          PluginKvFailure: error => Effect.fail(storageFailure(error)),
+          PluginKvQuotaExceeded: error => Effect.fail(storageFailure(error)),
+        }),
+      )
+    const appliedLive = applied ? yield* withWriteLock(false, commit) : null
+    const total = effective.length + sectionWrites + installs.length + pluginData.length
 
     const result: ImportResult = {
+      ...(pluginData.length ? { pluginKeys: pluginData.length } : {}),
       applied,
       mode,
       changes: changesList,
@@ -1504,7 +1530,16 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
   type ImportInput = Parameters<typeof planImport>[0]
 
   /** What applying an import would refuse this caller or ask a person for; `install` is the plugin manager's question. */
-  const mayImport = (input: ImportInput) => SettingsRehearsal.verdict(Option.some(store), planImport({ ...input, install: false }))
+  const mayImport = (input: ImportInput) =>
+    Effect.gen(function* () {
+      const verdict = yield* SettingsRehearsal.verdict(Option.some(store), planImport({ ...input, install: false }))
+      if (verdict._tag !== 'Allow' || input.apply !== true || (yield* callerIsPerson)) return verdict
+      const decoded = yield* Effect.option(input.share !== undefined ? ConfigShare.decode(input.share) : ConfigShare.decodeDocument(input.document))
+
+      return Option.isSome(decoded) && decoded.value.pluginData?.some(row => input.plugins === undefined || input.plugins.includes(row.plugin))
+        ? Verdict.ask('Ask the user before restoring stored plugin data.')
+        : verdict
+    })
 
   /**
    * `install` first installs, through the plugin manager, the missing plugins the document names a source for, then

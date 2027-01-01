@@ -40,6 +40,7 @@ describe('web: the turn rail (minimap)', () => {
           yield* Effect.promise(() => page.waitForURL(/turnScope=users/u))
           yield* seeText(page, '#messages', 'Answer 3.')
           const location = new URL(page.url())
+          assert.strictEqual(yield* Effect.promise(() => page.locator('[data-part="phone-turn-filter"]').count()), 0)
           yield* Effect.promise(() => page.reload())
           yield* seeText(page, '#messages', 'Draft the release checklist')
           yield* Effect.promise(() => page.locator(active).waitFor())
@@ -51,7 +52,8 @@ describe('web: the turn rail (minimap)', () => {
           yield* Effect.promise(() => page.getByRole('menuitemradio', { name: /^User\/Agent messages/u }).waitFor())
           yield* paths.shoot(page, 'turn-rail/desktop-scope-menu.png')
           yield* Effect.promise(() => page.keyboard.press('Escape'))
-          assert.isTrue(yield* Effect.promise(() => menu(page).evaluate(node => document.activeElement === node)))
+          // The menu hands its focus back once it has closed, a moment after the key.
+          yield* Effect.promise(() => menu(page).and(page.locator(':focus')).waitFor({ timeout: 5_000 }))
           yield* Effect.promise(() => menu(page).click())
           yield* Effect.promise(() => page.getByRole('menuitemradio', { name: /^All turns/u }).click())
           yield* Effect.promise(() => page.locator(active).waitFor({ state: 'detached' }))
@@ -64,6 +66,15 @@ describe('web: the turn rail (minimap)', () => {
           const phone = yield* openAt({ name: 'phone', width: 390, height: 844, touch: true }, `${location.pathname}${location.search}`)
           yield* seeText(phone, '#messages', 'Draft the release checklist')
           assert.strictEqual(yield* Effect.promise(() => phone.locator('[data-part="turn-rail"]').count()), 0, 'no rail on a phone')
+          const filter = phone.locator('[data-part="phone-turn-filter"]')
+          const clear = filter.getByRole('button', { name: 'Clear turn filter: User/Agent messages' })
+          yield* seeText(phone, '[data-part="phone-turn-filter"]', 'User/Agent messages')
+          yield* Effect.promise(() => clear.tap())
+          yield* Effect.promise(() => filter.waitFor({ state: 'detached' }))
+          yield* Effect.promise(() => phone.waitForURL(url => !url.searchParams.toString().includes('turnScope')))
+          yield* Effect.promise(() => phone.goBack())
+          yield* Effect.promise(() => clear.waitFor({ state: 'visible' }))
+          assert.match(phone.url(), /turnScope=users/u)
           assert.deepStrictEqual(pageErrors, [])
         }).pipe(Effect.scoped),
       120_000,

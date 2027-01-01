@@ -14,7 +14,8 @@
     "@notrecode/kernel": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "yjs": "catalog:"
   },
   "notrecode": {
     "id": "shared-panels"

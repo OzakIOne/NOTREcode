@@ -9,14 +9,14 @@ import { SqlClient } from 'effect/sql'
 import { WebAuthOptions } from './settings.ts'
 
 /**
- * How a browser signs in to the served web UI (PP7): login links, owner-approved requests, browser sessions and their
+ * How a browser signs in to the served web UI (PP7): sign-in links, owner-approved requests, browser sessions and their
  * sign-out timer, all one built-in. On by default, and still the page at this machine needs no sign-in on a loopback bind
  * (`LocalSignIn.mode`); switched off, `notre serve` binds loopback only and no browser signs in. The sign-in endpoints and the session resolver go to the server profile through the mount, so one
  * generation owns the sessions and the operations that mint them.
  */
 export const webAuthBuiltin = {
   id: 'web-auth',
-  description: 'Browser sign-in for the served web UI: one-time login links, sign-in requests the owner approves, and signed-in browsers.',
+  description: 'Browser sign-in for the served web UI: one-time sign-in links, access requests the owner approves, and signed-in browsers.',
   enabledByDefault: true,
   config: WebAuthOptions,
   manifest: {
@@ -26,7 +26,7 @@ export const webAuthBuiltin = {
     hosts: ['web'] as const,
     capabilities: {
       operations: [
-        'web.login',
+        'web.signIn',
         'web.redeem',
         'web.resume',
         'web.tailnet',
@@ -44,7 +44,7 @@ export const webAuthBuiltin = {
         'web.sessions',
         'web.revoke',
         'web.extend',
-        'web.guestLogin',
+        'web.guestSignIn',
         'web.guestSessions',
         'web.guestRevoke',
         'web.guestRemove',
@@ -89,7 +89,7 @@ export const webAuthBuiltin = {
             // The raw list: the plugin looks for the `@ui` marker itself (expanding it would hide the name behind its operations).
             exposure: Effect.succeed(runtimeConfig.server.expose),
             owner: owner === undefined ? undefined : { participantId: owner.participantId },
-            // The inbox the sign-in request notifies: the installation's configured participant, which is the owner a
+            // The inbox the access request notifies: the installation's configured participant, which is the owner a
             // loopback bind mints for itself.
             ownerParticipant: runtimeConfig.participant,
             // What the waiting page prints for the owner to run: never a secret, and NOTRECODE_HOME only for a non-default home.

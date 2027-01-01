@@ -355,7 +355,7 @@ const openPalette = (model: Model): Next => {
   return model.tools === null && !model.unavailable.includes('tools') ? run(next, { _tag: 'LoadTools' }) : stay(next)
 }
 
-const openPicker = (model: Model): Next => {
+const openPicker = (model: Model, pending?: Extract<Overlay, { _tag: 'Picker' }>['pending']): Next => {
   const commands: Array<Command> = []
   if (model.agents.length === 0 && !model.unavailable.includes('agents')) commands.push({ _tag: 'LoadAgents' })
   // A source that answered no rows has nothing to show yet -- a plugin whose catalogue lands later -- so it is asked
@@ -363,7 +363,7 @@ const openPicker = (model: Model): Next => {
   const read = new Set(model.pickers.filter(entry => entry.rows.length > 0).map(entry => entry.feature))
   const missing = offered(model, 'picker-source').filter(feature => !read.has(feature))
   if (missing.length > 0) commands.push(...missing.map(feature => ({ _tag: 'LoadPicker', feature }) as const))
-  return run({ ...model, overlay: { _tag: 'Picker', query: emptyField, index: 0 } }, ...commands)
+  return run({ ...model, overlay: { _tag: 'Picker', query: emptyField, index: 0, pending } }, ...commands)
 }
 
 /**
@@ -869,6 +869,13 @@ const nativeAgentFor = (model: Model, agent: string | null): string | null => {
 }
 
 const runPicker = (model: Model, action: PickerAction): Next => {
+  if (model.overlay._tag === 'Picker' && model.overlay.pending !== undefined) {
+    const { screen, command } = model.overlay.pending
+    const input = command.input
+    if (action._tag !== 'Model' || input === null || typeof input !== 'object' || Array.isArray(input)) return stay(model)
+    const choice = { model: action.id, ...(action.agent === undefined ? {} : { agent: action.agent }) }
+    return run({ ...model, overlay: screen }, { ...command, input: { ...input, ...choice } })
+  }
   const closed: Model = { ...model, overlay: { _tag: 'None' } }
   return Match.valueTags(action, {
     Agent: (action): Next => stay({ ...chose(closed, { ...closed.choice, agent: action.id }), notice: `agent ${action.id} for the next turns` }),
@@ -941,6 +948,7 @@ const updateOverlay = (model: Model, overlay: Exclude<Overlay, { _tag: 'None' }>
     // A dialog's escape cancels the question it shows, and puts back what it covered; every other overlay just closes.
     if (overlay._tag === 'Dialog') return answerDialog(model, overlay, 'cancel')
     if (overlay._tag === 'Help') return closeHelp(model, overlay)
+    if (overlay._tag === 'Picker' && overlay.pending !== undefined) return stay({ ...model, overlay: overlay.pending.screen })
     return (overlay._tag === 'OpResult' || overlay._tag === 'OpForm') && overlay.screen !== ''
       ? openScreen(model, overlay.screen, overlay.at ?? undefined)
       : stay({ ...model, overlay: { _tag: 'None' } })
@@ -1113,19 +1121,19 @@ const updateOverlay = (model: Model, overlay: Exclude<Overlay, { _tag: 'None' }>
           },
         })
       }
-      return run(
-        { ...model, overlay: { ...overlay, confirming: null, error: '' } },
-        {
-          _tag: 'ScreenAction',
-          id: overlay.id,
-          operation: action.operation,
-          input,
-          after: action.after,
-          format: action.format,
-          pollMs: action.pollMs,
-          patch: action.patch,
-        },
-      )
+      const screen = { ...overlay, confirming: null, error: '' }
+      const command: Extract<Command, { _tag: 'ScreenAction' }> = {
+        _tag: 'ScreenAction',
+        id: overlay.id,
+        operation: action.operation,
+        input,
+        after: action.after,
+        format: action.format,
+        pollMs: action.pollMs,
+        patch: action.patch,
+      }
+      if (action.pickModel) return openPicker(model, { screen, command, label: action.label })
+      return run({ ...model, overlay: screen }, command)
     },
   })
 }
@@ -1157,20 +1165,20 @@ const updateSidebar = (model: Model, key: KeyPress): Next => {
   if (!sidebar.searching && key.id === 'char' && key.text === 'P') {
     const row = threads[sidebar.index]
     if (row === undefined) return stay({ ...model, notice: 'no thread under the cursor' })
-    if (row.archivedAt === null) return stay({ ...model, notice: 'only an archived thread can be purged: archive it with a first' })
+    if (row.archivedAt === null) return stay({ ...model, notice: 'only an archived thread can be deleted: archive it with a first' })
     if (sidebar.purging !== row.id)
       return stay({
         ...model,
         sidebar: { ...sidebar, purging: row.id },
         notice: `press P again to delete ${row.title === '' ? row.id : row.title} for good, its forks keep what they show; any other key keeps it`,
       })
-    const tool = toolNamed(model, 'threads.purge')
+    const tool = toolNamed(model, 'threads.delete')
     const cleared: Model = { ...model, sidebar: { ...sidebar, purging: null } }
     return tool === undefined
-      ? stay({ ...cleared, notice: notExposed('threads.purge') })
+      ? stay({ ...cleared, notice: notExposed('threads.delete') })
       : run(cleared, {
           _tag: 'Invoke',
-          operation: 'threads.purge',
+          operation: 'threads.delete',
           input: JSON.stringify({ threads: [row.id], confirm: true }),
           render: tool.render,
         })
@@ -2118,7 +2126,7 @@ const update = (model: Model, msg: Msg): Next => {
       }
       // The archived rows are a read of their own, so a row that just moved in or out of the archive, or left it for
       // good, is read again.
-      const moved = msg.operation === 'threads.archive' || msg.operation === 'threads.unarchive' || msg.operation === 'threads.purge'
+      const moved = msg.operation === 'threads.archive' || msg.operation === 'threads.unarchive' || msg.operation === 'threads.delete'
       return !msg.isError && model.sidebar.archived && moved ? run(next, { _tag: 'LoadThreads' }) : stay(next)
     },
     Notice: (msg): Next => stay({ ...model, notice: msg.text }),

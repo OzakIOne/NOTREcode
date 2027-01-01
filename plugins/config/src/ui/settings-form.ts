@@ -398,6 +398,8 @@ const ConfigModel = Schema.Struct({
   saveTo: SaveTarget,
   /** The profile that applies here, `null` when none does. */
   profile: Schema.NullOr(ProfileTarget),
+  /** Once per open form, including when the person opened New profile themselves and cancelled. */
+  profileOffered: Schema.Boolean,
   /** New profile's name while it is open. */
   profileDraft: Schema.NullOr(Schema.String),
   profileError: Schema.String,
@@ -443,6 +445,7 @@ const slotItemsOf = (entries: ReadonlyArray<UiContribution>) => {
         title: entry.title ?? entry.id,
         plugin: entry.plugin,
         ...(entry.rank === undefined ? {} : { rank: entry.rank }),
+        ...(entry.hideable === undefined ? {} : { hideable: entry.hideable }),
         ...(entry.hiddenByDefault === true ? { hiddenByDefault: true } : {}),
       })
   return bySlot
@@ -546,9 +549,13 @@ const applyRoot = (model: ConfigModel, key: string, root: Schema.Json): ConfigSt
   if (problem !== undefined) {
     return { model: { ...model, notice: '', drafts, pending: { ...model.pending, [key]: root }, errors: { ...model.errors, [key]: problem } } }
   }
+  // The offer opens the existing inline form. Editing still saves immediately and never creates a profile by itself.
+  const offer = !model.profileOffered && model.profile?.own === false && info.saves === 'profile'
   return {
     model: {
       ...model,
+      profileOffered: model.profileOffered || offer,
+      profileDraft: offer ? '' : model.profileDraft,
       drafts,
       pending: { ...model.pending, [key]: root },
       saving: savingWith(model, key),
@@ -946,8 +953,6 @@ const layerOf = (setting: EffectiveSetting, path: ReadonlyArray<string>): string
   return layer === undefined ? undefined : layerWords[layer.source]
 }
 
-const sourceText = (setting: EffectiveSetting) => `Set in ${setting.source}${setting.hasDefault ? ` · default ${show(setting.default)}` : ''}`
-
 /** The words a shape's nested fields carry (their keys, titles and descriptions), so a search finds a setting by what is inside it. */
 const nestedWords = (shape: Shape): ReadonlyArray<string> => {
   switch (shape.kind) {
@@ -980,6 +985,24 @@ const matches = (props: SettingsFormProps, setting: EffectiveSetting, info: Sett
 }
 
 const ConfigDef = Html.component({ name: 'Config', props: SettingsFormProps, model: ConfigModel, message: ConfigMessage, events: ConfigEvents })
+
+// An explicit value equal to its default still overrides it. An inactive layer can mark a row modified without winning.
+const sourceView = ConfigDef.fragment((h, setting: EffectiveSetting) => {
+  const inherited = setting.source === 'default'
+  const source = inherited
+    ? setting.hasDefault
+      ? 'Inherited · Default'
+      : 'Not set'
+    : `Override · Set in ${setting.source === 'env' ? 'environment' : setting.source}`
+  const fallback =
+    !inherited && setting.hasDefault && !setting.secret && setting.key !== 'web.theme'
+      ? ` · default ${setting.default === '' ? '""' : show(setting.default)}`
+      : ''
+  return h.span
+    .class(styles.source)
+    .attr('data-setting-source', setting.key)
+    .children(source, fallback, setting.apply === 'restart' ? ' · applies after a restart' : '')
+})
 
 /** A General row's extras: the name a person reads, a number's unit, and a sample of text the value sizes. */
 interface RowOptions {
@@ -1028,16 +1051,7 @@ const rowView = ConfigDef.fragment((h, model: ConfigModel, info: SettingInfo, se
               .class(styles.description)
               .attr('data-setting-description', info.key)
               .children(...descriptionNodes(h, info.description)),
-        setting.modified || info.apply === 'restart'
-          ? h.span
-              .class(styles.source)
-              .attr('data-setting-source', info.key)
-              .children(
-                [setting.modified ? sourceText(setting) : '', info.apply === 'restart' ? 'applies after a restart' : '']
-                  .filter(part => part !== '')
-                  .join(' · '),
-              )
-          : [],
+        sourceView(h, setting),
         setting.note === null ? [] : h.span.class(styles.source).attr('data-setting-note', info.key).children(setting.note),
         model.errors[info.key] === undefined
           ? []
@@ -1164,6 +1178,7 @@ const appearanceView = ConfigDef.fragment((h, model: ConfigModel, info: SettingI
     .attr('data-key', info.key)
     .attr('data-modified', String(setting.modified))
     .children(
+      sourceView(h, setting),
       h.div
         .class(styles.mode)
         .attr('id', fieldId(info.key, ['mode']))
@@ -1481,12 +1496,13 @@ export const ConfigNoDeps = ConfigDef.make({
       registry: 0,
       saveTo: 'auto',
       profile: null,
+      profileOffered: false,
       profileDraft: null,
       profileError: '',
     }),
   update: {
     ChoseTarget: ($, { target }) => $.evolve({ saveTo: target }),
-    ProfileDrafted: ($, { name }) => $.evolve({ profileDraft: name, profileError: '' }),
+    ProfileDrafted: ($, { name }) => $.evolve({ profileOffered: true, profileDraft: name, profileError: '' }),
     CreateProfileAsked: $ =>
       $.model.profileDraft === null || $.model.profileDraft.trim() === ''
         ? $
@@ -1636,7 +1652,7 @@ export const ConfigNoDeps = ConfigDef.make({
         // The target first, as VS Code's User / Workspace row sits under its search (council rounds 1 and 2).
         targetView(h, model),
         searching ? [] : generalView(h, model, byKey),
-        searching || grouped.length === 0 ? [] : h.h3.class(styles.topicTitle).attr('id', 'config-every').children('Plugins and runtime'),
+        searching || grouped.length === 0 ? [] : h.h3.class(styles.topicTitle).attr('id', 'config-every').children('Plugins and server'),
         noticeView(h, model),
         grouped.map(group => {
           // A plugin that is off (VS Code's disabled extension in a settings search): its name, Off and Enable, its

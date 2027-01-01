@@ -102,10 +102,12 @@ describe('agent-then-human reviews', () => {
               assert.isNull(waited.decidedBy, 'nothing decided the review yet')
               assert.strictEqual((yield* kernel.invoke(runsGet, { runId: held.runId })).state, 'waiting', 'the verdict alone does not release the turn')
 
-              const accepted = yield* kernel.invoke(reviewsAccept, { reviewId: waited.id })
-              assert.strictEqual(accepted.status, 'accepted')
-              assert.strictEqual(accepted.decidedBy, 'local')
-              assert.strictEqual(accepted.agentVerdict?.decision, 'accept', "the reviewer's verdict stays on the record")
+              const accepted = (yield* kernel.invoke(reviewsAccept, { reviewIds: [waited.id] })).outcomes[0]
+              assert.strictEqual(accepted?._tag, 'Accepted')
+              if (accepted?._tag !== 'Accepted') return yield* Effect.die('expected the review to be accepted')
+              assert.strictEqual(accepted.review.status, 'accepted')
+              assert.strictEqual(accepted.review.decidedBy, 'local')
+              assert.strictEqual(accepted.review.agentVerdict?.decision, 'accept', "the reviewer's verdict stays on the record")
 
               yield* untilStateAfter(held.runId, 'waiting', 'running')
               const timeline = yield* kernel.invoke(runsTimeline, { runId: held.runId })
@@ -114,14 +116,12 @@ describe('agent-then-human reviews', () => {
                 'step:2:review:2:decision',
                 'the resumed turn reads the stored decision instead of waiting again',
               )
-              // The notice the reviewer's own thread posts is input the turn answers, so it stops again in round 2.
-              yield* untilStateAfter(held.runId, 'running', 'waiting')
+              // The notice the reviewer's own thread posts is input the turn answers, and that stop changes nothing:
+              // the accepted round settles the run instead of opening an empty round 2.
+              yield* untilState(held.runId, 'completed')
               assert.deepStrictEqual(
                 (yield* kernel.invoke(reviewsList, { runId: held.runId })).map(review => [review.round, review.status]),
-                [
-                  [2, 'reviewing'],
-                  [1, 'accepted'],
-                ],
+                [[1, 'accepted']],
               )
             }),
           ),

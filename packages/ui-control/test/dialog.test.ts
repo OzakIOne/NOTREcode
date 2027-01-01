@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Deferred, Effect, Exit, Fiber, Schema } from 'effect'
 import {
+  dialogBodyText,
   type DialogDecision,
   type DialogHost,
   DialogBusy,
@@ -224,6 +225,14 @@ describe('the dialog contracts refuse what no host could honor', () => {
   // The Schema is the parser: each case hands it the raw record a caller could have sent, malformed or not.
   const decodeRequest = Schema.decodeUnknownExit(DialogRequest)
   const decodes = (request: Parameters<typeof decodeRequest>[0]) => Exit.isSuccess(decodeRequest(request))
+
+  it('decodes inline code and limits the combined text of all parts', () => {
+    const body = ['Run ', { code: 'notre web login' }, ' here.']
+    assert.deepStrictEqual(Schema.decodeUnknownSync(DialogRequest)(deleteRequest({ body })).body, body)
+    assert.strictEqual(dialogBodyText(body), 'Run notre web login here.')
+    assert.isFalse(decodes({ ...deleteRequest(), body: [{ html: '<b>Run</b>' }] }))
+    assert.isFalse(decodes(deleteRequest({ body: ['a'.repeat(2000), { code: 'b' }] })))
+  })
 
   it('accepts the request a host is asked with', () => {
     assert.isTrue(decodes(deleteRequest()))

@@ -113,7 +113,7 @@ const approvalOutcome = Effect.fn('approval outcome')(function* (input: {
   readonly stopped: Stopped | null
 }) {
   const scope = yield* RunScope
-  const asked = input.condition.note ?? `Step "${input.step.title ?? input.step.key}" waits for a person (${input.condition.reason ?? 'gate'}).`
+  const asked = input.condition.note ?? `Step "${input.step.title ?? input.step.key}" waits for a person (${input.condition.reason ?? 'plan approval'}).`
   // First, because a list row shows only a reason's first line.
   const reason = input.stopped === null ? asked : `${stoppedWarning(input.stopped)}\n${asked}`
   // The gate binds like a tool call (multiplayer M6): an approve names the digest of the plan, step and attempt it read.
@@ -125,7 +125,7 @@ const approvalOutcome = Effect.fn('approval outcome')(function* (input: {
     : ({
         _tag: 'Rejected',
         by: decision.by,
-        reason: decision.reason ?? `${decision.by} rejected the gate`,
+        reason: decision.reason ?? `${decision.by} rejected the plan approval`,
       } satisfies ConditionOutcome)
 })
 
@@ -146,13 +146,19 @@ const eventOutcome = Effect.fn('event outcome')(function* (input: {
 
   const { stopped } = input
   const reason =
-    stopped === null || stopped.error === null
+    stopped === null
       ? {}
       : {
           reason: {
             label: 'Waiting for an event',
-            detail: `action ${stopped.action} of ${stopped.of} of step ${input.step.key} failed: ${stopped.error}`,
-            hint: `The step still waits for "${input.condition.name}". If that needs what the action should have done, do it yourself, or cancel the plan.`,
+            detail:
+              stopped.error === null
+                ? `Action ${stopped.action} of ${stopped.of} of step ${input.step.key} was cut off. Its result was lost, so it may already have taken effect.`
+                : `action ${stopped.action} of ${stopped.of} of step ${input.step.key} failed: ${stopped.error}`,
+            hint:
+              stopped.error === null
+                ? `The step still waits for "${input.condition.name}". The action was not run again. Check what it did before repeating any work.`
+                : `The step still waits for "${input.condition.name}". If that needs what the action should have done, do it yourself, or cancel the plan.`,
             attempt: null,
             attempts: null,
             retryNow: null,

@@ -14,7 +14,7 @@ import { layoutProjectsAttribute, layoutProjectScopeAttribute, phoneNavAttribute
 import { Effect, Schema } from 'effect'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
-import { coreRegionItems, ShellRegions } from '../src/web/shell/regions.ts'
+import { coreRegionItems, ShellRegions, Regions } from '../src/web/shell/regions.ts'
 import { StatusItems } from '../src/web/shell/status-items.ts'
 import { ThreadRegions } from '@notrecode/threads/web/thread-regions'
 import { threadListPanel } from '@notrecode/threads/ui-metadata'
@@ -59,6 +59,7 @@ const regions = {
     'core:palette',
     'core:shortcuts',
     'core:tab-menu',
+    'core:part-menu',
     'core:quick-actions-replace',
     'core:dialog',
     'core:tips',
@@ -78,7 +79,7 @@ const phoneNavRanks = [50, 100]
 /** The bar's places leave ranks free between Inbox and Search for the plugins' (Usage 400). */
 const phoneBarRanks = [100, 200, 300, 900, 950]
 /** The overlays rank 100 apart, except the walkthrough (750) that sits between the tips (700) and the first visit (800). */
-const overlayRanks = [100, 200, 300, 400, 500, 600, 700, 750, 800, 900]
+const overlayRanks = [100, 200, 300, 400, 410, 500, 600, 700, 750, 800, 900]
 /** The regions whose core items leave such gaps; every other one ranks its items 100 apart. */
 const gapRanks = new Map<string, ReadonlyArray<number>>([
   [ShellRegions.railFoot, railFootRanks],
@@ -654,3 +655,115 @@ describe('the shell’s region items as data', () => {
     assert.deepStrictEqual(summary(slots), summary(expected))
   })
 })
+
+it.effect('hiding a folder follows its phone placement without changing order or neighboring controls', () =>
+  Effect.sync(() => {
+    const registry = shellRegistry()
+    const slot = ThreadRegions.composerMeter
+    const start = ThreadRegions.composerStart
+    const input = { slot, item: 'core:folder', hidden: true }
+    const before = { [slot]: { order: ['core:quota'] } }
+    const hidden = Regions.visibility(registry, before, input)
+    assert.deepStrictEqual(hidden, { [slot]: { order: ['core:quota'], hidden: ['core:folder'] }, [start]: { hidden: ['core:folder'] } })
+    assert.deepStrictEqual(Regions.visibility(registry, hidden, { ...input, slot: start, hidden: false }), before)
+    assert.strictEqual(Regions.visibility(registry, before, { slot: start, item: 'core:attach', hidden: true }), before)
+  }),
+)
+
+it.effect('declared plugin parts can be restored while an undeclared sibling and another plugin stay untouched', () =>
+  Effect.gen(function* () {
+    const registry = shellRegistry()
+    const slot = 'shell.notices'
+    const item = 'demo'
+    const body = () => Promise.resolve(demoBody('Demo'))
+    const remove = registry.registerSlotItem({ slot, id: item, plugin: 'example', body, hideable: { peer: { slot: 'shell.rail-threads', id: 'other' } } })
+    registry.registerSlotItem({ slot: 'shell.rail-threads', id: 'other', plugin: 'another', body, hideable: { peer: { slot, id: item } } })
+    registry.registerSlotItem({ slot, id: 'fixed', body })
+    const page = yield* bootShell({ registry })
+    const selector = '[data-ui-item="demo"]'
+    yield* appeared(page.element, selector)
+    assert.isTrue(page.element.querySelector(selector)?.hasAttribute('data-press-menu'))
+    assert.isFalse(page.element.querySelector('[data-ui-item="fixed"]')?.hasAttribute('data-press-menu'))
+    const open = (id: string) => {
+      for (const message of commandMessages('ui.part.menu', page.model(), { slot, item: id, x: 120, y: 180 })) page.root.send(message)
+    }
+    open('fixed')
+    assert.isNull(page.model().partMenu)
+    open(item)
+    yield* until(page.element, () => page.model().partMenu?.item === item)
+    assert.deepStrictEqual(commandMessages('ui.part.hide', page.model(), { slot, item, hidden: true }), [ShellMessage.HidPart({ slot, item, hidden: true })])
+    page.root.send(ShellMessage.ClosedPartMenu())
+    const before = page.model().regionLayout
+    const layout = Regions.visibility(registry, before, { slot, item, hidden: true })
+    assert.deepStrictEqual(layout, { ...before, [slot]: { hidden: [item] } })
+    page.root.send(ShellMessage.ReceivedRegionLayout({ layout }))
+    yield* until(page.element, () => page.element.querySelector(selector) === null)
+    assert.deepStrictEqual(Regions.visibility(registry, layout, { slot, item, hidden: false }), before)
+    remove()
+    assert.strictEqual(Regions.visibility(registry, layout, { slot, item, hidden: false }), layout)
+  }).pipe(Effect.scoped),
+)
+
+it.effect('a declared destination moves the same plugin body and reset restores its original place', () =>
+  Effect.gen(function* () {
+    const registry = shellRegistry()
+    const slot = 'shell.notices'
+    const item = 'movable'
+    const destination = 'shell.overlays'
+    registry.registerSlotItem({
+      slot,
+      id: item,
+      plugin: 'example',
+      body: () => Promise.resolve(demoBody('Moved')),
+      destinations: [{ slot: destination, title: 'Overlays' }],
+    })
+    const page = yield* bootShell({ registry })
+    const selector = (name: string) => `[data-ui-region="${name}"] > [data-ui-item="movable"] [data-demo]`
+    yield* appeared(page.element, selector(slot))
+    const initial = page.model().regionLayout
+    assert.strictEqual(Regions.move(registry, initial, { slot, item, destination: 'shell.drawer' }), initial)
+    const layout = Regions.move(registry, initial, { slot, item, destination })
+    page.root.send(ShellMessage.ReceivedRegionLayout({ layout }))
+    yield* appeared(page.element, selector(destination))
+    assert.isNull(page.element.querySelector(selector(slot)))
+    assert.deepStrictEqual(Regions.move(registry, layout, { slot, item, destination: slot }), initial)
+  }).pipe(Effect.scoped),
+)
+
+it.effect('the built-in folder and retry use their paired placement and move back without changing visibility', () =>
+  Effect.sync(() => {
+    const registry = shellRegistry()
+    const slot = 'thread.composer.meter'
+    const destination = 'thread.composer.start'
+    for (const item of ['core:quota', 'core:folder']) {
+      const layout = Regions.move(registry, {}, { slot, item, destination })
+      assert.deepStrictEqual(layout, { [slot]: { destinations: { [item]: destination } } })
+      const placed = Regions.parts(registry, destination).find(part => part.id === item)
+      assert.isDefined(placed)
+      assert.strictEqual(placed && Regions.movedFrom(registry, layout, placed)?.slot, slot)
+      assert.deepStrictEqual(Regions.move(registry, layout, { slot, item, destination: slot }), {})
+    }
+  }),
+)
+
+it.effect('a declared view survives a move and can be reset independently', () =>
+  Effect.sync(() => {
+    const registry = shellRegistry()
+    const slot = 'shell.notices'
+    const item = 'readout'
+    const destination = 'shell.overlays'
+    registry.registerSlotItem({
+      slot,
+      id: item,
+      plugin: 'example',
+      body: () => Promise.resolve(demoBody('Reading')),
+      destinations: [{ slot: destination, title: 'Overlays' }],
+      viewModes: [{ id: 'compact', title: 'Compact' }],
+    })
+    const moved = Regions.move(registry, {}, { slot, item, destination })
+    assert.strictEqual(Regions.view(registry, moved, { slot, item, mode: 'missing' }), moved)
+    const compact = Regions.view(registry, moved, { slot, item, mode: 'compact' })
+    assert.deepStrictEqual(compact, { [slot]: { destinations: { [item]: destination }, views: { [item]: 'compact' } } })
+    assert.deepStrictEqual(Regions.view(registry, compact, { slot, item, mode: '' }), moved)
+  }),
+)

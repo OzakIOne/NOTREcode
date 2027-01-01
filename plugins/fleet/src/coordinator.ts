@@ -451,14 +451,14 @@ export const streamsUnsupported = (workerId: string, capabilities: WorkerCapabil
     : new WorkerUnavailable({
         workerId,
         message: `worker ${workerId} runs a notrecode without streamed commands`,
-        hint: 'Upgrade NOTREcode on that machine (notre upgrade), then rejoin it with notre worker join.',
+        hint: 'Update NOTREcode on that machine (notre update), then rejoin it with notre worker join.',
       })
 
 /**
  * What a worker whose wire versions do not overlap this coordinator's reads: the enrollment is refused before any session
  * exists, and the next step is an upgrade on one side, not a second attempt with the same pair.
  */
-const noCommonWireVersion = `${noCommonWireVersionPrefix}; upgrade notrecode on the worker or coordinator, then run notre worker join again.`
+const noCommonWireVersion = `${noCommonWireVersionPrefix}; update notrecode on the worker or coordinator, then run notre worker join again.`
 
 /** Which side of a pair with no common wire version is the older one, so the host list names the machine to update. */
 const outdatedSide = (theirs: ReadonlyArray<number> | undefined): RefusalCause =>
@@ -613,7 +613,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
     new WorkerUnavailable({
       workerId,
       message: `${workerId} is outside its allowed hours, so its work stopped there`,
-      hint: `Run it on another worker, wait for its hours (\`notre fleet hosts\` shows them), or lift them: \`notre fleet hours ${workerId} --always\`.`,
+      hint: `Run it on another worker, wait for its hours (\`notre fleet machines\` shows them), or lift them: \`notre fleet hours ${workerId} --always\`.`,
     })
   /** The timeout one frame may carry: what the caller asked for, cut to what the host's hours leave each of its `programs`. */
   const withinHours = (workerId: string, timeoutMs: number | undefined, programs = 1): Effect.Effect<number | undefined, WorkerUnavailable> =>
@@ -907,7 +907,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
           }
           // The queue holds the window this side granted: a full one means the worker sent bytes it was given no credit
           // for. Holding them would make the host's memory the worker's to grow, so the tunnel closes, as a stream fails.
-          const reason = `worker ${session.id} sent tunnel bytes past the credit its tunnel was granted; upgrade it (notre upgrade) and rejoin`
+          const reason = `worker ${session.id} sent tunnel bytes past the credit its tunnel was granted; update it (notre update) and rejoin`
           Queue.failCauseUnsafe(tunnel.queue, Cause.fail(new WorkerUnavailable({ workerId: session.id, message: reason })))
           tunnel.gate.release()
           session.tunnels.delete(message.tunnelId)
@@ -927,7 +927,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
         if (!Queue.offerUnsafe(stream.queue, message)) {
           // The queue holds the credit this side granted plus the one-off frames: a full one means the worker sent output
           // it was given no credit for. Holding it would make the host's memory the worker's to grow, so the stream fails.
-          const reason = `worker ${session.id} sent output past the credit its stream was granted; upgrade it (notre upgrade) and rejoin`
+          const reason = `worker ${session.id} sent output past the credit its stream was granted; update it (notre update) and rejoin`
           Queue.failCauseUnsafe(stream.queue, Cause.fail(new WorkerUnavailable({ workerId: session.id, message: reason })))
           session.streams.delete(message.requestId)
           return Effect.as(session.connection.send({ _tag: 'Cancel', requestId: message.requestId }), session)
@@ -1432,7 +1432,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
             workspaceId,
             reason: 'worker-draining',
             message: `worker ${session.id} is draining`,
-            hint: "Pick a worker that is not draining (`notre fleet hosts` shows each one's state), then move the workspace there.",
+            hint: "Pick a worker that is not draining (`notre fleet machines` shows each one's state), then move the workspace there.",
           }),
         )
       : Option.none<WorkspaceRefusal>()
@@ -1446,7 +1446,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
             workspaceId,
             reason: 'limited-hours',
             message: `worker ${workerId} takes work only in its allowed hours, and a placed workspace has no end`,
-            hint: `Pick a worker without hours (\`notre fleet hosts\` shows them), or lift them: \`notre fleet hours ${workerId} --always\`.`,
+            hint: `Pick a worker without hours (\`notre fleet machines\` shows them), or lift them: \`notre fleet hours ${workerId} --always\`.`,
           }),
         )
 
@@ -1590,7 +1590,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
     new WorkerUnavailable({
       workerId,
       message: `worker ${workerId} runs a notrecode that cannot read or update its tools`,
-      hint: 'Upgrade NOTREcode on that machine (notre upgrade), then rejoin it with notre worker join.',
+      hint: 'Update NOTREcode on that machine (notre update), then rejoin it with notre worker join.',
     })
 
   /**
@@ -1604,8 +1604,8 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
     if (session.capabilities.readsHost !== true)
       return yield* new WorkerUnavailable({
         workerId: input.workerId,
-        message: `worker ${input.workerId} runs a notrecode without host readings`,
-        hint: 'Upgrade NOTREcode on that machine (notre upgrade), then rejoin it with notre worker join.',
+        message: `worker ${input.workerId} runs a notrecode without machine readings`,
+        hint: 'Update NOTREcode on that machine (notre update), then rejoin it with notre worker join.',
       })
     if (input.ask._tag === 'Tools' && session.capabilities.readsTools !== true) return yield* toolsUnsupported(input.workerId)
     const ask: HostAsk = input.ask._tag === 'Status' && session.capabilities.readsStatus !== true ? { _tag: 'Metrics' } : input.ask
@@ -1645,7 +1645,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
       return yield* new WorkerUnavailable({
         workerId: input.workerId,
         message: `worker ${input.workerId} runs a notrecode without placed processes`,
-        hint: 'Upgrade NOTREcode on that machine (notre upgrade), then rejoin it with notre worker join.',
+        hint: 'Update NOTREcode on that machine (notre update), then rejoin it with notre worker join.',
       })
     // A start or a stop still counts, so a drain waits for it; a list is a reading.
     const reply = yield* request(
@@ -1669,7 +1669,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
       return yield* new WorkerUnavailable({
         workerId: input.workerId,
         message: `worker ${input.workerId} runs a notrecode without port tunnels`,
-        hint: 'Upgrade NOTREcode on that machine (notre upgrade), then rejoin it with notre worker join.',
+        hint: 'Update NOTREcode on that machine (notre update), then rejoin it with notre worker join.',
       })
     const tunnelId = yield* random.uuidV4()
     // Never full while the worker keeps to the window; a worker that overruns it has its tunnel closed (`receive`).
@@ -1720,7 +1720,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
             new WorkerUnavailable({
               workerId,
               message: `the NOTREcode on ${workerId} is too old to be started from here`,
-              hint: 'Run `notre upgrade` on that machine, then choose it again.',
+              hint: 'Run `notre update` on that machine, then choose it again.',
             }),
           ),
     )
@@ -1748,8 +1748,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
       .origin(input.workerId)
       .pipe(
         Effect.mapError(
-          error =>
-            new WorkerUnavailable({ workerId: input.workerId, message: `no local address could be opened for it: ${error.message}`, hint: 'Try again.' }),
+          error => new WorkerUnavailable({ workerId: input.workerId, message: `no local address could be opened for it: ${error.message}`, hint: 'Retry.' }),
         ),
       )
     const stopAt = roster.hoursEndAt(input.workerId, WallClock.currentTimeMillis())
@@ -1812,7 +1811,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
           new WorkerNotBound({
             workerId,
             message: `worker ${workerId} runs a notrecode from before sealed secrets`,
-            hint: 'Upgrade NOTREcode on the worker (`notre upgrade`), then rejoin it.',
+            hint: 'Update NOTREcode on the worker (`notre update`), then rejoin it.',
           }),
         )
       return Effect.succeed(session.capabilities.sealKey)
@@ -1827,7 +1826,7 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
     minFreeDiskBytes,
     events,
     record: publish,
-    /** Every host that ever joined, with its weight, pause and note: `fleet.hosts` and `fleet.hostSet` read and write it. */
+    /** Every host that ever joined, with its weight, pause and note: `fleet.machines` and `fleet.hostSet` read and write it. */
     hosts: roster,
     /** Where `remote-processes.ts` keeps what it saw running on workers. */
     placedFile: options.placedFile,

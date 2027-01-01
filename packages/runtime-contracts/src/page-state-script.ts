@@ -8,6 +8,11 @@
  * `{ type: 'notre.state-set', n, key, value, pressed, at }`: `n` counts its own sets, `at` is the last `post` it read and
  * `pressed` says a person pressed something just before. It may also post `{ type: 'notre.state-labels', labels }` once,
  * naming in the words a person reads each key it keeps (`notre.state.labels`): a notice says "Towels off", not "towels off".
+ *
+ * Where the person is in the page: `notre.place({ item, offset })` posts `{ type: 'notre.place', item, offset }`, `item` the
+ * `data-anchor` of the part on screen and `offset` how far down it (0 to 1). The app may send `{ type: 'notre.state-place',
+ * item, offset }` back, and the frame scrolls there. Its own scroll, a key or a press posts `{ type: 'notre.page-acted' }`;
+ * the echo of a scroll the app made is not one.
  */
 
 /** Where the host serves the script to a plugin frame: `<script src="/ui/frame/notre/state.js"></script>`. */
@@ -80,6 +85,70 @@ export const pageStateScript = `(() => {
   addEventListener('pointerdown', updatePress)
   addEventListener('keydown', updatePress)
 
+  // The person acted inside the page by themselves: the app stops following on it. Posted on each act, the app decides.
+  const acted = () => {
+    parent.postMessage({ type: 'notre.page-acted' }, '*')
+  }
+  // The scroll the app made last, read back as the browser holds it: its own echo is not the person acting.
+  let echo = null
+  const scrolled = event => {
+    const target = event && event.target
+    const scroller = target === undefined || target === null || target === document ? document.scrollingElement : target
+    if (scroller === null || scroller === undefined) return
+    if (echo !== null && echo.element === scroller && echo.left === scroller.scrollLeft && echo.top === scroller.scrollTop) return
+    echo = null
+    acted()
+  }
+  addEventListener('scroll', scrolled, true)
+  addEventListener('keydown', acted)
+  addEventListener('pointerdown', acted)
+
+  // Scrolls the frame to the place the followed person is at: the part with data-anchor "item" sits a third of the way
+  // down the frame at "offset" into it, or without an item the whole page is "offset" of the way down. An item this copy
+  // of the page does not have scrolls nowhere.
+  const scrollToPlace = data => {
+    const scroller = document.scrollingElement
+    if (scroller === null || scroller === undefined) return
+    const viewport = globalThis.innerHeight
+    const longest = Math.max(0, scroller.scrollHeight - viewport)
+    let top = longest * data.offset
+    if (data.item !== undefined) {
+      const part = [...document.querySelectorAll('[data-anchor]')].find(element => element.getAttribute('data-anchor') === data.item)
+      if (part === undefined) return
+      const box = part.getBoundingClientRect()
+      top = globalThis.scrollY + box.top + box.height * data.offset - viewport / 3
+    }
+    const y = Math.min(longest, Math.max(0, top))
+    globalThis.scrollTo({ left: scroller.scrollLeft, top: y, behavior: 'instant' })
+    echo = { element: scroller, left: scroller.scrollLeft, top: scroller.scrollTop }
+  }
+  const followPlace = data => {
+    if (typeof data.offset !== 'number' || !(data.offset >= 0 && data.offset <= 1)) return
+    if (data.item !== undefined && (typeof data.item !== 'string' || data.item.length < 1 || data.item.length > 200)) return
+    scrollToPlace(data)
+  }
+  const place = options => {
+    try {
+      if (options === null || typeof options !== 'object') {
+        console.error('notre.place: call it with { item, offset }')
+        return
+      }
+      const item = options.item
+      const offset = options.offset
+      if (item !== undefined && (typeof item !== 'string' || item.length < 1 || item.length > 200)) {
+        console.error('notre.place: item must be a string of 1 to 200 characters')
+        return
+      }
+      if (typeof offset !== 'number' || !(offset >= 0 && offset <= 1)) {
+        console.error('notre.place: offset must be a number from 0 to 1')
+        return
+      }
+      parent.postMessage(item === undefined ? { type: 'notre.place', offset: offset } : { type: 'notre.place', item: item, offset: offset }, '*')
+    } catch (error) {
+      console.error('notre.place failed', error)
+    }
+  }
+
   const on = listener => {
     if (typeof listener !== 'function') return
     listeners.push(listener)
@@ -128,6 +197,7 @@ export const pageStateScript = `(() => {
   addEventListener('message', event => {
     if (!event || event.source !== parent) return
     const data = event.data
+    if (data && data.type === 'notre.state-place') return followPlace(data)
     if (!data || data.type !== 'notre.state-values') return
     if (typeof data.post !== 'number' || data.post < 1 || typeof data.seen !== 'number' || !data.values || typeof data.values !== 'object') return
     post = data.post
@@ -188,6 +258,6 @@ export const pageStateScript = `(() => {
     set: Object.freeze(set),
     labels: Object.freeze(labels),
   })
-  const notre = Object.freeze({ state: frozen, compose: Object.freeze(compose) })
+  const notre = Object.freeze({ state: frozen, compose: Object.freeze(compose), place: Object.freeze(place) })
   Object.defineProperty(globalThis, 'notre', { value: notre, writable: false, configurable: false, enumerable: true })
 })()`

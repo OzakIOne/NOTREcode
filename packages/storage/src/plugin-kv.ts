@@ -1,6 +1,9 @@
+import { isSqlError } from 'effect/sql/SqlError'
+import { callerIsPerson, callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { type Migration, migrate } from './index.ts'
+import { type Migration, migrate, PluginKvQuotaBytes } from './index.ts'
+import { type PluginKvData, PluginKvFailure, PluginKvOwner } from './plugin-kv-contracts.ts'
 
 /**
  * A small key-value store a plugin keeps its few values in (a last choice, a cache of names, a list of snippets), so a
@@ -9,16 +12,8 @@ import { type Migration, migrate } from './index.ts'
  * instead. Values are JSON; keys are strings; `scan` pages through one prefix in key order.
  *
  * `makePluginKv(plugin)` returns a handle bound to that plugin's id, so no call names another plugin's keys. Every value
- * is scoped to an owner: the installation (one value for the whole install) or a project, thread or person by id. Quota,
- * export and removal, and the read-only agent query come in later slices (plan 40 K2 to K4).
+ * is scoped to an owner: the installation (one value for the whole install) or a project, thread or person by id. Administrative transfers stay separate from the plugin handle.
  */
-
-/** What a plugin's value is stored under: the installation as a whole, or one project, thread or person. */
-export const PluginKvOwner = Schema.Union([
-  Schema.Struct({ scope: Schema.Literal('installation') }),
-  Schema.Struct({ scope: Schema.Literals(['project', 'thread', 'person']), id: Schema.String }),
-])
-export type PluginKvOwner = typeof PluginKvOwner.Type
 
 /** One stored value and its key. */
 interface PluginKvEntry {
@@ -32,10 +27,12 @@ interface PluginKvPage {
   readonly next?: string
 }
 
-class PluginKvFailure extends Schema.TaggedError<PluginKvFailure>()('PluginKvFailure', {
+class PluginKvQuotaExceeded extends Schema.TaggedError<PluginKvQuotaExceeded>()('PluginKvQuotaExceeded', {
   message: Schema.String,
   hint: Schema.String,
 }) {}
+
+const decodeUsage = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Struct({ bytes: Schema.Int })]))
 
 const hint = 'Run the call again. If it keeps failing, run `notre doctor` to check the database.'
 
@@ -84,12 +81,51 @@ export interface PluginKvScanInput {
   readonly limit?: number | undefined
 }
 
-interface PluginKv {
+export interface PluginKv {
   readonly get: (input: PluginKvKeyInput) => Effect.Effect<Option.Option<Schema.Json>, PluginKvFailure>
-  readonly set: (input: PluginKvSetInput) => Effect.Effect<void, PluginKvFailure>
+  readonly set: (input: PluginKvSetInput) => Effect.Effect<void, PluginKvFailure | PluginKvQuotaExceeded>
   readonly delete: (input: PluginKvKeyInput) => Effect.Effect<void, PluginKvFailure>
   readonly scan: (input: PluginKvScanInput) => Effect.Effect<PluginKvPage, PluginKvFailure>
 }
+
+const checkOwner = Effect.fn('plugin-kv guard')(function* (owner: PluginKvOwner) {
+  const { scope, participant } = yield* CurrentInvocation
+  const allowed =
+    owner.scope === 'installation'
+      ? (yield* callerIsPerson) && (yield* callerRootedAtOwner)
+      : owner.scope === 'person'
+        ? owner.id === (scope.user ?? (participant.kind === 'human' ? participant.id : undefined))
+        : owner.id === scope[owner.scope]
+  if (!allowed)
+    return yield* new PluginKvFailure({
+      message: 'This owner is outside the current call.',
+      hint: 'Choose your own person, current project or current thread.',
+    })
+})
+
+/** Capture the database at setup, never the setup invocation. Open the table only on first use. */
+export const pluginKvBinder = Effect.gen(function* () {
+  const connection = yield* Effect.serviceOption(SqlClient.SqlClient)
+  const quota = yield* PluginKvQuotaBytes
+
+  return (plugin: string) =>
+    Effect.gen(function* () {
+      const open = yield* Effect.cached(
+        Option.isNone(connection)
+          ? Effect.fail(new PluginKvFailure({ message: 'Plugin storage is unavailable.', hint: 'Retry on the server with storage enabled.' }))
+          : makePluginKv(plugin).pipe(Effect.provideService(SqlClient.SqlClient, connection.value), Effect.provideService(PluginKvQuotaBytes, quota)),
+      )
+      const access = (owner: PluginKvOwner) => Effect.andThen(checkOwner(owner), open)
+      const store: PluginKv = {
+        get: input => Effect.flatMap(access(input.owner), kv => kv.get(input)),
+        scan: input => Effect.flatMap(access(input.owner), kv => kv.scan(input)),
+        set: input => Effect.flatMap(access(input.owner), kv => kv.set(input)),
+        delete: input => Effect.flatMap(access(input.owner), kv => kv.delete(input)),
+      }
+
+      return store
+    })
+})
 
 const defaultPageSize = 100
 const maxPageSize = 1000
@@ -100,6 +136,7 @@ const maxPageSize = 1000
  */
 export const makePluginKv = Effect.fn('plugin-kv open')(function* (plugin: string) {
   const sql = yield* SqlClient.SqlClient
+  const quota = yield* PluginKvQuotaBytes
   yield* migrate({ plugin: 'plugin-kv', migrations }).pipe(Effect.mapError(failed('open its table')))
 
   const kv: PluginKv = {
@@ -116,12 +153,24 @@ export const makePluginKv = Effect.fn('plugin-kv open')(function* (plugin: strin
       const where = yield* columnsOf(input.owner)
       const text = yield* encodeJson(input.value).pipe(Effect.mapError(failed('encode a value')))
       const updatedAt = yield* Clock.currentTimeMillis
-      yield* sql`INSERT INTO plugin_kv (plugin, scope, owner, key, value, updated_at)
-          VALUES (${plugin}, ${where.scope}, ${where.owner}, ${input.key}, ${text}, ${updatedAt})
-          ON CONFLICT (plugin, scope, owner, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`.pipe(
-        Effect.mapError(failed('write a value')),
-        Effect.asVoid,
-      )
+      // Measure after the upsert so a replacement counts once. Failing here rolls back the entire write.
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`INSERT INTO plugin_kv (plugin, scope, owner, key, value, updated_at)
+            VALUES (${plugin}, ${where.scope}, ${where.owner}, ${input.key}, ${text}, ${updatedAt})
+            ON CONFLICT (plugin, scope, owner, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+            const rows = yield* sql`SELECT SUM(length(CAST(key AS BLOB)) + length(CAST(value AS BLOB))) AS bytes
+            FROM plugin_kv WHERE plugin = ${plugin}`
+            const [usage] = yield* decodeUsage(rows)
+            if (usage.bytes > quota) {
+              const recovery = 'Raise the plugin storage limit (storage.pluginKvQuotaBytes) or delete stored values and try again.'
+
+              return yield* new PluginKvQuotaExceeded({ message: `${plugin} exceeds its ${quota}-byte storage limit. ${recovery}`, hint: recovery })
+            }
+          }),
+        )
+        .pipe(Effect.mapError(error => (error._tag === 'PluginKvQuotaExceeded' ? error : failed('write a value')(error))))
     }),
 
     delete: Effect.fn('plugin-kv delete')(function* (input: PluginKvKeyInput) {
@@ -153,4 +202,87 @@ export const makePluginKv = Effect.fn('plugin-kv open')(function* (plugin: strin
   }
 
   return kv
+})
+
+/** Administrative operations span owners. Keep them off the handle given to a plugin.
+ * Reads must not create the table in a home that has never used the store. */
+export const pluginKvTransfer = Effect.gen(function* () {
+  const connection = yield* Effect.serviceOption(SqlClient.SqlClient)
+  const quota = yield* PluginKvQuotaBytes
+  const unavailable = new PluginKvFailure({ message: 'Plugin storage is unavailable.', hint: 'Retry on the server with storage enabled.' })
+  const exists = Effect.gen(function* () {
+    if (Option.isNone(connection)) return false
+    const sql = connection.value
+    const rows = yield* sql`SELECT 1 FROM sqlite_master WHERE type='table' AND name='plugin_kv'`.pipe(Effect.mapError(failed('inspect the table')))
+
+    return rows.length > 0
+  })
+
+  return {
+    export: Effect.fn('plugin-kv export')(function* (plugins?: ReadonlyArray<string>) {
+      if (Option.isNone(connection) || !(yield* exists)) return []
+      const sql = connection.value
+      // whole-table-read: an export carries every plugin's values, once, when the owner asks for it.
+      const rows = yield* sql<{
+        plugin: string
+        scope: string
+        owner: string
+        key: string
+        value: string
+      }>`SELECT plugin,scope,owner,key,value FROM plugin_kv ORDER BY plugin,scope,owner,key`.pipe(Effect.mapError(failed('export values')))
+
+      return yield* Effect.forEach(
+        rows.filter(row => plugins === undefined || plugins.includes(row.plugin)),
+        row =>
+          Effect.gen(function* () {
+            const owner = yield* decodeOwner({ scope: row.scope, id: row.owner }).pipe(Effect.mapError(failed('read the owner')))
+
+            return { plugin: row.plugin, owner, key: row.key, value: yield* decodeStored(row.value) }
+          }),
+      )
+    }),
+    import: Effect.fn('plugin-kv import')(function* <A, E, R>(data: typeof PluginKvData.Type, commit: Effect.Effect<A, E, R>) {
+      if (!data.length) return yield* commit
+      if (Option.isNone(connection)) return yield* unavailable
+      const sql = connection.value
+      const stores = new Map<string, PluginKv>()
+      for (const { plugin } of data)
+        if (!stores.has(plugin))
+          stores.set(
+            plugin,
+            yield* makePluginKv(plugin).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(PluginKvQuotaBytes, quota)),
+          )
+      return yield* sql
+        .withTransaction(
+          Effect.andThen(
+            Effect.forEach(
+              data,
+              row =>
+                Effect.gen(function* () {
+                  const store = stores.get(row.plugin)
+                  if (store === undefined) return yield* unavailable
+                  yield* store.set(row)
+                }),
+              { discard: true },
+            ),
+            commit,
+          ),
+        )
+        .pipe(Effect.mapError(error => (isSqlError(error) ? failed('import values')(error) : error)))
+    }),
+    remove: Effect.fn('plugin-kv removal')(function* (input: { readonly id: string; readonly deleteData?: boolean }) {
+      if (Option.isNone(connection)) {
+        if (input.deleteData === true) return yield* unavailable
+        return { count: null, deleted: false }
+      }
+      if (!(yield* exists)) return { count: 0, deleted: false }
+      const sql = connection.value
+      const deleted = input.deleteData === true
+      const rows = yield* (
+        deleted ? sql`DELETE FROM plugin_kv WHERE plugin=${input.id} RETURNING 1` : sql`SELECT 1 FROM plugin_kv WHERE plugin=${input.id}`
+      ).pipe(Effect.mapError(failed('inspect or remove keys')))
+
+      return { count: rows.length, deleted }
+    }),
+  }
 })

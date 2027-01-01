@@ -61,6 +61,17 @@ import {
   watchingChip,
 } from './ui-metadata.ts'
 import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
+import { genericCheckImpl, makeRoomHub, makeRoomOps, type RoomHub } from './rooms.ts'
+import {
+  presenceRoomJoin,
+  presenceRoomKinds,
+  presenceRoomLeave,
+  presenceRoomCheck,
+  presenceRoomBroadcast,
+  presenceRoomSet,
+  presenceRoomWatch,
+  roomOperations,
+} from './contracts/rooms.ts'
 
 /**
  * Presence leases over SQLite. Nothing happens at setup but resolving the bus: the table is created by the first
@@ -84,7 +95,15 @@ const defaultSession = 'default'
 
 /** The fields of a `runs.list` row this plugin reads; the runs plugin owns the rest. */
 const ActiveRuns = Schema.Array(
-  Schema.Struct({ runId: Schema.String, kind: Schema.String, state: Schema.String, createdAt: Schema.Number, updatedAt: Schema.Number }),
+  Schema.Struct({
+    runId: Schema.String,
+    kind: Schema.String,
+    state: Schema.String,
+    createdAt: Schema.Number,
+    updatedAt: Schema.Number,
+    lastActivityAt: Schema.optionalKey(Schema.Number),
+    agent: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
+  }),
 )
 const decodeRuns = Schema.decodeUnknownOption(ActiveRuns)
 const activeStates = ['running', 'waitingApproval', 'waiting']
@@ -200,6 +219,9 @@ const rememberedRuns = 1_000
 
 /** The fields of a `runs.watch` element this plugin reads: a run's lifecycle step, which starts or ends an agent watcher. */
 const decodeLifecycle = Schema.decodeUnknownOption(Schema.Struct({ runId: Schema.String, event: Schema.Struct({ _tag: Schema.Literal('Lifecycle') }) }))
+const decodeRoomStep = Schema.decodeUnknownOption(
+  Schema.Struct({ runId: Schema.String, event: Schema.Struct({ _tag: Schema.Literals(['Lifecycle', 'Progress']) }) }),
+)
 
 /** The fields of an `agent.events` delivery (agent loop) this plugin reads: a tool call an agent run makes, and where. */
 const decodeToolCalled = Schema.decodeUnknownOption(
@@ -308,6 +330,62 @@ const exposures = exposeTools({
       },
     },
     {
+      _tag: 'Tool',
+      operation: presenceRoomKinds.id,
+      title: 'Which presence room kinds plugins declare',
+      cli: { capabilities: [] },
+      render: {
+        _tag: 'Text',
+        lines: [
+          {
+            each: '',
+            lines: ['{kind} · {plugin} · {expects} · at most {maxPerSecond}/s'],
+            empty: 'No plugin declares a room kind; an undeclared kind takes a point or null.',
+          },
+        ],
+      },
+    },
+    {
+      _tag: 'Tool',
+      operation: presenceRoomJoin.id,
+      title: 'Join a presence room',
+      cli: { capabilities: [] },
+      render: {
+        _tag: 'Text',
+        lines: [{ each: 'people', lines: ['{participant} · {session}[[ · {value}]]'], empty: 'Nobody is in the room.' }],
+      },
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomCheck.id,
+      reason: 'Room operations call this value check after checking read access to the owner thread. People and agents never call it directly.',
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomBroadcast.id,
+      reason: 'live room events are sent by the open page to its other watchers',
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomSet.id,
+      reason: 'caret and pointer moves: the open surface sends them up to its kind’s rate; an agent and a terminal have no caret',
+    },
+    {
+      _tag: 'Tool',
+      operation: presenceRoomLeave.id,
+      title: 'Leave a presence room',
+      cli: { capabilities: [] },
+      render: {
+        _tag: 'Text',
+        lines: [{ each: 'people', lines: ['{participant} · {session}[[ · {value}]]'], empty: 'Nobody is in the room.' }],
+      },
+    },
+    {
+      _tag: 'Internal',
+      operation: presenceRoomWatch.id,
+      reason: 'subscription: the open surface draws the room’s carets and faces from it; tools are unary calls',
+    },
+    {
       _tag: 'Internal',
       operation: presenceChanged.id,
       reason: 'subscription: the thread header chip and live clients follow it; presence.list is the exposed read and tools are unary calls',
@@ -387,6 +465,7 @@ const makePresence = (options: {
   readonly bus: EventBusShape
   readonly lastSweep: Ref.Ref<number>
   readonly boards: Boards
+  readonly rooms: RoomHub
 }) => {
   const { settings, store, bus, boards } = options
   const announce = (thread: string) => bus.publish(presenceTopic, { thread })
@@ -439,7 +518,8 @@ const makePresence = (options: {
           kernel.invokeEncoded('presence.get', { thread }).pipe(
             Effect.map(output => {
               const decoded = decodeSubscribers(output)
-              return decoded._tag === 'Some' ? decoded.value.watchers : []
+              // A remote subscription carries no visibility choice. Only a lease opts a peer into presence.
+              return decoded._tag === 'Some' ? decoded.value.watchers.filter(ref => ref.installation === null) : []
             }),
             Effect.catch(() => Effect.succeed([])),
           ),
@@ -465,7 +545,7 @@ const makePresence = (options: {
    * this follower at once rather than at the next heartbeat. Followed only while someone follows `presence.changed`, so
    * a server nobody watches pays nothing; no runs plugin, or a `runs.watch` this caller may not read, sends nothing.
    */
-  const runSteps = (thread: string) =>
+  const runSteps = (thread: string, decodeStep: typeof decodeRoomStep = decodeLifecycle) =>
     settings.includeRuns
       ? Stream.unwrap(
           Effect.map(Effect.service(Kernel), kernel => {
@@ -481,9 +561,7 @@ const makePresence = (options: {
               )
             }
             return kernel.streamEncoded('runs.watch', { fromNow: true }).pipe(
-              Stream.filterEffect(element =>
-                Option.match(decodeLifecycle(element), { onNone: () => Effect.succeed(false), onSome: step => inThread(step.runId) }),
-              ),
+              Stream.filterEffect(element => Option.match(decodeStep(element), { onNone: () => Effect.succeed(false), onSome: step => inThread(step.runId) })),
               Stream.catch(() => Stream.empty),
             )
           }),
@@ -743,10 +821,14 @@ const makePresence = (options: {
       yield* Effect.annotateCurrentSpan({ threads: threads.length })
     }).pipe(Effect.withSpan('presence sweep'))
 
-  const read = (thread: string, now: number, threadsLoaded: boolean) =>
+  const read = (thread: string, now: number, threadsLoaded: boolean, roomData?: { runs: ReadonlyArray<ActiveRun>; rows: ReadonlyArray<LeaseRow> }) =>
     Effect.gen(function* () {
       const [rows, runs, subscribed] = yield* Effect.all(
-        [store.live({ thread, now, limit: settings.maxWatchers }), activeRuns(thread), subscribers(thread, threadsLoaded)],
+        [
+          roomData === undefined ? store.live({ thread, now, limit: settings.maxWatchers }) : Effect.succeed(roomData.rows),
+          roomData === undefined ? activeRuns(thread) : Effect.succeed(roomData.runs),
+          subscribers(thread, threadsLoaded),
+        ],
         { concurrency: 3 },
       )
       const states = new Map(runs.map(run => [run.runId, activityOf(run.state)] as const))
@@ -765,9 +847,10 @@ const makePresence = (options: {
         unannounced,
         (run: ActiveRun) =>
           Effect.map(runOrigin(run.runId, machine), origin => {
-            facts.set(`run:${run.runId}`, origin)
+            const participant = roomData !== undefined && run.agent !== undefined ? agentPrefix + run.agent.id : `run:${run.runId}`
+            facts.set(participant, origin)
             return {
-              participant: `run:${run.runId}`,
+              participant,
               kind: 'agent',
               via: 'agent',
               session: run.runId,
@@ -885,6 +968,8 @@ const makePresence = (options: {
     caller: { readonly thread: string; readonly participant: Participant; readonly kind: WatcherKind; readonly now: number },
   ) =>
     Effect.gen(function* () {
+      // A remote page cannot present here or take over a local presentation.
+      if (caller.kind === 'peer') return false
       if (input.presenting !== true) return input.presenting
       const id = presenceIdOf(caller.participant)
       // A guest (`members`' policy: an invitation's or a bridged chat poster's id) may follow a presenter, never present.
@@ -977,6 +1062,7 @@ const makePresence = (options: {
       })
       // A join and a move are presence changes; a plain renewal is not, unless the lease had gone quiet: the rows and the
       // header showed it gone or stale meanwhile, and the shared board (`board.ts`) learns of a return only this way.
+      if (joined.joined) yield* options.rooms.dropThread({ thread, participant: id, session })
       const revived = joined.seenBefore !== null && now - joined.seenBefore >= settings.staleAfterMillis
       if (joined.joined || joined.focusChanged || revived) yield* announce(thread)
 
@@ -993,6 +1079,7 @@ const makePresence = (options: {
       // A page a program drives never had a lease, so it ends none: the one it could name is the person's.
       if (channel === 'automation') return { thread, left: false }
       const left = yield* store.leave({ thread, participant: presenceIdOf(participant), session: input.session ?? defaultSession })
+      yield* options.rooms.dropThread({ thread, participant: presenceIdOf(participant), session: input.session ?? defaultSession })
       if (left) yield* announce(thread)
 
       return { thread, left }
@@ -1387,7 +1474,7 @@ const makePresence = (options: {
         ),
         Effect.orElseSucceed(() => (id: string) => id !== caller),
       )
-      const watchers = answer.watchers.filter(watcher => presenceIdOf(watcher) === caller || !hidden(presenceIdOf(watcher)))
+      const watchers = answer.watchers.filter(watcher => presenceIdOf(watcher) === caller || (watcher.installation == null && !hidden(presenceIdOf(watcher))))
       if (watchers.length === answer.watchers.length) return answer
 
       return { ...answer, watchers, state: watchers.some(watcher => watcher.kind === 'human') ? 'attended' : 'unattended' }
@@ -1641,7 +1728,93 @@ const makePresence = (options: {
       }),
     )
 
-  return { list, watch, leave, changed, threadOf, visibility, seen, seenOf, setVisibility, setStatus, whereabouts, overview, here, typing, subscribersForPeer }
+  // Reuse the list reader for visibility, subscription precedence and leases that
+  // already represent a run. Only unleased run members need the room activity TTL.
+  const roomSnapshot = (thread: string) =>
+    Effect.gen(function* () {
+      const loaded = yield* guard(thread)
+      const now = yield* Clock.currentTimeMillis
+      const deadline = (run: ActiveRun) => Math.max(run.updatedAt, run.lastActivityAt ?? run.createdAt) + settings.agentRoomTtlMillis
+      const runs = (yield* activeRuns(thread)).filter(run => run.agent !== undefined && deadline(run) > now)
+      const rows = yield* store.live({ thread, now, limit: settings.maxWatchers })
+      const { watchers } = yield* read(thread, now, loaded, { runs, rows })
+      const hidden = yield* store.hidden(watchers.map(w => w.participant))
+      const members = watchers.map(w => ({
+        participant: w.participant,
+        session: w.session,
+        value: null,
+        lease: w.source === 'lease' && !hidden.has(w.participant) && !w.invisible ? w.since : null,
+        ...(w.kind === 'agent' ? { kind: w.kind } : {}),
+        ...(w.name === null ? {} : { name: w.name }),
+      }))
+      const expires = Math.min(...runs.map(deadline), ...rows.map(row => row.expires_at))
+
+      return { members, expires }
+    })
+
+  const room = makeRoomOps({
+    hub: options.rooms,
+    guard,
+    accessChanges: bus.subscribe(accessChanges),
+    joinThread: input =>
+      Effect.gen(function* () {
+        if ((yield* CurrentInvocation).channel === 'automation') return null
+        const view = yield* watch(input)
+        const lease = view.watchers.find(w => w.source === 'lease' && w.participant === view.you && w.session === input.session)
+
+        return lease && !lease.invisible && (yield* seen()).seen ? lease.since : null
+      }),
+    leaveThread: leave,
+    leaseSince: (thread, session) =>
+      Effect.gen(function* () {
+        const caller = yield* CurrentInvocation
+        if (caller.channel === 'automation' || !(yield* seen()).seen) return null
+        const rows = yield* store.live({ thread, now: yield* Clock.currentTimeMillis, limit: settings.maxWatchers })
+
+        return rows.find(row => row.participant === presenceIdOf(caller.participant) && row.session === session && !row.invisible)?.since ?? null
+      }),
+    serverMembers: thread =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const notices = yield* bus.subscribe(presenceTopic)
+          const changes = notices.pipe(Stream.filter(d => d._tag === 'Lagged' || d.value.thread === thread))
+
+          return Stream.merge(Stream.concat(Stream.succeed(null), changes), runSteps(thread, decodeRoomStep)).pipe(
+            Stream.switchMap(() =>
+              Stream.unfold(0, deadline =>
+                Effect.gen(function* () {
+                  if (!Number.isFinite(deadline)) return undefined
+                  const delay = deadline - (yield* Clock.currentTimeMillis)
+                  if (delay > 0) yield* Effect.sleep(Duration.millis(delay))
+                  const snapshot = yield* roomSnapshot(thread)
+
+                  return [snapshot.members, snapshot.expires] as const
+                }),
+              ),
+            ),
+          )
+        }),
+      ),
+  })
+
+  return {
+    list,
+    watch,
+    leave,
+    changed,
+    threadOf,
+    visibility,
+    seen,
+    seenOf,
+    setVisibility,
+    setStatus,
+    whereabouts,
+    overview,
+    here,
+    typing,
+    subscribersForPeer,
+    room,
+  }
 }
 
 /**
@@ -1652,14 +1825,16 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
   definePlugin({
     id: 'presence',
     version: '0.1.0',
-    operations,
+    operations: [...operations, ...roomOperations],
     setup: Effect.gen(function* () {
       const settings = settingsOf(yield* Schema.decodeUnknownEffect(PresenceOptions)(options))
       const sql = yield* SqlClient.SqlClient
       const store = yield* makeLeaseStore(sql)
       const bus = yield* EventBus
       const boards = yield* makeBoards({ store, bus, staleAfterMillis: settings.staleAfterMillis, ttlMillis: settings.ttlMillis, limit: overviewLeases })
-      const presence = makePresence({ settings, store, bus, boards, lastSweep: yield* Ref.make(Number.NEGATIVE_INFINITY) })
+      // Only the lease notice crosses a SQLite bus. Room values stay off disk (PC3).
+      const rooms = yield* makeRoomHub(bus)
+      const presence = makePresence({ settings, store, bus, boards, rooms, lastSweep: yield* Ref.make(Number.NEGATIVE_INFINITY) })
 
       const ui = settings.panel
         ? [
@@ -1696,6 +1871,14 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
         contribute(presenceOverview).impl({ name: 'sqlite', strength: 'default', run: () => presence.overview() }),
         contribute(presenceHere).impl({ name: 'sqlite', strength: 'default', run: () => presence.here() }),
         contribute(presenceTyping).impl({ name: 'sqlite', strength: 'default', run: presence.typing }),
+        contribute(presenceRoomJoin).impl({ name: 'memory', strength: 'default', run: presence.room.join }),
+        contribute(presenceRoomBroadcast).impl({ name: 'memory', strength: 'default', run: presence.room.broadcast }),
+        contribute(presenceRoomSet).impl({ name: 'memory', strength: 'default', run: presence.room.set }),
+        contribute(presenceRoomLeave).impl({ name: 'memory', strength: 'default', run: presence.room.leave }),
+        contribute(presenceRoomWatch).impl({ name: 'memory', strength: 'default', run: presence.room.watch }),
+        // A kind a plugin declares adds its rules through `presenceRoomKind`; the list starts empty.
+        contribute(presenceRoomKinds).impl({ name: 'declared', strength: 'default', run: () => Effect.succeed([]) }),
+        genericCheckImpl,
         // Stronger than the shared panels' own answer, which shows nobody since it cannot know who hides. Only while the
         // shared panels plugin defines the operation: presence loads without it.
         whenLoaded(contribute(sharedPanelsSeen).impl({ name: 'presence', strength: 'normal', run: presence.seen })),

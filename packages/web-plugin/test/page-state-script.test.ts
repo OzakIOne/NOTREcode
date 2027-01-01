@@ -9,7 +9,7 @@ interface ScriptStateApi {
 }
 
 interface ScriptGlobal {
-  notre?: { readonly state: ScriptStateApi; readonly compose: (text: unknown) => void }
+  notre?: { readonly state: ScriptStateApi; readonly compose: (text: unknown) => void; readonly place: (where: unknown) => void }
 }
 
 interface Timer {
@@ -23,7 +23,29 @@ const fieldOf = (message: unknown, name: string): unknown => {
   return found?.[1]
 }
 
-const makePage = (options: { readonly userActivation?: boolean } = {}) => {
+/** The page's scrolling element and its parts with a `data-anchor`, as the frame's document reports them. */
+interface FakeScroller {
+  scrollTop: number
+  scrollLeft: number
+  readonly scrollHeight: number
+}
+interface FakePart {
+  readonly anchor: string
+  readonly top: number
+  readonly height: number
+}
+
+const makePage = (options: { readonly userActivation?: boolean; readonly scroller?: FakeScroller; readonly parts?: ReadonlyArray<FakePart> } = {}) => {
+  const scroller = options.scroller ?? { scrollTop: 0, scrollLeft: 0, scrollHeight: 0 }
+  const parts = options.parts ?? []
+  const document = {
+    scrollingElement: options.scroller === undefined ? null : scroller,
+    querySelectorAll: () =>
+      parts.map(part => ({
+        getAttribute: (name: string) => (name === 'data-anchor' ? part.anchor : null),
+        getBoundingClientRect: () => ({ top: part.top, height: part.height }),
+      })),
+  }
   const posted: Array<unknown> = []
   const warnings: Array<ReadonlyArray<unknown>> = []
   const errors: Array<ReadonlyArray<unknown>> = []
@@ -44,11 +66,19 @@ const makePage = (options: { readonly userActivation?: boolean } = {}) => {
     warn: (...args: ReadonlyArray<unknown>) => warnings.push(args),
     error: (...args: ReadonlyArray<unknown>) => errors.push(args),
   }
-  const globalObject: ScriptGlobal = {}
+  const globalObject: ScriptGlobal & { scrollY?: number; innerHeight?: number; scrollTo?: (to: { top: number; left: number }) => void } = {
+    innerHeight: 800,
+    scrollY: 0,
+    // The window scrolls the page's element, as a browser does for the document.
+    scrollTo: to => {
+      scroller.scrollTop = to.top
+      scroller.scrollLeft = to.left
+    },
+  }
   // Runs the frame's own script string against hand-made globals, as a page would.
   // oxlint-disable-next-line typescript/no-new-func -- the script is a string to run in fake globals
-  const execute = new Function('parent', 'addEventListener', 'navigator', 'setTimeout', 'console', 'globalThis', SandboxedPage.stateScript)
-  execute(parent, addEventListener, navigator, setTimeout, console, globalObject)
+  const execute = new Function('parent', 'addEventListener', 'navigator', 'setTimeout', 'console', 'globalThis', 'document', SandboxedPage.stateScript)
+  execute(parent, addEventListener, navigator, setTimeout, console, globalObject, document)
   const dispatch = (name: string, event: unknown) => {
     for (const listener of listeners.get(name) ?? []) listener(event)
   }
@@ -72,6 +102,7 @@ const makePage = (options: { readonly userActivation?: boolean } = {}) => {
     return globalObject.notre
   }
   return {
+    source: parent,
     posted,
     warnings,
     errors,
@@ -109,7 +140,10 @@ describe('the page state script', () => {
     const fallback = makePage()
     fallback.dispatch('pointerdown', {})
     fallback.notre().compose('Book the ferry')
-    assert.deepStrictEqual(fallback.posted, [{ type: 'notre.compose', text: 'Book the ferry' }])
+    assert.deepStrictEqual(
+      fallback.posted.filter(message => fieldOf(message, 'type') === 'notre.compose'),
+      [{ type: 'notre.compose', text: 'Book the ferry' }],
+    )
 
     const pressed = makePage({ userActivation: true })
     assert.isTrue(Object.isFrozen(pressed.notre().compose))
@@ -231,34 +265,37 @@ describe('the page state script', () => {
   })
 
   it('reports pressed from userActivation or from a recent pointerdown or keydown', () => {
+    // A press also posts notre.page-acted, so each set is read as the newest notre.state-set.
+    const lastSet = (page: { readonly posted: ReadonlyArray<unknown> }) => page.posted.filter(message => fieldOf(message, 'type') === 'notre.state-set').at(-1)
+
     const active = makePage({ userActivation: true })
     active.notre().state.on(() => undefined)
     active.values(0, {})
     active.notre().state.set('a', 1)
-    assert.strictEqual(fieldOf(active.posted[1], 'pressed'), true)
+    assert.strictEqual(fieldOf(lastSet(active), 'pressed'), true)
 
     const inactive = makePage({ userActivation: false })
     inactive.notre().state.on(() => undefined)
     inactive.values(0, {})
     inactive.dispatch('pointerdown', {})
     inactive.notre().state.set('a', 1)
-    assert.strictEqual(fieldOf(inactive.posted[1], 'pressed'), false)
+    assert.strictEqual(fieldOf(lastSet(inactive), 'pressed'), false)
 
     const fallback = makePage()
     fallback.notre().state.on(() => undefined)
     fallback.values(0, {})
     fallback.notre().state.set('a', 1)
-    assert.strictEqual(fieldOf(fallback.posted[1], 'pressed'), false)
+    assert.strictEqual(fieldOf(lastSet(fallback), 'pressed'), false)
     fallback.dispatch('pointerdown', {})
     fallback.notre().state.set('a', 2)
-    assert.strictEqual(fieldOf(fallback.posted[2], 'pressed'), true)
+    assert.strictEqual(fieldOf(lastSet(fallback), 'pressed'), true)
     fallback.flush()
     fallback.runTimers(5000)
     fallback.notre().state.set('a', 3)
-    assert.strictEqual(fieldOf(fallback.posted[3], 'pressed'), false)
+    assert.strictEqual(fieldOf(lastSet(fallback), 'pressed'), false)
     fallback.dispatch('keydown', {})
     fallback.notre().state.set('a', 4)
-    assert.strictEqual(fieldOf(fallback.posted[4], 'pressed'), true)
+    assert.strictEqual(fieldOf(lastSet(fallback), 'pressed'), true)
   })
 
   it('takes values only from parent, replays unseen local sets and forgets acknowledged ones', () => {
@@ -299,5 +336,59 @@ describe('the page state script', () => {
       { type: 'notre.state-set', n: 1, key: 'a', value: 1, pressed: false, at: 1 },
       { type: 'notre.state-set', n: 2, key: 'b', value: 2, pressed: false, at: 5 },
     ])
+  })
+})
+
+describe('where the person is in a page (notre.place)', () => {
+  it('posts the item and how far down it, and refuses a place that is not a part of the page', () => {
+    const page = makePage()
+    page.notre().place({ item: 'pricing', offset: 0.4 })
+    page.notre().place({ offset: 0 })
+    assert.deepStrictEqual(page.posted, [
+      { type: 'notre.place', item: 'pricing', offset: 0.4 },
+      { type: 'notre.place', offset: 0 },
+    ])
+    for (const wrong of [{ offset: 1.5 }, { offset: Number.NaN }, { item: '', offset: 0.2 }, { item: 'x'.repeat(201), offset: 0.2 }, 'pricing', undefined]) {
+      page.notre().place(wrong as never)
+    }
+    assert.lengthOf(page.errors, 6)
+    assert.lengthOf(page.posted, 2, 'nothing wrong is posted')
+  })
+
+  it('scrolls the frame to the same part, a third of the way down, or to the same offset of the whole page', () => {
+    const scroller = { scrollTop: 0, scrollLeft: 0, scrollHeight: 2000 }
+    const page = makePage({ scroller, parts: [{ anchor: 'pricing', top: 600, height: 400 }] })
+    page.dispatch('message', { data: { type: 'notre.state-place', item: 'pricing', offset: 0.5 }, source: page.source })
+    // The part's top is at 600 in the viewport, its middle at 800; a third of the 800 px viewport is 266.67 px above it.
+    assert.closeTo(scroller.scrollTop, 800 - 800 / 3, 0.01)
+
+    page.dispatch('message', { data: { type: 'notre.state-place', offset: 0.5 }, source: page.source })
+    assert.strictEqual(scroller.scrollTop, (2000 - 800) * 0.5, 'without an item, the whole page is that far down')
+
+    page.dispatch('message', { data: { type: 'notre.state-place', item: 'missing', offset: 0.5 }, source: page.source })
+    assert.strictEqual(scroller.scrollTop, 600, 'an item this copy of the page does not have scrolls nowhere')
+
+    page.dispatch('message', { data: { type: 'notre.state-place', item: 'pricing', offset: 7 }, source: page.source })
+    assert.strictEqual(scroller.scrollTop, 600, 'a bad offset scrolls nowhere')
+  })
+
+  it('tells the app when the person acts in the page, and not when the app itself scrolled it', () => {
+    const scroller = { scrollTop: 0, scrollLeft: 0, scrollHeight: 2000 }
+    const page = makePage({ scroller, parts: [{ anchor: 'pricing', top: 600, height: 400 }] })
+    page.dispatch('message', { data: { type: 'notre.state-place', item: 'pricing', offset: 0.5 }, source: page.source })
+    page.dispatch('scroll', { target: scroller })
+    assert.deepStrictEqual(page.posted, [], 'the echo of the app’s scroll is not the person acting')
+
+    scroller.scrollTop = 120
+    page.dispatch('scroll', { target: scroller })
+    assert.deepStrictEqual(page.posted, [{ type: 'notre.page-acted' }], 'their own scroll is')
+
+    page.dispatch('keydown', {})
+    page.dispatch('pointerdown', {})
+    assert.deepStrictEqual(
+      page.posted,
+      [{ type: 'notre.page-acted' }, { type: 'notre.page-acted' }, { type: 'notre.page-acted' }],
+      'a key and a press inside the page are the person acting too',
+    )
   })
 })

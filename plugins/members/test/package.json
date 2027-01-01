@@ -27,6 +27,7 @@
     "@notrecode/spaces": "workspace:*",
     "@notrecode/storage-test": "workspace:*",
     "@notrecode/threads-test": "workspace:*",
+    "@notrecode/tweet-context": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
     "@playwright/test": "catalog:",
     "happy-dom": "catalog:"

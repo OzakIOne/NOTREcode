@@ -3,7 +3,7 @@ import type { BusRecord, BusTransport } from './bus.ts'
 
 /**
  * A transport held in memory and shared by every bus given the same instance: the reference implementation of the
- * `BusTransport` contract (a socket transport to a remote installation implements the same six members), and a way to
+ * `BusTransport` contract (a socket transport to a remote installation implements the same seven members), and a way to
  * run several kernels in one process as if they were separate processes. `maxRecords` bounds it.
  */
 export const memoryTransport = Effect.fn('memory transport')(function* (options: { readonly maxRecords?: number } = {}) {
@@ -15,6 +15,7 @@ export const memoryTransport = Effect.fn('memory transport')(function* (options:
   /** Each bus over this transport waits on its own subscription, so one wake-up reaches every follower. */
   const forBus = Effect.map(PubSub.subscribe(appended), (wakeups): BusTransport => ({
     name: 'memory',
+    onDisk: false,
     head: Effect.sync(() => offset),
     append: added =>
       Effect.andThen(

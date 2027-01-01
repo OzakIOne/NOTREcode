@@ -48,6 +48,15 @@ const wordsOf = (row: MessageRow): string => {
 
 /** The Messages list's pure logic. */
 export class MessageRows {
+  static readonly author = (
+    by: string | undefined,
+    reader: string | undefined,
+    names: Readonly<Record<string, { readonly name: string }>> | undefined,
+  ): string | undefined => {
+    if (!by || by === reader) return undefined
+    return names && Object.hasOwn(names, by) ? names[by]?.name.trim() || by : by
+  }
+
   /** The rows whose words hold every word of `query`, each under its day; every row for an empty one. */
   static readonly matching = (rows: ReadonlyArray<MessageRow>, query: string): ReadonlyArray<MessageRow> => {
     const wanted = query
@@ -121,7 +130,7 @@ export class MessageRows {
     if (input.read === 'partial') return none === '' ? MessageRows.adding : `${none} yet. ${MessageRows.adding}`
     if (none !== '') return `${none}.`
     if (input.read === 'reading') return 'Reading your messages…'
-    return input.read === 'missed' ? 'Your messages could not be read. Reload the page to try again.' : 'You have not written in this thread yet.'
+    return input.read === 'missed' ? 'Your messages could not be read. Reload the page and retry,' : 'You have not written in this thread yet.'
   }
 
   /** The row a list opens on: the message the reader is under (`seq` of the row at the top of the pane), else the newest. */

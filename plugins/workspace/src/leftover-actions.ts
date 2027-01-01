@@ -49,7 +49,7 @@ const targetOf = (id: string): Target | undefined => {
   return { _tag: 'jj-workspace', project: rest.slice(0, split), name: rest.slice(split + 1) }
 }
 
-const heldTemplate = `change_id.short(12) ++ "${field}" ++ commit_id.short(12) ++ "${field}" ++ description.first_line() ++ "${field}" ++ committer.timestamp() ++ "${field}" ++ diff.files().len() ++ "\\n"`
+const heldTemplate = `change_id.short(12) ++ "${field}" ++ commit_id.short(12) ++ "${field}" ++ description.first_line() ++ "${field}" ++ committer.timestamp() ++ "${field}" ++ diff.stat().files().len() ++ "${field}" ++ diff.stat().total_added() ++ "${field}" ++ diff.stat().total_removed() ++ "\\n"`
 
 const parse = (output: string) =>
   output
@@ -89,15 +89,15 @@ const heldChanges = (jj: Jj, project: string, name: string) =>
     Effect.flatMap(rows =>
       Effect.forEach(
         rows,
-        ([changeId = '', commitId = '', description = '', stamp = '', files = '0']): Effect.Effect<HeldCommit> => {
+        ([changeId = '', commitId = '', description = '', stamp = '', files = '0', added = '0', removed = '0']): Effect.Effect<HeldCommit> => {
           const base = {
             changeId,
             commitId,
             description: description === '' ? '(no description)' : description,
             at: epochOf(stamp),
             filesChanged: Number.parseInt(files, 10) || 0,
-            insertions: 0,
-            deletions: 0,
+            insertions: Number.parseInt(added, 10),
+            deletions: Number.parseInt(removed, 10),
           }
           return jj
             .text(['log', '--no-graph', '-r', `${changeId} & remote_bookmarks()`, '-T', 'bookmarks.len() ++ "\n"'], {

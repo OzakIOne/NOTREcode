@@ -1,5 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { presentation } from '@notrecode/cli-plugin/presentation'
 import { Effect, FileSystem, Path, Schema, type Scope } from 'effect'
 import { runCliIn } from '@notrecode/cli-testing'
 import { recordOutput } from '@notrecode/cli-testing/recording'
@@ -37,6 +38,65 @@ const Where = Schema.Struct({ mode: Schema.Literals(['local', 'server', 'worker'
 const decodeWhere = Schema.decodeUnknownSync(Schema.fromJsonString(Where))
 
 describe('notre status', () => {
+  live(
+    'keeps the recovery command intact, headings in order and values aligned on a 40-column terminal',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const columns = 40
+        const status = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['status'], terminal: true, columns })
+        assert.isTrue(status.success, status.output)
+        const lines = status.stdout.split('\n')
+        const headings = ['Installation', 'Model & approvals', 'Elsewhere']
+        assert.deepStrictEqual(
+          lines.filter(line => headings.includes(line)),
+          headings,
+        )
+        const verdict = lines.slice(0, lines.indexOf('Installation'))
+        assert.match(verdict.join(' '), /^! needs an account\b/u)
+        // A recovery command must be copyable from one physical line, even when the explanation wraps.
+        assert.isTrue(
+          verdict.some(line => line.includes('notre accounts adopt')),
+          status.stdout,
+        )
+        assert.isTrue(
+          verdict.some(line => line.includes('notre setup')),
+          status.stdout,
+        )
+        assert.strictEqual(
+          verdict
+            .map(line => line.trim())
+            .join(' ')
+            .trim(),
+          '! needs an account — nothing answers yet: run notre accounts adopt, or notre setup to add one',
+        )
+        const elsewhere = lines.slice(lines.indexOf('Elsewhere') + 1).map(line => line.trim())
+        assert.isTrue(
+          elsewhere.some(line => line.includes('notre servers list')),
+          status.stdout,
+        )
+        assert.isTrue(
+          elsewhere.some(line => line.includes('notre harness peers')),
+          status.stdout,
+        )
+        assert.include(elsewhere.join(' '), 'not checked (notre servers list, notre harness peers)')
+        const valueColumn = presentation.cellWidth('  approvals ')
+        for (const key of ['home', 'project', 'who', 'plugins', 'builtins', 'trust', 'sharing', 'model', 'approvals']) {
+          const row = lines.find(line => line.startsWith('  ' + key + ' '))
+          if (row === undefined) return assert.fail('missing status row for ' + key)
+          const prefix = row.slice(0, row.length - row.slice(2 + key.length).trimStart().length)
+          assert.strictEqual(presentation.cellWidth(prefix), valueColumn, row)
+        }
+        // The sharing value alone needs more than the 28 cells left after its key.
+        const sharing = lines.findIndex(line => line.startsWith('  sharing '))
+        const continuation = lines[sharing + 1] ?? ''
+        assert.match(continuation, /^ {12}\S/u)
+        assert.strictEqual([lines[sharing]?.slice(valueColumn), continuation.trim()].join(' '), 'Solo: only you use this installation')
+        for (const line of lines) assert.isAtMost(presentation.cellWidth(line), columns, line)
+      }),
+    20_000,
+  )
+
   live(
     'opens with the verdict and the one command a fresh installation needs, then one aligned key block per section',
     () =>

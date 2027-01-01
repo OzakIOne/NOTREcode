@@ -182,7 +182,7 @@ describe('the joined Workstreams list', () => {
         .expect(note('last-known-Shop'))
         .toHaveText(/Could not refresh “Shop”\. Showing its last known stages\./)
         .expect(Locator.attr('data-work-note-action', 'Retry'))
-        .toHaveText('Try again')
+        .toHaveText('Retry')
         .fire(Locator.attr('data-work-note-action', 'Retry'), 'click')
         .resolve(LoadSources, WorkMessage.SourcesLoaded({ sources: [backlog, tasks] }))
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
@@ -278,10 +278,7 @@ describe('the joined Workstreams list', () => {
         .toExist()
         .expect(Locator.attr('data-work-note', 'reading'))
         .toHaveText('Reading work files, Shared tasks…')
-        .resolve(
-          LoadRows,
-          WorkMessage.RowsLoaded({ source: 'task-collab', read: WorkSources.failedSource(tasks, 'Could not read Shared tasks. Try again.'), now }),
-        )
+        .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: WorkSources.failedSource(tasks, 'Could not read Shared tasks. Retry.'), now }))
         .resolve(LoadBoard, WorkMessage.Failed({ message: 'The repository did not answer.' }))
         .expect(refunds)
         .toExist()
@@ -300,7 +297,7 @@ describe('the joined Workstreams list', () => {
       s.subscription(Subscription.keyOf('work-source-backlog', ['backlog', 'backlog.watch']), WorkMessage.SourceMoved({ id: 'backlog' }))
         .resolve(
           LoadRows,
-          WorkMessage.RowsLoaded({ source: 'backlog', read: WorkSources.failedSource(backlog, 'Could not read Backlog. Try again.'), now: now + 5 * minute }),
+          WorkMessage.RowsLoaded({ source: 'backlog', read: WorkSources.failedSource(backlog, 'Could not read Backlog. Retry.'), now: now + 5 * minute }),
         )
         .expect(refunds)
         .toExist()

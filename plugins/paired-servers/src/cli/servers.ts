@@ -6,7 +6,7 @@ import { serversAdd, serversRemove } from '../contracts.ts'
 
 /**
  * `notre servers`: pairing a remote `notre serve` into this installation's own setting. A one-time code minted on the server
- * (`notre web login`, or the link `notre serve` prints) becomes a token stored through the secret store and recorded in
+ * (`notre web sign-in`, or the link `notre serve` prints) becomes a token stored through the secret store and recorded in
  * `paired-servers.servers` — the same entries `web.servers` lists and `web.open` signs into, so a server paired here also shows
  * in the web UI. The setting and those operations are this plugin's, which is why the commands are too.
  */
@@ -103,7 +103,7 @@ const list = Effect.fn('paired-servers list')(function* () {
           ? presentation.emptyState({
               subject: 'no server is paired',
               scope: 'on this installation',
-              next: { command: '`notre servers add`', why: 'the `#login=` code `notre web login` printed' },
+              next: { command: '`notre servers add`', why: 'the `#login=` code `notre web sign-in` printed' },
             })
           : presentation.keyValues(
               servers.map(entry => ({ key: entry.name, value: entry.url })),
@@ -134,10 +134,10 @@ const remove = Effect.fn('paired-servers remove')(function* (options: { readonly
     )
   const accepted = yield* ask({
     yes: options.yes,
-    question: `Forget ${options.name} (${found.url}) and delete its stored token?`,
+    question: `Remove ${options.name} (${found.url}) and delete its stored token?`,
     unattended: {
       message: `removing ${options.name} needs --yes when nobody can be asked (stdin is not a terminal, or --json)`,
-      hint: `Run \`notre servers remove ${options.name} --yes\` to forget it and delete its token.`,
+      hint: `Run \`notre servers remove ${options.name} --yes\` to remove it and delete its token.`,
     },
   })
   if (!accepted) return yield* failure(`${options.name} was not removed`, 'Nothing changed. Run the command again when you want it gone.')
@@ -156,7 +156,7 @@ export const addCommand = defineCliCommand({
     url: Schema.String.annotate({ description: 'The address `notre serve` printed, or its whole `#login=` link.' }),
   }),
   flags: Schema.Struct({
-    code: Schema.optionalKey(Schema.String.annotate({ description: 'The one-time code from `notre web login`; omit it when <url> is the link itself.' })),
+    code: Schema.optionalKey(Schema.String.annotate({ description: 'The one-time code from `notre web sign-in`; omit it when <url> is the link itself.' })),
     token: Schema.optionalKey(
       Schema.String.annotate({
         description: 'Instead of a code: secret:ALIAS, where the token a deployed Worker was made with is stored (`notre secrets set <ALIAS>`).',

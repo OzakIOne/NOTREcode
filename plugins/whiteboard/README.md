@@ -32,7 +32,7 @@ plugin loads.
 ## The panel
 
 **Whiteboards** in the new-tab launcher: the boards with their scope (thread, project or all threads), shape count and
-last edit; **New board** creates one in the focused thread; **Delete** asks first. Opening a board loads Excalidraw
+last edit; **New board** creates one in the focused thread; **Remove** asks first. Opening a board loads Excalidraw
 0.18.0-6917251 and React 18.3.1 as one lazy chunk with its own stylesheet, so the page carries neither;
 the drawing is fitted to the pane. A board is drawn together: its shapes, pictures, background and grid are the values
 of one shared panel (kind `whiteboard`, a key per shape). A shape is sent when it is let go, from the revision it was
@@ -57,8 +57,10 @@ lays invisible native ones over the switches it draws. A file exported from the 
 | ![An agent's board](artifacts/wb-board-desktop.webp)   | ![An agent's board](artifacts/wb-board-phone.webp)   |
 | ![The export dialog](artifacts/wb-export-desktop.webp) | ![The export dialog](artifacts/wb-export-phone.webp) |
 
-Excalidraw fetches its hand-drawn fonts from its default CDN (`esm.sh`) the first time a board opens; offline, text
-falls back to the system font.
+Excalidraw's hand-drawn fonts are served by the app itself (`apps/web/public/excalidraw/`, licence beside them). The
+library's esm.sh fallback is patched out of the dependency (`patches/@excalidraw__excalidraw@0.18.0-6917251.patch`), so a
+board asks no other host for a font. `plugins/whiteboard/test/board-fonts.system.test.ts` proves it: zero off-origin
+requests.
 
 ## Deltas from upstream
 
@@ -80,7 +82,6 @@ falls back to the system font.
 3. The project-preference page and its "Recently deleted" view: the web panel lists live boards; deleted ones come back
    with `whiteboard.restore`.
 4. "Keep mine" on a conflict (upstream overwrote the newer scene): the panel only offers the newer version.
-5. Serving Excalidraw's fonts from the installation (upstream served `dist/editor/fonts` from the Host).
 
 ## Tests
 

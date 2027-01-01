@@ -16,8 +16,10 @@ export type WatchtowerConfig = typeof WatchtowerConfig.Type
  */
 export const watchtowerBuiltin = {
   id: 'watchtower',
-  description: 'Watches related harnesses and keeps the feature map and COMPARISON.md current (watchtower.* and the watchtower.weekly run kind).',
+  description: 'Watches related agent tools and keeps the feature map and COMPARISON.md current (watchtower.* and the watchtower.weekly run kind).',
   enabledByDefault: true,
+  // Every server surface turns it on (`ServerStarts`); the distribution ships it off.
+  startsOnServer: 'always' as const,
   config: WatchtowerConfig,
   manifest: { area: 'advanced' as const, tags: ['integrations'] as const },
   load: async (config: WatchtowerConfig) => {

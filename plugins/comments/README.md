@@ -6,13 +6,14 @@ Reopen, and `@name` mentions that reach the person's inbox. Comments are for the
 this plugin's own SQLite table, never in the thread's messages, so the agent's context, which is built from messages,
 never reads them.
 
-| Operation          | What it does                                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `comments.list`    | A thread's comments, oldest first, and whether the caller may comment; `message`, `toolCall` or `path` (with `line`) narrows.  |
-| `comments.watch`   | The same, then all of them again after every change.                                                                           |
-| `comments.add`     | A new discussion on one anchor (`message`, `toolCall`, or `path` and `line`), or a reply when `replyTo` names a comment of it. |
-| `comments.resolve` | Resolves (`resolved: true`) or reopens a discussion, named by any of its comments.                                             |
-| `comments.edit`    | New words for a comment the caller wrote; it then reads edited (`editedAt`) and its earlier words are kept (D84).              |
+| Operation              | What it does                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comments.list`        | A thread's comments, oldest first, and whether the caller may comment; `message`, `toolCall` or `path` (with `line`) narrows.                               |
+| `comments.watch`       | The same, then all of them again after every change.                                                                                                        |
+| `comments.add`         | A new discussion on one anchor (`message`, `toolCall`, `path` and `line`, or `anchor` of a declared kind), or a reply when `replyTo` names a comment of it. |
+| `comments.anchorKinds` | The kinds of thing a comment can be on, each with the plugin that declares it.                                                                              |
+| `comments.resolve`     | Resolves (`resolved: true`) or reopens a discussion, named by any of its comments.                                                                          |
+| `comments.edit`        | New words for a comment the caller wrote; it then reads edited (`editedAt`) and its earlier words are kept (D84).                                           |
 
 Discussions are one level deep, as Linear's: a reply to a reply joins the discussion's first comment. Each comment keeps
 what its anchor quoted as its excerpt and its author's name at the time it was written (`participants.resolve`,
@@ -23,14 +24,14 @@ Rights: with the members plugin, `comments.list` and `comments.watch` need `read
 `comments.resolve` and `comments.edit` need `comment`, which commenters (an invitation's default for a named person, D17)
 and members hold and viewers do not. `canComment` in every answer says which, so a page draws Comment only for someone
 who may use it; `editable` names the caller's own comments, the only ones they may edit (not even the thread's owner
-edits another person's, `CommentNotYours`); `canSend` says whether they may write in the thread's message box (`queue`),
+edits another person's, `CommentNotYours`); `canSend` says whether they may write in the thread's composer (`queue`),
 so only then does a comment offer Quote (D85): the comment goes into that box as a markdown blockquote under its author
 through the page's `composer.type`, and nothing is sent.
 Without the members plugin nobody is refused. The anchored message is read through `messages.list` as the caller, so a
 caller who cannot read the thread cannot comment on it either way.
 
 Mentions: `@notrecode/comments/mentions` is an observer of `comments.add` the runtime hands the inbox (`mentionObservers`),
-so neither plugin imports the other; the inbox gives every participant a comment mentions (`@id` or a directory name,
+so neither plugin imports the other; the inbox gives every participant a comment mentions (`@id` or a folder name,
 resolved like a message's mentions) a `mentioned` row on that thread titled "Lee mentioned you in a comment"; the commenter
 never gets one. A reply also tells the people already in its discussion (multiplayer M27): the first comment's author
 ("Sam replied to your comment") and everyone who replied before ("Sam replied in a discussion you are in") each get a
@@ -49,17 +50,21 @@ Every comment carries `anchor: {kind, id, excerpt, rev}` and, on each read, `anc
 | `toolCall` | the call's id | the tool and what it acted on (`shell.run rm -rf build`) | the tool and its input |
 | `diffLine` | `path:line`   | the line as it read                                      | the line as it read    |
 
-A message (an edit forks the thread) and a recorded tool call never change, so they read `current`. A line comment is
-read back through `fs.readText` as the caller, in the thread's workspace: `outdated` once that line differs or the file
-is gone (GitHub's Outdated label), `unknown` when the file cannot be read (no file tools, a refused read). The excerpt
-is kept either way, and an outdated discussion still takes replies. The line is the workspace file as it reads now, the
-new side of a diff; an inserted line above moves the text and also reads `outdated` (no line tracking yet).
+A plugin declares any other kind of thing with `commentAnchor` (`@notrecode/comments/anchors`): its `kind`, `plugin`, `label`
+and a `resolve(owner, id)` that answers the thing as it reads now (`{id, excerpt, rev}`) or undefined. `comments.anchorKinds`
+lists every declared kind with its plugin. A comment on a kind nobody declares is stored and listed with the excerpt the
+caller gave (`anchor: {kind, id, excerpt}`) and no digest. `toAgent` is stored in the declaration only: nothing pushes a
+comment into an agent yet. A comment without a digest reads `unknown`.
+
+A deleted message, tool call, file or plugin target reads `gone`. A failed or incomplete read is `unknown`.
+A file line stays `current` at its original position or follows a unique match for its full content. A changed
+line or ambiguous move reads `outdated`. The stored excerpt stays with the discussion in every state.
 
 On the page, a tool row's meta (`timeline.tool.meta`) carries the same Comment island as a message, shown on hover
-until the call has a discussion. Line comments have no page entry yet: the diff's line comments arrive with annotations
+until the call has a discussion. Line comments have no page entry yet: the line comments of the changes arrive with annotations
 (M14/M15), the one line-comment system.
 
-Not yet: line comments from the diff view, the watch refreshing when a file changes (only a comment change does),
+Not yet: line comments from the changes panel, the watch refreshing when a file changes (only a comment change does),
 notifications for replies, "Quote in message", editing a comment.
 
 ## Design

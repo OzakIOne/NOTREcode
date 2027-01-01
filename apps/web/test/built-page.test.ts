@@ -1,3 +1,4 @@
+import { pageSecurityHeaders } from '@notrecode/runtime-contracts/page-security-headers'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
@@ -57,14 +58,33 @@ describe('the page server of tests and measurements', () => {
     ),
   )
 
-  it.live('answers the page for a path that names no file, without the headers that refuse its transport', () =>
+  it.live('serves the production policy on / with only the session transport added', () =>
+    provided(
+      Effect.gen(function* () {
+        const get = yield* served
+        const page = yield* get('/')
+        assert.strictEqual(page.status, 200)
+        assert.strictEqual(page.headers['cache-control'], 'no-store')
+        assert.strictEqual(page.headers['referrer-policy'], pageSecurityHeaders['referrer-policy'])
+        assert.strictEqual(page.headers['x-content-type-options'], pageSecurityHeaders['x-content-type-options'])
+        const policy = page.headers['content-security-policy'] ?? ''
+        assert.include(policy, "connect-src 'self' http://127.0.0.1:1 ws://127.0.0.1:1;")
+        assert.include(policy, "img-src 'self' http://127.0.0.1:1 data: blob:;")
+        assert.include(policy, "script-src 'self' data:", 'the runtime serves the page no script')
+        assert.strictEqual(policy.replaceAll(/ (?:http|ws):\/\/127\.0\.0\.1:1/gu, ''), pageSecurityHeaders['content-security-policy'])
+      }),
+    ),
+  )
+
+  it.live('answers the page for a path that names no file and keeps the served asset policy', () =>
     provided(
       Effect.gen(function* () {
         const get = yield* served
         const page = yield* get('/pair')
         assert.include(yield* page.text, '<meta name="token" content="here">')
         assert.strictEqual(page.headers['cache-control'], 'no-store')
-        assert.isUndefined((yield* get('/assets/app-1a2b3c.js')).headers['content-security-policy'])
+        const asset = yield* get('/assets/app-1a2b3c.js')
+        assert.strictEqual(asset.headers['content-security-policy'], pageSecurityHeaders['content-security-policy'])
       }),
     ),
   )

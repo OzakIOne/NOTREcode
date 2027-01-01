@@ -570,7 +570,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
   {
     id: 'checkpoints',
     group: 'sessions/threads',
-    name: 'Checkpoint and rewind files + conversation',
+    name: 'Checkpoint and rewind files + thread',
     priority: 60,
     patterns: [/\bcheckpoint/i, /\brewind\b/i, /\bsnapshot/i, /\brevert\b/i, /\bundo\b/i],
     operations: ['checkpoints.'],
@@ -581,7 +581,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
       opencode: yes('snapshot.ts, session/revert.ts'),
       dshfiles: yes('session-undo'),
       'claude-code': yes('rewind'),
-      musubi: no('file and VCS history only, no conversation rewind (github.com/bos/jj-musubi)'),
+      musubi: no('file and VCS history only, no thread rewind (github.com/bos/jj-musubi)'),
     },
   },
   {
@@ -995,7 +995,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
     patterns: [/\boauth\b/i, /\blogin\b/i, /^auth\b/i, /\bsetup-token\b/i, /\bsubscription/i, /\bcredential/i],
     operations: ['accounts.', 'auth.'],
     curated: {
-      notrecode: yes('plugins/ai-accounts, a CLI built-in: one official-CLI profile per account, `notre accounts login|quota`'),
+      notrecode: yes('plugins/ai-accounts, a CLI built-in: one official-CLI profile per account, `notre accounts sign-in|quota`'),
       paseo: yes('runs provider CLIs with their own logins'),
       t3code: yes('uses the provider CLIs’ logins'),
       opencode: yes('`auth login`, github-copilot'),

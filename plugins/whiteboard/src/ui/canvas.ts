@@ -9,6 +9,7 @@ import { type ComponentProps, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { PanelPlace } from '@notrecode/runtime-contracts/shared-panel-feed'
 import { boardPanelKind, whiteboardOpen, whiteboardRead } from '../contracts.ts'
+import { drawingOrder } from '../order.ts'
 import { mergeShape } from '../merge.ts'
 import { openOrLook } from '../open-board.ts'
 import { type Collaborator, type EditorView, Lookers } from './lookers.ts'
@@ -95,11 +96,7 @@ const dataUrl = /^data:([\w.+-]+\/[\w.+-]+);base64,(.+)$/su
 
 /** The shapes of the panel by their place in the drawing order, as the editor draws them. */
 const shapesOf = (values: Readonly<Record<string, Schema.Json>>) =>
-  Object.entries(values)
-    .flatMap(([key, value]) => (key.startsWith(shapePrefix) && isElement(value) ? [value] : []))
-    .toSorted((a, b) =>
-      String(a['index']) === String(b['index']) ? (String(a['id']) < String(b['id']) ? -1 : 1) : String(a['index']) < String(b['index']) ? -1 : 1,
-    )
+  drawingOrder(Object.entries(values).flatMap(([key, value]) => (key.startsWith(shapePrefix) && isElement(value) ? [value] : [])))
 
 /**
  * The page's bare form controls (`packages/design/src/preset.ts`) draw their own box, tick and dot, and Excalidraw lays
@@ -196,6 +193,7 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
   /** The shapes changed here and not sent yet; an edit made while sending waits for the next one. */
   let pending = new Map<string, Schema.Json>()
   let editor: EditorApi | undefined
+  let order = drawingOrder([])
   let latest: Readonly<Record<string, Schema.Json>> | undefined
 
   const fail = (error: unknown, what: string) => Effect.sync(() => input.emit({ _tag: 'Failed', message: `${what}: ${describeError(error)}` }))
@@ -228,13 +226,18 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
     const hand = inHand(editor.getAppState())
     const local = new Map<string, EditorShape>()
     for (const element of editor.getSceneElementsIncludingDeleted() as ReadonlyArray<EditorShape>) local.set(element.id, element)
+    order = shapesOf(values)
     // SAFETY: the panel holds editor elements as JSON (`valueOf` on the server checks their id and place), and
     // `restoreElements` fills any field a stored shape lacks, as it does for a file.
-    const stored = restoreElements(shapesOf(values) as unknown as Parameters<typeof restoreElements>[0], null)
+    const stored = restoreElements(order.elements as unknown as Parameters<typeof restoreElements>[0], null)
     const elements = stored.map((shape: EditorShape) => {
       const own = local.get(shape.id)
       local.delete(shape.id)
-      if (own !== undefined && (hand.has(shape.id) || versionOf(own.version, own.versionNonce) === versionOf(shape.version, shape.versionNonce))) return own
+      if (
+        own !== undefined &&
+        (hand.has(shape.id) || (own.index === shape.index && versionOf(own.version, own.versionNonce) === versionOf(shape.version, shape.versionNonce)))
+      )
+        return own
       // The repairs `restoreElements` made are not a change of this person's: they are not sent back.
       known.set(shape.id, versionOf(shape.version, shape.versionNonce))
       return shape
@@ -252,6 +255,11 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
 
   const send = Effect.suspend(() => {
     if (pending.size === 0) return Effect.void
+    const edits = [...pending.values()].filter(isElement)
+    for (const shape of order.repairsFor(edits)) {
+      const key = shapePrefix + String(shape['id'])
+      if (!pending.has(key)) pending.set(key, shape)
+    }
     const changes = [...pending]
     pending = new Map()
     return changes.length === 1 && changes[0] !== undefined ? panel.set(changes[0][0], changes[0][1]) : panel.setTogether(changes)
@@ -290,7 +298,8 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
     Stream.runHead,
   )
   const values = first._tag === 'Some' ? first.value.values : {}
-  for (const shape of shapesOf(values)) known.set(String(shape['id']), versionOf(shape['version'], shape['versionNonce']))
+  order = shapesOf(values)
+  for (const shape of order.elements) known.set(String(shape['id']), versionOf(shape['version'], shape['versionNonce']))
   const color = values[backgroundKey]
   background = typeof color === 'string' ? color : undefined
   const pictures = yield* fetchFiles(values)
@@ -418,7 +427,7 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
 
   let fitted = false
   const initialData = restored({
-    elements: shapesOf(values),
+    elements: order.elements,
     appState: background === undefined ? {} : { viewBackgroundColor: background },
     files: Object.fromEntries(pictures.map(each => [each.id, each])),
   }).then((scene: RestoredScene) => ({ elements: scene.elements, appState: scene.appState, files: scene.files, scrollToContent: true }))

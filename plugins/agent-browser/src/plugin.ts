@@ -5,7 +5,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { type Exposure, exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { CurrentRunScope } from '@notrecode/runs/scope'
-import { threadsArchive, threadsPurge } from '@notrecode/threads/contracts'
+import { threadsArchive, threadsDelete } from '@notrecode/threads/contracts'
 import { Duration, Effect, Redacted, Schema, Stream } from 'effect'
 import { webHostOf } from './address.ts'
 import {
@@ -52,7 +52,7 @@ import { WordSearch } from './word-search.ts'
  * adds a browser of its own as an engine (`src/engine.ts`): one that already runs, on this machine or elsewhere.
  *
  * Off by default, because it spends a browser process and machine time, and because no test yet proves the isolation the
- * plan owes (OS sandbox, egress and portal grants). Turned on, it never falls back to the user's signed-in browser:
+ * plan owes (OS sandbox, egress and portal grants). Enabled, it never falls back to the person's signed-in browser:
  * a browser it cannot start is a refusal that names the fix.
  *
  * The installation reaches it through the `agent-browser` built-in entry (`src/builtin.ts`), which owns the switch a
@@ -211,7 +211,7 @@ const channels = [
     }),
   ),
   whenLoaded(
-    contribute(threadsPurge).observe({
+    contribute(threadsDelete).observe({
       name: 'close-purged-thread-browsers',
       tap: event => (event._tag === 'Succeeded' ? Effect.forEach(event.output.purged, closeOn, { discard: true }) : Effect.void),
     }),
@@ -222,7 +222,7 @@ const off = () =>
   Effect.fail(
     new BrowserRefused({
       message: browserOffMessage,
-      hint: 'Turn it on where a browser may run: `notre plugins enable agent-browser` (an embedder passing `agent-browser.enabled` does the same). It starts its own Chromium in a fresh profile and never opens the browser you are signed into.',
+      hint: 'Enable it where a browser may run: `notre plugins enable agent-browser` (an embedder passing `agent-browser.enabled` does the same). It starts its own Chromium in a fresh profile and never opens the browser you are signed into.',
     }),
   )
 

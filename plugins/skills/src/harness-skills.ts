@@ -5,15 +5,18 @@ import { type HarnessSkillSource, type ImportableSkill, maxSkillFileBytes, maxSk
 import { Frontmatter } from './frontmatter.ts'
 
 /**
- * The skills other harnesses keep, read for `skills.importable` and `skills.import`: Claude Code (`~/.claude/skills` and
+ * The skills other agent CLIs keep, read for `skills.importable` and `skills.import`: Claude Code (`~/.claude/skills` and
  * the `synced/<uuid>/<name>` copies some tools keep beside them), Codex (`$CODEX_HOME/skills`), opencode (its own folder
  * under the platform config directory, `skills` and `skill`), pi (`~/.pi/agent/skills`) and the shared `~/.agents/skills`.
  * A folder is a skill only with a `SKILL.md`, so a `.trash` folder or a backup never shows up. Every home comes from the
  * one resolver.
  */
 
+export type SkillProfiles = Partial<Record<'claude' | 'codex', { readonly id: string; readonly home: string }>>
+
 interface HarnessSkillsOptions {
-  /** The other harnesses' home, as a whole user home: tests pass a temp folder. Default: the real environment. */
+  readonly profiles?: SkillProfiles | undefined
+  /** The other agent CLIs' home, as a whole user home: tests pass a temp folder. Default: the real environment. */
   readonly harnessHome?: string | undefined
   /** The OS whose layout applies (`darwin`, `linux`, `win32`). Default: this runtime's `Host`; a test passes it. */
   readonly platform?: string | undefined
@@ -25,7 +28,7 @@ export interface HarnessSkill {
   readonly source: HarnessSkillSource
   readonly name: string
   readonly description: string
-  /** The skill folder in the other harness. */
+  /** The skill folder in the other agent CLI. */
   readonly path: string
   /** Paths relative to the folder, `SKILL.md` first. */
   readonly files: ReadonlyArray<string>
@@ -55,7 +58,15 @@ export const makeHarnessSkills = Effect.fn('harness skills make')(function* (opt
   // An explicit harness home is a whole user home: the environment's XDG and Codex variables describe the real one.
   const env = options.harnessHome === undefined ? yield* InstallationDirectories.environment : { HOME: options.harnessHome }
   const platform = options.platform ?? (yield* Host).platform
-  const homes = InstallationDirectories.harnessesOf({ env, platform, path })
+  const homes = InstallationDirectories.harnessesOf({
+    env: {
+      ...env,
+      ...(options.profiles?.claude && { CLAUDE_CONFIG_DIR: options.profiles.claude.home }),
+      ...(options.profiles?.codex && { CODEX_HOME: options.profiles.codex.home }),
+    },
+    platform,
+    path,
+  })
 
   const roots: Array<{ readonly source: HarnessSkillSource; readonly dir: string; readonly groups: boolean }> = []
   if (homes.claude !== undefined) {
@@ -211,7 +222,7 @@ export const makeHarnessSkills = Effect.fn('harness skills make')(function* (opt
       Effect.catchTag('PlatformError', error =>
         Effect.fail(
           new SkillsStorageFailure({
-            message: `the skill folders of the other harnesses could not be read: ${error.message}`,
+            message: `the skill folders of the other agent CLIs could not be read: ${error.message}`,
             hint: 'Check the folders under `~/.claude`, `~/.codex`, `~/.config/opencode`, `~/.pi` and `~/.agents`, then retry.',
           }),
         ),

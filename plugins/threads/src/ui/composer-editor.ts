@@ -766,6 +766,8 @@ export class ComposerEditor extends HTMLElement {
       if (list !== null) {
         event.preventDefault()
         event.stopImmediatePropagation()
+        // This edit bypasses beforeinput. Undo needs the caret before we select the marker or split the line.
+        this.#before = this.#readSelection()
         this.setSelectionRange(list.start, list.end)
         this.#insert(list.text)
         return

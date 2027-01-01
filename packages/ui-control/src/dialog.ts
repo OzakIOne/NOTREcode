@@ -37,6 +37,22 @@ const uniqueChoiceIds = Schema.makeFilter<ReadonlyArray<DialogChoice>>(choices =
 const DialogAuthority = Schema.Literals(['human', 'any'])
 type DialogAuthority = typeof DialogAuthority.Type
 
+const DialogBodyPart = Schema.Union([Schema.NonEmptyString, Schema.Struct({ code: Schema.NonEmptyString })])
+type DialogBodyPart = typeof DialogBodyPart.Type
+
+/** The same words on surfaces without inline formatting. */
+export const dialogBodyText = (body: string | ReadonlyArray<DialogBodyPart>): string =>
+  typeof body === 'string' ? body : body.map(part => (typeof part === 'string' ? part : part.code)).join('')
+
+export const DialogBody = Schema.Union([
+  Schema.String.check(Schema.isMaxLength(2000)),
+  Schema.Array(DialogBodyPart).check(
+    Schema.isMinLength(1),
+    Schema.makeFilter<ReadonlyArray<DialogBodyPart>>(parts => (dialogBodyText(parts).length <= 2000 ? undefined : 'at most 2000 characters')),
+  ),
+])
+export type DialogBody = typeof DialogBody.Type
+
 /**
  * What a surface shows: which plugin asks, the question, at most three ways out, and who may take them. It carries the
  * question only, never the answer, so a request is the same record in a log, a snapshot and a test.
@@ -44,7 +60,7 @@ type DialogAuthority = typeof DialogAuthority.Type
 export const DialogRequest = Schema.Struct({
   plugin: Schema.NonEmptyString,
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
-  body: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2000))),
+  body: Schema.optionalKey(DialogBody),
   choices: Schema.Array(DialogChoice).check(Schema.isMinLength(1), Schema.isMaxLength(3), uniqueChoiceIds),
   cancelLabel: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))),
   decidedBy: DialogAuthority,
@@ -105,7 +121,7 @@ export interface DialogHost {
   readonly confirm: (input: {
     readonly plugin: string
     readonly title: string
-    readonly body?: string
+    readonly body?: DialogBody
     readonly confirmLabel: string
     readonly tone: 'primary' | 'danger'
     readonly decidedBy?: DialogAuthority

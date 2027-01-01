@@ -9,7 +9,7 @@ import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { SharedPanelRefused, sharedPanelsSet } from '@notrecode/runtime-contracts/shared-panel-feed'
-import { sharedPanelsSeenOf, sharePanel } from '@notrecode/runtime-contracts/shared-panels'
+import { sharedPanelsChangeAs, sharedPanelsSeenOf, sharePanel } from '@notrecode/runtime-contracts/shared-panels'
 import { Effect, Schema } from 'effect'
 import type { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
@@ -181,7 +181,7 @@ describe('the agent hears what somebody else changed', () => {
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 
-  it.effect('a person who hides is told as somebody, with neither name nor id; one who shows is named', () =>
+  it.effect('a hidden person stays anonymous and a visible person is named on direct and plugin writes', () =>
     Effect.gen(function* () {
       const resolve = defineOperation({
         id: 'participants.resolve',
@@ -225,11 +225,17 @@ describe('the agent hears what somebody else changed', () => {
       assert.notInclude(hidden, 'Bob')
       assert.notInclude(hidden, 'bob')
 
-      yield* TestClock.adjust('31 seconds')
+      yield* TestClock.adjust('11 minutes')
       yield* set(kernel, [{ key: 'done/1', value: true }])
       const shown = (yield* heard(kernel))[0]?.text ?? ''
-      assert.include(shown, 'Alice Martin')
+      assert.include(shown, 'Alice Martin changed')
       assert.notInclude(shown, 'bob')
+
+      yield* TestClock.adjust('11 minutes')
+      const service: Invocation = { ...alice, participant: { kind: 'service', id: 'boards', onBehalfOf: alice.participant } }
+      yield* kernel.invoke(sharedPanelsChangeAs, { ...panel, changes: [{ key: 'status', value: 'ready', revision: 0 }] }).pipe(withInvocation(service))
+      const notice = (yield* heard(kernel))[0]?.text ?? ''
+      assert.include(notice, 'the plugin boards (for Alice Martin) changed "status"')
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 

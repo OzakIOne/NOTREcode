@@ -243,6 +243,8 @@ describe('the web command catalog', () => {
       'palette.forobject',
       'palette.open',
       'palette.pin',
+      // The order of the pinned results, on this device, like the pin itself.
+      'palette.reorder',
       'panel.focus',
       'panel.open',
       // Reset to default place (the places chevron's last row): a device-local presentation change, like the context column.
@@ -351,6 +353,10 @@ describe('the web command catalog', () => {
       'timeline.turn.reveal',
       // A plugin's UI item shown where it lives (the plugin panel's Contributions › Show).
       'ui.locate',
+      'ui.part.hide',
+      'ui.part.menu',
+      'ui.part.move',
+      'ui.part.view',
       'webmcp.hide',
       'webmcp.menu',
       'webmcp.show',

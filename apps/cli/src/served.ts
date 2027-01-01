@@ -12,8 +12,20 @@ import { sharedServerSlots } from './shared-server/attach.ts'
 import { versionLabel } from './version.ts'
 
 /**
+ * What a terminal compares before it uses this server: its project, the key of its `NOTRECODE_*` values (an HMAC, never the
+ * values: `terminalKey`), and the protocol versions it speaks. Plain integers here: this module is read by commands that
+ * never load the transport.
+ */
+const ServedTerminals = Schema.Struct({
+  project: Schema.String,
+  envKey: Schema.String,
+  protocol: Schema.Struct({ min: Schema.Int, max: Schema.Int }),
+})
+export type ServedTerminals = typeof ServedTerminals.Type
+
+/**
  * The address the running `notre serve` bound, recorded at `<home>/servers/served.json` when it starts. A one-shot
- * `notre web login` reads it: a login link minted from the configured `server.host`/`server.port` alone can point at a port
+ * `notre web sign-in` reads it: a login link minted from the configured `server.host`/`server.port` alone can point at a port
  * nothing listens on (a `--port 0` server, or another process's `--port`), and printing a link that opens nothing is a
  * dead end. The daemon's slot files (`servers/<build>-<envKey>/server.json`) record the shared server, not `notre serve`.
  */
@@ -27,7 +39,7 @@ export const ServedAddress = Schema.Struct({
   startedAt: Schema.Number,
   /**
    * The recovery boot: `notre serve --safe` / `NOTRECODE_SAFE=1` boots core plugins only, with no profile, project config or
-   * plugin file. The record is the boot answer every other reader sees (`notre web login`, a page), so it says which boot
+   * plugin file. The record is the boot answer every other reader sees (`notre web sign-in`, a page), so it says which boot
    * this server is: without it a page cannot tell a core-only server from a fully configured one.
    */
   safe: Schema.Boolean,
@@ -59,6 +71,8 @@ export const ServedAddress = Schema.Struct({
   startedBy: Schema.optionalKey(Schema.String),
   /** The database file this server has open: a changed `sqlite` setting waits for its restart, so the config can name another. */
   sqlite: Schema.optionalKey(Schema.String),
+  /** Present only while this server takes terminals (`cli.terminalsJoinServer`); without it a terminal treats it as another version. */
+  terminals: Schema.optionalKey(ServedTerminals),
 })
 export type ServedAddress = typeof ServedAddress.Type
 
@@ -82,7 +96,7 @@ export const installationHome: Effect.Effect<string, CliFailure, Path.Path> = Ef
   }
   const home = installationHomeOf({ env, path })
   if (home !== undefined) return home
-  return yield* cliErrors.failure('no installation home', 'Set NOTRECODE_HOME to the directory notrecode keeps its data in.', 'config_invalid')
+  return yield* cliErrors.failure('no installation home', 'Set NOTRECODE_HOME to the folder notrecode keeps its data in.', 'config_invalid')
 })
 
 /** What a person reads when the record says `safe: true`: the two ways back to the configured boot. */
@@ -123,6 +137,7 @@ const record = (options: {
   readonly sqlite?: string | undefined
   /** How this server was started, for whoever has to start it again (`./last-serve.ts`). */
   readonly start?: ServeStart | undefined
+  readonly terminals?: ServedTerminals | undefined
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -149,6 +164,7 @@ const record = (options: {
       ...(options.password === undefined ? {} : { password: options.password }),
       ...(startedBy === undefined ? {} : { startedBy }),
       ...(options.sqlite === undefined ? {} : { sqlite: options.sqlite }),
+      ...(options.terminals === undefined ? {} : { terminals: options.terminals }),
       ...Option.match(Option.fromNullishOr(yield* serviceUnit.current), { onNone: () => ({}), onSome: unit => ({ unit }) }),
     }
     yield* fs.writeFileString(`${file}.${String(host.pid)}.tmp`, JSON.stringify(address), { mode: 0o600 })
@@ -165,11 +181,11 @@ const record = (options: {
         ...(options.start.profile === undefined ? {} : { profile: options.start.profile }),
       })
   }).pipe(
-    // The record is how another command finds this server (`notre web login`, `notre serve --restart`): a boot that cannot
+    // The record is how another command finds this server (`notre web sign-in`, `notre serve --restart`): a boot that cannot
     // write it still serves, but says so instead of leaving those commands waiting on a file that never appears.
     Effect.catchCause(cause =>
       Effect.logWarning(
-        `served record: ${options.home}/servers/served.json could not be written, so \`notre web login\` and \`notre serve --restart\` will not find this server at ${options.url}; check that ${options.home} is writable`,
+        `served record: ${options.home}/servers/served.json could not be written, so \`notre web sign-in\` and \`notre serve --restart\` will not find this server at ${options.url}; check that ${options.home} is writable`,
         cause,
       ),
     ),
@@ -328,8 +344,35 @@ const origin = (home: string): Effect.Effect<Option.Option<string>, never, FileS
     Option.map(server => server.url),
   )
 
+const siblingRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ pid: Schema.Int, url: Schema.String })))
+
+/** Suggest another home only after local discovery fails. Never authenticate against a sibling. */
+const siblingHint = Effect.fn('served sibling discovery')(function* (home: string, command: string) {
+  const root = Option.getOrUndefined(yield* configOption('HOME'))
+  if (!root) return undefined
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const host = yield* Host
+  const names = yield* fs.readDirectory(root).pipe(Effect.orElseSucceed(() => []))
+  for (const name of names) {
+    if (!name.startsWith('.notrecode') || /[\r\n]/u.test(name)) continue
+    const candidate = path.resolve(root, name)
+    if (candidate === path.resolve(home)) continue
+    const text = yield* fs.readFileString(yield* recordFile(candidate)).pipe(Effect.option)
+    const record = Option.flatMap(text, siblingRecord)
+    if (Option.isNone(record) || record.value.pid <= 0 || !(yield* host.isAlive(record.value.pid))) continue
+    const url = record.value.url.replace(/\/$/u, '')
+    if (!/^https?:\/\/[^/?#@\s]+$/u.test(url)) continue
+    if ((yield* reach.state(url, undefined)) !== 'unproven') continue
+    const folder = /^[\w./-]+$/u.test(candidate) ? candidate : quoted(candidate)
+    return `A server is running in ${candidate}. Run \`NOTRECODE_HOME=${folder} notre ${command}\`.`
+  }
+
+  return undefined
+})
+
 /**
- * The running `notre serve` origin `notre web login` must name. With none live, the call is refused before minting anything: a
+ * The running `notre serve` origin `notre web sign-in` must name. With none live, the call is refused before minting anything: a
  * code whose link opens nothing is worse than a hint that names the command to start.
  */
 const requireOrigin: Effect.Effect<string, CliFailure, FileSystem.FileSystem | Path.Path> = Effect.gen(function* () {
@@ -337,8 +380,8 @@ const requireOrigin: Effect.Effect<string, CliFailure, FileSystem.FileSystem | P
   const live = yield* reachable(home)
   if (Option.isSome(live)) return live.value
   return yield* cliErrors.failure(
-    `no \`notre serve\` is running for ${home}, so a login link would open nothing`,
-    'Start it with `notre serve` (it prints the address it serves), then run `notre web login` again.',
+    `no \`notre serve\` is running for ${home}, so a sign-in link would open nothing`,
+    (yield* siblingHint(home, 'web sign-in')) ?? 'Start it with `notre serve` (it prints the address it serves), then run `notre web sign-in` again.',
     'server_unreachable',
   )
 })
@@ -370,6 +413,8 @@ const whereRequestsWait: Effect.Effect<string, CliFailure, FileSystem.FileSystem
   const home = yield* installationHome
   const live = yield* origin(home)
   if (Option.isSome(live)) return `looked in ${home}, whose \`notre serve\` at ${live.value} records every request its page sends.`
+  const hint = yield* siblingHint(home, 'web requests')
+  if (hint !== undefined) return `looked in ${home}, where no server is running. ${hint}`
   const paired = yield* pairedNames
 
   /** The command that reads another installation's requests, which is where a page's requests live. */
@@ -427,7 +472,7 @@ const writeLock = Effect.fn('lock write')(function* (file: string) {
 const heldBy = Effect.fn('held by')(function* (options: { readonly home: string; readonly pid: number; readonly file: string; readonly notreCommand: string }) {
   const live = yield* origin(options.home)
 
-  const elsewhere = 'or serve another installation with `NOTRECODE_HOME=<another directory> notre serve`'
+  const elsewhere = 'or serve another installation with `NOTRECODE_HOME=<another folder> notre serve`'
   if (Option.isSome(live))
     return cliErrors.failure(
       `\`notre serve\` (pid ${String(options.pid)}) already serves ${options.home} at ${live.value}; two servers on one home would run its triggers and schedules twice`,
@@ -484,7 +529,7 @@ const claim = (options: { readonly home: string; readonly notreCommand: string; 
         Effect.fail(
           cliErrors.failure(
             `could not claim ${options.home} for this \`notre serve\`: ${error.message}`,
-            'Check that the home directory is writable by this user, then start again.',
+            'Check that the home folder is writable by this user, then start again.',
             'config_invalid',
           ),
         ),

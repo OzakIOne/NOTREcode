@@ -62,7 +62,7 @@ const paletteRows = (model: Model, query: string): ReadonlyArray<Row<PaletteActi
     actions.push({ key: 'reject', label: 'Reject pending call', detail: 'r', action: { _tag: 'Reject' } })
   }
   if (model.run !== null) {
-    actions.push({ key: 'interrupt', label: 'Interrupt run', detail: 'ctrl+c', action: { _tag: 'Interrupt' } })
+    actions.push({ key: 'interrupt', label: 'Stop run', detail: 'ctrl+c', action: { _tag: 'Interrupt' } })
     if (model.composer.text.trim() !== '') actions.push({ key: 'steer-now', label: 'Steer now', detail: 'meta+enter', action: { _tag: 'SteerNow' } })
   }
   // The lease an agent drives this terminal through, and the one key that revokes it (the chip does the same).
@@ -137,6 +137,8 @@ const pickerRows = (model: Model, query: string): ReadonlyArray<Row<PickerAction
   const models: ReadonlyArray<Row<PickerAction>> = model.pickers.flatMap(source =>
     source.rows.map(row => ({ key: `model:${row.id}`, label: row.label, detail: row.detail, action: { _tag: 'Model', id: row.id } as const })),
   )
+  if (model.overlay._tag === 'Picker' && model.overlay.pending !== undefined)
+    return fuzzyRank([...choices, ...models], query, row => `${row.label} ${row.detail}`)
   const reset: Row<PickerAction> = { key: 'defaults', label: 'Use the defaults', detail: 'configured agent and model', action: { _tag: 'Defaults' } }
   return fuzzyRank([...agents, ...choices, ...models, reset], query, row => `${row.label} ${row.detail}`)
 }

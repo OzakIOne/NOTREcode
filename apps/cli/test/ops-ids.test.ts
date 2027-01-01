@@ -25,7 +25,6 @@ accounts.detect
 accounts.disable
 accounts.enable
 accounts.list
-accounts.login
 accounts.modelSettings
 accounts.modelSettings.update
 accounts.models.allow
@@ -41,6 +40,7 @@ accounts.quota
 accounts.recovery
 accounts.refresh
 accounts.remove
+accounts.signIn
 accounts.status
 accounts.update
 activity.list
@@ -115,6 +115,8 @@ code.rename
 code.renamePreview
 code.symbols
 comments.add
+comments.anchorAt
+comments.anchorKinds
 comments.edit
 comments.list
 comments.resolve
@@ -212,7 +214,7 @@ fleet.hostConnect
 fleet.hostForget
 fleet.hostSet
 fleet.hostTools
-fleet.hosts
+fleet.machines
 fleet.run
 fleet.toolsUpdate
 fleet.toolsUpdateAll
@@ -304,12 +306,12 @@ mcp.servers.config
 mcp.servers.disable
 mcp.servers.enable
 mcp.servers.list
-mcp.servers.login
-mcp.servers.loginComplete
-mcp.servers.logout
 mcp.servers.refresh
 mcp.servers.remove
 mcp.servers.restore
+mcp.servers.signIn
+mcp.servers.signInComplete
+mcp.servers.signOut
 memory.apply
 memory.archive
 memory.clean
@@ -389,6 +391,7 @@ plugins.permissions
 plugins.publish
 plugins.recommended
 plugins.remove
+plugins.storage
 plugins.sync
 plugins.update
 plugins.whatsNew
@@ -462,7 +465,6 @@ reviews.submit
 reviews.waiting
 revocations.accept
 runs.approve
-runs.cancel
 runs.decideMany
 runs.get
 runs.kinds
@@ -474,6 +476,7 @@ runs.resume
 runs.retry
 runs.signal
 runs.start
+runs.stop
 runs.watch
 runtime.info
 secrets.backend.get
@@ -557,6 +560,9 @@ threads.archive
 threads.archiveHolds
 threads.create
 threads.createTemporary
+threads.deletable
+threads.delete
+threads.deleted
 threads.diff
 threads.export
 threads.fork
@@ -569,9 +575,6 @@ threads.link
 threads.list
 threads.many
 threads.model
-threads.purge
-threads.purgeable
-threads.purged
 threads.rename
 threads.replay
 threads.search
@@ -594,12 +597,12 @@ triggers.check
 triggers.create
 triggers.disable
 triggers.enable
-triggers.fire
 triggers.get
 triggers.history
 triggers.list
 triggers.remove
 triggers.run
+triggers.runNow
 triggers.source
 triggers.sources
 triggers.update
@@ -630,6 +633,7 @@ vcs.abandon
 vcs.abandon.set
 vcs.bookmark.set
 vcs.describe
+vcs.describe.set
 vcs.diff
 vcs.duplicate
 vcs.edit
@@ -741,10 +745,10 @@ const accountToolIds = [
   'accounts.disable',
   'accounts.enable',
   'accounts.list',
-  'accounts.login',
   'accounts.quota',
   'accounts.refresh',
   'accounts.remove',
+  'accounts.signIn',
   'accounts.status',
 ]
 

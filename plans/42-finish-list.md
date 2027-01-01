@@ -10,7 +10,8 @@ design and the evidence stay in the source. When a row is finished, tick it in i
 the work file) and delete it here; when this list is empty, delete the file.
 
 **Resume here:** §1 and §2 are ranked by hand; §3–§8 are one row per source line, grouped by area, areas in order of how
-visible they are to a person. Next step: the orchestrator reviews §1, then turns each top row into a work item.
+visible they are to a person. Next step: the orchestrator reviews §1, then turns each top row into a work item. §9 orders every row quickest to longest and plans the
+phases that finish them; its own resume line is at its end.
 
 ## Legend
 
@@ -707,7 +708,7 @@ are in §3–§5; this section lists where to find them.
 | -------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | --------------------------------------- |
 | 0d8043jw | ?     | Ctrl-C ends a hung turn within 10 s (the flake seen during the change)                                                                             | (a) a PTY system test (see T4) that sends Ctrl-C mid-turn and asserts exit 130 and `runs.get` `cancelled` — the timing is the point, so it needs a PTY, not line mode.                                 | S    | plans/17-verification-debt.md:182 (T3)  |
 | s9c1hg6q | ?     | Generated commands add no measurable startup cost to `--help`, `ops`, completion                                                                   | (c) `node apps/cli/build.ts --no-binaries` twice (before/after), then `hyperfine -N --warmup 5 'node dist/notre.mjs --help' 'node dist/notre.mjs ops'` on an idle machine with a current manifest;…    | M    | plans/17-verification-debt.md:185 (T7)  |
-| ssw6wzs3 | ?     | `notre upgrade` prints the right command for npm, pnpm, nix and Bun-binary installs                                                                | (c) once a package or nix derivation ships: install it, run `notre upgrade --check`, compare the printed command with the install kind. (a) Test written 2026-12-12, unrun:…                           | M    | plans/17-verification-debt.md:193 (T10) |
+| ssw6wzs3 | ?     | `notre update` prints the right command for npm, pnpm, nix and Bun-binary installs                                                                 | (c) once a package or nix derivation ships: install it, run `notre update --check`, compare the printed command with the install kind. (a) Test written 2026-12-12, unrun:…                            | M    | plans/17-verification-debt.md:193 (T10) |
 | rnv4h9g1 | ?     | Bundles retire 3.5–7× fewer instructions than sources; per-package builds and compile cache add nothing (wall times are upper bounds)              | (c) `node verification/bench/build-experiment/build.ts && node verification/bench/build-experiment/measure.ts --runs 20` on an idle machine; replace the wall columns in plans/20-build.md             | M    | plans/17-verification-debt.md:195 (T13) |
 | fpar6d7w | ?     | The Node bundle boots under the 200 ms cold budget on a hosted CI runner                                                                           | (c) `pnpm exec vitest run --project acceptance verification/acceptance/test/01-minimal-local-cli-boots-fast.test.ts` on an idle reference machine with the budget on, and record the logged `ops best… | M    | plans/17-verification-debt.md:197 (T14) |
 | mxk7ahx6 | ?     | A landing gate that loses its child to the kernel reports the host, retries that step once, and the queue requeues the line instead of refusing it | (c) on a loaded host, read the next refusal's gate record: `HOST_FAILED the host ran out of memory: <step> was killed twice` and a requeue, never `gate=typecheck` with `PlatformError: Unknown`.      | M    | plans/17-verification-debt.md:198 (T15) |
@@ -862,11 +863,10 @@ are in §3–§5; this section lists where to find them.
 
 #### WB — Panel layout and plugin UI
 
-| Id       | State | Claim with no proof                                                                                                                                                      | What proves it                                                                         | Size | Source                                  |
-| -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---- | --------------------------------------- |
-| xges14xp | ?     | A trusted plugin's ES module loads in the page from `ui.module` (`data:` import) Red on main 2026-11-30: `apps/web/test/workbench.system.test.ts` ("tabs threads, opens… | — (closed 2026-11-25)                                                                  | M    | plans/17-verification-debt.md:467 (WB2) |
-| v0q9zd66 | ?     | Hover styles do not stick after a tap on touch devices Red on main 2026-11-30: `apps/web/test/touch-hover.system.test.ts` fails its own precondition on Linux Chromium…  | a real phone (emulation is Chromium's `hover: none`)                                   | M    | plans/17-verification-debt.md:471 (WB6) |
-| 8h4x6cy1 | ?     | Security and trust item                                                                                                                                                  | Security and trust item held out of this public file; the orchestrator has the detail. | S    | plans/17-verification-debt.md:473 (WB8) |
+| Id       | State | Claim with no proof                                                                               | What proves it                                                                         | Size | Source                                  |
+| -------- | ----- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---- | --------------------------------------- |
+| v0q9zd66 | ?     | Hover styles do not stick after a tap on touch devices (emulated touch green on Linux 2026-12-31) | a real phone (emulation is Chromium's `hover: none`)                                   | M    | plans/17-verification-debt.md:471 (WB6) |
+| 8h4x6cy1 | ?     | Security and trust item                                                                           | Security and trust item held out of this public file; the orchestrator has the detail. | S    | plans/17-verification-debt.md:473 (WB8) |
 
 #### LH — Language host (plugins in other languages)
 
@@ -1010,10 +1010,9 @@ are in §3–§5; this section lists where to find them.
 
 #### CW — Config watching on macOS 27
 
-| Id       | State | Claim with no proof                                                                                             | What proves it                                                                                                                                                                                                      | Size | Source                                  |
-| -------- | ----- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | --------------------------------------- |
-| 8c6pq8r9 | ?     | A config.json written in the first moments after the store arms is published, also when it creates `.notrecode` | OPEN: red on macOS, green on Linux. On main 3433e87e (2026-12-23, 8 rounds, a fleet host with macOS 26.5.1) "picks up a fresh installation home" fails 2 in 8 and "releases both watchers" 3 in 8; on a fleet host… | M    | plans/17-verification-debt.md:737 (CW1) |
-| bpv545xc | ?     | A setting written to a file by `notre config set` reaches a running server quickly on a busy Mac                | OPEN, cause not proven: in the landing gate 4460 (2026-12-27, a fleet host, load 11 to 24, `fseventsd` at 150 to 180 % CPU) the page still asked for approval after `approvals.mode` was set to `full-access`…      | M    | plans/17-verification-debt.md:738 (CW2) |
+| Id       | State | Claim with no proof                                                                              | What proves it                                                                                                                                                                                                 | Size | Source                                  |
+| -------- | ----- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | --------------------------------------- |
+| bpv545xc | ?     | A setting written to a file by `notre config set` reaches a running server quickly on a busy Mac | OPEN, cause not proven: in the landing gate 4460 (2026-12-27, a fleet host, load 11 to 24, `fseventsd` at 150 to 180 % CPU) the page still asked for approval after `approvals.mode` was set to `full-access`… | M    | plans/17-verification-debt.md:738 (CW2) |
 
 #### LV — Leftovers (plans/work/README.md row 28)
 
@@ -1104,12 +1103,6 @@ are in §3–§5; this section lists where to find them.
 | 11kkknw7 | ?     | A thread whose CLI turn runs a tool someone approved reads Working in the sidebar, not "Waiting for you" | OPEN 2026-12-11: not reproduced; one QA observation on a warm session (`stop-before.png`). Needs a browser run with an approved tool held open (a fake CLI that waits after the approval) to confirm… | M    | plans/17-verification-debt.md:832 (QF1) |
 | st14gd8g | ?     | A reply's row in the bell opens its thread on the message the discussion hangs on                        | OPEN, red on main 2026-12-25: at 7fe96ccea903, alone on a fleet host, "the message the discussion hangs on is in view: expected false to be true". The cause has not been looked for.                 | M    | plans/17-verification-debt.md:833 (RB1) |
 
-#### RED4 — The scroll thumb of a long thread
-
-| Id       | State | Claim with no proof                                                                             | What proves it                                                                                                                                                                                      | Size | Source                                   |
-| -------- | ----- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------------------------- |
-| mdsp2enf | ?     | A thumb held at the top of a long thread reads page after page, with words beside the grey rows | CLOSED 2026-12-24: the old claim (the thumb stays put while pages land) was given up on purpose, see plans/09, "Grey rows never fill the screen of a long thread". The file tests what replaced it. | M    | plans/17-verification-debt.md:839 (RED4) |
-
 #### OD — Orphaned web dev servers on the a fleet host lander (2026-12-11)
 
 | Id       | State | Claim with no proof                                                                                                                                             | What proves it                                                                                                                                                                                         | Size | Source                                  |
@@ -1153,11 +1146,10 @@ are in §3–§5; this section lists where to find them.
 
 #### ARR — The panel arrangement after a reload
 
-| Id       | State | Claim with no proof                                                                   | What proves it                                                                                                                                                                                            | Size | Source                                    |
-| -------- | ----- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------------------- |
-| 9dmdbp69 | ?     | A reload right after a panel opens keeps the arrangement and adds no step to Back     | OPEN 2026-12-23: a product fault, seen on a fleet host at load 15 to 25 and not fixed. Repro: open a thread, reload before `[data-wb-root]` says `data-wb-saved="true"`. The thread first opens in a new… | M    | plans/17-verification-debt.md:904 (ARR1)  |
-| kq5pfgb2 | ?     | A page that opens a thread while a call waits for approval shows that call as waiting | FIXED 2026-12-23: a page that joined during the wait drew the call as running, with a Working clock, since `agent.events` sends only what comes after a page subscribed. The run now stores the id of…    | M    | plans/17-verification-debt.md:905 (TOOL1) |
-| j1ny3fpn | ?     | An opened tool row keeps its focus and its place when its turn folds                  | FIXED 2026-12-23: a turn draws its work in one box from its first call on, so the row keeps its node and the focus when the fold line joins the box. Before, the rows moved into a new box when the…      | M    | plans/17-verification-debt.md:906 (TOOL2) |
+| Id       | State | Claim with no proof                                                                   | What proves it                                                                                                                                                                                         | Size | Source                                    |
+| -------- | ----- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ----------------------------------------- |
+| kq5pfgb2 | ?     | A page that opens a thread while a call waits for approval shows that call as waiting | FIXED 2026-12-23: a page that joined during the wait drew the call as running, with a Working clock, since `agent.events` sends only what comes after a page subscribed. The run now stores the id of… | M    | plans/17-verification-debt.md:905 (TOOL1) |
+| j1ny3fpn | ?     | An opened tool row keeps its focus and its place when its turn folds                  | FIXED 2026-12-23: a turn draws its work in one box from its first call on, so the row keeps its node and the focus when the fold line joins the box. Before, the rows moved into a new box when the…   | M    | plans/17-verification-debt.md:906 (TOOL2) |
 
 #### XM — Christmas theme from its own repository
 
@@ -1193,7 +1185,6 @@ are in §3–§5; this section lists where to find them.
 | -------- | ----- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------------------- |
 | g9ap9y8p | ?     | A backup larger than the heap is written and its restore previewed                           | Cause found 2026-12-24. The child was capped at 96 MB, and starting the runtime alone now needs 96 to 112 MB (under 80 MB on 2026-12-13, 96 to 112 MB on 2026-12-19): it ended out of memory before…                   | M    | plans/17-verification-debt.md:949 (RED1)  |
 | 8dfp33rp | ?     | A released microVM leaves no directory on its host                                           | OPEN 2026-12-23: 4 of 5 tests passed in 2 of 5 rounds, 5 of 5 in the other three (a fleet host, no gate beside it, main `80879cde`; the same on a branch from it). The base directory still holds one entry…           | M    | plans/17-verification-debt.md:950 (RED2)  |
-| qrm7yyzk | ?     | On a phone, the turn rail sits by the thumb above the composer while an approval waits       | OPEN 2026-12-24: red on a fleet host and a fleet host, the second on `28440b9846f4` with nothing on it: after scrolling up, no visible button of `TurnRail` is found in 30 s. The checks before it pass (the card,…    | M    | plans/17-verification-debt.md:952 (RED4)  |
 | pe2c33d6 | ?     | A Claude Code session still answering is taken over by the next turn: one keeper, one claude | OPEN 2026-12-24: one timeout in the runs of that night (`Operation timed out after '15s'`, 36.6 s for a test that takes about 1 s; a fleet host, load 11 to 13, in a run with the older `steering.ts`). It…            | M    | plans/17-verification-debt.md:953 (RED5)  |
 | zscqeesy | ?     | Every control of every panel is at least 28 px high in every dock                            | ACCEPTED EXCEPTION 2026-12-27 (orchestrator's decision, the owner may veto): the turn rail's marks (`[data-turn-mark]` inside `[data-part="turn-rail"]`) stay 10 px high, as ticks on a timeline. The…                 | M    | plans/17-verification-debt.md:954 (RED6)  |
 | 2n85k49j | ?     | Every registered panel kind draws on a busy host, the thread panel too                       | OPEN 2026-12-27 `^m7thr3ad`: on a fleet host the thread panel stayed busy for 30 s in both tries; never seen on a fleet host, so its cause is unknown and a product fault is possible. The test now names the part it… | M    | plans/17-verification-debt.md:955 (RED7)  |
@@ -1338,11 +1329,10 @@ are in §3–§5; this section lists where to find them.
 
 #### A keeper's CLI whose keeper died (2026-12-28)
 
-| Id       | State | Claim with no proof                                                                                                                                                 | What proves it                                                                                                                                                                                              | Size | Source                                    |
-| -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------------------- |
-| p4ch5g6b | ?     | The two 10 s waits of "a session keeper killed while a background task is pending leaves no claude running and no wake pending forever" never ran out again on main | OPEN 2026-12-28, owner: thread aea9eb86. The failure first seen on main was never reproduced: 20 repeats of that case on main without the repair all passed (run a827afadb53c3d10). Whether it can…         | M    | plans/17-verification-debt.md:1101 (KLV1) |
-| rpp0cw3d | ?     | The start-time check accepts only a process that started no later than the keeper record's last write                                                               | Accepted 2026-12-28 as very unlikely: the keeper also rewrites its record when background tasks change, so a CLI that ended, whose pid was reused, followed by a rewrite, all just before the keeper…       | M    | plans/17-verification-debt.md:1102 (KLV2) |
-| b1fy9xfw | ?     | "a wake whose start a draining server refused fires while the next recovery pass still rides its runs" passes on every run                                          | OPEN 2026-12-28, owner: thread aea9eb86: failed once on main without changes in run ae44bf2ab992df06; cause not looked into; if it comes back, look for the cause. 2026-12-28, whole file on a fleet host:… | M    | plans/17-verification-debt.md:1103 (AWK1) |
+| Id       | State | Claim with no proof                                                                                                                                                 | What proves it                                                                                                                                                                                        | Size | Source                                    |
+| -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------------------- |
+| p4ch5g6b | ?     | The two 10 s waits of "a session keeper killed while a background task is pending leaves no claude running and no wake pending forever" never ran out again on main | OPEN 2026-12-28, owner: thread aea9eb86. The failure first seen on main was never reproduced: 20 repeats of that case on main without the repair all passed (run a827afadb53c3d10). Whether it can…   | M    | plans/17-verification-debt.md:1101 (KLV1) |
+| rpp0cw3d | ?     | The start-time check accepts only a process that started no later than the keeper record's last write                                                               | Accepted 2026-12-28 as very unlikely: the keeper also rewrites its record when background tasks change, so a CLI that ended, whose pid was reused, followed by a rewrite, all just before the keeper… | M    | plans/17-verification-debt.md:1102 (KLV2) |
 
 #### SMF — Claude Code's model switch on a flagged turn (2026-12-29)
 
@@ -1499,7 +1489,7 @@ are in §3–§5; this section lists where to find them.
 | dh01cn74 | unknown                                                                             | `plugins/terminal` — when the server has no machine name or the connection is remote or unknown.                                                                               | a test or periodic check for each unproven claim                                                                                                                                                              | S    | plugins/terminal/README.md:101            |
 | 85kbgjn3 | UI without screenshots in artifacts/                                                | `plugins/thread-notify` —                                                                                                                                                      | desktop and phone screenshots                                                                                                                                                                                 | S    | plugins/thread-notify/README.md:1         |
 | aasntzm0 | TODO/later, open section                                                            | `plugins/threads` — extras, filters popover) is deferred in plans/31.                                                                                                          | close or move its open items to plans/31                                                                                                                                                                      | S    | plugins/threads/README.md:57              |
-| 85sxqe4p | off by default                                                                      | `plugins/toolchain` — `toolchain.toolchainUpgrade` setting (off by default: `toolchain.upgrade` only previews until a person turns it on).                                     | the proof or measurement that lets it ship on, or a recorded reason to keep it off                                                                                                                            | S    | plugins/toolchain/README.md:25            |
+| 85sxqe4p | off by default                                                                      | `plugins/toolchain` — `toolchain.toolchainUpdate` setting (off by default: `toolchain.update` only previews until a person turns it on).                                       | the proof or measurement that lets it ship on, or a recorded reason to keep it off                                                                                                                            | S    | plugins/toolchain/README.md:25            |
 | amyvqv6m | off by default, open section, UI without screenshots in artifacts/                  | `plugins/tools-core` — `fileChanged` (see below; off by default).                                                                                                              | the proof or measurement that lets it ship on, or a recorded reason to keep it off; close or move its open items to plans/31; desktop and phone screenshots                                                   | S    | plugins/tools-core/README.md:36           |
 | xwtq8dbe | off by default                                                                      | `plugins/tracing` — OTLP/HTTP, as the `tracing` built-in entry. Off by default: a span costs about 5x a direct call (see the observability                                     | the proof or measurement that lets it ship on, or a recorded reason to keep it off                                                                                                                            | S    | plugins/tracing/README.md:4               |
 | x14haj8r | off by default, unverified/unproven, unknown, open section                          | `plugins/triggers` — poller. Listening is off by default; it ran against real GitHub in one try (gh 2.108.0, 28 Dec 2026: event lines for                                      | the proof or measurement that lets it ship on, or a recorded reason to keep it off; a test or periodic check for each unproven claim; close or move its open items to plans/31                                | S    | plugins/triggers/README.md:283            |
@@ -1811,11 +1801,11 @@ are in §3–§5; this section lists where to find them.
 
 #### 32-plans-as-steps — 1. Decisions (the user's answers, 2026-11-28)
 
-| Id       | Tag       | Item                                                                        | Why / what is left                                                                                                                                                                                     | Size | Source                        |
-| -------- | --------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ----------------------------- |
-| 7ah07ny4 | CANDIDATE | One loop policy shared by `goals` and `plans` as _code_, not as a migration | Decision 2 rules out folding `goals` into a one-step plan. Sharing the round/stall/budget policy internally remains a later refactor, not a product move.                                              | L    | plans/32-plans-as-steps.md:33 |
-| xrbkgvff | OPEN      | The plan editor (write, reorder and preview steps in the UI)                | The CLI and the agent tools are the v1 surface; a step that has started cannot be edited (replay would need mutable input), so the editor is a new-plan surface.                                       | M    | plans/32-plans-as-steps.md:34 |
-| 39t72z19 | OPEN      | Who may `plans.extend` a step a person rejected                             | `plans.extend` exists; its description says an agent may only continue a step it stalled or ran out of rounds on, and a person may continue any park, while the implementation lets any caller signal… | M    | plans/32-plans-as-steps.md:36 |
+| Id       | Tag       | Item                                                                        | Why / what is left                                                                                                                                               | Size | Source                        |
+| -------- | --------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------- |
+| 7ah07ny4 | CANDIDATE | One loop policy shared by `goals` and `plans` as _code_, not as a migration | Decision 2 rules out folding `goals` into a one-step plan. Sharing the round/stall/budget policy internally remains a later refactor, not a product move.        | L    | plans/32-plans-as-steps.md:33 |
+| xrbkgvff | OPEN      | The plan editor (write, reorder and preview steps in the UI)                | The CLI and the agent tools are the v1 surface; a step that has started cannot be edited (replay would need mutable input), so the editor is a new-plan surface. | M    | plans/32-plans-as-steps.md:34 |
+| 39t72z19 | OPEN      | Security and trust item ^39t72z19                                           |                                                                                                                                                                  | M    | plans/32-plans-as-steps.md:36 |
 
 #### 32-plans-as-steps — 5. HarnessMM-style probe: ask the guard first
 
@@ -2082,7 +2072,7 @@ are in §3–§5; this section lists where to find them.
 | 2k3kwy1q | DEFERRED  | Storing a picture and sending its message in one trip                                                 | dropped before it was built: the trip it saves takes 92 ms (median of 20 rounds with 4 pictures, load 10 to 12, highest 269), and 200 ms was the least worth building for. Measured with the press 0.3…    | L    | plans/31-deferred.md:176 |
 | 6zh12n9k | OPEN      | OpenCode's first step before the gateway answered                                                     | OpenCode 2.4 can build the first step's tool catalog before `notre mcp serve` finished booting (5–9 s); the tools appear later in the turn                                                                 | M    | plans/31-deferred.md:177 |
 | yr4f870e | CANDIDATE | Claude Code as a model (dshfiles CLI-as-model bridge)                                                 | rank 12, owner decides: the native loop over `claude -p --tools ''` with notrecode's tools over MCP gains per-call approvals, native rows, todo, subagents, checkpoints and steer now; it loses Claude…    | L    | plans/31-deferred.md:178 |
-| nxkd8nwp | OPEN      | `notre mcp login` loopback test and CLI recording                                                     | the operations are tested against a fake provider; the CLI's listener and printed URL are not                                                                                                              | M    | plans/31-deferred.md:179 |
+| nxkd8nwp | OPEN      | `notre mcp sign-in` loopback test and CLI recording                                                   | the operations are tested against a fake provider; the CLI's listener and printed URL are not                                                                                                              | M    | plans/31-deferred.md:179 |
 | q5ftmxjg | DEFERRED  | Security and trust item                                                                               | Security and trust item held out of this public file; the orchestrator has the detail.                                                                                                                     | L    | plans/31-deferred.md:180 |
 | hkxrx76j | CANDIDATE | CLI runtimes honor `models.fallbacks` (a spent Claude account falls back to another account or model) | a quota-spent CLI turn fails today: agent-runtimes reads no fallback chain, so the picker offers Add fallback only on native and API models (no dead control); honoring the chain would let a…             | L    | plans/31-deferred.md:181 |
 | j2p9kpey | DEFERRED  | Launched-session shell hook: hold the slot of a background Bash call until it ends                    | Claude Code and Codex fire PostToolUse when `run_in_background` starts, so the hook frees the slot early; needs the CLI's background-task end event                                                        | L    | plans/31-deferred.md:182 |
@@ -2140,9 +2130,9 @@ are in §3–§5; this section lists where to find them.
 | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------ |
 | j1yew642 | OPEN      | Search on a real iPhone with the keyboard up                                                                                                          | The browser test shrinks a viewport. When device checks resume, confirm a single tap opens the intended result.                                                                                         | M    | plans/31-deferred.md:244 |
 | 5cq1v9tm | DEFERRED  | A routing dry-run on the AI accounts page: pick a model and see which account the next turn would use, which ones it skipped and why, and the next…   | Both outside seats of the 2026-12-11 accounts-page redesign proposed it unprompted; it needs a read-only `accounts.select` preview (no `touch`, no sticky write) before a view can show it              | L    | plans/31-deferred.md:245 |
-| 9hd23yws | DEFERRED  | Opening an editor from a page served by another machine over `vscode://vscode-remote/ssh-remote+<host>` links                                         | Today the header's Open split button draws only on the server's own machine, and `host.open` refuses every other caller: a window would open on a screen nobody is at. t3code builds the remote URL…    | M    | plans/31-deferred.md:246 |
+| 9hd23yws | DEFERRED  | Opening an editor from a page served by another machine over `vscode://vscode-remote/ssh-remote+<host>` links                                         | Today the header's Open split button draws only on the server's own machine, and `machine.open` refuses every other caller: a window would open on a screen nobody is at. t3code builds the remote URL… | M    | plans/31-deferred.md:246 |
 | da84fpry | DEFERRED  | Brand icons in the editor menu                                                                                                                        | The menu lists editor names only (`✓ Zed`, `VS Code`, `Show in Finder`), which is honest with no icon budget: a brand mark is an asset and a licence question per editor.                               | L    | plans/31-deferred.md:247 |
-| cpykea9c | DEFERRED  | A `Mod+O` shortcut for Open, and a Linux graphical-session probe for a boot-started server                                                            | A plugin key binding needs A3 plugin keys; a server started at boot has no `DISPLAY`, so `host.open` answers `launch-failed` with the "start notrecode from your desktop session" hint instead of…      | L    | plans/31-deferred.md:248 |
+| cpykea9c | DEFERRED  | A `Mod+O` shortcut for Open, and a Linux graphical-session probe for a boot-started server                                                            | A plugin key binding needs A3 plugin keys; a server started at boot has no `DISPLAY`, so `machine.open` answers `launch-failed` with the "start notrecode from your desktop session" hint instead of…   | L    | plans/31-deferred.md:248 |
 | k0d178d5 | DEFERRED  | Add a machine: a pairing link and QR minted here that the other machine opens to ask to join, approved on this page                                   | Owner round 35 #1 asked for "pairing link/QR"; the lead's round-1 answer (Tailscale, WhatsApp Web) sends the code from this notrecode to the other machine, which dials back and waits for a person's…  | M    | plans/31-deferred.md:249 |
 | bxjtjh8k | DEFERRED  | Anchor answer file links in git and multi-repository workspaces                                                                                       | Only a single-repository jj workspace stamps an answer with its revision: a git `HEAD` leaves out the uncommitted edits the answer describes (it would need a snapshot commit or a stash-like tree),…   | L    | plans/31-deferred.md:252 |
 | 7b3f1q73 | DEFERRED  | `threads.counts`' bulk run reads (`threads.placementFacts` in `plugins/agent-loop/src/thread-facts.ts`) page through `runs.list` instead of one call… | Each thread's last turn, its last run and the runs still going are read once with `limit: 1000`, newest first: past 1000 threads with runs, an older thread's failed last turn is not seen (counted…    | L    | plans/31-deferred.md:253 |
@@ -2530,15 +2520,15 @@ are in §3–§5; this section lists where to find them.
 
 #### MCP servers in the web (owner round 35 item 7)
 
-| Id       | Tag       | Item                                                                                                                                          | Why / reopen condition                                                                                                                                                                            | Size | Source                   |
-| -------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------ |
-| nw5kamk2 | CANDIDATE | A card in the thread when the agent calls a tool of a failed or switched-off server ("github is disconnected · Reconnect · Continue without") | The lead's highest-value follow-up: the fix shows where the need appears. Needs a tool-failure part the timeline draws.                                                                           | L    | plans/31-deferred.md:697 |
-| 33bnx65z | DEFERRED  | Sign in from the browser                                                                                                                      | The sign-in state landed in round 38 (`problem.fix: sign-in` in `mcp.servers.list`); the browser flow needs a web callback route for `mcp.servers.loginComplete`. Today `notre mcp login <name>`. | L    | plans/31-deferred.md:698 |
-| b3e190kf | DEFERRED  | Security and trust item                                                                                                                       | Security and trust item held out of this public file; the orchestrator has the detail.                                                                                                            | L    | plans/31-deferred.md:699 |
-| x7jgfzcx | DEFERRED  | Public MCP Registry search in Add                                                                                                             | dshfiles has it; every seat dropped it for the first landing (an unvetted source of commands to run).                                                                                             | S    | plans/31-deferred.md:700 |
-| 47rfjve2 | DEFERRED  | "New secret…" in a reference field                                                                                                            | `secrets.list` only names aliases something references, so a new key means the Secrets page first; a masked create in place calls `secrets.set`.                                                  | L    | plans/31-deferred.md:701 |
-| nyz2qhwp | DEFERRED  | Per-thread scope, pause a server for one send, per-tool toggles, a "checked N s ago" line                                                     | A second availability model before the persistent switch has users; tools stay installation-wide.                                                                                                 | L    | plans/31-deferred.md:702 |
-| 6xj59emz | DEFERRED  | "Mentioned in draft": a server whose tool the draft names comes first with its fix (GPT Sol, round 38; the lead adopted it)                   | Confirmed deferred (lead for the owner, 2026-12-06). The popover is a plugin island with no read of the composer's draft; it waits for a draft read the island may call.                          | L    | plans/31-deferred.md:703 |
+| Id       | Tag       | Item                                                                                                                                          | Why / reopen condition                                                                                                                                                                               | Size | Source                   |
+| -------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------ |
+| nw5kamk2 | CANDIDATE | A card in the thread when the agent calls a tool of a failed or switched-off server ("github is disconnected · Reconnect · Continue without") | The lead's highest-value follow-up: the fix shows where the need appears. Needs a tool-failure part the timeline draws.                                                                              | L    | plans/31-deferred.md:697 |
+| 33bnx65z | DEFERRED  | Sign in from the browser                                                                                                                      | The sign-in state landed in round 38 (`problem.fix: sign-in` in `mcp.servers.list`); the browser flow needs a web callback route for `mcp.servers.signInComplete`. Today `notre mcp sign-in <name>`. | L    | plans/31-deferred.md:698 |
+| b3e190kf | DEFERRED  | Security and trust item                                                                                                                       | Security and trust item held out of this public file; the orchestrator has the detail.                                                                                                               | L    | plans/31-deferred.md:699 |
+| x7jgfzcx | DEFERRED  | Public MCP Registry search in Add                                                                                                             | dshfiles has it; every seat dropped it for the first landing (an unvetted source of commands to run).                                                                                                | S    | plans/31-deferred.md:700 |
+| 47rfjve2 | DEFERRED  | "New secret…" in a reference field                                                                                                            | `secrets.list` only names aliases something references, so a new key means the Secrets page first; a masked create in place calls `secrets.set`.                                                     | L    | plans/31-deferred.md:701 |
+| nyz2qhwp | DEFERRED  | Per-thread scope, pause a server for one send, per-tool toggles, a "checked N s ago" line                                                     | A second availability model before the persistent switch has users; tools stay installation-wide.                                                                                                    | L    | plans/31-deferred.md:702 |
+| 6xj59emz | DEFERRED  | "Mentioned in draft": a server whose tool the draft names comes first with its fix (GPT Sol, round 38; the lead adopted it)                   | Confirmed deferred (lead for the owner, 2026-12-06). The popover is a plugin island with no read of the composer's draft; it waits for a draft read the island may call.                             | L    | plans/31-deferred.md:703 |
 
 #### Additions A1–A4, A6, A7 (2026-12-06)
 
@@ -2615,7 +2605,7 @@ are in §3–§5; this section lists where to find them.
 | 3mrm95np | DEFERRED | Jira, Notion and Gitea as work backends                                                       | Through the backlog provider seam once a real project needs one; none does today                                                                                                                  | L    | plans/31-deferred.md:799 |
 | xh76benn | DEFERRED | Replay eval proving a purified memory digest does not hurt turns                              | Needs the evals harness on memory; purify ships behind previews and human apply meanwhile                                                                                                         | L    | plans/31-deferred.md:801 |
 | 8023dte4 | DEFERRED | Purify's `PATH` binary check for a command a note names                                       | PATH differs per machine and per serve, so a missing binary does not prove a note stale; the `package.json` script check ships                                                                    | L    | plans/31-deferred.md:802 |
-| na27axbj | DEFERRED | Managed-unit `notre serve` restart through the takeover (socket activation or `ExecReload`)   | `notre upgrade` still restarts a unit by stopping it; a detached successor would leave the unit, so it needs its own handoff                                                                      | L    | plans/31-deferred.md:803 |
+| na27axbj | DEFERRED | Managed-unit `notre serve` restart through the takeover (socket activation or `ExecReload`)   | `notre update` still restarts a unit by stopping it; a detached successor would leave the unit, so it needs its own handoff                                                                       | L    | plans/31-deferred.md:803 |
 | wvyzt7s6 | DEFERRED | Per-run keeper process adopting external CLI children during a serve restart                  | The draining server finishes them in place (15 min cap); a keeper pays off only for long drains                                                                                                   | L    | plans/31-deferred.md:804 |
 | 0tn0ndsy | DEFERRED | A turn on a worker or on the Codex app-server fails when its CLI exits before its answer line | The guard reads the answer line a protocol declares (`resultLine`: Claude Code's `result`, `codex exec`'s `turn.completed`) in `process.ts`, direct or under a keeper. The remote runner and the… | S    | plans/31-deferred.md:805 |
 
@@ -3278,3 +3268,120 @@ are in §3–§5; this section lists where to find them.
 | Id       | Stage of its unticked lines                                                    | Work file | What is left                                 | Size | Source                |
 | -------- | ------------------------------------------------------------------------------ | --------- | -------------------------------------------- | ---- | --------------------- |
 | mjd9z49d | queued 104 · built, not on main 6 · landed or closed but unticked 77 · no id 2 | Asks      | tick the landed lines; build the queued ones | L    | plans/work/asks.md:16 |
+
+## 9. Order: quickest to longest, and the plan to finish it
+
+Owner ask `07s6xn1e` (30 Dec): "lets look at everything that is not 100% finished in the repo and make an exhaustive
+list; then order it by the quickest to longest stuff & then make a plan to 100% finish them all". §1–§8 are the list;
+this section orders it and plans its end. It also counts what §1–§8 do not read: the workstream board's items and
+asks, unlanded jj heads, `keep/` bookmarks and the quarantine deadlines.
+
+### 9.1 The generated inventory
+
+Generated, not hand-written: `python3 -I .tmp/finish-all/2026-12-30/extract.py` from the repository root writes
+`inventory.md` (grouped by tier, then area) and `inventory.tsv` (one row per item) next to it. It reads `board.json`
+(`notre workstream board --json`), `backlog.json` (`notre ops run backlog.list '{"limit":1000}'`),
+`unlanded-heads.txt` and `keep-bookmarks.txt` (jj), and the files below. Re-run it at every phase end; the counts are the
+burndown.
+
+| Source                                                  | Open rows on 2026-12-30 |
+| ------------------------------------------------------- | ----------------------: |
+| Workstream board: work-file items (`plans/work/*.md`)   |                    1261 |
+| Workstream board: asks (`asks.md` and captured asks)    |                     166 |
+| VISION.md `◐` (half) and `○` (not started)              |                349 + 68 |
+| plans/31 deferred / candidate / open rows               |                     619 |
+| plans/17 unproven claims (not struck through)           |                     265 |
+| Other plans' OPEN / CANDIDATE / DEFERRED rows, plans/33 |                     104 |
+| Unlanded jj heads with a description, `keep/` bookmarks |                85+5, 23 |
+| Quarantined tests                                       |                      14 |
+| Upstream bugs waiting on a release                      |                       3 |
+| Backlog board (inbox, todo)                             |                       6 |
+| Code `TODO`/`FIXME` comments                            |  0 (only test fixtures) |
+| **Total (with overlap, see below)**                     |                **2968** |
+
+Overlap: a `◐` VISION line, its work-file items and its plans/17 claim are often the same work counted three times.
+The tiers are a keyword heuristic (`extract.py`, `tier()`), not an estimate anyone measured: spot checks put roughly one
+row in five in the wrong tier.
+
+### 9.2 Tiers, quickest to longest
+
+| Tier | Size             | Rows | What sits there                                                                                                             |
+| ---- | ---------------- | ---: | --------------------------------------------------------------------------------------------------------------------------- |
+| T0   | minutes          |  145 | 54 board items `built` (only check, land, tick), 6 "left: land it", 85 unlanded jj heads to land or abandon                 |
+| T1   | under an hour    |   77 | small edits, screenshots / recorded CLI output owed, 23 `keep/` bookmarks, 6 backlog inbox rows                             |
+| T2   | half a day       |  329 | focused changes, 46 in-progress items, 55 plans/17 rows a normal test proves, 14 quarantined tests, 15 claims false on main |
+| T3   | one to two days  |  571 | measure-then-fix, decide-then-build, 161 periodic-check proofs                                                              |
+| T4   | several days     | 1059 | multi-step items, 349 half-built VISION lines                                                                               |
+| T5   | a week or more   |  164 | system work (federation, cloud, sync engine, native keeper), manual proofs on a second machine                              |
+| T6   | parked by design |  623 | DEFERRED / CANDIDATE rows, "Not now" items, upstream releases: only their trigger is checked                                |
+
+### 9.3 The phases
+
+"100 %" cannot mean building all 2968 rows: at the tier sizes above that is tens of thousands of agent-hours, much of it
+counted twice. It means every row ends in one of three states: **landed with its proof**, **dropped** (moved to
+[dropped/](dropped/README.md) with a reason) or **parked with a named trigger** in plans/31. The phases go cheapest
+first, and phase 2 shrinks the list before any big build starts.
+
+#### Phase 0 — deadlines and free wins (this week)
+
+1. **Quarantine expiry, 2027-01-05.** Seven entries dated 2026-12-22 pass the 14-day limit that day and turn the unit
+   suite red (Toolchain 8). Fix each root cause or renew it with a new reason; three are deterministic reds, not flakes
+   (`load-steady`, `scene-layout-probes`, `theme-preview-shell`).
+2. **T0 built items (60).** For each: run its proving check, land it in one enqueue, tick it with the proof,
+   `workstream.asks.built` for the asks.
+3. **Unlanded heads (90) and `keep/` bookmarks (23).** One pass over `unlanded-heads.txt`: land what is green, hand over
+   what is half done to its plan as an item, abandon scratch (never an ancestor of main, rule 9). Exit: no described head
+   older than 7 days without a line in a work file.
+4. **Asks triage (166).** `workstream.asks.merge` the duplicates, mark built what landed, link the rest to the item
+   that covers it.
+
+#### Phase 1 — small and false (one to two weeks)
+
+1. T1 rows (77): small edits, owed screenshots and CLI recordings, backlog inbox.
+2. The 15 plans/17 claims that are **false on main** (AWK1, ARR1, CW1, RIG3, Q13, Q21, Q23, Q27, Q29, RB1, RED4,
+   RED7, RP1, WB2, WB6): fix the code or reword the claim. A false claim is worse than an open one.
+3. The 46 in-progress items: finish or hand back; nothing stays "in progress" without a live thread.
+
+#### Phase 2 — prune before building (one week, mostly reading)
+
+1. **T6 (623).** For each DEFERRED / CANDIDATE row: is its trigger met? Promote, drop to `dropped/`, or keep with the
+   trigger written as a checkable condition. Batched by plans/31 section, one read-only agent each.
+2. **Dedupe across sources.** Join VISION `◐`/`○` lines, work items and plans/17 claims that name the same work; keep
+   one row, link the others. Expect the 2968 to fall well below 2000 before phase 3.
+3. **Re-tier what survives** by reading each row (replacing the keyword heuristic), and re-run `extract.py`.
+
+#### Phase 3 — close whole plan files, smallest first (ongoing)
+
+Plans rule 7: finish partial plans before new ones. Close the work files with the fewest open rows first, so a file
+leaves `plans/work/` each time: the 1–3-row files (chat bots, agent profiles, themes v2, space copy, TUI parity,
+meeting-notes summary, solo and team, thread board, notice wakes, OS sandbox, second tab, web search follow-ups, cloud
+sessions), then the 4–10-row files, then the large ones. One executor per plan file in its own workspace
+(`agent_delegate`, executor agent), one integrator per batch, every ready line in one enqueue.
+
+The large files then run in parallel by area, each with its own owner:
+
+| Area               | Work files (open items)                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Web thread UX      | web-thread-ux (173), web-sync-engine (31), pages-that-remember, web-load-and-fetch                          |
+| Storage speed      | database-speed (146), disk-writes (57), db-space                                                            |
+| Runtime            | runtime-hardening (124), claude-runtime (29), native-keeper                                                 |
+| Gate and test cost | verification-speed (69), test-cost (54), land-rebuild (25)                                                  |
+| Fleet waste        | repeated-work (57), fleet-repeats (28), responsive (27)                                                     |
+| Product rest       | weekly-friction (36), account-budgets (31), workstream-backends (22), plugin-cut, composition-audit-disable |
+
+#### Phase 4 — T3 decisions and measurements
+
+Decision rows go through `megacook` in batches by area (rule 10), not one by one; measurement rows get their bench in
+`verification/bench/` first. The owner sees only verdicts and vetoes.
+
+#### Phase 5 — proofs that need another machine (plans/17 (b) and (c))
+
+Group the 210 periodic and manual proofs by the resource they need (second machine, cloud account, WebKit, phone, real
+provider key) and run each group once on the fleet, instead of row by row.
+
+#### Phase 6 — T5 system work
+
+Federation, cloud deploys, multiplayer, marketplace, the sync engine's last part: each gets its own plan update first
+(kernel rule 4) and is scheduled only after phases 0–3 leave the board under a few hundred rows.
+
+**Resume here (§9):** phase 0 not started. Next step: the seven quarantine entries of 2026-12-22, before 2027-01-05.

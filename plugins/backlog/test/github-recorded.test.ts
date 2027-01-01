@@ -1,15 +1,16 @@
+import type { TrackerSource } from '@notrecode/outside-sync/sources'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
-import { backlogComment, backlogGet, backlogList, backlogMove, backlogSources, backlogSync, type TrackerSource } from '../src/contracts.ts'
+import { backlogComment, backlogGet, backlogList, backlogMove, backlogSources, backlogSync } from '../src/contracts.ts'
 import { scratch, session } from './harness.ts'
 
 /**
  * `plans/17-verification-debt.md` BL1: `backlog.sync` works against the real `gh` CLI and a real repository. The sync
  * test runs a fake `gh` answering hand-written state (`test/fixtures/fake-gh.mjs`), which proves the round trip and
  * nothing about the JSON `gh` prints. This file replays one recorded conversation instead — verbatim output of the calls
- * `src/trackers/github.ts` makes — and proves the mapping the ledger's row words: `state` decides what is imported,
+ * `src/github-tracker.ts` makes — and proves the mapping the ledger's row words: `state` decides what is imported,
  * `labels` become tags, `number` becomes the external key; then a comment, a close and a reopen go back through `gh`.
  *
  * Without the recording the test skips, naming the commands that write it (`fixtures/gh-recorded/README.md`), and BL1
@@ -38,25 +39,38 @@ const repoOf = (url: string) => /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/iss
 const live = globalThis.process.env['NOTRECODE_VERIFY_GH_REPO'] ?? ''
 
 /** The recording, or `null` when nobody has recorded it: the absence is a skip with the reason, never a pass. */
-const recorded = await Effect.runPromise(
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const list = yield* path.fromFileUrl(new URL('./fixtures/gh-recorded/issue-list.json', import.meta.url))
-    const comment = yield* path.fromFileUrl(new URL('./fixtures/gh-recorded/issue-comment.txt', import.meta.url))
-    if (!(yield* fs.exists(list)) || !(yield* fs.exists(comment))) return null
+const readRecording = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const list = yield* path.fromFileUrl(new URL('./fixtures/gh-recorded/issue-list.json', import.meta.url))
+  const comment = yield* path.fromFileUrl(new URL('./fixtures/gh-recorded/issue-comment.txt', import.meta.url))
+  if (!(yield* fs.exists(list)) || !(yield* fs.exists(comment))) return null
 
-    return { list: yield* fs.readFileString(list), comment: yield* fs.readFileString(comment) }
-  }).pipe(
-    Effect.catch(() => Effect.succeed(null)),
-    Effect.provide(NodeServices.layer),
-  ),
+  return { list: yield* fs.readFileString(list), comment: yield* fs.readFileString(comment) }
+}).pipe(
+  Effect.catch(() => Effect.succeed(null)),
+  Effect.provide(NodeServices.layer),
+)
+
+// A live run must never read a fixture, even when both files are present.
+const recordingFor = <A>(repo: string, read: Effect.Effect<A>) => (repo === '' ? read : Effect.succeed(null))
+const recorded = await Effect.runPromise(recordingFor(live, readRecording))
+
+it.effect('an explicit scratch repository bypasses replay even when a recording is available', () =>
+  Effect.gen(function* () {
+    let reads = 0
+    const read = Effect.sync(() => ++reads)
+    assert.isNull(yield* recordingFor('owner/disposable', read))
+    assert.strictEqual(reads, 0)
+    assert.strictEqual(yield* recordingFor('', read), 1)
+    assert.isNull(yield* recordingFor('', Effect.succeed(null)))
+  }),
 )
 
 const absent =
   recorded !== null || live !== ''
     ? undefined
-    : 'no recording: run the two `gh issue …` commands in plugins/backlog/test/fixtures/gh-recorded/README.md, or set NOTRECODE_VERIFY_GH_REPO=owner/name to run it live'
+    : 'no recording: run the two `gh issue …` commands in plugins/backlog/test/fixtures/gh-recorded/README.md, or set NOTRECODE_VERIFY_GH_REPO only for a disposable repository authorized for writes'
 
 describe('backlog.sync replays a recorded gh issue list', () => {
   it.live.skipIf(absent !== undefined)(

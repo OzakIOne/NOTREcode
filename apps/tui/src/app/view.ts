@@ -1,3 +1,4 @@
+import { dialogBodyText } from '@notrecode/ui-control/dialog'
 import type { ScreenRow } from './screens/spec.ts'
 import { Match } from 'effect'
 import { ModelChanges } from '@notrecode/threads/contracts'
@@ -182,7 +183,7 @@ const drawTimeline = (screen: Screen, rect: Rect, model: Model, theme: Theme, hi
   }
   // A parked approval the reader scrolled away from says where it is and how to get there; it never decides for them.
   if (model.pending !== null && !Timeline.drawn(window)) {
-    const chip = ' ⏸ approval · end latest '
+    const chip = ' ⏸ permission · end latest '
     const end = Canvas.put(screen, rect.x + 2, rect.y + rect.height - 1, chip, theme.warn, rect.x + rect.width - 13)
     hits.push({ rect: { x: rect.x + 2, y: rect.y + rect.height - 1, width: end - rect.x - 2, height: 1 }, target: { _tag: 'Affordance', action: 'latest' } })
   }
@@ -316,7 +317,7 @@ const runLabel = (model: Model): RunLabel => {
   if (model.connection === 'connecting') return { text: '○ connecting', style: 'muted' }
   if (model.connection === 'failed') return { text: '✗ offline', style: 'error' }
   if (model.run !== null) {
-    if (model.run.state === 'waitingApproval') return { text: '⏸ approval', style: 'warn' }
+    if (model.run.state === 'waitingApproval') return { text: '⏸ permission', style: 'warn' }
     const reason = model.run.state === 'waiting' ? model.run.wait?.reason : undefined
     if (reason !== undefined)
       return { text: `⏳ ${RunWaits.line({ reason, until: model.run.wait?.until ?? null, now: WallClock.currentTimeMillis() })}`, style: 'warn' }
@@ -514,13 +515,21 @@ const drawOverlay = (screen: Screen, model: Model, theme: Theme, hits: Array<Hit
     Palette: (overlay): OverlayDraw =>
       drawRowsOverlay({ screen, model, theme, hits, overlay, rows: Lists.palette(model, overlay.query.text), title: 'palette' }),
     Picker: (overlay): OverlayDraw =>
-      drawRowsOverlay({ screen, model, theme, hits, overlay, rows: Lists.picker(model, overlay.query.text), title: 'agent · model' }),
+      drawRowsOverlay({
+        screen,
+        model,
+        theme,
+        hits,
+        overlay,
+        rows: Lists.picker(model, overlay.query.text),
+        title: overlay.pending === undefined ? 'agent · model' : `${overlay.pending.label} · choose a model`,
+      }),
     Dialog: (overlay): OverlayDraw => {
       // A request asked as data: the title on the border, the body wrapped under it, and one row of buttons -- Cancel
       // first, then the request's own choices, the one holding the keys inverted. Never wider than 60 cells, so a box on
       // a wide terminal still reads as a question rather than as a page.
       const request = overlay.dialog.request
-      const body = request.body === undefined ? [] : Text.wrap(request.body, Math.min(60, model.width - 4) - 4)
+      const body = request.body === undefined ? [] : Text.wrap(dialogBodyText(request.body), Math.min(60, model.width - 4) - 4)
       const rect = overlayRect(model, { width: 60, height: Math.max(4, body.length + 3) })
       overlayBox(screen, rect, theme, hits)
       Canvas.box(screen, rect, theme.focusBorder, request.title)

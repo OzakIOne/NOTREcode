@@ -15,7 +15,7 @@ import { deviceOf } from '../src/device.ts'
 import {
   webGuestCode,
   webGuestDecide,
-  webGuestLogin,
+  webGuestSignIn,
   webGuestRemove,
   webGuestRequests,
   webGuestRevoke,
@@ -61,7 +61,7 @@ const scenario = (title: string, body: (kernel: KernelShape, sql: SqlClient.SqlC
 const namedLink = (kernel: KernelShape, approval = true, shared?: string, maxUses = 1) =>
   Effect.gen(function* () {
     const thread = shared === undefined ? yield* kernel.invoke(threadsCreate, { title: 'Shared' }) : { id: shared }
-    const link = yield* kernel.invoke(webGuestLogin, {
+    const link = yield* kernel.invoke(webGuestSignIn, {
       prefix,
       ceiling: '@guest',
       maxUses,
@@ -94,7 +94,7 @@ describe('shared links', () => {
   scenario('reserves in-person codes for personal invitations even with a one-use limit', kernel =>
     Effect.gen(function* () {
       const thread = yield* kernel.invoke(threadsCreate, { title: 'Shared' })
-      yield* kernel.invoke(webGuestLogin, {
+      yield* kernel.invoke(webGuestSignIn, {
         prefix,
         ceiling: '@guest',
         maxUses: 1,
@@ -374,7 +374,7 @@ describe('the origin a guest link was minted for', () => {
       assert.include(own._tag === 'WebFailure' ? own.hint : '', 'Sam')
 
       const foreign = yield* Effect.flip(signIn('rebound.example'))
-      assert.strictEqual(foreign.message, 'this login link is not valid', 'a page on another origin learns nothing of the removal')
+      assert.strictEqual(foreign.message, 'this sign-in link is not valid', 'a page on another origin learns nothing of the removal')
       assert.notInclude(foreign._tag === 'WebFailure' ? foreign.hint : 'Sam', 'Sam')
     }),
   )

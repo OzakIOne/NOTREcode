@@ -40,7 +40,7 @@ provides. A plugin imports these, and the installation answers each with the cop
 the host's own: `effect`, `effect/encoding`, `effect/process`, `effect/sql`, `@effect/platform-node/NodeSocket`, every `@notrecode/kernel/*` subpath (`operation`, `contribution`, `plugin`, …; there is no root),
 `@notrecode/runtime`, `@notrecode/mcp`, `@notrecode/mcp/contracts`, `@notrecode/storage`, `@notrecode/tools-core/workspace`,
 `@notrecode/docklayout/contracts` and `@notrecode/runtime-contracts/` `exposure`, `ui`, `ui-host`, `http-streams`, `page-commands`,
-`redacted-string`, `secrets`, `services`, `shared-panels` (`packages/runtime/src/plugin-api-modules.ts`). Anything else the plugin bundles or installs
+`redacted-string`, `secrets`, `services`, `shared-panels`, `wall-clock` (`packages/runtime/src/plugin-api-modules.ts`). Anything else the plugin bundles or installs
 beside itself. Import them by package name, never by a path or a `file:` URL into a checkout: under
 `plugins.imports: 'closure'` a path makes the whole package part of your plugin, a second copy that every save loads again
 (about 2 seconds instead of 50 ms).
@@ -162,9 +162,9 @@ export default definePlugin({
 })
 ```
 
-1. **A panel kind** is a dockable view. The user opens it from any group's menu ("New Scratchpad"), as many times as
+1. **A panel kind** is a dockable panel. A person opens it from any group's menu ("New Scratchpad"), as many times as
    they like; each instance keeps its own model and shares nothing with another tab of the same kind. `multiple: false`
-   makes it a singleton. A view of many things that another view opens on one of them (Workstreams on a thread) lists
+   makes it a singleton. A panel of many things that another panel opens on one of them (Workstreams on a thread) lists
    those params in `narrowedBy`: opened from the rail or the palette it shows everything again. An Effect UI island keeps its model in the page, so it starts fresh after a reload — keep what
    must outlive the page in the kernel (an operation of your plugin), not in the model.
 2. **A slot item** goes into a named place the shell draws. Every slot, with the params its items receive as
@@ -328,6 +328,14 @@ messages posts `{ type: 'notre.state-on' }`, gets `notre.state-values { post, se
 `notre.state-set { n, key, value, pressed, at }`. `notre.state.labels({ key: 'words a person reads' })` names the keys
 in a notice (one message, Schema-decoded as `notre.state-labels { labels }`); a key with no label reads as itself. A frame opens panels of its own thread only: `notre.open` naming
 another `threadId` is dropped, one naming none gets the frame's own.
+
+**Where the person is in a long page.** A stored page, an agent's or a plugin's, tells where its reader is with
+`notre.place({ item, offset })`: `item` is the `data-anchor` name of the part on screen and `offset` how far down that
+part is, from 0 to 1 (without an item, how far down the whole page is). Call it from a scroll handler. Somebody who
+follows the reader into the page is scrolled to the same part, and the follower's own scroll or key press in the page
+ends their following. The frame posts `{ type: 'notre.place', item, offset }`; the host answers with
+`{ type: 'notre.state-place', item, offset }` and the frame scrolls there. Its own scroll, key or press posts
+`{ type: 'notre.page-acted' }`; a scroll the host made is not one. The artifacts contract tells agents the same.
 
 6. **A full Effect UI view outside the page's bundle** ships as a prebuilt island:
    `{ _tag: 'Island', module: '@me/cameras/ui/panel', path: 'ui/panel.js', style: 'ui/panel.css' }`. Write the view as a

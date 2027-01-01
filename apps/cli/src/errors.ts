@@ -87,7 +87,7 @@ const unreadable = (operationId?: string): string =>
 
 /**
  * A shape the CLI could not read is a version disagreement between two programs, said as such. The recovery path names
- * the plugin the manifest says serves the operation — `notre upgrade` for one of NOTREcode's own, `notre plugins update` for an
+ * the plugin the manifest says serves the operation — `notre update` for one of NOTREcode's own, `notre plugins update` for an
  * installed one — and, when this invocation read no manifest, only `notre doctor`, which is true whatever the answer was.
  */
 const unreadableHint = (operationId: string | undefined): string => {
@@ -98,7 +98,7 @@ const unreadableHint = (operationId: string | undefined): string => {
       : `Run \`notre doctor\` to see which plugin serves ${operationId} and which versions this installation reads, then retry the command.`
   }
   return owner.kind === 'builtin'
-    ? `Update NOTREcode (\`notre upgrade\`): ${operationId} comes from its built-in ${owner.plugin} plugin. If that does not change it, \`notre doctor\` says which versions answered.`
+    ? `Update NOTREcode (\`notre update\`): ${operationId} comes from its built-in ${owner.plugin} plugin. If that does not change it, \`notre doctor\` says which versions answered.`
     : `Update the plugin that serves ${operationId} (\`notre plugins update ${owner.plugin}\`); if that does not change it, \`notre doctor\` says which versions answered.`
 }
 
@@ -263,7 +263,7 @@ const renderWireError = (error: WireError): CliFailure =>
     OperationDenied: denied =>
       failure(oneSentence(`${denied.operationId} was refused by ${denied.by}: ${denied.reason}`), errorHint({ error: denied, channel: 'cli' })),
     ApprovalRequired: required =>
-      failure(oneSentence(`${required.operationId} needs approval from ${required.by}: ${required.reason}`), errorHint({ error: required, channel: 'cli' })),
+      failure(oneSentence(`${required.operationId} needs permission from ${required.by}: ${required.reason}`), errorHint({ error: required, channel: 'cli' })),
     ResolutionError: unresolved => {
       const missing = unresolved.kind === 'UnknownOperation' ? notInstalledOwner(unresolved.operationId) : undefined
       if (missing !== undefined)

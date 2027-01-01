@@ -40,7 +40,7 @@ export const cases: ReadonlyArray<ToolSearchCase> = [
   { query: 'start a new conversation', expect: ['threads.create'], note: 'The commonest request: should be a short hop.' },
   {
     query: 'delete old threads for good',
-    expect: ['threads.purge', 'threads.purgeable'],
+    expect: ['threads.delete', 'threads.deletable'],
     note: '`for good` is the destructive part; `purge` is the word the catalog uses.',
   },
   { query: 'who is on my team', expect: ['members.list', 'orgs.roles.list', 'orgs.get'], note: 'Team, member, organization: three vocabularies.' },
@@ -60,7 +60,7 @@ export const cases: ReadonlyArray<ToolSearchCase> = [
     expect: ['agent.delegate'],
     note: 'Parallelism as an intent: nothing says `delegate`.',
   },
-  { query: 'cancel a run that is stuck', expect: ['runs.cancel'], note: '`stuck` is a symptom, not a word in the catalog.' },
+  { query: 'cancel a run that is stuck', expect: ['runs.stop'], note: '`stuck` is a symptom, not a word in the catalog.' },
   {
     query: 'pause this run and pick it up tomorrow',
     expect: ['runs.pause', 'runs.resume'],
@@ -83,7 +83,7 @@ export const cases: ReadonlyArray<ToolSearchCase> = [
     expect: ['web.providers'],
     note: 'Baseline, and it must not tie with `web.search`.',
   },
-  { query: 'sign a new browser into this server', expect: ['web.login', 'web.open'], note: '`sign in` for `mint a login link`.' },
+  { query: 'sign a new browser into this server', expect: ['web.signIn', 'web.open'], note: '`sign in` for `mint a login link`.' },
   { query: 'log out a browser session', expect: ['web.revoke'], note: '`log out` for `revoke`.' },
   {
     query: 'approve the sign-in request waiting for me',
@@ -115,7 +115,7 @@ export const cases: ReadonlyArray<ToolSearchCase> = [
     expect: ['triggers.create'],
     note: 'A schedule described as a habit: no `cron`, no `trigger`.',
   },
-  { query: 'fire that trigger by hand now', expect: ['triggers.fire'], note: 'Baseline for the trigger family.' },
+  { query: 'fire that trigger by hand now', expect: ['triggers.runNow'], note: 'Baseline for the trigger family.' },
   {
     query: 'what is waiting for me in my inbox',
     expect: ['inbox.list', 'inbox.counts'],

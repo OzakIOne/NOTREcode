@@ -50,7 +50,11 @@ const gated: PlanDefinition = {
  * it (SQLite migrations, every built-in, then a durable run drained by the run worker) passes the 2 s default on a cold
  * module graph, so each scenario gets 20 s.
  */
-const scenario = (title: string, body: (kernel: KernelShape) => Effect.Effect<void, unknown, Kernel | SqlClient.SqlClient | Scope.Scope>) =>
+const scenario = (
+  title: string,
+  body: (kernel: KernelShape) => Effect.Effect<void, unknown, Kernel | SqlClient.SqlClient | Scope.Scope>,
+  off: ReadonlyArray<string> = [],
+) =>
   it.effect(
     title,
     () =>
@@ -58,6 +62,7 @@ const scenario = (title: string, body: (kernel: KernelShape) => Effect.Effect<vo
         const filename = yield* databaseFile
         yield* session({
           home: filename,
+          off,
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
             yield* body(kernel)
@@ -251,6 +256,20 @@ describe('plans', () => {
         ['done', 'rejected'],
       )
 
+      const agent = withInvocation(agentIn(thread.id))
+      const request = { id: started.id, rounds: 1, justification: 'Try again' }
+      const refused = yield* Effect.flip(kernel.invoke(plansExtend, request).pipe(agent))
+      assert.strictEqual(refused._tag, 'PlansRefused')
+      assert.include(refused.message, 'waits for a person')
+
+      // Replaying the journal must use the sender recorded by runs, even if the payload claims otherwise.
+      const data = { rounds: 1, justification: request.justification, by: 'alice', person: true }
+      yield* kernel.invoke(runsSignal, { event: 'plan.extend', runId: started.runId, data }).pipe(agent)
+      const held = yield* kernel.invoke(plansGet, { id: started.id }).pipe(withInvocation(alice))
+      assert.strictEqual(held.steps[1]?.state, 'rejected')
+      assert.strictEqual(held.steps[1]?.rounds, parked.steps[1]?.rounds)
+      assert.strictEqual((yield* Effect.flip(kernel.invoke(plansExtend, request).pipe(agent)))._tag, 'PlansRefused')
+
       // A parked step waits for a person's decision, and the one command that continues it is plans.extend.
       yield* kernel
         .invoke(plansExtend, { id: started.id, rounds: 1, justification: 'The version is pinned now, ask the release owner again.' })
@@ -258,6 +277,7 @@ describe('plans', () => {
       yield* untilApproval(started.runId)
       const again = yield* kernel.invoke(plansGet, { id: started.id }).pipe(withInvocation(alice))
       assert.strictEqual(again.steps[1]?.state, 'waiting', 'the repair round asked the same person again')
+      assert.strictEqual((yield* kernel.invoke(runsGet, { runId: started.runId })).pendingApproval?.key, `plan.${started.id}.ship.2`)
 
       yield* kernel.invoke(plansApprove, { id: started.id, key: 'ship' }).pipe(withInvocation(alice))
       yield* untilState(started.runId, 'completed')
@@ -327,14 +347,14 @@ describe('the approval rule', () => {
 
   it('refuses an agent, a stranger and whoever did the work', () => {
     const agent = PlanRules.mayApprove({ participant: { id: 'agent:default', kind: 'agent' }, owner: 'alice', approvers, workers: [] })
-    assert.strictEqual(agent?.message, 'only a person may decide a plan gate (agent:default is agent)')
+    assert.strictEqual(agent?.message, 'only a person may decide a plan approval (agent:default is agent)')
     const relayed = PlanRules.mayApprove({
       participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
       owner: 'alice',
       approvers,
       workers: [],
     })
-    assert.include(relayed?.message, 'only a person may decide a plan gate')
+    assert.include(relayed?.message, 'only a person may decide a plan approval')
     const stranger = PlanRules.mayApprove({ participant: { id: 'carol', kind: 'human' }, owner: 'alice', approvers, workers: [] })
     assert.include(stranger?.message, 'carol is not an approver')
     const worker = PlanRules.mayApprove({ participant: { id: 'bob', kind: 'human' }, owner: 'alice', approvers, workers: ['bob'] })
@@ -348,10 +368,13 @@ describe('the approval rule', () => {
   })
 })
 
-scenario('a missing judge cannot approve a step and names the switch', () =>
-  Effect.gen(function* () {
-    const result = yield* ConditionProbes.judge({ question: 'Done?', criteria: 'Verified', evidence: '', model: undefined, timeout: null })
-    assert.strictEqual(result._tag, 'Unavailable')
-    assert.include(result.reason, 'notre plugins enable decide')
-  }),
+scenario(
+  'a missing judge cannot approve a step and names the switch',
+  () =>
+    Effect.gen(function* () {
+      const result = yield* ConditionProbes.judge({ question: 'Done?', criteria: 'Verified', evidence: '', model: undefined, timeout: null })
+      assert.strictEqual(result._tag, 'Unavailable')
+      assert.include(result.reason, 'notre plugins enable decide')
+    }),
+  ['decide'],
 )

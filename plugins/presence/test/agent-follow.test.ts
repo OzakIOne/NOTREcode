@@ -6,7 +6,16 @@ import { OperationDenied } from '@notrecode/kernel/errors'
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { makePresencePlugin, presenceWatch, presenceWhereabouts } from '@notrecode/presence'
+import {
+  makePresencePlugin,
+  presenceRoomBroadcast,
+  presenceRoomJoin,
+  type RoomUpdate,
+  presenceRoomWatch,
+  type RoomState,
+  presenceWatch,
+  presenceWhereabouts,
+} from '@notrecode/presence'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, FileSystem, Layer, Path, PubSub, Queue, Schema, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -133,7 +142,7 @@ const world = Effect.gen(function* () {
           Effect.succeed({
             profiles: input.ids.map(id => ({
               participant: id,
-              name: id,
+              name: id === 'agent:didi' ? 'Didi' : id,
               agent: id === 'agent:didi' ? { identity, handle: 'didi', glyph: 'flask', tone: 2 } : null,
             })),
           }),
@@ -148,7 +157,7 @@ const world = Effect.gen(function* () {
       }),
     ]),
   })
-  const kernel = yield* makeKernelWithBus([fixture, makePresencePlugin()])
+  const kernel = yield* makeKernelWithBus([fixture, makePresencePlugin({ agentRoomTtlMillis: 2000 })])
 
   const start = (run: Omit<Run, 'state'>) =>
     Effect.gen(function* () {
@@ -177,7 +186,59 @@ const world = Effect.gen(function* () {
     kernel
       .invoke(presenceWatch, { thread, focus: { panel: 'thread', anchor } })
       .pipe(withInvocation({ participant: { id: 'agent:didi', kind: 'agent' }, scope: { thread }, correlationId: 'corr-didi' }))
-  return { start, end, call, follow, announce, listed: () => listed }
+  return { kernel, start, end, call, follow, announce, listed: () => listed }
+})
+
+describe('agent presence in thread rooms (P3)', () => {
+  it.effect('an agent joining and leaving never repeats the last event', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(10000)
+      const { kernel, start, end } = yield* world
+      const room = { scope: 'thread', owner: 't1', kind: 'thread', id: 't1' }
+      const states = yield* Queue.unbounded<RoomUpdate>()
+      yield* kernel.invoke(presenceRoomJoin, { room }).pipe(withInvocation(bob))
+      yield* kernel.stream(presenceRoomWatch, { room, session: 'phone' }).pipe(
+        Stream.provideService(CurrentInvocation, bob),
+        Stream.runForEach(state => Queue.offer(states, state)),
+        Effect.forkScoped,
+      )
+      const initial = yield* Queue.take(states)
+      yield* kernel.invoke(presenceRoomBroadcast, { room, event: 'wave' }).pipe(withInvocation(bob))
+      assert.strictEqual((yield* Queue.take(states)).event?.payload, 'wave')
+      yield* start({ threadId: 't1', agent: 'didi', createdAt: 10000, runId: 'first' })
+      const joined = yield* Queue.take(states)
+      assert.isTrue(joined.people.some(person => person.kind === 'agent'))
+      assert.isUndefined(joined.event)
+      yield* end('first')
+      assert.deepStrictEqual(yield* Queue.take(states), initial)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('shows the agent by name until the run ends or its last activity expires', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(10000)
+      const { kernel, start, end } = yield* world
+      const room = { scope: 'thread', owner: 't1', kind: 'thread', id: 't1' }
+      const states = yield* Queue.unbounded<RoomState>()
+      yield* kernel.stream(presenceRoomWatch, { room }).pipe(
+        Stream.provideService(CurrentInvocation, bob),
+        Stream.runForEach(state => Queue.offer(states, state)),
+        Effect.forkScoped,
+      )
+      assert.deepStrictEqual((yield* Queue.take(states)).people, [])
+      const run = { threadId: 't1', agent: 'didi', createdAt: 10000 }
+      yield* start({ ...run, runId: 'first' })
+      assert.deepStrictEqual((yield* Queue.take(states)).people, [{ participant: 'agent:didi', session: 'first', name: 'Didi', kind: 'agent', value: null }])
+      yield* end('first')
+      assert.deepStrictEqual((yield* Queue.take(states)).people, [])
+      yield* start({ ...run, runId: 'lost' })
+      assert.strictEqual((yield* Queue.take(states)).people[0]?.session, 'lost')
+      yield* TestClock.adjust(1999)
+      assert.strictEqual(yield* Queue.size(states), 0)
+      yield* TestClock.adjust(1)
+      assert.deepStrictEqual((yield* Queue.take(states)).people, [])
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
 })
 
 describe('following an agent by its identity (M38, D102)', () => {

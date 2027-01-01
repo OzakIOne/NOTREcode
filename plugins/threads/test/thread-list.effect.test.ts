@@ -47,7 +47,7 @@ import { LastArchived, rememberLastSections } from '../src/ui/last-sections.ts'
 import { DragBand } from '../src/ui/drag-select.ts'
 import { RememberListFolds } from '../src/ui/list-folds.ts'
 import { RememberListDisplay } from '../src/ui/list-display.ts'
-import { ListUrl, ListViews, RememberListViews } from '../src/ui/list-url.ts'
+import { ListUrl, ListViews, RememberListViews, ThreadFilter } from '../src/ui/list-url.ts'
 
 /**
  * The sidebar's thread list as an Effect UI component: its page, its paging cursor, its search, its presets and the
@@ -704,6 +704,120 @@ describe('the thread list granular scope', () => {
     }).pipe(Effect.ensuring(reset)),
   )
 
+  // 2026-12-28: a thread that waited for its background job left the list while Needs you, Running and Unread were ticked.
+  it.effect('scene: Waiting draws the threads that only wait, and a lead whose subagents do, never one that asks the person', () =>
+    Effect.gen(function* () {
+      yield* reset
+      const s = yield* loadedScene([thread('runs', 5), thread('job', 4), thread('line', 3), thread('asks', 2), thread('lead', 1)], { facts: 'pending' })
+      s.subscription(
+        Subscription.keyOf('facts', ['asks,job,lead,line,runs', 0]),
+        ThreadListMessage.LoadedFacts({
+          facts: [
+            { ...fact('runs', false), state: 'working' },
+            { ...fact('job', false), state: 'waiting', backgroundJobs: 1, waitReason: 'Run all five test scripts' },
+            { ...fact('line', false), state: 'waiting', inLine: true },
+            { ...fact('asks', false), state: 'waiting', waitingOn: 'bash' },
+            fact('lead', false),
+          ],
+        }),
+      )
+      s.subscription(
+        Subscription.keyOf('counts', ['', '', '']),
+        ThreadListMessage.LoadedCounts({
+          counts: counts({
+            all: 5,
+            working: 1,
+            sections: { active: 3, waiting: 1 },
+            subagents: [{ thread: 'lead', working: 0, inLine: 0, waiting: 1, asks: 0 }],
+          }),
+        }),
+      )
+      listOption(s, 'filter:waiting')
+      for (const id of ['job', 'line', 'lead']) s.expect(Locator.attr('data-thread', id)).toHaveCount(1)
+      for (const id of ['runs', 'asks']) s.expect(Locator.attr('data-thread', id)).toBeAbsent()
+      s.expect(Locator.attr('id', 'thread-filters')).toHaveText('Waiting')
+    }).pipe(Effect.ensuring(reset)),
+  )
+
+  for (const group of ['state', 'none'] as const)
+    it.effect(`scene: Needs you draws a subagent that asks the person under a parent that does not, grouped by ${group}`, () =>
+      Effect.gen(function* () {
+        yield* reset
+        const s = yield* loadedScene([thread('lead', 3)], { facts: 'pending' })
+        const read = (facts: Extract<ThreadListMessage, { readonly _tag: 'LoadedFacts' }>['facts']) =>
+          s.subscription(s.subscriptions.find(key => key.startsWith('facts:')) ?? '', ThreadListMessage.LoadedFacts({ facts }))
+        if (group !== 'state') listOption(s, `group:${group}`)
+        read([{ ...fact('lead', false), subagents: 2 }])
+        s.subscription(
+          Subscription.keyOf('counts', ['', '', '']),
+          ThreadListMessage.LoadedCounts({
+            counts: counts({
+              all: 3,
+              sections: { idle: 1 },
+              activeSubagents: [
+                { thread: 'asks', ancestors: ['lead'] },
+                { thread: 'waits', ancestors: ['lead'] },
+              ],
+            }),
+          }),
+        )
+        s.subscription(activeSubagentKey(s) ?? '', ThreadListMessage.LoadedActiveSubagents({ threads: [thread('asks', 2), thread('waits', 1)], gone: [] }))
+        read([
+          { ...fact('asks', false), state: 'waiting', waitingOn: 'approval', parent: 'lead' },
+          { ...fact('waits', false), state: 'waiting', backgroundJobs: 1, parent: 'lead' },
+        ])
+        listOption(s, 'filter:needs-you')
+        s.expect(Locator.attr('data-thread', 'asks')).toHaveCount(1)
+        s.expect(Locator.attr('data-thread', 'lead')).toBeAbsent()
+        s.expect(Locator.attr('data-thread', 'waits')).toBeAbsent()
+      }).pipe(Effect.ensuring(reset)),
+    )
+
+  it.effect('scene: filters that keep no thread say so and offer Clear filters, never a blank list nor a first thread to start', () =>
+    Effect.gen(function* () {
+      yield* reset
+      const s = yield* loadedScene([thread('read', 1)], { facts: 'pending' })
+      s.subscription(Subscription.keyOf('facts', ['read', 0]), ThreadListMessage.LoadedFacts({ facts: [fact('read', false)] }))
+      s.subscription(Subscription.keyOf('counts', ['', '', '']), ThreadListMessage.LoadedCounts({ counts: counts({ all: 1, sections: { idle: 1 } }) }))
+      const none = Locator.attr('data-thread-list-filtered')
+      s.expect(none).toBeAbsent()
+      listOption(s, 'filter:unread')
+      s.expect(Locator.inside(none, Locator.text('No threads match'))).toExist()
+      s.expect(Locator.attr('data-thread-list-empty')).toBeAbsent()
+      s.expect(Locator.inside(none, Locator.tag('button'))).toHaveText('Clear filters')
+      s.click(Locator.inside(none, Locator.tag('button')))
+      s.expect(none).toBeAbsent()
+      s.expect(Locator.attr('data-thread', 'read')).toExist()
+    }).pipe(Effect.ensuring(reset)),
+  )
+
+  // Every state a thread can be in is under some tick, so ticking them all is the whole list again.
+  it.effect('scene: every Show state ticked but Archived draws every unarchived thread, pinned or not', () =>
+    Effect.gen(function* () {
+      yield* reset
+      const states = ['idle', 'working', 'waiting', 'failed'] as const
+      const flags = [{}, { pinned: true }, { done: true }, { settled: true }, { pinned: true, settled: true }, { snoozedUntil: 99_000 }]
+      const facts = states.flatMap(state => flags.map((flag, index) => ({ ...fact(`${state}-${index}`, false), state, ...flag })))
+      const s = yield* loadedScene(
+        facts.map(each => thread(each.thread, 1)),
+        { facts: 'pending' },
+      )
+      s.subscription(s.subscriptions.find(key => key.startsWith('facts:')) ?? '', ThreadListMessage.LoadedFacts({ facts }))
+      listOption(s, 'group:none')
+      for (const state of ThreadFilter.literals) if (state !== 'archived') listOption(s, `filter:${state}`)
+      for (const each of facts) s.expect(Locator.attr('data-thread', each.thread)).toHaveCount(1)
+    }).pipe(Effect.ensuring(reset)),
+  )
+
+  it.effect('scene: a link kept from the removed board view opens the list', () =>
+    Effect.gen(function* () {
+      yield* reset
+      window.history.replaceState(null, '', '/?p.threads.layout=board')
+      const s = yield* loadedScene([thread('a', 2)])
+      s.expect(Locator.inside(Locator.attr('id', 'threads'), Locator.attr('data-thread', 'a'))).toExist()
+    }),
+  )
+
   // Orchestrator 2026-12-24: the rows under the filter are as many as the count, wherever each is drawn.
   for (const group of ['state', 'none', 'project'] as const)
     it.effect(`scene: Running draws every running thread the counts name, grouped by ${group}: stalled, a subagent, or on a page not loaded`, () =>
@@ -915,12 +1029,12 @@ describe('the phone’s filter row', () => {
         s
           .resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: rows, next: null, append: false, empty: [] }))
           .resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      s.expect(row).toHaveText('AllNeeds youRunningUnreadSettledALalphaBEbeta')
+      s.expect(row).toHaveText('AllNeeds youRunningWaitingUnreadDone automaticallyALalphaBEbeta')
       s.click(chip('project:/srv/beta'))
       answer([threads[1]!])
       s.expect(chip('project:/srv/beta')).toHaveAttribute('aria-pressed', 'true')
       s.expect(Locator.attr('data-thread', 'a')).toBeAbsent()
-      s.expect(row).toHaveText('AllNeeds youRunningUnreadSettledALalphaBEbeta')
+      s.expect(row).toHaveText('AllNeeds youRunningWaitingUnreadDone automaticallyALalphaBEbeta')
       s.click(chip('project:/srv/beta'))
       answer(threads)
       s.expect(chip('project:/srv/beta')).toHaveAttribute('aria-pressed', 'false')
@@ -1887,6 +2001,39 @@ describe('the quiet thread list on a phone', () => {
       s.subscription(Subscription.keyOf('known-projects', 0), ThreadListMessage.ReceivedKnownProjects({ paths: ['/home/me/project'], icons: {} }))
       s.expect(Locator.attr('data-project', '/home/me/project')).toExist()
       s.expect(Locator.attr('data-thread-list-empty')).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: grouped by project, the last updated project comes first and Sort changes the order', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([])
+      listOption(s, 'group:project')
+      const inProject = (id: string, project: string, updatedAt: number): Thread => ({ ...thread(id, updatedAt), project })
+      s.expectExact(LoadThreadsPage.make({ append: false, rootsPerProject: true }))
+        .resolve(
+          LoadThreadsPage,
+          ThreadListMessage.ReceivedPage({
+            threads: [inProject('new', '/srv/web', 30), inProject('old', '/srv/api', 10)],
+            next: null,
+            append: false,
+            empty: [],
+          }),
+        )
+        .expectExact(ReadClock.make())
+        .resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      const projects = () => Locator.all(s.root, Locator.attr('data-project')).map(node => node.attrs?.['data-project'])
+      assert.deepStrictEqual(projects(), ['/srv/web', '/srv/api'])
+      // The server knows of a later use than the rows show, and of a project with no thread yet.
+      s.subscription(
+        Subscription.keyOf('known-projects', 0),
+        ThreadListMessage.ReceivedKnownProjects({
+          paths: ['/srv/docs', '/srv/api', '/srv/web'],
+          usedAt: { '/srv/docs': 50, '/srv/api': 40, '/srv/web': 30 },
+        }),
+      )
+      assert.deepStrictEqual(projects(), ['/srv/docs', '/srv/api', '/srv/web'])
+      s.subscription('list-sort', ThreadListMessage.LoadedListSort({ sort: 'title' }))
+      assert.deepStrictEqual(projects(), ['/srv/api', '/srv/docs', '/srv/web'])
     }),
   )
 
@@ -3223,6 +3370,43 @@ describe('the thread list empty drafts', () => {
     }),
   )
 
+  // QF1: the approval answer can be the last live update until the CLI tool returns.
+  it.effect('scene: an approved CLI tool shows Working before and after the sidebar refreshes its facts', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('cli', 2), thread('quiet', 1)])
+      const row = Locator.attr('data-thread', 'cli')
+      const waiting = Locator.inside(Locator.attr('data-section', 'needs-you'), row)
+      const running = Locator.inside(Locator.attr('data-section', 'running'), row)
+      const chip = Locator.inside(row, Locator.attr('data-part', 'run-state'))
+      const expectRunning = () => {
+        s.expect(waiting).toBeAbsent()
+        s.expect(running).toExist()
+        s.expect(chip).toHaveAttribute('data-state', 'running')
+        s.expect(chip).toHaveAttribute('aria-label', 'A turn is running')
+      }
+      const facts = Subscription.keyOf('facts', ['cli', 0])
+      s.subscription(Subscription.keyOf('facts', ['cli,quiet', 0]), ThreadListMessage.LoadedFacts({ facts: [fact('cli', false), fact('quiet', false)] }))
+      s.subscription('turns', ThreadListMessage.TurnProgress({ step: { threadId: 'cli', state: 'waiting' } }))
+      s.subscription(facts, ThreadListMessage.LoadedFacts({ facts: [{ ...fact('cli', false), state: 'waiting', waitingOn: 'approval' }] }))
+      s.expect(waiting).toExist()
+      s.expect(chip).toHaveAttribute('aria-label', 'Waiting for you')
+
+      s.subscription('turns', ThreadListMessage.TurnProgress({ step: { threadId: 'cli', state: 'running' } }))
+      expectRunning()
+      s.subscription(facts, ThreadListMessage.LoadedFacts({ facts: [{ ...fact('cli', false), state: 'working', activity: 'Working' }] }))
+      expectRunning()
+
+      s.subscription('turns', ThreadListMessage.TurnProgress({ step: { threadId: 'cli', state: null } }))
+      // Without a live chip the last facts carry the row until the final read settles it.
+      s.expect(chip).toBeAbsent()
+      s.expect(waiting).toBeAbsent()
+      s.expect(running).toExist()
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'row-glyph'))).toHaveAttribute('data-state', 'working')
+      s.subscription(facts, ThreadListMessage.LoadedFacts({ facts: [fact('cli', false)] }))
+      s.expect(Locator.inside(Locator.attr('data-section', 'earlier'), row)).toExist()
+    }),
+  )
+
   // Seen 2026-12-24 in the frames of the held-turn picture test: after Trust the row read running, Waits for you, running,
   // Waits for you, Finished, because a gap in the live state uncovered the facts read before the hold ended.
   it.effect('scene: a hold that is over never comes back from facts read before its run went on', () =>
@@ -3312,7 +3496,7 @@ describe('the thread list rows', () => {
       s.expect(Locator.inside(Locator.attr('data-thread', 'bg'), Locator.attr('data-part', 'row-glyph'))).toHaveAttribute('data-state', 'background')
       const badge = Locator.inside(Locator.attr('data-thread', 'bg'), Locator.attr('data-part', 'row-background-jobs'))
       s.expect(badge).toHaveText('2')
-      s.expect(badge).toHaveAttribute('aria-label', 'Waiting · 2 background jobs')
+      s.expect(badge).toHaveAttribute('aria-label', 'Waiting · 2 background commands')
     }),
   )
 
@@ -3746,7 +3930,7 @@ describe('the thread list archives a selection', () => {
             }),
           )
         s.expect(Locator.attr('id', 'selection-error')).toHaveText(
-          'busy is working. waiting is waiting. Could not check status for missing. Left selected. Try again later.',
+          'busy is working. waiting is waiting. Could not check status for missing. Left selected. Retry later.',
         )
         if (action === 'archive') {
           s.expectExact(ArchiveSelected.make({ threadIds: ['quiet'] })).resolve(
@@ -4814,7 +4998,7 @@ describe("a thread's sub-threads in the list", () => {
       s.expect(Locator.attr('data-thread', 'mid')).toBeAbsent()
       s.expect(picked).toHaveText('1 selected')
       s.click(Locator.attr('id', 'done-selected')).expectNone()
-      s.expect(Locator.attr('id', 'selection-error')).toHaveText('alone is working. Left selected. Try again later.')
+      s.expect(Locator.attr('id', 'selection-error')).toHaveText('alone is working. Left selected. Retry later.')
     }),
   )
 
@@ -6465,7 +6649,7 @@ describe('the thread list first paint and subagent toggles', () => {
       s.subscription(Subscription.keyOf('children:lead', ['lead', 8]), ThreadListMessage.ChildrenFailed({ parent: 'lead', message: 'the server is down' }))
       s.expect(Locator.attr('data-row-children-loading', 'lead')).toHaveCount(0)
       s.expect(Locator.inside(Locator.attr('data-row-children-failed', 'lead'), Locator.text('Could not read the subagents: the server is down'))).toExist()
-      s.expect(Locator.attr('data-row-children-retry', 'lead')).toHaveText('Try again')
+      s.expect(Locator.attr('data-row-children-retry', 'lead')).toHaveText('Retry')
       s.click(Locator.attr('data-row-children-retry', 'lead'))
       s.expect(Locator.attr('data-row-children-failed', 'lead')).toBeAbsent()
       s.expect(Locator.attr('data-row-children-loading', 'lead')).toHaveCount(3)
@@ -7016,6 +7200,24 @@ describe('the thread list follows a review waiting on the person', () => {
       s.subscription(decided, ThreadListMessage.LoadedFacts({ facts: [fact('waiting-one', false), fact('idle-one', false)] }))
       s.expect(Locator.inside(Locator.attr('data-section', 'needs-you'), Locator.attr('data-thread', 'waiting-one'))).toBeAbsent()
       globalThis.history.replaceState(null, '', '/')
+    }),
+  )
+})
+
+describe('the thread list pins its toolbar together with search', () => {
+  it.effect('scene: New thread, Add project, Display, Select threads, All threads and Search threads share the sticky head', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('one', 1)])
+      const head = Locator.inside(Locator.attr('id', 'thread-list'), Locator.attr('data-list-sticky-head'))
+      s.expect(head).toExist()
+      const toolbar = Locator.inside(head, Locator.attr('id', 'thread-list-toolbar'))
+      s.expect(toolbar).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'new-thread'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('data-add-project'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'thread-display'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'thread-select-start'))).toExist()
+      s.expect(Locator.inside(toolbar, Locator.attr('id', 'thread-filters'))).toExist()
+      s.expect(Locator.inside(head, Locator.attr('id', 'thread-search'))).toExist()
     }),
   )
 })

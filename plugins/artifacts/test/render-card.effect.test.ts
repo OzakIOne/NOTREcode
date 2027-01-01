@@ -293,7 +293,7 @@ describe('the page and diagram card on Effect UI', () => {
       const port: PageStatePort = { attach: () => ({ receive: () => undefined, detach: () => undefined }), withoutScripts: () => undefined }
       const shown = { label: 'plan.html', html: source, state: port }
       const button = Locator.attr('data-hint-action')
-      const forOwner = 'The plugin that saves them is off. Turn it on with `notre plugins enable shared-panels`.'
+      const forOwner = 'The plugin that saves them is off. Enable it with `notre plugins enable shared-panels`.'
       const s = yield* HtmlScene.make(RenderCardNoDeps, {})
       s.resolve(LoadCard, RenderCardMessage.Loaded({ card: { kind: 'html', title: 'plan.html', source, truncated: false, state: port } }))
         .expectMount(SandboxedPage.drawn({ ...shown, fit: { min: 48, max: 360 } }))
@@ -301,7 +301,7 @@ describe('the page and diagram card on Effect UI', () => {
         .toBeAbsent()
       s.subscription('notice', RenderCardMessage.Noticed({ notice: forOwner }))
         .expect(Locator.attr('data-artifact-notice'))
-        .toHaveText('The plugin that saves them is off. Turn it on with notre plugins enable shared-panels.')
+        .toHaveText('The plugin that saves them is off. Enable it with notre plugins enable shared-panels.')
         .expect(Locator.inside(Locator.attr('data-artifact-notice'), Locator.tag('code')))
         .toHaveText('notre plugins enable shared-panels')
         .expect(button)
@@ -310,7 +310,7 @@ describe('the page and diagram card on Effect UI', () => {
         .expectMount(SandboxedPage.drawn(shown))
         .expect(Locator.inside(Locator.attr('data-artifact-fullscreen'), button))
         .toHaveText('Enable shared-panels')
-      s.subscription('notice', RenderCardMessage.Noticed({ notice: 'Not saved now. Ask its owner to turn on the plugin `shared-panels`.' }))
+      s.subscription('notice', RenderCardMessage.Noticed({ notice: 'Not saved now. Ask its owner to enable the plugin `shared-panels`.' }))
         .expect(button)
         .toBeAbsent()
     }),

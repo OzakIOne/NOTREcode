@@ -3,6 +3,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { PreviewCard, PreviewCardEvents } from '@effect/ui-kit'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { decodeSlotConditions } from '@notrecode/runtime-contracts/ui-contribution'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
@@ -22,7 +23,7 @@ describe('an ask id in a message', () => {
     assert.deepStrictEqual([askChip.slot, askIdChip.slot, askCodeChip.slot], ['markdown.inline:ask', 'markdown.inline:id', 'markdown.inline:code'])
     assert.strictEqual(askChip.source.module, '@notrecode/workstream/ui/ask-chip')
     assert.strictEqual(AskChipIsland.events, IslandEvents)
-    const draws = (item: { readonly when: typeof askChip.when }, value: string) => slotWhenHolds({ when: item.when, params: { value } })
+    const draws = (item: { readonly when: typeof askChip.when }, value: string) => slotWhenHolds({ when: decodeSlotConditions(item.when), params: { value } })
     for (const value of ['nvcqa71p', 'ask00003']) assert.isTrue(draws(askChip, value), value)
     for (const value of ['ask0003', 'nvcqa71pq', 'NVCQA71P', 'nvcqa71i']) assert.isFalse(draws(askChip, value), value)
     assert.isTrue(draws(askCodeChip, 'ask00003'))

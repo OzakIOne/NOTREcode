@@ -70,20 +70,20 @@ Lexical `tools.search` puts the right tool first for 18/40 (45%) of these reques
 | 3   | branch this conversation to try another approach   | miss | 14.02 | 944              | threads.fork                                      |
 | 4   | who else has this thread open right now            | 4    | 13.99 | 1,051            | presence.list, presence.watch                     |
 | 5   | start a new conversation                           | miss | 22.47 | 958              | threads.create                                    |
-| 6   | delete old threads for good                        | 1    | 29.41 | 841              | threads.purge, threads.purgeable                  |
+| 6   | delete old threads for good                        | 1    | 29.41 | 841              | threads.delete, threads.deletable                 |
 | 7   | who is on my team                                  | miss | 26.66 | 769              | members.list, orgs.roles.list, orgs.get           |
 | 8   | invite a teammate to the organization              | 1    | 18.25 | 1,012            | members.invite, invites.create                    |
 | 9   | leave a message for another agent                  | 2    | 16.11 | 947              | agents.send                                       |
 | 10  | what did the subagents I started come back with    | 1    | 19.20 | 939              | agent.children                                    |
 | 11  | split this work across several agents at once      | miss | 19.78 | 885              | agent.delegate                                    |
-| 12  | cancel a run that is stuck                         | 1    | 15.32 | 790              | runs.cancel                                       |
+| 12  | cancel a run that is stuck                         | 1    | 15.32 | 790              | runs.stop                                         |
 | 13  | pause this run and pick it up tomorrow             | 1    | 18.46 | 772              | runs.pause, runs.resume                           |
 | 14  | replay a run from its transcript                   | 1    | 30.29 | 1,004            | runs.replay                                       |
 | 15  | retry the part of the run that failed              | 1    | 20.13 | 912              | runs.retry, runs.resume                           |
 | 16  | search the web for the release notes               | 2    | 9.88  | 821              | web.search                                        |
 | 17  | grab that page and give me readable text           | 2    | 13.61 | 1,110            | web.fetch                                         |
 | 18  | which web search providers are configured          | 1    | 8.32  | 825              | web.providers                                     |
-| 19  | sign a new browser into this server                | 3    | 20.42 | 955              | web.login, web.open                               |
+| 19  | sign a new browser into this server                | 3    | 20.42 | 955              | web.signIn, web.open                              |
 | 20  | log out a browser session                          | 3    | 8.13  | 910              | web.revoke                                        |
 | 21  | approve the sign-in request waiting for me         | 1    | 7.59  | 974              | web.approveAccess                                 |
 | 22  | store the API key for the model provider           | 5    | 10.93 | 972              | secrets.set                                       |
@@ -116,7 +116,7 @@ Lexical `tools.search` puts the right tool first for 18/40 (45%) of these reques
 | start a new conversation                           | threads.create                          | runs.start, agents.send, threads.import, threads.side.open, runs.kinds                      | The commonest request: should be a short hop.                                     |
 | who is on my team                                  | members.list, orgs.roles.list, orgs.get | envelopes.get, members.invitations, compositions.history, web.sessions, threads.access      | Team, member, organization: three vocabularies.                                   |
 | split this work across several agents at once      | agent.delegate                          | plans.approve, goals.block, docklayout.get, reviews.list, goals.create                      | Parallelism as an intent: nothing says `delegate`.                                |
-| free up the space old artifacts take               | artifacts.prune                         | artifacts.release, threads.purgeable, artifacts.list, artifacts.get, artifacts.remove       | A goal, not an action: `prune` is nowhere in the query.                           |
+| free up the space old artifacts take               | artifacts.prune                         | artifacts.release, threads.deletable, artifacts.list, artifacts.get, artifacts.remove       | A goal, not an action: `prune` is nowhere in the query.                           |
 | back up everything in this installation            | installation.backup                     | participants.set, threads.fork, agent.children, health.dismiss, installation.restorePreview | `back up` against the id `backup`: a spacing-only match.                          |
 | run something every morning at nine                | triggers.create                         | tools.call, mcp.servers.refresh, inbox.markAllRead, artifacts.prune, compositions.resolve   | A schedule described as a habit: no `cron`, no `trigger`.                         |
 | what is waiting for me in my inbox                 | inbox.list, inbox.counts                | inbox.archive, inbox.unarchive, inbox.markUnread, inbox.snooze, inbox.get                   | Either the list or the count reads as an answer.                                  |
@@ -129,7 +129,7 @@ Lexical `tools.search` puts the right tool first for 18/40 (45%) of these reques
 | leave a message for another agent           | 2    | agents.send                                     | presence.leave                                         |
 | search the web for the release notes        | 2    | web.search                                      | web.providers                                          |
 | grab that page and give me readable text    | 2    | web.fetch                                       | artifacts.put                                          |
-| sign a new browser into this server         | 3    | web.login, web.open                             | web.servers, invites.create                            |
+| sign a new browser into this server         | 3    | web.signIn, web.open                            | web.servers, invites.create                            |
 | log out a browser session                   | 3    | web.revoke                                      | web.extend, web.sessions                               |
 | store the API key for the model provider    | 5    | secrets.set                                     | usage.report, threads.model, web.search, web.providers |
 | what secrets are configured here            | 2    | secrets.list                                    | secrets.set                                            |

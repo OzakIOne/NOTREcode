@@ -16,11 +16,19 @@ describe('the keeper formats', () => {
       const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(JSON.stringify(formats)))
       assert.deepStrictEqual(
         { version: keeperProtocol, formats: hash.slice(0, 16) },
-        { version: 5, formats: '3b5de5807dbe8eab' },
+        { version: 6, formats: 'a822eec217fc1798' },
         'a format changed: raise keeperProtocol and PROTOCOL in native/helper.blood, teach the native keeper the change, add the open line for its rebuild to plans/work/native-keeper.md, then record both here',
       )
     }).pipe(Effect.provide(Digest.layerWebCrypto)),
   )
+
+  it('reads a running session from before the upgrade and keeps live command IDs from either keeper', () => {
+    const record = { runId: 'session', pid: 1, port: 2, token: 'fixture', childPid: null, owner: { home: 'scratch', pid: 3 }, account: null }
+    const counts = { tasks: 2, polls: 1 }
+    for (const background of [counts, { ...counts, callIds: ['bash', 'monitor'] }]) {
+      assert.deepStrictEqual(Schema.decodeUnknownSync(KeeperRecord)({ ...record, background }).background, background)
+    }
+  })
 
   it.effect('have the same version in the native keeper', () =>
     Effect.gen(function* () {

@@ -12,7 +12,7 @@ import { lastServe } from '../src/last-serve.ts'
 import { ServedAddress, served } from '../src/served.ts'
 
 /**
- * `<home>/servers/served.json` is how everything else finds the running `notre serve`: `notre web login` mints a link from it,
+ * `<home>/servers/served.json` is how everything else finds the running `notre serve`: `notre web sign-in` mints a link from it,
  * `notre serve --restart` waits for the successor to record itself in it, and a second `notre serve` reads it to tell a home it
  * already serves from one an older build holds. A record that is silently not written leaves those commands waiting on a
  * file that never appears (five minutes of `serve restart` on 2026-12-07), and a stop that removes a successor's record
@@ -152,6 +152,21 @@ describe('the address file a `notre serve` records', () => {
   )
 
   live(
+    'the record says which terminals the server takes, and nothing about them when it takes none',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const address = { home: dirs.home, url: 'http://127.0.0.1:7340' }
+        const terminals = { project: '/p', envKey: '0123456789abcdef', protocol: { min: 1, max: 2 } }
+        yield* served.record({ ...address, terminals })
+        assert.deepStrictEqual(decode(yield* dirs.fs.readFileString(dirs.recordFile)).terminals, terminals)
+        yield* served.record(address)
+        assert.notProperty(decode(yield* dirs.fs.readFileString(dirs.recordFile)), 'terminals')
+      }),
+    10_000,
+  )
+
+  live(
     'a handover never leaves the path without a record a reader can find',
     () =>
       Effect.gen(function* () {
@@ -245,7 +260,7 @@ describe('how long a command waits for a busy `notre serve`', () => {
         const stopped = yield* thinServerTarget({}).pipe(Effect.provide(Layer.merge(environment, output.layer)), Effect.flip)
         assert.strictEqual(stopped.code, 'timeout')
         assert.include(stopped.message, url)
-        assert.include(stopped.hint, 'Try again, or run `notre serve --restart`')
+        assert.include(stopped.hint, 'Retry, or run `notre serve --restart`')
         assert.strictEqual(yield* output.stdout, '', 'a `--json` reader sees nothing of the wait')
         assert.lengthOf((yield* output.stderr).trim().split('\n'), 1)
         assert.include(yield* output.stderr, `${url} is busy`)
@@ -432,3 +447,23 @@ describe('a command sends a secret only to a server that proved who it is', () =
     10_000,
   )
 })
+
+live(
+  'web login points from a stale default home to the sibling that answers health checks',
+  () =>
+    Effect.gen(function* () {
+      const { home, fs, path } = yield* scratch
+      const { url, received } = yield* listener(() => Effect.succeed(undefined))
+      const sibling = path.join(home, '.notrecode-serve')
+      const current = path.join(home, '.notrecode', 'servers')
+      yield* fs.makeDirectory(current, { recursive: true })
+      const stale = { schema: 3, pid: 2147483647, url, startedAt: 0, safe: false, safeHint: null }
+      yield* fs.writeFileString(path.join(current, 'served.json'), JSON.stringify(stale))
+      yield* served.record({ home: sibling, url })
+      const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home } }))
+      const failure = yield* served.requireOrigin.pipe(Effect.provide(environment), Effect.flip)
+      assert.include(failure.hint, `NOTRECODE_HOME=${sibling} notre web sign-in`)
+      assert.lengthOf(yield* received, 1)
+    }),
+  10_000,
+)

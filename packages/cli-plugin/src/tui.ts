@@ -76,6 +76,8 @@ interface ScreenAction {
   readonly label: string
   readonly operation: string
   readonly input: (row: ScreenRow) => Schema.Json
+  /** Before running, add the picked model and its CLI agent, if any, to this action's object input only. */
+  readonly pickModel?: true
   /** The key must be pressed twice, once to ask and once to run: for operations that change something. */
   readonly confirm: boolean
   /**
@@ -325,7 +327,7 @@ export class ScreenSpecs {
     if (Result.isFailure(decoded))
       throw new ScreenOutputMismatch({
         message: `the operation output does not match the screen: ${String(decoded.failure)}`,
-        hint: 'upgrade the client and the server to the same version',
+        hint: 'update the client and the server to the same version',
       })
     return decoded.success
   }
@@ -447,6 +449,11 @@ const input = (options: {
   const fill = (value: Schema.Json): Schema.Json | undefined => {
     if (value === '{threadId}') return options.threadId ?? undefined
     if (typeof value === 'string' && value.startsWith('{input.') && value.endsWith('}')) return options.given[value.slice('{input.'.length, -1)]
+    if (Array.isArray(value))
+      return value.flatMap(item => {
+        const filled = fill(item)
+        return filled === undefined ? [] : [filled]
+      })
     if (isJsonObject(value)) return fillObject(value)
     return value
   }

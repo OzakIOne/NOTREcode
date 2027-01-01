@@ -2,6 +2,7 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { decodeSlotConditions } from '@notrecode/runtime-contracts/ui-contribution'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
@@ -20,7 +21,7 @@ describe('an operation id in inline code', () => {
     assert.strictEqual(operationChip.slot, 'markdown.inline:code')
     assert.strictEqual(operationChip.source.module, '@notrecode/compositions/ui/operation-chip')
     assert.strictEqual(OperationChipIsland.events, IslandEvents)
-    const draws = (value: string) => slotWhenHolds({ when: operationChip.when, params: { value } })
+    const draws = (value: string) => slotWhenHolds({ when: decodeSlotConditions(operationChip.when), params: { value } })
     for (const value of ['runs.list', 'agent.interrupt', 'agent.external.sessions.wake', 'threads.pullRequest.list']) assert.isTrue(draws(value), value)
     for (const value of ['cancelled', 'a8c03454', 'Runs.list', 'runs.', 'runs..list', 'thread-1', 'src/a.ts']) assert.isFalse(draws(value), value)
   })

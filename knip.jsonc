@@ -287,6 +287,8 @@
       "entry": [
         "public/sw.js",
         "public/theme-boot.js",
+        // index.html loads the editor's font path by URL, before any module (`apps/web/test/excalidraw-fonts.test.ts`).
+        "public/excalidraw-boot.js",
         "test/fixtures/*.ts",
         // `test/fixtures/schema-exchange-plugin.ts` serves this folder's module to the page by path.
         "test/fixtures/schema-exchange/ui/*.js",

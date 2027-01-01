@@ -114,6 +114,7 @@ export const defaultOperationRights = {
   'handoff.brief': 'read',
   // What people set together in a thread is read with the thread. The kinds are what plugins declared, of no thread.
   'sharedPanels.get': 'read',
+  'sharedPanels.history': 'read',
   'sharedPanels.watch': 'read',
   // Who looks, and where, is seen by everyone who may read the panel; a reader shows where they are too.
   'sharedPanels.look': 'read',
@@ -178,6 +179,9 @@ export const defaultOperationRights = {
   'comments.add': 'comment',
   'comments.resolve': 'comment',
   'comments.edit': 'comment',
+  // What a thing a comment names reads as now, asked before the comment is stored: whoever reads the thread may ask.
+  // `comments.anchorKinds` names no thread and lists only declarations, so it is not guarded here.
+  'comments.anchorAt': 'read',
   // Line comments (multiplayer M14, D53): drafts are the caller's own on the thread, so even listing them is commenting;
   // a viewer has none. Sending them is a message to the agent, so `queue`, on the thread `to` moves them to as well.
   // Sending them to people (M15) adds the comments' discussions, so `comment`, like `comments.add` each one makes.
@@ -218,7 +222,7 @@ export const defaultOperationRights = {
   'triggers.enable': 'steer',
   'triggers.disable': 'steer',
   'triggers.remove': 'steer',
-  'triggers.fire': 'steer',
+  'triggers.runNow': 'steer',
   'wake.me': 'steer',
   'workspaces.create': 'steer',
   'workspaces.snapshot': 'steer',
@@ -289,6 +293,10 @@ export const defaultOperationRights = {
   'sharedPanels.change': 'edit',
   // An installed plugin's write of a kind it declares, for the person or agent whose call it answers: the same right.
   'sharedPanels.changeAs': 'edit',
+  'sharedPanels.undo': 'edit',
+  'sharedPanels.revertRun': 'edit',
+  'sharedPanels.restore': 'edit',
+  'sharedPanels.compact': 'manage',
   // A page's error reports are kept from people who may post in the thread.
   'artifacts.pageErrors.report': 'queue',
   // Posts the page's reports as the person's message: the right to post.
@@ -349,6 +357,7 @@ export const defaultOperationRights = {
   'vcs.abandon.set': 'steer',
   'vcs.bookmark.set': 'steer',
   'vcs.describe': 'steer',
+  'vcs.describe.set': 'steer',
   'vcs.duplicate': 'steer',
   'vcs.edit': 'steer',
   'vcs.fetch': 'steer',
@@ -372,7 +381,7 @@ export const defaultOperationRights = {
   'landing.requeue': 'approve',
   'vcs.push': 'approve',
   'threads.setProject': 'manage',
-  'threads.purge': 'manage',
+  'threads.delete': 'manage',
   'runs.prune': 'manage',
   'chatBridge.bind': 'manage',
   'chatBridge.move': 'manage',
@@ -404,7 +413,7 @@ export const defaultOperationRights = {
   'threads.handoff': 'steer',
   'advisor.ask': 'steer',
   'runs.start': 'steer',
-  'runs.cancel': 'steer',
+  'runs.stop': 'steer',
   'runs.pause': 'steer',
   'runs.resume': 'steer',
   'runs.retry': 'steer',
@@ -461,6 +470,7 @@ const operationsNeeding = (needed: ReadonlyArray<Right>) =>
     .map(([operation]) => operation)
 /** A member shares, unshares, publishes or hands a capability only on threads it created (the creator rule), never by role. */
 const sharingOperations = new Set([
+  'sharedPanels.compact',
   'threads.share',
   'threads.unshare',
   'threads.approvals.set',
@@ -634,7 +644,10 @@ const covers = (granted: ReadonlyArray<Right>, right: Right) => granted.includes
  * otherwise the member's role decides by operation pattern.
  */
 const decide = (options: DecideOptions): Decision => {
+  const compact = options.operation === 'sharedPanels.compact'
+  const ownerOnly = 'Ask the thread creator or an administrator to compact panel history.'
   if (isGuestSubject(options.subject)) {
+    if (compact) return deny(ownerOnly)
     if (options.thread === undefined)
       return deny(`a guest acts only on the thread it was invited to, and ${options.operation} names none; ask for a new invitation to that thread`)
     const right = options.right
@@ -648,6 +661,8 @@ const decide = (options: DecideOptions): Decision => {
   if (org === undefined) return allow
   const membership = membershipOf(options.snapshot, { org: org.id, subject: options.subject, project })
   if (isAdminRole(membership?.role)) return allow
+  // A delegated manage grant does not transfer ownership of history.
+  if (compact && (!membership || options.thread?.createdBy !== options.subject)) return deny(ownerOnly)
   if (options.thread !== undefined) {
     if (membership !== undefined && options.thread.createdBy === options.subject) return allow
     const setting = settingOf({ snapshot: options.snapshot, thread: options.thread, defaultVisibility: options.defaultVisibility })
@@ -793,7 +808,7 @@ export const Policy = {
   owners,
   matches,
   /**
-   * A browser joiner of one invitation (`guest:<inviteId>:<n>`, numbered per use, minted only by `web.guestLogin`), or a
+   * A browser joiner of one invitation (`guest:<inviteId>:<n>`, numbered per use, minted only by `web.guestSignIn`), or a
    * person posting in a chat thread bridged to a notrecode thread (`bridge:<platform>:<user>`, multiplayer M45, D116).
    * Both hold only their exact grant on the thread they were admitted to, even where no organization is enforced: a
    * bridged person reached the thread through an open channel, not through an account the owner trusts.

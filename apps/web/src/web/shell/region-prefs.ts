@@ -6,6 +6,9 @@ import { Schema } from 'effect'
  */
 export const RegionPrefs = Schema.Struct({
   hidden: Schema.optionalKey(Schema.Array(Schema.String)),
+  destinations: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  views: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  labels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   order: Schema.optionalKey(Schema.Array(Schema.String)),
   shown: Schema.optionalKey(Schema.Array(Schema.String)),
 })

@@ -73,7 +73,7 @@ const followSession = (credential: HeldCredential, client: TransportClient) =>
 const followOnConnect = (credential: HeldCredential) => Effect.flatMap(KernelClient, client => Effect.sync(() => void followSession(credential, client)))
 
 /**
- * The served page: a link's code (a login link, an invitation) is traded for a session and kept; a kept session is
+ * The served page: a link's code (a sign-in link, an invitation) is traded for a session and kept; a kept session is
  * proven and reused. A browser holding neither, at this machine, gets the server's own credential (PP7) and skips the
  * sign-in screen; everyone else signs in.
  */
@@ -166,7 +166,7 @@ export const enterServed = async (input: {
     return showLogin(input.container, {
       mode: 'expired',
       error: 'the server no longer accepts this session',
-      hint: 'Run `notre web login` for a fresh link.',
+      hint: 'Run `notre web sign-in` for a fresh link.',
     })
   }
   // oxlint-disable-next-line effect-antislop/no-domain-effect-run -- the served page's boot, before any runtime exists: the entry's own boundary

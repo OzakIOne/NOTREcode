@@ -169,13 +169,13 @@
           "accounts.list",
           "accounts.status",
           "accounts.refresh",
-          "accounts.login",
+          "accounts.signIn",
           "accounts.adopt"
         ]
       },
       {
         "screen": "harnesses",
-        "title": "Harnesses",
+        "title": "Agent CLIs",
         "slash": "harnesses",
         "module": "./tui/harnesses",
         "operations": [

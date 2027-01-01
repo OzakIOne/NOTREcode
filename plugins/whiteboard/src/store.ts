@@ -17,6 +17,8 @@ import {
   StaleBoardRevision,
   type whiteboardCreate,
   type whiteboardDraw,
+  DrawResult,
+  drawRetentionMs,
   type whiteboardList,
   type whiteboardUpdate,
 } from './contracts.ts'
@@ -69,8 +71,19 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '003-whiteboard-purging',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`CREATE TABLE whiteboard_purging (thread TEXT NOT NULL PRIMARY KEY)`)),
   },
+  {
+    id: '004-whiteboard-draws',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`CREATE TABLE whiteboard_draws (
+        board TEXT NOT NULL, request TEXT NOT NULL, answer TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (board, request)
+      )`),
+    ),
+  },
 ]
 
+const DrawAnswer = Schema.fromJsonString(DrawResult)
+const decodeAnswers = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ answer: DrawAnswer })))
+const encodeAnswer = Schema.encodeEffect(DrawAnswer)
 const decodeThreads = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ thread: Schema.String })))
 const decodeThreadBoards = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.String, thread: Schema.NullOr(Schema.String), title: Schema.String, deleted_at: Schema.NullOr(Schema.Number) })),
@@ -90,7 +103,6 @@ const Row = Schema.Struct({
 type Row = typeof Row.Type
 const SceneRow = Schema.Struct({ ...Row.fields, scene_json: Schema.String, copied_at: Schema.NullOr(Schema.Number) })
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 const decodeSceneRows = Schema.decodeUnknownEffect(Schema.Array(SceneRow))
 const decodeCopiedRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ ...Row.fields, copied: Schema.Int })))
 /** Stored rows go through the contract, so a hand-edited or half-written row cannot enter the domain. */
@@ -159,6 +171,7 @@ type WriteRefusal = BoardInputInvalid | StaleBoardRevision | BoardStorageFailure
 
 /** What a board copied into its shared panel is read and changed through (`shared.ts`). */
 export interface SharedWrites {
+  readonly summary: (board: BoardSummary) => Effect.Effect<BoardSummary, BoardStorageFailure, Kernel>
   /** Its drawing, and the revision of its panel, which is the board's. */
   readonly scene: (board: BoardSummary) => Effect.Effect<{ readonly scene: Scene; readonly revision: number }, BoardStorageFailure, Kernel>
   readonly draw: (
@@ -220,8 +233,8 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     const anyScope = project === null && thread === null ? 1 : 0
     // Explicit filters intersect; the caller's own scope is a union (its thread's boards and its project's boards).
     const match = explicit ? 1 : 0
-    const rows = yield* decodeRows(
-      yield* sql`SELECT id, project, thread, title, revision, element_count, created_at, updated_at, deleted_at FROM whiteboard_boards
+    const rows = yield* decodeCopiedRows(
+      yield* sql`SELECT id, project, thread, title, revision, element_count, created_at, updated_at, deleted_at, copied_at IS NOT NULL AS copied FROM whiteboard_boards
         WHERE (${includeDeleted} = 1 OR deleted_at IS NULL)
           AND (${anyScope} = 1
             OR (${match} = 1 AND (${project} IS NULL OR project = ${project}) AND (${thread} IS NULL OR thread = ${thread}))
@@ -230,7 +243,9 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     )
     yield* Effect.annotateCurrentSpan({ 'whiteboard.boards': rows.length })
 
-    return { boards: yield* Effect.forEach(rows, summaryOf) }
+    const boards = yield* Effect.forEach(rows, row => (row.copied === 1 ? Effect.flatMap(summaryOf(row), options.shared.summary) : summaryOf(row)))
+
+    return { boards }
   }, asStorageFailure)
 
   const read = Effect.fn('whiteboard read')(function* (input: { readonly boardId: string }) {
@@ -310,13 +325,29 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
     )
   }, asStorageFailure)
 
+  // Answers written before the first open still count after the drawing moves to its panel.
+  const priorDraw = Effect.fnUntraced(function* ({ boardId, idempotencyKey }: DrawInput) {
+    if (idempotencyKey === undefined) return undefined
+    const cutoff = (yield* Clock.currentTimeMillis) - drawRetentionMs
+    const rows = yield* decodeAnswers(
+      yield* sql`SELECT answer FROM whiteboard_draws WHERE board = ${boardId} AND request = ${idempotencyKey} AND at >= ${cutoff}`,
+    )
+
+    return rows[0]?.answer
+  })
+
   const draw = Effect.fn('whiteboard draw')(function* (input: DrawInput) {
     const row = yield* load(input.boardId)
     if (row.deleted_at !== null) return yield* deleted()
-    if (row.copied_at !== null) return yield* options.shared.draw(yield* summaryOf(row), input)
+    if (row.copied_at !== null) {
+      const prior = yield* priorDraw(input)
+      return prior ?? (yield* options.shared.draw(yield* summaryOf(row), input))
+    }
 
     return yield* sql.withTransaction(
       Effect.gen(function* () {
+        const prior = yield* priorDraw(input)
+        if (prior !== undefined) return prior
         const current = yield* checkedForWrite(input.boardId, input.expectedRevision)
         const drawn = yield* SceneModel.draw({ existing: current.scene.elements, shapes: input.shapes, now: yield* Clock.currentTimeMillis }).pipe(
           Effect.mapError(shapeRefused),
@@ -330,7 +361,13 @@ export const makeBoards = Effect.fnUntraced(function* (options: { readonly maxSc
         })
         yield* Effect.annotateCurrentSpan({ 'whiteboard.board': board.id, 'whiteboard.shapes': drawn.ids.length })
 
-        return { board, ids: drawn.ids }
+        const answer = { board, ids: drawn.ids }
+        if (input.idempotencyKey !== undefined) {
+          yield* sql`DELETE FROM whiteboard_draws WHERE board = ${board.id} AND at < ${board.updatedAt - drawRetentionMs}`
+          yield* sql`INSERT INTO whiteboard_draws (board, request, answer, at) VALUES (${board.id}, ${input.idempotencyKey}, ${yield* encodeAnswer(answer)}, ${board.updatedAt})`
+        }
+
+        return answer
       }),
     )
   }, asStorageFailure)

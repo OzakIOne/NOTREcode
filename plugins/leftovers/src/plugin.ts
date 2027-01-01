@@ -39,7 +39,7 @@ import {
   leftoversReleaseCheck,
   leftoversRemove,
   leftoversOpenSaved,
-  leftoversRescue,
+  leftoversKeepCopy,
   leftoversScan,
   leftoversUndeclare,
   isReleasedThroughOwner,
@@ -209,7 +209,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
       leftoversLastCleanup,
       leftoversLand,
       leftoversAbandon,
-      leftoversRescue,
+      leftoversKeepCopy,
       leftoversOpenSaved,
       leftoversRemove,
       leftoversOwn,
@@ -246,7 +246,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         if (home === undefined)
           return yield* new LeftoverFailure({
             message: 'neither NOTRECODE_HOME nor HOME is set, so the ownership ledger has no home',
-            hint: 'Pass `home` to leftoversPlugin, or set NOTRECODE_HOME to the directory notrecode keeps its data in.',
+            hint: 'Pass `home` to leftoversPlugin, or set NOTRECODE_HOME to the folder notrecode keeps its data in.',
           })
         if (Option.isNone(fs) || Option.isNone(path))
           return yield* new LeftoverFailure({
@@ -606,7 +606,12 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
               skipped: [],
             } satisfies Gated
           const criteria = criteriaOf(input)
-          const { items, kinds } = yield* list(wire(criteria))
+          const { items, kinds } = yield* list({
+            ...wire(criteria),
+            ...(action === 'remove' && criteria.thread === null
+              ? { kinds: [...Actions.groupIdsByKind(input.ids).keys()].filter(kind => configured.includes(kind)), refresh: true }
+              : {}),
+          })
           const receipt = Actions.receiptOf({ action, ids: input.ids, items, kinds, userHome })
 
           const bound = input.thread !== undefined || input.ids.some(isReleasedThroughOwner)
@@ -614,11 +619,11 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
             return {
               ready: new Map<string, string>(),
               refused: new Map(
-                input.ids.map(id => [id, 'A thread’s cleanup acts only on the receipt you read: run leftovers.preview and pass its token as expectedToken.']),
+                input.ids.map(id => [id, 'A thread’s clean-up acts only on the receipt you read: run leftovers.preview and pass its token as expectedToken.']),
               ),
               skipped: [],
             } satisfies Gated
-          if (input.expectedToken !== undefined && input.expectedToken !== receipt.token)
+          if (input.expectedToken !== undefined && !Actions.accepts(input.expectedToken, receipt))
             return {
               ready: new Map<string, string>(),
               refused: new Map(input.ids.map(id => [id, Actions.staleOf({ expected: input.expectedToken ?? '', action, ids: input.ids, items })])),
@@ -683,7 +688,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         })
 
       /** Copies the ignored files out before a removal, which is the only thing that makes them survive the folder. */
-      const rescue = (input: typeof leftoversRescue.input.Type) =>
+      const rescue = (input: typeof leftoversKeepCopy.input.Type) =>
         Effect.gen(function* () {
           const { ready, refused } = yield* gate(input, 'rescue')
           const answered = new Map<string, ActionResult>([...refused].map(([id, message]) => [id, { id, done: false, message }]))
@@ -729,7 +734,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
                 })
               }),
             { concurrency: 2 },
-          ).pipe(Effect.withSpan('leftovers rescue', { attributes: { count: ready.size } }))
+          ).pipe(Effect.withSpan('leftovers keep copy', { attributes: { count: ready.size } }))
 
           return { ...Actions.resultsOf(input.ids, answered), saved }
         })
@@ -940,7 +945,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
           const thread = invocation.scope.thread
           if (thread === undefined)
             return yield* new LeftoverFailure({
-              message: 'leftovers.declare needs a thread: the declaration is released by that thread’s cleanup, and this call has none',
+              message: 'leftovers.declare needs a thread: the declaration is released by that thread’s clean-up, and this call has none',
               hint: 'Declare from inside the thread that created the resource; a resource no thread owns is left to the leftovers sweep.',
             })
           const refusal = Option.isNone(path) ? 'this installation has no Path service' : declarationRefusal(path.value, input)
@@ -1014,7 +1019,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         contribute(leftoversLastCleanup).impl({ name: 'kept result', strength: 'default', run: () => readLastCleanup }),
         contribute(leftoversLand).impl({ name: 'fan-out', strength: 'default', run: input => changing(land(input)) }),
         contribute(leftoversAbandon).impl({ name: 'fan-out', strength: 'default', run: input => changing(abandon(input)) }),
-        contribute(leftoversRescue).impl({ name: 'fan-out', strength: 'default', run: input => changing(rescue(input)) }),
+        contribute(leftoversKeepCopy).impl({ name: 'fan-out', strength: 'default', run: input => changing(rescue(input)) }),
         contribute(leftoversOpenSaved).impl({ name: 'file-manager', strength: 'default', run: openSaved }),
         contribute(leftoversRemove).impl({ name: 'fan-out', strength: 'default', run: remove }),
         contribute(leftoversOwn).impl({ name: 'ledger', strength: 'default', run: own }),

@@ -1,3 +1,4 @@
+import { registerTrackerSources, trackerSources } from '@notrecode/outside-sync/sources'
 import { DecisionCallers } from '@notrecode/runtime-contracts/decision-advice'
 import { entries as catalogRows } from './exposures.ts'
 import { backlogMentions } from './mentions.ts'
@@ -55,10 +56,10 @@ import { BacklogSettings, defaultColumns } from './settings.ts'
 import { backlogDispatchOrder, executorDispatchContributions } from './executor-dispatch.ts'
 import { makeStore, migrations } from './store.ts'
 import { titleContributions } from './titles.ts'
-import { syncSource } from './sync.ts'
+import { importTracker } from './tracker-import.ts'
 import { backlogWorkSource } from './work-source.ts'
-import { makeGithubTracker } from './trackers/github.ts'
-import { makeLinearTracker, type ResolveSecret } from './trackers/linear.ts'
+import { makeGithubTracker } from './github-tracker.ts'
+import { makeLinearTracker, type ResolveSecret } from './linear-tracker.ts'
 import {
   addCommand,
   addMessageMenuItem,
@@ -186,11 +187,11 @@ const textOf = (parts: ReadonlyArray<{ readonly _tag: string }>) =>
   parts.flatMap(part => (part._tag === 'Text' && 'text' in part && typeof part.text === 'string' ? [part.text] : [])).join('\n')
 
 /** The operations this plugin provides: the board and item seams plus the reviewed-order dispatch. */
-const backlogOperations = [...operations, backlogDispatchOrder] as const
+export const backlogOperations = [...operations, backlogDispatchOrder, trackerSources] as const
 
 /**
  * The backlog: items on a configurable board, claims so two agents never take the same item, item → thread + workspace
- * + agent run → review gate → done, `b:<id>` references, receipts, and two-way tracker sync (GitHub via `gh`, Linear).
+ * + agent run → review → done, `b:<id>` references, receipts, and two-way tracker sync (GitHub via `gh`, Linear).
  * Setup needs the `SqlClient` the entry point provides; the reviews, threads and runs seams are optional.
  */
 export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
@@ -206,17 +207,18 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
       const backlog = yield* makeBacklog({ store: makeStore(sql), settings })
       const github = yield* makeGithubTracker
       const linear = yield* makeLinearTracker({ resolveSecret }).pipe(Effect.provide(http ?? FetchHttpClient.layer))
-      const sources = settings.sources ?? []
 
       const sync = (only: string | undefined) =>
         Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const sources = (yield* kernel.invoke(trackerSources, {})).filter(row => row.backlog).map(row => row.source)
           const chosen = sources.filter(source => only === undefined || source.id === only)
           if (only !== undefined && chosen.length === 0)
             return yield* new BacklogFailure({
               message: `no tracker source "${only}"`,
               hint: `configure it under plugins.builtin.backlog.config.sources, or use one of: ${sources.map(source => source.id).join(', ') || 'none'}`,
             })
-          return yield* Effect.forEach(chosen, source => syncSource(backlog, source))
+          return yield* Effect.forEach(chosen, source => importTracker(backlog, source))
         })
 
       const reconcile = (withSources: boolean) =>
@@ -294,6 +296,18 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
       // `@backlog:<id>` in a person's message: the item reaches the thread's turns (`mentions.ts`).
       const mentions = yield* backlogMentions(id => backlog.get(id))
 
+      const reviewDecided = (review: typeof reviewsReject.output.Type, decision: 'accepted' | 'changes-requested' | 'rejected') =>
+        backlog
+          .onReviewDecided({
+            threadId: review.threadId,
+            runId: review.runId,
+            reviewId: review.id,
+            decision,
+            note: review.note,
+            integration: review.integration,
+          })
+          .pipe(logged('a review decision did not move its item'))
+
       return [
         // The harness catalog's rows moved here (composition wave 6c): `defaults: true` keeps `mcp.defaultExposures: false` dropping them.
         whenLoaded(exposeTools({ name: 'backlog-catalog', defaults: true, entries: catalogRows })),
@@ -354,13 +368,23 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
         contribute(backlogStartSelection).impl({ name: 'default', strength: 'default', run: backlog.startSelection }),
         contribute(backlogReconcile).impl({ name: 'default', strength: 'default', run: input => reconcile(input.sources !== false) }),
         contribute(backlogSync).impl({ name: 'default', strength: 'default', run: input => sync(input.source) }),
+        contribute(trackerSources).impl({ name: 'empty-board', strength: 'normal', run: () => Effect.succeed([]) }),
+        registerTrackerSources('configured', 'backlog', settings.sources ?? []),
         contribute(backlogSources).impl({
           name: 'sqlite',
           strength: 'default',
           run: () =>
-            Effect.map(backlog.store.sourceState(), state =>
-              sources.map(source => ({ source, lastSync: state.get(source.id)?.last_sync ?? null, lastError: state.get(source.id)?.last_error ?? null })),
-            ),
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const sources = yield* kernel.invoke(trackerSources, {})
+              const state = yield* backlog.store.sourceState()
+
+              return sources.map(({ source }) => ({
+                source,
+                lastSync: state.get(source.id)?.last_sync ?? null,
+                lastError: state.get(source.id)?.last_error ?? null,
+              }))
+            }),
         }),
         contribute(backlogWatch).impl({
           name: 'pubsub',
@@ -417,7 +441,7 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
               ),
           }),
         ),
-        // Item runs always end in a review unless config says `reviewMode: off`: the gate is raised for their threads only.
+        // Item runs always end in a review unless config says `reviewMode: off`: the review is raised for their threads only.
         whenLoaded(
           contribute(reviewsMode).finalize({
             name: 'item-runs',
@@ -449,9 +473,19 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
                       .pipe(logged('a skipped review did not settle its item')),
           }),
         ),
+        whenLoaded(
+          contribute(reviewsAccept).observe({
+            name: 'item-decision',
+            tap: event =>
+              event._tag === 'Succeeded'
+                ? Effect.forEach(event.output.outcomes, outcome => (outcome._tag === 'Accepted' ? reviewDecided(outcome.review, 'accepted') : Effect.void), {
+                    discard: true,
+                  })
+                : Effect.void,
+          }),
+        ),
         ...(
           [
-            [reviewsAccept, 'accepted'],
             [reviewsRequestChanges, 'changes-requested'],
             [reviewsReject, 'rejected'],
           ] as const
@@ -459,19 +493,7 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
           whenLoaded(
             contribute(operation).observe({
               name: 'item-decision',
-              tap: event =>
-                event._tag === 'Succeeded'
-                  ? backlog
-                      .onReviewDecided({
-                        threadId: event.output.threadId,
-                        runId: event.output.runId,
-                        reviewId: event.output.id,
-                        decision,
-                        note: event.output.note,
-                        integration: event.output.integration,
-                      })
-                      .pipe(logged('a review decision did not move its item'))
-                  : Effect.void,
+              tap: event => (event._tag === 'Succeeded' ? reviewDecided(event.output, decision) : Effect.void),
             }),
           ),
         ),

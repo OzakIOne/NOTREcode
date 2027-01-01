@@ -94,7 +94,7 @@ check "the selection budget no longer sizes a refused-selection gate" '[ "$(grep
 rm -f "$T/x/map/results.json"; slow_runs 0
 run_gate
 check "with no record at all the gate runs the line's file and the guards only" '[ "$(grep -o "[^ ]*\.test\.ts" <<<"$VITESTARGS" | sort -u | tr "\n" " ")" = "changed.test.ts tooling-guard.test.ts " ]'
-check "with no record the note says so instead of claiming 900 recorded seconds" 'echo "$GATENOTE" | grep -q "no recorded seconds on this host: only the line.s test files and the tree guards ran"'
+check "with no record the note says so instead of claiming 900 recorded seconds" 'echo "$GATENOTE" | grep -q "no recorded seconds on this machine: only the line.s test files and the tree guards ran"'
 check "with no record everything else is untested for main-check" 'echo "$GATENOTE" | grep -q "untested 13 ("'
 [ "${STUB_DEBUG:-0}" = 1 ] && { echo "--- out"; cat "$T/out"; echo "--- note"; echo "$GATENOTE"; echo "--- args"; echo "$VITESTARGS"; echo "--- deferred"; cat "$G/deferred.full" 2>/dev/null; }
 echo "pass=$pass fail=$fail"

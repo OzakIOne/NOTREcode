@@ -3,7 +3,7 @@ import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { threadsShare, threadsUnshare } from '@notrecode/members/contracts'
-import { threadsArchive, threadsPurge } from '@notrecode/threads/contracts'
+import { threadsArchive, threadsDelete } from '@notrecode/threads/contracts'
 import { builtin } from '@notrecode/runtime'
 import { exposureOf, defaultExposure, guestExposure, uiExposure } from '@notrecode/runtime-contracts/exposure-groups'
 import { sharePanel } from '@notrecode/runtime-contracts/shared-panels'
@@ -27,7 +27,7 @@ const counter = builtin({
     }),
   ],
 })
-const withCounter = { also: ['shared-panels'], own: [counter] }
+const withCounter = { own: [counter] }
 
 const at = (thread: string) => ({ thread, kind: 'counter', id: 'votes' })
 const decodePanels = Schema.decodeUnknownEffect(Schema.Struct({ panels: Schema.Array(Schema.Struct({ values: Schema.Record(Schema.String, Schema.Json) })) }))
@@ -165,7 +165,7 @@ describe('the values of a shared panel follow the rights on their thread', { tim
         }
       }),
       // Presence comes on once the installation has people; this scratch one is turned on by hand.
-      { also: ['shared-panels', 'presence'], own: [counter], settings: { presence: {} } },
+      { own: [counter], settings: { presence: {} } },
     ),
   )
 
@@ -192,7 +192,7 @@ describe('the values of a shared panel follow the rights on their thread', { tim
         assert.include(yield* made.said(alice, 'sharedPanels.show', { ...at(thread), session: 'alice-laptop', at: null }), '"shown":true')
         yield* bobsVotes.until(['bob-laptop', 'alice-laptop'])
       }).pipe(Effect.scoped),
-      { also: ['shared-panels', 'presence'], own: [counter], settings: { presence: {} } },
+      { own: [counter], settings: { presence: {} } },
     ),
   )
 
@@ -207,7 +207,7 @@ describe('the values of a shared panel follow the rights on their thread', { tim
         assert.notStrictEqual(yield* made.said(alice, 'presence.setVisibility', { where: false }), 'failed')
         yield* bobs.until(['bob-laptop'])
       }).pipe(Effect.scoped),
-      { also: ['shared-panels', 'presence'], own: [counter], settings: { presence: {} } },
+      { own: [counter], settings: { presence: {} } },
     ),
   )
 
@@ -234,7 +234,7 @@ describe('the values of a shared panel follow the rights on their thread', { tim
         const daves = yield* listen(made, dave, thread, 'votes', 'dave-laptop')
         yield* daves.until(['bob-laptop', 'alice-laptop', 'dave-laptop'])
       }).pipe(Effect.scoped),
-      { also: ['shared-panels', 'presence'], own: [counter], settings: { presence: {} } },
+      { own: [counter], settings: { presence: {} } },
     ),
   )
 
@@ -259,7 +259,7 @@ describe('the values of a shared panel follow the rights on their thread', { tim
         assert.strictEqual(yield* looked(made, carol, thread), 'OperationDenied')
         assert.strictEqual(yield* made.said(carol, 'sharedPanels.show', { ...at(thread), session: 'guest-phone-1', at: null }), 'OperationDenied')
       }).pipe(Effect.scoped),
-      { also: ['shared-panels', 'presence'], own: [counter], settings: { presence: {} } },
+      { own: [counter], settings: { presence: {} } },
     ),
   )
 
@@ -453,6 +453,18 @@ describe('the values of a shared panel follow the rights on their thread', { tim
           ['agent of the guest', agentOf(guest)],
         ] as const)
           assert.strictEqual(yield* changeTo(made, who, { thread }, 9), 'OperationDenied', name)
+        assert.strictEqual(yield* made.said(dave, 'sharedPanels.compact', { ...at(thread), panel: 'votes', seq: 1, confirm: true }), 'OperationDenied')
+        assert.strictEqual(yield* made.said(bob, 'sharedPanels.compact', { ...at(thread), panel: 'votes', seq: 1, confirm: true }), 'OperationDenied')
+        assert.strictEqual(
+          yield* made.said(bob, 'sharedPanels.restore', { ...at(thread), panel: 'votes', seq: 1 }),
+          'OperationDenied',
+          'a reader cannot restore a panel',
+        )
+        assert.strictEqual(
+          yield* made.said(bob, 'sharedPanels.revertRun', { ...at(thread), panel: 'votes', runId: 'run-1' }),
+          'OperationDenied',
+          'a reader cannot revert a run',
+        )
         assert.deepStrictEqual(yield* valuesFor(made, alice, thread), [], 'nothing was changed')
         assert.include(yield* changeTo(made, agentOf(alice), { thread }, 1), '"saved":true', 'the agent of who may post')
 
@@ -467,7 +479,7 @@ describe('the values of a shared panel follow the rights on their thread', { tim
         const gone = made.secret.id
         assert.include(yield* setTo(made, alice, gone, 1), '"saved":true')
         yield* made.kernel.invoke(threadsArchive, { thread: gone }).pipe(withInvocation(root))
-        yield* made.kernel.invoke(threadsPurge, { threads: [gone], confirm: true }).pipe(withInvocation(root))
+        yield* made.kernel.invoke(threadsDelete, { threads: [gone], confirm: true }).pipe(withInvocation(root))
         for (const [name, who] of [
           ['creator', alice],
           ['agent of the creator', agentOf(alice)],
@@ -475,6 +487,83 @@ describe('the values of a shared panel follow the rights on their thread', { tim
           assert.strictEqual(yield* setTo(made, who, gone, 9), 'OperationDenied', `${name} sets nothing on a deleted thread`)
           assert.strictEqual(yield* changeTo(made, who, { thread: gone }, 9), 'OperationDenied', `${name} changes nothing there either`)
         }
+      }),
+      withCounter,
+    ),
+  )
+})
+
+describe('sharedPanels.undo follows the rights of change', () => {
+  it.live('checks who may change a panel on the installation', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* scene
+        const owner = {}
+        const undo = (who: Invocation) => made.said(who, 'sharedPanels.undo', { ...owner, kind: 'counter', id: 'votes', panel: 'votes', revision: 1 })
+        assert.include(yield* changeTo(made, root, owner, 1), '"saved":true')
+        for (const who of [alice, agentOf(alice), bob, guest]) {
+          assert.strictEqual(yield* changeTo(made, who, owner, 9), 'OperationDenied')
+          assert.strictEqual(yield* undo(who), 'OperationDenied')
+        }
+        assert.include(yield* undo(root), '"saved":true')
+      }),
+      withCounter,
+    ),
+  )
+
+  it.live('checks who may change a panel on the thread', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* scene
+        const owner = { thread: made.shared.id }
+        const writer = agentOf(alice)
+        const undo = (who: Invocation) => made.said(who, 'sharedPanels.undo', { ...owner, kind: 'counter', id: 'votes', panel: 'votes', revision: 1 })
+        assert.include(yield* changeTo(made, writer, owner, 1), '"saved":true')
+        for (const who of [bob, agentOf(bob), guest, agentOf(guest)]) {
+          assert.strictEqual(yield* changeTo(made, who, owner, 9), 'OperationDenied')
+          assert.strictEqual(yield* undo(who), 'OperationDenied')
+        }
+        assert.include(yield* undo(writer), '"saved":true')
+      }),
+      withCounter,
+    ),
+  )
+})
+
+describe('sharedPanels.revertRun follows the rights of change', () => {
+  it.live('checks who may change a panel on the installation', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* scene
+        const owner = {}
+        const run = agentOf(root)
+        const revertRun = (who: Invocation) =>
+          made.said(who, 'sharedPanels.revertRun', { ...owner, kind: 'counter', id: 'votes', panel: 'votes', runId: run.correlationId })
+        assert.include(yield* changeTo(made, run, owner, 1), '"saved":true')
+        for (const who of [alice, agentOf(alice), bob, guest]) {
+          assert.strictEqual(yield* changeTo(made, who, owner, 9), 'OperationDenied')
+          assert.strictEqual(yield* revertRun(who), 'OperationDenied')
+        }
+        assert.include(yield* revertRun(root), '"reverted":["agent/count"]')
+      }),
+      withCounter,
+    ),
+  )
+
+  it.live('checks who may change a panel on the thread', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* scene
+        const owner = { thread: made.shared.id }
+        const run = agentOf(alice)
+        const revertRun = (who: Invocation) =>
+          made.said(who, 'sharedPanels.revertRun', { ...owner, kind: 'counter', id: 'votes', panel: 'votes', runId: run.correlationId })
+        assert.include(yield* changeTo(made, run, owner, 1), '"saved":true')
+        for (const who of [bob, agentOf(bob), guest, agentOf(guest)]) {
+          assert.strictEqual(yield* changeTo(made, who, owner, 9), 'OperationDenied')
+          assert.strictEqual(yield* revertRun(who), 'OperationDenied')
+        }
+        assert.include(yield* revertRun(alice), '"reverted":["agent/count"]')
       }),
       withCounter,
     ),

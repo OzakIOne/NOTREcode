@@ -43,6 +43,7 @@ import {
   Duration,
   Effect,
   Exit,
+  Fiber,
   FiberSet,
   FileSystem,
   Option,
@@ -91,7 +92,7 @@ import { postOutputCapStopped } from './output-cap-notice.ts'
 import { KeeperClient } from './keeper/client.ts'
 import type { KeeperRecord } from './keeper/wire.ts'
 import { LogNotice } from './keeper/log-notice.ts'
-import { runsCancel, runsGet, runsList, runsRecord, runsSignal, runsStart, RunStates, type RunSummary, runsWatch } from '@notrecode/runs/contracts'
+import { runsStop, runsGet, runsList, runsRecord, runsSignal, runsStart, RunStates, type RunSummary, runsWatch } from '@notrecode/runs/contracts'
 import { continuedElsewhere } from '@notrecode/runs/continued-elsewhere'
 import { ClaudeSessions, type WarmTurn } from './claude-session.ts'
 import { SessionSpool } from './session-spool.ts'
@@ -458,7 +459,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         return yield* new UnknownProtocol({
           protocol: definition.protocol,
           known: registry.known(),
-          hint: `Set this runtime's protocol to one of the loaded ids (${registry.known().join(', ')}), or pass the protocol that speaks this CLI.`,
+          hint: `Set this agent CLI's protocol to one of the loaded ids (${registry.known().join(', ')}), or pass the protocol that speaks this CLI.`,
         })
       const protocol = ClaudeCliPolicy.apply(resolved.value, definition)
       const ownCli: ExternalCli = { binary: definition.binary ?? protocol.binary, args: definition.args ?? [] }
@@ -712,7 +713,11 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         watching.add(file)
         const quiet = wake.taskIds.length === 0
         const replaced = Deferred.makeUnsafe<void>()
+        let released = false
+        /** Once: a later follow of the same file, armed after this one let it go, keeps it. */
         const release = Effect.sync(() => {
+          if (released) return
+          released = true
           watching.delete(file)
           working.delete(file)
           if (watches.get(wake.keeperId) === replaced) watches.delete(wake.keeperId)
@@ -888,15 +893,16 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             }
             const record = yield* KeeperClient.find({ home: keeperHome, runId: wake.keeperId })
             // Its keeper is gone: the CLI its record names runs on under a pending task with nobody left to stop it.
-            if (Option.isNone(record))
-              yield* Effect.forkIn(
-                KeeperClient.stopOrphaned({
-                  home: keeperHome,
-                  runId: wake.keeperId,
-                  ...(wake.cli === undefined ? {} : { keeperPid: wake.cli }),
-                }),
-                forkScope,
-              )
+            const orphanStopped = Option.isNone(record)
+              ? yield* Effect.forkIn(
+                  KeeperClient.stopOrphaned({
+                    home: keeperHome,
+                    runId: wake.keeperId,
+                    ...(wake.cli === undefined ? {} : { keeperPid: wake.cli }),
+                  }),
+                  forkScope,
+                )
+              : undefined
             let answeredHere = false
             let heard = false
             let gone = Option.isNone(record)
@@ -959,7 +965,15 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 .pipe(AskedAddress.partOf(runsStart.id, wake.turn.threadId), Effect.as(true), Effect.catchTag('OperationDenied', leftPending))
 
               return !woken
-            }).pipe(Effect.ensuring(settled))
+            }).pipe(
+              // A refused wake stays on disk for the next recovery pass: it is let go before the background run's last
+              // report, which can take long, so the re-arm at that pass's start does not skip it as still followed and leave
+              // it to the pass's end, hours later when the pass rides adopted turns (plans/17 AWK1).
+              Effect.tap(left => (left ? release : Effect.void)),
+              Effect.ensuring(settled),
+            )
+            // The wake goes once its orphaned CLI is stopped: a server that stops right after would cut that stop short.
+            if (orphanStopped !== undefined) yield* Fiber.await(orphanStopped)
             if (!leftOnDisk) yield* dropWake(file)
           }).pipe(
             Effect.catchCause(followFailed),
@@ -1864,12 +1878,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             return yield* new AgentNotFound({
               agent: input.agent ?? 'default',
               known: [definition.id],
-              hint: `Call agent.run with agent: "${definition.id}", or load the runtime that serves that agent.`,
+              hint: `Call agent.run with agent: "${definition.id}", or load the agent CLI that serves that agent.`,
             })
           const caller = yield* CurrentInvocation
           if (Option.isNone(yield* Effect.option(kernel.operation(workspaceRoot.id))))
             return yield* new AgentLoopFailure({
-              message: 'workspace.root is not registered, so there is no directory to run the external agent in',
+              message: 'workspace.root is not registered, so there is no folder to run the external agent in',
               hint: 'Load a workspace plugin (workspace or tools-core) before calling agent.run.',
             })
           const thread = yield* kernel.invoke(threadsGet, { thread: input.threadId })
@@ -1940,7 +1954,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 parked,
                 runId =>
                   kernel
-                    .invoke(runsCancel, { runId, reason: 'a turn asked for since replaced this one, which waited for a spent plan' })
+                    .invoke(runsStop, { runId, reason: 'a turn asked for since replaced this one, which waited for a spent plan' })
                     .pipe(Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error)))),
                 { discard: true },
               )
@@ -2024,10 +2038,17 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               const inherited = stored !== null && ExternalThreadHistory.isInherited(stored, thread)
               const forkAt =
                 inherited && thread.importedFrom === null && protocol.forksSession === true
-                  ? ExternalThreadHistory.forkPoint(yield* ExternalThreadHistory.since({ threadId: thread.id, after: Math.min(stored.seq, frontier) - 1 }), {
-                      agent: definition.id,
-                      marker: stored.seq,
-                    })
+                  ? ExternalThreadHistory.forkPoint(
+                      yield* ExternalThreadHistory.since({
+                        threadId: thread.id,
+                        after: Math.min(stored.seq, frontier) - 1,
+                        why: 'a copied thread looks for where its CLI session may be forked',
+                      }),
+                      {
+                        agent: definition.id,
+                        marker: stored.seq,
+                      },
+                    )
                   : null
               const session = (inherited && forkAt === null) || (switched && definition.protocol === vibeProtocolId) ? null : stored
               const freshCause = freshCauseOf({

@@ -445,6 +445,21 @@ describe('Settings › Members creates, edits and deletes custom roles (M52)', (
   const roleOperations = Locator.attr('aria-label', 'Allowed operations')
   const saveRole = Locator.attr('data-members-action', 'save-role')
 
+  it.effect('keeps the narrow panel labels and actions in the same member, role, invitation and project rows', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(MembersNoDeps, {})
+      s.resolve(LoadMembers, loadedAs({ admin: true, holds: 'owner', invitations: [invitation('pending')] }))
+      s.resolve(LoadRules, MembersMessage.RulesLoaded({ rules: [{ org: 'acme', project: 'api', role: 'viewer', setBy: 'root', setAt: 3 }] }))
+      const member = Locator.attr('data-member', 'alice')
+      s.expect(Locator.inside(member, Locator.attr('data-member-label', 'Role'))).toHaveText('Role')
+      s.expect(Locator.inside(member, Locator.attr('data-members-action', 'remove'))).toHaveCount(1)
+      s.expect(member).toHaveText(/alice.*Source.*local/)
+      s.expect(Locator.attr('data-members-role', 'reviewer')).toHaveText(/reviewer.*Kind.*Custom.*May call.*reviews/)
+      s.expect(Locator.attr('data-members-invitation', 'pending')).toHaveText(/reviewer.*Made by.*root.*Expires.*Revoke/)
+      s.expect(Locator.attr('data-members-rule', 'acme:api')).toHaveText(/api.*Shared with.*Acme.*As.*Can view.*Remove/)
+    }),
+  )
+
   it.effect('scene: an admin creates a custom role and it joins the table', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(MembersNoDeps, {})

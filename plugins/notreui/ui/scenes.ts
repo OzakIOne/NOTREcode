@@ -90,6 +90,7 @@ const stored = (over: { readonly locked?: boolean; readonly answered?: ReadonlyA
     ...(over.answered === undefined ? [] : [{ key: 'answered', value: [...over.answered], revision: 1 }]),
   ],
   you: null,
+  personal: null,
   upTo: over.locked === undefined && over.answered === undefined ? 0 : 1,
 })
 
@@ -148,14 +149,14 @@ export default defineScenes({
   scenes: [
     {
       id: 'notreui-building',
-      label: 'The comment still streams: a "Building view…" placeholder where the card will draw',
+      label: 'The comment still streams: a "Building card…" placeholder where the card will draw',
       state: 'loading',
       viewport: 'desktop',
       fixtures: [],
     },
     {
       id: 'notreui-building-partial',
-      label: 'The comment still streams: the parts that have arrived draw, over a "Building view…" line',
+      label: 'The comment still streams: the parts that have arrived draw, over a "Building card…" line',
       state: 'loading',
       viewport: 'desktop',
       fixtures: [],

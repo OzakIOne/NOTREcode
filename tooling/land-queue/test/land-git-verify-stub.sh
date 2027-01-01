@@ -215,14 +215,14 @@ hr=$(LAND_SOURCE_ONLY=1 bash -c '. "$1"; eval "$QUICK"; G=$2; host_retry typeche
 check "the killed step is retried once, and a pass clears it" 'echo "$hr" | grep -Eq "rc=0 host=no secs=[34]$"'
 printf 'bash %s/kill.sh\n' "$T" >"$G/typecheck.cmd"; echo 137 >"$G/typecheck.rc"; echo 4 >"$G/typecheck.secs"
 LAND_SOURCE_ONLY=1 bash -c '. "$1"; eval "$QUICK"; G=$2; host_retry typecheck' _ "$LG" "$G" 9>&- >/dev/null 2>&1
-check "killed twice: the host is named as out of memory, not the line" 'grep -q "the host ran out of memory: typecheck was killed twice" "$G/typecheck.host" && grep -q "$(hostname -s)" "$G/typecheck.host"'
+check "killed twice: the host is named as out of memory, not the line" 'grep -q "the machine ran out of memory: typecheck was killed twice" "$G/typecheck.host" && grep -q "$(hostname -s)" "$G/typecheck.host"'
 # The verdict that file produces: HOST_FAILED (the queue requeues), never a NOT_PUSHED refusal with a repro.
 hostout=$(LAND_SOURCE_ONLY=1 bash -c '
   . "$1"; eval "$QUICK"
   stage() { MEMBERS=(one); }; lines_in_tip() { :; }
   gates() { mkdir -p "$G"; cp "'"$G"'/typecheck.host" "$G/typecheck.host"; GATETIME="gate 1m00s (install 0 typecheck 5s)"; FAILGATE=host; FAILLINE=$(cat "$G/typecheck.host"); return 1; }
   land one' _ "$LG" 9>&- 2>&1)
-check "a host death lands as HOST_FAILED, naming the host" 'echo "$hostout" | grep -q "^VERDICT agent-imp-one HOST_FAILED the host ran out of memory: typecheck was killed twice"'
+check "a host death lands as HOST_FAILED, naming the host" 'echo "$hostout" | grep -q "^VERDICT agent-imp-one HOST_FAILED the machine ran out of memory: typecheck was killed twice"'
 check "a host death is not a refusal: no gate= and no repro on it" '! echo "$hostout" | grep -q "NOT_PUSHED"'
 fi
 

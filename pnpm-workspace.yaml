@@ -56,6 +56,7 @@ catalog:
   typescript: 7.1.2
   vitest: 5.1.2
   yaml: 2.9.1
+  yjs: 13.6.33
 
 allowBuilds:
   esbuild: true
@@ -69,6 +70,7 @@ minimumReleaseAgeExclude:
 patchedDependencies:
   '@effect/sql-sqlite-node@4.2.1': patches/@effect__sql-sqlite-node@4.2.1.patch
   '@effect/ui': patches/@effect__ui@0.0.0.patch
+  '@excalidraw/excalidraw@0.18.0-6917251': patches/@excalidraw__excalidraw@0.18.0-6917251.patch
 
 permissions:
   '@tanstack/db':

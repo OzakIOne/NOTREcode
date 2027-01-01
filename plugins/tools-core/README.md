@@ -91,7 +91,7 @@ program.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, Wo
    Paths are refused when they leave the root lexically (`..`, foreign absolute paths) or through a symbolic link,
    including a dangling one (checked on the nearest existing ancestor's real path). A root that does not exist (a thread
    workspace deleted by hand) fails every tool with an `FsFailure` naming the recovery (`workspaces.remove` with
-   `force`, then `workspaces.create`); the tools never fall back to another directory.
+   `force`, then `workspaces.create`); the tools never fall back to another folder.
 3. **Read receipts per thread.** `fs.read` records the file's mtime and size for the calling thread (or participant
    outside a thread). `fs.write` / `fs.edit` on an existing file need a receipt that still matches, else `FileNotRead`
    (`never-read` / `changed-since-read`). A receipt is per process: a second process on the same workspace is blind until
@@ -102,6 +102,11 @@ program.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, Wo
    `SSH_AUTH_SOCK`. A timeout or kill closes the process scope, which signals the whole process group and waits.
 5. **Background jobs outlive reloads.** The job table and its scope come from `ShellJobs.layer` at the entry point, not
    from plugin setup, so a hot reload of tools-core keeps running jobs; the runtime scope kills what remains at exit.
+   A server that stops or dies loses them. Each job of an agent's thread is written down while it runs, with the process
+   that owns it, and the next server on that project tells the thread once which command was lost, whether it may still
+   run and what to do next (`src/lost-jobs.ts`). The record and the message hold the program's name only, never its
+   arguments or variables, which can hold a secret. It never starts one again. Only a server that stays up does this; a
+   one-shot `notre` command wakes no thread.
 6. **Approval is a separate, replaceable plugin.** One `contributeEach` admit guard per covered operation; the mode
    resolves thread → project → default per call from `CurrentInvocation`. Humans are exempt by default (they are the
    approver); only a human may change a mode, so an agent cannot grant itself `full-access`. Modes: `ask`, `auto-edit`
@@ -200,7 +205,7 @@ as it is on disk now.
 ## Design: downloading a file
 
 A file an answer names, or the one open in Files, downloads through the browser's own download (VS Code's explorer
-Download…, GitHub's Download raw file): an archive, installer, document or media link in the conversation downloads on
+Download…, GitHub's Download raw file): an archive, installer, document or media link in the thread downloads on
 click (a path opener above Files and the code viewer; `unversioned`, so a build output version control ignores downloads
 from an answer pinned to a revision too, as it is on disk now), the file bar and a binary file's notice carry a Download button, and a path chip lists
 Download. `fs.download` resolves the path by the file tools' read rules, or `fs.open`'s owner-only ones outside the

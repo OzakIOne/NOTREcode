@@ -130,7 +130,7 @@ const joinMachine = Effect.fn('scratch machine join')(function* (session: Sessio
       Stream.runForEach(words => Effect.sync(() => printed.push(words))),
       Effect.forkScoped,
     )
-  yield* until(`${id} joining`, Effect.flatMap(session.call('owner', 'fleet.hosts', {}), decodeHosts), ({ hosts }) =>
+  yield* until(`${id} joining`, Effect.flatMap(session.call('owner', 'fleet.machines', {}), decodeHosts), ({ hosts }) =>
     hosts.some(host => host.id === id && host.connected),
   ).pipe(Effect.tapCause(() => Console.log(`${id}'s worker printed: ${printed.join('')}`)))
   yield* fs.writeFileString(config, '{"plugins": "none"}')
@@ -465,7 +465,9 @@ describe('web: Runs on starts a machine of the fleet', () => {
               yield* seeVisible(page, '[data-question="open"]')
               const [question] = yield* Effect.flatMap(owner('questions.pending', { threadId: thread }), decodeQuestions)
               yield* refused('questions.answer', { id: question?.id ?? '', selected: ['Yes'] })
+              // A choice only fills the form: Submit sends it (as a batch of one, the question card's own contract).
               yield* clickOn(page, '[data-question="open"] [data-question-choice="Yes"]')
+              yield* clickOn(page, '[data-question="open"] button:has-text("Submit")')
               yield* seeText(page, '#messages', 'Published, as you said.')
 
               // Reject, with the reason typed: the agent there reads both.
@@ -475,7 +477,7 @@ describe('web: Runs on starts a machine of the fleet', () => {
               yield* clickOn(page, '#reject')
               yield* seeText(page, '#messages', 'Then I leave that file out.')
               const told = yield* owner('messages.list', { thread })
-              assert.match(told, /the user rejected fs\.write[^"]*Keep the notes out/u, 'the agent there reads the refusal and the reason')
+              assert.match(told, /the person rejected fs\.write[^"]*Keep the notes out/u, 'the agent there reads the refusal and the reason')
               const written = (name: string) => Effect.flatMap(FileSystem.FileSystem, fs => fs.exists(`${project}/${name}`))
               assert.deepStrictEqual([yield* written('first.txt'), yield* written('refused.txt')], [true, false], 'only what was approved is written')
               yield* until('the rejected turn ending', runs, all => all.some(run => run.runId === rejected && run.state === 'completed'))

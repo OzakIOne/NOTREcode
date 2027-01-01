@@ -31,7 +31,7 @@ export const ThreadRegions = {
   composerEnd: 'thread.composer.end',
   /**
    * DSH's stack above the composer card, top to bottom (owner round 5): the Working row with the jobs and subagents still
-   * working, the goal, the triggers plugin's automations (300), then the queue on the card; the plan's steps are a plugin's item.
+   * working, the goal, the triggers plugin's triggers (300), then the queue on the card; the plan's steps are a plugin's item.
    */
   composerDock: 'thread.composer.dock',
   /**
@@ -78,7 +78,9 @@ type ThreadRegionExtra = { readonly runId: string; readonly panel: string } | { 
  */
 export const threadRegionExtra = (input: { readonly name: ThreadRegionName; readonly runId: string; readonly panel: string }): ThreadRegionExtra => {
   if (input.name === ThreadRegions.composerWorking) return { runId: input.runId, panel: input.panel }
-  return input.name === ThreadRegions.composerDock || input.name === ThreadRegions.composerMeter ? { panel: input.panel } : {}
+  return input.name === ThreadRegions.composerDock || input.name === ThreadRegions.composerStart || input.name === ThreadRegions.composerMeter
+    ? { panel: input.panel }
+    : {}
 }
 
 /**
@@ -158,9 +160,19 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   coreItem(ThreadRegions.composerStart, 'core:attach', 100),
   coreItem(ThreadRegions.composerStart, 'core:plan', 200),
   // The thread's own auto-retry after a quota reset: a tick the row keeps, beside plan mode.
-  coreItem(ThreadRegions.composerStart, 'core:quota', 250, inRow),
+  {
+    ...coreItem(ThreadRegions.composerStart, 'core:quota', 250, inRow),
+    title: 'Auto-retry',
+    destinations: [{ slot: ThreadRegions.composerMeter, title: 'footer under the message box' }],
+    hideable: { peer: { slot: ThreadRegions.composerMeter, id: 'core:quota' } },
+  },
   // t3code's folder chip, quiet: where an open thread runs (a new thread picks it in the start bar).
-  coreItem(ThreadRegions.composerStart, 'core:folder', 300, inRow),
+  {
+    ...coreItem(ThreadRegions.composerStart, 'core:folder', 300, inRow),
+    title: 'Folder',
+    destinations: [{ slot: ThreadRegions.composerMeter, title: 'footer under the message box' }],
+    hideable: { peer: { slot: ThreadRegions.composerMeter, id: 'core:folder' } },
+  },
   // Status: the rows folded into the thread's one line, reachable when there is no line too.
   coreItem(ThreadRegions.composerStart, 'core:status', 350, threadOnly),
   // Your messages, where `web.threadMarksPlace` puts it in the box's row: the list icon and how many messages it holds,
@@ -175,8 +187,18 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   // The dock's own rows fold into the thread's one line, as the plugins' do (`SlotItem.folds`).
   // The settings the row gives up on a wide page (`threadControls`): the folder first, then auto-retry; the approval
   // mode's chip goes between them and the usage readings close the line.
-  coreItem(ThreadRegions.composerMeter, 'core:folder', 100, onMeter),
-  coreItem(ThreadRegions.composerMeter, 'core:quota', 300, onMeter),
+  {
+    ...coreItem(ThreadRegions.composerMeter, 'core:folder', 100, onMeter),
+    title: 'Folder',
+    destinations: [{ slot: ThreadRegions.composerStart, title: 'message box' }],
+    hideable: { peer: { slot: ThreadRegions.composerStart, id: 'core:folder' } },
+  },
+  {
+    ...coreItem(ThreadRegions.composerMeter, 'core:quota', 300, onMeter),
+    title: 'Auto-retry',
+    destinations: [{ slot: ThreadRegions.composerStart, title: 'message box' }],
+    hideable: { peer: { slot: ThreadRegions.composerStart, id: 'core:quota' } },
+  },
   coreItem(ThreadRegions.composerDock, 'core:live', 100, undefined, true),
   coreItem(ThreadRegions.composerDock, 'core:queue', 400, undefined, true),
   // A narrow pane's one line of the context column, right above the card (DeepSeek Flash's round 2 status strip).

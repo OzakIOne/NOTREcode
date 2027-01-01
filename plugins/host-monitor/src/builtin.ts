@@ -20,37 +20,38 @@ const HostMonitorConfig = Schema.Struct({
     description: 'Draw a small meter beside the CPU, RAM and Disk values in the status bar. Default false: the values alone.',
   }),
   processScope: Schema.optionalKey(Schema.Literals(['notrecode', 'all'])).annotate({
-    description: 'Which processes the Host panel and `notre host processes` list first: `notrecode` (default) only what notrecode runs, `all` every process.',
+    description:
+      'Which processes the Machine panel and `notre machine processes` list first: `notrecode` (default) only what notrecode runs, `all` every process.',
   }),
 })
 type HostMonitorConfig = typeof HostMonitorConfig.Type
 
 /**
  * The `host-monitor` built-in entry, as data (the runtime builds it with its own `builtin()`). On by default: setup
- * starts nothing, and the machine is read only while the Host panel, `notre host metrics` or an agent asks.
+ * starts nothing, and the machine is read only while the Host panel, `notre machine metrics` or an agent asks.
  */
 export const hostMonitorBuiltin = {
   id: 'host-monitor',
   description:
-    "The Host panel: this machine's CPU, memory, load, disk and network with their history, what notrecode runs on it (server, supervised processes, harness CLIs, test runs, workers) and ending a process notrecode owns. Also reads a paired host.",
+    "The Machine panel: this machine's CPU, memory, load, disk and network with their history, what notrecode runs on it (server, supervised processes, agent CLIs, test runs, workers) and ending a process notrecode owns. Also reads a paired installation.",
   enabledByDefault: true,
   config: HostMonitorConfig,
   pageSettings: ['statusMeters'],
   manifest: {
     tags: ['ui', 'integrations'] as const,
     area: 'general' as const,
-    name: 'Host monitor',
+    name: 'Machine monitor',
     capabilities: {
       operations: [
-        'host.metrics',
-        'host.status',
-        'host.watch',
-        'host.processes',
-        'host.targets',
-        'host.kill',
-        'host.limits',
-        'host.endSurplus',
-        'host.programs',
+        'machine.metrics',
+        'machine.status',
+        'machine.watch',
+        'machine.processes',
+        'machine.targets',
+        'machine.kill',
+        'machine.limits',
+        'machine.endSurplus',
+        'machine.programs',
         'peers.host.*',
         'harness.processes',
       ],

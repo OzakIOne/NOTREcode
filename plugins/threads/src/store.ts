@@ -36,8 +36,12 @@ const markKinds = ['agent.external.session', 'agent.external.spent']
 const subagentKind = 'agent.subagent'
 const cardComment = 'notreui'
 const cardMark = `comment:${cardComment}`
-/** The kinds a page is read from its marks for: the ones above, and since migration 036 a quote a person sent. */
-const isMarked = (kind: string | undefined) => kind !== undefined && (kind === subagentKind || kind === quotePartKind || markKinds.includes(kind))
+// Keep existing keys. Prefix other extensions so even a plugin kind named "comment:notreui" cannot match a card.
+const existingKinds = [...markKinds, subagentKind, quotePartKind]
+const extensionMark = (kind: string) => (existingKinds.includes(kind) ? kind : `extension:${kind}`)
+const otherExtension = `json_extract(part.value, '$._tag') = 'Extension'
+  AND json_extract(part.value, '$.kind') NOT IN (${[...existingKinds, modelChangePartKind].map(kind => `'${kind}'`).join(', ')})`
+const otherMark = `'extension:' || json_extract(part.value, '$.kind')`
 const markKindList = markKinds.map(kind => `'${kind}'`).join(', ')
 const isMark = `json_extract(part.value, '$._tag') = 'Extension' AND json_extract(part.value, '$.kind') IN (${markKindList})`
 /** The later marks a message row takes, one row per kind: read once per message, whatever the number of kinds. */
@@ -394,13 +398,32 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  // As in 021, cover concurrent writers before backfilling old messages in short batches.
+  rewriteInBatches({
+    id: '039-extension-marks',
+    table: 'messages',
+    prepare: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.gen(function* () {
+        yield* sql`CREATE TRIGGER message_marks_extension_added AFTER INSERT ON messages WHEN NEW.parts LIKE '%"Extension"%' BEGIN
+          INSERT OR IGNORE INTO message_marks (thread_id, kind, seq)
+          SELECT NEW.thread_id, ${sql.literal(otherMark)}, NEW.seq FROM json_each(NEW.parts) part WHERE ${sql.literal(otherExtension)};
+        END`
+        yield* sql`CREATE TRIGGER message_marks_extension_removed AFTER DELETE ON messages WHEN OLD.parts LIKE '%"Extension"%' BEGIN
+          DELETE FROM message_marks WHERE thread_id = OLD.thread_id AND seq = OLD.seq
+            AND kind IN (SELECT ${sql.literal(otherMark)} FROM json_each(OLD.parts) part WHERE ${sql.literal(otherExtension)});
+        END`
+      }),
+    ),
+    rewrite: ({ after, upTo }) =>
+      Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+        Effect.asVoid(
+          sql`INSERT OR IGNORE INTO message_marks (thread_id, kind, seq)
+            SELECT m.thread_id, ${sql.literal(otherMark)}, m.seq FROM messages m CROSS JOIN json_each(m.parts) part
+            WHERE m.rowid > ${after} AND m.rowid <= ${upTo} AND m.parts LIKE '%"Extension"%' AND ${sql.literal(otherExtension)}`,
+        ),
+      ),
+  }),
 ]
-
-/**
- * `parts LIKE '%"agent.model"%'`, written out rather than bound: SQLite plans a partial index only for the very term in its
- * WHERE, and a bound pattern is not. A kind that is not a plain dotted name is bound, never written into the SQL.
- */
-const plainKind = /^[a-z][a-z0-9.-]*$/
 
 const ParticipantJson = Schema.fromJsonString(ParticipantRefSchema)
 const ChainJson = Schema.fromJsonString(Schema.Array(ParticipantRefSchema))
@@ -542,7 +565,7 @@ const failStorage = (cause: { readonly message: string }) => Effect.fail(storage
 const threadNotFound = (thread: string) =>
   new ThreadNotFound({ thread, hint: 'check the id; `notre threads list --all` lists every thread, archived ones included' })
 
-const threadArchived = (thread: string) => new ThreadArchived({ thread, hint: 'archived threads are read-only; `threads.unarchive` restores it' })
+const threadArchived = (thread: string) => new ThreadArchived({ thread, hint: 'archived threads only read; `threads.unarchive` restores them' })
 
 const invalidCursor = (cursor: string) =>
   new ThreadsInvalidCursor({
@@ -674,16 +697,11 @@ const makeOwnStore = (options: StoreOptions) => {
     readonly runIds?: ReadonlyArray<string> | undefined
     readonly extension?: string | undefined
     readonly comment?: string | undefined
-  }) =>
-    input.correlationId === undefined &&
-    input.runIds === undefined &&
-    !isMarked(input.extension) &&
-    input.extension !== modelChangePartKind &&
-    input.comment !== cardComment
+  }) => input.correlationId === undefined && input.runIds === undefined && input.extension === undefined && input.comment !== cardComment
   /** The mark a page is read from: SQLite goes over the marks in order and stops at the page's limit, however many the thread has. */
   const markOf = (input: Parameters<typeof walksThread>[0]) => {
     if (input.correlationId !== undefined || input.runIds !== undefined) return undefined
-    if (isMarked(input.extension)) return input.extension
+    if (input.extension !== undefined && input.extension !== modelChangePartKind) return extensionMark(input.extension)
 
     return input.comment === cardComment ? cardMark : undefined
   }
@@ -707,13 +725,13 @@ const makeOwnStore = (options: StoreOptions) => {
           ]),
         )}) AS span CROSS JOIN messages AS posted WHERE posted.thread_id = ${thread}
           AND posted.correlation_id >= json_extract(span.value, '$[0]') AND posted.correlation_id < json_extract(span.value, '$[1]'))`
-  // The LIKE skips parsing the JSON of every message without the kind's name in it; the EXISTS is the exact check.
+  // Keep the literal predicate of the model-change partial index. Other kinds use bound mark keys.
   const extensionKey = (kind: string | undefined, thread: string) =>
     kind === undefined
       ? sql.literal('')
-      : isMarked(kind)
-        ? sql`AND +seq IN (SELECT seq FROM message_marks WHERE thread_id = ${thread} AND kind = ${kind})`
-        : sql`AND ${plainKind.test(kind) ? sql.literal(`parts LIKE '%"${kind}"%'`) : sql`parts LIKE ${`%${JSON.stringify(kind)}%`}`} AND EXISTS (SELECT 1 FROM json_each(parts) part
+      : kind !== modelChangePartKind
+        ? sql`AND +seq IN (SELECT seq FROM message_marks WHERE thread_id = ${thread} AND kind = ${extensionMark(kind)})`
+        : sql`AND parts LIKE '%"${sql.literal(modelChangePartKind)}"%' AND EXISTS (SELECT 1 FROM json_each(parts) part
           WHERE json_extract(part.value, '$._tag') = 'Extension' AND json_extract(part.value, '$.kind') = ${kind})`
   /** The messages that hold `<!--name`; the contract keeps the name to letters, digits and dashes, so it holds no wildcard. */
   const commentKey = (name: string | undefined, thread: string) =>
@@ -1042,13 +1060,15 @@ const makeOwnStore = (options: StoreOptions) => {
         : [sql`EXISTS (SELECT 1 FROM thread_links kinds WHERE kinds.thread_id = threads.id AND kinds.kind = ${input.linkKind})`]),
       // A child of an archived or missing parent stays a root: no opened row would ever read it. A list about projects
       // also draws a child whose parent is another project's (or none) as a row of its own: `IS` is null-safe both ways.
+      // One whose parent somebody not asked for started is a root too: that parent is on no page of this list.
       ...(input.roots === true
         ? [
-            input.rootsPerProject === true
-              ? sql`NOT EXISTS (SELECT 1 FROM thread_links JOIN threads AS parents ON parents.id = thread_links.parent_thread
-                  WHERE thread_links.thread_id = threads.id AND parents.archived_at IS NULL AND parents.project IS threads.project)`
-              : sql`NOT EXISTS (SELECT 1 FROM thread_links JOIN threads AS parents ON parents.id = thread_links.parent_thread
-                  WHERE thread_links.thread_id = threads.id AND parents.archived_at IS NULL)`,
+            sql`NOT EXISTS (SELECT 1 FROM thread_links JOIN threads AS parents ON parents.id = thread_links.parent_thread
+                  WHERE thread_links.thread_id = threads.id AND ${sql.and([
+                    sql`parents.archived_at IS NULL`,
+                    ...(input.rootsPerProject === true ? [sql`parents.project IS threads.project`] : []),
+                    ...(input.startedBy === undefined ? [] : [startedByClause(input.startedBy, 'parents.created_by')]),
+                  ])})`,
           ]
         : []),
       sql`threads.temporary = 0`,
@@ -1060,7 +1080,10 @@ const makeOwnStore = (options: StoreOptions) => {
    * reads them. A creator written before `installation` existed has none, so it reads as this installation's. `column` is
    * the creator under the threads row's name in the query; the `threads_by_creator` index covers both expressions.
    */
-  const startedByClause = (startedBy: ReadonlyArray<StartedByRef>, column: 'threads.created_by' | 't.created_by' = 'threads.created_by') =>
+  const startedByClause = (
+    startedBy: ReadonlyArray<StartedByRef>,
+    column: 'threads.created_by' | 't.created_by' | 'parents.created_by' = 'threads.created_by',
+  ) =>
     startedBy.length === 0
       ? sql`0 = 1`
       : sql.or(
@@ -2005,7 +2028,7 @@ const makeOwnStore = (options: StoreOptions) => {
     purgeOf: (thread: string) =>
       sql`SELECT purged_at, forked_from FROM thread_purges WHERE id = ${thread}`.pipe(
         Effect.flatMap(decodePurges),
-        Effect.map(([row]) => (row === undefined ? null : { purgedAt: row.purged_at, forkedFrom: row.forked_from })),
+        Effect.map(([row]) => (row === undefined ? null : { deletedAt: row.purged_at, forkedFrom: row.forked_from })),
         Effect.mapError(storageFailure),
       ),
 
@@ -2164,8 +2187,12 @@ const makeOwnStore = (options: StoreOptions) => {
     fillTurns: turns.fillTurns,
 
     /** One row per turn of a thread, oldest first, without a message body (`thread-turns.ts`). */
-    listTurns: (input: { readonly thread: string; readonly from?: number | undefined; readonly last?: number | undefined }) =>
-      Effect.mapError(turns.listTurns(input), storageFailure),
+    listTurns: (input: {
+      readonly thread: string
+      readonly from?: number | undefined
+      readonly last?: number | undefined
+      readonly words?: boolean | undefined
+    }) => Effect.mapError(turns.listTurns(input), storageFailure),
   }
 }
 

@@ -21,6 +21,7 @@ import {
 import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { HostLifetime } from '@notrecode/runtime-contracts/services'
 import { SharedServerEnvironment } from '@notrecode/runtime-contracts/shared-server'
 import { Effect, Option } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -48,7 +49,8 @@ import { type ResolvedSandbox, resolveSandbox, type SandboxOptions } from './san
 import { readingProgramContribution, readingSandbox, sandboxContributions } from './sandbox.ts'
 import { contextEnv, invocationProject, withoutContextVariables } from './context-env.ts'
 import { sharedServerEnvironment } from './shared-server-environment.ts'
-import { type ShellOptions, shellContributions } from './shell.ts'
+import { makeLostJobs } from './lost-jobs.ts'
+import { forgetJob, type ShellOptions, shellContributions } from './shell.ts'
 import { shellGuardContribution } from './shell-guard.ts'
 import { folderAsk, toolBodies, toolViews } from './tool-views.ts'
 import { makeResolver, Workspace } from './workspace.ts'
@@ -162,9 +164,13 @@ export const toolsCorePlugin = (options: ToolsCoreOptions = {}) =>
           : Effect.succeed(options.home)
       const files = yield* fsContributions({ resolve, ledger, limits, home, grepChild: yield* makeGrepChild() })
       const reveal = yield* revealFile({ resolve, localParticipant: options.localParticipant })
+      // Only a server (`takesRuns`): a job that ends with a one-shot command ended with what its person started, and must not
+      // wake the thread days later.
+      const isServer = (yield* HostLifetime).takesRuns === true
+      const lost = isServer && Option.isSome(sql) ? yield* makeLostJobs({ sql: sql.value, workspace: workspace.root ?? '', disown: forgetJob }) : undefined
       const guard = yield* shellGuardContribution({ leaseMs: options.shellGuardLeaseMs })
       const sandbox: ResolvedSandbox = resolveSandbox(options.sandbox)
-      const shell = yield* shellContributions({ resolve, limits, shell: options.shell, sandboxed: sandbox.mode !== 'off' })
+      const shell = yield* shellContributions({ resolve, limits, shell: options.shell, lost, sandboxed: sandbox.mode !== 'off' })
       const reading = yield* readingSandbox({ sandbox })
       const sandboxed = yield* sandboxContributions({ resolve, sandbox, reading })
       const readingProgram = yield* readingProgramContribution(reading)

@@ -9,7 +9,6 @@ import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { modelProviderPlugins, modelsPlugin, scriptedModels } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { runsGet, runsList, runsStart } from '@notrecode/runs'
 import { runKind } from '@notrecode/runs/authoring'
 import { type Message, messagesList, messagesSend, messagesWatch, threadsCreate, threadsLink } from '@notrecode/threads/contracts'
@@ -23,13 +22,17 @@ import {
   type Fire,
   triggersCreate,
   triggersDisable,
-  triggersFire,
+  triggersEnable,
+  triggersRunNow,
   triggersList,
   triggersPlugin,
   triggersRun,
   triggersUpdate,
   wakeMe,
 } from '../src/index.ts'
+
+/** Handed to the runtime below with settings of its own. */
+const ownPlugins = new Set(['triggers'])
 
 const NoConfig = Schema.Struct({})
 
@@ -110,15 +113,14 @@ const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Sco
       ],
     }),
   ]
-  const booted = onlyBuiltins(['threads', 'runs', 'usage', 'integration-queue'])
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => withConfigBuiltin([...booted.entries(distribution), ...extra]),
+    builtins: distribution => withConfigBuiltin([...distribution.filter(entry => !ownPlugins.has(entry.id)), ...extra]),
     plugins: [triggersPlugin({ reconcileInterval: '1 minute' }), externalTurns('fixture'), ...plugins],
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
-  return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), Effect.provideService(CurrentInvocation, alice), booted.named)
+  return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), Effect.provideService(CurrentInvocation, alice))
 }
 
 const alice = human('alice', { correlationId: 'test' })
@@ -625,7 +627,7 @@ describe('wake', () => {
           assert.include(summary, `wakes ${mine.id} (mine), on messages in ${other.id} (other)`)
 
           const refused = yield* Effect.flip(kernel.invoke(wakeMe, { ...wake, threadId: mine.id, target: other.id.slice(0, 7) }))
-          assert.deepInclude(refused, { _tag: 'InvalidTrigger', message: `no thread ${other.id.slice(0, 7)} here, so this wake could never fire` })
+          assert.deepInclude(refused, { _tag: 'InvalidTrigger', message: `no thread ${other.id.slice(0, 7)} here, so this wake could never run` })
         }),
       )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -679,7 +681,7 @@ describe('wake', () => {
           const kernel = yield* Kernel
           const thread = yield* kernel.invoke(threadsCreate, { title: 'wake an absent agent' })
           const woken = yield* kernel.invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', agent: 'ghost', message: 'Check the deploy.' })
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'failed')
           assert.include(fire.reason, 'the Wake action failed')
           const page = yield* kernel.invoke(messagesList, { thread: thread.id })
@@ -706,7 +708,7 @@ describe('wake', () => {
           assert.include(refused.message, 'names no agent or model')
           assert.include(refused.hint, "pick a model in that thread's composer")
           const named = yield* kernel.invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', model: 'scripted/default', message: 'Check it.' })
-          const fire = yield* kernel.invoke(triggersFire, { id: named.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: named.trigger.id })
           assert.strictEqual(fire.outcome, 'fired', 'a wake that names its model runs on it')
         }),
       )
@@ -900,7 +902,7 @@ describe('wake', () => {
             .pipe(withInvocation(agent('beta', { scope: { thread: thread.id } })))
           assert.deepInclude(woken.trigger.action, { _tag: 'Wake', agent: 'beta' })
           yield* TestClock.adjust('1 second')
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'fired', fire.reason)
           const { runId } = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           const input = JSON.stringify((yield* kernel.invoke(runsGet, { runId })).input)
@@ -932,7 +934,7 @@ describe('wake', () => {
           yield* TestClock.adjust('1 second')
           // A person picked alpha in the composer after the beta turn: the change is written to the thread's route.
           yield* kernel.invokeEncoded('config.set', { key: 'agent-loop.modelRoute', value: routeOn('alpha/x'), scope: 'thread', thread: thread.id })
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'fired', fire.reason)
           const { runId } = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           const input = JSON.stringify((yield* kernel.invoke(runsGet, { runId })).input)
@@ -964,7 +966,7 @@ describe('wake', () => {
           yield* TestClock.adjust('1 second')
           yield* kernel.invoke(runsStart, { kind: 'agent.external.alpha', input: { agent: 'alpha', model: 'alpha/x' }, threadId: thread.id })
           yield* TestClock.adjust('1 second')
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'fired', fire.reason)
           const { runId } = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           const input = JSON.stringify((yield* kernel.invoke(runsGet, { runId })).input)
@@ -994,7 +996,7 @@ describe('wake', () => {
             .pipe(withInvocation(agent('beta', { scope: { thread: thread.id } })))
           yield* TestClock.adjust('1 second')
           // The account rules of agent.run decide, as they do for a person naming beta: the fire is refused, and no other CLI takes the turn.
-          const settled = yield* Effect.result(kernel.invoke(triggersFire, { id: woken.trigger.id }))
+          const settled = yield* Effect.result(kernel.invoke(triggersRunNow, { id: woken.trigger.id }))
           assert.notStrictEqual(settled._tag === 'Success' ? settled.success.outcome : 'refused', 'fired')
           const runs = yield* kernel.invoke(runsList, { threadId: thread.id, limit: 20 })
           assert.notInclude(
@@ -1033,7 +1035,7 @@ describe('wake', () => {
             { discard: true },
           )
           yield* TestClock.adjust('1 second')
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'fired', fire.reason)
           const { runId } = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           const input = JSON.stringify((yield* kernel.invoke(runsGet, { runId })).input)
@@ -1062,7 +1064,7 @@ describe('wake', () => {
             .invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', message: 'Check the triage.' })
             .pipe(withInvocation(agent('beta', { scope: { thread: thread.id } })))
           yield* TestClock.adjust('1 second')
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'fired', fire.reason)
           const { runId } = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           const input = JSON.stringify((yield* kernel.invoke(runsGet, { runId })).input)
@@ -1089,7 +1091,7 @@ describe('wake', () => {
           // Incident 2026-12-23: the wake kept naming the first CLI, which refused the new runtime's model at every fire.
           const route = { model: 'scripted/b', account: null, effort: null }
           yield* kernel.invokeEncoded('config.set', { key: 'agent-loop.modelRoute', value: route, scope: 'thread', thread: thread.id })
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'fired', fire.reason)
           const started = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           assert.include(JSON.stringify((yield* kernel.invoke(runsGet, { runId: started.runId })).input), '"model":"scripted/b"')
@@ -1238,7 +1240,7 @@ describe('wake', () => {
           const route = { model: 'scripted/b', account: null, effort: null }
           yield* kernel.invokeEncoded('config.set', { key: 'agent-loop.modelRoute', value: route, scope: 'thread', thread: thread.id })
           const woken = yield* kernel.invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', message: 'Check the deploy.' })
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           assert.strictEqual(fire.outcome, 'fired')
           const started = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           const input = (yield* kernel.invoke(runsGet, { runId: started.runId })).input
@@ -1271,10 +1273,58 @@ describe('wake', () => {
             assert.include(fire.reason, 'never swapped for another')
             const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
             assert.strictEqual(trigger?.enabled, false, 'it fires again only once a person picks a route')
+            assert.strictEqual(trigger?.fires, 0)
+            const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id, limit: 20 })
+            const notices = messages.flatMap(message => message.parts).filter(part => part._tag === 'Text' && part.text.includes('Wake paused.'))
+            assert.lengthOf(notices, 1)
           }),
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime with the config built-in and the supervisor: near 20 s at load 40.
+    60_000,
+  )
+
+  it.effect(
+    'an unclassified turn refusal keeps the same wake on backoff without a pause notice',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-wake-' })
+        const unavailable = definePlugin({
+          id: 'fixture-turn-unavailable',
+          version: '1.0.0',
+          setup: Effect.succeed([
+            contribute(agentRun).around({
+              name: 'unavailable',
+              band: 'policy',
+              wrap: () => () => Effect.fail(new AgentLoopFailure({ message: 'not available', hint: 'Try again.' })),
+            }),
+          ]),
+        })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'temporary refusal' })
+            const woken = yield* kernel.invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', message: 'Check the deploy.' })
+            const fires = yield* Queue.unbounded<Fire>()
+            yield* Effect.forkScoped(Stream.runForEach(kernel.stream(triggersRun, {}), fire => Queue.offer(fires, fire)))
+            yield* TestClock.adjust('30 minutes')
+            const first = yield* Queue.take(fires)
+            yield* TestClock.adjust('5 seconds')
+            const retry = yield* Queue.take(fires)
+            assert.strictEqual(retry.id, first.id)
+            assert.strictEqual(retry.outcome, 'failed')
+            const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
+            assert.strictEqual(trigger?.enabled, true)
+            assert.strictEqual(trigger?.fires, 0)
+            const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id, limit: 20 })
+            assert.isFalse(messages.some(message => message.parts.some(part => part._tag === 'Text' && part.text.includes('Wake paused.'))))
+          }),
+          [unavailable],
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Boots the local runtime and trigger supervisor, as in the saved-agent case below.
     60_000,
   )
 
@@ -1298,6 +1348,15 @@ describe('wake', () => {
             assert.include(fire.reason, 'was deleted, so the turn was not started. Choose another agent for this thread')
             const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
             assert.strictEqual(trigger?.enabled, false, 'it fires again only once a person chooses another agent')
+            assert.strictEqual(trigger?.fires, 0)
+            yield* kernel.invoke(triggersEnable, { id: woken.trigger.id })
+            yield* TestClock.adjust('1 minute')
+            const retry = yield* Queue.take(fires)
+            assert.strictEqual(retry.id, fire.id, 'Retry resumes the same delivery')
+            assert.strictEqual(retry.outcome, 'failed')
+            const paused = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
+            assert.strictEqual(paused?.enabled, false)
+            assert.strictEqual(paused?.fires, 0, 'a second refusal still does not spend the wake')
             const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id, limit: 20 })
             const said = messages.flatMap(message => message.parts).flatMap(part => (part._tag === 'Text' ? [part.text] : []))
             assert.strictEqual(said.filter(text => text.startsWith('Check the deploy.')).length, 1, 'the wake text is in the thread once')
@@ -1324,7 +1383,7 @@ describe('wake', () => {
           // Owner 2026-12-15: the thread's agent is a wake's only agent unless the wake names one; a pick made since wins.
           yield* kernel.invokeEncoded('config.set', { key: 'agent-loop.agent', value: 'writer', scope: 'thread', thread: thread.id })
           const woken = yield* kernel.invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', message: 'Check the deploy.' })
-          const fire = yield* kernel.invoke(triggersFire, { id: woken.trigger.id })
+          const fire = yield* kernel.invoke(triggersRunNow, { id: woken.trigger.id })
           const started = Schema.decodeUnknownSync(Schema.Struct({ runId: Schema.String }))(fire.result)
           assert.include(JSON.stringify((yield* kernel.invoke(runsGet, { runId: started.runId })).input), '"agent":"writer"')
         }),

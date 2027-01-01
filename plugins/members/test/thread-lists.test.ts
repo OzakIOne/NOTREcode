@@ -29,7 +29,8 @@ const prepare = ({ read }: Calls, threads: Threads) =>
     }
   })
 const lists = sceneWith(prepare)
-const withLists = { also: ['goals', 'plans', 'drafts', 'whiteboard', 'artifacts', 'agent-mail', 'activity', 'backlog', 'delegation'], inProject: true }
+/** With the lists that are off in a new installation. */
+const withLists = { inProject: true, settings: { backlog: {}, 'task-collab': {}, whiteboard: {} } }
 const Files = Schema.Struct({
   artifacts: Schema.Array(Schema.Struct({ name: Schema.NullOr(Schema.String), size: Schema.Number })),
   next: Schema.NullOr(Schema.String),
@@ -139,16 +140,16 @@ const answers = (rows: Table, name: string) => {
     ['processes.input', Effect.succeed({})],
     ['processes.resize', Effect.succeed({})],
     ['processes.shutdown', Effect.succeed({ stopped: [] })],
-    ['host.processes', Effect.succeed({ at: 1, scope: 'all', matched: 0, processes: [] })],
-    ['host.limits', Effect.succeed(limitsOf(rows))],
-    ['host.metrics', Effect.succeed(metricsOf(rows))],
-    ['host.queue', Effect.succeed(queueOf(rows))],
+    ['machine.processes', Effect.succeed({ at: 1, scope: 'all', matched: 0, processes: [] })],
+    ['machine.limits', Effect.succeed(limitsOf(rows))],
+    ['machine.metrics', Effect.succeed(metricsOf(rows))],
+    ['machine.queue', Effect.succeed(queueOf(rows))],
     ['workspaces.list', Effect.succeed(workspacesOf(rows))],
-    ['host.status', Stream.succeed({ ...numbers, disk })],
-    ['host.watch', Stream.succeed({ metrics: metricsOf(rows), kept: 0, scope: 'all', matched: 0, pids: [], changed: [], ...limitsOf(rows) })],
+    ['machine.status', Stream.succeed({ ...numbers, disk })],
+    ['machine.watch', Stream.succeed({ metrics: metricsOf(rows), kept: 0, scope: 'all', matched: 0, pids: [], changed: [], ...limitsOf(rows) })],
   ])
 }
-const streamed = new Set(['processes.follow', 'host.status', 'host.watch'])
+const streamed = new Set(['processes.follow', 'machine.status', 'machine.watch'])
 const Refused = Schema.Struct({ _tag: Schema.Literals(['OperationDenied', 'ApprovalRequired']), reason: Schema.String })
 const decodeNamed = Schema.decodeUnknownOption(Schema.Struct({ name: Schema.String }))
 /** `done`, also when only a person's yes is left to ask for, or why the call was refused. */
@@ -183,7 +184,7 @@ const typing = [
 ] as const
 /** A machine whose processes are the ones a case names, once it knows its threads. */
 const withProcesses = (table: Ref.Ref<Table>) => ({
-  also: ['processes', 'processes-supervisor', 'host-monitor'],
+  settings: { ...withLists.settings, processes: {}, 'processes-supervisor': {} },
   own: [
     builtin({
       id: 'fixture-processes',
@@ -400,7 +401,7 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
           }
         }
       }),
-      { ...withLists, also: [...withLists.also, 'task-collab'] },
+      withLists,
     ),
   )
 
@@ -476,7 +477,7 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
         // A limit counts the items shown.
         for (const operation of ['backlog.list', 'backlog.ready']) assert.include(yield* said(alice, operation, { limit: 1 }), 'Paint the door', operation)
       }).pipe(Effect.provide(NodeServices.layer)),
-      { ...withLists, also: [...withLists.also, 'task-collab'] },
+      withLists,
     ),
   )
 
@@ -533,7 +534,7 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
           )
         }
       }).pipe(Effect.provide(NodeServices.layer)),
-      { ...withLists, also: [...withLists.also, 'task-collab'], own: [twoChanges] },
+      { ...withLists, own: [twoChanges] },
     ),
   )
 
@@ -629,15 +630,15 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
             }
             const count = yield* read(who, 'processes.count').pipe(Effect.flatMap(decodeCount))
             assert.strictEqual(count.running, rows.length, `${name}: the count is of the rows shown`)
-            assert.strictEqual((yield* said(who, 'host.processes')) === 'OperationDenied', !admins.has(name), `${name}: host.processes`)
+            assert.strictEqual((yield* said(who, 'machine.processes')) === 'OperationDenied', !admins.has(name), `${name}: machine.processes`)
           }
           // The right to approve there shows a guest the whole row, and that of no other thread.
           yield* kernel.invoke(threadsShare, { thread: shared.id, with: 'guest:inv_a:*', rights: ['read', 'approve'] }).pipe(withInvocation(root))
           const [own, ...others] = yield* running(guest)
           assert.deepStrictEqual([own?.command, own?.env, others.length], ['serve Shared', { STAGE: 'Shared stage' }, 0])
-          assert.strictEqual(yield* said(guest, 'host.processes'), 'OperationDenied')
+          assert.strictEqual(yield* said(guest, 'machine.processes'), 'OperationDenied')
         }),
-        { ...withLists, also: [...withLists.also, ...withProcesses(table).also], own: withProcesses(table).own },
+        { ...withLists, ...withProcesses(table) },
       )
     }),
   )
@@ -655,11 +656,11 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
           yield* Ref.set(table, all)
           for (const who of [root, agentOf(root), carol]) {
             assert.deepStrictEqual(yield* read(who, 'processes.list', {}), all)
-            assert.notStrictEqual(yield* said(who, 'host.processes'), 'OperationDenied')
+            assert.notStrictEqual(yield* said(who, 'machine.processes'), 'OperationDenied')
           }
           const rows = yield* read(guest, 'processes.list', {}).pipe(Effect.flatMap(decodeRunning))
           assert.deepStrictEqual(rows, [{ name: 'Shared', command: redactedArguments, cwd: '', log: '', env: {}, status: 'running' }])
-          assert.strictEqual(yield* said(guest, 'host.processes'), 'OperationDenied')
+          assert.strictEqual(yield* said(guest, 'machine.processes'), 'OperationDenied')
         }),
         withProcesses(table),
       )
@@ -744,7 +745,7 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
             assert.strictEqual(whole.command, 'serve Shared', operation)
           }
         }),
-        { ...withLists, also: [...withLists.also, ...withProcesses(table).also], own: withProcesses(table).own },
+        { ...withLists, ...withProcesses(table) },
       )
     }),
   )
@@ -792,7 +793,7 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
             [undefined, undefined, undefined],
           )
         }).pipe(Effect.scoped),
-        { ...withLists, also: [...withLists.also, ...withProcesses(table).also], own: withProcesses(table).own },
+        { ...withLists, ...withProcesses(table) },
       )
     }),
   )
@@ -829,7 +830,7 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
           yield* kernel.invoke(threadsShare, { thread: secret.id, with: 'dave', rights: ['read'] }).pipe(withInvocation(alice))
           assert.deepStrictEqual(yield* startsAs(dave), [done, done, taken, taken, taken, taken])
         }),
-        { ...withLists, also: [...withLists.also, ...withProcesses(table).also], own: withProcesses(table).own },
+        { ...withLists, ...withProcesses(table) },
       )
     }),
   )
@@ -859,13 +860,13 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
             const command = (row: Table[number]) => (approving.has(name) ? `serve ${row.name}` : redactedArguments)
             const whole = metricsOf(rows)
             const shownDisk = admin ? disk : { ...disk, path: '~' }
-            const status = yield* kernel.streamEncoded('host.status', {}).pipe(Stream.runHead, withInvocation(who))
+            const status = yield* kernel.streamEncoded('machine.status', {}).pipe(Stream.runHead, withInvocation(who))
             answered.push(
-              [`${name}: host.limits`, yield* read(who, 'host.limits')],
-              [`${name}: host.metrics`, yield* read(who, 'host.metrics')],
-              [`${name}: host.queue`, yield* read(who, 'host.queue')],
-              [`${name}: host.status`, Option.getOrUndefined(status)],
-              [`${name}: host.watch`, (yield* outcome(made, who, 'host.watch', {})) === 'done'],
+              [`${name}: machine.limits`, yield* read(who, 'machine.limits')],
+              [`${name}: machine.metrics`, yield* read(who, 'machine.metrics')],
+              [`${name}: machine.queue`, yield* read(who, 'machine.queue')],
+              [`${name}: machine.status`, Option.getOrUndefined(status)],
+              [`${name}: machine.watch`, (yield* outcome(made, who, 'machine.watch', {})) === 'done'],
             )
             const limit = {
               command: 'serve',
@@ -885,17 +886,17 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
               threads: readable.map(row => ({ thread: row.thread, title: row.name, ...usage })),
             }
             expected.push(
-              [`${name}: host.limits`, { limits: [limit] }],
-              [`${name}: host.metrics`, admin ? whole : narrowed],
-              [`${name}: host.queue`, admin ? queueOf(rows) : { ...queueOf([]), directory: '~', slots: runs, waiting: runs }],
-              [`${name}: host.status`, { ...numbers, disk: shownDisk }],
-              [`${name}: host.watch`, admin],
+              [`${name}: machine.limits`, { limits: [limit] }],
+              [`${name}: machine.metrics`, admin ? whole : narrowed],
+              [`${name}: machine.queue`, admin ? queueOf(rows) : { ...queueOf([]), directory: '~', slots: runs, waiting: runs }],
+              [`${name}: machine.status`, { ...numbers, disk: shownDisk }],
+              [`${name}: machine.watch`, admin],
             )
           }
           const differs = expected.flatMap((row, at) => (Equal.equals(row, answered[at]) ? [] : [row[0]]))
           assert.deepStrictEqual(differs, [])
         }),
-        { ...withLists, also: [...withLists.also, ...withProcesses(table).also], own: withProcesses(table).own },
+        { ...withLists, ...withProcesses(table) },
       )
     }),
   )
@@ -914,12 +915,12 @@ describe('a list shows the rows of the threads its caller reads', { timeout: 30_
           const all: ReadonlyArray<readonly [string, Schema.Json]> = [
             ...[...reading, ...steering, ...typing].flatMap(([operation, input]) => rows.map(({ name }) => [operation, { ...input, name }] as const)),
             ['processes.shutdown', { confirm: true }],
-            ['host.watch', {}],
+            ['machine.watch', {}],
           ]
           for (const who of [root, agentOf(root), carol]) {
             for (const [operation, input] of all) assert.strictEqual(yield* outcome(made, who, operation, input), 'done', operation)
-            assert.deepStrictEqual(yield* read(who, 'host.limits'), limitsOf(rows))
-            assert.deepStrictEqual(yield* read(who, 'host.metrics'), metricsOf(rows))
+            assert.deepStrictEqual(yield* read(who, 'machine.limits'), limitsOf(rows))
+            assert.deepStrictEqual(yield* read(who, 'machine.metrics'), metricsOf(rows))
           }
           yield* kernel.invoke(threadsShare, { thread: shared.id, with: 'guest:inv_a:*', rights: ['read', 'approve'] }).pipe(withInvocation(root))
           const done: Array<string> = []

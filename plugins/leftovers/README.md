@@ -3,7 +3,7 @@
 The installation's leftovers as one preview and one removal: orphaned processes, thread workspaces whose thread is archived or
 gone, parked runs, expired artifacts and those of archived threads, and anything a starter recorded as owned whose owner is gone. `leftovers.list` shows what
 can go, `leftovers.remove` removes only ids that a fresh `leftovers.list` still shows as removable. Each kind removes through
-the operation that owns it (`processes.stop`, `workspaces.remove`, `runs.cancel`, `artifacts.remove`); the ownership ledger
+the operation that owns it (`processes.stop`, `workspaces.remove`, `runs.stop`, `artifacts.remove`); the ownership ledger
 is the one place this package ends a process or deletes a folder itself, and only on the proof the record carries.
 
 ## What it provides
@@ -17,7 +17,7 @@ is the one place this package ends a process or deletes a folder itself, and onl
 | `leftovers.preview`     | query    | The receipt of `land`, `abandon`, `rescue` or `remove`: items, counts, bytes, the token a write takes back                                                                                                      |
 | `leftovers.land`        | mutation | Person-only: integrates the work onto a durable ref through each owner's `leftovers.landWork` seam                                                                                                              |
 | `leftovers.abandon`     | mutation | Person-only: drops the held commits through each owner's `leftovers.abandonWork` (reversible with `vcs.undo`)                                                                                                   |
-| `leftovers.rescue`      | mutation | Person-only: copies the ignored files into a new folder in `<home>/leftovers/rescued`, which clean-up never touches                                                                                             |
+| `leftovers.keepCopy`    | mutation | Person-only: copies the ignored files into a new folder in `<home>/leftovers/rescued`, which clean-up never touches                                                                                             |
 | `leftovers.remove`      | mutation | `confirm: true` and the receipt's `expectedToken`; only the ids the receipt said would act are touched, and a person must have asked                                                                            |
 | `leftovers.scan`        | query    | Internal seam: owners contribute an impl matched on the kind                                                                                                                                                    |
 | `leftovers.reap`        | mutation | Internal seam: owners remove only the ids a fresh scan lists as removable                                                                                                                                       |
@@ -41,7 +41,7 @@ names the `owner` it was started for (thread, participant, test run, pid, since)
 | `unlanded-thread`   | `workspace`      | A live thread that settled (`threads.settleAfterHours`, never a pinned one) and that auto-archive keeps because its workspace holds unlanded revisions; `olderThanDays` does not apply | never removed: `leftovers.land` or `leftovers.abandon`, then the sweep archives it |
 | `jj-workspace`      | `workspace`      | A JJ workspace no thread record owns (`agent-<name>`), gone or older than the threshold                                                                                                | `jj workspace forget`, then its folder                                             |
 | `git-lock`          | `workspace`      | A repository's `packed-refs.lock` older than two minutes; listed with a blocker while a process holds it                                                                               | delete the lock file                                                               |
-| `run`               | `runs`           | A run parked in `waitingApproval`, `waiting` or `paused` longer than the threshold                                                                                                     | `runs.cancel`                                                                      |
+| `run`               | `runs`           | A run parked in `waitingApproval`, `waiting` or `paused` longer than the threshold                                                                                                     | `runs.stop`                                                                        |
 | `node-compile`      | `disk`           | A stamped cache with all recorded readers gone                                                                                                                                         | Recheck while holding the build lock                                               |
 | `cli-commands`      | `disk`           | A manifest whose project path matches its key and whose parent still exists, with the project confirmed gone                                                                           | Recheck under the manifest writer lock                                             |
 | `keeper-spool`      | `agent-runtimes` | Closed, acknowledged output of completed turns                                                                                                                                         | Verify settlement and file identity again                                          |
@@ -54,7 +54,7 @@ names the `owner` it was started for (thread, participant, test run, pid, since)
 | `worker-run`        | `fleet`          | A run directory a connected worker reported idle (no shard or command in it) and older than the threshold                                                                              | the worker's Release                                                               |
 
 `worker-run` lists only directories on a worker connected right now: nobody here can delete one on a disconnected
-machine, and its next start prunes it. Pictures a run made there are moved to `kept-pictures/` in the worker's home first. `process` ignores the age: an orphaned process is a leftover as soon as its output is lost. An expired `artifact` ignores it too (its own
+machine, and its next start prunes it. Pictures and pages a run made there are moved to `kept-pictures/` in the worker's home first. `process` ignores the age: an orphaned process is a leftover as soon as its output is lost. An expired `artifact` ignores it too (its own
 `expiresAt` is the grace period; one of an archived thread waits the threshold from the archive), and `jj-workspace` keeps a workspace whose `@` still carries changes nothing else keeps (the
 blocker says to land or abandon them), or whose folder holds files `.gitignore` ignores that are not a regenerable cache, such
 as a copied `.env` or a local config: deleting the folder would lose them, so the blocker names up to five and says to move or

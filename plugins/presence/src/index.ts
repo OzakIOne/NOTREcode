@@ -11,3 +11,15 @@ export {
 } from './contracts/views.ts'
 
 export { makePresencePlugin, presencePlugin } from './plugin.ts'
+export {
+  presenceRoomJoin,
+  presenceRoomKinds,
+  presenceRoomLeave,
+  presenceRoomBroadcast,
+  presenceRoomSet,
+  presenceRoomWatch,
+  Room,
+  RoomState,
+  RoomUpdate,
+} from './contracts/rooms.ts'
+export { presenceRoomKind } from './rooms.ts'

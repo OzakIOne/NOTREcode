@@ -1,3 +1,4 @@
+import { devPageSecurityHeaders } from '@notrecode/runtime-contracts/page-security-headers'
 import { Effect } from 'effect'
 import { createServer, loadEnv } from 'vite'
 import { webViteConfig } from '../vite-config.ts'
@@ -31,6 +32,7 @@ export const serveVitePage = Effect.fn('vite page serve')(function* (options: {
         ],
         server: {
           ...shared.server,
+          headers: devPageSecurityHeaders(options.transport),
           host: options.host,
           port: options.port,
           strictPort: options.port !== 0,

@@ -10,6 +10,7 @@ const broughtByTheRuntime = ['runtime', 'ui-host']
 const migrateInEachHome = [
   'cli-contracts',
   'conformance-exposure-base',
+  'live-terminals',
   'person-only',
   'plugin-host',
   'serve-access-announcer',

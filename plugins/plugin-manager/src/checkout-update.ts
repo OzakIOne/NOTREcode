@@ -67,9 +67,9 @@ export interface InstalledHistory {
  */
 const undescribed = ['--config', 'templates.new_description=""']
 
-const gitHint = 'Check that git is installed and that the checkout is a git repository (`git status` in it), then try again.'
+const gitHint = 'Check that git is installed and that the checkout is a git repository (`git status` in it), then retry.'
 
-const stillRunning = 'Another git or jj command may hold the repository. Try again in a few minutes: the command goes on meanwhile.'
+const stillRunning = 'Another git or jj command may hold the repository. Retry in a few minutes: the command goes on meanwhile.'
 
 /** Runs a program in the checkout, never a shell, and never on a terminal prompt: a credential ask fails instead of hanging. */
 const run = Effect.fn('checkout command')(function* (options: {
@@ -155,7 +155,7 @@ const unavailableStatus = (unavailable: string): UpdateStatus => ({
 })
 
 const notCheckout =
-  'This notrecode does not run from a checkout, so there is nothing to fetch here: `notre upgrade` names the command that updates this kind of install.'
+  'This notrecode does not run from a checkout, so there is nothing to fetch here: `notre update` names the command that updates this kind of install.'
 
 /** The owner and repository a GitHub remote names, from any of the URL shapes git accepts; `null` for another host. */
 const githubPath = (remote: string): string | null => {
@@ -264,7 +264,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
         if (output.exitCode === 0 && !busy) return Effect.void
         const failed = Store.failed(
           `${step.command} ${step.args.join(' ')} ${busy ? 'found the repository locked by another process' : `exited with ${output.exitCode}`}: ${output.stderr || output.stdout}`,
-          busy ? 'Try again in a moment. If no git or jj command runs in that checkout, a crashed one left the lock file named above: delete it.' : gitHint,
+          busy ? 'Retry in a moment. If no git or jj command runs in that checkout, a crashed one left the lock file named above: delete it.' : gitHint,
         )
         return Effect.fail({ busy, failed })
       }),
@@ -549,7 +549,8 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
         files: incomingFiles.length,
         installs: incomingFiles.includes('pnpm-lock.yaml'),
         fetchedAt,
-        canApply: behind > 0 && blocked === null,
+        // A timed-out jj move can reach the target after its caller stopped waiting.
+        canApply: (behind > 0 || cut) && blocked === null,
         blocked,
         changed,
         commands,
@@ -573,7 +574,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
     fs.writeFileString(`${marker}.tmp`, content).pipe(
       Effect.andThen(fs.rename(`${marker}.tmp`, marker)),
       Effect.mapError(error =>
-        Store.failed(`The update could not write ${marker}: ${error.message}`, 'Nothing moved. Make that directory writable, then Update.'),
+        Store.failed(`The update could not write ${marker}: ${error.message}`, 'Nothing moved. Make that folder writable, then Update.'),
       ),
     )
 
@@ -597,7 +598,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
     Effect.gen(function* () {
       if (!(yield* fs.exists(directory).pipe(Effect.orElseSucceed(() => false)))) return `${directory} does not exist: ${pointAt}.`
       if (!(yield* isWorkTree(directory)))
-        return `${directory} is not a git checkout, so there is nothing to fetch there: ${pointAt}, or run \`notre upgrade\` for this kind of install.`
+        return `${directory} is not a git checkout, so there is nothing to fetch there: ${pointAt}, or run \`notre update\` for this kind of install.`
 
       return null
     })
@@ -785,7 +786,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
    * what the command and the server say to each other is heard only after the build, so the server never speaks it first.
    */
   const apply = Effect.fn('checkout update apply')(function* (input?: { readonly moved?: Moved | undefined }) {
-    if (options.checkout === null) return yield* Store.failed(notCheckout, 'Run `notre upgrade` for this kind of install.')
+    if (options.checkout === null) return yield* Store.failed(notCheckout, 'Run `notre update` for this kind of install.')
     const directory = options.checkout
     const missing = yield* missingOf(directory)
     if (missing !== null) return yield* Store.failed(missing, 'Set plugin-manager.updates.checkout to the NOTREcode checkout, then Check for updates.')
@@ -834,7 +835,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
     const reached = yield* git(directory, ['rev-parse', 'HEAD'])
     const files = yield* filesBetween(directory, taken ?? from, reached)
     const stale = buildLater && bundle !== null ? yield* bundle.stale : null
-    const postponed = buildLater && (stale === null || bundle === null || !(yield* bundle.mustMatch(stale)))
+    const postponed = cut === null && buildLater && (stale === null || bundle === null || !(yield* bundle.mustMatch(stale)))
     const heard = input?.moved !== undefined && files !== null ? input.moved({ directory, files }) : Effect.void
     const buildsFirst = buildLater && !postponed
     if (!buildsFirst) yield* heard
@@ -894,7 +895,7 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
 
   /** The checkout a keep or a drop acts on, with its local changes as a person's check would see them. */
   const changesIn = Effect.fn('checkout changes read')(function* () {
-    if (options.checkout === null) return yield* Store.failed(notCheckout, 'Run `notre upgrade` for this kind of install.')
+    if (options.checkout === null) return yield* Store.failed(notCheckout, 'Run `notre update` for this kind of install.')
     const directory = options.checkout
     const missing = yield* missingOf(directory)
     if (missing !== null) return yield* Store.failed(missing, 'Set plugin-manager.updates.checkout to the NOTREcode checkout, then Check for updates.')
@@ -1001,6 +1002,14 @@ const makeCheckoutUpdate = Effect.fn('checkout updates make')(function* (options
 
   return {
     status,
+    readyToRestart: alone(
+      Effect.gen(function* () {
+        if (options.checkout === null || bundle === null) return true
+        if ((yield* cutMoveOf(options.checkout)).script !== null) return false
+
+        return (yield* bundle.stale) === null
+      }).pipe(Effect.orElseSucceed(() => false)),
+    ),
     fetch: () => touchingRefs(fetch()),
     apply: (input?: { readonly moved?: Moved | undefined }) => touchingRefs(alone(apply(input))),
     followOutside: (input: { readonly moved: Moved }) => alone(followOutside(input)),

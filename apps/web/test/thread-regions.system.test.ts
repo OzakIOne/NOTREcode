@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { ShellRegions } from '../src/web/shell/regions.ts'
 import { ThreadRegions } from '@notrecode/threads/web/thread-regions'
-import { openSession, platform, pressKey, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
+import { settingsTab, openSettings, openSession, platform, pressKey, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The thread panel's regions on the real page (`plans/work`, U5): a thread tab's header, body and composer are each a
@@ -21,14 +21,14 @@ import { openSession, platform, pressKey, seeText, type Viewport, waitStep } fro
 
 /** The four looks the evidence is shot in: a wide page and a phone, light and dark, each its own page. */
 const looks: ReadonlyArray<{ readonly id: string; readonly viewport: Viewport; readonly phone: boolean }> = [
-  { id: 'u5-desktop-light', viewport: { name: 'desktop-light', width: 1280, height: 800, colorScheme: 'light' }, phone: false },
-  { id: 'u5-desktop-dark', viewport: { name: 'desktop-dark', width: 1280, height: 800, colorScheme: 'dark' }, phone: false },
+  { id: 'u5-desktop-light', viewport: { name: 'desktop-light', width: 1440, height: 800, colorScheme: 'light' }, phone: false },
+  { id: 'u5-desktop-dark', viewport: { name: 'desktop-dark', width: 1440, height: 800, colorScheme: 'dark' }, phone: false },
   { id: 'u5-phone-light', viewport: { name: 'phone-light', width: 390, height: 844, colorScheme: 'light', touch: true }, phone: true },
   { id: 'u5-phone-dark', viewport: { name: 'phone-dark', width: 390, height: 844, colorScheme: 'dark', touch: true }, phone: true },
 ]
 
 /** One answer per look: a page sends its draft and the scripted model answers it, which opens the thread. */
-const script = JSON.stringify(looks.map(look => ({ text: [`Answered (${look.id}).`] })))
+const script = JSON.stringify(looks.map(() => ({ text: ['Answered.'] })))
 
 const regions = {
   'thread.header': ['core:back', 'core:lead-actions', 'core:title', 'core:actions', 'core:run-state', 'core:replay', 'core:launchers', 'core:trail'],
@@ -132,8 +132,9 @@ describe('the thread panel’s regions on the real page', () => {
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-web-thread-regions-' })
           const home = path.join(scratch, 'home')
           yield* fs.makeDirectory(home, { recursive: true })
-          const { paths, open, pageErrors } = yield* openSession(script, {
+          const { paths, open, pageErrors, invoke } = yield* openSession(script, {
             env: {
+              NOTRECODE_WEB_OWNER: '1',
               HOME: home,
               CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
               CODEX_HOME: path.join(home, '.codex'),
@@ -141,6 +142,9 @@ describe('the thread panel’s regions on the real page', () => {
               XDG_DATA_HOME: path.join(home, '.local', 'share'),
             },
           })
+          // Auto-retry is readable only with its settings provider active in this scratch installation.
+          for (const id of ['ai-accounts', 'agent-runtimes']) yield* invoke('plugins.enable', { id })
+          yield* invoke('config.set', { key: 'approvals.mode', value: 'full-access' })
           for (const look of looks) {
             const page = yield* open(look.viewport)
             yield* waitStep({ page, step: 'the thread layout loaded', locator: page.locator('#thread-view [data-wb-root]:not([data-wb-loading])') })
@@ -153,7 +157,8 @@ describe('the thread panel’s regions on the real page', () => {
             yield* Effect.promise(() => page.locator('#message-draft').click())
             yield* Effect.promise(() => page.keyboard.type(`Hello from ${look.id}`))
             yield* pressKey(page, 'Enter')
-            yield* seeText(page, '#messages', `Answered (${look.id}).`)
+            yield* seeText(page, '#messages', `Hello from ${look.id}`)
+            yield* seeText(page, '#messages', 'Answered.')
             yield* waitStep({ page, step: 'the thread tab drew', locator: page.locator('[data-thread-panel]:not([data-thread-panel=""])') })
             // The models seat is a plugin item (`models.picker`): its island body loads after the panel, so wait for the chip.
             yield* waitStep({
@@ -192,8 +197,148 @@ describe('the thread panel’s regions on the real page', () => {
               }
             }
             if (!look.phone) assert.isNotNull(state.trail, 'the header ends with the trail')
-            yield* paths.shoot(page, `${look.id}.png`)
+            yield* paths.shoot(page, `${look.id}-v3.png`)
+            if (look.viewport.colorScheme === 'light') {
+              const enabled = page.locator('[data-quota-toggle][aria-checked="true"]').first()
+              yield* waitStep({ page, step: 'Auto-retry enabled', locator: enabled, state: 'attached' })
+              const mode = page.locator(look.phone ? '[data-more-entry="page:approval-mode"]' : '[data-approval-mode-chip="Full access"]').first()
+              yield* waitStep({ page, step: 'Full access loaded', locator: page.locator('[data-approval-mode-chip="Full access"]').first(), state: 'attached' })
+              const more = page.locator('[data-ui-item="core:more"] button').first()
+              const quota = page.locator(look.phone ? '[data-more-entry="page:quota"]' : '[data-quota-toggle]').first()
+              const folder = page.locator(look.phone ? '[data-more-entry="page:folder"]' : '[data-ui-item="core:folder"] button').first()
+              const menu = page.locator('[data-part="part-menu"]')
+              if (look.phone) {
+                yield* paths.shoot(page, `${look.id}-footer-before-v3.png`)
+                yield* Effect.promise(() => more.click())
+              }
+              const usage = page.locator('[data-more-entry="page:usage"]')
+              const stats = page.locator('[data-meter="stats"]').first()
+              const moved = page.locator('[data-ui-item="core:folder"][data-ui-moved] button').first()
+              yield* waitStep({ page, step: 'Folder before move', locator: folder })
+              yield* paths.shoot(page, `${look.id}-move-before-v3.png`)
+              yield* Effect.promise(() => folder.click({ button: 'right' }))
+              const move = menu.getByText(look.phone ? 'Move to footer under the message box' : 'Move to message box')
+              yield* waitStep({ page, step: 'Folder destination', locator: move })
+              yield* paths.shoot(page, `${look.id}-move-menu-v3.png`)
+              yield* Effect.promise(() => move.click())
+              yield* waitStep({ page, step: 'Folder moved', locator: moved })
+              yield* paths.shoot(page, `${look.id}-move-after-v3.png`)
+              yield* Effect.promise(() => moved.click({ button: 'right' }))
+              yield* Effect.promise(() => menu.getByText('Move back').click({ timeout: 5000 }))
+              yield* Effect.promise(() => moved.waitFor({ state: 'detached', timeout: 5000 }))
+              if (look.phone) yield* Effect.promise(() => more.click())
+              yield* waitStep({ page, step: 'Folder restored', locator: folder })
+              yield* paths.shoot(page, `${look.id}-move-reset-v3.png`)
+              if (look.phone) yield* Effect.promise(() => usage.click())
+              yield* waitStep({ page, step: 'Statistics visible', locator: stats })
+              const checkPhoneFooter = (mode: string) =>
+                Effect.gen(function* () {
+                  const footer = page.getByText(/^Answered on my-machine/).last()
+                  yield* waitStep({ page, step: 'Last answer footer', locator: footer })
+                  const bottom = yield* Effect.promise(() => footer.evaluate(element => element.getBoundingClientRect().bottom))
+                  const top = yield* Effect.promise(() =>
+                    page
+                      .locator('[data-part="meter-line"]')
+                      .first()
+                      .evaluate(element => element.getBoundingClientRect().top),
+                  )
+                  assert.isAtMost(bottom, top, 'the statistics row leaves the final answer visible')
+                  yield* paths.shoot(page, `${look.id}-footer-${mode}-v4.png`)
+                })
+              if (look.phone) yield* checkPhoneFooter('default')
+              else yield* paths.shoot(page, `${look.id}-view-before-v3.png`)
+              yield* Effect.promise(() => stats.click({ button: 'right' }))
+              const compact = menu.getByText('View as Compact')
+              yield* waitStep({ page, step: 'Statistics options', locator: compact })
+              // The menu mounts before its floating position is measured.
+              yield* Effect.promise(() =>
+                page.waitForFunction(
+                  () => {
+                    const popup = document.querySelector('[data-part="part-menu"]')
+                    return popup && popup.getBoundingClientRect().top > 0
+                  },
+                  undefined,
+                  { timeout: 5000 },
+                ),
+              )
+              yield* paths.shoot(page, `${look.id}-view-menu-v3.png`)
+              yield* Effect.promise(() => compact.click())
+              const small = page.locator('[data-ui-view="compact"] [data-meter="stats"]').first()
+              yield* waitStep({ page, step: 'Compact statistics', locator: small })
+              if (look.phone) yield* checkPhoneFooter('compact')
+              else yield* paths.shoot(page, `${look.id}-view-after-v3.png`)
+              yield* Effect.promise(() => small.click({ button: 'right' }))
+              yield* Effect.promise(() => menu.getByText('Restore default view').click({ timeout: 5000 }))
+              yield* Effect.promise(() => small.waitFor({ state: 'detached', timeout: 5000 }))
+              yield* waitStep({ page, step: 'Default statistics restored', locator: stats })
+              yield* paths.shoot(page, `${look.id}-view-reset-v3.png`)
+              yield* Effect.promise(() => stats.click({ button: 'right' }))
+              yield* Effect.promise(() => menu.getByText('Move to message box').click({ timeout: 5000 }))
+              const inline = page.locator('[data-ui-region="thread.composer.start"] [data-meter="stats"]').first()
+              yield* waitStep({ page, step: 'Statistics moved into the composer', locator: inline })
+              yield* Effect.promise(() => inline.click({ button: 'right' }))
+              yield* Effect.promise(() => menu.getByText('Move back').click({ timeout: 5000 }))
+              yield* Effect.promise(() => inline.waitFor({ state: 'detached', timeout: 5000 }))
+              yield* waitStep({ page, step: 'Statistics returned to the footer', locator: stats })
+              if (look.phone) {
+                yield* Effect.promise(() => more.click())
+                yield* Effect.promise(() => usage.click())
+                yield* Effect.promise(() => more.click())
+              }
+              yield* waitStep({ page, step: 'Auto-retry is available', locator: quota })
+              yield* waitStep({ page, step: 'Full access visible', locator: mode })
+              yield* paths.shoot(page, `${look.id}-before-v3.png`)
+              yield* Effect.promise(() => quota.click({ button: 'right' }))
+              yield* waitStep({ page, step: 'Hide Auto-retry', locator: menu })
+              yield* paths.shoot(page, `${look.id}-menu-v3.png`)
+              yield* Effect.promise(() => menu.getByText('Hide Auto-retry').click())
+              yield* Effect.promise(() => page.locator('[data-ui-item="core:quota"]').first().waitFor({ state: 'detached', timeout: 5000 }))
+              if (look.phone) yield* Effect.promise(() => more.click())
+              yield* Effect.promise(() => mode.click({ button: 'right' }))
+              yield* Effect.promise(() => menu.getByText('Hide Full access').click({ timeout: 5000 }))
+              yield* Effect.promise(() => page.locator('[data-approval-mode-chip]').first().waitFor({ state: 'detached', timeout: 5000 }))
+              if (look.phone) yield* Effect.promise(() => more.click())
+              yield* waitStep({ page, step: 'Folder remains', locator: folder })
+              for (const control of [mode, quota]) yield* Effect.promise(() => control.waitFor({ state: 'detached', timeout: 5000 }))
+              yield* paths.shoot(page, `${look.id}-after-v3.png`)
+              if (look.phone) {
+                yield* pressKey(page, 'Escape')
+                yield* Effect.promise(() => page.locator('[data-composer-more]').waitFor({ state: 'hidden' }))
+                yield* paths.shoot(page, `${look.id}-footer-after-v3.png`)
+              }
+              yield* openSettings(page, look.viewport)
+              if (look.phone) yield* settingsTab(page, 'General')
+              const card = page
+                .locator('[data-region-card]')
+                .filter({ has: page.locator('[data-region-item-action="core:quota/add"]') })
+                .first()
+              const restore = card.locator('[data-region-item-action="core:quota/add"]')
+              yield* waitStep({ page, step: 'Hidden composer items', locator: restore })
+              yield* Effect.promise(() => restore.evaluate(element => element.scrollIntoView({ block: 'center' })))
+              const hidden = page.locator('[data-setting-regions="web.regions"] [data-region-zone="available"]')
+              for (const label of ['Full access', 'Auto-retry']) {
+                assert.strictEqual(yield* Effect.promise(() => hidden.getByRole('button', { name: new RegExp(`^Show ${label} in `) }).count()), 1)
+              }
+              yield* paths.shoot(page, `${look.id}-settings-v3.png`)
+              yield* Effect.promise(() => restore.click())
+              yield* waitStep({ page, step: 'Restored Auto-retry', locator: page.locator('[data-region-item-action="core:quota/hide"]').first() })
+              yield* waitStep({ page, step: 'Auto-retry is back in the composer', locator: enabled, state: 'attached' })
+              yield* paths.shoot(page, `${look.id}-restore-v3.png`)
+              yield* Effect.promise(() => hidden.getByRole('button', { name: /^Show Full access in / }).click({ timeout: 5000 }))
+              yield* waitStep({
+                page,
+                step: 'Restored approval mode',
+                locator: page.locator('[data-region-item-action="tools-core.approval-mode-meter/hide"]').first(),
+              })
+              yield* waitStep({
+                page,
+                step: 'Full access is back in the composer',
+                locator: page.locator('[data-approval-mode-chip="Full access"]').first(),
+                state: 'attached',
+              })
+            }
             yield* Effect.promise(() => page.close())
+            if (look.viewport.colorScheme === 'light') yield* invoke('config.set', { key: 'web.regions', value: {} })
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),

@@ -1,18 +1,11 @@
+import type { TrackerSource } from '@notrecode/outside-sync/sources'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { Effect, Redacted, type Scope } from 'effect'
-import {
-  backlogComment,
-  backlogGet,
-  backlogList,
-  backlogMove,
-  backlogReady,
-  backlogSync,
-  backlogTrackerPush,
-  backlogUpdate,
-  type TrackerSource,
-} from '../src/contracts.ts'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { SqlClient } from 'effect/sql'
+import { Deferred, Effect, Redacted, type Scope } from 'effect'
+import { backlogComment, backlogGet, backlogList, backlogMove, backlogReady, backlogSync, backlogTrackerPush, backlogUpdate } from '../src/contracts.ts'
 import { fakeLinear } from './fake-linear.ts'
 import { atOnce, scratch, session } from './harness.ts'
 
@@ -23,6 +16,60 @@ const readOnly: TrackerSource = { id: 'lin', kind: 'linear', team: 'ENG', token:
 const source: TrackerSource = { ...readOnly, push: true }
 
 describe('linear sync', () => {
+  live('outside-sync rolls back a failed Linear import and updates the same source and key on retry', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const linear = fakeLinear()
+      const opened = yield* Deferred.make<SqlClient.SqlClient>()
+      const database = definePlugin({
+        id: 'backlog-test-database',
+        version: '0.0.0',
+        setup: Effect.flatMap(SqlClient.SqlClient, sql => Effect.as(Deferred.succeed(opened, sql), [])),
+      })
+      yield* session(
+        {
+          home: dirs.home,
+          workspace: dirs.workspace,
+          plugins: [database],
+          backlog: { sources: [readOnly], http: linear.layer, resolveSecret: ref => Effect.succeed(Redacted.make(`token-for-${ref}`)) },
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const sql = yield* Deferred.await(opened)
+          yield* sql`CREATE TRIGGER reject_comment BEFORE INSERT ON backlog_comments
+            BEGIN SELECT RAISE(ABORT, 'comment refused'); END`
+          const [failed] = yield* kernel.invoke(backlogSync, {})
+          assert.isString(failed?.error)
+          assert.lengthOf((yield* kernel.invoke(backlogList, {})).items, 0)
+          assert.lengthOf(yield* sql`SELECT item FROM backlog_links`, 0)
+          assert.lengthOf(yield* sql`SELECT item FROM backlog_activity`, 0)
+          assert.lengthOf(yield* sql`SELECT item FROM backlog_comments`, 0)
+          yield* sql`DROP TRIGGER reject_comment`
+          const [retry] = yield* kernel.invoke(backlogSync, {})
+          assert.isNull(retry?.error)
+          const id = retry?.imported[0]
+          if (id === undefined) return yield* Effect.die('retry did not import ENG-7')
+          const detail = yield* kernel.invoke(backlogGet, { id })
+          assert.deepStrictEqual(detail.item.tags, ['perf'])
+          assert.strictEqual(detail.item.external?.source, 'lin')
+          assert.strictEqual(detail.item.external?.key, 'ENG-7')
+          assert.deepStrictEqual(
+            detail.comments.map(each => [each.externalId, each.author.id, each.body]),
+            [['c1', 'linear:Ana', 'p95 is 2 s']],
+          )
+          linear.team.issues = linear.team.issues.map(issue => ({ ...issue, title: 'Edited', updatedAt: '2026-01-02T00:00:00Z' }))
+          const [updated] = yield* kernel.invoke(backlogSync, {})
+          assert.deepStrictEqual(updated?.imported, [])
+          assert.deepStrictEqual(updated?.updated, [id])
+          assert.lengthOf((yield* kernel.invoke(backlogList, {})).items, 1)
+          const edited = yield* kernel.invoke(backlogGet, { id })
+          assert.strictEqual(edited.item.title, 'Edited')
+          assert.lengthOf(edited.comments, 1)
+        }),
+      )
+    }),
+  )
+
   live('a source that does not say `push: true` is only read: no comment and no close reaches the tracker', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch

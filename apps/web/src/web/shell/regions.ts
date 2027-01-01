@@ -15,7 +15,7 @@ import type { ShellBodyRequirements, ShellRegistry } from './shell-layout.ts'
 import { type RegionLayout, ShellMessage, type ShellModel } from './shell-model.ts'
 import { StatusItems } from './status-items.ts'
 import { pageOperations } from '@notrecode/web-plugin/page-sources'
-import { type composerPopoverSlot, threadCoreItems, type ThreadRegionName } from '@notrecode/threads/web/thread-regions'
+import { composerPopoverSlot, threadControls, ThreadRegions, threadCoreItems, type ThreadRegionName } from '@notrecode/threads/web/thread-regions'
 
 /**
  * The shell's regions as slots (golden rule 1, VISION 1.30 and 10.56): every place the shell draws for itself is a
@@ -48,7 +48,7 @@ const ordered = <Item extends SlotOrderable>(items: ReadonlyArray<Item>) => reso
 
 /** Whether a region draws at least one item once `web.regions` applied (a plugin off or its item hidden draws none). */
 const fills = (registry: Pick<ShellRegistry, 'slotItems'>, model: Pick<ShellModel, 'regionLayout'>, name: string) =>
-  arranged(ordered(registry.slotItems(name)), model.regionLayout[name]).length > 0
+  arranged(ordered(placed(registry, model.regionLayout, name)), model.regionLayout[name]).length > 0
 
 /**
  * Whether the page scopes a project (views-and-projects VP4): the layout shown turns project scope on and the projects
@@ -66,7 +66,124 @@ const scopesProject = (registry: Pick<ShellRegistry, 'slotItems'>, model: Pick<S
 const offRail = (registry: Pick<ShellRegistry, 'slotItems' | 'kind'>, model: Pick<ShellModel, 'panels' | 'regionLayout'>, panel: Panel) =>
   registry.kind(panel.kind)?.project === 'follows' && scopesProject(registry, model) && fills(registry, model, ShellRegions.railProjectApps)
 
+const parts = (registry: Pick<ShellRegistry, 'slotItems'>, slot: string) =>
+  [...coreRegionItems, ...threadCoreItems, ...registry.slotItems(slot)].filter(
+    entry => entry.slot === slot && (entry.hideable || entry.destinations || entry.viewModes),
+  )
+
+type Catalog = Pick<ShellRegistry, 'slotItems'>
+type Part = ReturnType<typeof parts>[number]
+
+// Paired placements already have their own body and rank at each end.
+const peerOf = (registry: Catalog, entry: Part) => {
+  const peer = entry.hideable?.peer
+  return (
+    peer &&
+    parts(registry, peer.slot).find(
+      other => other.id === peer.id && other.plugin === entry.plugin && other.hideable?.peer?.slot === entry.slot && other.hideable.peer.id === entry.id,
+    )
+  )
+}
+
+const destinations = (registry: Catalog, entry: Part) =>
+  (entry.destinations ?? []).filter(
+    ({ slot }) =>
+      slot !== entry.slot &&
+      knownRegions.has(slot) &&
+      (peerOf(registry, entry)?.slot === slot ||
+        ![...coreRegionItems, ...threadCoreItems, ...registry.slotItems(slot)].some(other => other.slot === slot && other.id === entry.id)),
+  )
+
+// An unavailable target or a conflicting item restores the original placement without losing the preference.
+const destination = (registry: Catalog, layout: RegionLayout, entry: Part) => {
+  const target = layout[entry.slot]?.destinations?.[entry.id]
+  if (!target || !destinations(registry, entry).some(option => option.slot === target)) return entry.slot
+  for (const [source, prefs] of Object.entries(layout)) {
+    if (
+      source !== entry.slot &&
+      prefs.destinations?.[entry.id] === target &&
+      registry.slotItems(source).some(other => other.id === entry.id && other.destinations?.some(option => option.slot === target))
+    )
+      return entry.slot
+  }
+  return target
+}
+
+const placed = (registry: Catalog, layout: RegionLayout, slot: string) => {
+  const home = registry.slotItems(slot)
+  const sources = Object.entries(layout).filter(([, prefs]) => prefs.destinations && Object.values(prefs.destinations).includes(slot))
+  if (!sources.length && !layout[slot]?.destinations) return home
+  const incoming = sources.flatMap(([source]) =>
+    registry
+      .slotItems(source)
+      .filter(
+        entry => source !== slot && !entry.hideable?.peer && destination(registry, layout, entry) === slot && !StatusItems.isHidden(layout[source], entry),
+      ),
+  )
+  return [...home.filter(entry => entry.hideable?.peer || destination(registry, layout, entry) === slot), ...incoming]
+}
+
+const preference = (layout: RegionLayout, slot: string, item: string, field: 'destinations' | 'views', value: string) => {
+  const prefs = { ...layout[slot] }
+  const choices = { ...prefs[field] }
+  if (value) choices[item] = value
+  else delete choices[item]
+  if (Object.keys(choices).length) prefs[field] = choices
+  else delete prefs[field]
+  const next = { ...layout }
+  if (Object.keys(prefs).length) next[slot] = prefs
+  else delete next[slot]
+  return next
+}
+
 export class Regions {
+  static readonly parts = parts
+  static readonly destinations = destinations
+  static movedFrom(registry: Catalog, layout: RegionLayout, entry: Part) {
+    const peer = peerOf(registry, entry)
+    return peer && destination(registry, layout, peer) === entry.slot ? peer : undefined
+  }
+  static readonly destination = destination
+  static viewMode(layout: RegionLayout, entry: Part) {
+    const saved = layout[entry.slot]?.views?.[entry.id]
+    return entry.viewModes?.find(mode => mode.id === saved)?.id ?? ''
+  }
+  static view(registry: Catalog, layout: RegionLayout, input: { slot: string; item: string; mode: string }): RegionLayout {
+    const entry = parts(registry, input.slot).find(part => part.id === input.item)
+    if (!entry?.viewModes || (input.mode && !entry.viewModes.some(mode => mode.id === input.mode))) return layout
+    return preference(layout, input.slot, input.item, 'views', input.mode)
+  }
+  static move(registry: Catalog, layout: RegionLayout, input: { slot: string; item: string; destination: string }): RegionLayout {
+    const entry = parts(registry, input.slot).find(part => part.id === input.item)
+    if (!entry?.destinations) return layout
+    const target = input.destination
+    if (target === input.slot) return preference(layout, input.slot, input.item, 'destinations', '')
+    const peer = peerOf(registry, entry)
+    const base = peer && layout[peer.slot]?.destinations?.[peer.id] === entry.slot ? preference(layout, peer.slot, peer.id, 'destinations', '') : layout
+    const next = preference(base, input.slot, input.item, 'destinations', target)
+    return destination(registry, next, entry) === target ? next : layout
+  }
+  static visibility(
+    registry: Pick<ShellRegistry, 'slotItems'>,
+    layout: RegionLayout,
+    input: { slot: string; item: string; hidden: boolean; label?: string | undefined },
+  ): RegionLayout {
+    const entry = parts(registry, input.slot).find(part => part.id === input.item)
+    if (!entry?.hideable) return layout
+    const other = peerOf(registry, entry)
+    const next = { ...layout }
+    for (const part of other ? [entry, other] : [entry]) {
+      const prefs = StatusItems.toggled({ prefs: next[part.slot], entry: part, hidden: input.hidden })
+      const { hidden, shown, labels: saved, ...rest } = prefs
+      const labels = { ...saved }
+      if (input.hidden && input.label) labels[part.id] = input.label
+      else delete labels[part.id]
+      const value = { ...rest, ...(Object.keys(labels).length ? { labels } : {}), ...(hidden?.length ? { hidden } : {}), ...(shown?.length ? { shown } : {}) }
+      if (Object.keys(value).length === 0) delete next[part.slot]
+      else next[part.slot] = value
+    }
+    return next
+  }
   static readonly ordered = ordered
   static readonly fills = fills
   static readonly scopesProject = scopesProject
@@ -114,6 +231,7 @@ export type ShellRegions = typeof ShellRegions
 type ShellRegionName = ShellRegions[keyof ShellRegions]
 
 /** A region this view draws: one of the shell's, one of the thread panel's (`thread/thread-regions.ts`), the composer's popover or the status bar's items. */
+const knownRegions = new Set<string>([...Object.values(ShellRegions), ...Object.values(ThreadRegions), composerPopoverSlot, StatusItems.slot])
 type RegionName = ShellRegionName | ThreadRegionName | typeof composerPopoverSlot | typeof StatusItems.slot
 
 /**
@@ -177,6 +295,7 @@ export const coreRegionItems: ReadonlyArray<ShellSlotItem> = [
   coreItem(ShellRegions.overlays, 'core:shortcuts', 300),
   // A tab's own menu (`tab-menu.ts`), drawn against the tab it is open for.
   coreItem(ShellRegions.overlays, 'core:tab-menu', 400),
+  coreItem(ShellRegions.overlays, 'core:part-menu', 410),
   // The sheet a fifth phone quick action opens (`quick-actions-replace-view.ts`): which bound action gives way.
   coreItem(ShellRegions.overlays, 'core:quick-actions-replace', 500),
   // The page dialog last: a question stacks over every other overlay until it is answered.
@@ -281,12 +400,23 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
   const region = (h: H, model: ShellModel, input: RegionOptions) => {
     const params = { ...input.input, ...input.when }
     const folded = (item: { readonly folds?: boolean | undefined; readonly id: string }) => input.folds === undefined || (item.folds === true) === input.folds
+    const placement = (entry: Part | undefined) => {
+      if (!entry?.hideable?.peer || !entry.destinations || input.input.threadId === '') return undefined
+      if (Regions.movedFrom(registry, model.regionLayout, entry)) return entry.slot
+      const target = destination(registry, model.regionLayout, entry)
+      return target === entry.slot ? undefined : target
+    }
+    const when = (entry: Part) => {
+      const target = placement(entry)
+      return target ? { ...input.when, [threadControls.param]: target === ThreadRegions.composerMeter ? threadControls.meter : '' } : input.when
+    }
+    const visible = (entry: Part) => slotWhenHolds({ when: entry.when, params: entry.destinations ? { ...input.input, ...when(entry) } : params })
     // An item whose `when` does not hold for this region's input, core or plugin, takes no wrapper either.
-    const core = [...coreRegionItems, ...threadCoreItems].filter(item => item.slot === input.name && slotWhenHolds({ when: item.when, params }))
+    const core = [...coreRegionItems, ...threadCoreItems].filter(item => item.slot === input.name && visible(item))
     // A command item has no code of its own to stand aside: one whose operations nobody serves here takes no place.
-    const items = registry
-      .slotItems(input.name)
-      .filter(item => slotWhenHolds({ when: item.when, params }) && (item.command === undefined || pageOperations.serves(item.requires)))
+    const items = placed(registry, model.regionLayout, input.name).filter(
+      item => visible(item) && (item.command === undefined || pageOperations.serves(item.requires)),
+    )
     const awaited = model.pluginsLoaded ? [] : (input.remembered ?? []).filter(known => !items.some(item => item.id === known.id))
     const settled = arranged(resolveSlot([...core, ...items, ...awaited]).ordered, model.regionLayout[input.name])
     const pick = input.pick
@@ -307,6 +437,10 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
       .attr('data-region-awaits', model.pluginsLoaded ? undefined : '')
       .children(
         ordered.map(item => {
+          const source = items.find(entry => entry.id === item.id)
+          const part = source ?? core.find(entry => entry.id === item.id)
+          const slot = source?.slot ?? input.name
+          const viewMode = source?.viewModes ? Regions.viewMode(model.regionLayout, source) : ''
           const content = input.core[item.id]
           const command = 'command' in item ? item.command : undefined
           const drawn = () => {
@@ -314,12 +448,25 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
             if (command !== undefined) return input.command?.({ id: item.id, title: item.title, icon: item.icon, command }) ?? null
             const wrap = (message: LayoutMessage) =>
               (message._tag === 'BodyEmitted' ? input.onItemEvent?.(item.id, message.event) : undefined) ?? toPanels(message)
-            return itemView(h, model.panels, { wrap, slot: { name: input.name, input: input.input, when: input.when, key: input.key, item: item.id } })
+            const params = viewMode ? { ...input.input, viewMode } : input.input
+            return itemView(h, model.panels, {
+              wrap,
+              slot: { name: slot, input: params, when: source ? when(source) : input.when, key: input.key, item: item.id },
+            })
           }
-          const wrapper = h.div
+          let wrapper = h.div
             .key(item.id)
             .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
             .attr('data-ui-item', item.id)
+            .attr('data-ui-view', viewMode || undefined)
+            .attr('data-ui-moved', placement(part))
+          if (('hideable' in item && item.hideable !== undefined) || source?.destinations || source?.viewModes) {
+            const open = (x: number, y: number) => ShellMessage.OpenedPartMenu({ slot, item: item.id, x, y })
+            wrapper = wrapper
+              .attr('data-press-menu', '')
+              .on('contextmenu', ({ x, y }) => open(x, y), { preventDefault: true })
+              .on('keydown', ({ key, shift }) => (key === 'ContextMenu' || (key === 'F10' && shift) ? open(0, 0) : undefined), { preventDefault: true })
+          }
           const drag = input.drag
           if (drag === undefined) return wrapper.children(drawn())
           const dragged = wrapper.draggable({ [drag]: item.id }, { effectAllowed: 'move' })

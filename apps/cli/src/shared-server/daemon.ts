@@ -8,12 +8,14 @@ import { Clock, Duration, Effect, FileSystem, Option, Path, Ref, References, Sch
 import { HttpServer } from 'effect/http'
 import { cliErrors, type CliFailure } from '../errors.ts'
 import type { CliRequirements } from '../runtime.ts'
+import { ServeExit } from '../serve-exit.ts'
 import { buildKey, builtAtOf } from './build-id.ts'
 import { envKey } from './environment.ts'
 import { makeHandOver } from './handover.ts'
 import { makeProjectRuntimes } from './projects.ts'
 import { makeSharedServerRouter, type SharedServerRouterOptions } from './router.ts'
 import type { ServerInfo } from './server-plugin.ts'
+import { sessionGraceMs } from './session-contributions.ts'
 import { homeKey, type ServerFile, type SlotPaths, slotPaths, writeAtomic } from './slot.ts'
 import { makeSessionRegistry } from './sessions.ts'
 
@@ -211,7 +213,7 @@ export interface SharedServerSettings {
 }
 
 /** Defaults from plans/03: idle exit 5 min, project unload 10 min, at most 16 project runtimes. */
-const defaults: SharedServerSettings = { idleMs: 5 * 60_000, projectIdleMs: 10 * 60_000, maxProjects: 16, graceMs: 10_000 }
+const defaults: Omit<SharedServerSettings, 'graceMs'> = { idleMs: 5 * 60_000, projectIdleMs: 10 * 60_000, maxProjects: 16 }
 
 /**
  * What the daemon reads once, at start: `cli.sharedServer*` from `<home>/config.json`, overridden by
@@ -227,7 +229,7 @@ const readSettings = Effect.fn('settings read')(function* (options: { readonly h
     idleMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_IDLE_MS']) ?? minutes(cli?.sharedServerIdleMinutes, defaults.idleMs),
     projectIdleMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS']) ?? minutes(cli?.sharedServerProjectIdleMinutes, defaults.projectIdleMs),
     maxProjects: cli?.sharedServerMaxProjects ?? defaults.maxProjects,
-    graceMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_GRACE_MS']) ?? defaults.graceMs,
+    graceMs: sessionGraceMs(options.env),
   } satisfies SharedServerSettings
 })
 
@@ -370,6 +372,38 @@ export const runDaemon = Effect.fn('daemon run')(function* (options: RunDaemonOp
   return 0
 })
 
+/** What a stopping daemon's exit line says about runs: it does not keep a list of them across its projects. */
+class RunsUnlisted extends Schema.TaggedError<RunsUnlisted>()('RunsUnlisted', { message: Schema.String, hint: Schema.String }) {}
+
+/**
+ * A daemon that stopped serving ends its process within the grace (`NOTRECODE_SERVE_EXIT_GRACE_MS`, else 30 s). Seen on
+ * 2026-12-24: `notre daemon` had closed its port and database and removed its slot, then lived on idle for hours, held by
+ * something still registered in Node's event loop, out of reach of `notre server status` and `restart`, which find a
+ * daemon through its slot. Past the grace its log names what is still open, and the process is forced out; a terminal
+ * attached to it finds the next daemon on its next call. The daemon does not list the runs its projects hold, so the
+ * line says they could not be read rather than that there are none.
+ */
+export const boundedDaemon = <A, E, R>(options: { readonly grace: Duration.Duration; readonly serving: Effect.Effect<A, E, R> }) =>
+  ServeExit.bounded({
+    grace: options.grace,
+    report: line => Effect.logWarning(`shared server: ${line}`),
+    serving: exit =>
+      Effect.scoped(
+        options.serving.pipe(
+          Effect.ensuring(
+            exit.arm(
+              Effect.fail(
+                new RunsUnlisted({
+                  message: 'the shared server does not list the runs of its projects',
+                  hint: 'Run `notre runs list` to see the runs still open; the next server resumes them from the journal.',
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+  })
+
 /** The `server run` handler: resolves this process's slot and runs the daemon in it. */
 export const runServer = (): Effect.Effect<number, CliFailure, CliRequirements> =>
   Effect.gen(function* () {
@@ -385,7 +419,7 @@ export const runServer = (): Effect.Effect<number, CliFailure, CliRequirements> 
     const environmentKey = yield* envKey({ key, env })
     const paths = yield* slotPaths({ home, build, envKey: environmentKey })
     const settings = yield* readSettings({ home, env })
-    const serving = runDaemon({ home, build, envKey: environmentKey, paths, env, settings })
+    const serving = boundedDaemon({ grace: yield* ServeExit.grace, serving: runDaemon({ home, build, envKey: environmentKey, paths, env, settings }) })
     // A daemon a test run started goes with that run, even one killed before its finalizers ran (`testOwnerLoss`).
     return yield* Option.match(yield* testOwnerLoss, { onNone: () => serving, onSome: loss => Effect.raceFirst(serving, Effect.as(loss, 0)) })
   }).pipe(

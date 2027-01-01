@@ -82,7 +82,7 @@ const until = (kernel: KernelShape, value: Schema.Json, at: typeof votes = votes
     withInvocation(human('watcher')),
   )
 
-const notServed = 'Changes here are not saved: this server does not save them for you now. Ask its owner to turn on the plugin `shared-panels`.'
+const notServed = 'Changes here are not saved: this server does not save them for you now. Ask its owner to enable the plugin `shared-panels`.'
 
 const stormy = new SharedPanelFailure({ message: 'the storage did not answer', hint: 'Check that its disk has room.' })
 
@@ -137,6 +137,81 @@ const pair = Effect.fnUntraced(function* (kernel: KernelShape) {
 })
 
 describe('a panel two devices share', () => {
+  it.effect('three sets inside 500 ms undo and redo together even on one key', () =>
+    run(
+      Effect.gen(function* () {
+        const { a, b } = yield* pair(yield* start())
+        for (const count of [1, 2, 3]) {
+          yield* a.set('count', count)
+          yield* b.shows({ count })
+          yield* TestClock.adjust('150 millis')
+        }
+        yield* a.history.run('undo')
+        yield* b.shows({})
+        yield* a.history.run('redo')
+        yield* b.shows({ count: 3 })
+      }),
+    ),
+  )
+
+  it.effect('a gap closes the group and a fresh edit clears redo across views of the client', () =>
+    run(
+      Effect.gen(function* () {
+        const { one, a, b } = yield* pair(yield* start())
+        const beside = yield* open(one)
+        yield* a.set('count', 1)
+        yield* b.shows({ count: 1 })
+        yield* a.quiet
+        yield* TestClock.adjust('501 millis')
+        yield* beside.set('count', 2)
+        yield* b.shows({ count: 2 })
+        yield* a.history.run('undo')
+        yield* b.shows({ count: 1 })
+        assert.isTrue((yield* beside.history.status).canRedo)
+        yield* a.set('count', 3)
+        yield* b.shows({ count: 3 })
+        yield* beside.history.run('redo')
+        assert.isFalse((yield* a.history.status).canRedo)
+      }),
+    ),
+  )
+
+  it.effect('a paused group spans seconds and leaves the other client’s edit alone', () =>
+    run(
+      Effect.gen(function* () {
+        const { a, b } = yield* pair(yield* start())
+        yield* a.history.run('pause')
+        yield* a.set('first', 1)
+        yield* b.shows({ first: 1 })
+        yield* TestClock.adjust('2 seconds')
+        yield* b.set('other', 2)
+        yield* a.shows({ first: 1, other: 2 })
+        yield* a.set('last', 3)
+        yield* b.shows({ first: 1, other: 2, last: 3 })
+        yield* a.history.run('resume')
+        yield* a.history.run('undo')
+        yield* b.shows({ other: 2 })
+      }),
+    ),
+  )
+
+  it.effect('undo names the conflicting writer and still restores uncontested keys', () =>
+    run(
+      Effect.gen(function* () {
+        const { a, b } = yield* pair(yield* start())
+        yield* a.setTogether([
+          ['count', 1],
+          ['other', 2],
+        ])
+        yield* b.shows({ count: 1, other: 2 })
+        yield* b.set('count', 3)
+        yield* a.shows({ count: 3, other: 2 })
+        assert.deepStrictEqual(yield* a.history.run('undo'), [{ key: 'count', writer: 'bob' }])
+        yield* b.shows({ count: 3 })
+      }),
+    ),
+  )
+
   it.effect('a view of a counter shows what another device sets', () =>
     run(
       Effect.gen(function* () {
@@ -218,7 +293,7 @@ describe('a lost connection', () => {
         const [first, again] = one.sent
         assert.strictEqual(one.sent.length, 2)
         if (first === undefined) throw new Error('expected the device to have sent a call')
-        assert.deepStrictEqual(again, { ...votes, write: first.write, changes: [{ key: 'count', value: 1, held: 0 }] })
+        assert.deepStrictEqual(again, { ...votes, history: true, write: first.write, changes: [{ key: 'count', value: 1, held: 0 }] })
         assert.deepStrictEqual(heard, [])
         // The next change that is saved takes the notice away.
         yield* a.set('count', 5)

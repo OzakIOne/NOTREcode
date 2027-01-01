@@ -42,12 +42,12 @@ import { SshUses } from '../ssh-use.ts'
 import { UpdateWords } from './update-words.ts'
 
 /**
- * The Fleet panel (`fleet.hosts`): every machine this coordinator knows, the way dshfiles' Hosts page and Tailscale's
+ * The Fleet panel (`fleet.machines`): every machine this coordinator knows, the way dshfiles' Hosts page and Tailscale's
  * Machines list show them — one row per host with its state in words, its name, what it is doing or waiting for, its
  * load, memory, disk and slots, and the one next step when it needs a person. Pressed open it is one view, as Linear
  * and Tailscale lay out one thing's page: its facts, its settings, each on one line that opens its own editor, and what
  * it does now; its tools stand beside them while one needs a person, and are one line below them otherwise. Pause sits
- * on the row, the rare actions (rename, copy its id, Forget, previewed first, golden rule 17) behind its dots. "Add a
+ * on the row, the rare actions (rename, copy its id, Remove, previewed first, golden rule 17) behind its dots. "Add a
  * machine" issues an enrollment token and shows the one command to run on the other machine, counting down to the
  * lifetime the coordinator enforces and replaced once it runs out, as GitHub's device-code page never leaves an expired
  * code on screen. The tools stand one line each as GitHub lists a commit's checks: what needs a person first, with its
@@ -58,6 +58,8 @@ import { UpdateWords } from './update-words.ts'
  */
 
 const pollMillis = 5_000
+// The Host panel shows 60 two-second readings. Fleet samples only on its existing five-second poll.
+const historyPoints = 120_000 / pollMillis
 const tickMillis = 1_000
 const pauses = [
   { label: '1 hour', minutes: 60 },
@@ -100,7 +102,7 @@ const Join = Schema.Struct({
 })
 type Join = typeof Join.Type
 
-/** What a machine's reading holds that a row draws, from `host.status`. */
+/** What a machine's reading holds that a row draws, from `machine.status`. */
 const HostReading = Schema.Struct({
   host: Schema.Struct({ name: Schema.String, cores: Schema.Number, platform: Schema.optionalKey(Schema.String) }),
   cpuPercent: Schema.NullOr(Schema.Number),
@@ -125,7 +127,7 @@ const HostsModel = Schema.Struct({
   draft: Schema.String,
   nameDraft: Schema.String,
   hoursDraft: Schema.Struct({ from: Schema.String, to: Schema.String }),
-  /** What forgetting the open host would remove, as fleet.hostForget previewed it; null until Forget is pressed. */
+  /** What forgetting the open host would remove, as fleet.hostForget previewed it; null until Remove is pressed. */
   forget: Schema.NullOr(Schema.Struct({ host: Schema.String, summary: Schema.String })),
   join: Schema.NullOr(Join),
   /** What plugins found that could join (a tailnet's computers); null until read. */
@@ -143,6 +145,7 @@ const HostsModel = Schema.Struct({
   renewing: Schema.Boolean,
   /** Each connected host's last machine reading, by host id; a host that never answered has none. */
   readings: Schema.Record(Schema.String, KeptReading),
+  history: Schema.Array(Schema.Struct({ at: Schema.Number, hosts: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.NullOr(Schema.Number))) })),
   /** The coordinator's machine, which runs no fleet work but carries the server: null until read or when nothing reads it. */
   local: Schema.NullOr(HostReading),
   /** Each host's tools as last read, by host id. */
@@ -241,7 +244,7 @@ const hereOf = ({ here }: typeof fleetHostTools.output.Type) => (here === undefi
 
 const failed = (error: unknown) => HostsMessage.Failed({ message: describeError(error) })
 
-/** `fleet.hosts`, after `delayMillis`: one loop per panel, since `switch` drops the pending read when a change reloads. */
+/** `fleet.machines`, after `delayMillis`: one loop per panel, since `switch` drops the pending read when a change reloads. */
 export class LoadHosts extends Command.Service<LoadHosts>()('fleet-hosts/Load', {
   args: { delayMillis: Schema.Number },
   success: HostsMessage,
@@ -434,8 +437,8 @@ export class LoadTitles extends Command.Service<LoadTitles>()('fleet-hosts/Title
 
 /**
  * Every connected host's machine (through the coordinator) and this one: asked only while a Fleet panel is open, so an idle
- * fleet samples nothing for it. Each is read as the status bar reads its machine (`host.status`): the full reading
- * (`host.metrics`) lists every process, seconds of waiting on a busy machine, and a row draws none of them.
+ * fleet samples nothing for it. Each is read as the status bar reads its machine (`machine.status`): the full reading
+ * (`machine.metrics`) lists every process, seconds of waiting on a busy machine, and a row draws none of them.
  */
 export class LoadReadings extends Command.Service<LoadReadings>()('fleet-hosts/Readings', {
   args: { workers: Schema.Array(Schema.String) },
@@ -770,6 +773,11 @@ const metersOf = (reading: HostReading | null, noReading: string, slots: RowSlot
   })
 }
 
+const localSlots = { none: 'This machine hands out the work and takes none of it.' }
+
+const sampleOf = (reading: HostReading | null, slots: RowSlots) =>
+  Object.fromEntries(metersOf(reading, '', slots).map(({ kind, measure }) => [kind, measure === null ? null : measure.value / measure.max] as const))
+
 const mono = { fontFamily: 'mono', fontSize: 'xs' } as const
 // Lucide's copy and check, filled by the text colour: GitHub's and Tailscale's icon in the command's corner.
 const copyIcon = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='14' height='14' x='8' y='8' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E")`
@@ -1000,6 +1008,8 @@ const styles = {
   summary: css.class({ display: 'none', phone: { display: 'block', gridColumn: '2 / -1', color: 'fg-muted', fontSize: 'base' } }),
   metersStale: css.class({ opacity: 0.5 }),
   meterCell: css.class({ display: 'grid', rowGap: 0.5, minWidth: 0 }),
+  history: css.class({ display: 'flex', alignItems: 'flex-end', height: '16px', minWidth: 0, overflow: 'hidden' }),
+  sample: css.class({ flex: '1 1 0', minWidth: 0, backgroundColor: 'accent', opacity: 0.7 }),
   // A phone or a pane too tight for the table labels each meter in its cell instead: the meters fold under the host's name.
   columnsRow: css.class({ minHeight: 'auto', paddingBlock: 0.75, phone: { display: 'none' }, paneTable: { display: 'none' } }),
   meterCellLabel: css.class({ display: 'none', color: 'fg-muted', fontSize: 'base', phone: { display: 'block' }, paneTable: { display: 'block' } }),
@@ -1319,6 +1329,7 @@ const started: HostsModel = {
   now: 0,
   renewing: false,
   readings: {},
+  history: [],
   local: null,
   tools: {},
   here: null,
@@ -1405,6 +1416,11 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
     Titled: ($, titled) => $.evolve({ titles: titles => ({ ...titles, ...titled.titles }) }),
     Read: ($, read) =>
       $.evolve({
+        history: history => {
+          const hosts = Object.fromEntries(($.model.hosts ?? []).map(host => [host.id, sampleOf(read.readings[host.id] ?? null, slotsOf(host))] as const))
+          const point = { at: read.at, hosts: { ...hosts, [localId]: sampleOf(read.local, localSlots) } }
+          return [...history.filter(old => read.at - old.at < historyPoints * pollMillis), point].slice(-historyPoints)
+        },
         readings: readings => ({
           ...Object.fromEntries(
             read.missed.flatMap(worker => {
@@ -1749,7 +1765,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
       return [part({ title: 'Now', beside: slots, lines })]
     }
 
-    const diskHint = (host: string) => `Run on ${here} and look for idle run directories on ${host}.`
+    const diskHint = (host: string) => `Run on ${here} and look for idle run folders on ${host}.`
 
     /** A tool's one next step: in the hover card, or under its pressed line. */
     const toolStep = (host: string, tool: HostTool) =>
@@ -2094,7 +2110,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
         .attr('data-fleet-update-again', host.id)
         .on('click', HostsMessage.PlanAsked({ host: host.id }))
         .class(buttonClasses.secondarySm)
-        .children('Try again…')
+        .children('Retry…')
       const actions = () => {
         if (update.state === 'waiting') return update.stopping ? [] : [end('Cancel')]
         // On its last tool there is nothing left to stop.
@@ -2239,7 +2255,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
               .attr('data-fleet-forget-confirm', host.id)
               .on('click', HostsMessage.ForgetConfirmed({ host: host.id }))
               .class(buttonClasses.danger)
-              .children('Forget'),
+              .children('Remove'),
             h.button.attr('type', 'button').on('click', HostsMessage.ForgetCancelled()).class(buttonClasses.ghostSm).children('Cancel'),
           ),
         )
@@ -2315,7 +2331,28 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
       readonly quiet?: boolean
     }) => {
       const { owner, reading, noReading = '', slots, stale = false, quiet = false } = input
-      const entries = metersOf(reading, noReading, slots).filter(entry => entry.kind !== 'slots' || entry.measure !== null)
+      const entries = metersOf(reading, noReading, slots)
+      const latest = Math.max(model.now, model.history.at(-1)?.at ?? 0)
+      const samples = new Map(model.history.map(point => [Math.round((latest - point.at) / pollMillis), point.hosts[owner]]))
+      const trend = (kind: string, label: string) => {
+        const values = Array.from({ length: historyPoints }, (_, i) => samples.get(historyPoints - i - 1)?.[kind] ?? null)
+        const known = values.filter(value => value !== null)
+        const range = known.length === 0 ? 'unavailable' : `${percent(Math.min(...known) * 100)} to ${percent(Math.max(...known) * 100)} of capacity`
+        return h.span
+          .attr('data-fleet-history', kind)
+          .attr('role', 'img')
+          .attr('aria-label', `${label}, last two minutes: ${range}`)
+          .class(styles.history)
+          .children(
+            ...values.map((value, i) =>
+              h.span
+                .key(String(i))
+                .attr('data-fleet-sample', value === null ? 'gap' : 'known')
+                .class(styles.sample)
+                .style({ height: `${value === null ? 0 : Math.max(6, Math.min(100, value * 100))}%` }),
+            ),
+          )
+      }
       const summary = entries.flatMap(({ kind, label, measure }) =>
         (kind === 'cpu' || kind === 'memory') && measure !== null ? [`${label} ${measure.text}`] : [],
       )
@@ -2349,6 +2386,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
                     .attr('data-tip', entry.missing ?? '')
                     .class(styles.meterValue)
                     .children('—'),
+                  trend(entry.kind, entry.label),
                 )
               const full = entry.kind !== 'slots' && measure.value / measure.max >= meterThresholds.danger
               return cell.children(
@@ -2368,6 +2406,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
                   thresholds: meterThresholds,
                   size: 'lg',
                 }),
+                trend(entry.kind, entry.label),
               )
             }),
             // The dashes' own labels already say it to a screen reader.
@@ -2390,7 +2429,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
             .class(`${styles.row} ${styles.rowStatic} ${styles.columnsRow}`)
             .children(
               h.span(),
-              h.span.class(styles.columnsHost).children('Host'),
+              h.span.class(styles.columnsHost).children('Machine'),
               h.span.class(styles.columnsHost).children('Status'),
               h.div.class(styles.meters).children(...meterColumns.map(column => h.span.class(styles.meterLabel).children(column.label))),
             ),
@@ -2422,7 +2461,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
               h.span
                 .class(styles.state)
                 .children(h.span.class(styles.statusTone.success).children('Ready'), h.span.class(styles.seen).children('Last seen now')),
-              ...meters({ open, owner: localId, reading, slots: { none: 'This machine hands out the work and takes none of it.' }, quiet: true }),
+              ...meters({ open, owner: localId, reading, slots: localSlots, quiet: true }),
             ),
           ...(open
             ? [
@@ -2535,7 +2574,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
             { value: 'rename', label: 'Rename', mark: 'data-fleet-rename' },
             { value: 'copy-id', label: 'Copy id', mark: 'data-fleet-copy-id' },
             ...(host.paused || nextStepOf(host) === 'pause' ? [] : [{ value: 'pause', label: 'Pause until resumed', mark: 'data-fleet-pause' }]),
-            { value: 'forget', label: 'Forget…', mark: 'data-fleet-forget' },
+            { value: 'forget', label: 'Remove…', mark: 'data-fleet-forget' },
           ]
       return [
         Menu(h, {
@@ -2643,7 +2682,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
                   ? h.span
                       .attr('data-fleet-stale', '')
                       .class(styles.statusTone.warning)
-                      .children(`Stale · read ${ago(kept.at, model.now)}`)
+                      .children(`Out of date · read ${ago(kept.at, model.now)}`)
                   : h.span
                       .attr('data-fleet-seen', '')
                       .class(styles.seen)
@@ -2853,15 +2892,15 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
     const own = model.local === null ? 0 : 1
     const connected = hosts.filter(host => host.connected).length + own
     const paused = hosts.filter(host => host.paused).length
-    const counts = [plural(hosts.length + own, 'host'), `${connected} connected`, ...(paused === 0 ? [] : [`${paused} paused`])].join(' · ')
+    const counts = [plural(hosts.length + own, 'machine'), `${connected} connected`, ...(paused === 0 ? [] : [`${paused} paused`])].join(' · ')
     const body =
       model.hosts === null
         ? model.error === null
-          ? h.p.attr('role', 'status').class(styles.notice).children('Loading hosts…')
+          ? h.p.attr('role', 'status').class(styles.notice).children('Loading machines…')
           : h.div
               .attr('data-fleet-state', 'error')
               .children(
-                PanelParts.failedRead(h, { title: 'Couldn’t read the hosts. Nothing was changed.', reason: model.error, retry: HostsMessage.Retried() }),
+                PanelParts.failedRead(h, { title: 'Couldn’t read the machines. Nothing was changed.', reason: model.error, retry: HostsMessage.Retried() }),
               )
         : hosts.length === 0
           ? h.p
@@ -2870,7 +2909,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
               .class(styles.notice)
               .children('No machine has joined yet. Add a machine, then send it threads, tests and commands.')
           : h.ul
-              .attr('aria-label', 'Hosts')
+              .attr('aria-label', 'Machines')
               .class(styles.list)
               .children(columnsRow(), ...(model.local === null ? [] : [localRow(model.local)]), ...hosts.map(hostRow))
     return h.div

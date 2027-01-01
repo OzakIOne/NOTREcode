@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { ThreadDiff } from '@notrecode/reviews/thread-diff'
-import { Effect, FileSystem, Path, Schema } from 'effect'
+import { Context, Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
 import { messagesList, Quotes } from '@notrecode/threads/contracts'
 import { fill, openSession, openThreads, platform, press, pressKey, seeAttached, seeText, text, type Viewport } from '@notrecode/web-plugin/testing'
@@ -24,8 +24,8 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-/** One scripted turn per viewport: the agent loop answers, and nothing in it touches the workspace's files. */
-const script = JSON.stringify(viewports.map(() => ({ text: ['Nothing to run here.'] })))
+/** One scripted turn per viewport in each of the four cases: the agent loop answers, and nothing in it touches the workspace's files. */
+const script = JSON.stringify(Array.from({ length: 4 * viewports.length }, () => ({ text: ['Nothing to run here.'] })))
 const openProjectSession = (project: string) =>
   Effect.flatMap(Path.Path, path => openSession(script, { devArgs: ['--project', project], artifacts: path.resolve(import.meta.dirname, '..', 'artifacts') }))
 const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
@@ -72,29 +72,38 @@ const baseFiles = {
 } satisfies Record<string, string>
 
 /** A real JJ repository with a `main` bookmark on its base revision and an empty working copy on top. */
-const projectWith = (pictures: Readonly<Record<string, string>>) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-review-' })
-    const project = path.join(root, 'project')
-    yield* fs.makeDirectory(project, { recursive: true })
-    yield* jj({ args: ['git', 'init'], cwd: project })
-    for (const [file, text] of Object.entries(baseFiles)) {
-      yield* fs.makeDirectory(path.dirname(path.join(project, file)), { recursive: true })
-      yield* fs.writeFileString(path.join(project, file), text)
-    }
-    for (const [file, base64] of Object.entries(pictures)) {
-      yield* fs.makeDirectory(path.dirname(path.join(project, file)), { recursive: true })
-      yield* fs.writeFile(path.join(project, file), bytesOf(base64))
-    }
-    yield* jj({ args: ['describe', '-m', 'base'], cwd: project })
-    yield* jj({ args: ['bookmark', 'create', 'main', '-r', '@'], cwd: project })
-    yield* jj({ args: ['new'], cwd: project })
+const makeProject = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-review-' })
+  const project = path.join(root, 'project')
+  yield* fs.makeDirectory(project, { recursive: true })
+  yield* jj({ args: ['git', 'init'], cwd: project })
+  for (const [file, text] of Object.entries(baseFiles)) {
+    yield* fs.makeDirectory(path.dirname(path.join(project, file)), { recursive: true })
+    yield* fs.writeFileString(path.join(project, file), text)
+  }
+  for (const [file, base64] of Object.entries(basePictures)) {
+    yield* fs.makeDirectory(path.dirname(path.join(project, file)), { recursive: true })
+    yield* fs.writeFile(path.join(project, file), bytesOf(base64))
+  }
+  yield* jj({ args: ['describe', '-m', 'base'], cwd: project })
+  yield* jj({ args: ['bookmark', 'create', 'main', '-r', '@'], cwd: project })
+  yield* jj({ args: ['new'], cwd: project })
 
-    return project
-  })
-const makeProject = projectWith({})
+  return project
+})
+
+// The picture files stay unchanged on main. Each case makes its edits in its own thread workspaces.
+const startReview = Effect.gen(function* () {
+  const project = yield* makeProject
+  const session = yield* openProjectSession(project)
+
+  return { project, ...session }
+})
+
+class ReviewSession extends Context.Service<ReviewSession, Effect.Success<typeof startReview>>()('test/ReviewPanelSession') {}
+const reviewSession = Layer.effect(ReviewSession, startReview).pipe(Layer.provideMerge(platform))
 
 const Created = Schema.Struct({ id: Schema.String })
 const CreatedWorkspace = Schema.Struct({ path: Schema.String })
@@ -198,6 +207,31 @@ const visible = (page: Page, selector: string) =>
     return box !== null && box.width > 0 && box.height > 0
   })
 
+/**
+ * Whether a reader sees a hunk's `@@` header: the topmost element at its middle is the header itself, not the sticky
+ * summary bar or file head drawn over it, nor whatever lies past the lane's edge. It waits up to two seconds, so a reveal
+ * still being drawn counts once it lands.
+ */
+const seesHunkHeader = (page: Page, path: string, index: number) =>
+  Effect.promise(() =>
+    page
+      .waitForFunction(
+        selector => {
+          const header = document.querySelector(selector)
+          if (header === null) return false
+          const box = header.getBoundingClientRect()
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          return hit !== null && header.contains(hit)
+        },
+        `[data-review-file="${path}"] [data-code-hunk][data-hunk="${index}"]`,
+        { timeout: 2_000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      ),
+  )
+
 /** A phone lifts every control to the 44 px touch target (`phone: { minHeight: 'tap' }` on the panel's own rows). */
 const seeTouchTarget = (page: Page, selector: string) =>
   Effect.gen(function* () {
@@ -294,13 +328,12 @@ const shotPng =
   'iVBORw0KGgoAAAANSUhEUgAAAKAAAABgCAYAAACaJ3mZAAAA5ElEQVR42u3ZQQkAIBBFwY1jCIMZ0RAm8aIdBBF1Bn6CfbeNAAAAAAAAAAAAAAAAADgtlTbszQnQBChAAQrQBChAAQrQBChAAQrQBChAAQrQBOhQAhSgCdAEKEAToAlQgCZAE6AATYAmQAGaAE2AAjQBmgAFaAI0AQrQBGgCFKAJ0AQoQBOgCVCAJkAToAAFKEAToAAFKEAToAAFKEAToAAFeF+AvWZbnAAFKEABClCAAhSgAAUoQAEKUIACFKAABShAAQrQfEIEaAI0AQrQBGgCFKB9ESAAAAAAAAAAAAAAAABbTRmg13r8Gi4MAAAAAElFTkSuQmCC'
 
 describe('web: review island', () => {
-  it.layer(platform, { excludeTestServices: true })(it => {
+  it.layer(reviewSession, { excludeTestServices: true, timeout: '90 seconds' })(it => {
     it.effect(
       'draws a thread’s change set: totals, a tree with its status letters, hunks that n and N walk, and a line comment it reads back',
       () =>
         Effect.gen(function* () {
-          const project = yield* makeProject
-          const { paths, open, pageErrors } = yield* openProjectSession(project)
+          const { project, paths, open, pageErrors } = yield* ReviewSession
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)
@@ -356,8 +389,29 @@ describe('web: review island', () => {
             yield* Effect.promise(() => page.locator(`[data-review-file="${hunkFile.path}"] [data-review-hunks]`).focus())
             yield* pressKey(page, 'n')
             yield* seeAttached(page, `[data-review-file="${hunkFile.path}"] [data-hunk="1"][data-active="true"]`)
+            assert.isTrue(yield* seesHunkHeader(page, hunkFile.path, 1), 'n shows the @@ header of the hunk it walked to')
+            // A reader who scrolled the second hunk to the top of the lane no longer sees the first one's header (room
+            // below the last file lets the short fixture scroll that far). Shift+N walks back to it and shows it: its
+            // header, not only its changed lines under the sticky heads (claude-code's repair ask of 27/12).
+            yield* Effect.promise(() =>
+              page.evaluate(path => {
+                const room = document.createElement('div')
+                room.setAttribute('data-hunk-room', '')
+                room.style.height = '2000px'
+                document.querySelector('[data-review-files]')?.append(room)
+                const header = document.querySelector(`[data-review-file="${path}"] [data-code-hunk][data-hunk="1"]`)
+                let lane = header?.parentElement ?? null
+                while (lane !== null && !(['auto', 'scroll'].includes(getComputedStyle(lane).overflowY) && lane.scrollHeight > lane.clientHeight + 1))
+                  lane = lane.parentElement
+                if (header !== null && lane !== null) lane.scrollTop += header.getBoundingClientRect().top - lane.getBoundingClientRect().top
+              }, hunkFile.path),
+            )
+            assert.isFalse(yield* seesHunkHeader(page, hunkFile.path, 0), 'scrolled to the second hunk, the first header is out of sight')
             yield* pressKey(page, 'Shift+N')
             yield* seeAttached(page, `[data-review-file="${hunkFile.path}"] [data-hunk="0"][data-active="true"]`)
+            yield* shoot('01-hunk-back')
+            assert.isTrue(yield* seesHunkHeader(page, hunkFile.path, 0), 'Shift+N shows the @@ header of the hunk it walked back to')
+            yield* Effect.promise(() => page.evaluate(() => document.querySelector('[data-hunk-room]')?.remove()))
 
             // Owner 2026-12-11: the summary bar scrolled away. Scrolled into a file, the bar sticks at the top of the
             // lane and the file's head right under it (GitHub's Files changed).
@@ -502,8 +556,7 @@ describe('web: review island', () => {
       'keeps a renamed nested path, a 200-character line and the comment editor inside a narrow pane, and anchors a deleted line’s comment across a file switch',
       () =>
         Effect.gen(function* () {
-          const project = yield* makeProject
-          const { paths, open, pageErrors } = yield* openProjectSession(project)
+          const { project, paths, open, pageErrors } = yield* ReviewSession
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)
@@ -674,8 +727,7 @@ describe('web: review island', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const project = yield* makeProject
-          const { paths, open, pageErrors } = yield* openProjectSession(project)
+          const { project, paths, open, pageErrors } = yield* ReviewSession
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)
@@ -718,8 +770,7 @@ describe('web: review island', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const project = yield* projectWith(basePictures)
-          const { paths, open, pageErrors } = yield* openProjectSession(project)
+          const { project, paths, open, pageErrors } = yield* ReviewSession
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)

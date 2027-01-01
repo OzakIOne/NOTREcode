@@ -130,8 +130,8 @@ export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<Each
     ),
     // The thread itself by `defaultOperationRights`; the project it goes to as a new thread there would be.
     guarded('threads.setProject', Moved, ({ project }, who) => Effect.succeed(byRole(who, { operation: 'threads.create', right: 'queue' }, project))),
-    guarded('threads.purge', Purged, ({ threads, forks = [] }, who) =>
-      worst([...threads, ...forks].map(thread => judge(who, thread, { operation: 'threads.purge', right: 'manage' }))),
+    guarded('threads.delete', Purged, ({ threads, forks = [] }, who) =>
+      worst([...threads, ...forks].map(thread => judge(who, thread, { operation: 'threads.delete', right: 'manage' }))),
     ),
     guarded('runs.prune', Pruned, ({ runIds = [] }, who) =>
       runIds.length === 0
@@ -166,7 +166,7 @@ export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<Each
       inRepository(`vcs.${verb}`, 'steer'),
     ),
     inRepository('vcs.push', 'approve'),
-    ...['landing.closePullRequest', 'landing.reorder', 'leftovers.abandon', 'leftovers.land', 'leftovers.remove', 'leftovers.rescue'].map(operation =>
+    ...['landing.closePullRequest', 'landing.reorder', 'leftovers.abandon', 'leftovers.land', 'leftovers.remove', 'leftovers.keepCopy'].map(operation =>
       guarded(operation, Schema.Unknown, (_input, who) => Effect.succeed(only(who, beyondThread))),
     ),
   ]

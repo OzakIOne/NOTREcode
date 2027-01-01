@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { agentRun } from '@notrecode/agent-loop/contracts'
 import { configGet } from '@notrecode/config/contracts'
-import { runsCancel, runsDriving, runsGet } from '@notrecode/runs/contracts'
+import { runsStop, runsDriving, runsGet } from '@notrecode/runs/contracts'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { runtimeInfo, trustGrant } from '@notrecode/runtime'
 import { Deferred, Effect, Exit, Fiber, FileSystem, Option, Path, Ref, Schedule, Scope, Stream } from 'effect'
@@ -306,7 +306,7 @@ describe('notre server run: one daemon, one runtime per project', () => {
         assert.strictEqual(yield* boots(), 1, 'the project stayed loaded while its run waited for an approval')
 
         // Cancel the run: nothing holds the project now, so it unloads and the next attach boots it again.
-        yield* Effect.scoped(attach().pipe(Effect.flatMap(client => client.invoke(runsCancel, { runId }))))
+        yield* Effect.scoped(attach().pipe(Effect.flatMap(client => client.invoke(runsStop, { runId }))))
         // oxlint-disable-next-line notrecode/no-wall-clock-in-tests -- the unload has no signal a client can watch: polling would attach and reload the only project
         yield* Effect.sleep('2500 millis')
         yield* Effect.scoped(attach())
@@ -421,6 +421,32 @@ describe('notre server run: one daemon, one runtime per project', () => {
       }).pipe(Effect.scoped, Effect.provide(platform)),
     // Spawns the CLI from sources, boots one project and reads it back.
     45_000,
+  )
+
+  it.live(
+    'exits after losing its slot while a terminal still holds a loaded project',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const project = path.join(dirs.root, 'attached')
+        yield* fs.makeDirectory(project)
+        const real = yield* fs.realPath(project)
+        const daemon = yield* spawnDaemon({ home: dirs.home, env: knobs(60_000) })
+        yield* Effect.addFinalizer(() => daemon.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore))
+        const log = yield* daemonLog(daemon)
+        const slot = yield* readySlot({ home: dirs.home, daemon, log })
+        const token = (yield* fs.readFileString(path.join(slot.directory, 'token'))).trim()
+        const client = yield* dial(ws(slot.file, real), token)
+        assert.strictEqual((yield* client.invoke(runtimeInfo, {})).project, real)
+
+        // dmnq7xht: losing discovery alone says nothing about process exit. Keep the client scope open through exit.
+        yield* fs.rename(slot.directory, path.join(dirs.root, 'displaced-slot'))
+        assert.strictEqual(yield* exitWithin(daemon, '10 seconds'), 0, 'slot loss must end the process even with an attached terminal')
+      }).pipe(Effect.scoped, Effect.provide(platform)),
+    // Starts a source daemon and boots a project before the shutdown tick.
+    60_000,
   )
 
   it.live(

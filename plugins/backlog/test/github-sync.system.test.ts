@@ -1,8 +1,11 @@
+import type { TrackerSource } from '@notrecode/outside-sync/sources'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { Effect, FileSystem, Path, Schema, type Scope } from 'effect'
-import { backlogComment, backlogGet, backlogList, backlogMove, backlogReconcile, backlogSources, backlogSync, type TrackerSource } from '../src/contracts.ts'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { SqlClient } from 'effect/sql'
+import { Deferred, Effect, FileSystem, Path, Schema, type Scope } from 'effect'
+import { backlogComment, backlogGet, backlogList, backlogMove, backlogReconcile, backlogSources, backlogSync } from '../src/contracts.ts'
 import { scratch, session } from './harness.ts'
 
 // Every sync spawns the fake `gh` (a Node child) a few times; one test runs about ten of them on a loaded machine.
@@ -77,6 +80,66 @@ const live = <A, E>(name: string, body: () => Effect.Effect<A, E, Scope.Scope | 
   it.live(name, () => Effect.scoped(Effect.provide(body(), NodeServices.layer)), timeout)
 
 describe('github sync through gh', () => {
+  live('outside-sync rolls back a failed issue and retries the same source and key without duplicates', () =>
+    Effect.gen(function* () {
+      const comment = {
+        id: 'IC_7',
+        author: { login: 'octo' },
+        body: 'details',
+        createdAt: '2025-12-01T00:00:00Z',
+        url: 'https://github.com/acme/app/issues/2#issuecomment-7',
+      }
+      const first = issue(1, 'OPEN', 'First')
+      const second = { ...issue(2, 'OPEN', 'Second', [comment]), labels: [{ name: 'needs review' }, { name: 'bug' }] }
+      const gh = yield* fakeGh([first, second])
+      const opened = yield* Deferred.make<SqlClient.SqlClient>()
+      const database = definePlugin({
+        id: 'backlog-test-database',
+        version: '0.0.0',
+        setup: Effect.flatMap(SqlClient.SqlClient, sql => Effect.as(Deferred.succeed(opened, sql), [])),
+      })
+      yield* session(
+        { home: gh.dirs.home, workspace: gh.dirs.workspace, backlog: { sources: [gh.source] }, plugins: [database] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const sql = yield* Deferred.await(opened)
+          yield* sql`CREATE TRIGGER reject_comment BEFORE INSERT ON backlog_comments
+            BEGIN SELECT RAISE(ABORT, 'comment refused'); END`
+          const [failed] = yield* kernel.invoke(backlogSync, {})
+          assert.isString(failed?.error)
+          assert.deepStrictEqual(
+            (yield* kernel.invoke(backlogList, {})).items.map(item => item.title),
+            ['First'],
+          )
+          assert.lengthOf(yield* sql`SELECT item FROM backlog_links`, 1)
+          assert.lengthOf(yield* sql`SELECT item FROM backlog_activity`, 1)
+          assert.lengthOf(yield* sql`SELECT item FROM backlog_comments`, 0)
+          yield* sql`DROP TRIGGER reject_comment`
+          const [retry] = yield* kernel.invoke(backlogSync, {})
+          assert.isNull(retry?.error)
+          const id = retry?.imported[0]
+          if (id === undefined) return yield* Effect.die('retry did not import the second issue')
+          const detail = yield* kernel.invoke(backlogGet, { id })
+          assert.deepStrictEqual(detail.item.tags, ['needs-review', 'bug'])
+          assert.strictEqual(detail.item.external?.source, 'gh')
+          assert.strictEqual(detail.item.external?.key, 'acme/app#2')
+          assert.deepStrictEqual(
+            detail.comments.map(each => [each.externalId, each.author.id, each.body]),
+            [['issuecomment-7', 'github:octo', 'details']],
+          )
+          yield* gh.edit(state => ({ ...state, issues: [first, { ...second, title: 'Edited', updatedAt: '2025-12-03T00:00:00Z' }] }))
+          const [updated] = yield* kernel.invoke(backlogSync, {})
+          assert.deepStrictEqual(updated?.imported, [])
+          assert.deepStrictEqual(updated?.updated, [id])
+          const after = yield* kernel.invoke(backlogGet, { id })
+          assert.strictEqual(after.item.title, 'Edited')
+          assert.deepStrictEqual(after.comments, detail.comments)
+          assert.lengthOf((yield* kernel.invoke(backlogList, {})).items, 2)
+        }),
+      )
+    }),
+  )
+
   live('imports open issues with comments, pushes a local comment and a done move, and never marks done from GitHub', () =>
     Effect.gen(function* () {
       const gh = yield* fakeGh([

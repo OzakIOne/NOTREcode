@@ -9,7 +9,7 @@ import { GitCommandFailed, JjCommandFailed } from './command-errors.ts'
  * then Jujutsu's). Git's uncommitted changes are the revision `@`, as jj's working copy is.
  */
 
-const mutates = 'Writes the repository: runs only when the user asked for it.'
+const mutates = 'Writes the repository: runs only when the person asked for it.'
 
 /** The system that owns a repository root. */
 export const VcsKind = Schema.Literals(['jj', 'git'])
@@ -186,7 +186,7 @@ export const vcsLog = defineOperation({
       description: 'Most revisions to list; default 200.',
     }),
     hideEmpty: Schema.optionalKey(Schema.Boolean).annotate({
-      description: 'Leave out revisions that change nothing (a parked `wip`), except the current one and those a bookmark names; default false.',
+      description: 'Leave out revisions that change nothing (an empty `wip`), except the current one and those a bookmark names; default false.',
     }),
     hideLanded: Schema.optionalKey(Schema.Boolean).annotate({
       description:
@@ -518,12 +518,12 @@ export const vcsAbandon = defineOperation({
 })
 
 /** What a set of revisions asks for, and what it could not do: its own revision as it was asked for, and why that one stayed. */
-export const VcsAbandonRefusal = Schema.Struct({
+export const VcsSetRefusal = Schema.Struct({
   revision: Schema.String,
   message: Schema.String,
   hint: Schema.String,
 })
-export type VcsAbandonRefusal = typeof VcsAbandonRefusal.Type
+export type VcsSetRefusal = typeof VcsSetRefusal.Type
 
 /**
  * Several revisions abandoned in one press (the bar over a selection of the graph): the ones that may go leave in one
@@ -544,7 +544,30 @@ export const vcsAbandonSet = defineOperation({
     }),
     confirm: Schema.Literal(true).annotate({ description: 'Required: abandoning rewrites the history.' }),
   }),
-  output: Schema.Struct({ ...Located, abandoned: Schema.Array(Schema.String), failed: Schema.Array(VcsAbandonRefusal) }),
+  output: Schema.Struct({ ...Located, abandoned: Schema.Array(Schema.String), failed: Schema.Array(VcsSetRefusal) }),
+  error: VcsWriteError,
+})
+
+/**
+ * One description over several revisions (the bar's second verb): the ones that may be rewritten get it in ONE
+ * `jj describe`, so one `vcs.undo` brings every earlier description back, and a refusal never hides the others.
+ */
+export const vcsDescribeSet = defineOperation({
+  id: 'vcs.describe.set',
+  kind: 'mutation',
+  asksAs: 'rewords several revisions',
+  exposure: ['admin'],
+  description: `Gives several jj revisions one description in one press: each entry is resolved and checked first, the ones that may be rewritten get it in ONE \`jj describe\` (so one \`vcs.undo\` brings every earlier description back), and \`failed\` names each that kept its own, with why (the trunk holds it, a workspace has it checked out, the id is gone). If that one command fails, nothing changed and jj's own words are the error. ${mutates}`,
+  input: Schema.Struct({
+    root: Root,
+    thread: Thread,
+    revisions: Schema.Array(RevisionRef).check(Schema.isMinLength(1), Schema.isMaxLength(20)).annotate({
+      description:
+        'Change or commit ids, or a unique prefix of one, at most 20 in one press; not a revset, so an id the repository no longer holds stays in `failed` instead of failing the read. Two entries naming one revision count once.',
+    }),
+    message: Schema.String.check(Schema.isMaxLength(20_000)).annotate({ description: 'The whole new description of each; an empty one clears them.' }),
+  }),
+  output: Schema.Struct({ ...Located, described: Schema.Array(Schema.String), failed: Schema.Array(VcsSetRefusal) }),
   error: VcsWriteError,
 })
 
@@ -567,4 +590,5 @@ export const vcsOperations = [
   vcsTagSet,
   vcsAbandon,
   vcsAbandonSet,
+  vcsDescribeSet,
 ] as const

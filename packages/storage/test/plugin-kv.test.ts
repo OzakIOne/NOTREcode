@@ -2,22 +2,91 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Option, Path } from 'effect'
 import type { SqlClient } from 'effect/sql'
-import { SqlitePlatform } from '../src/platform-sqlite.ts'
-import { makePluginKv, type PluginKvOwner } from '../src/plugin-kv.ts'
+import { openStorage } from '../src/index.ts'
+import { sqliteDriver } from '../src/platform-sqlite.ts'
+import { pluginKvTransfer, makePluginKv } from '../src/plugin-kv.ts'
+import type { PluginKvOwner } from '../src/plugin-kv-contracts.ts'
 
 /** A fresh SQLite file for one test, opened as the layer its effect is provided with. */
-const withFreshDatabase = <A, E>(use: Effect.Effect<A, E, SqlClient.SqlClient>) =>
+const withFreshDatabase = <A, E>(use: Effect.Effect<A, E, SqlClient.SqlClient>, settings: { readonly pluginKvQuotaBytes?: number } = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = yield* fs.makeTempDirectoryScoped()
 
-    return yield* use.pipe(Effect.provide(SqlitePlatform.node({ filename: path.join(directory, 'test.db') })))
+    const layer = yield* openStorage({ drivers: [sqliteDriver], filename: path.join(directory, 'test.db'), settings })
+
+    return yield* use.pipe(Effect.provide(layer))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 const installation: PluginKvOwner = { scope: 'installation' }
 
 describe('the plugin key-value store', () => {
+  it.live('moves selected keys and owners to a fresh home', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const one = yield* makePluginKv('one')
+        const two = yield* makePluginKv('two')
+        yield* one.set({ owner: installation, key: 'name', value: { nested: [true, null] } })
+        yield* one.set({ owner: { scope: 'thread', id: 't' }, key: 'name', value: 42 })
+        yield* two.set({ owner: installation, key: 'name', value: 'private' })
+        const data = yield* (yield* pluginKvTransfer).export(['one'])
+        assert.strictEqual(data.length, 2)
+        yield* withFreshDatabase(
+          Effect.gen(function* () {
+            const target = yield* pluginKvTransfer
+            yield* target.import(data, Effect.fail('refused')).pipe(Effect.flip)
+            assert.deepStrictEqual(yield* target.export(), [])
+            yield* target.import(data, Effect.void)
+            assert.deepStrictEqual(yield* target.export(), data)
+          }),
+        )
+      }),
+    ),
+  )
+
+  it.live('previews removal and only clears the opted-in plugin', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const transfer = yield* pluginKvTransfer
+        for (const id of ['one', 'two']) yield* (yield* makePluginKv(id)).set({ owner: installation, key: 'k', value: id })
+        const before = yield* transfer.export()
+        assert.deepStrictEqual(yield* transfer.remove({ id: 'one' }), { count: 1, deleted: false })
+        assert.deepStrictEqual(yield* transfer.export(), before)
+        yield* transfer.remove({ id: 'one', deleteData: true })
+        assert.deepStrictEqual(
+          yield* transfer.export(),
+          before.filter(row => row.plugin === 'two'),
+        )
+      }),
+    ),
+  )
+
+  it.live('counts UTF-8 bytes across owners, rolls back excess writes and frees room on delete per plugin', () =>
+    withFreshDatabase(
+      Effect.gen(function* () {
+        const one = yield* makePluginKv('one')
+        const two = yield* makePluginKv('two')
+        const first = { owner: installation, key: 'é', value: 'é' } // two key bytes and four JSON bytes
+        const next = { owner: { scope: 'thread' as const, id: 't' }, key: 'k', value: 1 }
+        yield* one.set(first)
+        yield* two.set(first)
+        yield* one.set(first)
+        const error = yield* Effect.flip(one.set({ ...first, value: 'é!' }))
+        assert.strictEqual(error._tag, 'PluginKvQuotaExceeded')
+        assert.include(error.message, 'storage.pluginKvQuotaBytes')
+        assert.deepStrictEqual(yield* one.get(first), Option.some('é'))
+        assert.strictEqual((yield* Effect.flip(one.set(next)))._tag, 'PluginKvQuotaExceeded')
+        assert.isTrue(Option.isNone(yield* one.get(next)))
+        yield* one.delete(first)
+        yield* one.set(next)
+        assert.deepStrictEqual(yield* one.get(next), Option.some(1))
+        assert.deepStrictEqual(yield* two.get(first), Option.some('é'))
+      }),
+      { pluginKvQuotaBytes: 6 },
+    ),
+  )
+
   it.live('sets, reads back, and deletes a value; a key never stored reads none', () =>
     withFreshDatabase(
       Effect.gen(function* () {

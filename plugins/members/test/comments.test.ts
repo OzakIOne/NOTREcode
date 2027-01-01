@@ -1,6 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { commentAnchor } from '@notrecode/comments/anchors'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { commentsPlugin } from '@notrecode/comments'
 import { commentsAdd, commentsEdit, commentsList, commentsResolve, commentsWatch } from '@notrecode/comments/contracts'
 import { CallerGrant, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
@@ -9,7 +11,7 @@ import { messagesSend, redactedArguments } from '@notrecode/threads/contracts'
 import { toolsCoreFsPlugin } from '@notrecode/tools-core/fs'
 import { Effect, FileSystem, Path } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { threadsAccess, threadsShare } from '../src/contracts.ts'
+import { membersAdd, membersRemove, orgsCreate, orgsProjectsAdd, threadsAccess, threadsShare } from '../src/contracts.ts'
 import { makeMembersPlugin } from '../src/plugin.ts'
 import { createThread, database, root, send } from './harness.ts'
 
@@ -146,6 +148,50 @@ describe('what a comment quotes (multiplayer M13, D24)', () => {
       assert.notInclude(JSON.stringify(viewed), planted)
       const replied = yield* kernel.invoke(commentsAdd, { thread, toolCall: 'c1', text: 'agreed', replyTo: owned.id }).pipe(withInvocation(commenter))
       assert.notInclude(JSON.stringify(replied), planted, 'a commenter’s reply answers with the marker too')
+    }).pipe(Effect.provide(database)),
+  )
+})
+
+describe('comment owners', () => {
+  it.effect('checks the project membership on every call and isolates installation and thread comments', () =>
+    Effect.gen(function* () {
+      const board = definePlugin({
+        id: 'board-test',
+        version: '0.1.0',
+        operations: [],
+        setup: Effect.succeed(
+          commentAnchor({
+            plugin: 'board-test',
+            kind: 'shape',
+            label: 'shape',
+            resolve: (owner, id) => Effect.succeed(owner.project === 'design' && id === 'square' ? { id, excerpt: 'Square', rev: 'a' } : undefined),
+          }),
+        ),
+      })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, commentsPlugin(), board, makeMembersPlugin({ owners: ['root'] })])
+      const member = as('designer')
+      const project = 'design'
+      const membership = { org: 'studio', participant: member.participant.id, project }
+      yield* kernel.invoke(orgsCreate, { id: 'studio' }).pipe(withInvocation(root))
+      yield* kernel.invoke(orgsProjectsAdd, { org: 'studio', project }).pipe(withInvocation(root))
+      yield* kernel.invoke(membersAdd, { ...membership, role: 'member' }).pipe(withInvocation(root))
+      const add = { project, anchor: { kind: 'shape', id: 'square' }, text: 'Move left' }
+      const result = yield* kernel.invoke(commentsAdd, add).pipe(withInvocation(member))
+      assert.strictEqual(result.project, project)
+      assert.strictEqual(result.anchor.excerpt, 'Square')
+      assert.strictEqual((yield* kernel.invoke(commentsList, { project }).pipe(withInvocation(member))).comments[0]?.id, result.id)
+      assert.strictEqual((yield* kernel.invoke(commentsAdd, add).pipe(withInvocation(as('stranger')), Effect.flip))._tag, 'OperationDenied')
+      assert.strictEqual((yield* kernel.invoke(commentsAdd, { ...add, project: 'other' }).pipe(withInvocation(member), Effect.flip))._tag, 'OperationDenied')
+      const installation = { installation: true } as const
+      yield* kernel.invoke(commentsAdd, { ...installation, anchor: { kind: 'notice', id: 'news' }, text: 'Update' }).pipe(withInvocation(root))
+      assert.lengthOf((yield* kernel.invoke(commentsList, installation).pipe(withInvocation(root))).comments, 1)
+      assert.strictEqual((yield* kernel.invoke(commentsList, installation).pipe(withInvocation(member), Effect.flip))._tag, 'OperationDenied')
+      yield* kernel.invoke(membersRemove, { ...membership, confirm: true }).pipe(withInvocation(root))
+      assert.strictEqual((yield* kernel.invoke(commentsList, { project }).pipe(withInvocation(member), Effect.flip))._tag, 'OperationDenied')
+      const thread = (yield* createThread(kernel, root, 'Review')).id
+      const message = (yield* send(kernel, thread, root, 'Review this')).id
+      const posted = yield* kernel.invoke(commentsAdd, { thread, message, text: 'Ready' }).pipe(withInvocation(root))
+      assert.deepStrictEqual((yield* kernel.invoke(commentsList, { thread }).pipe(withInvocation(root))).comments, [posted])
     }).pipe(Effect.provide(database)),
   )
 })

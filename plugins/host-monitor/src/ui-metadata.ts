@@ -9,7 +9,7 @@ export const hostPanel = {
   _tag: 'PanelKind',
   plugin: 'host-monitor',
   id: 'host',
-  title: 'Host',
+  title: 'Machine',
   category: 'system',
   description: 'This machine’s CPU, memory, disk and network, and what notrecode runs on it.',
   icon: 'activity',
@@ -20,7 +20,7 @@ export const hostPanel = {
 
 /**
  * This machine in the status bar, one item per reading (Stats' and iStat Menus' menu bar items): CPU %, memory used and
- * free disk. Offered hidden: each reads `host.metrics` every five seconds, so a person adds the ones they want from the
+ * free disk. Offered hidden: each reads `machine.metrics` every five seconds, so a person adds the ones they want from the
  * status bar's items popover. A press opens the Host panel.
  */
 const statusItem = (metric: 'cpu' | 'memory' | 'disk', title: string, rank: number, icon: string) =>

@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Leftover } from '../src/contracts.ts'
 import { Actions } from '../src/actions.ts'
 import { Reasons } from '../src/reason.ts'
+import { Receipts } from '../src/receipt.ts'
 
 /** One leftover with every fact a row draws, so a test states only what it is about. */
 const leftover = (over: Partial<Leftover> & Pick<Leftover, 'id'>): Leftover => ({
@@ -95,6 +96,16 @@ describe('the receipt', () => {
     assert.notStrictEqual(before.token, wider.token)
   })
 
+  it('takes the facts the panel froze from its own rows, and refuses them once a fact moved', () => {
+    const asked = { action: 'remove', ids: [safeCopy.id] } as const
+    const frozen = Receipts.of({ ...asked, items: [safeCopy] }).token
+    const now = Actions.receiptOf({ ...asked, items: [safeCopy] })
+    assert.strictEqual(Actions.accepts(frozen, now), true)
+    assert.strictEqual(Actions.accepts(now.token, now), true)
+    assert.strictEqual(Actions.accepts(frozen, Actions.receiptOf({ ...asked, items: [{ ...safeCopy, ignoredFiles: 1 }] })), false)
+    assert.strictEqual(Actions.accepts('', now), false)
+  })
+
   it('a refused receipt names the row that changed, and the files that would have been lost', () => {
     const wake = leftover({ id: 'trigger:w', kind: 'trigger', title: 'Check the build' })
     const saved = leftover({ id: 'workspace:t4', title: 'Compare', path: '/dev/w/t4', saved: { count: 5, places: ['/s'] } })
@@ -103,14 +114,14 @@ describe('the receipt', () => {
     const said = (now: Partial<Leftover>) => Actions.staleOf({ expected, action: 'remove', ids, items: [wake, { ...saved, ...now }] })
     assert.strictEqual(
       said({ removable: false, ignoredFiles: 1, brief: 'report.md (no longer matches its saved copy)' }),
-      'Nothing was deleted, and nothing else was changed. “Compare” now holds 1 unsaved file: report.md (no longer matches its saved copy). Save it, then try again.',
+      'Nothing was deleted, and nothing else was changed. “Compare” now holds 1 unsaved file: report.md (no longer matches its saved copy). Save it, then retry.',
     )
     assert.strictEqual(
       said({ removable: false, commits: 2 }),
       'Nothing was done: “Compare” changed after you were asked: It holds 2 commit(s) nothing durable keeps: land or abandon them first.',
     )
     // A change that keeps nothing back (another size) names no row.
-    assert.strictEqual(said({ sizeBytes: 1 }), 'Nothing was done: something changed after you were asked. Check the list and try again.')
+    assert.strictEqual(said({ sizeBytes: 1 }), 'Nothing was done: something changed after you were asked. Check the list and retry.')
   })
 
   it('sums the bytes of the items it will act on, and says unknown rather than zero', () => {

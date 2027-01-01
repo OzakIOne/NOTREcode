@@ -244,7 +244,9 @@ const workOf = (facts: ReadonlyArray<Pick<ThreadFacts, 'state' | 'inLine'>>) => 
 const subagentCounts = (facts: ReadonlyArray<WorkFacts & Pick<ThreadFacts, 'waitingOn'>>) => {
   const working = workingBelow(facts)
   const ancestorsOf = ancestorsIn(facts)
-  const asks = (each: Pick<ThreadFacts, 'state' | 'waitingOn' | 'wake'>) => each.state === 'waiting' && (each.waitingOn !== '' || each.wake?.dead !== undefined)
+  // A spent quota goes on by itself at its reset: it is counted with those that wait, as its own row under the parent is.
+  const asks = (each: Pick<ThreadFacts, 'state' | 'waitingOn' | 'wake'>) =>
+    each.state === 'waiting' && ((each.waitingOn !== '' && each.waitingOn !== 'quota') || each.wake?.dead !== undefined)
   const stopped = (each: WorkFacts & Pick<ThreadFacts, 'waitingOn'>) => !asks(each) && (each.state === 'failed' || stalled({ state: each.state, facts: each }))
   const asking = new Map<string, number>()
   for (const each of facts.filter(asks)) for (const ancestor of ancestorsOf(each.thread)) asking.set(ancestor, (asking.get(ancestor) ?? 0) + 1)
@@ -277,7 +279,7 @@ const isTurnKind = (kind: string) => kind === 'agent.turn' || (kind.startsWith('
  * What a run makes its thread's row, as the list reads it live (`turn-steps.ts`): a turn works or waits until it ended,
  * and any run parked on work that still goes on (`waiting`) works. A CLI session's background work (`*.background`) waits
  * only while its run is `waiting`: its turn already ended (owner 2026-12-21: the row read Working · Thinking, or Idle in
- * the header, while it only waited on its background jobs), and a queued, running or paused background run says nothing
+ * the header, while it only waited on its background commands), and a queued, running or paused background run says nothing
  * about a wait. `threads.facts` reads the stored runs with it, so a row the list moved to Active is counted there too.
  * `null`: the run does not move the row.
  */

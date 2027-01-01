@@ -283,7 +283,7 @@ const exposures = exposeTools({
     {
       _tag: 'Internal',
       operation: draftsWatch.id,
-      reason: 'subscription: the co-editing views and `notre drafts watch` follow it; drafts.get returns the same state once',
+      reason: 'subscription: the co-editing editors and `notre drafts watch` follow it; drafts.get returns the same state once',
     },
   ],
 })
@@ -467,7 +467,7 @@ export const makeDraftsPlugin = (options: DraftsOptions = {}) =>
       const purgeNotes = followThreadPurge({
         plugin: 'drafts',
         kept: 'unsent text',
-        operations: { purge: 'threads.purge', read: 'threads.get' },
+        operations: { purge: 'threads.delete', read: 'threads.get' },
         notes: {
           purging: threads => kept.purging(threads),
           settled: threads => kept.settled(threads),

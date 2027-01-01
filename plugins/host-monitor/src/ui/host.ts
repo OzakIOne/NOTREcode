@@ -36,11 +36,11 @@ import { HostWatchFeed, type WholeReading } from '../watch-feed.ts'
 import { HostFormat } from './format.ts'
 
 /**
- * The Host panel (owner round 28 item 6; `plugins/host-monitor/README.md`). Stats' and btop's summary on
+ * The Machine panel (owner round 28 item 6; `plugins/host-monitor/README.md`). Stats' and btop's summary on
  * top — CPU, Memory, Load, Disk and Network, each a current value over its history — then what notrecode causes on the
  * machine, one row per owner, then htop's and Activity Monitor's process table: sortable columns, one filter field, a
  * notrecode / All scope, and End on the rows notrecode owns, asked once on the row as btop does. While open, drawn
- * and not paused it follows `host.watch`, which pushes a reading every two seconds (every ten once the page went untouched
+ * and not paused it follows `machine.watch`, which pushes a reading every two seconds (every ten once the page went untouched
  * for 30 s); the history is the server's, so a reopened panel keeps its charts.
  *
  * Grafana's instance picker and Netdata's node filter put the machine in the header: this one, the paired hosts
@@ -57,7 +57,12 @@ const rowLimit = 200
 const ownerRows = 20
 
 /** The machine the panel reads, as the URL names it: '' this one, a paired host's resource, or `worker:<id>`. */
-export const hostUrl = PanelUrl.make({ plugin: 'host-monitor', fields: { host: Schema.String }, defaults: { host: '' } })
+const urlFields = { host: Schema.String, scope: Schema.Union([Schema.Literal(''), ProcessScope]), sort: ProcessSort, query: Schema.String }
+export const hostUrl = PanelUrl.make({
+  plugin: 'host-monitor',
+  fields: urlFields,
+  defaults: { host: '', scope: '', sort: 'cpu', query: '' },
+})
 
 const workerKey = (id: string) => `worker:${id}`
 
@@ -70,11 +75,11 @@ const keyOf = (target: HostTarget): string => {
 /** The URL key a read carries: null for this machine. */
 const hostOf = (key: string): string | null => (key === '' ? null : key)
 
-/** What host.metrics and host.processes take for a key: nothing for this machine, a paired host's resource, a worker's id. */
+/** What machine.metrics and machine.processes take for a key: nothing for this machine, a paired host's resource, a worker's id. */
 const machineOf = (key: string | null) => (key === null ? {} : key.startsWith('worker:') ? { worker: key.slice('worker:'.length) } : { host: key })
 
 export const HostMessage = UiSchema.TaggedEnum({
-  ReadUrl: { host: Schema.String },
+  ReadUrl: urlFields,
   TargetsLoaded: { targets: Schema.Array(HostTarget) },
   PickedHost: { value: Schema.String },
   Retried: {},
@@ -162,7 +167,7 @@ export class LoadTargets extends Command.Service<LoadTargets>()('host-monitor/Lo
   )
 }
 
-/** `host.kill`: the server checks the owner again and refuses anything notrecode did not start. */
+/** `machine.kill`: the server checks the owner again and refuses anything notrecode did not start. */
 export class EndProcess extends Command.Service<EndProcess>()('host-monitor/EndProcess', {
   args: { pid: Schema.Int },
   success: HostMessage,
@@ -182,7 +187,7 @@ export class EndProcess extends Command.Service<EndProcess>()('host-monitor/EndP
   )
 }
 
-/** `host.endSurplus`: ends the surplus of one spawn limit; the server re-reads ownership and refuses what it does not own. */
+/** `machine.endSurplus`: ends the surplus of one spawn limit; the server re-reads ownership and refuses what it does not own. */
 export class EndSurplus extends Command.Service<EndSurplus>()('host-monitor/EndSurplus', {
   args: { command: Schema.String },
   success: HostMessage,
@@ -205,7 +210,7 @@ export class EndSurplus extends Command.Service<EndSurplus>()('host-monitor/EndS
 const HostModel = Schema.Struct({
   /** The machine read, as `hostUrl` keys it. */
   target: Schema.String,
-  /** What the header offers; null until `host.targets` answers. */
+  /** What the header offers; null until `machine.targets` answers. */
   targets: Schema.NullOr(Schema.Array(HostTarget)),
   metrics: Schema.NullOr(HostMetrics),
   processes: Schema.Array(HostProcess),
@@ -214,6 +219,8 @@ const HostModel = Schema.Struct({
   matched: Schema.Int,
   error: Schema.Union([Schema.String, Schema.TaggedStruct('AccessChanged', {})]),
   notice: Schema.String,
+  /** An omitted scope follows the setting even after a reading reports its effective value. */
+  urlScope: urlFields.scope,
   /** Null until the first answer says which scope the setting picked. */
   scope: Schema.NullOr(ProcessScope),
   sort: ProcessSort,
@@ -794,17 +801,17 @@ const openThread = HostDef.fragment((h, input: { readonly thread: string; readon
 
 const processRow = HostDef.fragment((h, model: HostModel, row: HostProcess) => {
   const leftAlone = model.target === '' && model.limits.some(status => status.leftAlone.some(agent => agent.pid === row.pid))
-  // host.kill refuses a paired host's process: End is offered on the machine it runs on, never through the peer.
+  // machine.kill refuses a paired host's process: End is offered on the machine it runs on, never through the peer.
   const end =
     row.killable && model.target === ''
       ? h.button
           .attr('type', 'button')
           .attr('data-process-end', String(row.pid))
-          .attr('aria-label', `End ${row.name}`)
+          .attr('aria-label', `Stop ${row.name}`)
           .class(buttonClasses.dangerGhost)
           .disabled(model.busy)
           .on('click', () => HostMessage.ClickedEnd({ pid: row.pid }))
-          .children('End')
+          .children('Stop')
       : h.span
   return h.li
     .key(String(row.pid))
@@ -843,16 +850,16 @@ const processRow = HostDef.fragment((h, model: HostModel, row: HostProcess) => {
         ? h.div
             .attr('data-left-alone', String(row.pid))
             .class(styles.leftAlone)
-            .children('End surplus leaves this one alone: an agent may be working in it. You can still end it here.')
+            .children('Stop surplus leaves this one alone: an agent may be working in it. You can still stop it here.')
         : [],
       model.confirming === row.pid
         ? h.div
             .attr('data-end-confirm', String(row.pid))
             .attr('role', 'alertdialog')
-            .attr('aria-label', `End ${row.name}?`)
+            .attr('aria-label', `Stop ${row.name}?`)
             .class(styles.confirm)
             .children(
-              h.span.class(styles.confirmText).children(`End ${row.name} (${row.pid})? It gets SIGTERM; unsaved work in it is lost.`),
+              h.span.class(styles.confirmText).children(`Stop ${row.name} (${row.pid})? It gets SIGTERM; unsaved work in it is lost.`),
               h.button
                 .attr('type', 'button')
                 .attr('data-end-cancel', '')
@@ -865,7 +872,7 @@ const processRow = HostDef.fragment((h, model: HostModel, row: HostProcess) => {
                 .class(buttonClasses.danger)
                 .disabled(model.busy)
                 .on('click', () => HostMessage.ConfirmedEnd({ pid: row.pid }))
-                .children('End process'),
+                .children('Stop process'),
             )
         : [],
     )
@@ -896,11 +903,11 @@ const surplusView = HostDef.fragment((h, model: HostModel) => {
               : h.button
                   .attr('type', 'button')
                   .attr('data-surplus-end', status.command)
-                  .attr('aria-label', `End ${killable} surplus ${status.command}`)
+                  .attr('aria-label', `Stop ${killable} surplus ${status.command}`)
                   .class(buttonClasses.dangerGhost)
                   .disabled(model.busy || killable === 0)
                   .on('click', () => HostMessage.ClickedEndSurplus({ command: status.command }))
-                  .children(`End ${killable} surplus`),
+                  .children(`Stop ${killable} surplus`),
           )
       }),
     )
@@ -1072,6 +1079,7 @@ export const HostNoDeps = HostDef.make({
       matched: 0,
       error: '',
       notice: '',
+      urlScope: '',
       scope: null,
       sort: 'cpu',
       query: '',
@@ -1084,10 +1092,15 @@ export const HostNoDeps = HostDef.make({
       LoadTargets.make(),
     ),
   update: {
-    // The opening read and every Back or Forward: a machine already shown (or already refused) is not read twice.
-    ReadUrl: ($, { host }) => {
-      if (host === $.model.target && ($.model.metrics !== null || $.model.error !== '')) return $
-      return $.evolve({ target: host, metrics: null, processes: [], limits: [], matched: 0, error: '', confirming: 0 }).run(ask({ ...$.model, target: host }))
+    ReadUrl: ($, { host, scope: urlScope, sort, query }) => {
+      const model = $.model
+      const sameHost = host === model.target
+      const sameScope = urlScope === model.urlScope
+      if (sameHost && sameScope && sort === model.sort && query === model.query && (model.metrics !== null || model.error !== '')) return $
+      const scope = urlScope === '' ? (sameHost && sameScope ? model.scope : null) : urlScope
+      const view = { target: host, urlScope, scope, sort, query }
+      const reset = sameHost ? {} : { metrics: null, processes: [], limits: [], matched: 0, notice: '' }
+      return $.evolve({ ...view, ...reset, error: '', confirming: 0 }).run(ask({ ...model, ...view }))
     },
     TargetsLoaded: ($, { targets }) => $.evolve({ targets }),
     PickedHost: ($, { value }) => {
@@ -1103,12 +1116,15 @@ export const HostNoDeps = HostDef.make({
     AccessChanged: ($, message) => $.evolve({ error: message }),
     PickedScope: ($, { value }) => {
       const scope = value === 'notrecode' ? 'notrecode' : 'all'
-      return $.evolve({ scope }).run(ask($.model, { scope }))
+      return $.evolve({ scope, urlScope: scope }).run(hostUrl.save({ scope }, 'push'), ask($.model, { scope }))
     },
-    PickedSort: ($, { value }) => $.evolve({ sort: value }).run(ask($.model, { sort: value })),
-    Typed: ($, { value }) => $.evolve({ query: value }).run(ask($.model, { query: value })),
+    PickedSort: ($, { value }) => $.evolve({ sort: value }).run(hostUrl.save({ sort: value }, 'push'), ask($.model, { sort: value })),
+    Typed: ($, { value }) => $.evolve({ query: value }).run(hostUrl.save({ query: value }), ask($.model, { query: value })),
     OpenedThread: ($, { thread }) => $.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: thread, newTab: true } })),
-    ClickedOwner: ($, { label }) => $.evolve({ query: label, scope: 'notrecode' }).run(ask($.model, { scope: 'notrecode', query: label })),
+    ClickedOwner: ($, { label }) => {
+      const filter = { scope: 'notrecode', query: label } as const
+      return $.evolve({ ...filter, urlScope: filter.scope }).run(hostUrl.save(filter, 'push'), ask($.model, filter))
+    },
     ClickedPause: $ => $.evolve({ paused: !$.model.paused }),
     Drawn: ($, { drawn }) => (drawn === $.model.drawn ? $ : drawn ? $.evolve({ drawn }).run(ask($.model)) : $.evolve({ drawn })),
     ClickedEnd: ($, { pid }) => $.evolve({ confirming: pid, notice: '' }),
@@ -1149,7 +1165,7 @@ export const HostNoDeps = HostDef.make({
       .class(classes(panelClasses.page, phoneTargets))
       .children(
         PanelParts.header(h, {
-          title: 'Host',
+          title: 'Machine',
           subtitle: model.metrics === null ? undefined : `${model.metrics.host.name} · ${model.metrics.host.platform} · ${model.metrics.host.cores} cores`,
           actions: [
             pickerView(h, model),
@@ -1167,7 +1183,7 @@ export const HostNoDeps = HostDef.make({
           PanelParts.error(h, {
             id: 'host-error',
             message: "This device can no longer read this machine's numbers.",
-            recovery: 'Ask for a new pairing link with access to Host. Open the link, pair this device, then reopen the Host panel.',
+            recovery: 'Ask for a new pairing link with access to the Machine panel. Open the link, pair this device, then reopen the Machine panel.',
           }),
         typeof model.error !== 'string' || model.error === ''
           ? []
@@ -1179,7 +1195,7 @@ export const HostNoDeps = HostDef.make({
                 recovery:
                   target?._tag === 'Worker'
                     ? 'Check that the worker is connected (`notre fleet workers`), or pick This machine.'
-                    : 'Check that it is online and still shares its host readings (`notre peers list`), or pick This machine.',
+                    : 'Check that it is online and still shares its machine readings (`notre peers list`), or pick This machine.',
                 action: { label: 'Retry', onPress: HostMessage.Retried() },
               }),
         model.error !== '' &&

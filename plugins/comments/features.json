@@ -89,7 +89,7 @@
     {
       "id": "anchors",
       "title": "Comment on a tool call or a line of the workspace, marked Outdated once that line changes",
-      "summary": "comments.add anchors a discussion on a message, a tool call (toolCall, quoted as the tool and what it acted on) or a line of a file in the thread's workspace (path and line, quoted as that line). Each anchor keeps its excerpt and a digest of what it quotes; every read works out anchorState: a line comment reads outdated once that line was edited or its file is gone, keeping its excerpt, and still takes replies. comments.list narrows by message, toolCall or path and line.",
+      "summary": "comments.add anchors a discussion on a message, a tool call (toolCall, quoted as the tool and what it acted on) or a line of a file in the thread's workspace (path and line, quoted as that line). Each anchor keeps its excerpt and a digest of what it quotes; every read works out anchorState: a line comment reads outdated once that line was edited and gone when its file is gone, keeping its excerpt, and still takes replies. comments.list narrows by message, toolCall or path and line.",
       "surfaces": ["agent", "mcp"],
       "operations": ["comments.add", "comments.list", "comments.watch", "fs.readText"],
       "settings": [],
@@ -207,8 +207,8 @@
     },
     {
       "id": "edit-and-quote",
-      "title": "Edit your own comment; quote a comment into the message box",
-      "summary": "A comment's author, and only them, edits it in place from the popover (Enter saves, Cancel keeps it); it then reads edited, with when on hover, on every page. A viewer never edits, and nobody edits another person's comment, not even the thread's owner. A person who may write in the thread's message box gets Quote on each comment: the comment goes into the box as a markdown blockquote under its author, as its own paragraph after what is there, and nothing is sent. A commenter or viewer gets no Quote.",
+      "title": "Edit your own comment; quote a comment into the composer",
+      "summary": "A comment's author, and only them, edits it in place from the popover (Enter saves, Cancel keeps it); it then reads edited, with when on hover, on every page. A viewer never edits, and nobody edits another person's comment, not even the thread's owner. A person who may write in the thread's composer gets Quote on each comment: the comment goes into the box as a markdown blockquote under its author, as its own paragraph after what is there, and nothing is sent. A commenter or viewer gets no Quote.",
       "surfaces": ["web"],
       "operations": ["comments.edit", "comments.watch"],
       "settings": [],

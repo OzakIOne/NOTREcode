@@ -97,14 +97,14 @@ describe('a setting that decides what an agent may do', () => {
               const [why, next] = 'reason' in told ? [String(told.reason), String(told.reason)] : [told.message, 'hint' in told ? String(told.hint) : '']
               const said = `${participant.kind}, ${name}: ${why}`
               assert.match(why, /cannot (change|call) /u, said)
-              assert.match(next, /[Oo]nly a person (changes|may).*(Ask the user|Ask for it with agentPresets\.)/u, said)
+              assert.match(next, /[Oo]nly a person (changes|may).*(Ask the person|Ask for it with agentPresets\.)/u, said)
               assert.deepStrictEqual(yield* read, before, said)
             }
 
           const step = yield* Effect.flip(kernel.invoke(configSet, { key, value: 'other' })).pipe(
             withInvocation({ participant: callers[1] ?? owner, scope: {}, correlationId: 'next-step' }),
           )
-          assert.include('reason' in step ? step.reason : '', 'the user sees the change on a card', 'the refusal says how to ask')
+          assert.include('reason' in step ? step.reason : '', 'the person sees the change on a card', 'the refusal says how to ask')
           yield* asOwner(kernel.invoke(configUndo, {}))
           assert.include((yield* read)[0], 'first', 'the person still writes it')
         }).pipe(Effect.provide(local({ project: null, builtins: () => builtins, pluginLoad: 'off' }).pipe(Layer.provide(environment))))

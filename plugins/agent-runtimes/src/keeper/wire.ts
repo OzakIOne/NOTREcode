@@ -18,7 +18,7 @@ const Owner = Schema.Struct({ home: Schema.String, pid: Schema.Int })
  * spec with `steerServer`, `leftover`, `session.onlyReads` or `session.presetSignature`, which it does not know: those run
  * under the built-in one.
  */
-export const keeperProtocol = 5
+export const keeperProtocol = 6
 
 export const KeeperSpec = Schema.Struct({
   /** `keeperProtocol` of the server that wrote it. The built-in keeper is always the server's own build and ignores it. */
@@ -103,8 +103,8 @@ export const KeeperRecord = Schema.Struct({
   childPid: Schema.NullOr(Schema.Int),
   owner: Owner,
   account: Schema.NullOr(Schema.String),
-  /** A warm session's background tasks running now, and how many of them only poll (`BackgroundTasks`). */
-  background: Schema.optionalKey(Schema.Struct({ tasks: Schema.Int, polls: Schema.Int })),
+  /** A warm session's running tasks, poll count and live command calls. Older records lack the call IDs. */
+  background: Schema.optionalKey(Schema.Struct({ tasks: Schema.Int, polls: Schema.Int, callIds: Schema.optionalKey(Schema.Array(Schema.String)) })),
   /** A warm session's thread, whatever id its launch hashed into: a server whose launch differs still finds it. */
   threadId: Schema.optionalKey(Schema.String),
   /** A warm session's CLI was started so that it can only read (`ReadingHold`): a thread that only reads joins no other. */

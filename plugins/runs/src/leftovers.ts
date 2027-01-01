@@ -4,7 +4,7 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { leftoverFailure, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { Clock, Effect } from 'effect'
-import { runsCancel, runsList } from './contracts.ts'
+import { runsStop, runsList } from './contracts.ts'
 
 const dayMillis = 86_400_000
 
@@ -32,7 +32,7 @@ const scan = (criteria: Criteria) =>
         id: `run:${run.runId}`,
         kind: 'run',
         title: `${run.kind} run ${run.runId}`,
-        detail: `parked (${run.state}) since ${new Date(run.updatedAt).toISOString()}; removing cancels it`,
+        detail: `parked (${run.state}) since ${new Date(run.updatedAt).toISOString()}; removing stops it`,
         since: run.updatedAt,
         removable: true,
         blocker: null,
@@ -52,7 +52,7 @@ const reap = (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
         const item = byId.get(id)
         if (item === undefined || !item.removable) return Effect.succeed({ id, removed: false, message: 'Not a current leftover: run leftovers.list again.' })
         return kernel
-          .invoke(runsCancel, {
+          .invoke(runsStop, {
             runId: id.slice('run:'.length),
             reason:
               (input.thread ?? null) === null
@@ -60,9 +60,9 @@ const reap = (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
                 : 'leftovers.remove: its thread was cleaned up',
           })
           .pipe(
-            Effect.map((): Outcome => ({ id, removed: true, message: 'Cancelled.' })),
+            Effect.map((): Outcome => ({ id, removed: true, message: 'Stopped.' })),
             Effect.catch((error): Effect.Effect<Outcome> =>
-              Effect.succeed({ id, removed: false, message: `Cancelling the run failed: ${leftoverFailure(error).message}` }),
+              Effect.succeed({ id, removed: false, message: `Stopping the run failed: ${leftoverFailure(error).message}` }),
             ),
           )
       },

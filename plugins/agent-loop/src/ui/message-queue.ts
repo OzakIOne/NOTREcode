@@ -18,6 +18,7 @@ import { Uploading, uploadingWords } from '@notrecode/threads/web/uploading'
 import { CommandNames, leavesCommand, SteerLines } from '@notrecode/threads/web/steer-lines'
 import { SteerStatus, SteerWait } from '@notrecode/threads/timeline'
 import { RunWaits } from '@notrecode/runs/contracts'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { stackBanner, stackCard, stackIcons, stackReadable, stackRow, stackText } from '@notrecode/web-plugin/stack-card'
 import { ShortcutKeys } from '@notrecode/web-plugin/shortcut-keys'
@@ -104,7 +105,8 @@ const heldWords = (input: { readonly held: QueueHold | null; readonly paused: 's
 }
 
 export const QueueMessage = UiSchema.TaggedEnum({
-  Loaded: { messages: Schema.Array(QueuedMessage), paused: Schema.Boolean, held: Schema.NullOr(QueueHold) },
+  Loaded: { messages: Schema.Array(QueuedMessage), paused: Schema.Boolean, held: Schema.NullOr(QueueHold), at: Schema.optionalKey(Schema.Number) },
+  Aged: { now: Schema.Number },
   Failed: { message: Schema.String },
   /** The names of the other people whose messages wait, by participant id. */
   Named: { writers: Schema.Record(Schema.String, Schema.String) },
@@ -191,6 +193,9 @@ const QueueModel = Schema.Struct({
   writers: Schema.Record(Schema.String, Schema.String),
   /** The queue was read once: before that, an empty `messages` says nothing. */
   read: Schema.Boolean,
+  readVersion: Schema.NullOr(Schema.String),
+  readAt: Schema.Number,
+  now: Schema.Number,
   /** No answer after `patience`: to the first read, and to the add of these drafts. */
   late: Schema.Boolean,
   slow: Schema.Array(Schema.String),
@@ -236,7 +241,7 @@ const watchQueue = ([threadId]: readonly [string, string]) =>
   Stream.fromEffectSchedule(
     KernelClient.use(client =>
       client.invoke(agentQueueList, { threadId }).pipe(
-        Effect.map(found => QueueMessage.Loaded(found)),
+        Effect.map(found => QueueMessage.Loaded({ ...found, at: WallClock.currentTimeMillis() })),
         Effect.catch(error =>
           Effect.succeed(
             unlessNotExposed<typeof QueueMessage.Type>(error, {
@@ -551,8 +556,12 @@ const stateWordsOf = (queued: QueuedMessage): string | null => {
       return 'Maybe sent'
     case 'failed':
       return queued.error ?? 'Not sent, and no reason was given'
-    case 'queued':
-      return queued.retryAt === null ? null : 'Tries again by itself'
+    case 'queued': {
+      if (queued.retryAt === null) return null
+      // A recovered send uses zero for immediate retry, not a calendar date.
+      const next = queued.retryAt === 0 ? 'Retries now' : `Retries at ${RunWaits.clock({ at: queued.retryAt, now: WallClock.currentTimeMillis() })}`
+      return queued.error === null ? next : `${next} · ${queued.error}`
+    }
   }
 }
 
@@ -615,7 +624,7 @@ const othersOf = (queued: QueuedMessage, index: number, last: number) => [
       ]),
   {
     part: 'remove',
-    tip: 'Delete',
+    tip: 'Remove',
     icon: stackIcons.trash,
     message: QueueMessage.Pressed({ id: queued.id, change: { _tag: 'Remove' } }),
     disabled: false,
@@ -694,6 +703,9 @@ export const Queue = QueueDef.make({
       writers: {},
       // A thread still being made has nothing stored to read.
       read: $.props.threadId === '',
+      readVersion: null,
+      readAt: 0,
+      now: 0,
       late: false,
       slow: [],
       paused: false,
@@ -707,6 +719,16 @@ export const Queue = QueueDef.make({
     const sending = $.props.pending.filter(entry => entry.state === 'sending' && !$.model.slow.includes(entry.id)).map(entry => entry.id)
     return [
       ...($.props.threadId === '' ? [] : [Subscription.make('queue', [$.props.threadId, $.props.version] as const, watchQueue)]),
+      ...($.model.messages.length > 0 && $.model.readVersion !== $.props.version
+        ? [
+            Subscription.make('queue-age', $.props.threadId, () =>
+              Stream.fromEffectSchedule(
+                Effect.sync(() => QueueMessage.Aged({ now: WallClock.currentTimeMillis() })),
+                Schedule.spaced('1 minute'),
+              ),
+            ),
+          ]
+        : []),
       ...($.model.read && sending.length === 0
         ? []
         : [Subscription.make('waited', sending.join(' '), () => Stream.fromEffect(Effect.as(Effect.sleep(patience), QueueMessage.Waited({ ids: sending }))))]),
@@ -714,7 +736,8 @@ export const Queue = QueueDef.make({
   },
   update: {
     // The panel counts what waits and lets go of the drafts the queue holds: it hears of a read that changes either.
-    Loaded: ($, { messages, paused, held }) => {
+    Aged: ($, { now }) => $.evolve({ now }),
+    Loaded: ($, { messages, paused, held, at = WallClock.currentTimeMillis() }) => {
       const ids = messages.map(message => message.id)
       const sendable = sendableOf(messages)
       const grouped = messages.some(row => row.grouped)
@@ -723,7 +746,7 @@ export const Queue = QueueDef.make({
         $.model.read &&
         ids.join(' ') === $.model.messages.map(message => message.id).join(' ') &&
         sendable === sendableOf($.model.messages)
-      const loaded = $.evolve({ messages, paused, held, error: '', read: true, late: false })
+      const loaded = $.evolve({ messages, paused, held, error: '', read: true, late: false, readVersion: $.props.version, readAt: at, now: at })
       return same && !$.props.pending.some(entry => entry.state === 'queued' || ids.includes(entry.id))
         ? loaded
         : loaded.emit(QueueEvents.Read({ ids, sendable, ...(grouped ? { grouped: true } : {}) }))
@@ -734,7 +757,7 @@ export const Queue = QueueDef.make({
     PressedTakeBack: ($, { id }) => $.emit(QueueEvents.TakeBack({ id })),
     PressedDiscard: ($, { id }) => $.emit(QueueEvents.Discard({ id })),
     // What was read earlier may no longer hold: nothing is said about an account's room.
-    Failed: ($, { message }) => $.evolve({ error: message, held: $.model.held === null ? null : { ...$.model.held, sendWaitsUntil: null } }),
+    Failed: ($, { message }) => $.evolve({ error: message, readVersion: null, held: $.model.held === null ? null : { ...$.model.held, sendWaitsUntil: null } }),
     Toggled: $ => {
       StripFold.press('queue', [{ panel: $.props.panel, thread: $.props.threadId }], $.model.folded)
       return $.evolve({ folded: !$.model.folded })
@@ -1043,8 +1066,8 @@ export const Queue = QueueDef.make({
               }),
               iconButton(h, {
                 part: 'discard',
-                label: `Delete: ${entry.text}`,
-                tip: 'Delete',
+                label: `Remove: ${entry.text}`,
+                tip: 'Remove',
                 icon: stackIcons.trash,
                 message: QueueMessage.PressedDiscard({ id: entry.id }),
               }),
@@ -1145,9 +1168,17 @@ export const Queue = QueueDef.make({
             .class(styles.sendWaits)
             .attr('data-part', 'queue-send-waits')
             .children(`Send now also waits until ${RunWaits.clock({ at: sendWaits, now: WallClock.currentTimeMillis() })}`),
+        model.messages.length > 0 &&
+          model.readVersion !== h.props.version &&
+          h.p
+            .class(styles.paused)
+            .attr('data-part', 'queue-age')
+            .children(`Last known queue · read ${TextKit.age({ at: model.readAt, now: model.now, style: 'detail' })}`),
         !model.folded && holds && h.p.class(styles.paused).attr('data-part', 'queue-paused').children(why),
         !model.folded &&
           h.ul
+            // Lines above it come and go while a list is being dragged: it stays the same element.
+            .key('queue-list')
             .class(styles.list)
             .attr('data-part', 'queue-list')
             .onMount(queueDrag.pipe(Mount.map(drag => QueueMessage.Dragged({ drag }))))

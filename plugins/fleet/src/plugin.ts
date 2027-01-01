@@ -321,7 +321,7 @@ const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toFixed(1)
 const diskFloorRefusal = (worker: WorkerInfo, floorBytes: number) =>
   new PlacementFailed({
     message: `${worker.id} has ${gigabytes(worker.reading?.freeDiskBytes ?? 0)} GB free disk, under the ${gigabytes(floorBytes)} GB floor (fleet.minFreeDiskMb)`,
-    hint: `Free space on ${worker.id} (notre leftovers list shows worker run directories), or lower fleet.minFreeDiskMb.`,
+    hint: `Free space on ${worker.id} (notre leftovers list shows worker run folders), or lower fleet.minFreeDiskMb.`,
   })
 
 /** A placement that already holds its slot, or a local run that needs none: decided before any workspace is hashed. */
@@ -357,7 +357,7 @@ const admissionError = (
   if (refusal._tag === 'draining')
     return new PlacementFailed({
       message: `worker ${refusal.worker.id} is draining, so it takes no new work${suffix}`,
-      hint: "Pick a worker that is not draining (`notre fleet hosts` shows each one's state), wait for the drain to finish, or omit workerId to pick another.",
+      hint: "Pick a worker that is not draining (`notre fleet machines` shows each one's state), wait for the drain to finish, or omit workerId to pick another.",
     })
   if (refusal._tag === 'paused' && refusal.updating)
     return new PlacementFailed({
@@ -378,7 +378,7 @@ const admissionError = (
         refusal.leftMs === 0
           ? `worker ${id} is outside its allowed hours, so it takes no new work${suffix}`
           : `worker ${id} may run work for ${left} more min, and ${why}${suffix}`,
-      hint: `Omit workerId to pick another${refusal.leftMs === 0 ? '' : ', pass a shorter timeoutMs'}, or lift its hours: \`notre fleet hours ${id} --always\` (\`notre fleet hosts\` shows them).`,
+      hint: `Omit workerId to pick another${refusal.leftMs === 0 ? '' : ', pass a shorter timeoutMs'}, or lift its hours: \`notre fleet hours ${id} --always\` (\`notre fleet machines\` shows them).`,
     })
   }
   if (refusal._tag === 'full')
@@ -424,12 +424,12 @@ const admissionError = (
   if (refusal.reason === 'paused')
     return new PlacementFailed({
       message: `every worker advertising ${input.wanted} is paused, or its tools are being updated${suffix}`,
-      hint: 'Resume one (`notre fleet hosts` lists them, `notre fleet host-set <host> --resume`) or join another worker.',
+      hint: 'Resume one (`notre fleet machines` lists them, `notre fleet host-set <host> --resume`) or join another worker.',
     })
   if (refusal.reason === 'hours')
     return new PlacementFailed({
       message: `every worker advertising ${input.wanted} is outside its allowed hours, or they end before this work could${suffix}`,
-      hint: 'Wait for its hours (`notre fleet hosts` shows them), pass a shorter timeoutMs, lift them (`notre fleet hours <host> --always`), or join another worker.',
+      hint: 'Wait for its hours (`notre fleet machines` shows them), pass a shorter timeoutMs, lift them (`notre fleet hours <host> --always`), or join another worker.',
     })
   if (refusal.reason === 'draining')
     return new PlacementFailed({
@@ -438,7 +438,7 @@ const admissionError = (
     })
   return new PlacementFailed({
     message: `no connected worker advertises ${input.wanted}${suffix}`,
-    hint: 'Join a worker with those labels (`notre worker join <url> --token <token> --labels …`), turn on on-demand provisioning (compute.onDemand.enabled), or drop the labels.',
+    hint: 'Join a worker with those labels (`notre worker join <url> --token <token> --labels …`), enable on-demand provisioning (compute.onDemand.enabled), or drop the labels.',
   })
 }
 
@@ -496,14 +496,14 @@ const fleetExposures: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: fleetHosts.id,
-    cli: { path: ['fleet', 'hosts'], positional: [] },
+    cli: { path: ['fleet', 'machines'], positional: [] },
     render: {
       _tag: 'Text',
       lines: [
         {
           each: 'hosts',
           lines: ['{id}[[ ({name})]] · {status} · {platform} {arch} · {outstanding}/{slots} busy · ×{weight}[[ · {note}]]'],
-          empty: 'no hosts yet; `notre fleet enroll` prints the join command for another machine',
+          empty: 'no machines yet; `notre fleet enroll` prints the join command for another machine',
         },
       ],
     },
@@ -576,23 +576,27 @@ const fleetExposures: ReadonlyArray<Exposure> = [
     render: { _tag: 'Text', lines: ['drained {workerId}: {outstanding} still running when it closed'] },
   },
   { _tag: 'Internal', operation: fleetHandover.id, reason: 'the draining `notre serve` hands its coordinator port and workers to its successor' },
-  { _tag: 'Internal', operation: fleetAcquire.id, reason: 'on-demand seam fleet.run calls; compute.provision is the user-facing path' },
+  { _tag: 'Internal', operation: fleetAcquire.id, reason: 'on-demand seam fleet.run calls; compute.provision is the person-facing path' },
   {
     _tag: 'Internal',
     operation: fleetWatch.id,
-    reason: 'subscription: the status bar draws the hosts it pushes; fleet.hosts is the exposed read',
+    reason: 'subscription: the status bar draws the machines it pushes; fleet.machines is the exposed read',
   },
   {
     _tag: 'Internal',
     operation: fleetReadHost.id,
-    reason: 'the Host panel reads one connected worker through it; host.metrics and host.processes are the exposed reads',
+    reason: 'the Machine panel reads one connected worker through it; machine.metrics and machine.processes are the exposed reads',
   },
   {
     _tag: 'Internal',
     operation: fleetTunnel.id,
     reason: 'a portal on a process placed on a worker opens it; the loopback listener it answers is only useful on this machine',
   },
-  { _tag: 'Internal', operation: fleetExec.id, reason: 'agent-runtimes streams a remote turn through it; arbitrary programs are not exposed to clients' },
+  {
+    _tag: 'Internal',
+    operation: fleetExec.id,
+    reason: 'the agent-runtimes plugin streams a remote turn through it; arbitrary programs are not exposed to clients',
+  },
 ]
 
 /** Declared as data, so a home that disables the fleet has neither the panel nor the count and the shell knows nothing about them. */
@@ -1219,7 +1223,7 @@ export const fleetPlugin = (options: FleetOptions) =>
         file: options.stateDirectory === undefined ? undefined : platformPath.join(options.stateDirectory, 'fleet', 'host-readings.json'),
       })
 
-      /** Every known host, connected first, then most recently seen: what `fleet.hosts` answers. */
+      /** Every known host, connected first, then most recently seen: what `fleet.machines` answers. */
       const hostList = Effect.gen(function* () {
         const now = WallClock.currentTimeMillis()
         const live = yield* coordinator.liveWorkers
@@ -1325,7 +1329,7 @@ export const fleetPlugin = (options: FleetOptions) =>
       const knownHost = Effect.fnUntraced(function* (id: string) {
         const host = (yield* hostList).find(each => each.id === id)
         if (host !== undefined) return host
-        return yield* new FleetFailure({ message: `the fleet knows no host ${id}`, hint: '`notre fleet hosts` lists the hosts it knows, by id.' })
+        return yield* new FleetFailure({ message: `the fleet knows no machine ${id}`, hint: '`notre fleet machines` lists the machines it knows, by id.' })
       })
       /** Each connected machine's load, and what the pages read since: written once per look, and once more when one leaves. */
       const readLoads = Effect.gen(function* () {
@@ -1546,14 +1550,14 @@ export const fleetPlugin = (options: FleetOptions) =>
               const host = (yield* hostList).find(candidate => candidate.id === input.host)
               if (host === undefined)
                 return yield* new FleetFailure({
-                  message: `the fleet knows no host ${input.host}`,
-                  hint: '`notre fleet hosts` lists the hosts it knows, by id.',
+                  message: `the fleet knows no machine ${input.host}`,
+                  hint: '`notre fleet machines` lists the machines it knows, by id.',
                 })
               const label = host.name === '' ? host.id : `${host.name} (${host.id})`
               if (coordinator.isLive(host.id))
                 return yield* new FleetFailure({
-                  message: `${label} is connected, so forgetting it would drop the record of a machine still serving work`,
-                  hint: `Drain it first: \`notre fleet drain ${host.id} --confirm\`, then forget it.`,
+                  message: `${label} is connected, so removing it would drop the record of a machine still serving work`,
+                  hint: `Drain it first: \`notre fleet drain ${host.id} --confirm\`, then remove it.`,
                 })
               const tokens = coordinator.boundTokens(host.id)
               const kept = [
@@ -1571,7 +1575,7 @@ export const fleetPlugin = (options: FleetOptions) =>
                   host,
                   forgotten: false,
                   tokens,
-                  summary: `Forget ${label}?${also === '' ? '' : ` Its ${also} ${kept.length === 1 ? 'goes' : 'go'} too.`} It can come back only with a new token from notre fleet enroll.`,
+                  summary: `Remove ${label}?${also === '' ? '' : ` Its ${also} ${kept.length === 1 ? 'goes' : 'go'} too.`} It can come back only with a new token from notre fleet enroll.`,
                 }
               const told = (yield* coordinator.hosts.list).some(record => record.id === host.id && record.away === 'told')
               yield* announced(coordinator.forget(host.id))
@@ -1595,7 +1599,7 @@ export const fleetPlugin = (options: FleetOptions) =>
                   Effect.fail(
                     new FleetFailure({
                       message: `worker ${input.workerId} did not join within ${input.timeoutMs} ms`,
-                      hint: 'Read the worker log on the machine (its home directory holds worker.log for provisioned machines), check it can reach the coordinator URL, then retry.',
+                      hint: 'Read the worker log on the machine (its home folder holds worker.log for provisioned machines), check it can reach the coordinator URL, then retry.',
                     }),
                   ),
               }),

@@ -10,7 +10,7 @@ import { QuotaWait } from '@notrecode/runtime-contracts/quota-wait'
 import { RoutePick } from '@notrecode/runtime-contracts/route-pick'
 import { contributeUi, type UiContribution } from '@notrecode/runtime-contracts/ui'
 import { modelsInvoke } from '@notrecode/models/contracts'
-import { runsCancel, runsList } from '@notrecode/runs/contracts'
+import { runsStop, runsList } from '@notrecode/runs/contracts'
 import { type Migration, migrate } from '@notrecode/storage'
 import { threadsAncestry } from '@notrecode/threads/ancestry'
 import { type Message, messagesList, messagesSend, type Thread, threadsCreate, threadsGet, threadsLink } from '@notrecode/threads/contracts'
@@ -200,7 +200,7 @@ const handoffCommand = {
   id: 'handoff.to',
   slash: 'handoff',
   title: 'Hand off…',
-  description: 'Hand this thread to another agent, runtime or model.',
+  description: 'Hand this thread to another agent, agent CLI or model.',
   icon: 'arrowRight',
   section: 'thread',
   run: { _tag: 'Page', command: 'page.palette.tool', input: { operation: 'threads.handoff' } },
@@ -210,7 +210,7 @@ const handoffCommand = {
 } satisfies UiContribution
 
 /**
- * Hand a thread to another agent, runtime or model (G16): `continue` keeps the thread and records its new owner, which an
+ * Hand a thread to another agent, agent CLI or model (G16): `continue` keeps the thread and records its new owner, which an
  * `around` on `agent.run` applies to later calls without an agent; `summarize` writes a deterministic brief (plus an
  * opt-in model summary) as the first message of a new thread linked to the source (`threads.link`, kind `handoff`).
  * External runtimes read the brief as their prompt like any first message, so the same path covers native → Claude
@@ -272,7 +272,7 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
               () =>
                 new HandoffRefused({
                   message: `no agent "${agent}" is loaded`,
-                  hint: 'Pick one from agents.list (`notre agents list`), or load its runtime.',
+                  hint: 'Pick one from agents.list (`notre agents list`), or load its agent CLI.',
                 }),
             ),
           )
@@ -360,7 +360,7 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
           if (Option.isNone(yield* Effect.option(kernel.operation('accounts.useForThread'))))
             return yield* new HandoffFailure({
               message: 'accounts.useForThread failed: no accounts plugin is loaded',
-              hint: 'Turn on the ai-accounts plugin, or hand off without `to.account`.',
+              hint: 'Enable the ai-accounts plugin, or hand off without `to.account`.',
             })
           yield* kernel
             .invokeEncoded('accounts.useForThread', { thread, account })
@@ -436,7 +436,7 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
             started === null ? [] : parked.filter(runId => runId !== started.runId),
             runId =>
               kernel
-                .invoke(runsCancel, { runId, reason })
+                .invoke(runsStop, { runId, reason })
                 .pipe(Effect.catch(error => Effect.logWarning('handoff: a turn that waited for the agent before could not be ended', { runId, error }))),
             { discard: true },
           )

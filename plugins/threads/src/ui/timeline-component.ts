@@ -108,6 +108,7 @@ const summaryRow = 'Context compacted'
 
 export const TimelineMessage = UiSchema.TaggedEnum({
   Received: { facts: TimelineFacts },
+  SetWorkFolds: { open: Schema.Boolean },
   ToggledTool: { callId: Schema.String },
   /** A group's "Ran 3 commands" pressed: `callId` is one of its calls. */
   ToggledCalls: { callId: Schema.String },
@@ -115,6 +116,7 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   RevealedTool: { callId: Schema.String },
   /** A long message's "Show all N lines" or "Show less". */
   ToggledLines: { messageId: Schema.String },
+  WrappedLines: { counts: Schema.Record(Schema.String, Schema.Number) },
   /** A point of a compaction's summary was pressed: the message it came from, wherever in the thread it is. */
   SoughtPlace: { seq: Schema.Number },
   /** The press beside a queued steering message: take it now, without waiting for the command the turn is in. */
@@ -290,6 +292,7 @@ export const RevealQuote = Command.make(
 
 /** What the timeline asks the thread view to do: the same messages its Foldkit rows sent. */
 export const TimelineEvents = UiSchema.TaggedEnum({
+  SetWorkFolds: { open: Schema.Boolean },
   ToggledTool: { callId: Schema.String },
   ToggledCalls: { callId: Schema.String },
   /** `root`: the id of this tab's scroller, where the opened row is looked for. */
@@ -1055,16 +1058,69 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
   ),
 )
 
-/** The references' hover cards and clicks (`mention-card.ts`), loaded with the first timeline and bound on its root. */
-export const MentionCards = Mount.makeStream('TimelineMentionCards', { args: {} }, (root: Element) =>
-  root instanceof HTMLElement
-    ? Stream.fromEffect(
-        Effect.scoped(pageCode(() => import('@notrecode/threads/web/mention-card')).pipe(Effect.flatMap(cards => cards.bindMentionCards({ root })))),
-      )
-    : Stream.empty,
-)
+/** Measure the unclipped paragraph, so folding its parent cannot change the measured number of lines. */
+const wrappedLines = (root: HTMLElement) =>
+  Stream.callback<typeof TimelineMessage.Type>(queue =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const counts = new Map<string, number>()
+        const publish = () => Queue.offerUnsafe(queue, TimelineMessage.WrappedLines({ counts: Object.fromEntries(counts) }))
+        const resize = new ResizeObserver(entries => {
+          let changed = false
+          for (const { target, contentRect } of entries) {
+            const id = target.getAttribute('data-wrap-message')
+            if (!id || !root.contains(target) || !contentRect.width) continue
+            const lines = Math.round(contentRect.height / Number.parseFloat(getComputedStyle(target).lineHeight))
+            if (lines > MessageLines.fold && counts.get(id) !== lines) {
+              counts.set(id, lines)
+              changed = true
+            } else if (lines <= MessageLines.fold && counts.delete(id)) changed = true
+          }
+          if (changed) publish()
+        })
+        const selector = '[data-wrap-message]'
+        const observe = (node: Element) => resize.observe(node)
+        root.querySelectorAll(selector).forEach(observe)
+        const rows = new MutationObserver(records => {
+          let changed = false
+          const removed = (node: Element) => {
+            if (root.contains(node)) return
+            resize.unobserve(node)
+            if (counts.delete(node.getAttribute('data-wrap-message') ?? '')) changed = true
+          }
+          for (const record of records) {
+            for (const node of record.removedNodes) {
+              if (!(node instanceof Element)) continue
+              if (node.matches(selector)) removed(node)
+              node.querySelectorAll(selector).forEach(removed)
+            }
+            for (const node of record.addedNodes) {
+              if (!(node instanceof Element) || !root.contains(node)) continue
+              if (node.matches(selector)) observe(node)
+              node.querySelectorAll(selector).forEach(observe)
+            }
+          }
+          if (changed) publish()
+        })
+        rows.observe(root, { childList: true, subtree: true })
+        return () => {
+          rows.disconnect()
+          resize.disconnect()
+        }
+      }),
+      stop => Effect.sync(stop),
+    ),
+  )
 
-const mentionCards = MentionCards({}).pipe(Mount.map(() => Component.noop))
+/** One lifetime for paragraph measurements and the references' hover cards on this timeline. */
+export const TimelineRoot = Mount.makeStream('TimelineRoot', { args: {} }, (root: HTMLElement) =>
+  Stream.merge(
+    wrappedLines(root),
+    Stream.fromEffect(
+      Effect.scoped(pageCode(() => import('@notrecode/threads/web/mention-card')).pipe(Effect.flatMap(cards => cards.bindMentionCards({ root })))),
+    ).pipe(Stream.drain),
+  ),
+)
 
 const statusWords = {
   running: 'Running',
@@ -1956,16 +2012,24 @@ const styles = {
     color: 'fg-muted',
     fontSize: 'xs',
   }),
-  /** The thread's one line, last in the Working row: right above the composer, under what the turn's live view lists. */
-  workingLine: css.class({ flex: '1 1 100%', order: 1, minWidth: 0 }),
   // The line's place under the last message, held whether it has something to say or not: opencode's lane, so a line
-  // that comes or goes never moves the text.
+  // that comes or goes never moves the text. It sticks to the scroller's foot, the top of the stack over the message box,
+  // and stands over the messages that scroll behind it (owner 2026-12-31: "collé" above the queue, over the text).
   lane: css.class({
+    position: 'sticky',
+    bottom: 0,
+    zIndex: 3,
+    boxSizing: 'content-box',
     height: '32px',
+    paddingBottom: 0.75,
+    // Its foot under the line is filled too: no word of the messages shows between it and the stack.
+    '&:has(> [data-part="thread-line"])': { backgroundColor: 'bg' },
     phone: { height: 'tap' },
     // An empty line takes no room, nor the timeline's gap above it: at rest the newest answer's actions sit on the
     // composer's row instead of a blank line above it (owner 2026-12-29).
     '&:has(> [hidden]:only-child)': { height: 0, marginTop: -1.5 },
+    // The open over-page phone bar lifts the message box 24 px (`timelineColumn`): the line rides above it too.
+    'body:has(#phone-nav[data-phone-bar-over]) [data-phone] &': { bottom: '24px' },
   }),
   /** A turn that has not started, in the reading colour: it is the one thing the thread has to say now. */
   inLine: css.class({ minWidth: 0, margin: 0, color: 'fg', fontSize: 'sm', fontWeight: 'medium' }),
@@ -2004,20 +2068,9 @@ const styles = {
     // rows' labels nearly do, so the line never strikes through their first letters (owner 2026-12-11).
     '& > [data-turn="agent"]': { paddingLeft: 2.5 },
   }),
-  /**
-   * An open fold's header stays at the top of the timeline while its turn's rows scroll under it: the full width and opaque,
-   * so nothing shows through or beside it, and sticky on a phone too, where a closed line's hit area is `relative`. It is
-   * its own class rather than one added to `foldHead`, whose `transparent` and `relative` atoms would win.
-   */
-  foldSticky: css.class({
-    ...foldLine,
-    alignSelf: 'stretch',
-    position: 'sticky',
-    top: 0,
-    zIndex: 1,
-    backgroundColor: 'bg',
-    phone: { ...processLine.phone, position: 'sticky' },
-  }),
+  foldActions: css.class({ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }),
+  foldSticky: css.class({ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'bg' }),
+  foldAll: css.class({ ...foldLine, backgroundColor: 'transparent', whiteSpace: 'nowrap' }),
   /** The row after an open turn's work: folds it back in one press, where the reading ended. */
   foldCollapse: css.class({
     display: 'flex',
@@ -2347,6 +2400,7 @@ const Preview = Schema.Struct({
 })
 
 const TimelineModel = Schema.Struct({
+  wrapped: Schema.Record(Schema.String, Schema.Number),
   facts: TimelineFacts,
   now: Schema.Number,
   copied: Schema.String,
@@ -2657,6 +2711,7 @@ export const Timeline = TimelineDef.make({
   init: $ =>
     $.set({
       facts: timelineChannels.of($.props.panel).current(),
+      wrapped: {},
       now: WallClock.currentTimeMillis(),
       copied: '',
       copying: '',
@@ -2734,6 +2789,7 @@ export const Timeline = TimelineDef.make({
       }
       return $.evolve({
         facts,
+        wrapped: {},
         copied: '',
         copying: '',
         menu: '',
@@ -2760,10 +2816,12 @@ export const Timeline = TimelineDef.make({
     CopyAnswered: ($, { key, copied }) => $.evolve({ copied: copied ? key : '' }),
     ToggledMessageMenu: ($, { key }) => $.evolve({ menu: $.model.menu === key ? '' : key }),
     ClosedMessageMenu: $ => $.evolve({ menu: '' }),
+    SetWorkFolds: ($, { open }) => $.emit(TimelineEvents.SetWorkFolds({ open })),
     ToggledTool: ($, { callId }) => $.emit(TimelineEvents.ToggledTool({ callId })),
     ToggledCalls: ($, { callId }) => $.emit(TimelineEvents.ToggledCalls({ callId })),
     RevealedTool: ($, { callId }) => $.emit(TimelineEvents.RevealedTool({ callId, root: scoped($.model.facts, 'thread-scroll') })),
     ToggledLines: ($, { messageId }) => $.emit(TimelineEvents.ToggledTool({ callId: MessageLines.key(messageId) })),
+    WrappedLines: ($, { counts }) => $.evolve({ wrapped: counts }),
     SoughtPlace: ($, { seq }) => $.emit(TimelineEvents.SoughtPlace({ seq, root: scoped($.model.facts, 'thread-scroll') })),
     DeliverSteer: ($, { messageId, all }) => $.emit(TimelineEvents.DeliverSteer(all === true ? { messageId, all } : { messageId })),
     SendAgain: ($, { id }) => $.emit(TimelineEvents.SendAgain({ id })),
@@ -3070,7 +3128,7 @@ export const Timeline = TimelineDef.make({
         .class(styles.problemSteps)
         .attr('data-part', 'image-problem-steps')
         .children(
-          h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', TimelineMessage.RetriedImage({ uri })).children('Try again'),
+          h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', TimelineMessage.RetriedImage({ uri })).children('Retry'),
           opening !== undefined &&
             h.button
               .attr('type', 'button')
@@ -4025,7 +4083,13 @@ export const Timeline = TimelineDef.make({
           // line telling the model how to answer is left out.
           const mail = item.mail ?? null
           const text = mail?.body ?? item.text
-          const lineCount = item.lines ?? text.split('\n').length
+          // A picture embedded in the prose adds height that isn't a line of text.
+          const paragraph =
+            mail === null &&
+            item.messageId !== '' &&
+            MessageLines.mayWrap(text) &&
+            !item.files.some(file => file.imageRef && Attachments.isImage(file.mediaType) && text.includes(file.imageRef))
+          const lineCount = (paragraph ? model.wrapped[item.messageId] : undefined) ?? item.lines ?? text.split('\n').length
           const foldable = lineCount > MessageLines.fold
           const unfolded = facts.expanded.includes(MessageLines.key(item.messageId))
           // Folded until the rest is here: the row then grows in one step, and what the reader looks at below it stays in place.
@@ -4061,7 +4125,13 @@ export const Timeline = TimelineDef.make({
                               .children(
                                 // An agent's mail is an agent's answer: Markdown, as its own thread draws it.
                                 ...(mail === null
-                                  ? userTextNodes(text, item.files, refsOf(item.key, triggerOf))
+                                  ? paragraph
+                                    ? [
+                                        h.div
+                                          .attr('data-wrap-message', item.messageId)
+                                          .children(...userTextNodes(text, item.files, refsOf(item.key, triggerOf))),
+                                      ]
+                                    : userTextNodes(text, item.files, refsOf(item.key, triggerOf))
                                   : markdownNodes(h, text, { ...refsOf(item.key, triggerOf, { ...noNamedMedia, ...item.named }), breaks: true })),
                               ),
                           ]),
@@ -4334,12 +4404,9 @@ export const Timeline = TimelineDef.make({
             key: liveKey,
             onEmit: openedPanel,
           })
-          const clock = item.since === 0 ? '' : TextKit.elapsed({ since: item.since, now: model.now })
-          // A command that has run a minute is the turn's work: the line names it instead of only timing the turn
-          // (owner 2026-12-22: "not even sure what" it waits on).
-          const running = item.tool !== undefined && item.tool !== null && item.tool.state === 'running' ? item.tool : null
-          const tool = running !== null && running.since > 0 && model.now - running.since >= 60_000 ? CommandNames.title(running) : ''
-          // The thread's one line says the turn too, beside what needs the person (owner 2026-12-24).
+          const { clock, tool } = workingNow(item)
+          // The thread's one line says the turn too, beside what needs the person (owner 2026-12-24). It stands in the lane
+          // at the timeline's end, over the messages, glued to the stack above the message box.
           const line = threadLine({ clock, tool, thought: item.thought })
           return [
             h.div
@@ -4361,11 +4428,7 @@ export const Timeline = TimelineDef.make({
                           ]),
                       ...(item.thought === '' ? [] : [h.span.class(classes(styles.workingThought, truncate)).children(item.thought)]),
                     ]
-                  : [
-                      h.span.key('said').class(srOnly).children('Working'),
-                      // Not announced: the row says "Working" once, a count that moves is read when the person asks for it.
-                      ...line.map(each => h.div.key('line').class(styles.workingLine).attr('aria-live', 'off').children(each)),
-                    ]),
+                  : [h.span.key('said').class(srOnly).children('Working')]),
                 ...(live.length === 0
                   ? []
                   : [
@@ -4380,22 +4443,33 @@ export const Timeline = TimelineDef.make({
           ]
         },
         Fold: item => [
-          h.button
+          h.div
             .key(item.key)
-            .attr('type', 'button')
-            .class(classes(item.open ? styles.foldSticky : styles.foldHead, styles.process))
-            .attr('data-part', 'fold')
-            .attr('data-run', item.runId)
-            .attr('aria-expanded', item.open ? 'true' : 'false')
-            .on('click', TimelineMessage.ToggledTool({ callId: item.key }))
+            .class(item.open ? classes(styles.foldActions, styles.foldSticky) : styles.foldActions)
             .children(
-              h.span.class(iconMasks.chevron).attr('data-part', 'fold-chevron').attr('aria-hidden', 'true'),
-              [
-                `Worked for ${TextKit.duration({ millis: item.ms })}`,
-                ...(item.count === 0 ? [] : [TextKit.plural({ count: item.count, one: 'tool call' })]),
-              ].join(' · '),
-              ...(item.refused === 0 ? [] : [h.span.class(styles.foldRefused).attr('data-part', 'fold-refused').children(`${item.refused} refused`)]),
-              ...(item.failed === 0 ? [] : [h.span.class(styles.foldFailed).attr('data-part', 'fold-failed').children(`${item.failed} failed`)]),
+              h.button
+                .attr('type', 'button')
+                .class(classes(styles.foldHead, styles.process))
+                .attr('data-part', 'fold')
+                .attr('data-run', item.runId)
+                .attr('aria-expanded', item.open ? 'true' : 'false')
+                .on('click', TimelineMessage.ToggledTool({ callId: item.key }))
+                .children(
+                  h.span.class(iconMasks.chevron).attr('data-part', 'fold-chevron').attr('aria-hidden', 'true'),
+                  [
+                    `Worked for ${TextKit.duration({ millis: item.ms })}`,
+                    ...(item.count === 0 ? [] : [TextKit.plural({ count: item.count, one: 'tool call' })]),
+                  ].join(' · '),
+                  ...(item.refused === 0 ? [] : [h.span.class(styles.foldRefused).attr('data-part', 'fold-refused').children(`${item.refused} refused`)]),
+                  ...(item.failed === 0 ? [] : [h.span.class(styles.foldFailed).attr('data-part', 'fold-failed').children(`${item.failed} failed`)]),
+                ),
+              h.button
+                .attr('type', 'button')
+                .class(styles.foldAll)
+                .attr('data-part', 'fold-all')
+                .attr('aria-label', item.open ? 'Collapse all finished turns in this thread' : 'Expand all finished turns in this thread')
+                .on('click', TimelineMessage.SetWorkFolds({ open: !item.open }))
+                .children(item.open ? 'Collapse all' : 'Expand all'),
             ),
         ],
         Thought: item => [
@@ -4475,6 +4549,15 @@ export const Timeline = TimelineDef.make({
       })
     }
 
+    const workingNow = (item: Extract<Item, { readonly _tag: 'Working' }>) => {
+      // A command that has run a minute is the turn's work: the line names it instead of only timing the turn
+      // (owner 2026-12-22: "not even sure what" it waits on).
+      const running = item.tool !== undefined && item.tool !== null && item.tool.state === 'running' ? item.tool : null
+      return {
+        clock: item.since === 0 ? '' : TextKit.elapsed({ since: item.since, now: model.now }),
+        tool: running !== null && running.since > 0 && model.now - running.since >= 60_000 ? CommandNames.title(running) : '',
+      }
+    }
     const lineProps = h.props.line
     const threadLine = (working?: { readonly clock: string; readonly tool: string; readonly thought: string }) =>
       lineProps === undefined || facts.threadId === ''
@@ -4486,8 +4569,8 @@ export const Timeline = TimelineDef.make({
               onEmit: event => TimelineMessage.ToldLine({ told: event._tag }),
             }),
           ]
-    // A working turn has the line in its own row; at rest, and while the turn waits for its place, it is the last row.
-    const resting = facts.items.some(item => item._tag === 'Working' && item.inLine === undefined) ? [] : threadLine()
+    const atWork = facts.items.find((item): item is Extract<Item, { readonly _tag: 'Working' }> => item._tag === 'Working' && item.inLine === undefined)
+    const lane = atWork === undefined ? threadLine() : threadLine({ ...workingNow(atWork), thought: atWork.thought })
 
     // One preview card for every image the rows name: each is one of its triggers.
     return PreviewCard(h, {
@@ -4536,7 +4619,7 @@ export const Timeline = TimelineDef.make({
         return h.div
           .attr('id', id('messages'))
           .class(styles.timeline)
-          .onMount(mentionCards)
+          .onMount(TimelineRoot({}))
           .attr('role', 'log')
           .attr('aria-label', 'Messages')
           .children(
@@ -4626,7 +4709,7 @@ export const Timeline = TimelineDef.make({
               .attr('data-jumped-to', facts.jumpedTo === '' ? undefined : facts.jumpedTo)
               .onMount(LaterReserve({ scroller: id('thread-scroll') }))
               .children(...(facts.later === null ? [] : [...pageLate('later'), placeholder('timeline-later-placeholder')])),
-            ...resting.map(line => h.div.key('thread-lane').class(styles.lane).attr('data-part', 'thread-lane').children(line)),
+            ...lane.map(line => h.div.key('thread-lane').class(styles.lane).attr('data-part', 'thread-lane').children(line)),
             card.portal(h.div)?.children(
               card.positioner(h.div.class(styles.previewPositioner)).children(
                 card

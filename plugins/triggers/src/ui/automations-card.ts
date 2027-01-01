@@ -13,7 +13,7 @@ import { iconMasks } from '@notrecode/web-plugin/icons'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Queue, Schema, Stream } from 'effect'
-import { Fire, ListedTrigger, triggersDisable, triggersFire, triggersHistory, triggersList } from '../contracts.ts'
+import { Fire, ListedTrigger, triggersDisable, triggersRunNow, triggersHistory, triggersList } from '../contracts.ts'
 import { AutomationLines } from './automation-lines.ts'
 
 /**
@@ -70,7 +70,7 @@ const load = (client: KernelClient['Service'], threadId: string) =>
       Effect.succeed(
         isNotExposed(error)
           ? AutomationsCardMessage.Loaded({ triggers: [], fires: [], now: 0 })
-          : AutomationsCardMessage.Failed({ message: `Could not read the automations: ${describeError(error)}` }),
+          : AutomationsCardMessage.Failed({ message: `Could not read the triggers: ${describeError(error)}` }),
       ),
     ),
   )
@@ -99,7 +99,7 @@ export class LoadAutomations extends Command.Service<LoadAutomations>()('automat
   )
 }
 
-/** Run now fires it once and keeps it armed (`triggers.fire`); Cancel disarms it (`triggers.disable`). Then reads again. */
+/** Run now fires it once and keeps it armed (`triggers.runNow`); Cancel disarms it (`triggers.disable`). Then reads again. */
 export class ActOnAutomation extends Command.Service<ActOnAutomation>()('automations-card/Act', {
   args: { threadId: Schema.String, id: Schema.String, act: Schema.Literals(['run', 'cancel']) },
   success: AutomationsCardMessage,
@@ -110,12 +110,12 @@ export class ActOnAutomation extends Command.Service<ActOnAutomation>()('automat
 
       return ({ threadId, id, act }) =>
         (act === 'run'
-          ? Effect.asVoid(client.invoke(triggersFire, { id, summary: 'run now from the thread' }))
+          ? Effect.asVoid(client.invoke(triggersRunNow, { id, summary: 'run now from the thread' }))
           : Effect.asVoid(client.invoke(triggersDisable, { id }))
         ).pipe(
           Effect.andThen(load(client, threadId)),
           Effect.catch(error =>
-            Effect.succeed(AutomationsCardMessage.Failed({ message: `Could not ${act === 'run' ? 'run' : 'cancel'} it: ${describeError(error)}` })),
+            Effect.succeed(AutomationsCardMessage.Failed({ message: `Could not ${act === 'run' ? 'run' : 'disable'} it: ${describeError(error)}` })),
           ),
         )
     }),
@@ -244,7 +244,7 @@ const whenOf = ({ trigger, now }: { readonly trigger: ListedTrigger; readonly no
   if (!trigger.enabled) return { text: 'Disabled', at: null }
   if (trigger.nextAt !== null) return { text: TextKit.until({ now, at: trigger.nextAt }), at: trigger.nextAt }
   if (trigger.once && trigger.lastFiredAt !== null)
-    return { text: `fired ${TextKit.age({ now, at: trigger.lastFiredAt, style: 'detail' })}`, at: trigger.lastFiredAt }
+    return { text: `ran ${TextKit.age({ now, at: trigger.lastFiredAt, style: 'detail' })}`, at: trigger.lastFiredAt }
   return { text: trigger.summary, at: null }
 }
 
@@ -339,7 +339,7 @@ export const AutomationsCardNoDeps = Def.make({
                 .children(when.text),
             ),
           trigger.enabled && action({ label: 'Run now', act: 'run', message: AutomationsCardMessage.RanNow({ id: trigger.id }), title: trigger.title }),
-          trigger.enabled && action({ label: 'Cancel', act: 'cancel', message: AutomationsCardMessage.Cancelled({ id: trigger.id }), title: trigger.title }),
+          trigger.enabled && action({ label: 'Disable', act: 'cancel', message: AutomationsCardMessage.Cancelled({ id: trigger.id }), title: trigger.title }),
         )
     }
 
@@ -447,7 +447,7 @@ export const AutomationsCardNoDeps = Def.make({
         model.triggers.length > 0 &&
           cardTabs(h, {
             key: 'automations-tabs',
-            label: 'Automations',
+            label: 'Triggers',
             value: model.view,
             tabs: [
               { value: 'active', label: 'Active', count: active.length },

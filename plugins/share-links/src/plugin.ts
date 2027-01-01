@@ -228,8 +228,8 @@ export const shareLinksPlugin = (options: ShareLinksPluginOptions = {}) =>
           return Effect.fail(
             failure(
               'forbidden',
-              'public pages are turned off on this installation',
-              'The installation owner can turn them on: notre config set plugins.builtin.share-links.config.publicPages everyone (or admins).',
+              'public pages are disabled on this installation',
+              'The installation owner can enable them: notre config set plugins.builtin.share-links.config.publicPages everyone (or admins).',
             ),
           )
         if (publish === 'admins-only')
@@ -474,7 +474,7 @@ export const shareLinksPlugin = (options: ShareLinksPluginOptions = {}) =>
           const entries = share.mode === 'live' ? yield* liveEntries(kernel, share) : yield* storedEntries(row)
           if (entries === null) return unavailable()
           // A snapshot renders its stored entries without reading the thread, so it checks the thread itself: the page
-          // must not keep publishing a thread `threads.purge` deleted.
+          // must not keep publishing a thread `threads.delete` deleted.
           const snapshotThread = share.mode === 'snapshot' ? yield* readableThread(kernel, share) : undefined
           if (snapshotThread === null) return unavailable()
           const title = SharePage.redact(snapshotThread === undefined ? yield* titleOf(kernel, share.thread) : snapshotThread.title)

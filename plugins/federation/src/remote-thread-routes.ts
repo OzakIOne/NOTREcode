@@ -32,17 +32,13 @@ import type { Json } from './redaction.ts'
 import { type FederationDeps, localAuthors } from './remote.ts'
 import { agentFollowOperation, agentRunOperation, hostAgentCall, remoteAgentContributions } from './remote-agents.ts'
 import { draftKeyedOperations, draftThreadOperation, remoteDraftContributions } from './remote-drafts.ts'
-import {
-  presenceFollowOperation,
-  presenceLeaseOperations,
-  presenceThreadOperations,
-  presenceWatchOperation,
-  remotePresenceContributions,
-} from './remote-presence.ts'
+import { presenceFollowOperation, RoomForward, presenceThreadOperations, remotePresenceContributions } from './remote-presence.ts'
 import { RemoteRunIds } from './remote-run-ids.ts'
 import {
   type ForwardedThreadCall,
   peersThreadAct,
+  peersThreadRoom,
+  roomWrites,
   peersThreadApprove,
   peersThreadManage,
   peersThreadRead,
@@ -112,6 +108,7 @@ const shareRightOf: ReadonlyArray<readonly [string, string]> = [
   ['messages.send', 'steer'],
   [peersThreadWatch.id, 'read'],
   ['messages.watch', 'read'],
+  [peersThreadRoom.id, 'read'],
   [peersThreadRead.id, 'read'],
   ['messages.list', 'read'],
 ]
@@ -335,14 +332,14 @@ export const remoteThreadRoutes = (options: { readonly self: KeyIdentity; readon
         return yield* new UnknownResource({
           resource: call.thread,
           reason: 'the thread is hosted elsewhere',
-          hint: 'retry so the peer follows the redirect',
+          hint: 'retry so the other installation follows the redirect',
         })
       }
       const fields = decodeFields(call.input)
       if (Option.isNone(fields)) {
         return yield* new InvalidRecord({
           reason: `the input of ${call.operation} is not a JSON object`,
-          hint: `call ${call.operation} with an object input; the peer app sends the caller's encoded input`,
+          hint: `call ${call.operation} with an object input; the app other installations call sends the caller's encoded input`,
         })
       }
       // This installation's own agents (M54): who they are, a message written to one, where one works in the thread.
@@ -363,12 +360,10 @@ export const remoteThreadRoutes = (options: { readonly self: KeyIdentity; readon
       })
       if (agentCall !== undefined) return agentCall
       if (threadKeyedOperations.has(call.operation)) return { operation: call.operation, input: { ...fields.value, threadId: parsed.thread } }
-      if (call.operation === presenceWatchOperation) {
-        // A person from another installation keeps a lease here to co-edit, nothing more: presenting would offer everyone
-        // on the host to follow a page it cannot see, and a take over would end a host person's presentation. The lease
-        // reads as not presenting, the answer a guest gets, so the peer's page stops presenting by itself.
-        const { takeOver: _takeOver, ...lease } = fields.value
-        return { operation: call.operation, input: { ...lease, thread: parsed.thread, presenting: false } }
+      if (call.operation.startsWith('presence.room.')) {
+        const room = RoomForward.onHost(fields.value['room'], parsed.thread)
+        if (!room) return yield* new InvalidRecord({ reason: 'Invalid presence room', hint: 'Join a room of the shared thread.' })
+        return { operation: call.operation, input: { ...fields.value, room } }
       }
       if (threadFieldOperations.has(call.operation)) return { operation: call.operation, input: { ...fields.value, thread: parsed.thread } }
       const kernel = yield* Kernel
@@ -471,7 +466,8 @@ export const remoteThreadRoutes = (options: { readonly self: KeyIdentity; readon
     })
 
   const peerOperationOf = (operation: string): string => {
-    if (draftWrites.has(operation) || presenceLeaseOperations.has(operation)) return peersThreadAct.id
+    if (roomWrites.some(id => id === operation)) return peersThreadRoom.id
+    if (draftWrites.has(operation) || operation === 'presence.typing') return peersThreadAct.id
     if (operation === presenceFollowOperation || operation === agentFollowOperation) return peersThreadWatch.id
     if (operation === agentRunOperation) return peersThreadAct.id
     switch (operation) {
@@ -675,6 +671,7 @@ export const remoteThreadRoutes = (options: { readonly self: KeyIdentity; readon
   const contributions = [
     contribute(peersThreadRead).impl({ name: 'route', strength: 'default', run: hostUnary }),
     contribute(peersThreadWatch).impl({ name: 'route', strength: 'default', run: hostWatch }),
+    contribute(peersThreadRoom).impl({ name: 'route', strength: 'default', run: hostUnary }),
     contribute(peersThreadAct).impl({ name: 'route', strength: 'default', run: hostUnary }),
     contribute(peersThreadApprove).impl({ name: 'route', strength: 'default', run: hostUnary }),
     contribute(peersThreadManage).impl({ name: 'route', strength: 'default', run: hostUnary }),

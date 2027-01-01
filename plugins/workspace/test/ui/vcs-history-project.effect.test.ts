@@ -147,7 +147,7 @@ describe('VCS history pinned to a project', () => {
       s.expect(Locator.attr('data-vcs-root')).toHaveAttribute('data-vcs-root', root)
       s.expect(Locator.attr('data-vcs-source')).toBeAbsent()
       s.subscription('vcsScopedProject', VcsHistoryMessage.ScopedProject({ project: '/work/other' }))
-      s.subscription('vcsPickUrl', VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' }))
+      s.subscription('vcsPickUrl', VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '', revision: '' }))
       s.expectNone()
     }),
   )

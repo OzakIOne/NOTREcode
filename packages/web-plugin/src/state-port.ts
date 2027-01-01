@@ -1,5 +1,5 @@
 import { type Cause, Effect, Equal, Fiber, Match, Option, Queue, Schema, type Scope, Stream, SubscriptionRef } from 'effect'
-import { PageStateLabels, PageStateOn, type PageStatePort, PageStateSet, type PageStateValues } from './sandboxed-page.ts'
+import { type PageFollowPlace, PageStateLabels, PageStateOn, type PageStatePort, PageStateSet, type PageStateValues } from './sandboxed-page.ts'
 import type { SharedPanel } from './shared-panel.ts'
 
 /**
@@ -13,7 +13,7 @@ export interface StatePort {
 }
 
 interface Frame {
-  readonly post: (message: PageStateValues) => void
+  readonly post: (message: PageStateValues | PageFollowPlace) => void
   /** False once it is detached: then nothing is posted to it any more. */
   live: boolean
   /** It got its first values. */
@@ -53,13 +53,20 @@ const differences = (known: Map<string, Schema.Json | undefined>, values: Readon
  */
 export const openStatePort = Effect.fnUntraced(function* (
   panel: SharedPanel,
-  // oxlint-disable-next-line antislop/no-unknown-parameters -- the decoder entry: a frame may post anything, and `receive` decodes it
-  options: { readonly receive?: (data: unknown) => boolean } = {},
+  options: {
+    // oxlint-disable-next-line antislop/no-unknown-parameters -- the decoder entry: a frame may post anything, and `receive` decodes it
+    readonly receive?: (data: unknown) => boolean
+    /** Where the person followed is inside the page, or null while nobody is followed here: the frames scroll there. */
+    readonly followed?: Stream.Stream<PageFollowPlace | null>
+  } = {},
 ): Effect.fn.Return<StatePort, never, Scope.Scope> {
   // One queue for all frames, so what the inline frame set is in the panel before the full screen frame is answered.
   const jobs = yield* Queue.unbounded<Job, Cause.Done>()
   const scriptsRun = yield* SubscriptionRef.make(true)
   const asked = new Set<Frame>()
+  // The frames that are attached now, and the place followed now: a frame that attaches later is told it at once.
+  const attached = new Set<Frame>()
+  let followed: PageFollowPlace | null = null
 
   // The values are read at every post: an element of the stream may be older than a set just handled, and sent beside
   // the count of that set it would make a tick jump back.
@@ -114,6 +121,18 @@ export const openStatePort = Effect.fnUntraced(function* (
     Effect.forkScoped,
   )
   const handling = yield* Stream.fromQueue(jobs).pipe(Stream.runForEach(handle), Effect.forkScoped)
+  if (options.followed !== undefined) {
+    // Called from the followed stream only: it posts to the frames attached now, and a frame attached later gets it in `attach`.
+    yield* options.followed.pipe(
+      Stream.runForEach(next =>
+        Effect.sync(() => {
+          followed = next
+          if (next !== null) for (const frame of attached) if (frame.live) frame.post(next)
+        }),
+      ),
+      Effect.forkScoped,
+    )
+  }
   // Added after the panel was opened, so it runs first: what the frames sent is given to the panel before this view of
   // it closes, and the panel saves it afterwards.
   yield* Effect.addFinalizer(() => Effect.andThen(Queue.end(jobs), Fiber.await(handling)))
@@ -124,6 +143,8 @@ export const openStatePort = Effect.fnUntraced(function* (
       attach: send => {
         const frame: Frame = { post: send, live: true, answered: false, seen: 0, known: new Map(), changed: new Map(), posts: 0 }
         Queue.offerUnsafe(jobs, { _tag: 'Scripts', run: true })
+        attached.add(frame)
+        if (followed !== null) send(followed)
         return {
           receive: data => {
             if (options.receive?.(data) === true) return
@@ -143,6 +164,7 @@ export const openStatePort = Effect.fnUntraced(function* (
           detach: () => {
             frame.live = false
             asked.delete(frame)
+            attached.delete(frame)
           },
         }
       },

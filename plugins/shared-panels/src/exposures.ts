@@ -7,6 +7,17 @@ import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
+    operation: 'sharedPanels.history',
+    title: 'List shared panel history',
+    render: {
+      _tag: 'Text',
+      lines: [{ each: 'changes', lines: ['{seq}  {writer}  {runId}  {at|time}  {keys|json}'], empty: 'No changes yet' }, 'Next before: {nextBefore}'],
+    },
+  },
+  { _tag: 'View', operation: 'sharedPanels.compact', reason: 'Only a person managing the panel can remove older changes on the page.' },
+  { _tag: 'View', operation: 'sharedPanels.restore', reason: 'Only a person with edit rights can restore a panel from its history on the page.' },
+  {
+    _tag: 'Tool',
     operation: 'sharedPanels.get',
     title: 'Read the shared panels of a thread, a project or the installation',
     render: {
@@ -21,6 +32,12 @@ export const entries: ReadonlyArray<Exposure> = [
       empty: 'nothing is set in these shared panels',
     },
   },
+  {
+    _tag: 'View',
+    operation: 'sharedPanels.revertRun',
+    reason: 'only a person editing the panel can revert an agent run from the page',
+  },
+  { _tag: 'Tool', operation: 'sharedPanels.undo', title: 'Undo your change to a shared panel', render: { _tag: 'Text', lines: ['{panel}  saved {saved}'] } },
   {
     _tag: 'Tool',
     operation: 'sharedPanels.change',

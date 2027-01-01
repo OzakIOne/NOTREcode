@@ -103,7 +103,8 @@ export class SaveLayout extends Command.Service<SaveLayout>()('notrecode/docklay
 
       return ({ revision, document }: { readonly revision: number; readonly document: LayoutDocument }) =>
         store.save(document).pipe(
-          Effect.as(LayoutMessage.Saved({ revision })),
+          // Nothing when the save was taken; otherwise the layout another tab saved stands.
+          Effect.map(outcome => (outcome ? LayoutMessage.SaveLost({ revision, document: outcome.document }) : LayoutMessage.Saved({ revision }))),
           Effect.catch(error => Effect.succeed(LayoutMessage.SaveFailed({ message: storeNotices.save(error) }))),
         )
     }),
@@ -457,6 +458,17 @@ export interface LayoutPartOptions<R> {
    * `project` takes it in `params.project`. Default: none, so nothing is filled.
    */
   readonly scopedProject?: () => string | undefined
+  /**
+   * Told the change still waiting for its save at each update (`null` once nothing waits), so the host can send it at
+   * once when the tab hides or closes instead of losing the last `saveDelay` (pgsvhdn3). `document` is computed on call.
+   */
+  readonly unsent?: (pending: UnsentLayout | null) => void
+}
+
+/** The change a page has not saved yet: its revision, and the document its save would write. */
+export interface UnsentLayout {
+  readonly revision: number
+  readonly document: () => LayoutDocument
 }
 
 type Opened = Extract<LayoutMessage, { readonly _tag: 'OpenedPanel' }>
@@ -875,63 +887,36 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
     const group = into === undefined ? undefined : model.layout.groups[into]
     const focused = group === undefined ? undefined : model.layout.panels[group.active]
     const target = message.panel === undefined ? (message.replace === true ? focused : undefined) : named
+    const titled = message.title === undefined ? {} : { title: message.title }
+    /** `panel` given the opener's params (and title), then shown. */
+    const retargeted = (layout: Layout, panel: string, preview?: true) =>
+      Layouts.activatePanel(Layouts.retargetPanel(layout, { panel, params: message.params, ...titled, ...(preview && { preview }) }), { panel })
     if (message.preview === true && !model.phone) {
       const previewTab = group?.panels.map(id => model.layout.panels[id]).find(panel => panel?.preview === true && panel.pinned !== true)
-      if (previewTab?.kind === message.kind)
-        return commit(
-          model,
-          Layouts.activatePanel(
-            Layouts.retargetPanel(
-              model.layout,
-              message.title === undefined
-                ? { panel: previewTab.id, params: message.params }
-                : { panel: previewTab.id, params: message.params, title: message.title },
-            ),
-            { panel: previewTab.id },
-          ),
-        )
-      if (message.replace === true && target?.kind === message.kind && target.pinned !== true)
-        return commit(
-          model,
-          Layouts.activatePanel(
-            Layouts.retargetPanel(
-              model.layout,
-              message.title === undefined
-                ? { panel: target.id, params: message.params, preview: true }
-                : { panel: target.id, params: message.params, title: message.title, preview: true },
-            ),
-            { panel: target.id },
-          ),
-        )
+      if (previewTab?.kind === message.kind) return commit(model, retargeted(model.layout, previewTab.id))
+      if (message.replace === true && target?.kind === message.kind && target.pinned !== true) return commit(model, retargeted(model.layout, target.id, true))
       const previewId = Layouts.nextPanelId(model.layout)
-      const previewPlaced = { kind: message.kind, params: message.params, to: destination ?? fallbackTarget(into), preview: true }
-      const previewLayout = Layouts.openPanel(base, message.title === undefined ? previewPlaced : { ...previewPlaced, title: message.title })
+      const previewLayout = Layouts.openPanel(base, {
+        kind: message.kind,
+        params: message.params,
+        to: destination ?? fallbackTarget(into),
+        preview: true,
+        ...titled,
+      })
       return commit(model, evict(model, previewLayout, previewId, message.besideSameKind), [focusOpened(previewId, model.phone)])
     }
     // A pinned tab is never retargeted (a browser's pinned tab, VS Code's pinned editor): another thread opens in a
     // tab of its own instead, leaving the pinned one on what it showed.
-    if (target?.kind === message.kind && target.pinned !== true)
-      return commit(
-        model,
-        // The retargeted panel is shown, also when another area had the focus (a phone showing Usage).
-        Layouts.activatePanel(
-          Layouts.retargetPanel(
-            moved,
-            message.title === undefined ? { panel: target.id, params: message.params } : { panel: target.id, params: message.params, title: message.title },
-          ),
-          { panel: target.id },
-        ),
-      )
+    // The retargeted panel is shown, also when another area had the focus (a phone showing Usage).
+    if (target?.kind === message.kind && target.pinned !== true) return commit(model, retargeted(moved, target.id))
     const id = Layouts.nextPanelId(model.layout)
-    const placed = { kind: message.kind, params: message.params, to: destination ?? fallbackTarget(into) }
-    const openedLayout = Layouts.openPanel(
-      base,
-      message.background === true
-        ? { ...placed, ...(message.title === undefined ? {} : { title: message.title }), background: true }
-        : message.title === undefined
-          ? placed
-          : { ...placed, title: message.title },
-    )
+    const openedLayout = Layouts.openPanel(base, {
+      kind: message.kind,
+      params: message.params,
+      to: destination ?? fallbackTarget(into),
+      ...titled,
+      ...(message.background === true && { background: true }),
+    })
     const layout =
       message.background === true && message.besideSameKind !== undefined && !model.phone && model.layout.active !== null
         ? Layouts.focusGroup(openedLayout, { group: model.layout.active })
@@ -1091,6 +1076,13 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
           saved: Math.max(model.saved, message.revision),
           notice: model.notice.startsWith('The layout was not saved') ? '' : model.notice,
         }),
+      // The stored layout stands over this page's (another tab saved since): drawn here too, unless a newer change is
+      // waiting, which the store now sends on that stored layout. Nothing is said: a layout is not content.
+      SaveLost: message => {
+        if (message.revision !== model.revision) return step({ ...model, saved: Math.max(model.saved, message.revision) })
+        const stands = applied(model, message.document ?? defaultDocument())
+        return step({ ...stands, saved: stands.revision, preset: message.document?.preset ?? null })
+      },
       SaveFailed: message => step({ ...model, notice: message.message }),
       OpenedPanel: message => open(model, message),
       // A phone draws no drop targets, and focus hides every other place a drop could go.
@@ -1493,6 +1485,8 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
     keyState.menuOpen = model.menu !== null
     keyState.focused = model.focused !== null
     keyState.closing = model.closing !== null
+    const due = model.restored && model.revision > model.saved
+    options.unsent?.(due ? { revision: model.revision, document: () => deviceDocumentOf(model) } : null)
     return [
       Subscription.make('docklayout-viewport', phoneWidths.pipe(Stream.map(phone => wrap(LayoutMessage.ChangedViewport({ phone }))))),
       Subscription.make(
@@ -1509,8 +1503,8 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
         [model.gesture.value === 'dragging' ? 'pressed' : model.gesture.value, model.gesture.context.path.join('.')],
         ([value, path]) => pointerMessages({ value, path }).pipe(Stream.map(wrap)),
       ),
-      Subscription.make('docklayout-save', [model.revision, model.restored && model.revision > model.saved], ([revision, due]) =>
-        due ? Stream.fromEffect(Effect.as(Effect.sleep(saveDelay), wrap(LayoutMessage.SaveDue({ revision })))) : Stream.empty,
+      Subscription.make('docklayout-save', [model.revision, due], ([revision, waiting]) =>
+        waiting ? Stream.fromEffect(Effect.as(Effect.sleep(saveDelay), wrap(LayoutMessage.SaveDue({ revision })))) : Stream.empty,
       ),
     ]
   }

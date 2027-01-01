@@ -1,7 +1,8 @@
 import { UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Popover, VirtualList } from '@effect/ui-kit'
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
+import { viewer } from '@notrecode/web-plugin/viewer'
 import { css } from '@notrecode/design/css'
 import { TurnSummary } from '../contracts.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
@@ -46,6 +47,8 @@ const MessageListDef = Html.component({
     at: Schema.Number,
     /** The thread's turns, oldest first; none while the list is closed. */
     turns: Schema.Array(TurnSummary),
+    /** Only profiles already resolved for this reader's timeline. */
+    names: Schema.optionalKey(Schema.Record(Schema.String, Schema.Struct({ name: Schema.String }))),
     /** Whether those turns are read: an empty list says which of them it is, and one that is not whole yet says so. */
     read: TurnsRead,
     /** The run that answers the newest one failed, which the turns read cannot know. */
@@ -205,9 +208,9 @@ const shownOf = (
 }
 
 /**
- * What the list hangs from: the Your messages button, wherever `web.threadMarksPlace` put it (the message box's row, the
+ * What the list hangs from: the Your messages button, wherever `web.threadMarksPlace` put it (the composer's row, the
  * margin beside it, or the row above the box); without one the rail's filter button, which opens it too; without the rail (a
- * narrow pane draws no filter) the row above the message box. The button is read from the page rather than from a prop: the
+ * narrow pane draws no filter) the row above the composer. The button is read from the page rather than from a prop: the
  * same press opens the list with G then M, from the palette, or from ⋯ where a full phone row folded the button there.
  */
 const placeOf = ({ panel }: { readonly panel: string }) => {
@@ -250,6 +253,12 @@ export const MessageList = MessageListDef.make({
     const listId = `messages-list-${panel}`
     const { active, current, query, rows, shown } = shownOf(h.props, model)
     const narrowed = query.trim() !== ''
+    const reader = Option.getOrUndefined(viewer.participant)
+    const authors = new Map<number, string>()
+    for (const turn of turns) {
+      const author = MessageRows.author(turn.by, reader, h.props.names)
+      if (author !== undefined) authors.set(turn.seq, author)
+    }
     const marked = (text: string) => MessageRows.marked(text, query).map(piece => (piece.hit ? h.mark.class(styles.hit).children(piece.text) : piece.text))
     const cells = (row: MessageRow) => {
       if (row._tag === 'Day') return []
@@ -262,11 +271,12 @@ export const MessageList = MessageListDef.make({
           ...(row.last === '' ? [] : [h.span.class(classes(styles.second, truncate)).children(...marked(row.last))]),
         ]
       const state = stateOf(row)
+      const author = authors.get(row.seq)
       // Stays on the reader's own row while the keys move the fill.
       const here = row.key === current
       return [
         h.span.class(styles.time).children(TextKit.time({ at: row.at })),
-        h.span.class(classes(truncate, styles.title)).children(...marked(row.title)),
+        h.span.class(classes(truncate, styles.title)).children(author === undefined ? '' : `${author}: `, ...marked(row.title)),
         ...(state === '' ? [] : [h.span.class(state === 'Failed' ? styles.failed : styles.state).children(state)]),
         ...(row.preview === '' && !here
           ? []
@@ -372,14 +382,14 @@ export const MessageList = MessageListDef.make({
           .attr('type', 'search')
           .attr('role', 'combobox')
           .attr('data-part', 'message-search')
-          .attr('aria-label', 'Search your messages')
+          .attr('aria-label', 'Search messages')
           .attr('aria-controls', listId)
           .attr('aria-expanded', 'true')
           .attr('aria-autocomplete', 'list')
           .attr('aria-activedescendant', active === '' ? undefined : rowId(active))
           .attr(
             'placeholder',
-            turns.length === 0 || read === 'partial' ? 'Search your messages' : `Search your ${TextKit.plural({ count: turns.length, one: 'message' })}`,
+            turns.length === 0 || read === 'partial' ? 'Search messages' : `Search ${TextKit.plural({ count: turns.length, one: 'message' })}`,
           )
           .class(styles.field)
           .value(query)
@@ -397,7 +407,7 @@ export const MessageList = MessageListDef.make({
                 .children(
                   PhoneLook.sheet()?.handle(h, () => Message.Closed({ pressed: true })) ?? h.div.class(anchoredPanel.handle).attr('aria-hidden', 'true'),
                   h.div.class(anchoredPanel.header).children(
-                    h.h2.attr('id', titleId).class(srOnly).children('Your messages'),
+                    h.h2.attr('id', titleId).class(srOnly).children('Messages'),
                     h.span.class(classes(iconMasks.search, styles.glass)).attr('aria-hidden', 'true'),
                     field,
                     h.button

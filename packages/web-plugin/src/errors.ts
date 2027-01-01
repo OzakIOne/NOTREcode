@@ -58,7 +58,7 @@ const remedies: ReadonlyMap<string, string> = new Map(
     // transport lost
     Disconnected: 'the connection dropped; retry when the dot turns green',
     // the page has no token of its own to re-mint: the host command does
-    Unauthenticated: 'the session ended — open a fresh link from `notre web login` on the host',
+    Unauthenticated: 'the session ended — open a fresh link from `notre web sign-in` on the host',
     // an error the browser threw around a call, which is a lost socket in this page's words
     TransportError: 'the connection dropped; retry when the dot turns green',
     // run gone
@@ -89,7 +89,7 @@ const facts: ReadonlyMap<string, string> = new Map([
   ['PathImageUnread', 'This server does not read files for this page.'],
 ])
 
-const storageFailed = 'The server could not read or save this — try again in a moment, and check that its disk has room'
+const storageFailed = 'The server could not read or save this — retry in a moment, and check that its disk has room'
 
 /**
  * Failures whose own message names a row id or a database's error: the whole line, in place of message and hint. Owner

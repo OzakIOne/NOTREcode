@@ -11,7 +11,7 @@ export const PanelKind = Schema.String.check(Schema.isBetweenLength(1, 40), Sche
 })
 
 export const PanelId = Schema.String.check(Schema.isBetweenLength(1, 200)).annotate({
-  description: 'What the view of the panel knows itself by: 1 to 200 characters.',
+  description: 'What the panel knows itself by: 1 to 200 characters.',
 })
 
 export const PanelKey = Schema.String.check(Schema.isBetweenLength(1, 200)).annotate({ description: 'One item of the panel: 1 to 200 characters.' })
@@ -45,6 +45,7 @@ export const ownerOf = (input: { readonly thread?: string | undefined; readonly 
 
 /** The call is understood and not carried out; `hint` names the next step. It may name a key, never a value. */
 export class SharedPanelRefused extends Schema.TaggedError<SharedPanelRefused>()('SharedPanelRefused', {
+  conflict: Schema.optionalKey(Schema.Struct({ key: PanelKey, writer: Schema.String })),
   reason: Schema.Literals([
     'unknown-kind',
     'unknown-panel',
@@ -72,6 +73,7 @@ export const PanelValue = Schema.Json.annotate({ description: 'Any JSON value th
 export const PanelCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 export const SharedPanelEntry = Schema.Struct({
+  state: Schema.optionalKey(Schema.String).annotate({ description: 'Base64 Yjs snapshot for a shared text field.' }),
   key: PanelKey,
   value: Schema.optionalKey(PanelValue).annotate({ description: 'Absent when the key was removed or never set.' }),
   revision: PanelCount.annotate({ description: 'The number of the change that set it, counted per panel; 0 when nothing did.' }),
@@ -94,6 +96,10 @@ const SharedPanelsWatchElement = Schema.TaggedStruct('Values', {
   upTo: PanelCount.annotate({
     description:
       'The newest revision the client holds once it applied this element, 0 for an empty or unknown panel, so a client knows its own changes have come back.',
+  }),
+  personal: Schema.NullOr(Schema.Literals(['shared', 'secret'])).annotate({
+    description:
+      "null when the kind keeps no values per person. `shared`: everybody who reads the panel sees each person's values, and the card says so. `secret`: a reader who may only read sees their own values only (entries of others are left out of the feed).",
   }),
 })
 export type SharedPanelsWatchElement = typeof SharedPanelsWatchElement.Type
@@ -170,6 +176,7 @@ export const sharedPanelsWatch = defineOperation({
 })
 
 const Change = Schema.Struct({
+  update: Schema.optionalKey(Schema.String).annotate({ description: 'Base64 Yjs update for shared text, instead of value.' }),
   key: PanelKey,
   value: Schema.optionalKey(PanelValue).annotate({ description: 'The value to set; leave it out to remove the key.' }),
   held: Schema.optionalKey(PanelCount).annotate({
@@ -200,6 +207,7 @@ export const sharedPanelsSet = defineOperation({
       Schema.isBetweenLength(1, 500),
       Schema.makeFilter(changes => new Set(changes.map(change => change.key)).size === changes.length || 'name each key once in a call'),
     ),
+    history: Schema.optionalKey(Schema.Boolean),
     together: Schema.optionalKey(Schema.Boolean).annotate({
       description:
         'The changes belong together, as a box and its label do: when one of them gives way, none is saved, and every change answers `saved: false` with the entry as it is stored.',
@@ -214,6 +222,7 @@ export const sharedPanelsSet = defineOperation({
   }).check(oneOwner),
   output: Schema.Struct({
     panel: Schema.String,
+    revisions: Schema.optionalKey(Schema.Array(PanelCount)),
     /** In the order of the call. */
     changes: Schema.Array(Schema.Struct({ saved: Schema.Boolean, entry: SharedPanelEntry })),
   }),
@@ -241,5 +250,21 @@ export const sharedPanelsShow = defineOperation({
     'Say where this view is in a shared panel it looks at with `sharedPanels.look` and the same `session`, for the others who look at it. Nothing is stored: it goes when that look ends. Who you are comes from your sign-in, never from the call; somebody who hides where they are, or is invisible, is shown to nobody. Held to ten a second per view, the latest always sent. Runs only when a person moves in the panel.',
   input: Schema.Struct({ ...panelOwnerFields, kind: PanelKind, id: PanelId, session: PanelSession, at: Schema.NullOr(PanelPlace) }).check(oneOwner),
   output: Schema.Struct({ shown: Schema.Boolean.annotate({ description: 'False when the others do not see you: you hide where you are.' }) }),
+  error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
+})
+
+export const sharedPanelsUndo = defineOperation({
+  id: 'sharedPanels.undo',
+  kind: 'mutation',
+  exposure: ['default'],
+  description: 'Undo one of your own shared panel changes by revision. Runs only when the user asked. Appends a change if the key still has that revision.',
+  input: Schema.Struct({
+    ...panelOwnerFields,
+    kind: PanelKind,
+    id: PanelId,
+    panel: PanelId.annotate({ description: 'The stored panel named by sharedPanels.get, so a redirected view cannot undo a different change.' }),
+    revision: PanelCount.check(Schema.isGreaterThan(0)).annotate({ description: 'The revision your change was saved with.' }),
+  }).check(oneOwner),
+  output: Schema.Struct({ panel: Schema.String, revision: PanelCount, saved: Schema.Boolean }),
   error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
 })

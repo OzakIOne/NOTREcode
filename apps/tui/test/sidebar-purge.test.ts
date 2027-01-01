@@ -36,7 +36,7 @@ const thread = (id: string, title: string, updatedAt: number, archivedAt: number
 const text = (lines: ReadonlyArray<string>): RenderSpec => ({ _tag: 'Text', lines })
 
 const purgeTool: ToolDescriptor = {
-  operation: 'threads.purge',
+  operation: 'threads.delete',
   kind: 'mutation',
   description: 'Delete archived threads for good. Runs only when the user asked.',
   readOnly: false,
@@ -91,7 +91,7 @@ const drive = (start: Model) => {
   }
 }
 
-/** `threads.purge`'s own input, decoded: the assertion is about the operation's input, never a cast of its text. */
+/** `threads.delete`'s own input, decoded: the assertion is about the operation's input, never a cast of its text. */
 const PurgeInput = Schema.Struct({ threads: Schema.Array(Schema.String), confirm: Schema.Literal(true) })
 const decodeInput = Schema.decodeUnknownSync(Schema.fromJsonString(PurgeInput))
 
@@ -116,7 +116,7 @@ describe('purging an archived row from the sidebar', () => {
     const calls = invokes(tui.commands)
     assert.lengthOf(calls, 1)
     const call = calls[0]
-    assert.strictEqual(call?._tag === 'Invoke' ? call.operation : '', 'threads.purge')
+    assert.strictEqual(call?._tag === 'Invoke' ? call.operation : '', 'threads.delete')
     assert.deepEqual(call === undefined || call._tag !== 'Invoke' ? null : decodeInput(call.input), { threads: ['t1'], confirm: true })
     assert.isNull(tui.model.sidebar.purging, 'the arm is spent')
   })
@@ -161,17 +161,17 @@ describe('purging an archived row from the sidebar', () => {
     tui.type('P')
     tui.type('P')
     assert.deepEqual(invokes(tui.commands), [])
-    assert.include(tui.model.notice, 'threads.purge is not exposed')
+    assert.include(tui.model.notice, 'threads.delete is not exposed')
     assert.isNull(tui.model.sidebar.purging, 'a refused delete still disarms')
   })
 
   it('names P in the footer only where an archived row is under the cursor', () => {
     const hints = KeyHelp.footer(archived(), 140).map(entry => `${entry.keys} ${entry.verb}`)
-    assert.include(hints, 'P purge')
+    assert.include(hints, 'P delete')
     const live = archived({ sidebar: { index: 0, searching: false, query: { text: '', caret: 0 }, hits: [], archived: false, purging: null } })
     assert.notInclude(
       KeyHelp.footer(live, 140).map(entry => `${entry.keys} ${entry.verb}`),
-      'P purge',
+      'P delete',
       'a live row cannot be purged',
     )
   })

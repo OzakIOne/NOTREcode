@@ -1,13 +1,15 @@
+import { SecretReferences } from '@notrecode/runtime-contracts/secret-reference'
+import { pluginKvBinder, pluginKvTransfer } from '@notrecode/storage/plugin-kv'
 import { ConfigStore, PluginControl } from '@notrecode/runtime-contracts/services'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { contribute, type Contribution } from '@notrecode/kernel/contribution'
+import { contribute, type Contribution, Verdict } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import type { RenderSpec } from '@notrecode/runtime-contracts/exposure-presentation'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Context, Duration, Effect, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, Stream, SubscriptionRef } from 'effect'
-import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { processState } from '@notrecode/kernel/process-state'
@@ -61,6 +63,7 @@ import {
   pluginsDisable,
   pluginsEnable,
   pluginsInfo,
+  pluginsStorage,
   pluginsAnatomy,
   pluginsAsset,
   pluginsImpact,
@@ -148,7 +151,7 @@ const normalize = (error: { readonly message: string; readonly hint?: unknown })
     ? error
     : new PluginOperationFailed({
         message: error.message,
-        hint: typeof error.hint === 'string' ? error.hint : 'Check the NOTREcode home directory (NOTRECODE_HOME) and its permissions, then retry.',
+        hint: typeof error.hint === 'string' ? error.hint : 'Check the NOTREcode home folder (NOTRECODE_HOME) and its permissions, then retry.',
       })
 
 /**
@@ -162,9 +165,9 @@ export const sharingStatusRender: RenderSpec = {
     // The profile by name (M61): a solo home that selected none is on `minimal`, the solo set's name.
     { when: '{profile}', lines: ['profile: {profile}'] },
     { each: 'adds', lines: ['  + {name} ({id})'] },
-    { when: '{adds|join:, }', lines: ['`notre sharing start` turns them on, `notre sharing start --team` with presence and multiplayer'] },
+    { when: '{adds|join:, }', lines: ['`notre sharing start` enables them, `notre sharing start --team` with presence and multiplayer'] },
     { each: 'holds', lines: ['  still shared: {label}'] },
-    { each: 'optional', lines: ['  {name} ({id}) is off: {note}. Turn it on: `{command}`'] },
+    { each: 'optional', lines: ['  {name} ({id}) is off: {note}. Enable it: `{command}`'] },
     // Each mode's set (M55), with the switches the person wrote themselves, which neither mode overrides.
     {
       each: 'sets',
@@ -174,7 +177,7 @@ export const sharingStatusRender: RenderSpec = {
     {
       each: 'sets',
       where: { field: 'profile', equals: 'team' },
-      lines: ['team turns on:', { each: 'plugins', lines: ['  {name} ({id}){yours|map:off= stays off by your own switch}'] }],
+      lines: ['team enables:', { each: 'plugins', lines: ['  {name} ({id}){yours|map:off= stays off by your own switch}'] }],
     },
   ],
 }
@@ -183,12 +186,21 @@ export const sharingStatusRender: RenderSpec = {
 const exposures = exposeTools({
   name: managerId,
   entries: [
-    ...[pluginsList, pluginsInfo, pluginsAsset, pluginsPermissions, packsPreview, packsExport, presetsPreview, presetsInstallPreview, onboardingStatus].map(
-      operation => ({
-        _tag: 'Tool' as const,
-        operation: operation.id,
-      }),
-    ),
+    ...[
+      pluginsList,
+      pluginsStorage,
+      pluginsInfo,
+      pluginsAsset,
+      pluginsPermissions,
+      packsPreview,
+      packsExport,
+      presetsPreview,
+      presetsInstallPreview,
+      onboardingStatus,
+    ].map(operation => ({
+      _tag: 'Tool' as const,
+      operation: operation.id,
+    })),
     {
       _tag: 'Tool' as const,
       operation: pluginsAnatomy.id,
@@ -203,7 +215,7 @@ const exposures = exposeTools({
           { each: 'cli', lines: ['  {command} — {summary}'] },
           { when: '{settings|join:, }', lines: ['settings: {settings|join:, }'] },
           { each: 'requires', lines: ['needs {id}[[ {range}]]: {on|map:true=on,*=off}[[ {found}]]'] },
-          { when: '{dependents.turnsOff|join:, }', lines: ['turns off with it: {dependents.turnsOff|join:, }'] },
+          { when: '{dependents.turnsOff|join:, }', lines: ['disables with it: {dependents.turnsOff|join:, }'] },
           { when: '{dependents.degrades|join:, }', lines: ['loses a feature: {dependents.degrades|join:, }'] },
         ],
       },
@@ -215,10 +227,10 @@ const exposures = exposeTools({
       render: {
         _tag: 'Text' as const,
         lines: [
-          { when: '{core|yes:x}', lines: ['{id} is a core plugin: it cannot be turned off'] },
+          { when: '{core|yes:x}', lines: ['{id} is a core plugin: it cannot be disabled'] },
           {
             when: '{turnsOff|join:, }',
-            lines: ['turns off with it: {turnsOff|join:, }', '`notre plugins disable {id} --with-dependents` turns them off together'],
+            lines: ['disables with it: {turnsOff|join:, }', '`notre plugins disable {id} --with-dependents` turns them off together'],
           },
           { when: '{degrades|join:, }', lines: ['loses a feature: {degrades|join:, }'] },
           { each: 'ui', empty: 'no UI disappears', lines: ['  ui {plugin}: {kind} {title}[[ in {slot}]]'] },
@@ -665,6 +677,9 @@ export const makePluginManagerPlugin = (options: {
     version: '0.1.0',
     operations,
     setup: Effect.gen(function* () {
+      const transfer = yield* pluginKvTransfer
+      const bindStorage = yield* pluginKvBinder
+
       const control = yield* PluginControl
       const path = yield* Path.Path
       const services = PersonalConfig.unviewed(
@@ -752,6 +767,7 @@ export const makePluginManagerPlugin = (options: {
             wait: ({ lands, claim }) =>
               restartWhenIdle({
                 mode: autoRestart,
+                ready: checkoutUpdate.readyToRestart,
                 driving: Effect.option(kernel.operation('runs.driving')).pipe(
                   Effect.flatMap(found =>
                     Option.isNone(found)
@@ -853,8 +869,8 @@ export const makePluginManagerPlugin = (options: {
         const lookAtBundle = CommandBundle.look({
           waiting: CommandBundle.waiting,
           stale: commandBundle.stale,
-          // A restart that waits comes first, so the two do not load the machine together; a server never idle still builds.
-          settle: Effect.map(SubscriptionRef.get(pendingLands), pending => (pending === null ? batch : Duration.max(batch, Duration.minutes(30)))),
+          // A pending restart waits for this build.
+          settle: Effect.succeed(batch),
           room: Effect.gen(function* () {
             if (!(yield* commandBundle.canBuild)) return false
 
@@ -940,6 +956,22 @@ export const makePluginManagerPlugin = (options: {
         })
       const recommended = Recommended.make({ catalog: catalogOf(false), manager })
       const contributions: ReadonlyArray<Contribution> = [
+        contribute(pluginsStorage).impl({
+          name: 'manager',
+          run: input =>
+            Effect.gen(function* () {
+              const store = yield* bindStorage(input.plugin)
+              const page = yield* store.scan(input)
+
+              return {
+                ...page,
+                entries: page.entries.map(({ key, value }) => ({
+                  key,
+                  value: SecretReferences.redact(value, `pluginData:${input.plugin}.${key}`, [], key),
+                })),
+              }
+            }),
+        }),
         contribute(pluginsList).impl({ name: 'manager', run: input => run(manager.list(input)) }),
         contribute(pluginsInfo).impl({ name: 'manager', run: input => PersonalConfig.viewed(run(manager.info(input)), PersonalConfig.info) }),
         contribute(pluginsAnatomy).impl({ name: 'manager', run: input => run(manager.anatomy(input)) }),
@@ -966,7 +998,35 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsUpdate).impl({ name: 'manager', run: input => run(manager.update(input)) }),
         contribute(pluginsSync).impl({ name: 'manager', run: () => run(manager.sync) }),
         contribute(pluginsFollowRevert).impl({ name: 'manager', run: input => run(manager.followRevert(input)) }),
-        contribute(pluginsRemove).impl({ name: 'manager', run: input => run(manager.remove(input)) }),
+        contribute(pluginsRemove).admit({
+          name: 'delete-storage',
+          guard: input =>
+            Effect.map(callerIsPerson, person =>
+              !person && input.confirm === true && input.deleteData === true ? Verdict.ask('Ask the user before deleting stored plugin data.') : Verdict.allow,
+            ),
+        }),
+        contribute(pluginsRemove).impl({
+          name: 'manager',
+          run: input =>
+            run(
+              Effect.gen(function* () {
+                const storage = yield* transfer.remove({ id: input.id })
+                if (input.confirm !== true)
+                  return {
+                    id: input.id,
+                    preview: true,
+                    storage,
+                    files: [],
+                    generation: { generation: yield* ownGeneration, added: [], removed: [], changed: [] },
+                  }
+                if (input.deleteData === true && storage.count === null)
+                  return yield* new PluginOperationFailed({ message: 'Plugin storage is unavailable.', hint: 'Retry with storage enabled.' })
+                const change = yield* manager.remove(input)
+
+                return { ...change, preview: false, storage: input.deleteData === true ? yield* transfer.remove(input) : storage }
+              }),
+            ),
+        }),
         contribute(pluginsEnable).impl({ name: 'manager', run: input => run(manager.enable(input)) }),
         contribute(pluginsDisable).impl({ name: 'manager', run: input => run(manager.disable(input)) }),
         contribute(pluginsConfigure).admit({

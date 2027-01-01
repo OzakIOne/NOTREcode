@@ -1,6 +1,6 @@
 import { Participants, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { runsCancel, runsGet, runsWatch, RunStates } from '@notrecode/runs/contracts'
+import { runsStop, runsGet, runsWatch, RunStates } from '@notrecode/runs/contracts'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Option, Schema, Stream } from 'effect'
 import type { Stagger } from './stagger.ts'
@@ -154,7 +154,7 @@ export const startChildren = ({
       return yield* new FanoutStepFailed({
         step: 'workspaces.create',
         message: 'the fan-out has no project, so there is no repository to branch its workspaces from',
-        hint: 'Pass the project the children work in (an absolute repository path), or share the coordinator’s workspace.',
+        hint: 'Pass the project the subagents work in (an absolute project folder), or share the coordinator’s workspace.',
       })
     const started: Array<ChildStarted> = []
     const createdThreads: Array<string> = []
@@ -195,7 +195,7 @@ export const startChildren = ({
                 error =>
                   new FanoutStepFailed({
                     step: 'workspaces.create',
-                    message: `workspaces.create failed for child ${index + 1}: ${error._tag}`,
+                    message: `workspaces.create failed for subagent ${index + 1}: ${error._tag}`,
                     hint: 'Enable the workspace plugin (workspaces.create), then start the fan-out again.',
                   }),
               ),
@@ -251,7 +251,7 @@ export const startChildren = ({
 
     const abort = Effect.ignore(
       Effect.gen(function* () {
-        yield* Effect.forEach(startedRunIds, id => Effect.ignore(kernel.invoke(runsCancel, { runId: id })), { discard: true })
+        yield* Effect.forEach(startedRunIds, id => Effect.ignore(kernel.invoke(runsStop, { runId: id })), { discard: true })
         yield* Effect.forEach(startedRunIds, settled, { discard: true })
         yield* Effect.forEach(createdThreads, thread => UndoneWorkspace.remove(kernel, thread), { discard: true })
         yield* Effect.forEach(
@@ -260,7 +260,7 @@ export const startChildren = ({
             Effect.ignore(
               Effect.andThen(
                 kernel.invokeEncoded('threads.archive', { thread }),
-                Participants.asPartOf('fanout')(kernel.invokeEncoded('threads.purge', { threads: [thread], confirm: true })),
+                Participants.asPartOf('fanout')(kernel.invokeEncoded('threads.delete', { threads: [thread], confirm: true })),
               ),
             ),
           { discard: true },

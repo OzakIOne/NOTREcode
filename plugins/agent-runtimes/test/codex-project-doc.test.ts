@@ -1,6 +1,7 @@
 import type { ExternalProtocolArgs } from '@notrecode/agent-runtime-contracts/protocol'
 import { assert, describe, it } from '@effect/vitest'
 import { codexConfigArgs } from '../src/codex-config.ts'
+import { codexProjectDocNotice } from '../src/codex-project-doc.ts'
 import { codexProtocol } from '../src/index.ts'
 
 /**
@@ -14,6 +15,33 @@ const projectDocFlags = (args: ReadonlyArray<string>) => args.filter(arg => arg.
 const exec = (extra: Partial<ExternalProtocolArgs> = {}) => codexProtocol.args({ prompt: 'ping', sessionId: null, fullAccess: false, ...extra })
 
 describe('codex project AGENTS.md limit', () => {
+  it('warns only above the default byte limit', () => {
+    assert.isUndefined(codexProjectDocNotice('a', 131_072))
+    assert.include(codexProjectDocNotice('a', 131_073)?.text ?? '', '131072 bytes')
+  })
+
+  it('reuses the message key across turns only for the same thread, file size and effective limit', () => {
+    const first = codexProjectDocNotice('a', 150_000)?.once
+    assert.isString(first)
+    assert.strictEqual(codexProjectDocNotice('a', 150_000, 131_072)?.once, first)
+    const keys = [
+      first,
+      codexProjectDocNotice('a', 150_001)?.once,
+      codexProjectDocNotice('a', 150_000, 140_000)?.once,
+      codexProjectDocNotice('b', 150_000)?.once,
+    ]
+    assert.notInclude(keys, undefined)
+    assert.strictEqual(new Set(keys).size, 4)
+  })
+
+  it('names the file, actual size, configured limit and setting for a truncated project file', () => {
+    assert.isUndefined(codexProjectDocNotice('a', 65_536, 65_536))
+    assert.strictEqual(
+      codexProjectDocNotice('a', 65_537, 65_536)?.text,
+      'AGENTS.md is 65537 bytes. Codex reads only the first 65536 bytes. Raise agent-runtimes.codexProjectDocBytes to at least 65537 to include the rest.',
+    )
+  })
+
   it('a turn reads the whole project AGENTS.md by default: 131072 bytes on codex exec', () => {
     assert.deepStrictEqual(projectDocFlags(exec()), ['project_doc_max_bytes=131072'])
   })

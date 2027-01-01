@@ -29,7 +29,7 @@ const problems = {
     message: `${path} is outside the workspace`,
     hint: 'Agents and remote callers read files inside the workspace only: copy the clip into the workspace, then pass that path.',
   }),
-  inaccessible: path => ({ message: `the server cannot open ${path}`, hint: 'Check that the server user may read the file and its folders, then retry.' }),
+  inaccessible: path => ({ message: `the server cannot open ${path}`, hint: 'Check that the server can read the file and its folders, then retry.' }),
   'not-a-file': path => ({ message: `${path} is not a regular file`, hint: 'Pass a video or GIF file, not a folder.' }),
   'too-large': path => ({
     message: `${path} is over the 100 MB limit`,
@@ -105,9 +105,17 @@ export const makeAnimationFrames = Effect.fn('animation frames make')(function* 
         hint: 'Pass an `artifact:sha256:…` URI that animations.save answered, or the path of a video file.',
       })
     const kernel = yield* Kernel
-    const read = yield* kernel
-      .invoke(artifactsGet, { id, include: 'base64' })
-      .pipe(Effect.mapError(cause => failure('artifact-unavailable', uri, { message: `the stored video could not be read: ${cause.message}` })))
+    const read = yield* kernel.invoke(artifactsGet, { id, include: 'base64' }).pipe(
+      Effect.mapError(cause =>
+        // A guard's refusal carries its reason and next step in `reason` and `hint`, not in `message`: keep both.
+        cause._tag === 'OperationDenied'
+          ? failure('artifact-unavailable', uri, {
+              message: `you may not read the stored video: ${cause.reason}`,
+              ...(cause.hint === undefined ? {} : { hint: cause.hint }),
+            })
+          : failure('artifact-unavailable', uri, { message: `the stored video could not be read: ${cause.message}` }),
+      ),
+    )
     // Refused before the bytes are decoded: a file over the limit is not one this call reads.
     if (read.artifact.size > AnimationLimits.maxFileBytes) return yield* failure('too-large', uri)
     const bytes = yield* Effect.fromResult(Base64.decode(read.base64 ?? '')).pipe(
@@ -141,7 +149,7 @@ export const makeAnimationFrames = Effect.fn('animation frames make')(function* 
           error._tag === 'PathOutsideWorkspace'
             ? failure('outside-workspace', given)
             : failure('not-found', given, {
-                hint: 'The workspace could not be resolved: enable the tools-core plugin (it serves workspace.root), or ask the user to run this.',
+                hint: 'The workspace could not be resolved: enable the tools-core plugin (it serves workspace.root), or ask the person to run this.',
               }),
         ),
       )

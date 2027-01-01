@@ -1,3 +1,4 @@
+import { drawingOrder } from './order.ts'
 import { artifactsGet, artifactsPut } from '@notrecode/artifacts/contracts'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { type SharedPanelEntry, sharedPanelsSet, sharedPanelsWatch } from '@notrecode/runtime-contracts/shared-panel-feed'
@@ -17,6 +18,8 @@ import {
   shapeRefused,
   StaleBoardRevision,
   type whiteboardDraw,
+  DrawResult,
+  drawRetentionMs,
   type whiteboardUpdate,
 } from './contracts.ts'
 import { SceneModel } from './scene.ts'
@@ -28,6 +31,9 @@ import type { StoredBoard } from './store.ts'
  * opened in the panel; then it is copied once, whole, and checked against the original.
  */
 
+const drawPrefix = 'draw:'
+const DrawReceipt = Schema.Struct({ ...DrawResult.fields, client: Schema.String })
+const isReceipt = Schema.is(DrawReceipt)
 const shapePrefix = 'shape:'
 const filePrefix = 'file:'
 const backgroundKey = 'view:background'
@@ -48,6 +54,7 @@ const FileValue = Schema.Struct({ artifact: Schema.NonEmptyString, mimeType: Sch
 type FileValue = typeof FileValue.Type
 
 const valueOf = (key: string): Schema.Decoder<unknown> | undefined => {
+  if (key.startsWith(drawPrefix)) return DrawReceipt
   if (key.startsWith(shapePrefix)) return ShapeValue(key.slice(shapePrefix.length))
   if (key.startsWith(filePrefix)) return FileValue
   if (key === backgroundKey) return Schema.String.check(Schema.isMaxLength(64))
@@ -87,12 +94,6 @@ const valuesOfBoard = Effect.fn('whiteboard shared values')(function* (board: Bo
   return answer.panels.find(each => each.panel === board.id)?.values ?? {}
 })
 
-const orderOf = (a: Record<string, Schema.Json>, b: Record<string, Schema.Json>) => {
-  const [first, second] = [String(a['index']), String(b['index'])]
-  if (first !== second) return first < second ? -1 : 1
-  return String(a['id']) < String(b['id']) ? -1 : 1
-}
-
 const isElement = Schema.is(Schema.Record(Schema.String, Schema.Json))
 const isFile = Schema.is(FileValue)
 
@@ -117,7 +118,7 @@ const sceneOfValues = Effect.fn('whiteboard scene of values')(function* (values:
   const background = values[backgroundKey]
   const grid = values[gridKey]
   const scene: Scene = {
-    elements: elements.toSorted(orderOf),
+    elements: drawingOrder(elements).elements,
     appState: {
       ...(typeof background === 'string' ? { viewBackgroundColor: background } : {}),
       ...(grid === null || typeof grid === 'number' ? { gridSize: grid } : {}),
@@ -322,7 +323,7 @@ const shapesOf = (entries: ReadonlyArray<SharedPanelEntry>) => {
   return shapes
 }
 
-const inOrder = (shapes: ReadonlyMap<string, StoredShape>) => [...shapes.values()].map(shape => shape.element).toSorted(orderOf)
+const inOrder = (shapes: ReadonlyMap<string, StoredShape>) => drawingOrder([...shapes.values()].map(shape => shape.element))
 
 /** A shape by its id and, when it has one, its text or its label's, so a person knows which it is. */
 const nameOf = (id: string, elements: ReadonlyArray<Element>) => {
@@ -365,7 +366,7 @@ const bumped = Effect.fnUntraced(function* (element: Element, now: number) {
   return next
 })
 
-type Change = { readonly key: string; readonly value: Schema.Json; readonly from?: number }
+type Change = { readonly key: string; readonly value: Schema.Json; readonly from?: number; readonly held?: number }
 
 /** One call that changes the panel all or nothing, as one connection of its own. */
 const writeTogether = Effect.fn('whiteboard shared write')(function* (
@@ -444,21 +445,30 @@ class ShapesMoved extends Data.TaggedError('ShapesMoved')<{ readonly names: Read
  */
 const drawShared = Effect.fn('whiteboard shared draw')(function* (board: BoardSummary, input: DrawInput) {
   const client = `whiteboard-${WallClock.randomId()}`
+  const key = input.idempotencyKey === undefined ? undefined : drawPrefix + input.idempotencyKey
+  // The receipt is written last, so its own revision completes the saved summary.
+  const replay = (entry: SharedPanelEntry | undefined) => {
+    if (entry === undefined || !isReceipt(entry.value) || entry.value.board.id !== board.id) return undefined
+    return { board: { ...entry.value.board, revision: entry.revision }, ids: entry.value.ids }
+  }
   let count = 0
   const attempt = Effect.gen(function* () {
     const entries = yield* entriesOfBoard(board)
+    const now = yield* Clock.currentTimeMillis
+    const receipt = key === undefined ? undefined : entries.find(entry => entry.key === key)
+    const prior = replay(receipt)
+    if (prior !== undefined && prior.board.updatedAt >= now - drawRetentionMs) return prior
     const revision = revisionOf(entries)
     if (input.expectedRevision !== undefined && revision !== input.expectedRevision) return yield* stale(revision, [])
     const stored = shapesOf(entries)
     const taken = input.shapes.find(shape => shape.id !== undefined && stored.has(shape.id))?.id
     if (taken !== undefined) return yield* shapeRefused({ _tag: 'DuplicateId', id: taken })
-    const existing = inOrder(stored)
-    const now = yield* Clock.currentTimeMillis
+    const existing = inOrder(stored).elements
     const drawn = yield* SceneModel.draw({ existing, shapes: input.shapes, now }).pipe(Effect.mapError(shapeRefused))
     const added = drawn.elements.slice(existing.length)
     const tied = drawn.elements.slice(0, existing.length).filter((element, at) => element !== existing[at])
     const places = yield* placesAfter(existing, added.length)
-    const changes: ReadonlyArray<Change> = [
+    const changes: Array<Change> = [
       ...(yield* Effect.forEach(tied, element =>
         Effect.map(bumped(element, now), value => ({
           key: `${shapePrefix}${String(element['id'])}`,
@@ -468,8 +478,20 @@ const drawShared = Effect.fn('whiteboard shared draw')(function* (board: BoardSu
       )),
       ...added.map((element, at) => ({ key: `${shapePrefix}${String(element['id'])}`, value: { ...element, index: places[at] ?? null }, from: 0 })),
     ]
+    // Holding the last seen revision makes a concurrent retry give way as a whole. The client distinguishes even
+    // identical answers, which the panel would otherwise treat as an unchanged value.
+    if (key !== undefined)
+      changes.push({
+        key,
+        held: receipt?.revision ?? 0,
+        value: { client, board: { ...board, elementCount: SceneModel.liveCount(drawn.elements), updatedAt: now }, ids: [...drawn.ids] },
+      })
     count += 1
     const answer = yield* writeTogether(board, changes, { client, count })
+    if (key !== undefined) {
+      const result = replay(answer.changes.at(-1)?.entry)
+      if (result !== undefined && result.board.updatedAt >= now - drawRetentionMs) return result
+    }
     const moved = gaveWay(changes, answer)
     if (moved.length > 0) return yield* new ShapesMoved({ names: moved.map(id => nameOf(id, drawn.elements)) })
 
@@ -497,7 +519,7 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
   const entries = yield* entriesOfBoard(board)
   const revision = revisionOf(entries)
   const stored = shapesOf(entries)
-  const existing = inOrder(stored)
+  const { elements: existing, repairsFor } = inOrder(stored)
   const given = input.elements ?? []
   const removed = input.remove ?? []
   const ids = given.map(element => element['id'])
@@ -513,6 +535,8 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
     return yield* new BoardInputInvalid({ message: `the shape ${twice} is named twice in this call`, hint: 'change or remove each shape once per call' })
   const missing = removed.find(id => !stored.has(id))
   if (missing !== undefined) return yield* shapeRefused({ _tag: 'UnknownShape', id: missing })
+  const excluded = new Set(named)
+  const repairs = repairsFor(given).filter(shape => !excluded.has(String(shape['id'])))
   const changedSince = named.filter(id => (stored.get(id)?.revision ?? 0) > input.expectedRevision)
   if (changedSince.length > 0)
     return yield* stale(
@@ -539,7 +563,11 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
       Effect.map(bumped({ ...before.element, isDeleted: true }, now), value => ({ key: `${shapePrefix}${id}`, value, from: before.revision })),
   )
   const settings = yield* valuesOfScene(board, { elements: [], appState: input.appState ?? {}, files: input.files ?? {} })
-  const changes: ReadonlyArray<Change> = [...changed, ...gone, ...settings]
+  const pinned = repairs.map(value => {
+    const id = String(value['id'])
+    return { key: shapePrefix + id, value, from: stored.get(id)?.revision ?? 0 }
+  })
+  const changes: ReadonlyArray<Change> = [...changed, ...gone, ...pinned, ...settings]
   const after = new Map(existing.map(element => [String(element['id']), element]))
   for (const change of [...changed, ...gone]) if (isElement(change.value)) after.set(change.key.slice(shapePrefix.length), change.value)
   if (changes.length === 0) return yield* summaryAfter(board, revision, { changes: [] }, [...after.values()])
@@ -557,6 +585,14 @@ const updateShared = Effect.fn('whiteboard shared update')(function* (board: Boa
 
 /** What the whiteboard plugin needs of a board drawn together: its drawing read and changed, its first open, its panel. */
 export class SharedBoard {
+  // sharedPanels.get batches values but omits key revisions. Read the feed without loading picture artifacts.
+  static readonly summary = Effect.fn('whiteboard shared summary')(function* (board: BoardSummary) {
+    const entries = yield* entriesOfBoard(board)
+    const elements = [...shapesOf(entries).values()].map(shape => shape.element)
+
+    return { ...board, revision: revisionOf(entries), elementCount: SceneModel.liveCount(elements) }
+  })
+
   static readonly scene = sharedScene
   static readonly draw = drawShared
   static readonly update = updateShared

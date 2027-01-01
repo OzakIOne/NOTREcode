@@ -176,6 +176,7 @@
       "./web/answer-files",
       "./web/answer-pictures",
       "./web/image-gallery-component",
+      "./web/image-zoom",
       "./web/mention-chips",
       "./web/mention-labels",
       "./web/queue-change",
@@ -341,12 +342,12 @@
       },
       {
         "screen": "purge",
-        "title": "Purge",
+        "title": "Delete",
         "slash": "purge",
         "module": "./tui/purge",
         "operations": [
-          "threads.purgeable",
-          "threads.purge"
+          "threads.deletable",
+          "threads.delete"
         ]
       }
     ]

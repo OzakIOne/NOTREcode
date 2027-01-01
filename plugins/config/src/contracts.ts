@@ -1,3 +1,4 @@
+import { PluginKvData } from '@notrecode/storage/plugin-kv-contracts'
 import { ConfigStoreFailure, PendingRestart } from '@notrecode/runtime-contracts/services'
 import { PluginSurface } from '@notrecode/runtime-contracts/plugin-surface'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -163,7 +164,7 @@ export const configSchema = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'The settings registry: every plugin with its settings (key, description, JSON Schema, default, scopes, live, reconnect or restart, secret). Filter by plugin or key.',
+    'The settings registry: every plugin with its settings (key, description, JSON Schema, default, layers, live, reconnect or restart, secret). Filter by plugin or key.',
   input: Schema.Struct({ plugin: Schema.optionalKey(Schema.String), key: Schema.optionalKey(Schema.String) }),
   output: Schema.Struct({ plugins: Schema.Array(PluginSettings) }),
   error: ConfigKeyUnknown,
@@ -228,7 +229,7 @@ const ScopeInput = {
 const WriteInput = {
   scope: Schema.optionalKey(WriteScope).annotate({
     description:
-      'installation, profile (the active user profile), project, or thread (with `thread`). Default: the layer that already sets the key, else the setting’s `saves` (your own active profile, or the installation).',
+      'installation, profile (the active profile), project, or thread (with `thread`). Default: the layer that already sets the key, else the setting’s `saves` (your own active profile, or the installation).',
   }),
   ...Where,
 }
@@ -241,7 +242,7 @@ export const configSet = defineOperation({
   // One whole value at one key: a write a dropped connection cut is sent again once it is back (the status bar, panel names).
   idempotent: true,
   description:
-    'Write one setting at a scope (default: where it wins, the layer that already sets it, else the active user profile for what travels with a person and the installation for machine settings), validated against its Schema before anything is written; a value a stronger layer masks comes back with a note naming that layer, and one written for a project with a note naming the person’s settings of that plugin it hides there. Run only when the user asked to change configuration. A running runtime applies it at once (a new generation) unless the setting is restart-only; the result says which.',
+    'Write one setting at a layer (default: where it wins, the layer that already sets it, else the active profile for what travels with a person and the installation for machine settings), validated against its Schema before anything is written; a value a stronger layer masks comes back with a note naming that layer, and one written for a project with a note naming the person’s settings of that plugin it hides there. Run only when the person asked to change settings. The running NOTREcode server applies it at once (a new generation) unless the setting is restart-only; the result says which.',
   input: Schema.Struct({ key: Schema.String, value: Schema.Json, ...WriteInput }),
   output: SetResult,
   error: WriteErrors,
@@ -252,7 +253,7 @@ export const configUnset = defineOperation({
   kind: 'mutation',
   asksAs: 'resets a setting',
   exposure: ['admin'],
-  description: 'Remove one setting from a scope so it inherits again (reset to default). Run only when the user asked.',
+  description: 'Remove one setting from a layer so it inherits again (reset to default). Run only when the person asked.',
   input: Schema.Struct({ key: Schema.String, ...WriteInput }),
   output: SetResult,
   error: WriteErrors,
@@ -327,7 +328,7 @@ export const configRevert = defineOperation({
   asksAs: 'undoes a change of the settings',
   exposure: ['admin'],
   description:
-    'Put back the value one remembered change replaced (its id from config.history), as a new change in the same file; the history keeps both. A value changed again since is left alone and named. Run only when the user asked.',
+    'Revert the value one remembered change replaced (its id from config.history), as a new change in the same file; the history keeps both. A value changed again since is left alone and named. Run only when the person asked.',
   input: Schema.Struct({ id: Schema.String.annotate({ description: 'The change to revert, as config.history lists it.' }) }),
   output: RevertResult,
   error: WriteErrors,
@@ -346,7 +347,7 @@ export const configUndo = defineOperation({
   asksAs: 'undoes a change of the settings',
   exposure: ['admin'],
   description:
-    'Puts back the value the last config.set or config.unset replaced, in the file that write changed (the last one in `scope` when given). A value changed by hand since is left alone and named. Run only when the user asked.',
+    'Reverts the value the last config.set or config.unset replaced, in the file that write changed (the last one in `scope` when given). A value changed by hand since is left alone and named. Run only when the person asked.',
   input: Schema.Struct({
     scope: Schema.optionalKey(WriteScope).annotate({ description: 'Undo the last change in this layer only: installation, profile, project or thread.' }),
   }),
@@ -473,6 +474,7 @@ export const configExportVersion = 1
 
 /** The shareable document. Versioned: an importer refuses a `version` it does not know, with the upgrade hint. */
 export const ConfigExport = Schema.Struct({
+  pluginData: Schema.optionalKey(PluginKvData),
   format: Schema.Literal(configExportFormat),
   version: Schema.Literal(configExportVersion),
   exportedAt: Schema.String,
@@ -523,7 +525,7 @@ export const configExport = defineOperation({
         'Parts beyond settings to add, each read through the plugin that owns it: layouts (presets), packs, skills, compositions, themes. Default: none.',
     }),
     device: Schema.optionalKey(Schema.String).annotate({
-      description: 'With the layouts section: this device’s own arrangement travels as the "Current layout" preset (another device’s never does).',
+      description: 'With the layouts section: this device’s own layout travels as the "Current layout" preset (another device’s never does).',
     }),
     project: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
@@ -560,6 +562,7 @@ export type PluginInstall = typeof PluginInstall.Type
 export const PendingGrant = Schema.Struct({ id: Schema.String, permissions: Schema.Array(Schema.String), hint: Schema.String })
 
 export const ImportResult = Schema.Struct({
+  pluginKeys: Schema.optionalKey(Schema.Int),
   applied: Schema.Boolean,
   mode: Schema.Literals(['merge', 'replace']),
   changes: Schema.Array(ImportChange),
@@ -584,7 +587,7 @@ export const configImport = defineOperation({
   asksAs: { does: 'imports settings', onlyWith: ['apply'] },
   exposure: ['admin'],
   description:
-    'Preview, then apply, a config export (document or share string). Without apply it changes nothing and returns the diff. `apply: true` needs `confirm: true` and runs only when the user asked. `merge` keeps local settings the document does not name; `replace` unsets them within the selected plugins.',
+    'Preview, then apply, a config export (document or share string). Without apply it changes nothing and returns what differs. `apply: true` needs `confirm: true` and runs only when the person asked. `merge` keeps local settings the document does not name; `replace` unsets them within the selected plugins.',
   input: Schema.Struct({
     document: Schema.optionalKey(Schema.Json),
     share: Schema.optionalKey(Schema.String),
@@ -618,7 +621,7 @@ export const configWrite = defineOperation({
   id: 'config.write',
   kind: 'mutation',
   description:
-    'Replace a whole scope file with a document after validating every key (the editor flow of `notre config edit`). Nothing is written when it is invalid. Run only when the user asked.',
+    'Replace a whole layer file with a document after validating every key (the editor flow of `notre config edit`). Nothing is written when it is invalid. Run only when the person asked.',
   input: Schema.Struct({ document: Schema.Json, dryRun: Schema.optionalKey(Schema.Boolean), ...ScopeInput }),
   output: WriteResult,
   error: WriteErrors,
@@ -627,7 +630,7 @@ export const configWrite = defineOperation({
 export const configLocation = defineOperation({
   id: 'config.location',
   kind: 'query',
-  description: "Where a scope's settings are stored (a file path for the file store) and its current raw document.",
+  description: "Where a layer's settings are stored (a file path for the file store) and its current raw document.",
   input: Schema.Struct({ ...ScopeInput }),
   output: Schema.Struct({ scope: ConfigScope, location: Schema.String, document: Schema.Json }),
   error: Schema.Union([ConfigStoreFailure, ConfigScopeRefused]),
@@ -640,7 +643,7 @@ export const configChanges = defineOperation({
   id: 'config.changes',
   kind: 'subscription',
   exposure: ['ui'],
-  description: 'Every setting this process writes (set, unset, import, write), as it is written: what a live view or a live-applying plugin follows.',
+  description: 'Every setting this process writes (set, unset, import, write), as it is written: what a live reader or a live-applying plugin follows.',
   input: Schema.Struct({}),
   output: ConfigChange,
 })

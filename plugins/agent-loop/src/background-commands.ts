@@ -1,4 +1,4 @@
-import { RunStates, runsCancel, runsGet } from '@notrecode/runs/contracts'
+import { RunStates, runsStop, runsGet } from '@notrecode/runs/contracts'
 import { type Contribution, contribute } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -110,7 +110,7 @@ const stopOne = Effect.fn('background command stop')(function* (input: { readonl
     if (before.ended.some(each => each.jobId === input.id)) return { stopped: false, text: 'This background command had already ended.' }
     return yield* unknownTo(agent)
   }
-  const stopped = `${agent === undefined ? 'The user' : 'The agent'} stopped a background command`
+  const stopped = `${agent === undefined ? 'The person' : 'The agent'} stopped a background command`
   const key = `background-command-stopped:${job.jobId}@${String(job.startedAt)}`
   yield* postOnce({
     threadId: input.threadId,
@@ -140,7 +140,7 @@ const endWith = Effect.fn('force stop background commands')(function* (input: { 
  * Force stop ends everything its thread started, as it does for an external CLI: the turn first, then the commands the
  * agent left in the background. Stop never does. A turn that ended by itself before the press keeps its commands.
  */
-const onForceStop: Contribution = contribute(runsCancel).around({
+const onForceStop: Contribution = contribute(runsStop).around({
   name: 'agent-loop-background-commands',
   band: 'policy',
   wrap: next => input =>

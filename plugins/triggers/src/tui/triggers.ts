@@ -6,7 +6,7 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 /**
  * The Triggers screen: `/triggers` lists every trigger with the source it watches and when it last fired, Enter shows
  * the fires of the picked one (`triggers.history`), `e` and `d` turn it on and off, `f` fires it now with a test event
- * (`triggers.fire`), `p` previews that fire (`dryRun: true`: the same filter, dedup, rate-limit and loop checks, and the
+ * (`triggers.runNow`), `p` previews that fire (`dryRun: true`: the same filter, dedup, rate-limit and loop checks, and the
  * trigger's action left unrun — in one press, since a dry run changes nothing) and `x` removes it — every change but the
  * preview after a second press. `triggers.run` is the long-lived supervisor a
  * terminal runs, so it is not offered here: the screen watches what the fire did, and the supervisor runs under
@@ -48,8 +48,8 @@ const rowOf = (row: ScreenRow) => {
 
 const firesText = (fires: number, lastFiredAt: number | null, now: number): string =>
   fires === 0 || lastFiredAt === null
-    ? 'never fired'
-    : `${TextKit.plural({ count: fires, one: 'fire' })} · last ${TextKit.age({ now, at: lastFiredAt, style: 'detail' })}`
+    ? 'never ran'
+    : `${TextKit.plural({ count: fires, one: 'run' })} · last ${TextKit.age({ now, at: lastFiredAt, style: 'detail' })}`
 
 const rows = (output: Schema.Json, _also?: Schema.Json, context: ScreenRowsContext = { now: WallClock.currentTimeMillis() }): ReadonlyArray<ScreenRow> => {
   const listed = ScreenSpecs.decode(Schema.Array(Listed), output)
@@ -84,7 +84,7 @@ const activeSource = (trigger: Schema.Schema.Type<typeof Listed>): string =>
 /** The fires, newest first, each with why it happened and what event it came from. */
 const historyText = (output: Schema.Json): string => {
   const fires = ScreenSpecs.decode(Schema.Array(Fired), output)
-  if (fires.length === 0) return 'nothing fired yet: press f to fire it now — left alone, it fires when its source emits an event that the where filter admits'
+  if (fires.length === 0) return 'nothing has run yet: press f to run it now — left alone, it runs when its source emits an event that the where filter admits'
   return fires
     .map(
       fire =>
@@ -151,8 +151,8 @@ const triggersScreen: ScreenSpec = {
     },
     {
       key: 'f',
-      label: 'Fire',
-      operation: 'triggers.fire',
+      label: 'Run now',
+      operation: 'triggers.runNow',
       input: row => ({ id: rowOf(row).id }),
       confirm: true,
       after: 'result',
@@ -161,7 +161,7 @@ const triggersScreen: ScreenSpec = {
     {
       key: 'p',
       label: 'Preview',
-      operation: 'triggers.fire',
+      operation: 'triggers.runNow',
       input: row => ({ id: rowOf(row).id, dryRun: true }),
       // A dry run changes nothing: it needs no second press, and the footer keeps the room for `x` Remove.
       confirm: false,

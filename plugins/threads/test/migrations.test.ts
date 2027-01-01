@@ -94,6 +94,7 @@ describe('threads migrations', () => {
           '036-quote-marks',
           '037-thread-cold-shown-words',
           '038-thread-folders',
+          '039-extension-marks',
         ],
       )
     }).pipe(Effect.provide(database)),

@@ -336,6 +336,9 @@ const pureCalls = [
 // 44 912 → 44 852 on 2026-12-28 (m1, bundle-budget test): the unused styles `glyphSmall` and `count` of `ui/view.ts` and the
 // message `MovedFloating` of `ui/model.ts` and its branch in `ui/update.ts`, which nothing sends (a floating drag calls
 // `Layouts.moveFloating` itself). The menu glyph `folder` stays: the rail's "New folder" entry draws it.
+// 2026-12-31 (this Mac, the budget's own build): the save revisions (pgsvhdn3) read 45 172 B gz; 44 571 once the scroll
+// keeper's restore half loads with the first swap (`scroll-capture.ts` stays eager), the save ids live in the lazy
+// `save-revision.ts` and the open's retarget paths share one helper. The ceiling stays.
 export const layoutBudgets = { eagerGzipBytes: 44_900 } as const
 
 const gzipBytes = (text: string) =>

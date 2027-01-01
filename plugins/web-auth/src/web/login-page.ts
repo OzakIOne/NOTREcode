@@ -13,7 +13,7 @@ import { type AccessStatus, AccessStatus as AccessStatusSchema, AskedRole, Login
 /**
  * The sign-in screen of a served page, an Effect UI island of its own (`effect-ui/island.ts` shows the same mount): the
  * page has no transport yet, so it is the one view that reads nothing from the kernel. A one-use code from
- * `notre web login` becomes a browser session here, or the visitor asks the owner for access and the page polls until the
+ * `notre web sign-in` becomes a browser session here, or the visitor asks the owner for access and the page polls until the
  * owner approves it, then reloads into the app once the session is saved.
  *
  * Three ways in show it: no session yet (`signin`), a session the server refused (`expired`), and a server whose
@@ -76,7 +76,7 @@ export const LoginMessage = UiSchema.TaggedEnum({
   PickedRole: { role: AskedRole },
   Submitted: {},
   PressedPasskey: {},
-  /** A login link opened in this tab while it shows this screen: only its fragment changed, so the page did not reload. */
+  /** A sign-in link opened in this tab while it shows this screen: only its fragment changed, so the page did not reload. */
   LinkOpened: { code: Schema.String },
   PressedRequest: {},
   Requested: {
@@ -100,7 +100,7 @@ export const LoginMessage = UiSchema.TaggedEnum({
 })
 type Message = typeof LoginMessage.Type
 
-const freshLinkHint = 'Run `notre web login` for a fresh link: a link works once, for ten minutes.'
+const freshLinkHint = 'Run `notre web sign-in` for a fresh link: a link works once, for ten minutes.'
 
 /** The in-person code as typed: spaces and dashes dropped, upper case, the server's alphabet. */
 const joinCodeOf = (text: string): string => text.replace(/[\s-]/g, '').toUpperCase()
@@ -383,7 +383,7 @@ const pluginOffHint = (h: Html.H<Message>, plugin: string) =>
     .attr('id', 'login-plugin-off')
     .class(styles.field)
     .children(
-      h.p.class(styles.lead).children(`The web UI needs the ${plugin} plugin, which is turned off. Turn it back on:`),
+      h.p.class(styles.lead).children(`The web UI needs the ${plugin} plugin, which is disabled. Enable it:`),
       command(h, `notre plugins enable ${plugin}`),
       h.p.class(styles.lead).children('Then reload this page.'),
     )
@@ -555,14 +555,14 @@ export const LoginNoDeps = LoginDef.make({
             outcome: 'denied' as const,
             requestId: '',
             error: 'The owner refused this request.',
-            hint: 'Sign in with a link instead: ask the owner for `notre web login`, or request access again.',
+            hint: 'Sign in with a link instead: ask the owner for `notre web sign-in`, or request access again.',
           })
         if (status._tag === 'Expired')
           return $.evolve({
             outcome: 'expired' as const,
             requestId: '',
             error: 'This request expired before the owner approved it.',
-            hint: 'Request access again, or sign in with a link from `notre web login`.',
+            hint: 'Request access again, or sign in with a link from `notre web sign-in`.',
           })
         return $.evolve({
           outcome: 'used' as const,
@@ -667,7 +667,7 @@ export const LoginNoDeps = LoginDef.make({
                 h.p
                   .attr('id', 'login-other-home')
                   .class(styles.lead)
-                  .children('This server uses its own NOTREcode home: run the command as the user and home that run this server.'),
+                  .children('This server uses its own NOTREcode home: run the command as the operating-system user and home that run this server.'),
               Button(h, { props: { type: 'button' }, onPress: LoginMessage.Cancelled() })
                 .attr('id', 'login-cancel')
                 .class(buttonClasses.secondarySm)

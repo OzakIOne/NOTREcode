@@ -371,7 +371,7 @@ const restoreWords = (props: HistoryProps, change: FieldChange, before: string |
 
 /**
  * What a restore sends to the tracker the item mirrors, said beside the button before the press: only a column that
- * crosses the tracker's own state, on a source that pushes, leaves this copy (`tracker.ts`, `sync.ts`).
+ * crosses the tracker's own state, on a source that pushes, leaves this copy (`tracker.ts`, `tracker-import.ts`).
  */
 const trackerWords = (props: HistoryProps, change: FieldChange) => {
   const { item, tracker } = props

@@ -38,7 +38,7 @@ import scenes from '../ui/scenes.ts'
 const at = 1_796_490_000_000
 const Hosts = Schema.Struct({ hosts: Schema.Array(FleetHost) })
 const populated = scenes.scenes.find(scene => scene.id === 'fleet-hosts-populated')
-const answer = populated?.fixtures.find(fixture => fixture.operation === 'fleet.hosts')?.reply
+const answer = populated?.fixtures.find(fixture => fixture.operation === 'fleet.machines')?.reply
 const roster = Schema.decodeUnknownSync(Hosts)(answer?.ok === true ? answer.output : null).hosts
 
 const toolsAnswer = populated?.fixtures.find(fixture => fixture.operation === 'fleet.hostTools')?.reply
@@ -56,7 +56,7 @@ const unread = HostsMessage.Read({ readings: {}, missed: [], at, local: null })
 // The populated scene's own readings, keyed by the worker each one answers for (none: this machine).
 const sceneReadings =
   populated?.fixtures.flatMap(fixture => {
-    if (fixture.operation !== 'host.status' || fixture.reply.ok !== true) return []
+    if (fixture.operation !== 'machine.status' || fixture.reply.ok !== true) return []
     const worker = Schema.decodeUnknownOption(Schema.Struct({ worker: Schema.String }))(fixture.input)
     return [{ worker: worker._tag === 'Some' ? worker.value.worker : null, output: fixture.reply.output }]
   }) ?? []
@@ -86,14 +86,14 @@ describe('fleet: declared as islands', () => {
   it('declares the panel kind and the status bar item as islands of the plugin', () => {
     assert.deepInclude(fleetHostsPanel, {
       _tag: 'PanelKind',
-      id: 'fleet.hosts',
+      id: 'fleet.machines',
       multiple: true,
       source: { _tag: 'Island', module: '@notrecode/fleet/ui/hosts-panel' },
     })
     assert.deepInclude(fleetChip, { _tag: 'SlotItem', slot: 'statusbar.items', source: { _tag: 'Island', module: '@notrecode/fleet/ui/fleet-chip' } })
   })
 
-  it('declares every entry state, and the populated roster decodes as fleet.hosts', () => {
+  it('declares every entry state, and the populated roster decodes as fleet.machines', () => {
     assert.deepStrictEqual(scenes.scenes.map(scene => scene.state).sort(), [
       'empty',
       'error',
@@ -154,7 +154,7 @@ describe('fleet: a dash in the Fleet panel', () => {
     }),
   )
 
-  it.effect('names the update when an older worker sends no reason, and hides slots on a paused machine', () =>
+  it.effect('names the update when an older worker sends no reason, and shows a dash for the slots of a paused machine', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
       s.resolve(LoadHosts, HostsMessage.Seen({ hosts: [{ ...machine, status: 'paused', paused: true }], now: at }))
@@ -162,9 +162,9 @@ describe('fleet: a dash in the Fleet panel', () => {
         .expect(meter('my-machine', 'load'))
         .toHaveAttribute('data-tip', 'That machine sent no number and did not say why. Update NOTREcode on it to see the reason.')
         .expect(meter('my-machine', 'slots'))
-        .toBeAbsent()
+        .toHaveText('—')
         .expect(lines)
-        .toHaveCount(1)
+        .toHaveCount(2)
         // A failed poll polls no more.
         .resolve(LoadHosts, HostsMessage.Failed({ message: 'done' }))
     }),
@@ -176,14 +176,14 @@ describe('fleet: the Fleet panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
       s.expectHas(LoadHosts.make({ delayMillis: 0 }))
-        .expect(Locator.text('Loading hosts…'))
+        .expect(Locator.text('Loading machines…'))
         .toHaveCount(1)
         .resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
         .expectHas(LoadTitles.make({ ids: ['t-1'] }))
         .resolve(LoadTitles, HostsMessage.Titled({ titles: { 't-1': 'Shard the web system tests' } }))
         .resolve(LoadReadings, unread)
         .expect(Locator.attr('data-fleet-count'))
-        .toHaveText('4 hosts · 2 connected · 1 paused')
+        .toHaveText('4 machines · 2 connected · 1 paused')
         // A contributor connected a machine and asked whether it was unused by default: the page answers it.
         .expect(Locator.attr('data-fleet-usage'))
         .toHaveText(/only the work you send.*notre tests run.*notre fleet run.*agents’ own tests included, stays on this machine/)
@@ -222,11 +222,11 @@ describe('fleet: the Fleet panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
       s.resolve(LoadHosts, HostsMessage.Failed({ message: 'boom' }))
-      s.expect(Locator.attr('data-fleet-state', 'error')).toHaveText(/^Couldn’t read the hosts\. Nothing was changed\.\s*Boom\.\s*Retry$/u)
-      s.expect(Locator.text('Loading hosts…')).toBeAbsent()
+      s.expect(Locator.attr('data-fleet-state', 'error')).toHaveText(/^Couldn’t read the machines\. Nothing was changed\.\s*Boom\.\s*Retry$/u)
+      s.expect(Locator.text('Loading machines…')).toBeAbsent()
       s.click(HtmlLocator.role('button', { name: 'Retry' })).expectExact(LoadHosts.make({ delayMillis: 0 }))
       s.expect(Locator.attr('data-fleet-state', 'error')).toBeAbsent()
-      s.expect(Locator.text('Loading hosts…')).toExist()
+      s.expect(Locator.text('Loading machines…')).toExist()
       s.resolve(LoadHosts, HostsMessage.Failed({ message: 'boom' }))
     }),
   )
@@ -275,8 +275,8 @@ describe('fleet: the Fleet panel', () => {
         { absence: away('wsl-box', { mayRejoin: true }), badge: 'Offline · no answer', command: 'notre worker join ws://100.64.0.1:7350 --id wsl-box' },
         { absence: away('wsl-box', {}), badge: 'Needs enrolling', command: 'notre fleet enroll --worker-id wsl-box' },
         { absence: away('wsl-box', { refused: 'signed-out', mayRejoin: true }), badge: 'Needs enrolling', command: 'notre fleet enroll --worker-id wsl-box' },
-        { absence: away('wsl-box', { refused: 'worker-outdated', mayRejoin: true }), badge: 'Needs an update', command: 'notre upgrade' },
-        { absence: away('wsl-box', { refused: 'server-outdated', mayRejoin: true }), badge: 'Server needs an update', command: 'notre upgrade' },
+        { absence: away('wsl-box', { refused: 'worker-outdated', mayRejoin: true }), badge: 'Needs an update', command: 'notre update' },
+        { absence: away('wsl-box', { refused: 'server-outdated', mayRejoin: true }), badge: 'Server needs an update', command: 'notre update' },
       ]
       for (const { absence, badge, command } of cases) {
         const absent = roster.map(entry => (entry.id === 'wsl-box' ? { ...entry, lastSeenAt: at - 86_400_000, absence } : entry))
@@ -349,7 +349,7 @@ describe('fleet: the Fleet panel', () => {
         .toHaveText('Needs an update')
         .click(Locator.attr('data-fleet-quick-update', 'family-mac'))
         .expect(inHost('family-mac', Locator.attr('data-fleet-absence', 'worker-outdated')))
-        .toHaveText(/notre upgrade/)
+        .toHaveText(/notre update/)
         .expect(inHost('family-mac', Locator.attr('data-fleet-hours-line')))
         .toHaveText('00:00–08:00')
         .resolve(LoadHosts, HostsMessage.Failed({ message: 'stopped' }))
@@ -416,11 +416,11 @@ describe('fleet: the Fleet panel', () => {
         .expect(
           Locator.inside(Locator.attr('data-fleet-local'), Locator.inside(Locator.attr('data-fleet-meter', 'slots'), Locator.attr('data-fleet-meter-value'))),
         )
-        .toBeAbsent()
+        .toHaveText('—')
         .expect(meter('mac-mini', 'slots'))
-        .toBeAbsent()
+        .toHaveText('—')
         .expect(Locator.attr('data-fleet-count'))
-        .toHaveText('5 hosts · 3 connected · 1 paused')
+        .toHaveText('5 machines · 3 connected · 1 paused')
         .expect(meter('linux-tower', 'cpu'))
         .toHaveText('93%')
         .expect(meter('linux-tower', 'load'))
@@ -443,6 +443,36 @@ describe('fleet: the Fleet panel', () => {
         .toHaveCount(1)
         .expect(meter('wsl-box', 'cpu'))
         .toHaveText('—')
+        .resolve(LoadHosts, HostsMessage.Failed({ message: 'stopped' }))
+        .expectNone()
+    }),
+  )
+
+  it.effect('keeps two minutes per machine and leaves a gap for a missed poll instead of repeating stale CPU', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
+      const samples = (kind: string, state: string) => Locator.inside(Locator.attr('data-fleet-history', kind), Locator.attr('data-fleet-sample', state))
+      s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
+        .resolve(LoadTitles, untitled)
+        .resolve(LoadReadings, read)
+        .expect(inHost('linux-tower', Locator.attr('data-fleet-history')))
+        .toHaveCount(5)
+        .expect(Locator.inside(Locator.attr('data-fleet-local'), Locator.attr('data-fleet-history')))
+        .toHaveCount(5)
+        .expect(Locator.inside(Locator.attr('data-fleet-local'), samples('slots', 'gap')))
+        .toHaveCount(24)
+        .resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at + 5_000 }))
+        .resolve(LoadReadings, readAt({ answered: ['mac-mini'], missed: ['linux-tower'], at: at + 5_000 }))
+        .expect(inHost('linux-tower', samples('cpu', 'known')))
+        .toHaveCount(1)
+        .expect(inHost('linux-tower', samples('slots', 'known')))
+        .toHaveCount(2)
+        .expect(inHost('mac-mini', samples('cpu', 'known')))
+        .toHaveCount(2)
+        .resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at + 120_000 }))
+        .resolve(LoadReadings, readAt({ answered: ['linux-tower', 'mac-mini'], missed: [], at: at + 120_000 }))
+        .expect(inHost('linux-tower', samples('cpu', 'known')))
+        .toHaveCount(1)
         .resolve(LoadHosts, HostsMessage.Failed({ message: 'stopped' }))
         .expectNone()
     }),
@@ -608,7 +638,7 @@ describe('fleet: the Fleet panel', () => {
           HostsMessage.ForgetPreviewed({ host: 'wsl-box', summary: 'Forget WSL box (wsl-box)? Its note goes too.' }),
         )
         .expect(Locator.attr('data-fleet-forget-preview', 'wsl-box'))
-        .toHaveText('Forget WSL box (wsl-box)? Its note goes too.ForgetCancel')
+        .toHaveText('Forget WSL box (wsl-box)? Its note goes too.RemoveCancel')
         .click(Locator.attr('data-fleet-forget-confirm', 'wsl-box'))
         .resolve(ForgetHost.make({ host: 'wsl-box', confirm: true }), HostsMessage.Changed())
         .expect(Locator.attr('data-fleet-controls'))
@@ -1240,11 +1270,11 @@ describe('fleet: the status bar count', () => {
         )
         .expectNone()
         .expect(chip)
-        .toHaveText('2/4 hosts · 1 paused')
+        .toHaveText('2/4 machines · 1 paused')
         .expect(chip)
         .toHaveAttribute('data-tip', 'linux-tower · busy\nmac-mini · paused\nfamily-mac · allowed 00:00–08:00\nwsl-box · offline')
         .click(chip)
-        .emitted(IslandEvents.OpenPanel({ kind: 'fleet.hosts', params: {} }))
+        .emitted(IslandEvents.OpenPanel({ kind: 'fleet.machines', params: {} }))
         // A failed feed is followed again later; a refused one is not.
         .subscription('hosts', FleetChipMessage.Failed({ blocked: false }))
         .expect(chip)

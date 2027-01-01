@@ -101,6 +101,28 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '005-shared-panel-text',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(Effect.all([sql`ALTER TABLE shared_panel_value ADD COLUMN state TEXT`, sql`ALTER TABLE shared_panel_change ADD COLUMN text_update TEXT`])),
+    ),
+  },
+  {
+    id: '006-shared-panel-restored',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE shared_panel_change ADD COLUMN restored INTEGER`)),
+  },
+  {
+    id: '007-shared-panel-run',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE shared_panel_change ADD COLUMN run_id TEXT`)),
+  },
+  {
+    id: '008-shared-panel-cut',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`CREATE TABLE shared_panel_cut (
+ scope TEXT NOT NULL, owner TEXT NOT NULL, kind TEXT NOT NULL, panel TEXT NOT NULL,
+ run_id TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(scope,owner,kind,panel,run_id))`),
+    ),
+  },
 ]
 
 /** How long the last call of a client is known: a call sent again after this counts as a new one. */
@@ -110,17 +132,31 @@ const JsonText = Schema.fromJsonString(Schema.Json)
 const encodeValue = Schema.encodeEffect(JsonText)
 const decodeValue = Schema.decodeUnknownEffect(JsonText)
 const Keys = Schema.fromJsonString(Schema.Array(Schema.String))
+const decodeHistory = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ seq: Schema.Int, writer: Schema.String, runId: Schema.NullOr(Schema.String), at: Schema.Int, keys: Keys })),
+)
 const encodeKeys = Schema.encodeEffect(Keys)
 const utf8 = new TextEncoder()
 const utf8Bytes = (text: string) => utf8.encode(text).length
 const numbers = new Intl.NumberFormat('en-US')
 
 // The value stays text here: decoded in the row, SQL's NULL (a removed key) and JSON's `null` (a value) would be one.
-const EntryRow = Schema.Struct({ key: Schema.String, value: Schema.NullOr(Schema.String), revision: Schema.Int })
+const decodeOrigins = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ restored: Schema.NullOr(Schema.Int) })))
+const decodeClient = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String])))
+const decodeRevisions = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ revision: Schema.Int })))
+const decodeWriter = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)])))
+const EntryRow = Schema.Struct({
+  state: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  key: Schema.String,
+  value: Schema.NullOr(Schema.String),
+  revision: Schema.Int,
+})
 const StoredRow = Schema.Struct({ ...EntryRow.fields, client: Schema.String })
 const ListedRow = Schema.Struct({ ...EntryRow.fields, kind: Schema.String, panel: Schema.String, updated_at: Schema.Int })
 
 const ChangeRow = Schema.Struct({
+  run_id: Schema.NullOr(Schema.String),
+  has_text: Schema.Int,
   revision: Schema.Int,
   key: Schema.String,
   value: Schema.NullOr(Schema.String),
@@ -160,17 +196,18 @@ const failureOf = (cause: { readonly _tag: string; readonly message: string }) =
   cause._tag === 'SchemaError'
     ? new SharedPanelFailure({
         message: 'a stored value of a shared panel is in a form this version does not read',
-        hint: 'Update NOTREcode to the version that wrote it, then try again; the stored values are unchanged.',
+        hint: 'Update NOTREcode to the version that wrote it, then retry; the stored values are unchanged.',
       })
     : new SharedPanelFailure({
         message: `the shared panels could not be read or written: ${cause.message}`,
-        hint: 'Check that the SQLite database file is writable and not locked by another process, then try again; the stored values are unchanged.',
+        hint: 'Check that the SQLite database file is writable and not locked by another process, then retry; the stored values are unchanged.',
       })
 
 const toEntry = (row: typeof EntryRow.Type) =>
   Effect.map(row.value === null ? Effect.succeed({}) : Effect.map(decodeValue(row.value), value => ({ value })), (value): SharedPanelEntry => ({
     key: row.key,
     ...value,
+    ...(row.state ? { state: row.state } : {}),
     revision: row.revision,
   }))
 
@@ -179,9 +216,14 @@ interface PanelAt extends PanelOwner {
   readonly panel: string
 }
 
-type Change = (typeof sharedPanelsSet.input.Type)['changes'][number]
+type Change = (typeof sharedPanelsSet.input.Type)['changes'][number] & { readonly state?: string }
 
 interface WriteInput extends PanelAt {
+  readonly runId?: string | undefined
+  readonly reach?: { readonly seq: number } | { readonly run: string } | undefined
+  readonly restoreHead?: number | undefined
+  readonly revert?: boolean
+  readonly undo?: { readonly revision: number; readonly key: string; readonly beforeRevision: number }
   /** Who writes, from the invocation. */
   readonly writer: string
   readonly client: string
@@ -192,7 +234,7 @@ interface WriteInput extends PanelAt {
   /** The start of the keys a change of which is taken only from the revision it names; null for none. */
   readonly startsFrom: string | null
   /** What must hold before anything of the call is saved, checked in its transaction. */
-  readonly conditions: ReadonlyArray<PanelCondition>
+  readonly conditions: ReadonlyArray<PanelCondition & { readonly inverse?: true }>
   /** The person the call writes for under `person/<id>/`, when it does. */
   readonly person?: { readonly id: string; readonly participant: string; readonly installation: string | null } | undefined
   readonly limits: PanelLimits
@@ -206,22 +248,87 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
   const within = (at: PanelAt) => sql`scope = ${at.scope} AND owner = ${at.owner} AND kind = ${at.kind} AND panel = ${at.panel}`
 
   /** Every key whose newest change came after a revision, removed ones too, oldest change first. */
-  const entries = Effect.fn('shared-panels entries')(function* (input: PanelAt & { readonly after: number }) {
+  const entries = Effect.fn('shared-panels entries')(function* (input: PanelAt & { readonly after: number; readonly keys?: ReadonlyArray<string> }) {
+    const filter = input.keys === undefined ? sql`1` : sql`key IN (SELECT value FROM json_each(${yield* encodeKeys(input.keys)}))`
     const rows = yield* Effect.flatMap(
-      sql`SELECT key, value, revision FROM shared_panel_value WHERE ${within(input)} AND revision > ${input.after} ORDER BY revision`,
+      sql`SELECT key, value, revision, state FROM shared_panel_value WHERE ${within(input)} AND ${filter} AND revision > ${input.after} ORDER BY revision`,
       decodeEntries,
     )
     return yield* Effect.forEach(rows, toEntry)
+  }, Effect.mapError(failureOf))
+
+  // The empty run id holds the floor. Remember only ids of affected runs so a later
+  // revert cannot silently apply just the surviving suffix of a run.
+  const reach = (at: PanelAt, target: { readonly seq: number } | { readonly run: string }) =>
+    Effect.gen(function* () {
+      const [cut] = yield* sql<{
+        seq: number
+      }>`SELECT MAX(seq) AS seq FROM shared_panel_cut WHERE ${within(at)} AND run_id IN ('',${'run' in target ? target.run : ''}) HAVING COUNT(*) > 0 AND ${'run' in target ? sql`MAX(run_id) <> ''` : sql`MAX(seq) > ${target.seq}`}`
+      if (cut)
+        return yield* new SharedPanelRefused({
+          reason: 'condition',
+          message: 'Earlier panel history was removed.',
+          hint: `Choose a change from sharedPanels.history at sequence ${cut.seq} or later. Only complete runs can be reverted.`,
+        })
+    }).pipe(Effect.mapError(error => (error._tag === 'SharedPanelRefused' ? error : failureOf(error))))
+
+  const compact = (input: PanelAt & { readonly seq: number; readonly confirm?: boolean }) =>
+    Effect.gen(function* () {
+      const here = within(input)
+      const [boundary] = yield* sql<{ first: number }>`SELECT MIN(revision) AS first FROM shared_panel_change WHERE ${here}
+    GROUP BY client,count,at,run_id HAVING MAX(revision)=${input.seq}`
+      if (!boundary)
+        return yield* new SharedPanelRefused({
+          reason: 'condition',
+          message: 'This sequence is unavailable.',
+          hint: 'Choose a saved sequence from sharedPanels.history.',
+        })
+      const older = sql`${here} AND revision < ${boundary.first}`
+      // UTF-8 payload bytes, including inverses, independent of SQLite page allocation.
+      const [stats] = yield* sql<{ changes: number; bytes: number }>`SELECT COUNT(*) AS changes, COALESCE(SUM(length(CAST(
+     key || COALESCE(value,'') || COALESCE(before,'') || COALESCE(text_update,'') AS BLOB))),0) AS bytes FROM shared_panel_change WHERE ${older}`
+      const changes = stats?.changes ?? 0
+      if (input.confirm && changes > 0) {
+        yield* sql`INSERT OR REPLACE INTO shared_panel_cut(scope,owner,kind,panel,run_id,seq)
+      SELECT DISTINCT scope,owner,kind,panel,run_id,${input.seq} FROM shared_panel_change WHERE ${older} AND run_id IS NOT NULL`
+        yield* sql`INSERT OR REPLACE INTO shared_panel_cut VALUES(${input.scope},${input.owner},${input.kind},${input.panel},'',${input.seq})`
+        yield* sql`DELETE FROM shared_panel_change WHERE ${older}`
+      }
+
+      return { changes, bytes: stats?.bytes ?? 0 }
+    }).pipe(
+      sql.withTransaction,
+      Effect.mapError(error => (error._tag === 'SharedPanelRefused' ? error : failureOf(error))),
+    )
+
+  // Read only metadata. Page by the last revision of a whole write, never by row offset.
+  const history = Effect.fn('shared-panels history')(function* (input: PanelAt & { readonly before?: number; readonly limit?: number }) {
+    const limit = input.limit ?? 50
+    const rows = yield* sql`SELECT MAX(revision) AS seq,
+      json_extract(json_extract(client, '$[0]'), '$[0]') AS writer, run_id AS runId, at, json_group_array(key) AS keys
+      FROM shared_panel_change WHERE ${within(input)}
+      GROUP BY client,count,at,run_id HAVING MAX(revision) < ${input.before ?? Number.MAX_SAFE_INTEGER}
+      ORDER BY seq DESC LIMIT ${limit + 1}`
+    const changes = yield* decodeHistory(rows.slice(0, limit))
+
+    return { changes, nextBefore: rows.length > limit ? (changes.at(-1)?.seq ?? null) : null }
+  }, Effect.mapError(failureOf))
+
+  const includesText = Effect.fn('shared-panels text check')(function* (input: PanelAt & { readonly revision: number }) {
+    const rows = yield* sql`SELECT 1 FROM shared_panel_change WHERE ${within(input)} AND text_update IS NOT NULL
+      AND (client, count) IN (SELECT client, count FROM shared_panel_change WHERE ${within(input)} AND revision = ${input.revision}) LIMIT 1`
+
+    return rows.length > 0
   }, Effect.mapError(failureOf))
 
   /**
    * The log of a panel after a revision: every accepted change, one row per key, with the inverse that gives the key back as
    * it was. `value` and `before` are absent when NULL: a removal has no value, a key that had no row has no `before`.
    */
-  const changes = Effect.fn('shared-panels changes')(function* (input: PanelAt & { readonly after: number }) {
+  const changes = Effect.fn('shared-panels changes')(function* (input: PanelAt & { readonly after: number; readonly through?: number }) {
     const rows = yield* Effect.flatMap(
-      sql`SELECT revision, key, value, before, before_revision, json_extract(client, '$[0]') AS writer, count, at
-        FROM shared_panel_change WHERE ${within(input)} AND revision > ${input.after} ORDER BY revision`,
+      sql`SELECT run_id, text_update IS NOT NULL AS has_text, revision, key, value, before, before_revision, json_extract(client, '$[0]') AS writer, count, at
+        FROM shared_panel_change WHERE ${within(input)} AND revision > ${input.after} AND revision <= ${input.through ?? Number.MAX_SAFE_INTEGER} ORDER BY revision`,
       decodeChanges,
     )
     const text = (json: string | null) => (json === null ? Effect.succeed(undefined) : decodeValue(json))
@@ -232,6 +339,8 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         ...(value === undefined ? {} : { value }),
         ...(before === undefined ? {} : { before }),
         beforeRevision: row.before_revision,
+        runId: row.run_id,
+        hasText: row.has_text === 1,
         writer: row.writer,
         count: row.count,
         at: row.at,
@@ -308,27 +417,38 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       return yield* new SharedPanelRefused({
         reason: 'too-many',
         message: `This panel keeps at most ${numbers.format(limits.keys)} keys, so nothing of this call was saved.`,
-        hint: 'Remove keys the panel no longer needs, then try again.',
+        hint: 'Remove keys the panel no longer needs, then retry.',
       })
     }
     if (bytes > limits.totalBytes && bytes > before.bytes) {
       return yield* new SharedPanelRefused({
         reason: 'too-large',
         message: `The keys and values of this panel must stay within ${numbers.format(limits.totalBytes)} bytes, so nothing of this call was saved.`,
-        hint: 'Remove or shorten values the panel no longer needs, then try again.',
+        hint: 'Remove or shorten values the panel no longer needs, then retry.',
       })
     }
+  })
+
+  // The log links a forward undo to the revision it restored. Compare identities, never values:
+  // a fresh write of the same value by another client still blocks the next undo.
+  const origin = Effect.fnUntraced(function* (at: PanelAt, revision: number) {
+    const rows = yield* sql`SELECT restored FROM shared_panel_change WHERE ${within(at)} AND revision=${revision}`
+
+    return decodeOrigins(rows)[0]?.restored ?? revision
   })
 
   /** One call, all of it or nothing. `newest` is the revision of its last change, absent when it changed nothing. */
   const write = Effect.fn('shared-panels write')(
     function* (input: WriteInput) {
       const here = within(input)
+      if (input.reach) yield* reach(input, input.reach)
+      if (input.restoreHead !== undefined && (yield* newest(input)) !== input.restoreHead)
+        return yield* new SharedPanelRefused({ reason: 'condition', message: 'The panel changed during restore.', hint: 'Read its history and try again.' })
       // The writer is part of the client: two people who send the same client name are still two.
       const client = yield* encodeKeys([input.writer, input.client])
       const keys = yield* encodeKeys(input.changes.map(change => change.key))
       const rows = yield* Effect.flatMap(
-        sql`SELECT key, value, revision, client FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${keys}))`,
+        sql`SELECT key, value, revision, state, client FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${keys}))`,
         decodeStored,
       )
       const stored = new Map(yield* Effect.forEach(rows, row => Effect.map(toEntry(row), entry => [row.key, { row, entry }] as const)))
@@ -348,20 +468,51 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         })
       }
       if (last !== undefined && input.count === last.count) {
-        return { changes: input.changes.map(({ key }) => ({ saved: !last.gave_way.includes(key), entry: entryOf(key) })), newest: undefined }
+        const revisions = decodeRevisions(
+          yield* sql`SELECT revision FROM shared_panel_change WHERE ${here} AND client=${client} AND count=${input.count} ORDER BY revision`,
+        )
+
+        return {
+          changes: input.changes.map(({ key }) => ({ saved: !last.gave_way.includes(key), entry: entryOf(key) })),
+          newest: undefined,
+          revisions: revisions.map(row => row.revision),
+        }
+      }
+
+      // Check the actual head under the write lock, including for keys without startsFrom.
+      const { undo } = input
+      let restored: number | null = null
+      let inverseHead: number | undefined
+      if (undo) {
+        const head = stored.get(undo.key)?.row
+        if (!head) return yield* new SharedPanelRefused({ reason: 'condition', message: 'The key is no longer available.', hint: 'Check the current panel.' })
+        const [author] = decodeClient(head.client)
+        if (head.revision !== undo.revision && (author !== input.writer || (yield* origin(input, head.revision)) !== (yield* origin(input, undo.revision)))) {
+          const [writer] = decodeWriter(author)
+
+          return yield* new SharedPanelRefused({
+            reason: 'condition',
+            conflict: { key: undo.key, writer },
+            message: `${writer} changed ${undo.key} since that revision.`,
+            hint: 'Check the current value in the panel.',
+          })
+        }
+        inverseHead = head.revision
+        restored = yield* origin(input, undo.beforeRevision)
       }
 
       // Read in this transaction, which already holds the write lock: nobody changes these keys before this call is stored.
       if (input.conditions.length > 0) {
         const named = yield* encodeKeys(input.conditions.map(({ key }) => key))
         const held = yield* Effect.flatMap(
-          sql`SELECT key, value, revision FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${named}))`,
+          sql`SELECT key, value, revision, state FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${named}))`,
           decodeEntries,
         )
         const now = new Map(yield* Effect.forEach(held, row => Effect.map(toEntry(row), entry => [row.key, entry] as const)))
         const failed = input.conditions.find(condition => {
+          // The inverse alone accepts an equivalent restored head, checked under the lock above.
           const entry = now.get(condition.key)
-          if (condition._tag === 'Revision') return (entry?.revision ?? 0) !== condition.revision
+          if (condition._tag === 'Revision') return (entry?.revision ?? 0) !== (condition.inverse ? inverseHead : condition.revision)
           const { value } = entry ?? {}
           return value !== undefined && !condition.or.some(allowed => Equal.equals(allowed, value))
         })
@@ -379,10 +530,14 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       const { startsFrom } = input
       for (const change of input.changes) {
         const current = stored.get(change.key)
-        if (isSame(entryOf(change.key), change)) continue
+        if (input.revert && current?.row.revision !== change.from) {
+          gaveWay.push(change.key)
+          continue
+        }
+        if (change.state === current?.entry.state && isSame(entryOf(change.key), change)) continue
         if (startsFrom !== null && change.key.startsWith(startsFrom)) {
           // Made on a revision somebody replaced since, or on a key that is new to it: what was stored first stays.
-          if ((current?.row.revision ?? 0) !== change.from) gaveWay.push(change.key)
+          if (undo === undefined && (current?.row.revision ?? 0) !== change.from) gaveWay.push(change.key)
           else fresh.push(change)
         } else if (change.held !== undefined && current !== undefined && current.row.revision > change.held && current.row.client !== client) {
           // Made while the connection was gone, and another client changed the key since: the newer change stays.
@@ -395,7 +550,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         fresh.length = 0
       }
 
-      let newest: number | undefined
+      let lastRevision: number | undefined
       if (fresh.length > 0) {
         const before = (yield* Effect.flatMap(
           sql`SELECT COUNT(value) AS keys, COALESCE(MAX(revision), 0) AS newest,
@@ -415,22 +570,23 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
           revision += 1
           const unpressed = fresh[index]?.pressed === false ? 1 : 0
           // Taken before the row is replaced: it is the inverse the log keeps for this change.
+          const state = fresh[index]?.state
           const previous = stored.get(key)?.row
-          yield* sql`INSERT INTO shared_panel_value (scope, owner, kind, panel, key, value, revision, client, unpressed, updated_at)
-            VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${key}, ${text}, ${revision}, ${client}, ${unpressed}, ${input.at})
+          yield* sql`INSERT INTO shared_panel_value (scope, owner, kind, panel, key, value, revision, client, unpressed, updated_at, state)
+            VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${key}, ${text}, ${revision}, ${client}, ${unpressed}, ${input.at}, ${state ?? null})
             ON CONFLICT (scope, owner, kind, panel, key) DO UPDATE SET
-              value = excluded.value, revision = excluded.revision, client = excluded.client, unpressed = excluded.unpressed,
+              state = excluded.state, value = excluded.value, revision = excluded.revision, client = excluded.client, unpressed = excluded.unpressed,
               updated_at = excluded.updated_at`
-          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, client, count, unpressed, at)
+          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, restored, client, count, unpressed, at, text_update, run_id)
             VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${revision}, ${key}, ${text},
-              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${client}, ${input.count}, ${unpressed}, ${input.at})`
+              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${restored}, ${client}, ${input.count}, ${unpressed}, ${input.at}, ${fresh[index]?.update ?? null}, ${input.runId ?? null})`
           const value = fresh[index]?.value
           stored.set(key, {
             row: { key, value: text, revision, client },
-            entry: { key, ...(value === undefined ? {} : { value }), revision },
+            entry: { key, ...(state ? { state } : {}), ...(value === undefined ? {} : { value }), revision },
           })
         }
-        newest = revision
+        lastRevision = revision
         if (input.person !== undefined) {
           yield* sql`INSERT INTO shared_panel_person (scope, owner, person, participant, installation)
             VALUES (${input.scope}, ${input.owner}, ${input.person.id}, ${input.person.participant}, ${input.person.installation})
@@ -453,7 +609,11 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
           count = excluded.count, gave_way = excluded.gave_way, at = excluded.at`
       yield* sql`DELETE FROM shared_panel_write WHERE ${here} AND at < ${input.at - writesKept}`
 
-      return { changes: input.changes.map(({ key }) => ({ saved: !gaveWay.includes(key), entry: entryOf(key) })), newest }
+      return {
+        changes: input.changes.map(({ key }) => ({ saved: !gaveWay.includes(key), entry: entryOf(key) })),
+        newest: lastRevision,
+        revisions: fresh.map(({ key }) => entryOf(key).revision),
+      }
     },
     // The transaction starts as a writer (`BEGIN IMMEDIATE`), before its first read. So a second process on the file waits
     // for this one and then reads what it wrote: no write is lost, no revision is given twice, and none fails as busy.
@@ -530,6 +690,8 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       if (Array.isReadonlyArrayNonEmpty(moved)) {
         yield* sql`UPDATE shared_panel_value SET scope = 'installation', owner = ''
           WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
+        yield* sql`UPDATE shared_panel_cut SET scope = 'installation', owner = ''
+          WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
         yield* sql`UPDATE shared_panel_change SET scope = 'installation', owner = ''
           WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
         // The values that moved still say whose they are. An id stands for one person everywhere, so one row is enough.
@@ -538,6 +700,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
           ON CONFLICT (scope, owner, person) DO NOTHING`
       }
       yield* sql`DELETE FROM shared_panel_value WHERE scope = 'thread' AND owner = ${thread}`
+      yield* sql`DELETE FROM shared_panel_cut WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_change WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_person WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_write WHERE scope = 'thread' AND owner = ${thread}`
@@ -570,7 +733,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     )
   }, Effect.mapError(failureOf))
 
-  return { entries, changes, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
+  return { entries, compact, reach, history, changes, includesText, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
 }
 
 export type SharedPanelStore = ReturnType<typeof makeSharedPanelStore>

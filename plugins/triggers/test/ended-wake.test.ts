@@ -5,7 +5,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { runsCancel, runsStart } from '@notrecode/runs'
+import { runsStop, runsStart } from '@notrecode/runs'
 import { messagesList, messagesSend, threadsArchive, threadsCreate, threadsUnarchive } from '@notrecode/threads/contracts'
 import { Duration, Effect, Option, Ref, Schema, Sink, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
@@ -21,7 +21,7 @@ import { as, boot, type Recorded, scratch, status, supervise } from './harness.t
 const turn = defineOperation({
   id: 'agent.run',
   kind: 'mutation',
-  description: 'Records the thread a turn starts in. Runs only when the user asked.',
+  description: 'Records the thread a turn starts in. Runs only when the person asked.',
   input: Schema.Struct({ threadId: Schema.String, message: Schema.Json }),
   output: Schema.Struct({ runId: Schema.String, started: Schema.Boolean, state: Schema.String }),
 })
@@ -29,7 +29,7 @@ const turn = defineOperation({
 const queued = defineOperation({
   id: 'agent.queue.add',
   kind: 'mutation',
-  description: 'Records the thread a message is queued in. Runs only when the user asked.',
+  description: 'Records the thread a message is queued in. Runs only when the person asked.',
   input: Schema.Struct({ threadId: Schema.String, text: Schema.String, clientId: Schema.String }),
   output: Schema.Struct({ queued: Schema.Struct({ id: Schema.String }) }),
 })
@@ -110,7 +110,7 @@ describe('a wait that nothing can end any more', () => {
       const fires = yield* supervise(kernel)
 
       assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '10 minutes')), 'a run that still goes is waited for')
-      yield* as(kernel.invoke(runsCancel, { runId: 'run-1' }))
+      yield* as(kernel.invoke(runsStop, { runId: 'run-1' }))
       const ended = Option.getOrThrow(yield* nextWithin(fires.next, '5 minutes'))
       assert.deepInclude(ended, { outcome: 'ended', reason: 'the run it waits for is over' })
       assert.deepStrictEqual(yield* enabled(kernel), [false])
@@ -304,7 +304,7 @@ describe('a pull request wait that its pull request closes', () => {
       assert.deepInclude(ended, {
         triggerId: trigger.id,
         outcome: 'ended',
-        reason: 'PR acme/app#12 was closed without a merge; if it is reopened, set a new wait',
+        reason: 'Pull request acme/app#12 was closed without a merge; if it is reopened, set a new wait',
       })
       assert.deepStrictEqual(yield* enabled(kernel), [false])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))

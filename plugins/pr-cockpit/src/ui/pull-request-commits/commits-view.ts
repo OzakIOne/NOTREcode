@@ -152,11 +152,7 @@ export const CommitChooserDialog = (h: ReviewH, options: { readonly state: PullR
                   h.p.class(panelClasses.note).attr('data-pr-commits-truncated', '').children('Only the newest 300 commits are listed.'),
                 state.list._tag === 'Failed' && PanelParts.error(h, { message: `The commits could not be read: ${state.list.message}` }),
                 state.list._tag === 'Failed' &&
-                  h.button
-                    .attr('type', 'button')
-                    .class(buttonClasses.secondarySm)
-                    .on('click', commitsMessage(CommitsMessage.RetriedList()))
-                    .children('Try again'),
+                  h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', commitsMessage(CommitsMessage.RetriedList())).children('Retry'),
                 h.div
                   .class(dialogClasses.actions)
                   .children(h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', cancel).children('Cancel')),
@@ -266,7 +262,7 @@ export const FilesChangedWithCommits = (h: ReviewH, options: FilesChangedWithCom
       : {
           emptyText: 'This commit changes no files.',
           failedPrefix: `The changes of commit ${chosenShort ?? ''} could not be read`,
-          failedRetry: { label: 'Try again', message: commitsMessage(CommitsMessage.RetriedCommit()) },
+          failedRetry: { label: 'Retry', message: commitsMessage(CommitsMessage.RetriedCommit()) },
         }),
   })
 }

@@ -1,5 +1,5 @@
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
-import { Option, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import type {
   ApprovalView,
   CodeBlockAction,
@@ -15,7 +15,8 @@ import type {
 } from '@notrecode/runtime-contracts/ui'
 import { makeModelCarry, type ModelCarry } from './model-carry.ts'
 import { Params, slotItemKey } from './params.ts'
-import { makeScrollKeeper } from './scroll-keep.ts'
+import { captureScrolls, type SavedScroll } from './scroll-capture.ts'
+import type { ScrollKeeper } from './scroll-keep.ts'
 
 /**
  * The page's registry of panel kinds and slot items: a kind or an item is data (id, title, icon, order) plus a lazy
@@ -254,7 +255,29 @@ export const createRegistry = <R = never>(options: { readonly servesAny?: (ids: 
   const hidden = new Set<string>()
   const pending = new Map<string, { readonly loader: () => Promise<Body<R>>; readonly loading: Promise<Body<R> | undefined> }>()
   const listeners = new Set<() => void>()
-  const scrolls = makeScrollKeeper()
+  // The scroll keeper's restore half loads with the first swap that captured an offset (a build swap reloads drawn
+  // views): a page that never swaps never fetches it. The capture itself runs at once, before the old body leaves.
+  let scrolls: ScrollKeeper | undefined
+  /** A body mounted since the last capture, while the keeper was still loading: it restores once loaded. */
+  let restoreAsked = false
+  const keepScrolls = (fresh: ReadonlyArray<SavedScroll>) => {
+    if (scrolls !== undefined) return scrolls.keep(fresh)
+    if (fresh.length === 0) return
+    restoreAsked = false
+    // A keeper that cannot load leaves the new body at the top, as before the keeper existed.
+    Effect.runFork(
+      Effect.ignore(
+        Effect.map(
+          Effect.tryPromise(() => import('./scroll-keep.ts')),
+          module => {
+            scrolls ??= module.makeScrollKeeper()
+            scrolls.keep(fresh)
+            if (restoreAsked) scrolls.restore()
+          },
+        ),
+      ),
+    )
+  }
   const carry = import.meta.env.NOTRECODE_HOT ? makeModelCarry({ onRestarted: () => changed() }) : undefined
   const names = new Map<string, string>()
   /** One renamed copy per kind registration and name, so a caller comparing kinds by identity sees one per rename. */
@@ -401,13 +424,13 @@ export const createRegistry = <R = never>(options: { readonly servesAny?: (ids: 
     stale: key => stale.has(key),
     reload: key => {
       if (!bodies.has(key)) return
-      scrolls.capture(key)
+      keepScrolls(captureScrolls(key))
       stale.add(key)
       if (import.meta.env.NOTRECODE_HOT) carry?.forget(key)
       changed()
     },
     carry,
-    restoreScrolls: scrolls.restore,
+    restoreScrolls: () => (scrolls === undefined ? (restoreAsked = true) : scrolls.restore()),
     batch,
     version: () => version,
     subscribe: listener => {

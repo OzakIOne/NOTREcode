@@ -1,4 +1,5 @@
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { followStopEvent } from '@notrecode/web-plugin/page-focus'
 import { Effect, Option, Queue, Stream } from 'effect'
 import { presenceWhereabouts } from '../contracts/views.ts'
 
@@ -98,13 +99,17 @@ const interrupted = Stream.callback<FollowHeard>(queue =>
       for (const name of ownInputs) globalThis.addEventListener(name, stop, { capture: true, passive: true })
       for (const name of touchInputs) globalThis.addEventListener(name, touch, { capture: true, passive: true })
       globalThis.addEventListener('blur', intoFrame)
-      return { stop, touch, intoFrame }
+      // A page's frame never reaches this document: its card says the person acted inside it (its own scroll, a key).
+      const inPage = () => Queue.offerUnsafe(queue, stopped)
+      globalThis.addEventListener(followStopEvent, inPage)
+      return { stop, touch, intoFrame, inPage }
     }),
     listeners =>
       Effect.sync(() => {
         for (const name of ownInputs) globalThis.removeEventListener(name, listeners.stop, { capture: true })
         for (const name of touchInputs) globalThis.removeEventListener(name, listeners.touch, { capture: true })
         globalThis.removeEventListener('blur', listeners.intoFrame)
+        globalThis.removeEventListener(followStopEvent, listeners.inPage)
       }),
   ),
 ).pipe(Stream.take(1))

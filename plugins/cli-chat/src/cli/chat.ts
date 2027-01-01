@@ -5,7 +5,7 @@ import { turnRender } from '@notrecode/agent-loop/cli/turn-render'
 import { Caller, type CallerShape, defineCliCommand, failure, Output, projectPath, render } from '@notrecode/cli-plugin'
 import { expandMentions } from '@notrecode/cli-repl/mentions'
 import { runsList } from '@notrecode/runs/contracts'
-import { threadsArchive, threadsCreate, threadsGet, threadsPurge, ThreadTitles } from '@notrecode/threads/contracts'
+import { threadsArchive, threadsCreate, threadsGet, threadsDelete, ThreadTitles } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
 
 const permissionModes = ['ask', 'auto-edit', 'full-access', 'full-auto'] as const
@@ -19,7 +19,7 @@ interface ChatOptions {
   readonly model: string | undefined
   /** Approve every parked tool call without asking (`--yes`). */
   readonly yes: boolean
-  /** `--permission-mode`: the thread's approval mode, set before the turn starts (what `-p` takes too). */
+  /** `--permission-mode`: the thread's permission mode, set before the turn starts (what `-p` takes too). */
   readonly permissionMode: (typeof permissionModes)[number] | undefined
   /** `--workspace`: create the thread's JJ workspace when the thread is created. */
   readonly workspace: boolean
@@ -133,7 +133,7 @@ const chatTurn = Effect.fn('chat turn')(function* (options: ChatOptions, caller:
 
   if (options.workspace) {
     // By id: the workspace plugin may be off. A thread the boot gave a workspace already has one; otherwise it is created
-    // here, in the project the thread records, instead of failing a workspace the user asked for.
+    // here, in the project the thread records, instead of failing a workspace the person asked for.
     const workspace = yield* caller.invokeEncoded('workspaces.get', { thread: threadId }).pipe(
       Effect.catch(() => caller.invokeEncoded('workspaces.create', { thread: threadId, project: threadProject ?? project })),
       Effect.flatMap(decodeWorkspace),
@@ -163,7 +163,7 @@ const chatTurn = Effect.fn('chat turn')(function* (options: ChatOptions, caller:
   // for it (QA rerun 2026-12-12 N9): the thread holds only the message just sent, so it goes with the refusal.
   const discardCreated =
     options.thread === 'new'
-      ? Effect.andThen(caller.invoke(threadsArchive, { thread: threadId }), caller.invoke(threadsPurge, { threads: [threadId], confirm: true })).pipe(
+      ? Effect.andThen(caller.invoke(threadsArchive, { thread: threadId }), caller.invoke(threadsDelete, { threads: [threadId], confirm: true })).pipe(
           Effect.catch(() => out.status(`thread ${threadId} was left behind; \`notre threads archive ${threadId}\` hides it`)),
         )
       : Effect.void
@@ -225,10 +225,10 @@ export const chat = defineCliCommand({
   flags: Schema.Struct({
     agent: Schema.optionalKey(Schema.String.annotate({ description: 'Agent id (default: the configured default agent).' })),
     model: Schema.optionalKey(Schema.String.annotate({ description: 'Model id, e.g. anthropic/claude-sonnet-4-5 (`notre models list` shows the ids).' })),
-    yes: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Approve every parked tool call without asking.' })),
+    yes: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Approve every waiting tool call without asking.' })),
     permissionMode: Schema.optionalKey(
       Schema.Literals(permissionModes).annotate({
-        description: "Set the thread's approval mode first (approvals.setMode): ask | auto-edit | full-access (full-auto is its old name).",
+        description: "Set the thread's permission mode first (the `approvals.setMode` operation): ask | auto-edit | full-access (full-auto is its old name).",
       }),
     ),
     workspace: Schema.optionalKey(Schema.Boolean.annotate({ description: "Create the new thread's JJ workspace together with it." })),

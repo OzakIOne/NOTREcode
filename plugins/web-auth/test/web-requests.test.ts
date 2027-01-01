@@ -20,7 +20,7 @@ const InboxPage = Schema.fromJsonString(
 )
 const Approved = Schema.Struct({ _tag: Schema.Literal('Approved'), token: Schema.String, participant: Schema.Struct({ id: Schema.String }) })
 
-/** What the served page sends: a same-origin JSON POST. No page is rendered: the sign-in request is two HTTP calls. */
+/** What the served page sends: a same-origin JSON POST. No page is rendered: the access request is two HTTP calls. */
 const post = (url: string, route: string, body: Schema.Json) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient
@@ -75,10 +75,10 @@ describe('notre web requests', () => {
 
         // An installation that paired a server knows it by name: its own shell runs no `notre serve`, so the empty list
         // names the flag that reads the paired one instead of leaving the reader to guess (QA remote #5).
-        const link = yield* notre(dirs, ['web', 'login'])
+        const link = yield* notre(dirs, ['web', 'sign-in'])
         assert.strictEqual(link.exitCode, 0, link.stderr)
         const minted = /https?:\/\/\S+/u.exec(link.stdout)?.[0] ?? ''
-        assert.notStrictEqual(minted, '', `notre web login prints the link to paste: ${link.stdout}`)
+        assert.notStrictEqual(minted, '', `notre web sign-in prints the link to paste: ${link.stdout}`)
         const paired = yield* notre(elsewhere, ['servers', 'add', 'scratch', minted])
         assert.strictEqual(paired.exitCode, 0, paired.stderr)
 
@@ -94,7 +94,7 @@ describe('notre web requests', () => {
 
         // The server's own log carries one line with the match code and the command that approves it.
         const line = yield* lineWith(server, request.matchCode)
-        assert.include(line, 'sign-in request from Laptop')
+        assert.include(line, 'access request from Laptop')
         assert.include(line, `NOTRECODE_HOME=${dirs.home} notre approve ${request.matchCode}`)
         assert.strictEqual(request.approveCommand, `notre approve ${request.matchCode}`, 'the page shows the bare command')
         assert.isTrue(request.otherHome, 'and says the home differs')
@@ -134,7 +134,7 @@ describe('notre web requests', () => {
         const inbox = yield* notre(dirs, ['inbox', '--json'])
         assert.strictEqual(inbox.exitCode, 0, inbox.stderr)
         const row = Schema.decodeUnknownSync(InboxPage)(inbox.stdout).items[0]
-        if (row === undefined || row.notification === null) return yield* Effect.die('the new sign-in request is not in the inbox')
+        if (row === undefined || row.notification === null) return yield* Effect.die('the new access request is not in the inbox')
         const deny = ['inbox', 'act', row.id, 'deny', '--event-id', row.notification.eventId]
         const denied = yield* notre(dirs, deny)
         assert.strictEqual(denied.exitCode, 0, denied.stderr)

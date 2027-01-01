@@ -169,6 +169,8 @@ export const LayoutMessage = UiSchema.TaggedEnum({
   Restored: { document: Schema.NullOr(LayoutDocumentShape), notice: Schema.String },
   SaveDue: { revision: Schema.Int },
   Saved: { revision: Schema.Int },
+  /** The save of `revision` was not applied: another tab of this device saved since, and its layout (`document`) stands. */
+  SaveLost: { revision: Schema.Int, document: Schema.NullOr(LayoutDocumentShape) },
   SaveFailed: { message: Schema.String },
   OpenedPanel: {
     kind: Schema.String,

@@ -1,7 +1,7 @@
 import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
-import { ReachableOrigin, webLogin, webOrigins, webPasskeyRemove, webRevoke, webSessions, WebSession } from '../contracts.ts'
+import { ReachableOrigin, webSignIn, webOrigins, webPasskeyRemove, webRevoke, webSessions, WebSession } from '../contracts.ts'
 import { passkeysOffered, savePasskey } from '../web/passkey-ceremony.ts'
 import { reachLabels } from './pair-phone.ts'
 import { Context, Effect, Layer, Option, Schema } from 'effect'
@@ -17,7 +17,7 @@ import { LoginStore } from '../login-store.ts'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 
 /**
- * Settings › Signed-in browsers (`plans/17-verification-debt.md` RL4): the browser sessions minted from login links, this page's
+ * Settings › Signed-in browsers (`plans/17-verification-debt.md` RL4): the browser sessions minted from sign-in links, this page's
  * own row marked "This device", and `web.revoke` behind a confirmation: Sign out this device for the id the redeem
  * answered, and Sign out on any other row, so the owner drops a lost phone from the phone or desktop in hand.
  *
@@ -31,7 +31,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
  * (`entry.ts`) gives way to the sign-in screen within five seconds, and the section says so in the meantime.
  */
 
-/** The page's own session id, when a login link minted one: what `web.revoke` takes. */
+/** The page's own session id, when a sign-in link minted one: what `web.revoke` takes. */
 export class CurrentSession extends Context.Service<CurrentSession, { readonly id: Option.Option<string> }>()('sessions-island/CurrentSession') {
   static readonly layer = Layer.effect(
     CurrentSession,
@@ -100,10 +100,13 @@ export class AskSignOut extends Command.Service<AskSignOut>()('sessions-island/A
 }) {
   /** The question's words; `unsaved`: the shared panels' changes this tab kept, which signing this device out deletes. */
   static readonly body = (unsaved: number) => {
-    const words = 'It will need a new link to sign in again: run notre web login on the server.'
-    if (unsaved === 0) return words
-    if (unsaved === 1) return `${words} 1 change on shared panels in this tab is not saved yet. Signing out deletes it.`
-    return `${words} ${unsaved} changes on shared panels in this tab are not saved yet. Signing out deletes them.`
+    const warning =
+      unsaved === 0
+        ? ''
+        : unsaved === 1
+          ? ' 1 change on shared panels in this tab is not saved yet. Signing out deletes it.'
+          : ` ${unsaved} changes on shared panels in this tab are not saved yet. Signing out deletes them.`
+    return ['It will need a new link to sign in again: run ', { code: 'notre web sign-in' }, ` on the server.${warning}`]
   }
 
   static readonly layer = this.toLayer(
@@ -161,7 +164,7 @@ export class SignInElsewhere extends Command.Service<SignInElsewhere>()('session
       const client = yield* KernelClient
 
       return ({ origin }: { readonly origin: string }) =>
-        client.invoke(webLogin, { origin, device: true }).pipe(
+        client.invoke(webSignIn, { origin, device: true }).pipe(
           Effect.tap(login => Effect.sync(() => globalThis.location.assign(login.link))),
           Effect.match({
             onSuccess: () => SessionsMessage.Cancelled(),
@@ -205,7 +208,7 @@ export class AskRemovePasskey extends Command.Service<AskRemovePasskey>()('sessi
         askPerson<typeof SessionsMessage.Type>(dialogs, {
           plugin: 'web-auth',
           title: `Remove the passkey of ${name}?`,
-          body: 'It stays signed in, but once its session ends only a fresh `notre web login` link signs it back in.',
+          body: 'It stays signed in, but once its session ends only a fresh `notre web sign-in` link signs it back in.',
           confirmLabel: 'Remove passkey',
           tone: 'danger',
           yes: SessionsMessage.RemovePasskey({ id }),
@@ -256,7 +259,7 @@ const styles = {
 const SessionsModel = Schema.Struct({
   sessions: Schema.Array(WebSession),
   elsewhere: Schema.Array(ReachableOrigin),
-  /** This page's own session id: the row it may end. `null` when no login link minted one. */
+  /** This page's own session id: the row it may end. `null` when no sign-in link minted one. */
   current: Schema.NullOr(Schema.String),
   /** The first `web.sessions` has not answered: the list is unknown, so the view says it is reading. */
   loading: Schema.Boolean,
@@ -426,7 +429,7 @@ export const SessionsNoDeps = SessionsDef.make({
               .attr('role', 'status')
               .class(settingsNote)
               .children(
-                'This device is signed out. This page shows the sign-in screen within five seconds; sign in again there, or mint a fresh link from the server’s terminal with notre web login.',
+                'This device is signed out. This page shows the sign-in page within five seconds; sign in again there, or mint a fresh link from the server’s terminal with notre web sign-in.',
               )
           : [],
         model.current === null
@@ -435,7 +438,7 @@ export const SessionsNoDeps = SessionsDef.make({
             : h.p
                 .attr('id', 'sessions-none')
                 .class(settingsNote)
-                .children('This page did not sign in with a login link, so it holds no browser session to end.')
+                .children('This page did not sign in with a sign-in link, so it holds no browser session to end.')
           : model.signedOutId !== null
             ? []
             : h.p

@@ -1,5 +1,5 @@
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { messagesList, threadsGet, threadsPurged } from '@notrecode/threads/contracts'
+import { messagesList, threadsGet, threadsDeleted } from '@notrecode/threads/contracts'
 import { Effect, Option } from 'effect'
 import { registered } from './registry.ts'
 
@@ -22,7 +22,7 @@ const originsOf = Effect.fn('fork origins')(function* (threadId: string) {
   let current = threadId
   while (true) {
     const thread = Option.getOrUndefined(yield* Effect.option(kernel.invoke(threadsGet, { thread: current })))
-    const purged = thread === undefined ? Option.getOrNull(yield* Effect.option(kernel.invoke(threadsPurged, { thread: current }))) : null
+    const purged = thread === undefined ? Option.getOrNull(yield* Effect.option(kernel.invoke(threadsDeleted, { thread: current }))) : null
     const source = thread === undefined ? (purged?.forkedFrom ?? null) : thread.importedFrom === null ? thread.forkedFrom : null
     if (source === null || seen.has(source.threadId)) return origins
     seen.add(source.threadId)
@@ -55,7 +55,7 @@ const sourceMessages = Effect.fn('fork source messages')(function* (input: { rea
 const noteOf = (origin: ForkOrigin) =>
   [
     '<thread-lineage>',
-    `This conversation is a fork: every message above was copied from thread ${origin.threadId}. Continue here from what is above.`,
+    `This thread is a fork: every message above was copied from thread ${origin.threadId}. Continue here from what is above.`,
     'That thread goes on separately: it does not see what is posted here, and nothing it does later appears here.',
     '</thread-lineage>',
   ].join('\n')

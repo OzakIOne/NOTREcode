@@ -7,7 +7,7 @@ import { openLiveSession } from './fixtures/live-app.ts'
 
 /**
  * The Host panel on the real app (owner round 28 item 6): opened from the palette, it reads this machine through
- * `host.metrics` and `host.processes`, draws the five tiles over their history, what notrecode runs (the dev server and a
+ * `machine.metrics` and `machine.processes`, draws the five tiles over their history, what notrecode runs (the dev server and a
  * supervised process started through the CLI), and the process table with End on what notrecode owns. Screenshots under
  * `apps/web/artifacts/` (desktop 1280, phone 390) with `NOTRECODE_SCREENSHOTS=1`.
  */
@@ -22,9 +22,9 @@ const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
 /** Runs the palette row named `query`; a plugin's row arrives after the first paint, so the palette opens again until it is there. */
 const openFromPalette = (page: Page, query: string) =>
   Effect.gen(function* () {
-    // The panel's own row, not the `host.*` operations the palette also offers.
+    // The panel's own row, not the `machine.*` operations or the Machines panel the palette also offers.
     const row = page
-      .locator('#palette-list [role="option"]', { hasText: query })
+      .locator('#palette-list [role="option"]', { hasText: new RegExp(`${query}(?!s)`, 'u') })
       .filter({ hasNotText: /metrics|processes|End a/u })
       .first()
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -83,7 +83,7 @@ describe('web: Host panel', () => {
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `host-${viewport.name}-${name}.png`)
-            yield* openFromPalette(page, 'Host')
+            yield* openFromPalette(page, 'Machine')
             yield* seeAttached(page, '#host-panel [data-host-tile="cpu"]')
             // The network rate needs two readings: its tile says so until the second one, two seconds later.
             yield* seeText(page, '#host-panel [data-host-tile="network"]', '/s')

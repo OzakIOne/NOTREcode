@@ -1,7 +1,7 @@
 import { UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { AlertDialog, type AlertDialogParts, Dialog } from '@effect/ui-kit'
-import { DialogChoice } from '@notrecode/ui-control/dialog'
+import { DialogBody, DialogChoice } from '@notrecode/ui-control/dialog'
 import { Schema } from 'effect'
 import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
@@ -15,13 +15,13 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
  *
  * A child of the shell root and a chunk of its own: it draws with the first question, so `@effect/ui-kit`'s dialog
  * machinery stays out of the entry (`test/bundle-budget.test.ts`). It stays mounted after it settles, so the closing
- * frame keeps its words and hands the focus back to what opened it. The body is plain text: never Markdown or HTML.
+ * frame keeps its words and hands the focus back to what opened it. Only explicit code parts receive formatting.
  */
 
 const PageDialogProps = Schema.Struct({
   open: Schema.Boolean,
   title: Schema.String,
-  body: Schema.String,
+  body: DialogBody,
   cancelLabel: Schema.String,
   choices: Schema.Array(DialogChoice),
 })
@@ -61,6 +61,7 @@ const styles = {
   content: css.class({ display: 'contents' }),
   title: css.class({ margin: 0, fontSize: 'lg', fontWeight: 'semibold', color: 'fg' }),
   body: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }),
+  code: css.class({ fontFamily: 'mono', backgroundColor: 'bg-muted', paddingInline: 1 }),
   actions: css.class({
     display: 'flex',
     justifyContent: 'flex-end',
@@ -82,6 +83,8 @@ export const PageDialogView = PageDialogDef.make({
   init: () => null,
   update: { Answered: ($, { choice }) => $.emit(PageDialogEvents.Answered({ choice })) },
   view: h => {
+    const body = h.props.body
+    const parts = typeof body === 'string' ? [body] : body.map(part => (typeof part === 'string' ? part : h.code.class(styles.code).children(part.code)))
     const options = {
       props: { open: h.props.open, id: 'page-dialog-frame' },
       onEmit: {
@@ -101,7 +104,7 @@ export const PageDialogView = PageDialogDef.make({
                   .class(styles.content)
                   .children(
                     dialog.title(h.h2.class(styles.title)).children(h.props.title),
-                    ...(h.props.body === '' ? [] : [dialog.description(h.p.class(styles.body)).children(h.props.body)]),
+                    ...(h.props.body === '' ? [] : [dialog.description(h.p.class(styles.body)).children(...parts)]),
                     h.div.class(styles.actions).children(
                       dialog
                         .initialFocus(h.button)

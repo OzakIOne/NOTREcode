@@ -123,27 +123,9 @@ const steering = ({ id, checkpoint }: On): ReadonlyArray<Call> => [
   ['vcs.snapshot.release', { commitId: commit, owner: { thread: id, by: 'panel' } }],
 ]
 const withContent = {
-  also: [
-    'goals',
-    'plans',
-    'project-checks',
-    'checkpoints',
-    'delegation',
-    'notreui',
-    'shared-panels',
-    'code-viewer',
-    'code-intel',
-    'catch-up',
-    'handoff',
-    'share-links',
-    'agent-browser',
-    'thread-notify',
-    'tools',
-    'ui-host',
-  ],
   inProject: true,
-  // Off until somebody shares.
-  settings: { 'share-links': {} },
+  // Off in a new installation.
+  settings: { 'agent-browser': {}, checkpoints: {}, 'code-intel': {}, 'project-checks': {}, 'share-links': {}, tools: {} },
 }
 
 // The first case pays the cold start of the runtime, which took over 10 s on a busy worker (2026-12-26).
@@ -427,7 +409,7 @@ describe('what a thread did, changed and holds follows the right to read it', { 
           run: ({ names }) =>
             awaitEvent('agent.background:fixture:1', {
               key: 'background',
-              reason: { label: `${names[0]} and 1 more background job`, detail: null, hint: null, attempt: null, attempts: null, retryNow: null },
+              reason: { label: `${names[0]} and 1 more background command`, detail: null, hint: null, attempt: null, attempts: null, retryNow: null },
             }),
         }),
       ),
@@ -494,7 +476,7 @@ describe('what a thread did, changed and holds follows the right to read it', { 
         // A server job that acts for nobody reads what a thread waits for whole.
         assert.include(yield* said(job, 'threads.facts', { threads: [watching] }), 'test -f hall')
         // Everyone who reads the thread is still told how many there are.
-        assert.include(yield* said(bob, 'threads.facts', { threads: [id] }), '"waitReason":"2 background jobs"')
+        assert.include(yield* said(bob, 'threads.facts', { threads: [id] }), '"waitReason":"2 background commands"')
       }),
       {
         ...withContent,

@@ -4,6 +4,7 @@ import { PreviewCard, PreviewCardEvents } from '@effect/ui-kit'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { css } from '@notrecode/design/css'
+import { decodeSlotConditions } from '@notrecode/runtime-contracts/ui-contribution'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
@@ -27,7 +28,7 @@ describe('a run id in inline code', () => {
     assert.strictEqual(runChip.source.module, '@notrecode/runs/ui/run-chip')
     assert.strictEqual(RunChipIsland.events, IslandEvents)
     assert.deepStrictEqual(runsPanel.params, ['runId'])
-    const draws = (value: string) => slotWhenHolds({ when: runChip.when, params: { value } })
+    const draws = (value: string) => slotWhenHolds({ when: decodeSlotConditions(runChip.when), params: { value } })
     assert.isTrue(draws('0b6c6f9e-1111-4222-8333-444455556666'))
     for (const value of ['thread-0b6c6f9e-1111-4222-8333-444455556666', 'run_aaaaaaaa', 'a8c03454', 'runs.list']) assert.isFalse(draws(value), value)
   })

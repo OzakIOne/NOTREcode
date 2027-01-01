@@ -91,7 +91,7 @@ export const makeCliHost = (context: Context.Context<CliRequirements>): CliHostS
 
       return yield* failure(
         `${options.url} is not a server this installation is paired with`,
-        `Pair it with \`notre servers add <name> ${options.url} --code <code>\` here (that server's \`notre web login\` prints the code).`,
+        `Pair it with \`notre servers add <name> ${options.url} --code <code>\` here (that server's \`notre web sign-in\` prints the code).`,
         'invalid_value',
       )
     }).pipe(provided, Effect.mapError(cliErrors.renderError))
@@ -195,7 +195,7 @@ export const makeCliHost = (context: Context.Context<CliRequirements>): CliHostS
     if (resolved === undefined)
       return yield* failure(
         'No installation home: neither NOTRECODE_HOME nor HOME is set.',
-        'Set NOTRECODE_HOME to the directory `notre` keeps its state in, then run `notre logs` again.',
+        'Set NOTRECODE_HOME to the folder `notre` keeps its state in, then run `notre logs` again.',
         'missing_required',
       )
     const { sharedServerSlots } = yield* Effect.promise(() => import('./shared-server/attach.ts'))

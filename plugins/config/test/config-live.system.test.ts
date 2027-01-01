@@ -4,7 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { configResolve, runtimeInfo } from '@notrecode/runtime'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { connect } from '@notrecode/transport/client'
-import { Deferred, Effect, FileSystem, Layer, Option, Path, Stream } from 'effect'
+import { Clock, Deferred, Effect, FileSystem, Layer, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { checkout } from '@notrecode/cli-testing/checkout'
 import { recordOutput } from '@notrecode/cli-testing/recording'
@@ -85,11 +85,21 @@ describe('notre config against a running notre serve', () => {
         assert.include(before.plugins.builtin, 'inbox')
 
         let generation = (yield* generationNow).id
+        // CW2: the server can apply the write before the CLI exits. Time observations, not the file watcher itself.
+        const started = yield* Clock.currentTimeMillis
         yield* notre(['config', 'set', 'approvals.mode', 'auto-edit'])
-        generation = (yield* nextGeneration(generation)).id
+        const exited = yield* Clock.currentTimeMillis
+        const write = `approvals.mode ask → auto-edit from generation ${generation}, CLI exited at +${exited - started} ms`
+        generation = (yield* nextGeneration(generation).pipe(Effect.mapError(cause => new Error(`${write}, waiting for a newer generation failed`, { cause }))))
+          .id
+        const observed = yield* Clock.currentTimeMillis
         const approvals = yield* client.invoke(runtimeInfo, {})
         transcript.push(`${show(approvals)}  (generation ${generation}, no restart)`)
-        assert.strictEqual(approvals.approvals, 'auto-edit')
+        assert.strictEqual(
+          approvals.approvals,
+          'auto-edit',
+          `${write}, observed generation ${generation} at +${observed - started} ms, server reported ${approvals.approvals}`,
+        )
 
         // A `--remote` write is applied by the server that answers, so its line says the change is live. The address is
         // `serve` prints its `ws://host:port`; `--remote-url` takes the same host and port as `http://` (`remote.ts`), so the
@@ -203,15 +213,24 @@ describe('notre config against a running notre serve', () => {
         // The edit below is a plain file write, never a `config.set` or `profiles.*` call through notrecode.
         yield* writeProfile({ backlog: { enabled: true } })
         transcript.push("$ printf '…backlog.enabled=true…' > ~/.notrecode/profiles/live.json  # an editor's save")
+        // CFL1: distinguish a silent stream, a replay of the baseline and a reload without the requested plugin.
+        const observed: Array<number> = []
+        const context = () => `live.json enabled backlog at baseline ${baseline}, observed generations [${observed.join(', ')}]`
         const applied = yield* client.generations.pipe(
+          Stream.tap(info =>
+            Effect.sync(() => {
+              observed.push(info.id)
+            }),
+          ),
           Stream.filter(info => info.id > baseline),
           Stream.runHead,
           Effect.timeout('10 seconds'),
-          Effect.map(Option.getOrThrow),
+          Effect.mapError(cause => new Error(`${context()}, waiting for a newer generation failed`, { cause })),
+          Effect.map(result => Option.getOrThrowWith(result, () => new Error(`${context()}, generation stream ended`))),
         )
         const after = yield* client.invoke(runtimeInfo, {})
         transcript.push(`server: builtins now include backlog (generation ${applied.id})`)
-        assert.include(after.plugins.builtin, 'backlog')
+        assert.include(after.plugins.builtin, 'backlog', `${context()}, server builtins [${after.plugins.builtin.join(', ')}]`)
 
         yield* recordOutput({
           directory: 'plugins/config/artifacts',

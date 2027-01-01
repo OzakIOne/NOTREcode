@@ -115,7 +115,8 @@ const until = (element: Element, holds: () => boolean) =>
     return Effect.sync(() => observer.disconnect())
   })
 
-const ask: AskView = {
+const ask: AskView & { readonly kind: 'ask' } = {
+  kind: 'ask',
   id: 'zzzz3000',
   text: 'Make the terminal start faster',
   title: 'Make the terminal start faster',

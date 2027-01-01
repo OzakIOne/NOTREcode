@@ -10,8 +10,8 @@ import { Effect, FileSystem, Option, Path } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
 import {
-  webGuestLogin,
-  webLogin,
+  webGuestSignIn,
+  webSignIn,
   webPasskeyChallenge,
   webPinActivity,
   webPinClear,
@@ -43,7 +43,7 @@ type Credentials = Effect.Success<ReturnType<typeof WebSessions.fromSql>>
 
 const signIn = (kernel: KernelShape, userAgent: string, who = owner) =>
   Effect.gen(function* () {
-    const minted = yield* kernel.invoke(webLogin, { origin: `https://${host}`, device: true }).pipe(withInvocation(who))
+    const minted = yield* kernel.invoke(webSignIn, { origin: `https://${host}`, device: true }).pipe(withInvocation(who))
     const code = minted.link.slice(minted.link.indexOf('#login=') + '#login='.length)
     const redeemed = yield* kernel.invoke(webRedeem, { code, host, userAgent })
 
@@ -145,10 +145,10 @@ describe('phone lock', () => {
       assert.strictEqual(tries.filter(refusal => refusal.message.startsWith('too many')).length, 3, 'only five were read')
       yield* TestClock.adjust('59 seconds')
       const early = yield* Effect.flip(kernel.invoke(webPinUnlock, { ...phone, pin: '4071' }))
-      assert.match(early.message, /too many wrong PINs: try again in 1 minute/)
+      assert.match(early.message, /too many wrong PINs: retry in 1 minute/)
       yield* TestClock.adjust('1 second')
       const sixth = yield* Effect.flip(kernel.invoke(webPinUnlock, { ...phone, pin: '0008' }))
-      assert.match(sixth.message, /try again in 5 minutes/)
+      assert.match(sixth.message, /retry in 5 minutes/)
       yield* TestClock.adjust('5 minutes')
       yield* kernel.invoke(webPinUnlock, { ...phone, pin: '4071' })
       assert.isTrue(yield* opens(credentials, phone))
@@ -203,7 +203,7 @@ describe('phone lock', () => {
       assert.isFalse((yield* kernel.invoke(webPinStatus, other)).configured)
 
       const link = yield* kernel
-        .invoke(webGuestLogin, {
+        .invoke(webGuestSignIn, {
           prefix: 'guest:inv_1',
           ceiling: '@guest',
           maxUses: 1,

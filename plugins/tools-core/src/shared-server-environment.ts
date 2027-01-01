@@ -19,7 +19,7 @@ class MissingDefaultEnvironment extends Schema.TaggedError<MissingDefaultEnviron
  * The environment a tool starts from, in a shared server that boots one runtime per project and serves every terminal
  * attached to it: it belongs to the calling thread, never to the process and never to another terminal.
  *
- * 1. a thread bound to a session gets that terminal's environment;
+ * 1. a thread bound to a session gets that terminal's environment, unless the turn is not the terminal owner's (a guest's);
  * 2. a thread in a project a session booted gets that project's environment, which is the allowlist subset and never a
  *    terminal's full environment;
  * 3. anything else keeps the previous implementation, this process's environment: the daemon's allowlist.
@@ -35,7 +35,7 @@ export const sharedServerEnvironment = (sessions: SharedServerEnvironmentShape) 
     run: (_input, previous) =>
       Effect.gen(function* () {
         const invocation = yield* CurrentInvocation
-        const bound = sessions.envFor(invocation.scope.thread)
+        const bound = sessions.envFor(invocation.scope.thread, invocation.participant)
         if (Option.isSome(bound)) return { env: withoutContextVariables(bound.value) }
         const project = sessions.projectEnv(invocation.scope.project)
         if (Option.isSome(project)) return { env: withoutContextVariables(project.value) }

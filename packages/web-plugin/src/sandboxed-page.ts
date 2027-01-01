@@ -53,7 +53,7 @@ const heightReporter =
 export interface PageStatePort {
   /** A frame is ready. `post` sends one message to it. */
   // oxlint-disable-next-line antislop/no-unknown-parameters -- the decoder entry: a frame may post anything, and `receive` decodes it
-  readonly attach: (post: (message: PageStateValues) => void) => { readonly receive: (data: unknown) => void; readonly detach: () => void }
+  readonly attach: (post: (message: PageStateValues | PageFollowPlace) => void) => { readonly receive: (data: unknown) => void; readonly detach: () => void }
   /** The frame was drawn without its scripts, so nothing on it can be saved. */
   readonly withoutScripts: () => void
 }
@@ -125,6 +125,32 @@ export const PageCompose = Schema.Struct({
 })
 export type PageCompose = typeof PageCompose.Type
 
+/**
+ * Where the person is inside the page, as the page's `notre.place({ item, offset })` tells it: `item` is the `data-anchor`
+ * of the part on screen (optional: without it, `offset` is how far down the whole page is), `offset` how far down that
+ * part is, from 0 (its top) to 1 (its end). A person who follows somebody into the page is shown the same part.
+ */
+export const PagePlace = Schema.Struct({
+  type: Schema.Literal('notre.place'),
+  item: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 200))),
+  offset: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+})
+export type PagePlace = typeof PagePlace.Type
+
+/**
+ * The person acted inside the page by themselves: scrolled it, pressed a key in it or pressed in it. A person who follows
+ * somebody stops following on it, as on any other input of theirs; the page's own echo of a scroll the app made is not one.
+ */
+export const PageActed = Schema.Struct({ type: Schema.Literal('notre.page-acted') })
+export type PageActed = typeof PageActed.Type
+
+/** The place the followed person is at, as the app tells a frame of the page they follow: the frame scrolls there. */
+export interface PageFollowPlace {
+  readonly type: 'notre.state-place'
+  readonly item?: string
+  readonly offset: number
+}
+
 const errorScript = `(() => {
   let left = 20
   const textOf = value => {
@@ -183,6 +209,15 @@ const rememberHeight = (key: string, height: number) => {
   lastHeights.set(key, height)
   const oldest = lastHeights.keys().next()
   if (lastHeights.size > lastHeightsKept && oldest.done !== true) lastHeights.delete(oldest.value)
+}
+
+/**
+ * The frame's own top and bottom borders: a bordered frame keeps them inside its height, so a page that asked for its own
+ * height would get that much less and lose its last line.
+ */
+const bordersOf = (frame: HTMLIFrameElement) => {
+  const style = globalThis.getComputedStyle(frame)
+  return (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.borderBottomWidth) || 0)
 }
 
 /** One listener for as long as the frame is mounted. */
@@ -270,8 +305,9 @@ const DrawPage = Mount.make(
           }
           const height = SandboxedPage.fittedHeight({ data, fit: now.fit })
           if (Option.isNone(height)) return
-          frame.style.height = `${height.value}px`
-          rememberHeight(heightKey(frame, now.source), height.value)
+          const box = height.value + bordersOf(frame)
+          frame.style.height = `${box}px`
+          rememberHeight(heightKey(frame, now.source), box)
         },
       })
       const draw = (next: typeof args) =>

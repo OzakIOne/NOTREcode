@@ -1,6 +1,6 @@
 import type { InvokeError, WireError } from '@notrecode/kernel/errors'
 import type { ToolDescriptor } from '@notrecode/runtime-contracts/exposure'
-import { Effect, Option, Ref, Schema } from 'effect'
+import { Effect, Option, Ref, Schema, SchemaRepresentation } from 'effect'
 import { correlationPrefix, type PageAction, pageToolPrefix, type Writable } from './contracts.ts'
 
 /**
@@ -135,7 +135,7 @@ const operationTool = (options: { readonly tool: ToolDescriptor; readonly kernel
   return {
     name: tool.operation,
     description: destructive
-      ? `${tool.description} Destructive: it runs only with its confirmation field set to true; call it only when the user asked for exactly this.`
+      ? `${tool.description} Destructive: it runs only with its confirmation field set to true; call it only when the person asked for exactly this.`
       : tool.description,
     annotations: { readOnlyHint: tool.readOnly, untrustedContentHint: true, consequentialHint: !tool.readOnly || destructive },
     ...optional,
@@ -191,7 +191,10 @@ const pageTool = <Message>(options: {
     name,
     title: action.title,
     description: action.description,
-    inputSchema: Option.getOrElse(toJsonObject(Schema.toJsonSchemaDocument(action.input).schema), () => ({ type: 'object' })),
+    inputSchema: Option.getOrElse(
+      toJsonObject(SchemaRepresentation.toJsonSchemaDocument(SchemaRepresentation.toRepresentation(Schema.toCodecJson(action.input).ast)).schema),
+      () => ({ type: 'object' }),
+    ),
     annotations: { readOnlyHint: action.readOnly ?? false, consequentialHint: action.destructive ?? false },
     execute: input =>
       // oxlint-disable-next-line effect-antislop/no-domain-effect-run -- `execute` is the WebMCP draft's own callback: the page must answer a Promise, so this is the browser boundary and the last place that can run the program
@@ -223,7 +226,7 @@ const stateTool = <State>(state: () => State): ModelContextTool => ({
   name: `${pageToolPrefix}state`,
   title: 'What the page shows',
   description:
-    'The web UI as the user sees it now: connection, the panels of the layout (groups, tabs, the focused one), the thread the chrome acts on, and which overlays are open. Read-only; every page.* action answers with it too.',
+    'The web UI as the person sees it now: connection, the panels of the layout (groups, tabs, the focused one), the thread the chrome acts on, and which overlays are open. Read-only; every page.* action answers with it too.',
   inputSchema: { type: 'object', properties: {} },
   annotations: { readOnlyHint: true },
   execute: () => Promise.resolve(answer(Option.getOrElse(toJson(state()), () => null))),

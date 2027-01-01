@@ -6,7 +6,7 @@
 │ │ ⏎                   History                                              │ │
 │ │ e                   Enable twice                                         │ │
 │ │ d                   Disable twice                                        │ │
-│ │ f                   Fire twice                                           │ │
+│ │ f                   Run now twice                                        │ │
 │ │ p                   Preview                                              │ │
 │ │ x                   Remove twice                                         │ │
 │ │ ctrl+p              palette: actions and every exposed operation         │ │
@@ -18,7 +18,7 @@
 │ │ ctrl+b              toggle sidebar                                       │ │
 │ │ f1                  these keys                                           │ │
 │ │ ctrl+q              quit                                                 │─┘
-│ │ ctrl+c              interrupt the run, else clear the composer, else qu… │─┐
+│ │ ctrl+c              stop the run, else clear the composer, else quit     │─┐
 │ └──────────────────────────────────────────────────────────────────────────┘ │
 └──────────────────────┘└──────────────────────────────────────────────────────┘
  local  ● idle  default  pair <lease>  esc close · ←→ page · c a here, context

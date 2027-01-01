@@ -3,7 +3,15 @@
 Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 1 of 5. Audit rows D1, D2, D7 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: P1 is split in two for executors. P1a (rooms, kinds, coalescing and rights in one process) is being built by an executor (thread a2e067bf); P1b carries the values across processes through `@notrecode/events-bus` and adds the two-process fleet test.
+Resume here: P1a (rooms, kinds, coalescing and rights in one process) and its exposure entries are with the landing
+lead; P1b (change pwumtlwn: each process's room hub publishes its changes on the events bus `presence.rooms` topic and
+applies the others') is handed over unverified (owner's order 416mw5f0), to land only with P1c. P1c (change ommwnzkv) is handed over
+unverified: a bus topic marked `onDisk: false` never reaches a transport that writes to disk, and `presence.rooms` is one,
+so caret values stay off `bus_events` (PC3). Its known limits: a local offset restarts from the head after a restart,
+and a batched publish of such a topic is sent at once. Open before P1 is done: on a SQLite home room values now stay in
+their process, and P4 keeps values out of the lease table, so the P1 row's two-process test has no path for values yet
+(a cross-process channel that writes nothing down is to be decided with the bus's owner). Next P2 and P3; P4 then
+carries membership across processes and ends a member with its connection.
 
 ## 1. The question
 
@@ -57,6 +65,9 @@ a Yjs relative position, a selection id), replaced whole, never stored, gone whe
 | P4    | Thread leases become the `thread` room. Leases are SQLite rows today (`presence_leases`, `plugins/presence/src/store.ts:24`) so several processes on one home share them: the room keeps that table as its cross-process store, values stay out of it (PC3) | the existing presence tests stay green; one new test reads the same list through `presence.room.watch`; the two-process test of P1 passes on leases                                                                                                                                                                             |
 | P5    | One federation forwarder for rooms; `remote-presence.ts`' lease case goes. `drafts.cursor` keeps its forwarding in `remote-drafts.ts:31` until plan 41 R1 moves its callers in one change                                                                   | system test on a fleet host: a guest installation's cursor reaches the host room; a hidden guest sends nothing; a co-editor across installations still shows typing and a remote caret                                                                                                                                          |
 | P6    | `openRoom` and the kit's cursor overlay and face stack                                                                                                                                                                                                      | web-testing: two panels of the same kind keep separate rooms (Writing plugins 7); keyboard-only follow and unfollow; 390 px screenshots                                                                                                                                                                                         |
+
+- [ ] P5b: room events (P2 `presence.room.broadcast`) cross installations through P5's forwarder, with the same rate limit on the host. Starts when P2 (ff211491) and P5 (faa9aa26) are stacked or on main
+      ^p5bvnts3
 
 Moving `drafts.cursor` and `sharedPanels.look`/`show` onto rooms is plan 41 R1–R2.
 

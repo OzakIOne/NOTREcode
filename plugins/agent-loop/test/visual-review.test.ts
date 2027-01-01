@@ -410,7 +410,7 @@ describe('a visual review', () => {
 
           return { selected: answer?.selected, custom: answer?.custom, comment: review?.comment }
         })
-        const line = 'Comment on the whole review: Does it work offline too?'
+        const line = 'Comment on the whole visual review: Does it work offline too?'
         const comment = 'Does it work offline too?'
         assert.deepStrictEqual(yield* sentWith('good', `  ${comment}\n`), { selected: ['Good'], custom: line, comment })
         assert.deepStrictEqual(yield* sentWith('change', comment), { selected: ['Change this'], custom: `2. Change 1: More room\n${line}`, comment })
@@ -544,7 +544,7 @@ describe('a visual review', () => {
             Stored,
           )
 
-          return JSON.stringify(yield* kernel.invokeEncoded('triggers.fire', { id: trigger.id }))
+          return JSON.stringify(yield* kernel.invokeEncoded('triggers.runNow', { id: trigger.id }))
         })
         // The trigger's history keeps a refusal's hint.
         const refusal = 'Answer it in the thread'

@@ -66,7 +66,7 @@ export interface RemoteProcessesOptions {
 /** The last record of a process whose machine does not answer: what was running there may still run. */
 const unanswered = (workerId: string, record: Process): Process =>
   record.status === 'running' || record.status === 'orphaned'
-    ? { ...record, status: 'unknown', note: `${workerId} does not answer; it was ${record.status} when last read. \`notre fleet hosts\` shows the machine.` }
+    ? { ...record, status: 'unknown', note: `${workerId} does not answer; it was ${record.status} when last read. \`notre fleet machines\` shows the machine.` }
     : record
 
 /** A record held from an earlier read, while the machine takes its time over this one. */
@@ -146,8 +146,8 @@ export const remoteProcesses = Effect.fn('remote processes make')(function* (coo
             () =>
               new ProcessControlFailure({
                 operation: `processes.${op} on ${workerId}`,
-                message: 'the worker answered an error this host cannot read',
-                hint: 'Upgrade the host and that worker together (notre upgrade).',
+                message: 'the worker answered an error this machine cannot read',
+                hint: 'Update the machine and that worker together (notre update).',
               }),
           ),
           Effect.flatMap(Effect.fail),
@@ -158,8 +158,8 @@ export const remoteProcesses = Effect.fn('remote processes make')(function* (coo
           error =>
             new ProcessControlFailure({
               operation: `processes.${op} on ${workerId}`,
-              message: `the worker answered output this host cannot read: ${error.message}`,
-              hint: 'Upgrade the host and that worker together (notre upgrade).',
+              message: `the worker answered output this machine cannot read: ${error.message}`,
+              hint: 'Update the machine and that worker together (notre update).',
             }),
         ),
       )
@@ -350,14 +350,14 @@ export const remoteProcesses = Effect.fn('remote processes make')(function* (coo
           name: start.name,
           command: start.command,
           message: `${named.length === 1 ? `worker ${held} is` : `workers ${named.join(', ')} are`} paused, or limited to allowed hours, and a placed process has no end`,
-          hint: `\`notre fleet hosts\` shows which; let ${held} take it with \`notre fleet resume ${held}\` or \`notre fleet hours ${held} --always\`, or change \`placement\`.`,
+          hint: `\`notre fleet machines\` shows which; let ${held} take it with \`notre fleet resume ${held}\` or \`notre fleet hours ${held} --always\`, or change \`placement\`.`,
         })
       const asked = placement.workerId === undefined ? `a worker with labels ${(placement.labels ?? []).join(', ')}` : `worker ${placement.workerId}`
       return yield* new ProcessStartFailed({
         name: start.name,
         command: start.command,
         message: `${asked} is not connected, or runs a notrecode without placed processes`,
-        hint: 'List the connected workers with fleet.workers; join or upgrade one (notre worker join, notre upgrade), or change `placement`.',
+        hint: 'List the connected workers with fleet.workers; join or update one (notre worker join, notre update), or change `placement`.',
       })
     })
 
@@ -431,7 +431,7 @@ export const remoteProcesses = Effect.fn('remote processes make')(function* (coo
           if (!workers.includes(input.worker))
             return yield* new FleetFailure({
               message: `worker ${input.worker} is not connected, or runs a notrecode without port tunnels`,
-              hint: 'List the connected workers with fleet.workers; upgrade that machine (notre upgrade) and rejoin it.',
+              hint: 'List the connected workers with fleet.workers; update that machine (notre update) and rejoin it.',
             })
           const localPort = yield* tunnel(input.worker, input.port).pipe(
             Effect.mapError(

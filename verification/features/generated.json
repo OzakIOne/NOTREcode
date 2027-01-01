@@ -646,7 +646,7 @@
       "cli": {
         "files": [
           "plugins/ai-accounts/artifacts/generated/accounts.add.txt",
-          "plugins/ai-accounts/artifacts/generated/accounts.login.txt",
+          "plugins/ai-accounts/artifacts/generated/accounts.signIn.txt",
           "plugins/ai-accounts/artifacts/generated/accounts.enable.txt",
           "plugins/ai-accounts/artifacts/generated/accounts.remove.txt",
           "plugins/ai-accounts/artifacts/generated/secrets.set.txt",
@@ -654,7 +654,7 @@
         ],
         "from": [
           "op:accounts.add",
-          "op:accounts.login",
+          "op:accounts.signIn",
           "op:accounts.enable",
           "op:accounts.remove",
           "op:secrets.set",
@@ -2572,16 +2572,16 @@
         "files": [
           "plugins/threads/artifacts/generated/threads.archive.txt",
           "plugins/threads/artifacts/generated/threads.unarchive.txt",
-          "plugins/threads/artifacts/generated/threads.purgeable.txt",
-          "plugins/threads/artifacts/generated/threads.purge.txt",
+          "plugins/threads/artifacts/generated/threads.deletable.txt",
+          "plugins/threads/artifacts/generated/threads.delete.txt",
           "plugins/threads/artifacts/generated/threads.housekeeping.txt",
           "plugins/threads/artifacts/generated/threads.archiveHolds.txt"
         ],
         "from": [
           "op:threads.archive",
           "op:threads.unarchive",
-          "op:threads.purgeable",
-          "op:threads.purge",
+          "op:threads.deletable",
+          "op:threads.delete",
           "op:threads.housekeeping",
           "op:threads.archiveHolds"
         ]

@@ -41,7 +41,7 @@ const keyOf = (row: ScreenRow) => {
 
 const attempts = (count: number) => TextKit.plural({ count: count, one: 'attempt' })
 
-const state = (cancelled: boolean) => (cancelled ? 'cancelled' : 'open')
+const state = (cancelled: boolean) => (cancelled ? 'stopped' : 'open')
 
 /** Every batch newest first, each with one row per attempt under it, or one row naming what starts the first. */
 const rows = (output: Schema.Json): ReadonlyArray<ScreenRow> => {
@@ -73,7 +73,7 @@ const rows = (output: Schema.Json): ReadonlyArray<ScreenRow> => {
 const detailText = (output: Schema.Json): string => {
   const batch = ScreenSpecs.decode(BestOfBatch, output)
   return [
-    `${batch.task} · ${batch.id.slice(0, 8)} · ${batch.cancelledAt === null ? 'open' : `cancelled ${moment(batch.cancelledAt)}`}`,
+    `${batch.task} · ${batch.id.slice(0, 8)} · ${batch.cancelledAt === null ? 'open' : `stopped ${moment(batch.cancelledAt)}`}`,
     `started ${moment(batch.createdAt)} on thread ${batch.threadId} · base ${batch.base ?? 'shared: every attempt works in the coordinator’s workspace'}`,
     ...batch.candidates.map(
       candidate =>
@@ -137,7 +137,7 @@ const cancelledText = (output: Schema.Json): string => {
   const stopped = result.cancelled.length
   return [
     stopped === 0
-      ? 'nothing was still running: the batch is marked cancelled, and every attempt keeps its thread and workspace as evidence'
+      ? 'nothing was still running: the batch is marked stopped, and every attempt keeps its thread and workspace as evidence'
       : `cancelled ${attempts(stopped)}: their threads and workspaces stay as evidence`,
     `${result.batch.task} · ${result.batch.id.slice(0, 8)} · cancelled ${moment(result.batch.cancelledAt ?? result.batch.createdAt)}`,
     ...result.batch.candidates.map(
@@ -157,8 +157,7 @@ const keepInput = (row: ScreenRow): Schema.Json => {
 /** What `x` sends, or why this row has nothing to cancel: a batch already cancelled runs nothing. */
 const cancelInput = (row: ScreenRow): Schema.Json => {
   const key = keyOf(row)
-  if (key.cancelled)
-    throw new Error(`that fan-out is cancelled already: nothing it started is still running; \`notre best-of start --task "…"\` starts another`)
+  if (key.cancelled) throw new Error(`that fan-out is stopped already: nothing it started is still running; \`notre best-of start --task "…"\` starts another`)
   return { batch: key.batch }
 }
 

@@ -3,7 +3,7 @@ import { contributeEach } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin } from '@notrecode/runtime'
-import { threadsArchive, threadsPurge } from '@notrecode/threads/contracts'
+import { threadsArchive, threadsDelete } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
 import { threadsShare } from '../src/contracts.ts'
 import { agentOf, alice, bob, boot, type Calls, carol, dave, decodeId, guest, job, reviewsOf, root, sceneWith, type Threads } from './thread-scene.ts'
@@ -53,7 +53,7 @@ const steering = ({ id, trigger, ask }: On): ReadonlyArray<Call> => [
   ['triggers.update', { id: trigger, name: 'Renamed' }],
   ['triggers.disable', { id: trigger }],
   ['triggers.enable', { id: trigger }],
-  ['triggers.fire', { id: trigger, dryRun: true }],
+  ['triggers.runNow', { id: trigger, dryRun: true }],
   ['workspaces.create', { thread: id }],
   ['workspaces.snapshot', { thread: id, message: 'chore: keep' }],
   ['workspaces.repairBase', { thread: id }],
@@ -78,7 +78,7 @@ const approving = ({ id, review }: On): ReadonlyArray<Call> => [
   ['integrations.dismiss', { thread: id }],
   ['reviews.requestChanges', { reviewId: review, text: 'once more' }],
   ['reviews.reject', { reviewId: review }],
-  ['reviews.accept', { reviewId: review }],
+  ['reviews.accept', { reviewIds: [review] }],
 ]
 const managing = ({ id }: On): ReadonlyArray<Call> => [['workspaces.remove', { thread: id, confirm: true }]]
 const commenting = ({ review }: On): ReadonlyArray<Call> => [['reviews.comment', { reviewId: review, file: 'plan.txt', line: 1, body: 'why?' }]]
@@ -94,10 +94,10 @@ const refused = (made: Scene, who: Invocation, all: ReadonlyArray<Call>, expecte
       }),
     { discard: true },
   )
-const withQueue = { also: ['integration-queue'], inProject: true }
+const withQueue = { inProject: true }
 /** A supervisor that starts nothing and answers as if it had. */
 const withStarts = {
-  also: ['processes'],
+  settings: { processes: {} },
   own: [
     builtin({
       id: 'fixture-starts',
@@ -140,7 +140,7 @@ const started = {
 
 /** Files that are never written: the answer says they were. */
 const withWrites = {
-  also: ['tools'],
+  settings: { tools: {} },
   own: [
     builtin({
       id: 'fixture-writes',
@@ -358,7 +358,7 @@ describe('a change to a thread needs the right to make it there', () => {
           'member',
         )
       }),
-      { also: ['goals'], inProject: true },
+      { inProject: true },
     ),
   )
 
@@ -457,7 +457,7 @@ describe('a change to a thread needs the right to make it there', () => {
         const made = yield* scene
         const { kernel, shared } = made
         yield* kernel.invoke(threadsArchive, { thread: shared.id }).pipe(withInvocation(root))
-        yield* kernel.invoke(threadsPurge, { threads: [shared.id], confirm: true }).pipe(withInvocation(root))
+        yield* kernel.invoke(threadsDelete, { threads: [shared.id], confirm: true }).pipe(withInvocation(root))
         const all = [steering, approving, managing, commenting, viewing].flatMap(of => of(on(made, 'shared')))
         for (const who of [alice, dave, bob, agentOf(dave), carol, guest]) yield* refused(made, who, all, true, who.participant.id)
       }),

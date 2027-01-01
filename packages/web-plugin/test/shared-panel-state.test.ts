@@ -1,8 +1,10 @@
 import { assert, describe, it } from '@effect/vitest'
-import { SharedPanelRefused } from '@notrecode/runtime-contracts/shared-panel-feed'
+import { type SharedPanelEntry, SharedPanelRefused, type SharedPanelsWatchElement } from '@notrecode/runtime-contracts/shared-panel-feed'
+import { Disconnected } from '@notrecode/transport/client'
 import { Schema } from 'effect'
 import {
   answered,
+  ballotOf,
   type Call,
   changed,
   changedTogether,
@@ -17,8 +19,10 @@ import {
   type PanelState,
   received,
   refused,
+  rights,
   restored,
   shownValues,
+  sinceOf,
   take,
   useMine,
   wireChanges,
@@ -63,11 +67,30 @@ describe('a call refused as late', () => {
   })
 })
 
+describe('the line on how votes are seen (^pgbaxt3k)', () => {
+  const values = (personal: 'shared' | 'secret' | null) => ({
+    _tag: 'Values' as const,
+    panel: 'one',
+    closed: null,
+    all: false,
+    entries: [],
+    you: null,
+    upTo: 0,
+    personal,
+  })
+
+  it('says that everybody who can read the thread sees each vote, only where the kind shows every vote', () => {
+    assert.strictEqual(ballotOf(received(emptyPanel, values('shared'))), 'Everybody who can read this thread sees each vote.')
+    assert.isNull(ballotOf(received(emptyPanel, values('secret'))))
+    assert.isNull(ballotOf(received(emptyPanel, values(null))))
+  })
+})
+
 describe('a panel whose id stands for another one now', () => {
   it('drops a message that was still being sent again and tells the person why its changes stayed here', () => {
     const sending: Call = { count: 2, changes: new Map([['a', change(1)]]), single: false, lost: false, together: false, fulls: 0 }
     const state: PanelState = { ...emptyPanel, panel: 'one', sending, failed: { message: 'x' } }
-    const next = received(state, { _tag: 'Values', panel: 'two', closed: null, all: false, entries: [], you: null, upTo: 0 })
+    const next = received(state, { _tag: 'Values', panel: 'two', closed: null, all: false, entries: [], you: null, upTo: 0, personal: null })
     assert.isUndefined(next.failed)
     assert.deepStrictEqual(noticeOf(next), {
       kind: 'failed',
@@ -454,6 +477,7 @@ describe('a page keeps one value per person (^pgmyvt3k)', () => {
         { key: 'person/cd34/vote', value: 'C', revision: 2 },
       ],
       you,
+      personal: null,
       upTo: 2,
     })
 
@@ -470,5 +494,100 @@ describe('a page keeps one value per person (^pgmyvt3k)', () => {
   it('leaves a key as it is when nobody watches as a person (a kind that keeps no own values)', () => {
     const next = changed(watched(null), 'me/vote', { value: 'A', held: false }, true)
     assert.deepStrictEqual(shownValues(next).values, { 'person/ab12/vote': 'B', 'person/cd34/vote': 'C', 'me/vote': 'A' })
+  })
+})
+
+describe('the feed resumes from what was applied (S4a)', () => {
+  const entry = (key: string, value: number, revision: number): SharedPanelEntry => ({ key, value, revision })
+  const values = (fields: Partial<Omit<SharedPanelsWatchElement, '_tag'>>): SharedPanelsWatchElement => ({
+    _tag: 'Values',
+    panel: 'p',
+    closed: null,
+    all: false,
+    entries: [],
+    you: null,
+    personal: null,
+    upTo: 0,
+    ...fields,
+  })
+  /** A panel read in full, with the person allowed to write, as a view holds it once the feed answered. */
+  const live = (fields: Partial<Omit<SharedPanelsWatchElement, '_tag'>>): PanelState =>
+    rights(received({ ...emptyPanel, connected: true }, values({ all: true, ...fields })), true)
+
+  it('a watch that starts again asks from the revision it applied last, and none while no panel stands behind the id', () => {
+    const first = live({ entries: [entry('a', 1, 1)], upTo: 1 })
+    assert.deepStrictEqual(sinceOf(first), { panel: 'p', revision: 1 })
+    // The lost connection keeps what was applied: the next watch asks from there.
+    assert.deepStrictEqual(sinceOf(connection(first, false)), { panel: 'p', revision: 1 })
+    const again = received(connection(connection(first, false), true), values({ entries: [entry('a', 2, 2)], upTo: 2 }))
+    assert.deepStrictEqual(sinceOf(again), { panel: 'p', revision: 2 })
+    assert.isUndefined(sinceOf(emptyPanel))
+    assert.isUndefined(sinceOf(live({ panel: null, upTo: 0 })))
+  })
+
+  it('a partial answer after reconnect and a full answer both end equal to a fresh read', () => {
+    // The panel as the server holds it: a is 2 (revision 3), b was removed (revision 4), c is 7 (revision 5).
+    const applied = live({ entries: [entry('a', 1, 1), entry('b', 5, 2)], upTo: 2 })
+    const reconnected = connection(connection(applied, false), true)
+    const partial = received(reconnected, values({ entries: [entry('a', 2, 3), { key: 'b', revision: 4 }, entry('c', 7, 5)], upTo: 5 }))
+    const full = received(reconnected, values({ all: true, entries: [entry('a', 2, 3), { key: 'b', revision: 4 }, entry('c', 7, 5)], upTo: 5 }))
+    const fresh = received(emptyPanel, values({ all: true, entries: [entry('a', 2, 3), { key: 'b', revision: 4 }, entry('c', 7, 5)], upTo: 5 }))
+    assert.deepStrictEqual(shownValues(partial).values, { a: 2, c: 7 })
+    assert.deepStrictEqual(shownValues(partial), shownValues(fresh))
+    assert.deepStrictEqual(shownValues(full), shownValues(fresh))
+    assert.deepStrictEqual(sinceOf(partial), { panel: 'p', revision: 5 })
+    // The entries are known as of this connection, so a change made now may be sent.
+    assert.isTrue(partial.fresh)
+    assert.isTrue(full.fresh)
+  })
+
+  it('two writes with a change from elsewhere between them end at a fresh read and never show the value from before the second write', () => {
+    const start = live({ entries: [entry('a', 0, 1), entry('b', 0, 1)], upTo: 1 })
+    const one = changed(start, 'a', { value: 1, held: false }, true)
+    const [first, inFlight] = take(one)
+    assert.isDefined(first)
+    assert.strictEqual(shownValues(inFlight).values.a, 1)
+    // Somebody else sets b while the first write is on its way.
+    const remote = received(inFlight, values({ entries: [entry('b', 5, 2)], upTo: 2 }))
+    const two = changed(remote, 'a', { value: 2, held: false }, true)
+    assert.deepStrictEqual(shownValues(two).values, { a: 2, b: 5 })
+    const settled = answered(two, first!, { panel: 'p', changes: [{ saved: true, entry: entry('a', 1, 3) }] })
+    // The second write is still waiting: the view shows it, not the first one's answer.
+    assert.deepStrictEqual(shownValues(settled).values, { a: 2, b: 5 })
+    const [second, sent] = take(settled)
+    assert.isDefined(second)
+    const done = answered(sent, second!, { panel: 'p', changes: [{ saved: true, entry: entry('a', 2, 4) }] })
+    assert.deepStrictEqual(
+      shownValues(done).values,
+      shownValues(received(emptyPanel, values({ all: true, entries: [entry('a', 2, 4), entry('b', 5, 2)], upTo: 4 }))).values,
+    )
+    assert.deepStrictEqual(shownValues(done).values, { a: 2, b: 5 })
+  })
+
+  it('a mark pressed twice while offline is sent once after reconnect', () => {
+    const offline = connection(live({ entries: [], upTo: 0 }), false)
+    const pressedOnce = changed(offline, 'mark', { value: true, held: true }, true)
+    const pressedTwice = changed(pressedOnce, 'mark', { value: true, held: true }, true)
+    assert.strictEqual(pressedTwice.waiting.size, 1)
+    const back = received(connection(pressedTwice, true), values({ all: true, upTo: 0 }))
+    const [call, sent] = take(back)
+    assert.isDefined(call)
+    assert.deepStrictEqual([...call!.changes.keys()], ['mark'])
+    const done = answered(sent, call!, { panel: 'p', changes: [{ saved: true, entry: entry('mark', 1, 1) }] })
+    // Nothing is left to send: the second press was not a second call.
+    assert.isUndefined(take(done)[0])
+  })
+
+  it('a live change after the first answer is not a fresh read: a call lost after it waits for the next first answer', () => {
+    const start = live({ entries: [entry('a', 0, 1)], upTo: 1 })
+    const [call, sent] = take(changed(start, 'a', { value: 1, held: false }, true))
+    assert.isDefined(call)
+    const afterLive = received(sent, values({ entries: [entry('b', 3, 2)], upTo: 2 }))
+    assert.strictEqual(afterLive.fulls, start.fulls, 'one live change does not count as a reading of every entry')
+    assert.strictEqual(afterLive.upTo, 2, 'but it moves the revision a watch resumes from')
+    // The call's failure can reach the state before the feed says the connection went: only a reading of every entry
+    // after the call went out keeps the state fresh then.
+    const lostAfter = refused(afterLive, call!, new Disconnected({ message: 'cut' }))
+    assert.isFalse(lostAfter.fresh, 'a call lost after a live change waits for the next first answer')
   })
 })

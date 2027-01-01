@@ -51,6 +51,7 @@
     "@notrecode/runtime": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/skills": "workspace:*",
+    "@notrecode/storage": "workspace:*",
     "@notrecode/themes": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",

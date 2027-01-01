@@ -1,5 +1,5 @@
-import type { TrackerFailure, TrackerSource } from '@notrecode/backlog/contracts'
-import { githubTrackerFailure } from '@notrecode/backlog/trackers/github'
+import type { TrackerSource } from '@notrecode/outside-sync/sources'
+import { githubTrackerFailure, type TrackerFailure } from '@notrecode/backlog/contracts'
 import { makeGithubGh } from '@notrecode/host/github-cli'
 import type { PullPage, RemoteEntity, WriteRequest, Written } from '@notrecode/outside-sync/contracts'
 import { WorkstreamFailure } from '@notrecode/workstream/contracts'
@@ -96,7 +96,7 @@ export const GithubWorkBackend = Effect.fn('workstream github backend')(function
         error =>
           new WorkstreamFailure({
             message: `gh api printed unexpected JSON: ${error.message}`,
-            hint: 'Update the GitHub CLI and check that the login can read milestones.',
+            hint: 'Update the GitHub CLI and check that the sign-in can read milestones.',
           }),
       ),
     )
@@ -202,5 +202,5 @@ export const GithubWorkBackend = Effect.fn('workstream github backend')(function
       Effect.withSpan('workstream github write', { attributes: { op: request.op } }),
     )
 
-  return { pull, write }
+  return { pull, write, source }
 })

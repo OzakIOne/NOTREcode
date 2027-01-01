@@ -1,3 +1,4 @@
+import { Receipts } from '../src/receipt.ts'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
@@ -176,17 +177,17 @@ describe('the Leftovers panel', () => {
           ...open,
           id: 'trigger:trg_1',
           title: 'Automation: check the build',
-          plan: { verb: 'turn-off', label: 'Turn off', why: 'can be turned on again', tone: 'plain', by: null, credit: null },
+          plan: { verb: 'turn-off', label: 'Disable', why: 'can be enabled again', tone: 'plain', by: null, credit: null },
         }),
       ]
       const s = yield* HtmlScene.make(PanelNoDeps, {})
       s.resolve(OpenLeftovers, PanelMessage.Opened({ ...url.defaults, thread: 't1' })).resolve(LoadLeftovers, loaded(planned))
-      s.expect(Locator.text('Turn off 1 automation · keep 1 branch')).toExist()
+      s.expect(Locator.text('Disable 1 trigger · keep 1 branch')).toExist()
       s.expect(Locator.text('Could not be read')).toBeAbsent()
       s.expect(Locator.attr('data-leftover-verb', 'keep')).toExist()
-      s.expect(Locator.text('Will turn off')).toExist()
+      s.expect(Locator.text('Will disable')).toExist()
       s.expect(Locator.text('bookmark x is kept: it is not on main.')).toExist()
-      s.expect(Locator.attr('data-leftover-verb', 'turn-off')).toHaveText('Will turn off')
+      s.expect(Locator.attr('data-leftover-verb', 'turn-off')).toHaveText('Will disable')
       // A short clean-up is read whole: no search, no sections, no box to tick, and no size nobody measured.
       s.expect(Locator.attr('data-leftovers-few', '')).toExist()
       s.expect(Locator.attr('type', 'search')).toBeAbsent()
@@ -211,7 +212,7 @@ describe('the Leftovers panel', () => {
         leftover({
           id: 'trigger:trg_1',
           title: 'Automation: check the build',
-          plan: { verb: 'turn-off', label: 'Turn off', why: 'can be turned on again', tone: 'plain', by: null, credit: null },
+          plan: { verb: 'turn-off', label: 'Disable', why: 'can be enabled again', tone: 'plain', by: null, credit: null },
         }),
         leftover({
           id: 'owned:tmp/a',
@@ -241,21 +242,21 @@ describe('the Leftovers panel', () => {
         }),
       )
       // The question names the clean-up, the button says what it does to each kind.
-      s.expect(Locator.attr('data-receipt-run', 'remove')).toHaveText('Turn off 1 automation, delete 1 scratch folder')
+      s.expect(Locator.attr('data-receipt-run', 'remove')).toHaveText('Disable 1 trigger, delete 1 scratch folder')
       s.expect(Locator.attr('data-receipt', 'remove')).toHaveText(/^Clean up this thread\?/u)
       s.expect(Locator.attr('data-receipt-group', 'Automation: check the build')).toHaveText('Automation: check the build')
       s.expect(Locator.attr('data-receipt-group', 'Scratch folder')).toHaveText('Scratch folderscratch files')
       // What cannot be undone stands by name right above the button; what a failure skips names only the verbs planned.
       s.expect(Locator.attr('data-receipt-final', '')).toHaveText('Cannot be undone: deleting “Scratch folder”.')
       // And what a person can still get back, with the way to do it.
-      s.expect(Locator.attr('data-receipt-back', '')).toHaveText('What you can recover: 1 automation, by turning it on again.')
+      s.expect(Locator.attr('data-receipt-back', '')).toHaveText('What you can keep a copy of: 1 trigger, by enabling it again.')
       // A very low window hides that line and says the same in one, beside the button.
       s.expect(Locator.attr('data-receipt-final-short', '')).toHaveText('Deletes 1 scratch folder for good')
-      s.expect(Locator.attr('data-receipt-failure', '')).toHaveText('If turning off the automation fails, nothing is deleted.')
+      s.expect(Locator.attr('data-receipt-failure', '')).toHaveText('If disabling the trigger fails, nothing is deleted.')
       // What stays is part of the answer, with its reason.
       s.expect(Locator.attr('data-receipt-kept', 'Branch x')).toHaveText('Branch xbookmark x is kept: it is not on main.')
       // Every row stands under what happens to it, in the order the clean-up runs.
-      s.expect(Locator.attr('data-receipt-section', 'turn-off')).toHaveText(/^Turn off1 automation· can be turned on again/u)
+      s.expect(Locator.attr('data-receipt-section', 'turn-off')).toHaveText(/^Disable1 trigger· can be enabled again/u)
       s.expect(Locator.attr('data-receipt-section', 'delete')).toHaveText(/^Delete1 scratch folder/u)
       s.expect(Locator.attr('data-receipt-section', 'keep')).toHaveText(/^Keep1 branch· left as it is/u)
       // A refusal is said in the dialog, which covers the page's own error line, and its answers stay.
@@ -272,7 +273,7 @@ describe('the Leftovers panel', () => {
         id: 'trigger:trg_1',
         kind: 'trigger',
         title: 'Automation: check the build',
-        plan: { verb: 'turn-off', label: 'Turn off', why: 'can be turned on again', tone: 'plain', by: null, credit: null },
+        plan: { verb: 'turn-off', label: 'Disable', why: 'can be enabled again', tone: 'plain', by: null, credit: null },
       })
       const brief = 'after.png, before.png, before.html, after.html, report.md'
       const why = `5 unsaved files: ${brief}. Save them and the folder can be deleted`
@@ -371,7 +372,7 @@ describe('the Leftovers panel', () => {
       s.expect(Locator.attr('data-receipt-final', '')).toHaveText(
         `Cannot be undone: deleting the folder of “${folder.title}”, with any build output and caches in it.`,
       )
-      s.expect(Locator.attr('data-receipt-back', '')).toHaveText('What you can recover: 5 files, from their copies.')
+      s.expect(Locator.attr('data-receipt-back', '')).toHaveText('What you can keep a copy of: 5 files, from their copies.')
     }),
   )
 
@@ -404,7 +405,7 @@ describe('the Leftovers panel', () => {
       const wake = leftover({
         id: 'trigger:trg_1',
         title: 'Automation: check the build',
-        plan: { verb: 'turn-off', label: 'Turn off', why: 'can be turned on again', tone: 'plain', by: 'tester', credit: null },
+        plan: { verb: 'turn-off', label: 'Disable', why: 'can be enabled again', tone: 'plain', by: 'tester', credit: null },
       })
       const folder = (by: string, credit: string | null) =>
         leftover({ id: 'owned:tmp/a', title: 'Scratch folder', plan: { verb: 'delete', label: 'Delete', why: 'scratch files', tone: 'danger', by, credit } })
@@ -432,15 +433,15 @@ describe('the Leftovers panel', () => {
           return s
         })
       const one = yield* reviewed([wake, folder('tester', null)])
-      one.expect(Locator.attr('data-leftovers-summary', '')).toHaveText(/Turn off 1 automation · delete 1 scratch folder · started by tester/u)
+      one.expect(Locator.attr('data-leftovers-summary', '')).toHaveText(/Disable 1 trigger · delete 1 scratch folder · started by tester/u)
       one
         .expect(Locator.attr('data-receipt', 'remove'))
         .toHaveText(
-          /^Clean up this thread\?(?!started by).*Cannot be undone: deleting “Scratch folder”\..*for goodCancelTurn off 1 automation, delete 1 scratch folder$/u,
+          /^Clean up this thread\?(?!started by).*Cannot be undone: deleting “Scratch folder”\..*for goodCancelDisable 1 trigger, delete 1 scratch folder$/u,
         )
       one.expect(Locator.attr('data-receipt-group', 'Scratch folder')).toHaveText('Scratch folderscratch files')
       const two = yield* reviewed([{ ...wake, plan: { ...wake.plan!, credit: 'started by tester' } }, folder('builder', 'started by builder')])
-      two.expect(Locator.attr('data-leftovers-summary', '')).toHaveText(/Turn off 1 automation · delete 1 scratch folder(?! · started)/u)
+      two.expect(Locator.attr('data-leftovers-summary', '')).toHaveText(/Disable 1 trigger · delete 1 scratch folder(?! · started)/u)
       two.expect(Locator.attr('data-receipt-group', 'Scratch folder')).toHaveText('Scratch folderscratch files · started by builder')
     }),
   )
@@ -459,7 +460,7 @@ describe('the Leftovers panel', () => {
       const wake = leftover({
         id: 'trigger:trg_1',
         title: 'Automation: check the build',
-        plan: { verb: 'turn-off', label: 'Turn off', why: 'can be turned on again', tone: 'plain', by: null, credit: null },
+        plan: { verb: 'turn-off', label: 'Disable', why: 'can be enabled again', tone: 'plain', by: null, credit: null },
       })
       const commit = (id: string, landed: 'content' | 'no') => ({
         changeId: id,
@@ -489,10 +490,10 @@ describe('the Leftovers panel', () => {
       )
       const kept = Locator.attr('data-receipt-kept', 'Branch x')
       s.expect(kept).toHaveText(`Branch x${why}Compare with main`)
-      s.expect(Locator.attr('data-receipt-run', 'remove')).toHaveText('Turn off 1 automation')
+      s.expect(Locator.attr('data-receipt-run', 'remove')).toHaveText('Disable 1 trigger')
       // Reading the branch is not the clean-up running: the confirm button keeps its words, and the question stays open.
       s.click(Locator.inside(kept, Locator.attr('data-row-action', 'compare'))).expectExact(InspectLeftovers.make({ id: branch.id, thread: 't1' }))
-      s.expect(Locator.attr('data-receipt-run', 'remove')).toHaveText('Turn off 1 automation')
+      s.expect(Locator.attr('data-receipt-run', 'remove')).toHaveText('Disable 1 trigger')
       s.resolve(
         InspectLeftovers,
         PanelMessage.LoadedDetail({ id: branch.id, detail: { ...detail, commits: [commit('aaaaaaaaaaaa', 'no'), commit('bbbbbbbbbbbb', 'content')] } }),
@@ -635,16 +636,58 @@ describe('the Leftovers panel', () => {
     }),
   )
 
+  it.effect('scene: 202 selected copies get one review and bounded, individually checked removals', () =>
+    Effect.gen(function* () {
+      const copies = Array.from({ length: 202 }, (_, index) => leftover({ id: `artifact:${String(index)}`, kind: 'artifact', sizeBytes: 1024 }))
+      const s = yield* opened([...copies, holdingWork])
+      s.click(Locator.attr('data-group-header', 'safe'))
+        .resolve(url.writing, undefined)
+        .click(Locator.attr('data-bulk-action', 'remove'))
+        .expect(Locator.attr('data-receipt-run', 'remove'))
+        .toHaveText('Remove 202 copies')
+        .click(Locator.attr('data-receipt-run', 'remove'))
+      for (let offset = 0; offset < copies.length; offset += 50) {
+        const ids = copies.slice(offset, offset + 50).map(item => item.id)
+        const { token } = Receipts.of({ action: 'remove', ids, items: copies })
+        s.expect(Locator.attr('data-removal-progress', ''))
+          .toHaveText(new RegExp(`${String(offset)} of 202`, 'u'))
+          .expectExact(RunLeftovers.make({ action: 'remove', ids, token, thread: '' }))
+          .resolve(RunLeftovers, PanelMessage.Ran({ results: ids.map(id => ({ id, done: true, message: 'Removed' })), freedBytes: ids.length * 1024 }))
+      }
+      s.expect(Locator.attr('data-leftovers-notice', ''))
+        .toHaveText(/Removed 202.*202/u)
+        .resolve(LoadLeftovers, loaded([holdingWork]))
+    }),
+  )
+
+  it.effect('scene: Clean up reviews only safe rows and unreadable copies offer Rescan', () =>
+    Effect.gen(function* () {
+      const blocked = leftover({ id: 'workspace:broken', removable: false, blocker: 'Check the repository and choose Rescan.' })
+      const s = yield* opened([safeCopy, blocked, holdingWork])
+      s.click(Locator.attr('data-leftovers-action', 'clean-up'))
+        .expect(Locator.attr('data-receipt-run', 'remove'))
+        .toHaveText('Remove 1 copy')
+        .click(Locator.attr('data-receipt-cancel', ''))
+        .click(Locator.attr('data-select', blocked.id))
+        .resolve(url.writing, undefined)
+        .click(Locator.attr('data-bulk-action', 'remove'))
+        .expect(Locator.attr('data-receipt-final', ''))
+        .toBeAbsent()
+        .click(Locator.attr('data-receipt-rescan', ''))
+        .resolve(LoadLeftovers, loaded([]))
+    }),
+  )
+
   it.effect('scene: selecting a row shows the bar, and Remove opens a receipt that names what it will do', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.click(Locator.attr('data-select', safeCopy.id))
         .resolve(url.writing, undefined)
+        .click(Locator.attr('data-select', holdingWork.id))
+        .resolve(url.writing, undefined)
         .expect(Locator.attr('data-selection-bar', ''))
         .toExist()
         .click(Locator.attr('data-bulk-action', 'remove'))
-        .expectExact(PreviewLeftovers.make({ action: 'remove', ids: [safeCopy.id], thread: '' }))
-        .resolve(PreviewLeftovers, PanelMessage.Previewed({ receipt }))
         .expect(Locator.attr('data-receipt', 'remove'))
         .toExist()
         // The blocked copy is named in the receipt, with the work it holds and the reason, not silently dropped.
@@ -667,30 +710,17 @@ describe('the Leftovers panel', () => {
 
   it.effect('scene: a receipt folds identical names into one ×N row, drops a fact nobody needs, and names the bytes it frees', () =>
     Effect.gen(function* () {
-      const s = yield* opened()
-      // The owner's sheet listed `system-prompt.md` forty times, every row `0 commits · 0 files · ? freed`.
-      const repeated: LeftoverPreview = {
-        action: 'remove',
-        steps: ['remove'],
-        items: [1, 2, 3].map(index => ({
-          id: `artifact:system-prompt-${String(index)}`,
-          title: 'system-prompt.md',
-          path: null,
-          outcome: 'will' as const,
-          commits: 0,
-          files: 0,
-          bytes: 1_024,
-          note: null,
-        })),
-        bytes: 3_072,
-        counts: { will: 3, blocked: 0, skipped: 0 },
-        token: 'artifact:system-prompt:token',
-        blocked: null,
-      }
-      s.click(Locator.attr('data-select', safeCopy.id))
-        .resolve(url.writing, undefined)
-        .click(Locator.attr('data-bulk-action', 'remove'))
-        .resolve(PreviewLeftovers, PanelMessage.Previewed({ receipt: repeated }))
+      const s = yield* opened(
+        [1, 2, 3].map(index =>
+          leftover({
+            id: `artifact:system-prompt-${String(index)}`,
+            kind: 'artifact',
+            title: 'system-prompt.md',
+            sizeBytes: 1024,
+          }),
+        ),
+      )
+      s.click(Locator.attr('data-leftovers-action', 'clean-up'))
         .expect(Locator.attr('data-receipt-run', 'remove'))
         .toHaveText('Remove 3 copies')
         // One row names the three copies once; the count says how many it stands for.
@@ -712,47 +742,21 @@ describe('the Leftovers panel', () => {
   it.effect('scene: a removal reports the free space the volume measurably gained, not the bytes the preview promised', () =>
     Effect.gen(function* () {
       const s = yield* opened()
-      const promised: LeftoverPreview = {
-        action: 'remove',
-        steps: ['remove'],
-        items: [
-          { id: safeCopy.id, title: safeCopy.title, path: safeCopy.path ?? null, outcome: 'will', commits: 0, files: 0, bytes: 2_400_000_000, note: null },
-        ],
-        bytes: 2_400_000_000,
-        counts: { will: 1, blocked: 0, skipped: 0 },
-        token: 'workspace:t1:token',
-        blocked: null,
-      }
       s.click(Locator.attr('data-select', safeCopy.id))
         .resolve(url.writing, undefined)
         .click(Locator.attr('data-bulk-action', 'remove'))
-        .resolve(PreviewLeftovers, PanelMessage.Previewed({ receipt: promised }))
         .click(Locator.attr('data-receipt-run', 'remove'))
         .resolve(RunLeftovers, PanelMessage.Ran({ results: [{ id: safeCopy.id, done: true, message: 'removed' }], freedBytes: 300_000_000 }))
         .expect(Locator.attr('data-leftovers-notice', ''))
-        .toHaveText('1 done. Freed 286.1 MiB.')
+        .toHaveText('Removed 1 · Skipped 0 · Freed 286.1 MiB.')
         .resolve(LoadLeftovers, loaded(items.filter(item => item.id !== safeCopy.id)))
     }),
   )
 
   it.effect('scene: a receipt row whose size nothing measured says nothing about bytes, never `? freed`', () =>
     Effect.gen(function* () {
-      const s = yield* opened()
-      const unmeasured: LeftoverPreview = {
-        action: 'remove',
-        steps: ['remove'],
-        items: [{ id: 'workspace:t9', title: 'agent-unmeasured', path: '/dev/w/t9', outcome: 'will', commits: 0, files: 0, bytes: null, note: null }],
-        bytes: null,
-        counts: { will: 1, blocked: 0, skipped: 0 },
-        token: 'workspace:t9:token',
-        blocked: null,
-      }
-      s.click(Locator.attr('data-select', safeCopy.id))
-        .resolve(url.writing, undefined)
-        .click(Locator.attr('data-bulk-action', 'remove'))
-        .resolve(PreviewLeftovers, PanelMessage.Previewed({ receipt: unmeasured }))
-        .expect(Locator.attr('data-receipt-name', ''))
-        .toHaveText('agent-unmeasured')
+      const s = yield* opened([leftover({ id: 'workspace:t9', title: 'agent-unmeasured', path: '/dev/w/t9' })])
+      s.click(Locator.attr('data-leftovers-action', 'clean-up')).expect(Locator.attr('data-receipt-name', '')).toHaveText('agent-unmeasured')
       // Nothing measured it: the receipt does not claim a number it does not have.
       s.expect(Locator.attr('data-receipt-freed')).toBeAbsent()
       s.expect(Locator.text('? freed')).toBeAbsent()

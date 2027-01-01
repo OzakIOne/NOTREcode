@@ -8,6 +8,8 @@ import { viewer } from '@notrecode/web-plugin/viewer'
 import { BrowserDevice } from '@notrecode/web-plugin/browser-device'
 import { ShellLayout } from './shell-layout.ts'
 import { DrawnLayout } from './drawn-layout.ts'
+import { KeepaliveInvoke } from '../keepalive-invoke.ts'
+import { UnsentLayout } from './unsent-layout.ts'
 
 /** A guest's layout lives in this browser under this prefix, per participant: `@guest` cannot save to the kernel. */
 const guestLayoutKeyPrefix = 'notrecode.layout'
@@ -73,13 +75,35 @@ export const layoutStoreLayer = Layer.effect(
       const participant = Option.orElse(viewer.participant, () => Option.some(client.participant.id))
       const guest = Option.exists(participant, id => id.startsWith('guest:'))
       const device = BrowserDevice.idOf(storage)
-      const store = Option.match(
-        Option.filter(participant, () => guest),
-        {
-          onNone: () => kernelStore({ device, invoke: client.invoke }),
-          onSome: participant => guestStore(participant, storage),
-        },
-      )
+      // An owner's change still waiting for its save leaves as the tab hides or goes, and this tab keeps a copy of it until
+      // the server answered (`unsent-layout.ts`); a guest's store is this browser's own and has nothing to send.
+      const tab = guest
+        ? undefined
+        : UnsentLayout.over({
+            store: kernelStore({ device, invoke: client.invoke }),
+            key: UnsentLayout.keyOf({ participant: Option.getOrElse(participant, () => ''), device }),
+            device,
+            storage: globalThis.sessionStorage,
+            keepalive: KeepaliveInvoke.send,
+          })
+      if (tab !== undefined)
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            UnsentLayout.current = tab
+            return UnsentLayout.listen(tab)
+          }),
+          unlisten =>
+            Effect.sync(() => {
+              unlisten()
+              if (UnsentLayout.current === tab) UnsentLayout.current = undefined
+            }),
+        )
+      const store =
+        tab?.store ??
+        guestStore(
+          Option.getOrElse(participant, () => ''),
+          storage,
+        )
       // The copy this page paints before the store answers: this participant's, on this device, read once here, with the
       // link this page was opened on already applied, and the sidebar edge it drew so the frame holds still.
       const key = DrawnLayout.keyOf({ participant: Option.getOrElse(participant, () => ''), device })

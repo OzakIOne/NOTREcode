@@ -65,7 +65,18 @@ export const emptyField: Field = { text: '', caret: 0 }
 export type Overlay =
   | { readonly _tag: 'None' }
   | { readonly _tag: 'Palette'; readonly query: Field; readonly index: number }
-  | { readonly _tag: 'Picker'; readonly query: Field; readonly index: number }
+  | {
+      readonly _tag: 'Picker'
+      readonly query: Field
+      readonly index: number
+      readonly pending?:
+        | {
+            readonly screen: Extract<Overlay, { _tag: 'Screen' }>
+            readonly command: Extract<Command, { _tag: 'ScreenAction' }>
+            readonly label: string
+          }
+        | undefined
+    }
   /**
    * A request asked as data (`@notrecode/ui-control/dialog`): the question, and which button holds the keys (`0` is always
    * Cancel, then the request's own choices). The web panel draws the same `PendingDialog`, so the two surfaces cannot

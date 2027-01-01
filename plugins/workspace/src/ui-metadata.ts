@@ -181,7 +181,7 @@ export const landCommand = {
   id: 'page.workspace.land',
   title: 'Land into the base',
   description:
-    "Land the focused thread's workspace: queue it in the landing queue (`landing.enqueue`), which rebases it onto its base, runs the project checks, then lands it. Reports what holds instead of forcing it. Runs only when the user asked.",
+    "Land the focused thread's workspace: queue it in the landing queue (`landing.enqueue`), which rebases it onto its base, runs the project checks, then lands it. Reports what holds instead of forcing it. Runs only when the person asked.",
   input: PageCommands.input(Schema.Struct({})),
   authority: 'human',
   destructive: true,
@@ -212,7 +212,11 @@ export const revisionCodeChip = {
   ...revisionChip,
   slot: 'markdown.inline:code',
   id: 'workspace.revision-code',
-  when: [{ param: 'value', matches: '^(?:[k-z]{8,64}|(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,64})$' }],
+  when: [
+    { param: 'value', matches: '^(?:[k-z]{8,64}|[0-9a-f]{7,64})$' },
+    { param: 'value', matches: '[a-fk-z]' },
+    { param: 'value', matches: '[0-9k-z]' },
+  ],
 } satisfies UiContribution
 
 /**
@@ -236,7 +240,7 @@ export const workspacesPanel = {
   id: 'workspaces',
   title: 'Workspaces',
   category: 'code',
-  description: 'Every project’s thread workspaces: what is ready to land, stale, blocked or waiting on you.',
+  description: 'Every project’s thread workspaces: what is ready to land, quiet, blocked or waiting on you.',
   keywords: 'land landing merge ready stale blocked needs you projects jj',
   icon: 'folder',
   multiple: true,

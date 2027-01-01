@@ -182,6 +182,8 @@ const lanePath = (from: number, to: number, top: number, turn: number, bottom: n
 interface GraphOptions {
   /** Draw the short tail into a parent the list does not hold; default true. Off, the lanes end at the row. */
   readonly stubs?: boolean
+  /** Continue the bottom edge through the expanded detail without drawing another node. */
+  readonly continuation?: boolean
 }
 
 const graphCell = <M>(h: Html.H<M>, revision: VcsRevision, options: GraphOptions = {}) => {
@@ -198,6 +200,28 @@ const graphCell = <M>(h: Html.H<M>, revision: VcsRevision, options: GraphOptions
       .attr('vector-effect', 'non-scaling-stroke')
       .attr('stroke-opacity', faded ? '0.5' : undefined)
       .class(link.terminal ? `${strokeOf(link.color)} ${styles.stub}` : strokeOf(link.color))
+  const cellClass = `${styles.graph} ${laneWidths[Math.min(lanes, laneWidths.length) - 1] ?? ''}`
+  const lines = svg
+    .attr('aria-hidden', 'true')
+    .attr('viewBox', `0 0 ${widthOf(lanes)} ${rowHeight}`)
+    .attr('preserveAspectRatio', 'none')
+    .attr('fill', 'none')
+    .attr('stroke-width', '1.5')
+    .attr('stroke-linecap', 'round')
+    .class(styles.layer)
+  if (options.continuation) {
+    // At the lower edge each curve has already reached its destination lane.
+    const vertical = (edge: VcsGraphLink) => `M ${laneX(edge.to)} 0 V ${rowHeight}`
+    return h.span
+      .attr('data-graph-continuation', revision.changeId)
+      .class(cellClass)
+      .children(
+        lines.children(
+          ...graph.passing.map((pass, index) => link(`pass-${index}`, pass, vertical(pass))),
+          ...graph.outgoing.flatMap((out, index) => (out.terminal ? [] : [link(`out-${index}`, out, vertical(out), revision.immutable)])),
+        ),
+      )
+  }
   const nodeColor = graph.color
   // DSH's node sizes at 16 px lanes (radius 0.36 × the lane gap): workspace heads filled, others hollow, a conflict a red ✗.
   const node = () => {
@@ -242,32 +266,24 @@ const graphCell = <M>(h: Html.H<M>, revision: VcsRevision, options: GraphOptions
   return h.span
     .attr('data-graph-lanes', String(graph.laneCount))
     .attr('data-graph-lane', String(graph.lane))
-    .class(`${styles.graph} ${laneWidths[Math.min(lanes, laneWidths.length) - 1] ?? ''}`)
+    .class(cellClass)
     .children(
-      svg
-        .attr('aria-hidden', 'true')
-        .attr('viewBox', `0 0 ${widthOf(lanes)} ${rowHeight}`)
-        .attr('preserveAspectRatio', 'none')
-        .attr('fill', 'none')
-        .attr('stroke-width', '1.5')
-        .attr('stroke-linecap', 'round')
-        .class(styles.layer)
-        .children(
-          ...graph.passing.map((pass, index) => link(`pass-${index}`, pass, lanePath(pass.from, pass.to, 0, lowTurn, rowHeight))),
-          ...graph.incoming.map((incoming, index) => link(`in-${index}`, incoming, lanePath(incoming.from, graph.lane, 0, middle / 2, middle))),
-          ...graph.outgoing.flatMap((out, index) =>
-            out.terminal && options.stubs === false
-              ? []
-              : [
-                  link(
-                    `out-${index}`,
-                    out,
-                    out.terminal ? `M ${laneX(graph.lane)} ${middle} V ${middle + middle * 0.75}` : lanePath(graph.lane, out.to, middle, lowTurn, rowHeight),
-                    revision.immutable,
-                  ),
-                ],
-          ),
+      lines.children(
+        ...graph.passing.map((pass, index) => link(`pass-${index}`, pass, lanePath(pass.from, pass.to, 0, lowTurn, rowHeight))),
+        ...graph.incoming.map((incoming, index) => link(`in-${index}`, incoming, lanePath(incoming.from, graph.lane, 0, middle / 2, middle))),
+        ...graph.outgoing.flatMap((out, index) =>
+          out.terminal && options.stubs === false
+            ? []
+            : [
+                link(
+                  `out-${index}`,
+                  out,
+                  out.terminal ? `M ${laneX(graph.lane)} ${middle} V ${middle + middle * 0.75}` : lanePath(graph.lane, out.to, middle, lowTurn, rowHeight),
+                  revision.immutable,
+                ),
+              ],
         ),
+      ),
       svg
         .attr('aria-hidden', 'true')
         .class(styles.layer)
@@ -350,41 +366,45 @@ interface BadgeOptions {
  * themselves onto another row (the panel asks, then moves them there).
  */
 const badges = <M>(h: Html.H<M>, revision: VcsRevision, options: BadgeOptions = {}) =>
-  h.span.class(styles.badges).children(
-    ...revision.workspaces.map(workspace =>
-      h.span
-        .key(`ws-${workspace.name}`)
-        .attr('data-workspace', workspace.name)
-        .attr('data-current', revision.workingCopy ? '' : undefined)
-        .attr('data-tip', revision.workingCopy ? `Working copy of workspace ${workspace.name}` : `Workspace ${workspace.name}`)
-        .attr('data-tip-side', 'bottom')
-        .class(styles.workspace, chipFillOf(revision.graph.color))
-        .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(workspace.label)),
-    ),
-    ...groupBookmarks(revision.bookmarks).map(group => bookmarkBadge(h, group, options.draggable === true, options.noun ?? 'bookmark')),
-    ...(options.pullRequest === undefined
-      ? []
-      : [
-          h.span
-            .key(`pr-${options.pullRequest}`)
-            .attr('data-pull-request', String(options.pullRequest))
-            .attr('data-tip', `Pull request #${options.pullRequest}`)
-            .attr('data-tip-side', 'bottom')
-            .class(styles.pullRequest)
-            .children(`#${options.pullRequest}`),
-        ]),
-    ...revision.tags.map(tag =>
-      options.draggable === true
-        ? h.span
-            .key(`t-${tag}`)
-            .attr('data-tag', tag)
-            .attr('data-tip', `Drag ${tag} onto a revision to move it there`)
-            .class(styles.badge, styles.grab)
-            .draggable({ [dragTypes.tag]: tag }, { effectAllowed: 'move' })
-            .children(tag)
-        : h.span.key(`t-${tag}`).attr('data-tag', tag).class(styles.badge).children(tag),
-    ),
-  )
+  // A bookmark or tag starts its own drag. Keep that event off the enclosing revision button.
+  h.span
+    .class(styles.badges)
+    .on('dragstart', () => undefined)
+    .children(
+      ...revision.workspaces.map(workspace =>
+        h.span
+          .key(`ws-${workspace.name}`)
+          .attr('data-workspace', workspace.name)
+          .attr('data-current', revision.workingCopy ? '' : undefined)
+          .attr('data-tip', revision.workingCopy ? `Working copy of workspace ${workspace.name}` : `Workspace ${workspace.name}`)
+          .attr('data-tip-side', 'bottom')
+          .class(styles.workspace, chipFillOf(revision.graph.color))
+          .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(workspace.label)),
+      ),
+      ...groupBookmarks(revision.bookmarks).map(group => bookmarkBadge(h, group, options.draggable === true, options.noun ?? 'bookmark')),
+      ...(options.pullRequest === undefined
+        ? []
+        : [
+            h.span
+              .key(`pr-${options.pullRequest}`)
+              .attr('data-pull-request', String(options.pullRequest))
+              .attr('data-tip', `Pull request #${options.pullRequest}`)
+              .attr('data-tip-side', 'bottom')
+              .class(styles.pullRequest)
+              .children(`#${options.pullRequest}`),
+          ]),
+      ...revision.tags.map(tag =>
+        options.draggable === true
+          ? h.span
+              .key(`t-${tag}`)
+              .attr('data-tag', tag)
+              .attr('data-tip', `Drag ${tag} onto a revision to move it there`)
+              .class(styles.badge, styles.grab)
+              .draggable({ [dragTypes.tag]: tag }, { effectAllowed: 'move' })
+              .children(tag)
+          : h.span.key(`t-${tag}`).attr('data-tag', tag).class(styles.badge).children(tag),
+      ),
+    )
 
 /** What the row says, in jj log's words: an italic "(empty)" first for an empty revision, then the first line or an italic "(no description)". */
 const summary = <M>(h: Html.H<M>, revision: VcsRevision) =>

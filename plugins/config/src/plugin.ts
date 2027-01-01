@@ -1,3 +1,4 @@
+import { pluginKvTransfer } from '@notrecode/storage/plugin-kv'
 import { ConfigStore, type ConfigStoreShape, LiveConfig, RuntimeConfig, TrustStore } from '@notrecode/runtime-contracts/services'
 import { contribute } from '@notrecode/kernel/contribution'
 import { isLoaded, KernelHandle, type KernelHandleShape } from '@notrecode/kernel/kernel-service'
@@ -184,6 +185,7 @@ export const configPlugin = (options: ConfigPluginOptions) =>
     version: '0.1.0',
     operations: [...operations, ...profileOperations],
     setup: Effect.gen(function* () {
+      const transfer = yield* pluginKvTransfer
       const runtime = yield* RuntimeConfig
       const trust = yield* TrustStore
       const secrets = yield* Secrets
@@ -231,6 +233,7 @@ export const configPlugin = (options: ConfigPluginOptions) =>
             )
           const writeLock = yield* writeLockOf(store)
           const config = yield* makeConfigService({
+            transfer,
             registry,
             store,
             writeLock,

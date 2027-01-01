@@ -33,7 +33,7 @@ import {
 import { MessagePages } from '@notrecode/threads/message-pages'
 import { type PlacementFacts, threadsPlacementFacts, threadsReadable } from '@notrecode/threads/facts'
 import { shellThreadJobs } from '@notrecode/tools-core/contracts'
-import { triggersCreate, triggersDisable, triggersGet, triggersUpdate } from '@notrecode/triggers/contracts'
+import { triggersCreate, triggersDisable, triggersGet, triggersList, triggersUpdate } from '@notrecode/triggers/contracts'
 import { Cache, Cause, Clock, Duration, Effect, Exit, Option, Queue, RcMap, Result, Schedule, Schema, Semaphore, Stream } from 'effect'
 import { SqlClient, type Statement } from 'effect/sql'
 import { BackgroundJobs } from './background-jobs.ts'
@@ -403,6 +403,17 @@ const migrations: ReadonlyArray<Migration> = [
         WHERE reported_at IS NULL AND stalled_at IS NULL`,
     ),
   },
+  {
+    id: '022-delegation-turn-waits',
+    run: Effect.flatMap(
+      Effect.service(SqlClient.SqlClient),
+      sql =>
+        sql`CREATE TABLE delegation_turn_waits (
+        run_id TEXT PRIMARY KEY, child_thread TEXT NOT NULL, ended_at INTEGER NOT NULL,
+        wakes TEXT, jobs TEXT, dead TEXT, ending TEXT
+      )`,
+    ),
+  },
 ]
 
 /** A delegation without its task text: every field `delegations_facts` holds, so a read of these alone never opens a row. */
@@ -466,7 +477,7 @@ const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 const decodeFacts = Schema.decodeUnknownEffect(Schema.Array(Facts))
 const decodeTasks = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ child_thread: Schema.String, task: Schema.String })))
 
-/** What `agent.delegate` reads of `host.metrics`: the 1-minute load, when the probe answered. */
+/** What `agent.delegate` reads of `machine.metrics`: the 1-minute load, when the probe answered. */
 const HostLoad = Schema.Struct({ load: Schema.NullOr(Schema.Struct({ one: Schema.Number })) })
 const decodeHostLoad = Schema.decodeUnknownOption(HostLoad)
 const hostLoadOf = (answer: Schema.Json) => Option.flatMap(decodeHostLoad(answer), decoded => Option.fromUndefinedOr(decoded.load?.one))
@@ -1150,7 +1161,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           }).length
           if (working.size + input.tasks.length > maxChildren)
             return yield* new DelegationRefused({
-              message: `${TextKit.plural({ count: working.size, one: 'subagent' })} working or queued (of ${maxChildren} allowed) and ${input.tasks.length} more would exceed maxChildren`,
+              message: `${TextKit.plural({ count: working.size, one: 'subagent' })} working or in line (of ${maxChildren} allowed) and ${input.tasks.length} more would exceed maxChildren`,
               hint: 'Wait for them to finish, or raise plugins.builtin.delegation.config.maxChildren.',
             })
           if (uncollected + input.tasks.length > maxUncollected)
@@ -1161,12 +1172,12 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
               hint: 'Their report posts them in this thread once their batch ends (wake: "each" posts each as it ends); agent.children reads one now without collecting it. Otherwise raise plugins.builtin.delegation.config.maxUncollected, or delegate fewer at once.',
             })
           if (loadBelow !== undefined) {
-            const metrics = yield* kernel.invokeEncoded('host.metrics', {}).pipe(Effect.option)
+            const metrics = yield* kernel.invokeEncoded('machine.metrics', {}).pipe(Effect.option)
             const load = Option.flatMap(metrics, hostLoadOf)
             if (Option.isSome(load) && load.value >= loadBelow)
               return yield* new DelegationRefused({
-                message: `host load ${load.value} is at or above ${loadBelow}: no subagent was started`,
-                hint: 'Wait for running children to finish, or raise plugins.builtin.delegation.config.loadBelow.',
+                message: `machine load ${load.value} is at or above ${loadBelow}: no subagent was started`,
+                hint: 'Wait for running subagents to finish, or raise plugins.builtin.delegation.config.loadBelow.',
               })
           }
           const turn = Option.flatMap(caller, detail => decodeTurnInput(detail.input))
@@ -1211,7 +1222,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             const named = runtimeOf(task.model)
             if (task.agent !== undefined && named !== undefined && named !== task.agent && named !== harnessOf(task.agent))
               return yield* new DelegationRefused({
-                message: `task ${index + 1} names agent ${task.agent} and model ${task.model ?? ''}, which the ${named} runtime runs: no subagent was started`,
+                message: `task ${index + 1} names agent ${task.agent} and model ${task.model ?? ''}, which the ${named} agent CLI runs: no subagent was started`,
                 hint: `Leave out agent (the model picks ${named}), or name agent: "${named}", then delegate again.`,
               })
             // An account is chosen for one model: with none known, the child would start on another account or not at all.
@@ -1386,7 +1397,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           return {
             children,
             triggerId: trigger.id,
-            note: `${TextKit.plural({ count: children.length, one: 'subagent' })} started. End your turn now: you will be woken with ${each ? 'each result as it arrives' : 'all results once every child finished'}.`,
+            note: `${TextKit.plural({ count: children.length, one: 'subagent' })} started. End your turn now: you will be woken with ${each ? 'each result as it arrives' : 'all results once every subagent finished'}.`,
           }
         }).pipe(
           Effect.onError(cause => undoBatch({ made, keepStarted: Cause.hasInterruptsOnly(cause) })),
@@ -1512,7 +1523,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             Effect.gen(function* () {
               const above = yield* byChild(input.thread)
               if (Option.isNone(above)) return yield* error
-              const text = `Could not wake "${above.value.title}" (${error.message}); the notice it was given:\n\n${input.text}`
+              const text = `Could not wake "${above.value.title}" (${error.message}); the notification it was given:\n\n${input.text}`
               const posted = yield* deliver({ thread: above.value.parent_thread, text, results: input.results })
               return yield* wakeReader({
                 thread: posted.thread,
@@ -1575,14 +1586,36 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
       /** Why a child was started again, as its coordinator reads it. */
       const resumedWords = handbackAdvice === 'stopped' ? 'stopped without an answer; resumed once' : 'handed the task back; resumed once'
 
+      // The report and the lifecycle follower can see the same end. Keep the first observation,
+      // including when a later turn has already consumed the wake by the time the report fires.
+      const recordWait = (run: { runId: string; kind: string; updatedAt: number }, threadId: string, result: ReturnType<typeof lastResult>) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const kinds = yield* TurnRuns.kindsOf(kernel)
+          if (!kinds.has(run.kind)) return
+          const text = yield* result
+          const wakes = yield* kernel.invoke(triggersList, { threadId, enabled: true }).pipe(
+            Effect.map(list => JSON.stringify(list.map(t => ({ id: t.id, type: t.source.type, at: t.nextAt })))),
+            Effect.orElseSucceed(() => null),
+          )
+          const jobs = yield* kernel.invoke(runsList, { threadId, states: ['queued', 'running', 'waiting', 'waitingApproval'], limit: 1000 }).pipe(
+            Effect.map(list => JSON.stringify(list.filter(job => !kinds.has(job.kind)).map(job => ({ id: job.runId, kind: job.kind })))),
+            Effect.orElseSucceed(() => null),
+          )
+          const dead = (yield* placementsOf([threadId])).get(threadId)?.wake?.dead ?? null
+          yield* sql`INSERT INTO delegation_turn_waits (run_id, child_thread, ended_at, wakes, jobs, dead, ending)
+            VALUES (${run.runId}, ${threadId}, ${run.updatedAt}, ${wakes}, ${jobs}, ${dead}, ${text?.slice(-256) ?? null})
+            ON CONFLICT (run_id) DO NOTHING`
+        }).pipe(Effect.catchCause(cause => Effect.logWarning('Could not record subagent waits', { runId: run.runId, cause })))
+
       const report = (input: typeof delegationReport.input.Type) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const found = (yield* byRuns(input.runIds)).filter(row => row.parent_thread === input.parentThreadId)
           if (found.length === 0)
             return yield* new DelegationRefused({
-              message: `no child of ${input.parentThreadId} has run ${input.runIds.join(', ')}`,
-              hint: 'List children with agent.children.',
+              message: `no subagent of ${input.parentThreadId} has run ${input.runIds.join(', ')}`,
+              hint: 'List subagents with agent.children.',
             })
           // A child reports once: a trigger delivery replayed after a crash, or a retry of a failed wake, reports no
           // message and wakes nobody for a child whose results the coordinator already read.
@@ -1604,6 +1637,17 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
               const state = Option.match(run, { onNone: () => 'unknown', onSome: detail => detail.state })
               const answer = yield* lastAnswer(row.child_thread)
 
+              const text = runAnswer({ answer, run: Option.getOrNull(run) })
+              if (Option.isSome(run) && RunStates.isTerminal(run.value.state)) yield* recordWait(run.value, row.child_thread, Effect.succeed(text))
+              const wake =
+                Option.isNone(live) && Option.exists(run, detail => detail.state === 'completed')
+                  ? (yield* placementsOf([row.child_thread])).get(row.child_thread)?.wake
+                  : null
+              const waiting =
+                wake == null
+                  ? null
+                  : (wake.dead ?? (wake.at === null ? wake.on : `Wakes ${TextKit.until({ now: yield* Clock.currentTimeMillis, at: wake.at })}`))
+
               return {
                 live,
                 waitingAt: row.waiting_at,
@@ -1623,12 +1667,12 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 startedAt,
                 failedAt: Option.match(run, { onNone: () => row.created_at, onSome: detail => detail.updatedAt }),
                 kind: Option.match(run, { onNone: () => '', onSome: detail => detail.kind }),
-                state,
-                reason: Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason))),
+                state: waiting === null ? state : ('waiting' as const),
+                reason: waiting ?? Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason))),
                 runAccount: ran?.account ?? ran?.route?.account ?? ran?.execution?.account ?? null,
                 atLimit: Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(TimeLimits.ended(row, detail)))),
                 stoppedByCoordinator: Option.exists(run, detail => detail.stoppedBy?.thread === row.parent_thread),
-                text: runAnswer({ answer, run: Option.getOrNull(run) }),
+                text,
               }
             }),
           )
@@ -1672,8 +1716,8 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                     Effect.mapError(
                       error =>
                         new DelegationFailure({
-                          message: `agent.run on the resumed child failed: ${error._tag}`,
-                          hint: 'The child did not finish its task; run it again with agent.run, or disable delegation.handbackAdvice.',
+                          message: `agent.run on the resumed subagent failed: ${error._tag}`,
+                          hint: 'The subagent did not finish its task; run it again with agent.run, or disable delegation.handbackAdvice.',
                         }),
                     ),
                     // The row already names the new run: a resume that could not start is the child's last answer.
@@ -3156,7 +3200,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
               )
               if (claimed.length === 0) return
               const posted = yield* deliver({ thread: row.parent_thread, text, results }).pipe(
-                // Nothing was posted, so the next sweep may try again.
+                // Nothing was posted, so the next sweep may retry.
                 Effect.onError(() =>
                   Effect.ignore(sql`UPDATE delegations SET stalled_at = NULL WHERE child_thread = ${row.child_thread} AND stalled_at = ${now}`),
                 ),
@@ -3388,7 +3432,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
               const armed = yield* kernel.invoke(triggersCreate, reportTrigger({ parentId: row.parent_thread, watched: [runId], each: false })).pipe(
                 Effect.mapError(failure('triggers.create')),
                 actingForTurn([row.parent_run, row.run_id]),
-                // Nothing started, so the next sweep may try again.
+                // Nothing started, so the next sweep may retry.
                 Effect.onError(() => Effect.ignore(release)),
               )
               const recorded = yield* sql`UPDATE delegations SET run_id = ${runId}, trigger_id = ${armed.id}, limit_resumed_run = ${latest.runId},
@@ -3525,6 +3569,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           const found = yield* byChild(run.threadId)
           if (Option.isNone(found)) return
           const row = found.value
+          yield* recordWait(run, run.threadId, lastAnswer(run.threadId).pipe(Effect.map(answer => runAnswer({ answer, run }))))
           // An unreported row is the report trigger's (or the stalled sweep's) to tell; an archived child is closed for good.
           if (row.reported_at === null || row.run_id === runId || row.late_run === runId) return
           if (run.state === 'completed') {
@@ -3668,7 +3713,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             const occupied = turns.length
             // One machine read answers both guards: the load average a busy host crosses, and the free space a full one
             // leaves. A read nobody answered is no gate at all; the load gate still refuses its own unknown.
-            const metrics = Option.getOrNull(Option.flatMap(yield* kernel.invokeEncoded('host.metrics', {}).pipe(Effect.option), decodeFillLoad))
+            const metrics = Option.getOrNull(Option.flatMap(yield* kernel.invokeEncoded('machine.metrics', {}).pipe(Effect.option), decodeFillLoad))
             const load = metrics?.load?.one ?? null
             const diskFreeBytes = metrics?.disk?.availableBytes ?? null
             const items = yield* kernel.invokeEncoded('backlog.list', { ready: true, ...(input.tag === undefined ? {} : { tag: input.tag }) }).pipe(
@@ -3871,9 +3916,9 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           ),
         ).pipe(
           keepFollowing({
-            stopped: 'delegation: following child runs stopped',
-            resumed: 'delegation: following child runs resumed',
-            silent: "a child's late failure is not reported",
+            stopped: 'delegation: following subagent runs stopped',
+            resumed: 'delegation: following subagent runs resumed',
+            silent: "a subagent's late failure is not reported",
             every: Duration.seconds(5),
             handle,
           }),
@@ -3892,7 +3937,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             keepFollowing({
               stopped: 'delegation: the stalled sweep stopped',
               resumed: 'delegation: the stalled sweep resumed',
-              silent: 'a child that sat idle is not reported',
+              silent: 'a subagent that sat idle is not reported',
               every: Duration.millis(Math.min(stalledMillis, 60_000)),
               handle,
             }),
@@ -4110,9 +4155,6 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const kernel = yield* Kernel
-              const rowsAt = yield* backgroundJobs.read(input.threadId)
-              const now = yield* Clock.currentTimeMillis
-
               // A warm session's `*.background` run waits in `waiting` while it follows tasks, so any run still active
               // on the thread can report a job's end. A failed read counts as not followed: a job whose end nobody can
               // report reads `No end reported` rather than showing a timer forever.
@@ -4121,12 +4163,14 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 .pipe(Effect.orElseSucceed(() => []))
               // Without the shell tools NOTREcode's own agent starts no command.
               const shell = yield* kernel
-                .invoke(shellThreadJobs, { threadId: input.threadId })
+                .invoke(shellThreadJobs, { threadId: input.threadId, includeSessionCalls: true })
                 .pipe(
                   Effect.catchTag('ResolutionError', error =>
-                    error.kind === 'UnknownOperation' ? Effect.succeed({ own: [], ended: [] }) : Effect.fail(error),
+                    error.kind === 'UnknownOperation' ? Effect.succeed({ own: [], ended: [], sessionCalls: [] }) : Effect.fail(error),
                   ),
                 )
+              const rowsAt = yield* backgroundJobs.read(input.threadId, shell.sessionCalls)
+              const now = yield* Clock.currentTimeMillis
               const rows = BackgroundJobs.sorted([...rowsAt(now, active.length > 0), ...BackgroundJobs.ofShell(shell, now)])
 
               return { rows, ...BackgroundJobs.counted(rows) }

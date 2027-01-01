@@ -144,7 +144,7 @@ const scan = (deps: Deps) => (criteria: Criteria) =>
               id: `workspace:${workspace.thread}`,
               kind: 'workspace',
               title: `thread workspace ${workspace.name}`,
-              detail: `its thread ${workspace.thread} no longer exists; removing forgets the workspace and deletes ${workspace.path}${Ignored.savedNote(removal.saved)}`,
+              detail: `its thread ${workspace.thread} no longer exists; removing it deletes the workspace and ${workspace.path}${Ignored.savedNote(removal.saved)}`,
               since: null,
               owner: { thread: workspace.thread, by: null, test: false, pid: null, since: workspace.createdAt },
               ownerGone: true,
@@ -162,7 +162,7 @@ const scan = (deps: Deps) => (criteria: Criteria) =>
             id: `workspace:${workspace.thread}`,
             kind: 'workspace',
             title: only === null ? `thread workspace ${workspace.name}` : 'This thread’s workspace',
-            detail: `${archivedAt === null ? 'its thread is still open' : `its thread ${workspace.thread} was archived on ${new Date(archivedAt).toISOString()}`}; removing forgets the workspace and deletes ${workspace.path}${Ignored.savedNote(removal.saved)}`,
+            detail: `${archivedAt === null ? 'its thread is still open' : `its thread ${workspace.thread} was archived on ${new Date(archivedAt).toISOString()}`}; removing it deletes the workspace and ${workspace.path}${Ignored.savedNote(removal.saved)}`,
             since: archivedAt,
             owner: { thread: workspace.thread, by: null, test: false, pid: null, since: workspace.createdAt },
             ownerGone: archivedAt !== null,
@@ -193,7 +193,7 @@ const reap = (deps: Deps) => (input: { readonly ids: ReadonlyArray<string> } & C
           return Participants.asPartOf('workspace')(kernel.invoke(workspacesRemove, { thread, confirm: true, force: true })).pipe(
             Effect.map((): Outcome => ({ id, removed: true, message: 'Record forgotten; its checkout was already gone.' })),
             Effect.catch((error): Effect.Effect<Outcome> =>
-              Effect.succeed({ id, removed: false, message: `Forgetting the workspace failed: ${leftoverFailure(error).message}` }),
+              Effect.succeed({ id, removed: false, message: `Removing the workspace failed: ${leftoverFailure(error).message}` }),
             ),
           )
         return Participants.asPartOf('workspace')(kernel.invoke(workspacesRemove, { thread, confirm: true })).pipe(
@@ -231,10 +231,10 @@ type Removal = Pick<Leftover, 'removable' | 'blocker' | 'commits'>
 const removalOf = (deps: Deps, workspace: Workspace) =>
   unlandedOf(deps, workspace).pipe(
     Effect.map((commits): Removal => ({ removable: true, blocker: null, commits })),
-    Effect.catch((error): Effect.Effect<Removal> =>
+    Effect.catch((): Effect.Effect<Removal> =>
       Effect.succeed({
         removable: false,
-        blocker: `Its revisions could not be read (${leftoverFailure(error).message}), so unlanded work cannot be ruled out: look at ${workspace.path}, then remove it with \`workspaces.remove\` and \`force: true\`.`,
+        blocker: `This folder was kept because its history could not be read. It may contain work you haven’t saved elsewhere. Check that the repository for ${workspace.path} is available, then choose Rescan.`,
       }),
     ),
   )

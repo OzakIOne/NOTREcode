@@ -27,7 +27,7 @@ const fullReading: HostMetrics = {
 }
 
 /**
- * Joins with a hand-written `Hello` of an older worker and holds the session for the scope: without host readings, or
+ * Joins with a hand-written `Hello` of an older worker and holds the session for the scope: without machine readings, or
  * (`asked`) with the full reading only, recording what it is asked and answering it.
  */
 const joinAsOlder = (input: { readonly url: string; readonly token: string; readonly workerId: string; readonly asked?: Array<string> }) =>
@@ -87,8 +87,8 @@ describe('fleet.readHost', () => {
         const token = yield* cluster.coordinator.issueEnrollmentToken(60_000, { workerId: 'old-1' })
         yield* joinAsOlder({ url: cluster.coordinator.url, token, workerId: 'old-1' })
         const older = yield* cluster.kernel.invoke(fleetReadHost, { worker: 'old-1', ask: { _tag: 'Metrics' } }).pipe(Effect.flip)
-        assert.include(older.message, 'old-1 did not answer: worker old-1 runs a notrecode without host readings')
-        assert.include(older.hint, 'notre upgrade')
+        assert.include(older.message, 'old-1 did not answer: worker old-1 runs a notrecode without machine readings')
+        assert.include(older.hint, 'notre update')
 
         const unknown = yield* cluster.kernel.invoke(fleetReadHost, { worker: 'nobody', ask: { _tag: 'Metrics' } }).pipe(Effect.flip)
         assert.include(unknown.message, 'nobody did not answer')
@@ -118,7 +118,7 @@ describe('fleet.readHost', () => {
 
         const tools = yield* cluster.kernel.invoke(fleetHostTools, { host: 'old-2', check: 'now' })
         assert.strictEqual(tools.hosts[0]?.waiting?.cause, 'outdated')
-        assert.strictEqual(tools.hosts[0]?.waiting?.command, 'notre upgrade')
+        assert.strictEqual(tools.hosts[0]?.waiting?.command, 'notre update')
         assert.deepStrictEqual(asked, ['Metrics', 'Metrics'], 'a worker that cannot answer is not asked')
       }),
     ),

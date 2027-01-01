@@ -20,7 +20,7 @@ import type { PaletteScope } from '@notrecode/runtime-contracts/ui-contribution'
 import { PaletteScopes, ScopesRead } from './palette-scopes.ts'
 import { RowObject } from './row-object.ts'
 import { searchChips } from './search-chips.ts'
-import { SearchPins } from './search-pins.ts'
+import { SearchPinMove, SearchPins } from './search-pins.ts'
 import { rowActions } from './row-actions.ts'
 import { bindingOf, isApple, keyLabel, shortcutFor, type Shortcut } from './shortcuts-list.ts'
 import { type BoundPaletteRow, WebCommands } from '../ui-control/commands.ts'
@@ -83,6 +83,7 @@ export const PaletteMessage = UiSchema.TaggedEnum({
   Closed: {},
   /** A row's Pin or Unpin pressed: the row joins the Pinned section, or leaves it. */
   RowPinned: { pin: SearchPin, pinned: Schema.Boolean },
+  RowMoved: { move: SearchPinMove },
   /** Pin or Unpin chosen on a row's actions page: the row it was opened from, then back to the list. */
   ActionPinned: {},
   /** Pin or Unpin pressed on a view row of the Search screen, whose tiles draw the rail's pinned views. */
@@ -143,6 +144,7 @@ export const PaletteEvents = UiSchema.TaggedEnum({
   Closed: {},
   /** A row's Pin or Unpin: the shell saves it and the palette stays open. */
   RowPinned: { pin: SearchPin, pinned: Schema.Boolean },
+  RowMoved: { move: SearchPinMove },
   /** Pin or Unpin on a view row of the Search screen: the shell pins or unpins the kind. */
   Pinned: { kind: Schema.String, pinned: Schema.Boolean },
   /**
@@ -1598,6 +1600,7 @@ export const PaletteNoDeps = PaletteDef.make({
         HtmlCommand.focus(ToolRun, () => PaletteMessage.Focused()),
       ),
     // A press on the button takes the caret from the field: it goes back where the keys work, never where it opens a keyboard.
+    RowMoved: ($, { move }) => $.emit(PaletteEvents.RowMoved({ move })),
     RowPinned: ($, { pin, pinned }) => {
       const event = PaletteEvents.RowPinned({ pin, pinned })
       return $.props.sheet || $.props.screen === true ? $.emit(event) : $.run(HtmlCommand.focus(PaletteInput, () => PaletteMessage.Focused())).emit(event)
@@ -1805,29 +1808,49 @@ export const PaletteNoDeps = PaletteDef.make({
       return { pinned: own.pinned, press: PaletteMessage.RowPinned({ pin: own.pin, pinned: !own.pinned }) }
     }
 
+    const pinDrag = 'application/x-notrecode-search-pin'
+    const pinnedRows = rows.filter(row => row.group === 'Pinned' && row.pin !== undefined)
+    const moveActivePin = (after: boolean) => {
+      const index = pinnedRows.findIndex(row => row.key === active)
+      const key = pinnedRows[index]?.pin
+      const target = pinnedRows[index + (after ? 1 : -1)]?.pin
+      return key === undefined || target === undefined ? undefined : PaletteMessage.RowMoved({ move: { key, target, after } })
+    }
     const rowView = (row: BoundPaletteRow) => {
       const toggle = pinToggleOf(row)
       if (toggle === undefined) return rowButton(row).key(row.key)
       const words = toggle.pinned ? 'Unpin' : 'Pin to the top'
-      return h.div
+      const container = h.div
         .key(row.key)
         .class(styles.pinRow)
         .attr('role', 'presentation')
         .attr('data-pin-row', row.key === active ? 'active' : '')
-        .children(
-          rowButton(row),
-          h.button
-            .attr('type', 'button')
-            .class(styles.pin)
-            .attr('data-palette-pin', row.key)
-            // Not a stop of its own: the keys reach it on the row's actions page (⌘K).
-            .attr('tabindex', '-1')
-            .attr('aria-label', `${words}: ${row.label}`)
-            .attr('aria-pressed', toggle.pinned ? 'true' : 'false')
-            .attr('data-tip', words)
-            .on('click', toggle.press)
-            .children(h.span.class(classes(styles.plateGlyph, iconMasks.pin)).attr('aria-hidden', 'true')),
-        )
+      const target = row.pin
+      const wrapper =
+        row.group === 'Pinned' && target !== undefined && pinnedRows.length > 1
+          ? container
+              .draggable({ [pinDrag]: target }, { effectAllowed: 'move' })
+              .dropTarget({ accepts: [pinDrag], dropEffect: 'move' })
+              .on('drop', drop => {
+                const key = drop.data[pinDrag]
+                if (key === undefined || key === target) return undefined
+                return PaletteMessage.RowMoved({ move: { key, target, after: drop.y >= drop.height / 2 } })
+              })
+          : container
+      return wrapper.children(
+        rowButton(row),
+        h.button
+          .attr('type', 'button')
+          .class(styles.pin)
+          .attr('data-palette-pin', row.key)
+          // Not a stop of its own: the keys reach it on the row's actions page (⌘K).
+          .attr('tabindex', '-1')
+          .attr('aria-label', `${words}: ${row.label}`)
+          .attr('aria-pressed', toggle.pinned ? 'true' : 'false')
+          .attr('data-tip', words)
+          .on('click', toggle.press)
+          .children(h.span.class(classes(styles.plateGlyph, iconMasks.pin)).attr('aria-hidden', 'true')),
+      )
     }
 
     /** The first result of typed text in the Search screen: a large card with its own actions under it. */
@@ -2433,7 +2456,10 @@ export const PaletteNoDeps = PaletteDef.make({
         .on('input', ({ value }) => PaletteMessage.Typed({ value }))
         .on(
           'keydown',
-          ({ key, meta, ctrl, alt }) => {
+          ({ key, meta, ctrl, alt, shift }) => {
+            if (alt && shift && (key === 'ArrowDown' || key === 'ArrowUp') && pinnedRows.some(row => row.key === active)) {
+              return moveActivePin(key === 'ArrowDown')
+            }
             if (key === 'ArrowDown') return alt ? scopeCycle(1) : move(upward ? -1 : 1)
             if (key === 'ArrowUp') return alt ? scopeCycle(-1) : move(upward ? 1 : -1)
             // ⌘K (and Mod+.) opens the highlighted row's own actions page.
@@ -2486,8 +2512,7 @@ export const PaletteNoDeps = PaletteDef.make({
 
     /** The pinned rows lead the resting Search screen too, whose tiles take the list's place. */
     const pinnedAboveTiles = () => {
-      const pinned = rows.filter(row => row.group === 'Pinned')
-      if (pinned.length === 0) return []
+      if (pinnedRows.length === 0) return []
       return [
         h.div
           .key('pinned')
@@ -2497,7 +2522,7 @@ export const PaletteNoDeps = PaletteDef.make({
           .attr('aria-label', 'Pinned')
           // No heading: the tiles' own Pinned group follows, and each row shows its pin.
           .attr('data-quiet', model.focused === true ? undefined : 'true')
-          .children(h.div.class(overlayStyles.group).children(...pinned.map(rowView))),
+          .children(h.div.class(overlayStyles.group).children(...pinnedRows.map(rowView))),
       ]
     }
 

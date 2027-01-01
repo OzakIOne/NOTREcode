@@ -1,7 +1,7 @@
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Effect, Schema } from 'effect'
 
-const humansOnly = 'Runs only when the user asked; agents and automations are refused.'
+const humansOnly = 'Runs only when a person asked; agents and triggers are refused.'
 
 /** Where a gated run lands when its agent stops: `off` completes as before; the others hold it in review. */
 export const ReviewMode = Schema.Literals(['off', 'human', 'agent', 'agent-then-human'])
@@ -233,25 +233,39 @@ export const reviewsGet = defineOperation({
   id: 'reviews.get',
   kind: 'query',
   exposure: ['default'],
-  description: 'One review: the diff (files, hunks), commands and tests the run ran, the agent summary, line comments and the decision.',
+  description: 'One review: the changes (files, hunks), commands and tests the run ran, the agent summary, line comments and the decision.',
   input: Schema.Struct({ reviewId: ReviewId }),
   output: Review,
   error: ReviewError,
 })
+
+export const ReviewAcceptOutcome = Schema.Union([
+  Schema.TaggedStruct('Accepted', { review: Review }),
+  Schema.TaggedStruct('Refused', {
+    reviewId: Schema.String,
+    /** The error tag, e.g. `ReviewNotFound` or `ReviewClosed`. */
+    tag: Schema.String,
+    message: Schema.String,
+    hint: Schema.String,
+  }),
+])
+export type ReviewAcceptOutcome = typeof ReviewAcceptOutcome.Type
 
 export const reviewsAccept = defineOperation({
   id: 'reviews.accept',
   kind: 'mutation',
   exposure: ['default'],
   approval: true,
-  description: `Accepts the reviewed work: the held run completes. With \`integrate: true\` (or the plugin's \`integrateOnAccept\`) the thread workspace is queued for landing (landing.enqueue). ${humansOnly}`,
+  description: `Accepts the reviewed work: each held run completes. Takes one or several review ids and answers one outcome per id in the same order (\`Accepted\` with the review, or \`Refused\` with why it was not accepted). With \`integrate: true\` (or the plugin's \`integrateOnAccept\`) each thread workspace is queued for landing (landing.enqueue). ${humansOnly}`,
   input: Schema.Struct({
-    reviewId: ReviewId,
+    reviewIds: Schema.Array(ReviewId)
+      .check(Schema.isMinLength(1), Schema.isMaxLength(500))
+      .annotate({ description: 'The reviews to accept, as reviews.list prints their ids.' }),
     integrate: Schema.optionalKey(Schema.Boolean).annotate({
       description: 'Also enqueue a landing for the thread (landing.enqueue). Default: the plugin setting.',
     }),
   }),
-  output: Review,
+  output: Schema.Struct({ outcomes: Schema.Array(ReviewAcceptOutcome) }),
   error: ReviewError,
 })
 
@@ -279,7 +293,7 @@ export const reviewsComment = defineOperation({
   id: 'reviews.comment',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Adds a comment anchored to \`file:line\` of the reviewed diff (\`side: "old"\` for a deleted line). It reaches the agent with the next message to the thread (a request for changes, or any message you send). ${humansOnly}`,
+  description: `Adds a comment anchored to \`file:line\` of the reviewed changes (\`side: "old"\` for a deleted line). It reaches the agent with the next message to the thread (a request for changes, or any message you send). ${humansOnly}`,
   input: Schema.Struct({
     reviewId: ReviewId,
     file: Schema.NonEmptyString,
@@ -348,7 +362,7 @@ export const reviewsChanges = defineOperation({
   id: 'reviews.changes',
   kind: 'query',
   description:
-    "What a run changed in its thread: the JJ workspace diff against its base when the thread has one (workspaces.diff), else the diff since the checkpoint recorded at this run's turn (checkpoints.diff), else the files its tool calls wrote. Replace the impl to review another VCS.",
+    "What a run changed in its thread: the JJ workspace changes against its base when the thread has one (workspaces.diff), else the changes since the checkpoint recorded at this run's turn (checkpoints.diff), else the files its tool calls wrote. Replace the impl to review another VCS.",
   input: Schema.Struct({ threadId: Schema.String, runId: Schema.String }),
   output: ChangeSet,
   error: ReviewsFailure,

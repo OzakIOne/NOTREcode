@@ -55,7 +55,7 @@ const platformCrypto = Effect.gen(function* () {
 type PlatformCrypto = Effect.Success<typeof platformCrypto>
 
 /** The hint a person reads when their browser was signed out for sitting unused; names the window and the way back. */
-const idleHint = (hours: number) => `signed out after ${TextKit.plural({ count: hours, one: 'hour' })} idle; open the link again or run \`notre web login\``
+const idleHint = (hours: number) => `signed out after ${TextKit.plural({ count: hours, one: 'hour' })} idle; open the link again or run \`notre web sign-in\``
 
 /**
  * What one presented token names right now: the live session, the session an idle window has ended (`Idle`, so the
@@ -128,7 +128,7 @@ const webCredentials =
         if (again._tag === 'Idle') return yield* new Unauthenticated({ reason: idleHint(again.hours) })
         if (again._tag === 'Locked') return yield* new Unauthenticated({ reason: 'this phone is locked; type its PIN on the page to go on' })
         if (again._tag === 'Ended')
-          return yield* new Unauthenticated({ reason: 'this browser session was revoked or expired; sign in again with a link from `notre web login`' })
+          return yield* new Unauthenticated({ reason: 'this browser session was revoked or expired; sign in again with a link from `notre web sign-in`' })
       })
       const base: Authenticated = { participant: found.session.participant, scope: {}, recheck, login: found.session.id }
       return Option.some(found.ceiling === undefined ? base : { ...base, ceiling: found.ceiling })
@@ -141,7 +141,7 @@ const webCredentials =
 export class WebSessions {
   static readonly crypto = platformCrypto
 
-  /** SHA-256 hex of a secret (a login code or a session token). */
+  /** SHA-256 hex of a secret (a sign-in code or a session token). */
   static readonly hash =
     (digest: PlatformCrypto['digest']) =>
     (value: string): Effect.Effect<string> =>

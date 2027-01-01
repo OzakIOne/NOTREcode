@@ -9,10 +9,9 @@ import { Thread, ThreadSearchHit, ThreadsEvent } from '../contracts.ts'
 import { FolderPlacement, ThreadFolder } from '../folder-rules.ts'
 import { ThreadSort } from '../thread-sort.ts'
 import { DisplayOption, InstallationDisplay } from './list-display.ts'
-import { SavedView, SortChoice, ThreadFilter, ThreadGroup, ThreadLayout } from './list-url.ts'
+import { SavedView, SortChoice, ThreadFilter, ThreadGroup } from './list-url.ts'
 import { CreatorFace } from './row-creator.ts'
 import { RunningShows } from './running-group.ts'
-import { StateGroup } from './thread-board.ts'
 import { RowUsage } from './thread-row-card.ts'
 import { TitleGenerationOutcome } from './title-generation.ts'
 
@@ -39,6 +38,7 @@ export const Facts = Schema.Struct({
   empty: Schema.Boolean,
   host: Schema.String,
   waitingOn: Schema.String,
+  heldUntrusted: Schema.optionalKey(Schema.Literal(true)),
   inLine: Schema.Boolean,
   resumesAt: Schema.NullOr(Schema.Number),
   wake: Schema.NullOr(Schema.Struct({ on: Schema.String, at: Schema.NullOr(Schema.Number), dead: Schema.optionalKey(Schema.String) })),
@@ -116,9 +116,12 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   StartedNew: {},
   /** A project's `+`: a new thread that runs in that folder. */
   StartedIn: { project: Schema.String },
-  /** `projects.list` answered: the folders threads run in, newest use first. */
-  /** `projects.list`: the known paths, and each one's picture (`image`, set or found in its folder), `null` for none. */
-  ReceivedKnownProjects: { paths: Schema.Array(Schema.String), icons: Schema.optionalKey(Schema.Record(Schema.String, Schema.NullOr(Schema.String))) },
+  /** `projects.list`: the known paths, each one's picture (`image`, set or found in its folder; `null` for none) and when it was last used. */
+  ReceivedKnownProjects: {
+    paths: Schema.Array(Schema.String),
+    icons: Schema.optionalKey(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+    usedAt: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
+  },
   /** Open a draft with Runs on ready to pick a machine. */
   AskedProject: {},
   /** A project's Remove from the list: its threads stay (`projects.remove`). */
@@ -148,15 +151,6 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   SearchLeft: {},
   UrlState: { q: Schema.String, sort: SortChoice, filter: Schema.String, group: ThreadGroup, project: Schema.String, by: Schema.String },
   ChoseGroup: { group: ThreadGroup },
-  /** Display's Layout picked: the list or the board, kept in the address under this panel's own name (`layoutUrl`). */
-  ChoseLayout: { layout: ThreadLayout },
-  /** This panel's layout, read from the address by a Command (`layoutUrl.load`): a view's init cannot see its panel. */
-  LayoutOpened: { layout: ThreadLayout },
-  /** A card picked up on the board (`data-board-card`), and the drag that ended: what a column says meanwhile. */
-  Dragged: { threadId: Schema.String },
-  Dropped: {},
-  /** A card dropped on a column: the one command that column stands for, or nothing (`ThreadBoard.moveFor`). */
-  DroppedOn: { threadId: Schema.String, to: StateGroup },
   /** The View menu opened or closed; Clear filters (`ResetList`) shows every thread of every project again. */
   ToggledFilters: { open: Schema.Boolean },
   /** A row's \"N subagents ⌄\" opened or closed the threads it delegated to, drawn under it. */
@@ -326,7 +320,7 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   /** Restore, from an archived row's menu: the same `threads.unarchive` the toast's Undo runs. */
   RestoreThread: { threadId: Schema.String },
   Unarchived: { threadId: Schema.String },
-  /** Purge, from the same menu: the page dialog asks first (`AskPurge`), then what `threads.purge` said. */
+  /** Purge, from the same menu: the page dialog asks first (`AskPurge`), then what `threads.delete` said. */
   BeganPurge: { threadId: Schema.String, title: Schema.String, rowKey: Schema.optionalKey(Schema.String) },
   CancelledPurge: { threadId: Schema.String, rowKey: Schema.optionalKey(Schema.String) },
   ConfirmedPurge: { threadId: Schema.String, forks: Schema.Array(Schema.String) },
@@ -389,6 +383,9 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   /** A thread, or a folder with all it holds, moved into a folder or to the top level (`null`): by its menu or a drop. */
   MovedThreadTo: { threadId: Schema.String, folder: Schema.NullOr(Schema.String) },
   MovedFolderTo: { folder: Schema.String, parent: Schema.NullOr(Schema.String) },
+  /** A row picked up to carry it into a folder, and the drag that ended, a row's or a folder's. */
+  Dragged: { threadId: Schema.String },
+  Dropped: {},
   /** A folder's header picked up; `Dropped` ends that drag too. */
   DraggedFolder: { folder: Schema.String },
   /** A folder's `+`: a new thread that goes into it. */

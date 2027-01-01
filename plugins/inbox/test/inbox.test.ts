@@ -4,7 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { runsCancel, runsPlugin } from '@notrecode/runs'
+import { runsStop, runsPlugin } from '@notrecode/runs'
 import { DrivingSettings } from '@notrecode/runtime-contracts/services'
 import { messagesList, messagesSend, threadsCreate, threadsGet, threadsMany } from '@notrecode/threads/contracts'
 import { agent } from '@notrecode/kernel-test/invocation'
@@ -171,7 +171,7 @@ describe('attention inbox', () => {
         participant: aliceRef,
         needsYou: true,
         status: 'unread',
-        title: 'Approval needed: fixture.approval',
+        title: 'Needs you: fixture.approval',
         body: 'approve ship',
       })
 
@@ -252,7 +252,7 @@ describe('attention inbox', () => {
       assert.notMatch(waits.item.body, /^run /iu, 'it opens with the reason, not with an id')
       assert.strictEqual((yield* countsInbox(kernel)).needsYou, 1)
 
-      yield* kernel.invoke(runsCancel, { runId: 'strict' }).pipe(withInvocation(alice))
+      yield* kernel.invoke(runsStop, { runId: 'strict' }).pipe(withInvocation(alice))
       yield* takeUntil(inbox.next, event => event._tag === 'Removed')
       assert.strictEqual((yield* countsInbox(kernel)).needsYou, 0)
     }).pipe(Effect.provide(database)),
@@ -293,7 +293,7 @@ describe('attention inbox', () => {
       yield* startRun(kernel, { kind: 'fixture.approval', input: { label: 'ship' }, threadId: thread.id, runId: 'raced' })
       const waits = yield* takeUntil(inbox.next, upsertedByKind('needsApproval')).pipe(Effect.map(openedOf))
       assert.isTrue(yield* Ref.get(armed))
-      assert.deepInclude(waits.item, { id: 'other', needsYou: true, title: 'Approval needed: fixture.approval', body: 'approve ship' })
+      assert.deepInclude(waits.item, { id: 'other', needsYou: true, title: 'Needs you: fixture.approval', body: 'approve ship' })
     }).pipe(Effect.provide(database)),
   )
 
@@ -460,7 +460,7 @@ describe('attention inbox', () => {
 
       const run = yield* startRun(kernel, { kind: 'fixture.approval', input: { label: 'deploy' }, threadId: thread.id })
       const parked = yield* takeUntil(inbox.next, upsertedByKind('needsApproval')).pipe(Effect.map(openedOf))
-      const cancelled = yield* kernel.invoke(runsCancel, { runId: run.runId }).pipe(withInvocation(alice))
+      const cancelled = yield* kernel.invoke(runsStop, { runId: run.runId }).pipe(withInvocation(alice))
       assert.strictEqual(cancelled.run.state, 'cancelled')
 
       const removed = yield* takeUntil(inbox.next, event => event._tag === 'Removed' && event.id === parked.item.id)

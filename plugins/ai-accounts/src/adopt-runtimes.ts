@@ -24,7 +24,7 @@ const turnRuntimesOnFor = Effect.fn('accounts turn runtimes on')(function* (agen
 
 /**
  * Daily-drive P3: a fresh setup adopted the Claude and Codex logins while no picker could use them, because their
- * runtime stayed off, so Explain this repo defaulted to a paid API model. Adopting a login whose agent is not loaded
+ * runtime stayed off, so Explain this project defaulted to a paid API model. Adopting a login whose agent is not loaded
  * turns the runtimes on in the same call (`runtimesEnabled`), and the subscription becomes setup's first start.
  * Best effort: without the plugin manager, or when enabling fails, the adoption stands and setup's own runtimes step asks.
  */
@@ -39,7 +39,7 @@ const adoptTurnsRuntimesOn = (agents: Agents) =>
 
 /**
  * QA 2026-12-12 #1: `accounts add --kind claude --profile-dir <signed-in profile>` left agent-runtimes off (the picker said
- * "No model can run yet") and told the user to log in again. Adding does adopt's runtimes step, and `next` follows the
+ * "No model can run yet") and told the person to log in again. Adding does adopt's runtimes step, and `next` follows the
  * live status: only an adopted profile can already be signed in, so a fresh one is not probed, and an API-key account
  * is pointed at accounts.status, which checks its secret.
  */
@@ -59,7 +59,7 @@ const addTurnsRuntimesOn = (agents: Agents) =>
                 Effect.orElseSucceed(() => false),
               )
 
-        return { ...output, runtimesEnabled, next: signedIn ? 'notre models list' : `notre accounts login ${output.id}` }
+        return { ...output, runtimesEnabled, next: signedIn ? 'notre models list' : `notre accounts sign-in ${output.id}` }
       }),
   })
 

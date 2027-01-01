@@ -57,10 +57,12 @@ export interface PanelState {
   /** Of the last call that went out. */
   readonly count: number
   readonly connected: boolean
-  /** Every entry was read since the connection was last made. Before that a change is not known to be the newest. */
+  /** The entries are known as of this connection: read in full, or brought up to date from `since`. Before that a change is not known to be the newest. */
   readonly fresh: boolean
-  /** How many times every entry was read. */
+  /** How many times the entries were brought up to date: a full answer, or the first answer of a watch that resumed from `since`. */
   readonly fulls: number
+  /** The newest revision the client holds once its last element was applied: a watch that starts again asks from here (`sinceOf`). */
+  readonly upTo: number
   /** The server could not take a call now; the next one waits for the feed or for a while. */
   readonly paused: boolean
   /** The feed is known to bring nothing now. */
@@ -74,6 +76,8 @@ export interface PanelState {
   readonly unread: string | undefined
   /** The keys that start with it are changed from their revision (`sharePanel`'s `startsFrom`), null for none. */
   readonly startsFrom: string | null
+  /** What the feed says of the values each person keeps: `shared` shows every vote to every reader; null when none is kept. */
+  readonly personal: 'shared' | 'secret' | null
   /** The last group that was made. */
   readonly groups: number
   /** The change is still sent again by itself. */
@@ -117,6 +121,7 @@ export const emptyPanel: PanelState = {
   connected: true,
   fresh: false,
   fulls: 0,
+  upTo: 0,
   paused: false,
   silent: false,
   waited: false,
@@ -125,6 +130,7 @@ export const emptyPanel: PanelState = {
   unread: undefined,
   failed: undefined,
   startsFrom: null,
+  personal: null,
   groups: 0,
   gaveWay: new Map(),
   labels: {},
@@ -144,7 +150,7 @@ const shownKey = (you: string | null, key: string) => (you !== null && key.start
 const waitingHeldBack = (state: PanelState) => ({ singles: heldBack(state.singles), waiting: heldBack(state.waiting) })
 
 /** Changes that the server does not have, or is not known to have. */
-const isPending = (state: PanelState) => state.sending !== undefined || state.singles.size > 0 || state.waiting.size > 0
+export const isPending = (state: PanelState) => state.sending !== undefined || state.singles.size > 0 || state.waiting.size > 0
 
 const cannotWrite = (state: PanelState) => state.mayWrite === false || state.panel === null || state.closed !== null
 
@@ -249,6 +255,18 @@ export const dismissGaveWay = (state: PanelState): PanelState => (state.gaveWay.
 export const connection = (state: PanelState, connected: boolean): PanelState =>
   connected ? { ...state, connected } : { ...state, connected, fresh: false, silent: true, unread: undefined, ...waitingHeldBack(state) }
 
+/**
+ * What a watch that starts now asks from: the panel the client holds and the revision it applied last. Undefined while no
+ * panel stands behind the id, when the feed answers in full.
+ */
+export const sinceOf = (state: PanelState): { readonly panel: string; readonly revision: number } | undefined =>
+  typeof state.panel === 'string' ? { panel: state.panel, revision: state.upTo } : undefined
+
+/**
+ * Applies one element of the feed. A full answer replaces the entries; a partial one (after `since`, or a live change) only
+ * adds what changed after it, so both end with the same entries. The first answer of a watch makes the entries known as of
+ * this connection.
+ */
 export const received = (state: PanelState, element: SharedPanelsWatchElement): PanelState => {
   const server = store(element.all ? new Map() : state.server, element.entries)
   const next: PanelState = {
@@ -257,7 +275,11 @@ export const received = (state: PanelState, element: SharedPanelsWatchElement): 
     panel: element.panel,
     you: element.you,
     closed: element.closed,
-    ...(element.all ? { fresh: state.connected, fulls: state.fulls + 1, paused: false, silent: false, off: undefined, unread: undefined } : {}),
+    upTo: element.upTo,
+    personal: element.personal,
+    // The first answer of a watch brings the entries up to date, in full or from `since`; a later element is one live change
+    // and leaves the rest as it was, so `fulls` still tells whether a lost call's moment was read again.
+    ...(element.all || !state.fresh ? { fresh: state.connected, fulls: state.fulls + 1, paused: false, silent: false, off: undefined, unread: undefined } : {}),
   }
   if (typeof state.panel !== 'string' || state.panel === element.panel) return settle(dropPassed(next))
 
@@ -285,13 +307,13 @@ export const rights = (state: PanelState, mayWrite: boolean): PanelState => sett
 
 export const waitedLong = (state: PanelState): PanelState => (state.panel === undefined ? { ...state, waited: true, silent: true } : state)
 
-const offText = 'Changes here are not saved: the plugin that saves them is off. Turn it on with `notre plugins enable shared-panels`.'
+const offText = 'Changes here are not saved: the plugin that saves them is off. Enable it with `notre plugins enable shared-panels`.'
 
 /**
  * The server tells only its owner that an operation is missing, so these words do not say why. They name no command: a view
  * draws a button for each one, and the server would refuse this person's press.
  */
-const notServedText = 'Changes here are not saved: this server does not save them for you now. Ask its owner to turn on the plugin `shared-panels`.'
+const notServedText = 'Changes here are not saved: this server does not save them for you now. Ask its owner to enable the plugin `shared-panels`.'
 
 /** Why the plugin that keeps the panel, or the one that owns it, does not answer at all. */
 const offOf = (error: PanelError): string | undefined => {
@@ -486,6 +508,12 @@ export const shownValues = (state: PanelState) => {
 }
 
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`)
+
+/**
+ * The line a kind of values each person keeps shows while everybody who reads the panel sees each vote (`shared`), null
+ * otherwise. It stays up beside the notice: it says what the feed does, and a reader who may only read is told it too.
+ */
+export const ballotOf = (state: PanelState): string | null => (state.personal === 'shared' ? 'Everybody who can read this thread sees each vote.' : null)
 
 /** The one thing to tell the person, the first that is true. */
 export const noticeOf = (state: PanelState): PanelNotice | null => {

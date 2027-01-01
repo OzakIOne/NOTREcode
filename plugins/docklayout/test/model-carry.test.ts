@@ -213,6 +213,8 @@ describe('a view swapped from a new build keeps each instance’s Model', () => 
       builds.current = picker('second')
       registry.reload('picker')
       yield* appeared(element, within(panel, '[data-build]'), 'second')
+      // The keeper's restore half loads with the first swap; wait for that chunk as the page does, not for a frame count.
+      yield* Effect.promise(() => import('../src/ui/scroll-keep.ts'))
       const kept = yield* eventuallyTrue(() => {
         const next = element.querySelector(within(panel, '[data-scroll]'))
         return next?.scrollTop === 120 && next.scrollLeft === 8

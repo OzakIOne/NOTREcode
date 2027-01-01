@@ -67,7 +67,7 @@ const builtinPresets: ReadonlyArray<Preset> = [
   preset({
     name: 'essentials',
     version: '1.0.0',
-    description: 'The smallest recipe: the agent loop, with no optional plugin switched on.',
+    description: 'The smallest recipe: the agent loop, with no optional plugin enabled.',
     plugins: [{ id: 'agent-loop' }],
   }),
   preset({
@@ -110,7 +110,7 @@ export class Presets {
  * `multiplayer-server`), and one recipe switching every plugin would also switch back the ones a person turned off.
  */
 const everythingRefusal =
-  'everything is the built-in pack that switches every plugin, so a preset named everything would switch back the ones a person turned off; rename the preset'
+  'everything is the built-in pack that enables every plugin, so a preset named everything would switch back the ones a person disabled; rename the preset'
 
 /**
  * One preset a person declared: an id, one sentence, the version of their own recipe, and the plugins it switches

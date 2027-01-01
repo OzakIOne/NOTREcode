@@ -1,6 +1,7 @@
 import { Effect, Result, type Schema } from 'effect'
 import { type AnyOf, type Clause, Clauses, type Condition, type Count, type Each, type Simple } from './clause.ts'
-import { compilePattern, type PatternTest } from './pattern.ts'
+import { compilePattern } from './pattern.ts'
+import type { PatternTest } from './pattern-sync.ts'
 
 /**
  * Tests a clause list against JSON values. The patterns are compiled first, once, so no value can meet a clause whose

@@ -281,6 +281,7 @@ const backlogScreen: ScreenSpec = {
       key: 's',
       label: 'Start',
       operation: 'backlog.start',
+      pickModel: true,
       input: row => ({ id: idOf(row) }),
       confirm: true,
       after: 'result',

@@ -1,4 +1,4 @@
-import { Effect, Record, Result, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { Base64Url } from 'effect/encoding'
 import { ConfigExport, ConfigImportInvalid, configExportFormat, configExportVersion } from './contracts.ts'
 
@@ -58,49 +58,14 @@ const decodeDocument = Effect.fn('document decode')(function* (input: unknown) {
   )
     return yield* new ConfigImportInvalid({
       message: `this document is ${configExportFormat} version ${String(input.version)}; this installation reads version ${configExportVersion}`,
-      hint: 'Upgrade NOTREcode on this side, or export again from the other side with a matching version.',
+      hint: 'Update NOTREcode on this side, or export again from the other side with a matching version.',
     })
   return yield* decodeExport(input).pipe(Effect.mapError(error => importInvalid(`not a ${configExportFormat} document: ${error.message}`)))
 })
 
 const decodeShare = (share: string) => Effect.flatMap(unpack(sharePrefix, share), decodeDocument)
 
-const secretReference = /^secret:[A-Za-z0-9_]+$/
-const secretReferenceInside = /secret:([A-Za-z0-9_]+)/g
-const environmentName = /^[A-Z][A-Z0-9_]*$/
-
-/** Shapes of a credential pasted where a reference belongs: provider key prefixes, JWTs, long opaque strings. */
-const credentialShape = /^(sk-|sk_|ghp_|gho_|github_pat_|xox[abpr]-|AKIA|AIza|glpat-|eyJ[A-Za-z0-9_-]{8,}\.)|^[A-Za-z0-9+/_=-]{40,}$/
-
-/** Field names that hold credentials. Their string values must be `secret:ALIAS` references. */
-const credentialField = /(token|secret|password|passwd|apikey|api_key|credential|private_?key)$/i
-
-/**
- * Replaces anything that looks like a credential with a `secret:` placeholder and reports where. Config files only hold
- * references by Schema, so this is the fail-closed backstop for a value that slipped through (an untyped plugin config).
- */
-const isJsonObject = (value: Schema.Json): value is Schema.JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const redactSecrets = (value: Schema.Json, at: string, redacted: Array<string>, field = ''): Schema.Json => {
-  if (typeof value === 'string') {
-    // An environment variable name (`secrets.CLI_TOKEN: "MY_TOKEN_VAR"`) names where a secret lives; it is not one.
-    if (secretReference.test(value) || environmentName.test(value)) return value
-    if (credentialShape.test(value) || (field !== '' && credentialField.test(field))) {
-      redacted.push(at)
-      return `secret:REDACTED_${(field === '' ? 'VALUE' : field).replace(/[^A-Za-z0-9_]/g, '_').toUpperCase()}`
-    }
-    return value
-  }
-  if (Array.isArray(value)) return value.map((item, index) => redactSecrets(item, `${at}[${index}]`, redacted, field))
-  if (isJsonObject(value)) return Record.map(value, (item, key) => redactSecrets(item, `${at}.${key}`, redacted, key))
-  return value
-}
-
-/** Every `secret:ALIAS` alias a value references, sorted and unique. */
-const secretAliases = (values: ReadonlyArray<Schema.Json>): ReadonlyArray<string> =>
-  [...new Set(values.flatMap(value => [...JSON.stringify(value).matchAll(secretReferenceInside)].map(match => match[1] ?? '')))]
-    .filter(alias => alias !== '')
-    .sort()
+export { SecretReferences } from '@notrecode/runtime-contracts/secret-reference'
 
 /** The shareable forms of an export: the versioned JSON document and its `notre1.` string. */
 export class ConfigShare {
@@ -110,10 +75,4 @@ export class ConfigShare {
   static readonly decodeDocument = decodeDocument
   static readonly pack = pack
   static readonly unpack = unpack
-}
-
-/** Secrets leave an installation only as `secret:ALIAS` references. */
-export class SecretReferences {
-  static readonly redact = redactSecrets
-  static readonly aliases = secretAliases
 }

@@ -9,7 +9,7 @@ import { hostOpenUrl } from '../contracts.ts'
 /**
  * Links in the installed app (`shell.overlays`, drawing nothing): a page installed from Chrome or Edge is a window of that
  * browser, so a link it opens in a new tab lands there whatever the machine's default browser is. While this page is such a
- * window on the server's own machine, a press on an http(s) link goes to `host.openUrl` instead, as a desktop app's link
+ * window on the server's own machine, a press on an http(s) link goes to `machine.openUrl` instead, as a desktop app's link
  * does (Slack, VS Code, Linear). In an ordinary browser tab, and on a page read from another machine, links stay the
  * browser's. A refused or failed open falls back to the browser's own tab.
  */
@@ -33,9 +33,12 @@ const inInstalledApp = () => !viewer.remote && onServerMachine(globalThis.locati
  * other); null for anything the page handles itself.
  */
 const externalUrlOf = (event: MouseEvent): string | null => {
-  if (event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return null
+  if (event.defaultPrevented || !(event.target instanceof Element)) return null
   const link = event.target.closest('a[target="_blank"]')
   if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download')) return null
+  const inThread = link.closest('[data-thread-panel] [role="log"]') !== null
+  if (inThread && (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) return null
+  if (event.type === 'auxclick' ? !inThread || event.button !== 1 : event.button !== 0) return null
   return /^https?:$/u.test(link.protocol) ? link.href : null
 }
 
@@ -50,14 +53,18 @@ const presses = Stream.callback<LinksMessage>(queue =>
         Queue.offerUnsafe(queue, LinksMessage.Pressed({ url }))
       }
       document.addEventListener('click', onClick)
+      document.addEventListener('auxclick', onClick)
       Queue.offerUnsafe(queue, LinksMessage.Listening())
-      return () => document.removeEventListener('click', onClick)
+      return () => {
+        document.removeEventListener('click', onClick)
+        document.removeEventListener('auxclick', onClick)
+      }
     }),
     remove => Effect.sync(remove),
   ).pipe(Effect.andThen(Effect.never)),
 )
 
-/** `host.openUrl`, or the browser's own tab when this machine could not open it: a press always opens something. */
+/** `machine.openUrl`, or the browser's own tab when this machine could not open it: a press always opens something. */
 class OpenUrl extends Command.Service<OpenUrl>()('host-open-links/OpenUrl', { args: { url: Schema.String }, success: LinksMessage }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

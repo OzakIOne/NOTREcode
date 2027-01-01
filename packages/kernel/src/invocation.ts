@@ -46,6 +46,8 @@ export interface Participant {
 }
 
 export interface Invocation {
+  /** Device limits on work done for the caller. Never grants authority to the service itself. */
+  readonly answeringGrant?: ReadonlySet<string> | undefined
   readonly participant: Participant
   readonly scope: ScopeChain
   readonly correlationId: string

@@ -1,4 +1,5 @@
-import { compilePattern, type PatternTest } from '@notrecode/kernel/pattern'
+import { compilePattern } from '@notrecode/kernel/pattern'
+import type { PatternTest } from '@notrecode/kernel/pattern-sync'
 import { Effect, type Schema } from 'effect'
 import type { PolicyRule } from './contracts.ts'
 
@@ -75,7 +76,7 @@ const denying = Effect.fnUntraced(function* (rules: ReadonlyArray<PolicyRule>, c
 })
 
 const refusal = (rule: PolicyRule): string =>
-  `Denied by policy “${rule.name}”${rule.reason === '' ? '' : `: ${rule.reason}`}. Policies are fixed by the user (\`notre policies list\`); no approval or retry can allow this call, so choose another approach or ask the user to change the policy.`
+  `Denied by policy “${rule.name}”${rule.reason === '' ? '' : `: ${rule.reason}`}. Policies are fixed by a person (\`notre policies list\`); no approval or retry can allow this call, so choose another approach or ask a person to change the policy.`
 
 /** Deny rules matched against one call. */
 export class PolicyMatch {

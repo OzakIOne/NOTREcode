@@ -1,3 +1,4 @@
+import { idempotencyKeyField } from '@notrecode/kernel/idempotency-key'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
 import { boardsPanel } from './ui-metadata.ts'
@@ -149,7 +150,7 @@ export const shapeRefused = (failure: { readonly _tag: 'UnknownEndpoint' | 'Dupl
 const ReadError = Schema.Union([BoardNotFound, BoardStorageFailure])
 const WriteError = Schema.Union([BoardNotFound, BoardDeleted, StaleBoardRevision, BoardInputInvalid, BoardStorageFailure])
 
-const writeNote = 'Runs only when the user asked for this whiteboard change.'
+const writeNote = 'Runs only when the person asked for this whiteboard change.'
 
 export const whiteboardList = defineOperation({
   id: 'whiteboard.list',
@@ -210,17 +211,21 @@ export const whiteboardUpdate = defineOperation({
   error: WriteError,
 })
 
+export const drawRetentionMs = 30 * 86_400_000
+export const DrawResult = Schema.Struct({ board: BoardSummary, ids: Schema.Array(Schema.String) })
+
 export const whiteboardDraw = defineOperation({
   id: 'whiteboard.draw',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Add shapes to a whiteboard without writing Excalidraw JSON: boxes (\`rectangle\`, \`ellipse\`, \`diamond\` with an optional centred \`text\` label), \`text\`, and connectors (\`arrow\`, \`line\`) whose \`from\`/\`to\` is a point {x,y} or the id of a shape (one from this call or already on the board); a connector bound to a shape follows it when the shape is moved. Boxes without x/y line up left to right below the existing drawing. Pass \`expectedRevision\` to refuse the change when the board moved on. Sent again after a lost answer, it draws the shapes again. Returns the summary and the ids of the shapes added. ${writeNote}`,
+  description: `Add shapes to a whiteboard without writing Excalidraw JSON: boxes (\`rectangle\`, \`ellipse\`, \`diamond\` with an optional centred \`text\` label), \`text\`, and connectors (\`arrow\`, \`line\`) whose \`from\`/\`to\` is a point {x,y} or the id of a shape (one from this call or already on the board); a connector bound to a shape follows it when the shape is moved. Boxes without x/y line up left to right below the existing drawing. Pass \`expectedRevision\` to refuse the change when the board moved on. Use a fresh idempotencyKey per draw on this board. Reuse it within 30 days after a lost answer to get the original result. Without a key, a repeat draws again. Returns the summary and the ids of the shapes added. ${writeNote}`,
   input: Schema.Struct({
     boardId: BoardId,
     expectedRevision: Schema.optionalKey(Revision),
+    idempotencyKey: idempotencyKeyField,
     shapes: Schema.Array(Shape).check(Schema.isNonEmpty(), Schema.isMaxLength(shapeLimit)),
   }),
-  output: Schema.Struct({ board: BoardSummary, ids: Schema.Array(Schema.String) }),
+  output: DrawResult,
   error: WriteError,
 })
 

@@ -8,12 +8,12 @@ import {
   threadsArchiveHolds,
   threadsGet,
   threadsKeepForForks,
-  type threadsPurge,
+  type threadsDelete,
   ThreadsStorageFailure,
 } from './contracts.ts'
 import type { ThreadsStore } from './store.ts'
 
-type Outcome = typeof threadsPurge.output.Type
+type Outcome = typeof threadsDelete.output.Type
 type Skip = Outcome['skipped'][number]
 type InOrder = <A, E, R>(step: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
 
@@ -55,10 +55,10 @@ const skip = (thread: string, reason: Skip['reason']): Outcome => ({ purged: [],
 const readable = (thread: string) => Effect.flatMap(Kernel, kernel => kernel.invoke(threadsGet, { thread })).pipe(Effect.orElseSucceed(() => null))
 
 const storageFailed = (cause: { readonly message: string }) =>
-  new ThreadsStorageFailure({ message: `a fork could not be deleted: ${cause.message}`, hint: 'nothing else was deleted; run the purge again' })
+  new ThreadsStorageFailure({ message: `a fork could not be deleted: ${cause.message}`, hint: 'nothing else was deleted; run the delete again' })
 
 /** What a purge of these threads would delete, and the forks that came from each. Changes nothing. */
-const preview = Effect.fn('threads purge.preview')(function* (input: { readonly store: ThreadsStore; readonly threads: ReadonlyArray<string> }) {
+const preview = Effect.fn('threads delete.preview')(function* (input: { readonly store: ThreadsStore; readonly threads: ReadonlyArray<string> }) {
   const counts = yield* input.store.messageCounts(input.threads)
   const found = yield* Effect.forEach(input.threads, thread =>
     Effect.gen(function* () {
@@ -78,7 +78,7 @@ const preview = Effect.fn('threads purge.preview')(function* (input: { readonly 
             messages: counts.get(thread)?.messages ?? 0,
             forkCount: forks.length,
             forks: named.flatMap(fork => (fork === null ? [] : [{ thread: fork.id, title: fork.title, kind: kinds.get(fork.id) ?? null }])),
-            // Filled in by the plugins that keep something of the thread (`threads.purge` finalize), not here.
+            // Filled in by the plugins that keep something of the thread (`threads.delete` finalize), not here.
             moves: [],
           },
         ],
@@ -125,7 +125,7 @@ const keepForForks = (input: { readonly store: ThreadsStore; readonly thread: st
         ? cause
         : new ThreadsStorageFailure({
             message: `what the forks of ${input.thread} need could not be copied: ${cause.message}`,
-            hint: 'none of its messages was deleted; run the purge again',
+            hint: 'none of its messages was deleted; run the delete again',
           }),
     ),
   )
@@ -134,7 +134,7 @@ const keepForForks = (input: { readonly store: ThreadsStore; readonly thread: st
  * Deletes the threads, and first the forks the caller named: then no message is handed over to a thread that goes next.
  * Every other fork keeps what it shows. A fork is seldom archived, so it is archived here, unless it holds unfinished work.
  */
-const run = Effect.fn('threads purge.run')(function* (input: {
+const run = Effect.fn('threads delete.run')(function* (input: {
   readonly store: ThreadsStore
   readonly threads: ReadonlyArray<string>
   readonly forks: ReadonlyArray<string>
@@ -180,5 +180,5 @@ const run = Effect.fn('threads purge.run')(function* (input: {
   return joined([...purged, ...forks])
 })
 
-/** `threads.purge`: what it would do, and doing it. */
+/** `threads.delete`: what it would do, and doing it. */
 export const Purge = { preview, run, warningFor }

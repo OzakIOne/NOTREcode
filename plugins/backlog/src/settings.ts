@@ -2,7 +2,8 @@ import { ModelId } from '@notrecode/models/contracts'
 import { AccountChoice } from '@notrecode/runtime-contracts/account-choice'
 import { settingKindKey } from '@notrecode/runtime-contracts/settings'
 import { Schema } from 'effect'
-import { Column, type ColumnCategory, HistoryLayout, TrackerSource } from './contracts.ts'
+import { TrackerSource } from '@notrecode/outside-sync/sources'
+import { Column, type ColumnCategory, HistoryLayout } from './contracts.ts'
 import { DispatchLane } from './executor-dispatch.ts'
 
 export const defaultColumns: ReadonlyArray<Column> = [
@@ -50,9 +51,9 @@ export const BacklogSettings = Schema.Struct({
   leaseMinutes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_080 }))).annotate({
     description: 'How long a claim lasts without renewal. Default 120.',
   }),
-  /** The review gate an item run gets when no other rule gates it. Default `human`; `off` lets item runs complete ungated. */
+  /** The review an item run gets when no other rule asks for one. Default `human`; `off` lets item runs complete without a review. */
   reviewMode: Schema.optionalKey(Schema.Literals(['off', 'human', 'agent', 'agent-then-human'])).annotate({
-    description: 'The review gate an item run gets when no other rule gates it. Default `human`; `off` lets item runs complete ungated.',
+    description: 'The review an item run gets when no other rule asks for one. Default `human`; `off` lets item runs complete without a review.',
   }),
   /**
    * When accepting an item's review makes it done. `accepted` (default): the accept moves it. `integrated`: the accept
@@ -72,7 +73,9 @@ export const BacklogSettings = Schema.Struct({
     description: '`b:<id>` in a thread message links the item to the thread; `moveToDoing` also moves a todo item to doing. Default both on.',
   }),
   /** Issue trackers synced with the board (`backlog.sync`). */
-  sources: Schema.optionalKey(Schema.Array(TrackerSource)).annotate({ description: 'Issue trackers synced with the board (`backlog.sync`).' }),
+  sources: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ...TrackerSource.fields, id: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,31}$/u)) })),
+  ).annotate({ description: 'Issue trackers synced with the board (`backlog.sync`).' }),
   /** Reconcile (runs, claims and trackers) every N minutes. Off by default: polling a tracker spends API quota. */
   pollMinutes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1440 }))).annotate({
     description: 'Reconcile (runs, claims and trackers) every N minutes. Off by default: polling a tracker spends API quota.',
@@ -83,7 +86,7 @@ export const BacklogSettings = Schema.Struct({
   }),
   slots: Schema.optionalKey(Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)))).annotate({
     description:
-      'Attempts that may run at once per host, e.g. { local: 6, ci: 8 }; a host not listed has no cap. The host is backlog.start’s host, local by default.',
+      'Attempts that may run at once per machine, e.g. { local: 6, ci: 8 }; a machine not listed has no cap. The machine is backlog.start’s `host`, local by default.',
   }),
   historyLayout: Schema.optionalKey(HistoryLayout).annotate({
     description:

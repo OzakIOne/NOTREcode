@@ -19,7 +19,7 @@ const plugins = [runsPlugin({ timerPollInterval: '1 day' }), approvalPlugin()]
 
 describe('leftovers kind run', () => {
   it.effect(
-    'a run parked on an approval longer than the threshold is listed and cancelled through runs.cancel; a fresh park is not listed',
+    'a run parked on an approval longer than the threshold is listed and cancelled through runs.stop; a fresh park is not listed',
     () =>
       Effect.gen(function* () {
         const kernel = yield* makeKernel([...plugins, leftoversPlugin({ kinds: ['run'] })])
@@ -38,7 +38,7 @@ describe('leftovers kind run', () => {
         )
 
         const removed = yield* kernel.invoke(leftoversRemove, { ids: ['run:parked-1'], confirm: true })
-        assert.deepStrictEqual(removed.outcomes, [{ id: 'run:parked-1', removed: true, message: 'Cancelled.' }])
+        assert.deepStrictEqual(removed.outcomes, [{ id: 'run:parked-1', removed: true, message: 'Stopped.' }])
         assert.strictEqual((yield* kernel.invoke(runsGet, { runId: 'parked-1' })).state, 'cancelled')
 
         // The scan re-ran: the cancelled run is no longer a leftover, so a second removal touches nothing.

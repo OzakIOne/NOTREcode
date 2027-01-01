@@ -167,6 +167,7 @@ import { contextCardsRegion } from '../views/context-arrangement.ts'
 const ContextColumnChild = pagePart('ContextColumn', () => import('../views/context-column-component.ts').then(module => module.ContextColumn))
 /** The hot reload item (`hot-indicator.ts`): its own chunk, because only a page of `notre serve --hot` draws it. */
 const HotIndicatorChild = pagePart('HotIndicator', () => import('./hot-indicator.ts').then(module => module.HotIndicator))
+const PartMenu = pagePart('PartMenu', () => import('./part-menu.ts').then(module => module.PartMenu))
 const RailUndo = pagePart('RailUndo', () => import('../views/rail-undo-toast.ts').then(module => module.RailUndo))
 const FollowFrame = pagePart('FollowFrame', () => import('@notrecode/presence/web/follow-frame').then(module => module.FollowFrame))
 /** The folded tag's status-bar chip, from the same chunk: a follow that is tucked away loads one module, not two. */
@@ -895,7 +896,7 @@ export const makeShellView = (options: ShellViewOptions) => {
           ],
         }),
       )
-    return h.p.class(shellStyles.panelPadding).children(`No view for the ${panel.kind} panel: enable the plugin that provides it, or close this tab.`)
+    return h.p.class(shellStyles.panelPadding).children(`No content for the ${panel.kind} panel: enable the plugin that provides it, or close this tab.`)
   }
 
   /** What the palette's rows read: the thread on screen it acts on, and what that thread can do now. */
@@ -1408,11 +1409,12 @@ export const makeShellView = (options: ShellViewOptions) => {
                             Previewed: event => ShellMessage.PalettePreviewed({ command: event.command, ends: false }),
                             Unpreviewed: event => ShellMessage.PalettePreviewed({ command: event.command, ends: true }),
                             RowPinned: event => ShellMessage.PinnedSearchResult({ pin: event.pin, pinned: event.pinned }),
+                            RowMoved: event => ShellMessage.MovedSearchPin({ move: event.move }),
                             Layout: event => ShellMessage.GotPanelsMessage({ message: event.message }),
                           }),
                         fallback: result =>
                           result._tag === 'Failure'
-                            ? h.p.attr('role', 'status').children('The search screen could not load. ', HintActions.retry(h))
+                            ? h.p.attr('role', 'status').children('The search page could not load. ', HintActions.retry(h))
                             : h.div.attr('hidden', ''),
                       })
                     : null
@@ -1425,11 +1427,64 @@ export const makeShellView = (options: ShellViewOptions) => {
                       onRan: command => ShellMessage.PaletteCommandRan({ command }),
                       onPreview: event => ShellMessage.PalettePreviewed({ command: event.command, ends: event._tag === 'Unpreviewed' }),
                       onRowPinned: event => ShellMessage.PinnedSearchResult({ pin: event.pin, pinned: event.pinned }),
+                      onRowMoved: event => ShellMessage.MovedSearchPin({ move: event.move }),
                       onPinned: event => ShellMessage.GotPanelsMessage({ message: LayoutMessage.PinnedView({ kind: event.kind, pinned: event.pinned }) }),
                       pluginActions: filled(shellSlots.palette) ? slot(h, model, { name: shellSlots.palette, input: context, key: 'palette' }) : null,
                     }),
               'core:shortcuts': () => shortcuts(h, model),
               // A tab's own menu, against its tab (`tab-menu.ts`): open while the layout's menu is `tab:<panel>`.
+              'core:part-menu': () => {
+                const open = model.partMenu
+                if (!open) return null
+                const entries = Regions.parts(registry, open.slot)
+                const selected = entries.find(entry => entry.id === open.item)
+                if (!selected) return null
+                const actions = new Map<string, { label: string; run: (label: string) => ShellMessage }>()
+                const identity = { slot: open.slot, item: open.item }
+                for (const entry of entries) {
+                  const hidden = StatusItems.isHidden(model.regionLayout[open.slot], entry)
+                  if (!entry.hideable || (entry.id !== open.item && !hidden)) continue
+                  const title = model.regionLayout[open.slot]?.labels?.[entry.id] ?? entry.title ?? entry.id
+                  actions.set(hidden ? `show:${entry.id}` : 'hide', {
+                    label: hidden ? `Show ${title}` : `Hide ${title}`,
+                    run: label => ShellMessage.HidPart({ slot: open.slot, item: entry.id, hidden: !hidden, ...(label && !hidden ? { label } : {}) }),
+                  })
+                }
+                const origin = Regions.movedFrom(registry, model.regionLayout, selected) ?? selected
+                const current = Regions.destination(registry, model.regionLayout, origin)
+                for (const { slot, title } of Regions.destinations(registry, origin)) {
+                  if (slot !== current)
+                    actions.set(`move:${slot}`, {
+                      label: `Move to ${title}`,
+                      run: () => ShellMessage.MovedPart({ ...identity, destination: slot }),
+                    })
+                }
+                if (current !== origin.slot)
+                  actions.set('move:reset', {
+                    label: 'Move back',
+                    run: () => ShellMessage.MovedPart({ slot: origin.slot, item: origin.id, destination: origin.slot }),
+                  })
+                const view = Regions.viewMode(model.regionLayout, selected)
+                for (const { id, title } of selected.viewModes ?? []) {
+                  if (id !== view)
+                    actions.set(`view:${id}`, {
+                      label: `View as ${title}`,
+                      run: () => ShellMessage.ChangedPartView({ ...identity, mode: id }),
+                    })
+                }
+                if (view)
+                  actions.set('default-view', {
+                    label: 'Restore default view',
+                    run: () => ShellMessage.ChangedPartView({ ...identity, mode: '' }),
+                  })
+                const items = Array.from(actions, ([value, action]) => ({ value, label: action.label }))
+                return PartMenu(h, {
+                  key: 'part-menu',
+                  props: { items, ...open, slot: current },
+                  onEmit: event =>
+                    event._tag === 'Picked' ? (actions.get(event.value)?.run(event.label) ?? ShellMessage.ClosedPartMenu()) : ShellMessage.ClosedPartMenu(),
+                })
+              },
               'core:tab-menu': () => TabMenu.view(h, model, { chips: (panel, threadId) => headerChips(h, model, { panel, threadId }) }),
               // The page dialog draws with its first question and stays mounted, so a settled one closes with its words
               // and hands the focus back to what opened it.

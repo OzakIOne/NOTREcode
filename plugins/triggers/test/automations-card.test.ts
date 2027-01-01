@@ -24,7 +24,7 @@ const reminder = (input: { readonly id: string; readonly title: string; readonly
 })
 
 describe('the Automations card', () => {
-  it('decodes as UI contributions, and its row actions name page commands that run triggers.fire and triggers.disable', () => {
+  it('decodes as UI contributions, and its row actions name page commands that run triggers.runNow and triggers.disable', () => {
     for (const entry of [threadAutomationsCard, runTriggerCommand, cancelTriggerCommand, remindCommand]) {
       assert.isTrue(Schema.is(UiContribution)(entry), entry._tag)
     }
@@ -33,7 +33,7 @@ describe('the Automations card', () => {
     assert.deepStrictEqual(
       [runTriggerCommand.run, cancelTriggerCommand.run],
       [
-        { _tag: 'Operation', operation: 'triggers.fire', input: { id: '{input.triggerId}', summary: 'run now from the thread' } },
+        { _tag: 'Operation', operation: 'triggers.runNow', input: { id: '{input.triggerId}', summary: 'run now from the thread' } },
         { _tag: 'Operation', operation: 'triggers.disable', input: { id: '{input.triggerId}' } },
       ],
     )
@@ -50,7 +50,7 @@ describe('the Automations card', () => {
       now: 0,
     })
     assert.strictEqual(view?.id, 'triggers.automations')
-    assert.strictEqual(view?.title, 'Automations')
+    assert.strictEqual(view?.title, 'Triggers')
     assert.strictEqual(view?.summary, '2')
     assert.deepStrictEqual(
       view?.rows.map(row => [row.label, row.detail, row.actions?.map(action => [action.id, action.title, action.icon, action.command, action.input])]),
@@ -60,7 +60,7 @@ describe('the Automations card', () => {
           'in 30m',
           [
             ['run', 'Run now', 'play', 'page.triggers.run', { triggerId: 'w1' }],
-            ['cancel', 'Cancel', 'close', 'page.triggers.cancel', { triggerId: 'w1' }],
+            ['cancel', 'Disable', 'close', 'page.triggers.cancel', { triggerId: 'w1' }],
           ],
         ],
         [
@@ -68,7 +68,7 @@ describe('the Automations card', () => {
           'in 2h',
           [
             ['run', 'Run now', 'play', 'page.triggers.run', { triggerId: 'w2' }],
-            ['cancel', 'Cancel', 'close', 'page.triggers.cancel', { triggerId: 'w2' }],
+            ['cancel', 'Disable', 'close', 'page.triggers.cancel', { triggerId: 'w2' }],
           ],
         ],
       ],

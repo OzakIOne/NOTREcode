@@ -246,7 +246,7 @@
     {
       "id": "agents",
       "title": "Several agents, each with its own model and tools",
-      "summary": "agents.list and agents.get show the configured agents (the default one always exists) with the tools each may call and which of them are loaded and unary; agents.ofThread names a thread's own agent (id, name, glyph, tone only) to any reader of the thread, so a guest who may not list the agents still reads Queue for Builder. A turn names its agent or runs the thread's own, on the route it or its thread names; an agent's own model, approval mode, step limit and tool allowlist apply, and a missing model or agent fails with a hint naming the next step. An agent's `@` chip wears its glyph in its tone, in the composer and in a sent message.",
+      "summary": "agents.list and agents.get show the configured agents (the default one always exists) with the tools each may call and which of them are loaded and unary; agents.ofThread names a thread's own agent (id, name, glyph, tone only) to any reader of the thread, so a guest who may not list the agents still reads Queue for Builder. A turn names its agent or runs the thread's own, on the route it or its thread names; an agent's own model, permission mode, step limit and tool allowlist apply, and a missing model or agent fails with a hint naming the next step. An agent's `@` chip wears its glyph in its tone, in the composer and in a sent message.",
       "surfaces": ["agent"],
       "operations": ["agents.list", "agents.get", "agents.ofThread"],
       "settings": ["agent-loop.agents", "agent-loop.agent"],
@@ -731,6 +731,61 @@
           "kind": "system",
           "file": "plugins/agent-loop/test/review-design.system.test.ts",
           "test": "a question opens large and its pictures in the gallery at ${viewport.width} px"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/agent-loop/test/review-design.system.test.ts",
+          "test": "the settings question compares three pages side by side, switches to one large and stacks on a phone"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "two to four choices with a page stand side by side, each labelled, the pick marked"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "one ghost icon button switches between side by side and one large, and the pick stays"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "a single choice with a page keeps one large, and has no button"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "the band names the recommended choice with the list own mark, after the name"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "more than four choices start as one large, with the same button to compare them"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "two cards keep their own layout"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "each column is at least 300 px, equal, full height, a thin gap, no box, scrolling sideways"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "a page in a column stays sandboxed and answers nothing, while the rows pick"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "a picture in a column opens the gallery, and closing it returns to the question"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-large-compare.effect.test.ts",
+          "test": "a phone keeps its choices under each other, each page whole, and the picks reachable"
         },
         {
           "kind": "system",

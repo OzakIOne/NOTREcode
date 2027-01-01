@@ -138,7 +138,11 @@ const unfoldedFor = (model: ThreadViewModel, messageId: string): ThreadViewModel
   const message = model.messages.find(item => item.id === messageId)
   const key = MessageLines.key(messageId)
   if (message === undefined || model.expanded.includes(key)) return model.expanded
-  if (!hasCutText(message) && FindText.ofMessage(message).split('\n').length <= MessageLines.fold) return model.expanded
+  // The pane alone knows how many lines a paragraph takes. Reveal a hit even before the pane measures it.
+  if (!hasCutText(message)) {
+    const text = FindText.ofMessage(message)
+    if (text.split('\n').length <= MessageLines.fold && !(message.author.kind === 'human' && MessageLines.mayWrap(text))) return model.expanded
+  }
   return [...model.expanded, key]
 }
 

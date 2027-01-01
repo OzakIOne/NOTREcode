@@ -599,6 +599,8 @@ export const ThreadViewModel = Schema.Struct({
   queued: Schema.Number,
   /** `web.toolCalls: open`: a finished turn's work starts open instead of folded (Settings, `notre config set`). */
   foldsOpen: Schema.Boolean,
+  /** A bulk fold action in this view overrides the preference, including for pages loaded later. */
+  workFolds: Schema.NullOr(Schema.Struct({ open: Schema.Boolean, nested: Schema.Array(Schema.String) })),
   /** What Enter does while a turn runs (`web.busyEnter`). */
   busyEnter: Schema.Literals(['queue', 'steer']),
   tintOwnMessages: Schema.Boolean,
@@ -819,6 +821,14 @@ export const ThreadViewModel = Schema.Struct({
   /** How many whole reads in a row lacked older turns the server still works out (`missingBefore`); `0` once the list is whole. */
   turnsPartial: Schema.Number,
   /**
+   * Whether the held turns carry their words (label, preview, last words). The thread opens on the marks alone, which the
+   * rail draws from, and reads the words once something shows them (`wordsWanted`): a long thread's words are most of
+   * what its turns weigh, and the page parsed them while it started (n6yb4hcs).
+   */
+  turnsWords: Schema.Boolean,
+  /** The Messages list opened, a hand reached the rail, or the page settled (`wordsAfter`): the next whole read carries the words. */
+  wordsWanted: Schema.Boolean,
+  /**
    * The seq the messages after the loaded window are read from (`messages.list` `asc`), once a press on the rail's oldest
    * turns showed a page that is not the newest (`Back to the newest message` reads the newest page again); null while the
    * loaded window reaches the newest message, which is what every thread starts as.
@@ -1021,9 +1031,13 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
     turns: Schema.NullOr(Schema.Array(TurnSummary)),
     /** The server still works out older turns: the list is read whole again in a while. */
     partial: Schema.Boolean,
+    /** Whether the read asked for the words: without, the turns are marks only. */
+    words: Schema.Boolean,
   },
   /** Time to read an unfinished list again; `partial` is the read it followed, so only the newest wait counts. */
   TurnsDue: { threadId: Schema.String, partial: Schema.Number },
+  /** Something shows the turns' words: the Messages list, a hand on the rail, or the page settled after its first read. */
+  WantedWords: { threadId: Schema.String },
   /**
    * The page of messages around a place the window did not hold. It replaces the loaded window, so the reader lands there
    * without reading or drawing what lies between it and the newest message.
@@ -1264,6 +1278,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   RunSettled: { runId: Schema.String },
   /** The failed run was retried (`runs.retry`): it works again under the same id. */
   Retried: { runId: Schema.String },
+  SetWorkFolds: { open: Schema.Boolean },
   ToggledTool: { callId: Schema.String },
   /** A queued steering message's Send now, from the timeline: take it now, without waiting for the command the turn is in. */
   /** `all`: Send all asks for its first message, so a turn that reads it at its next step refused nothing. */
@@ -1620,23 +1635,38 @@ class FindMessages extends Command.Service<FindMessages>()('FindMessages', {
  * which a rail built from the loaded messages could not (`turn-rail-component.ts`).
  */
 class LoadTurns extends Command.Service<LoadTurns>()('LoadTurns', {
-  args: { threadId: Schema.String, asked: Schema.String, from: Schema.Number },
+  args: { threadId: Schema.String, asked: Schema.String, from: Schema.Number, words: Schema.Boolean },
   success: ThreadViewMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      return ({ threadId, asked: key, from }) =>
-        client.invoke(threadsTurns, { thread: threadId, from }).pipe(
+      return ({ threadId, asked: key, from, words }) =>
+        client.invoke(threadsTurns, { thread: threadId, from, words }).pipe(
           Effect.map(answer =>
-            ThreadViewMessage.ReceivedTurns({ threadId, asked: key, from, turns: [...answer.turns], partial: answer.missingBefore !== undefined }),
+            ThreadViewMessage.ReceivedTurns({ threadId, asked: key, from, turns: [...answer.turns], partial: answer.missingBefore !== undefined, words }),
           ),
           // A rail that cannot read its turns draws no marks; the thread itself reads and answers as before.
-          Effect.catch(() => Effect.succeed(ThreadViewMessage.ReceivedTurns({ threadId, asked: key, from, turns: null, partial: false }))),
+          Effect.catch(() => Effect.succeed(ThreadViewMessage.ReceivedTurns({ threadId, asked: key, from, turns: null, partial: false, words }))),
         )
     }),
   )
+}
+
+/**
+ * How long after the marks answered the words are read when nothing asked for them sooner: the page has drawn its first
+ * screen by then (1 to 3.5 s after the connection in the second-tab measurements of 2026-12-24), so the larger read and
+ * its parse stay off the start.
+ */
+const wordsAfter = Duration.seconds(2)
+
+/** The read of the words, once the page settled: a Messages list or a hand on the rail asks sooner. */
+class AwaitWords extends Command.Service<AwaitWords>()('AwaitWords', {
+  args: { threadId: Schema.String },
+  success: ThreadViewMessage,
+}) {
+  static readonly layer = this.toLayer(Effect.succeed(({ threadId }) => Effect.delay(Effect.succeed(ThreadViewMessage.WantedWords({ threadId })), wordsAfter)))
 }
 
 /** The wait before an unfinished list is read again: a second longer each time, ten at most. */
@@ -2623,6 +2653,7 @@ const layer = Layer.mergeAll(
   FindMessages.layer,
   LoadMessage.layer,
   LoadTurns.layer,
+  AwaitWords.layer,
   AwaitTurns.layer,
   LoadAround.layer,
   LoadTail.layer,
@@ -2669,6 +2700,7 @@ export type ThreadViewServices =
   | FindMessages
   | LoadMessage
   | LoadTurns
+  | AwaitWords
   | AwaitTurns
   | LoadAround
   | LoadTail
@@ -3186,7 +3218,8 @@ const inputOf = (model: ThreadViewModel): TimelineInput => {
     expanded: model.expanded,
     ...timelineSlots,
     textKind: pageRegistry.of().kindOfText,
-    foldsOpen: model.foldsOpen,
+    foldsOpen: model.workFolds?.open ?? model.foldsOpen,
+    nestedSelections: model.workFolds?.nested,
     seenThrough: seenThrough(model),
     shares: model.shares,
     sharesUntil: model.after === 0 ? 0 : model.sharesUntil,
@@ -3845,14 +3878,22 @@ const withTurns = (step: ThreadViewStep): ThreadViewStep => {
   return askTurns(step, key, model.turns.at(-1)?.seq ?? 0)
 }
 
+/** A read of the newest turns always carries their words: they are few, and the rail's newest card shows them. */
 const askTurns = (step: ThreadViewStep, key: string, from: number): ThreadViewStep => {
-  const { threadId } = step.model
+  const { threadId, turnsWords, wordsWanted } = step.model
   const asked = `${key}:${String(from)}`
+  const words = from > 0 || turnsWords || wordsWanted
   return {
     ...step,
     model: { ...step.model, turnsFor: key, turnsReading: asked },
-    commands: [...step.commands, LoadTurns.make({ threadId, asked, from })],
+    commands: [...step.commands, LoadTurns.make({ threadId, asked, from, words })],
   }
+}
+
+/** The words, read whole once they are wanted, when no read is on its way: one on its way asks for them when it answers. */
+const withWords = (step: ThreadViewStep): ThreadViewStep => {
+  const { turnsWords, wordsWanted, turnsReading, turnsFor } = step.model
+  return turnsWords || !wordsWanted || turnsReading !== '' || turnsFor === '' ? step : askTurns(step, turnsFor, 0)
 }
 
 /**
@@ -4905,7 +4946,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       if (message.state === 'queued' || message.state === 'posted')
         return first ? firstArrived(model, model.ownSend?.lost === true) : only(arrivedFrom(model, message))
       if (entry?.state !== 'checking') return only(model)
-      if (entry.kept || first) return only(withEntry(model, entry.id, { state: 'unconfirmed' }))
+      if (entry.kept || first) {
+        const uploading = QueueOutbox.progress(message.threadId, entry.id)
+        return only(withEntry(model, entry.id, { state: uploading ? 'checking' : 'unconfirmed', uploading }))
+      }
       // Another tab let go of it and the server does not have it: it was deleted, or its words are back in that composer.
       return only(message.state === 'missing' ? withoutEntry(model, entry.id) : model)
     },
@@ -5033,7 +5077,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
           ? { model: closed, commands: [RevealImage.make({ uri: message.uri })] }
           : only({ ...closed, error: 'Show in Finder works for a stored image, on the machine NOTREcode runs on: download the image instead.' })
       const image = imagesOf(model).find(each => each.uri === message.uri) ?? httpOf(message.uri)
-      if (image === undefined || image.src === '') return only({ ...closed, error: 'The image is still loading: try again in a moment.' })
+      if (image === undefined || image.src === '') return only({ ...closed, error: 'The image is still loading: retry in a moment.' })
       // A save hands what it has to a link of this page, and a browser follows an address of another origin instead of
       // saving it: what the thread holds for this picture is read as bytes whenever it is not bytes already.
       if (hasWhole(image.uri) && !(model.full[image.uri] ?? '').startsWith('data:'))
@@ -5120,9 +5164,21 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       const again = turns === null ? whole && model.turnsPartial > 0 : message.partial && (whole || model.turnsPartial === 0)
       const settled = whole && turns !== null ? 0 : model.turnsPartial
       const turnsPartial = again ? model.turnsPartial + 1 : settled
-      const read = withTurns(only({ ...model, turnsReading: '', turnsMissed: turns === null, turnsPartial, turns: held }))
-      return again ? { ...read, commands: [...read.commands, AwaitTurns.make({ threadId: model.threadId, partial: turnsPartial })] } : read
+      const turnsWords = whole && turns !== null ? message.words : model.turnsWords
+      // A read of the words that failed is asked again by the next thing that shows them, not in a loop.
+      const wordsWanted = turns === null && message.words && !model.turnsWords ? false : model.wordsWanted
+      const marksOnly = whole && turns !== null && !message.words && !wordsWanted
+      const read = withWords(withTurns(only({ ...model, turnsReading: '', turnsMissed: turns === null, turnsPartial, turns: held, turnsWords, wordsWanted })))
+      const waits = [
+        ...(again ? [AwaitTurns.make({ threadId: model.threadId, partial: turnsPartial })] : []),
+        ...(marksOnly ? [AwaitWords.make({ threadId: model.threadId })] : []),
+      ]
+      return waits.length === 0 ? read : { ...read, commands: [...read.commands, ...waits] }
     },
+    WantedWords: (message): ThreadViewStep =>
+      message.threadId !== model.threadId || model.threadId === '' || model.replay || model.turnsWords || model.wordsWanted
+        ? only(model)
+        : withWords(only({ ...model, wordsWanted: true })),
     TurnsDue: (message): ThreadViewStep => {
       if (message.threadId !== model.threadId || message.partial !== model.turnsPartial) return only(model)
       if (model.turnsReading !== '') return { model, commands: [AwaitTurns.make({ threadId: model.threadId, partial: message.partial })] }
@@ -5440,6 +5496,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       message.thread !== model.threadId || !message.active || model.busy || message.runId === model.runId
         ? only(model)
         : { model: { ...model, runId: message.runId, busy: true }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } },
+    SetWorkFolds: ({ open }): ThreadViewStep => {
+      const expanded = model.expanded.filter(key => !key.startsWith('fold:'))
+      return only({ ...model, workFolds: { open, nested: expanded }, expanded })
+    },
     ToggledTool: (message): ThreadViewStep => {
       const next = {
         ...model,
@@ -5518,7 +5578,12 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return only({ ...model, expanded: model.expanded.filter(open => !closing.has(open)) })
     },
     RevealedTool: (message): ThreadViewStep => {
-      const next = model.expanded.includes(message.callId) ? model : { ...model, expanded: [...model.expanded, message.callId] }
+      // An explicit reveal can reach even a call that was open before Collapse all.
+      const next = {
+        ...model,
+        expanded: model.expanded.includes(message.callId) ? model.expanded : [...model.expanded, message.callId],
+        workFolds: model.workFolds === null ? null : { ...model.workFolds, nested: model.workFolds.nested.filter(key => key !== message.callId) },
+      }
       return { model: next, commands: [RevealCall.make({ root: message.root, callId: message.callId }), ...wholeBodies(next)] }
     },
     RevealedTurn: (message): ThreadViewStep => ({ model, commands: [RevealTurn.make({ root: message.root, runId: message.runId })] }),
@@ -5633,7 +5698,7 @@ const withoutImageFailure = (model: ThreadViewModel): ThreadViewModel =>
 /**
  * A send or a steer pressed further up (`web.afterSend`): the reader stays on the line they read, or goes to their message,
  * for which the newest page is read when it is not loaded. Only the press moves them, never the server's answer to it. A
- * queued message shows above the message box, so it moves nobody.
+ * queued message shows above the composer, so it moves nobody.
  */
 const afterPress = (before: ThreadViewModel, step: ThreadViewStep): ThreadViewStep => {
   const { afterSend, later, sending } = step.model
@@ -6232,6 +6297,13 @@ const subscriptions = <M>(
                 ),
                 Subscription.make(`${prefix}threadAgent`, model.threadId, threadId => readThreadAgent(threadId).pipe(Stream.map(wrap))),
                 Subscription.make(`${prefix}facts`, model.threadId, threadId => OpenThreadFacts.follow(threadId).pipe(Stream.map(wrap))),
+                ...model.queuing
+                  .filter(entry => entry.state === 'sending' && entry.uploading !== null)
+                  .map(entry =>
+                    Subscription.make(`${prefix}upload/${entry.id}`, [model.threadId, entry.uploading?.done ?? -1, entry.uploading?.total ?? -1], () =>
+                      QueueOutbox.renew(model.threadId, entry),
+                    ),
+                  ),
                 Subscription.make(`${prefix}outbox`, model.threadId, threadId =>
                   QueueOutbox.changes(threadId).pipe(Stream.map(() => wrap(ThreadViewMessage.QueueOutboxChanged({ threadId })))),
                 ),
@@ -6328,6 +6400,7 @@ const emptyModel: ThreadViewModel = {
   guard: null,
   queued: 0,
   foldsOpen: false,
+  workFolds: null,
   busyEnter: 'queue',
   tintOwnMessages: true,
   afterSend: 'go',
@@ -6397,6 +6470,8 @@ const emptyModel: ThreadViewModel = {
   turnsReading: '',
   turnsMissed: false,
   turnsPartial: 0,
+  turnsWords: false,
+  wordsWanted: false,
   later: null,
   landing: false,
   stoppedAt: null,
@@ -6499,7 +6574,7 @@ const carriedPeople = (current: ThreadViewModel, threadId: string) => {
   return profilesWithPictures(current, names)
 }
 
-/** The slice the shell writes when the user picks a thread (or starts one: an empty id): a fresh view, same identity. */
+/** The slice the shell writes when the person picks a thread (or starts one: an empty id): a fresh view, same identity. */
 export const openThread = (
   current: ThreadViewModel,
   threadId: string,
@@ -6568,6 +6643,7 @@ export const openThread = (
     turnKnown: current.threadId === threadId && current.turnKnown && !current.busy,
     // The settings are the page's: their stream says them once and stays quiet when only the thread changes.
     foldsOpen: current.foldsOpen,
+    workFolds: current.threadId === threadId ? current.workFolds : null,
     busyEnter: current.busyEnter,
     fontSize: current.fontSize,
     forceStopAfterMillis: current.forceStopAfterMillis,
@@ -6650,6 +6726,7 @@ const rowsOf = (model: ThreadViewModel): ReadonlyArray<Item> => {
     // Kept per thread now, so each of these redraws the rows itself instead of waiting for another thread's draw.
     model.threadAgent,
     model.foldsOpen,
+    model.workFolds,
     MirroredWorks.workingSince(model),
     pageRegistry.of(),
     pageRegistry.of().version(),
@@ -6792,6 +6869,7 @@ export const pendingCall = (
 
 const fromTimeline = (event: Exclude<typeof TimelineEvents.Type, { readonly _tag: 'ToldLine' }>): ThreadViewMessage => {
   return Match.valueTags(event, {
+    SetWorkFolds: ({ open }): ThreadViewMessage => ThreadViewMessage.SetWorkFolds({ open }),
     ToggledTool: (event): ThreadViewMessage => ThreadViewMessage.ToggledTool({ callId: event.callId }),
     DeliverSteer: (event): ThreadViewMessage =>
       ThreadViewMessage.DeliverSteer(event.all === true ? { messageId: event.messageId, all: true } : { messageId: event.messageId }),
@@ -6885,7 +6963,7 @@ const imageAction = (input: { readonly action: 'copy' | 'download'; readonly uri
 
 const httpOf = (uri: string) => (httpImage.test(uri) ? { uri, name: uri.split('/').at(-1) ?? uri, src: uri } : undefined)
 
-/** The latest message an agent, an automation or a service posted that names `uri`: the server copies the paths it names. */
+/** The latest message an agent, a trigger or a service posted that names `uri`: the server copies the paths it names. */
 const namingSeq = (model: ThreadViewModel, uri: string) =>
   model.messages.findLast(message => copiesNamedPaths(message) && message.parts.some(part => part._tag === 'Text' && part.text.includes(uri)))?.seq
 
@@ -7110,6 +7188,7 @@ interface ThreadViewInputs<M> {
   /** The thread's one line, which the timeline draws last (`thread-line.ts`); the panel keeps whether its bands show. */
   readonly line?: {
     readonly open: boolean
+    readonly asks?: boolean
     /** The count this page draws itself, before any answer (`thread-line.ts`). */
     readonly own?: typeof OwnCount.Type
     /** The facts the line leaves out: what a card in the thread's foot already shows (`thread-line.ts`). */
@@ -7142,6 +7221,7 @@ const timelineView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadVie
             : {
                 line: {
                   open: line.open,
+                  ...(line.asks === undefined ? {} : { asks: line.asks }),
                   ...(line.own === undefined ? {} : { own: line.own }),
                   ...(line.omit === undefined ? {} : { omit: [...line.omit] }),
                   ...(line.edgeBands === undefined ? {} : { edgeBands: [...line.edgeBands] }),

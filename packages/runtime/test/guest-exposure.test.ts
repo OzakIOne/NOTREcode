@@ -79,6 +79,8 @@ const guest = [
   'drafts.keptWatch',
   // People's comments on the thread's messages (multiplayer M7): the members guard decides read and comment per grant.
   'comments.list',
+  // The kinds a comment can be on: plugin declarations only, it takes no input and names no thread.
+  'comments.anchorKinds',
   'comments.watch',
   'comments.add',
   'comments.resolve',

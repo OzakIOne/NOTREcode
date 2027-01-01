@@ -1,11 +1,12 @@
 import type { McpGatewayServer } from '@notrecode/agent-runtime-contracts/protocol'
+import { codexDefaultProjectDocBytes } from './codex-project-doc.ts'
 import { codexReadingHook } from './only-reads-hooks.ts'
 import { Efforts, type ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 
 /** A TOML key or a TOML basic string: a JSON string literal is both, quoting only what needs it. */
 const tomlKey = (key: string) => (/^[A-Za-z0-9_-]+$/u.test(key) ? key : JSON.stringify(key))
 
-/** Codex's `-c mcp_servers.<name>.…` overrides, TOML values: the server for this run only, never the user's config.toml. */
+/** Codex's `-c mcp_servers.<name>.…` overrides, TOML values: the server for this run only, never the person's config.toml. */
 const codexGatewayArgs = (gateway: McpGatewayServer | null | undefined) => {
   if (gateway == null) return []
   const prefix = `mcp_servers.${gateway.name}`
@@ -35,13 +36,6 @@ export const codexHookArgs = (gateway: McpGatewayServer | null | undefined, only
     ...(guard.length === 0 ? [] : ['-c', `hooks.PostToolUse=[${guard.join(', ')}]`]),
   ]
 }
-
-/**
- * Codex's default `project_doc_max_bytes` set to the raised limit: a turn reads the whole project AGENTS.md (Codex keeps
- * the first 32 KiB of a longer one and drops the rest without a word). Installations change it with
- * `agent-runtimes.codexProjectDocBytes`.
- */
-const codexDefaultProjectDocBytes = 131_072
 
 /**
  * The `-c` overrides a Codex turn runs with, the same for `codex exec` and `codex app-server` (both read root-level

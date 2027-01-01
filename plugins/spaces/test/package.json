@@ -25,6 +25,6 @@
     "@notrecode/web-plugin": "workspace:*",
     "@playwright/test": "catalog:",
     "effect": "catalog:",
-    "yjs": "13.6.33"
+    "yjs": "catalog:"
   }
 }

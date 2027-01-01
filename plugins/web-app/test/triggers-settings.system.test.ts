@@ -5,7 +5,7 @@ import { liveTimeout, openLiveSession, platform, runPageCommand, seeAttached, se
 
 /**
  * The Triggers panel on the real server, desktop 1280 and phone 390: two triggers created through
- * `triggers.create`, one of them fired once through `triggers.fire` so it has a history, both rows listed, the fired
+ * `triggers.create`, one of them fired once through `triggers.runNow` so it has a history, both rows listed, the fired
  * one's history opened (the fire, its outcome and why), and the other switched off through the confirmation it asks
  * for — `triggers.get` then says one is disabled and the other is untouched.
  *
@@ -37,7 +37,7 @@ const Got = Schema.Struct({ enabled: Schema.Boolean, fires: Schema.Number })
 
 /**
  * A trigger of this installation, with the read action both rows share: `triggers.create` wants a source that will not
- * fire on its own during the test, and an action that spends nothing when `triggers.fire` runs it once.
+ * fire on its own during the test, and an action that spends nothing when `triggers.runNow` runs it once.
  */
 const create = (invoke: Invoke, name: string, config: Schema.Json) =>
   Effect.map(
@@ -58,7 +58,7 @@ describe('web: Settings › Triggers', () => {
           const fired = yield* create(invoke, sweep, { every: '30m' })
           const other = yield* create(invoke, deploy, { after: '1h' })
           // History comes from a fire, not from waiting: one test event through the same filter and journal.
-          const fire = Schema.decodeUnknownSync(Fired)(yield* invoke('triggers.fire', { id: fired, summary: 'a test event' }))
+          const fire = Schema.decodeUnknownSync(Fired)(yield* invoke('triggers.runNow', { id: fired, summary: 'a test event' }))
           assert.strictEqual(fire.outcome, 'fired', 'the test event ran the read action')
 
           for (const viewport of viewports) {
@@ -74,8 +74,8 @@ describe('web: Settings › Triggers', () => {
               yield* seeAttached(page, `[data-trigger="${id}"][data-trigger-enabled="on"]`)
               assert.strictEqual(yield* text(page, `[data-trigger-title="${id}"]`), name, 'the row names its trigger')
             }
-            // Each row says when it fires and how often it did, from the trigger's own count: one fire, singular; a one-shot has none.
-            assert.strictEqual(yield* text(page, `[data-trigger-summary="${fired}"]`), 'Calls threads.list · every 30 minutes · 1 fire')
+            // Each row says when it fires and how often it did, from the trigger's own count: one run, singular; a one-shot has none.
+            assert.strictEqual(yield* text(page, `[data-trigger-summary="${fired}"]`), 'Calls threads.list · every 30 minutes · 1 run')
             assert.strictEqual(yield* text(page, `[data-trigger-summary="${other}"]`), 'Calls threads.list · after 1 hour')
 
             yield* paths.shoot(page, `triggers-settings-${viewport.name}-01-list.png`)

@@ -5,6 +5,7 @@
  * nothing there.
  */
 import type { Schema } from 'effect'
+import { slotPatterns } from './slot-patterns.ts'
 
 /** The params a slot's host hands its items: text from a view (`IslandParams`), JSON from a panel's stored params. */
 type SlotParams = Readonly<Record<string, Schema.Json | undefined>>
@@ -21,22 +22,11 @@ interface SlotWhenClause {
   readonly matches?: string
 }
 
-const patterns = new Map<string, RegExp>()
-
-/** A declared pattern, compiled once per page: a timeline asks it of every code span on every draw. */
-const patternOf = (source: string): RegExp => {
-  const known = patterns.get(source)
-  if (known !== undefined) return known
-  const compiled = new RegExp(source, 'u')
-  patterns.set(source, compiled)
-  return compiled
-}
-
 /** Whether an item with `when` draws for `params`: no `when` always draws; a missing param reads as `''`. */
 export const slotWhenHolds = (options: { readonly when: ReadonlyArray<SlotWhenClause> | undefined; readonly params: SlotParams }): boolean =>
   options.when?.every(clause => {
     const value = String(options.params[clause.param] ?? '')
     if (clause.prefix !== undefined) return value.startsWith(clause.prefix)
-    if (clause.matches !== undefined) return patternOf(clause.matches).test(value)
+    if (clause.matches !== undefined) return slotPatterns.get(clause.matches)?.test(value) ?? false
     return clause.equals === undefined ? value !== clause.not : value === clause.equals
   }) ?? true

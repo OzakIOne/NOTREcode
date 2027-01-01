@@ -1,3 +1,4 @@
+import { trackerSources } from '@notrecode/outside-sync/sources'
 import { contribute } from '@notrecode/kernel/contribution'
 import { ContentHash } from '@notrecode/kernel/hash'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
@@ -235,7 +236,7 @@ const exposures = exposeTools({
       render: {
         _tag: 'Text',
         lines: [
-          { each: 'lines', lines: ['{area}: {text} ({source})'], empty: 'nothing for users in this window.' },
+          { each: 'lines', lines: ['{area}: {text} ({source})'], empty: 'nothing for people in this window.' },
           { each: 'missing', lines: ['no Changelog: line in {.}'] },
         ],
       },
@@ -426,6 +427,11 @@ const exposures = exposeTools({
       _tag: 'Internal',
       operation: 'workstream.backend.write',
       reason: 'tracker backend seam: one registered backend sends one frozen write from workstream.sync',
+    },
+    {
+      _tag: 'Internal',
+      operation: trackerSources.id,
+      reason: 'settings seam: workstream.sync and the backlog read which trackers are configured and who syncs each one',
     },
     {
       _tag: 'Internal',
@@ -725,7 +731,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
   definePlugin({
     id: 'workstream',
     version: '0.1.0',
-    operations,
+    operations: [...operations, trackerSources],
     setup: Effect.gen(function* () {
       const settings = yield* Schema.decodeUnknownEffect(WorkstreamOptions)(options)
       const roots = settings.roots ?? ['plans']
@@ -748,7 +754,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
       const locations = Option.getOrNull(Option.flatMap(yield* Effect.serviceOption(RuntimeLocations), Option.fromNullishOr))
 
       /**
-       * Where captured asks live: the installation's data directory, one file per repository, never the checkout, which
+       * Where captured asks live: the installation's data folder, one file per repository, never the checkout, which
        * `installation.update` refuses to move once it is dirty. A setup outside a runtime has none and captures into the
        * repository's asks file as before; `workstream.asks.export` copies captured asks into the plans on request.
        */
@@ -916,7 +922,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
 
       /**
        * Runs an ask edit alone: every agent session serves its own kernel, so two processes capturing at once each read
-       * the file, append and write it back, and one loses the other's asks. A lock file in the data directory serializes
+       * the file, append and write it back, and one loses the other's asks. A lock file in the data folder serializes
        * them across processes; one left by a process that died is taken over once it is stale.
        */
       const askWriting = <A, E, R>(edit: Effect.Effect<A, E, R>) => {
@@ -1105,7 +1111,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
         Effect.gen(function* () {
           const root = yield* rootOf(input.root)
           const kernel = yield* Kernel
-          const registered = yield* kernel.invoke(workstreamBackends, {})
+          const registered = yield* registeredBackends(kernel, true)
           const selected = input.backend === undefined ? registered : registered.filter(backend => backend.id === input.backend)
           if (input.backend !== undefined && Array.isReadonlyArrayEmpty(selected))
             return yield* new WorkstreamFailure({
@@ -1151,8 +1157,11 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
         return nodes
       }
 
-      /** The project's own files answer first; `main` is read only for an id they do not hold, as the checkout may be days behind it. */
-      const resolve = (root: string, ids: ReadonlyArray<string>, now: number) =>
+      /**
+       * The project's own files answer first; `main` is read only for an id they do not hold, as the checkout may be days
+       * behind it.
+       */
+      const lookUp = (root: string, ids: ReadonlyArray<string>, now: number) =>
         Effect.gen(function* () {
           const own = yield* askSources(root)
           const here = nodesOf(own, now)
@@ -1161,7 +1170,15 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           const read = behind ? yield* Effect.option(WorkstreamRepo.trunkFiles({ root, roots, unmoved }).pipe(Effect.timeout(trunkReadLimit))) : Option.some([])
           const main = Option.getOrElse(read, () => [])
           const there = nodesOf(main, now)
-          const missing = ids.filter(id => !here.has(id) && !there.has(id))
+
+          return { own, main, here, there, behind, read, nodeOf: (id: string) => here.get(id) ?? there.get(id) }
+        }).pipe(Effect.provideContext(services))
+
+      /** The ids `root`'s work files hold, refusing one that no file holds or that only an unreadable file names. */
+      const resolve = (root: string, ids: ReadonlyArray<string>, now: number) =>
+        Effect.gen(function* () {
+          const { own, main, here, behind, read, nodeOf } = yield* lookUp(root, ids, now)
+          const missing = ids.filter(id => nodeOf(id) === undefined)
           if (missing.length > 0) {
             const unread = [...own, ...main].flatMap(file => WorkstreamMarkdown.unreadIds(file).map(({ id }) => ({ id, path: file.path })))
             const found = unread.find(({ id }) => missing.includes(id))
@@ -1182,12 +1199,45 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           }
 
           return ids.flatMap(id => {
-            const node = here.get(id) ?? there.get(id)
+            const node = nodeOf(id)
             return node === undefined ? [] : [{ node, source: here.has(id) ? ('checkout' as const) : ('main' as const) }]
           })
-        }).pipe(Effect.provideContext(services))
+        })
 
-      const view = (threadId: string) => Effect.map(store.list(threadId), nodes => ({ threadId, nodes }))
+      /** A thread's links, each node's kind, title and path read from the work files of the repository it lives in. */
+      const view = (threadId: string) =>
+        Effect.gen(function* () {
+          const links = yield* store.list(threadId)
+          if (links.length === 0) return { threadId, nodes: [] }
+          const named = yield* Effect.forEach([...new Set(links.map(link => link.root))], rawRoot =>
+            Effect.map(rawRoot === '' ? rootOf(undefined) : Effect.succeed(rawRoot), root => [rawRoot, root] as const),
+          )
+          const rootsOf = new Map(named)
+          const byRoot = Map.groupBy(links, link => rootsOf.get(link.root) ?? link.root)
+          const now = yield* Clock.currentTimeMillis
+          const found = new Map<string, ReadonlyMap<string, ThreadWork['nodes'][number]>>()
+          for (const [root, group] of byRoot) {
+            const ids = [...new Set(group.map(link => link.id))]
+            const { nodeOf } = yield* lookUp(root, ids, now)
+            found.set(
+              root,
+              new Map(
+                ids.flatMap(id => {
+                  const node = nodeOf(id)
+                  return node === undefined ? [] : [[id, node] as const]
+                }),
+              ),
+            )
+          }
+
+          return {
+            threadId,
+            nodes: links.flatMap(link => {
+              const node = found.get(rootsOf.get(link.root) ?? link.root)?.get(link.id)
+              return node === undefined ? [] : [{ ...node, linkedAt: link.linkedAt }]
+            }),
+          }
+        })
 
       /** An ask's fields before a call changes it; none when it cannot be read, and the call then fails on its own. */
       const askBefore = (named: string | undefined, id: string) =>
@@ -1332,23 +1382,33 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           hint: 'Check that the work file is writable and not locked, then retry; the file is unchanged.',
         })
 
-      /** The ask `id` names in the work files, with the file that holds it; an id no file holds fails naming itself. */
+      /** Reads and writes share the same snapshot. Only the single-id read can fall back to a checklist item. */
+      const findAsk = (root: string, id: string) =>
+        Effect.gen(function* () {
+          const files = yield* askFiles.same(root, Effect.map(askSources(root), workFiles))
+          for (const file of files) {
+            const ask = file.asks.find(each => each.id === id)
+            if (ask !== undefined) return { files, found: { ask, path: file.path } }
+          }
+          yield* readableCaptures(root)
+
+          return { files, found: undefined }
+        }).pipe(Effect.provideContext(services))
+
+      const missingAsk = (id: string) =>
+        new WorkstreamFailure({
+          message: `no ask ^${id} in the work files under ${roots.join(', ')}`,
+          hint: 'Find the request ID with `notre workstream asks list`. If the request has never been captured, run `notre workstream asks capture --apply` in its thread.',
+          reason: 'no-ask',
+        })
+
       const locateAsk = (root: string, id: string) =>
         Effect.gen(function* () {
-          // A message that names thirty ids looks them all up at once: they share the read, and none sees an older one.
-          const files = yield* askFiles.same(root, Effect.map(askSources(root), workFiles))
-          const found = files.flatMap(file => file.asks.map(ask => ({ ask, path: file.path }))).find(each => each.ask.id === id)
-          const issue = found === undefined ? yield* capturedIssue(root) : null
-          if (issue !== null) return yield* unreadableAsks(issue)
-          if (found === undefined)
-            return yield* new WorkstreamFailure({
-              message: `no ask ^${id} in the work files under ${roots.join(', ')}`,
-              hint: 'Capture it first (`notre workstream asks capture --apply`), or list the asks `node --run plans:check` reads.',
-              reason: 'no-ask',
-            })
+          const { files, found } = yield* findAsk(root, id)
+          if (found === undefined) return yield* missingAsk(id)
 
           return { files, ...found }
-        }).pipe(Effect.provideContext(services))
+        })
 
       /**
        * Every ask's id under `root`, then again when membership or answer state changes. It follows the files rather than our own writes: an
@@ -1865,7 +1925,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
       const selectedBackends = (selected: string | undefined) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          const registered = yield* kernel.invoke(workstreamBackends, {})
+          const registered = yield* registeredBackends(kernel, true)
           const chosen = selected === undefined ? registered : registered.filter(backend => backend.id === selected)
           if (selected !== undefined && chosen.length === 0)
             return yield* new WorkstreamFailure({
@@ -1961,7 +2021,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             source =>
               kernel.invoke(workstreamRows, { source: source.id, ...(input.waitMs === undefined ? {} : { waitMs: input.waitMs }) }).pipe(
                 // Its plugin went off between the two reads, or a guard refused it: the others still answer.
-                Effect.catch(() => Effect.succeed(WorkSources.failedSource(source, `Could not read ${source.title}. Try again.`))),
+                Effect.catch(() => Effect.succeed(WorkSources.failedSource(source, `Could not read ${source.title}. Retry.`))),
               ),
             { concurrency: 'unbounded' },
           )
@@ -2124,7 +2184,12 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           strength: 'default',
           run: input => Effect.map(readWindow(input), result => ({ from: result.from, to: result.to, ...WorkstreamRecap.changelog(result) })),
         }),
-        contribute(workstreamBackends).impl({ name: 'registry', strength: 'default', run: () => Effect.succeed([]) }),
+        contribute(trackerSources).impl({ name: 'empty', strength: 'default', run: () => Effect.succeed([]) }),
+        contribute(workstreamBackends).impl({
+          name: 'registry',
+          strength: 'default',
+          run: () => Effect.flatMap(Kernel, kernel => registeredBackends(kernel, false)),
+        }),
         contribute(workstreamSync).impl({ name: 'jj', strength: 'default', run: sync }),
         /**
          * The durable pass `workstream.sync` starts when it may write: one run per binding, exclusive by key, each write
@@ -2168,7 +2233,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               yield* store.link(
                 threadId,
                 root,
-                found.map(({ node }) => node),
+                found.map(({ node }) => ({ id: node.id, linkedAt: node.linkedAt })),
               )
               yield* changed
 
@@ -2240,8 +2305,39 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const root = yield* rootOf(input.root)
-              const found = yield* locateAsk(root, input.id)
-              return yield* viewOfAsk({ root, files: found.files, ask: found.ask, path: found.path, messages: input.messages })
+              const { files, found } = yield* findAsk(root, input.id)
+              if (found !== undefined) return { kind: 'ask' as const, ...(yield* viewOfAsk({ root, files, ...found, messages: input.messages })) }
+
+              for (const file of files) {
+                const item = file.items.find(each => each.id === input.id)
+                if (item === undefined) continue
+                // A tick alone claims completion. This read has no trunk evidence and must never report it landed.
+                return {
+                  kind: 'item' as const,
+                  id: input.id,
+                  text: item.text,
+                  title: item.title,
+                  checked: item.checked,
+                  ...(item.body === undefined ? {} : { body: item.body }),
+                  path: file.path,
+                  line: item.line,
+                  state: item.checked ? ('built' as const) : ('open' as const),
+                  claimed: item.checked,
+                  threads: yield* store.threadsOf(input.id),
+                  subject: null,
+                  seen: null,
+                  answer: null,
+                  answerMessage: null,
+                  owner: null,
+                  dupe: null,
+                  canonical: null,
+                  reason: null,
+                  questions: [],
+                  revs: [],
+                  commits: [],
+                }
+              }
+              return yield* missingAsk(input.id)
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks get')),
         }),
         contribute(workstreamAsksWatch).impl({
@@ -2279,18 +2375,20 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 for (const id of decided) yield* decideByAnswer({ root, id, seq: answers.get(id) ?? 0 })
                 const thread = input.thread ?? (yield* CurrentInvocation).scope.thread
                 /** The thread these messages came from works on their asks, the new ones and the ones a file already held. */
-                const linkAsks = (written: ReadonlyArray<{ readonly id: string; readonly title: string; readonly path: string }>) =>
+                const linkAsks = (written: ReadonlyArray<{ readonly id: string }>) =>
                   Effect.gen(function* () {
                     if (thread === undefined) return []
                     const linkedAt = yield* Clock.currentTimeMillis
                     const before = new Set((yield* store.list(thread)).map(node => node.id))
-                    const held = files.flatMap(each =>
-                      each.asks.filter(ask => result.held.includes(ask.id)).map(ask => ({ id: ask.id, title: ask.title, path: each.path })),
+                    const held = files.flatMap(each => each.asks.filter(ask => result.held.includes(ask.id)).map(ask => ask.id))
+                    const ids = [...held, ...written.map(ask => ask.id)].filter(id => !before.has(id))
+                    yield* store.link(
+                      thread,
+                      root,
+                      ids.map(id => ({ id, linkedAt })),
                     )
-                    const nodes = [...held, ...written].filter(node => !before.has(node.id)).map(node => ({ ...node, kind: 'ask' as const, linkedAt }))
-                    yield* store.link(thread, root, nodes)
 
-                    return nodes.map(node => node.id)
+                    return ids
                   })
                 const captured = input.path === undefined ? yield* capturedPath(root) : null
                 const target = input.path ?? captured ?? `${roots[0] ?? 'plans'}/work/asks.md`
@@ -2342,13 +2440,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                   proposed: [...result.proposed],
                   written: fresh.map((proposal, index) => ({ id: proposal.id, path: target, line: firstLine + index })),
                   skipped: result.skipped + (result.proposed.length - fresh.length),
-                  linked: yield* linkAsks(
-                    fresh.map(proposal => ({
-                      id: proposal.id,
-                      title: AskLanguage.title({ text: proposal.text, subject: null, reason: proposal.reason }),
-                      path: target,
-                    })),
-                  ),
+                  linked: yield* linkAsks(fresh.map(proposal => ({ id: proposal.id }))),
                   decided,
                   ...read,
                 }
@@ -2563,7 +2655,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               if (ask.dupe !== null)
                 return yield* new WorkstreamFailure({
                   message: `ask ^${input.id} is a duplicate of ^${ask.dupe}`,
-                  hint: `Mark ^${ask.dupe} instead: the board shows the canonical ask, not its duplicates.`,
+                  hint: `Retry workstream.asks.built with id "${ask.dupe}" to mark the canonical request as built.`,
                 })
               if (ask.state === 'landed' || ask.state === 'closed-by-owner' || ask.state === 'declined')
                 return yield* new WorkstreamFailure({
@@ -2758,7 +2850,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                   : WorkstreamMarkdown.parse({ path: target.path, text: ['---', 'work: workstream', 'id: 00000000', '---', rewritten].join('\n') })
               if (rewritten === undefined || parsed === undefined || (parsed.items.length === 0 && parsed.asks.length === 0))
                 return yield* new WorkstreamFailure({
-                  message: `the ${change.field} of ^${change.item} cannot be put back from the history`,
+                  message: `the ${change.field} of ^${change.item} cannot be restored from the history`,
                   hint: "Edit that line by hand; the history keeps a status, a box and an ask's fields, not the Markdown of an item's words.",
                 })
               const result = {
@@ -2959,3 +3051,9 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
       ]
     }),
   })
+
+function registeredBackends(kernel: KernelShape, forSync: boolean) {
+  return Effect.map(kernel.invoke(trackerSources, {}), rows =>
+    rows.filter(row => !forSync || row.workstream).map(({ source }) => ({ id: source.id, kind: source.kind })),
+  )
+}

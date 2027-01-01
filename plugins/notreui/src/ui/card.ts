@@ -57,6 +57,7 @@ export const CardMessage = UiSchema.TaggedEnum({
   ValuesChanged: { card: Values, thread: Values, loaded: Schema.Boolean },
   /** The one thing to tell the person about their changes; `readOnly` when it says they may only look. */
   NoticeChanged: { text: Schema.NullOr(Schema.String), readOnly: Schema.Boolean },
+  BallotChanged: { text: Schema.NullOr(Schema.String) },
   /** Shared panels are off: the card keeps its values on this page. */
   Unshared: {},
   SavedFound: { savedId: Schema.NullOr(Schema.String) },
@@ -113,6 +114,7 @@ const CardModel = Schema.Struct({
   expanded: Schema.Boolean,
   status: Schema.String,
   notice: Schema.String,
+  ballot: Schema.String,
   error: Schema.String,
 })
 type CardModel = typeof CardModel.Type
@@ -462,7 +464,7 @@ const configured = ([source]: readonly [string]) =>
 const modelFor = (model: CardModel, source: string): CardModel =>
   model.cardKey !== '' && model.source === source
     ? model
-    : { ...model, source, values: {}, threadValues: {}, secrets: { card: {}, shared: {} }, answering: null, loading: true, notice: '', error: '' }
+    : { ...model, source, values: {}, threadValues: {}, secrets: { card: {}, shared: {} }, answering: null, loading: true, notice: '', ballot: '', error: '' }
 
 /**
  * The card's panel and the thread's, after `notreui.card.open` made them ready: their values as they change, and the
@@ -484,7 +486,7 @@ const followPanels = ([threadId, cardKey]: readonly [string, string]) =>
       if (opened._tag === 'Success' && !opened.success.shared) return Stream.succeed<CardMessage>(CardMessage.Unshared())
       const card = yield* openSharedPanel({ thread: threadId, kind: cardKind, id: cardKey })
       const thread = yield* openSharedPanel({ thread: threadId, kind: threadKind, id: threadPanel })
-      const values = Stream.merge(
+      const valuesAndNotice = Stream.merge(
         Stream.zipLatest(card.values, thread.values).pipe(
           Stream.map(([one, two]): CardMessage => CardMessage.ValuesChanged({ card: one.values, thread: two.values, loaded: one.loaded && two.loaded })),
         ),
@@ -494,6 +496,10 @@ const followPanels = ([threadId, cardKey]: readonly [string, string]) =>
             return CardMessage.NoticeChanged({ text: notice?.text ?? null, readOnly: notice?.kind === 'read-only' })
           }),
         ),
+      )
+      const values = Stream.merge(
+        valuesAndNotice,
+        Stream.zipLatest(card.ballot, thread.ballot).pipe(Stream.map(([one, two]): CardMessage => CardMessage.BallotChanged({ text: one ?? two }))),
       )
 
       return refused ? Stream.concat(Stream.succeed(CardMessage.LookOnly()), values) : values
@@ -528,6 +534,7 @@ export const NotreUiCard = CardDef.make({
       expanded: false,
       status: '',
       notice: '',
+      ballot: '',
       error: '',
     }),
   subscriptions: $ => [
@@ -549,6 +556,8 @@ export const NotreUiCard = CardDef.make({
     // A thread whose rule lets this person only read makes the card look-only, as a refused open does; the thread's one
     // Ask to edit line above the composer says so for every card (members' banner), so the card draws no notice.
     NoticeChanged: ($, { text, readOnly }) => $.set({ ...$.model, notice: text ?? '', lookOnly: $.model.lookOnly || readOnly }),
+    // Shown for look-only cards too: it says how the votes are seen, which a reader needs to know.
+    BallotChanged: ($, { text }) => $.set({ ...$.model, ballot: text ?? '' }),
     Unshared: $ => $.set({ ...$.model, shared: false, loading: false }),
     LookOnly: $ => $.set({ ...$.model, lookOnly: true }),
     SavedFound: ($, { savedId }) => $.set({ ...$.model, savedId }),
@@ -648,6 +657,7 @@ export const NotreUiCard = CardDef.make({
         diagnosticsDisclosure(h, evaluation.diagnostics),
         // A look-only card draws no notice: the thread's one Ask to edit line says it for every card (owner, 30 Dec).
         errorLine(h, model.error === '' && !model.lookOnly ? model.notice : model.error),
+        model.ballot !== '' && h.p.class(chromeClasses.note).attr('data-notreui-ballot', '').children(model.ballot),
         actionsRow(h, {
           expand: draws ? CardMessage.Expand() : null,
           pin: draws && !model.loading ? { pinned: model.savedId !== null, busy: model.pinning, onPress: CardMessage.PinToggled() } : null,

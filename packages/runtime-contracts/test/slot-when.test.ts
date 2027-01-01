@@ -17,6 +17,21 @@ const stamp = {
 const decode = Schema.decodeUnknownExit(UiContribution)
 
 describe('SlotItem.when', () => {
+  it('uses the same safe patterns for declarations and page draws, including saved invalid clauses', () => {
+    const when = (matches: string) => [{ param: 'value', matches }]
+    for (const source of ['(?=a)a', '(a)\\1', '[']) {
+      assert.strictEqual(decode({ ...stamp, when: when(source) })._tag, 'Failure')
+      assert.isFalse(slotWhenHolds({ when: when(source), params: { value: 'aa' } }))
+    }
+    const insensitive = when('(?i)^abc$')
+    assert.strictEqual(decode({ ...stamp, when: insensitive })._tag, 'Success')
+    assert.isTrue(slotWhenHolds({ when: insensitive, params: { value: 'ABC' } }))
+    const nested = when('^(a+)+$')
+    assert.strictEqual(decode({ ...stamp, when: nested })._tag, 'Success')
+    assert.isTrue(slotWhenHolds({ when: nested, params: { value: 'aaa' } }))
+    assert.isFalse(slotWhenHolds({ when: nested, params: { value: 'a'.repeat(10_000) + '!' } }))
+  })
+
   it('decodes a list of param clauses; a clause naming both or neither comparison, or an empty list, is refused', () => {
     assert.deepStrictEqual(Schema.decodeUnknownSync(UiContribution)(stamp), stamp)
     assert.strictEqual(decode({ ...stamp, when: [{ param: 'at', equals: '1', not: '0' }] })._tag, 'Failure')

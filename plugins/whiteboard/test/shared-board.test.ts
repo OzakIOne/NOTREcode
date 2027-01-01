@@ -7,10 +7,11 @@ import { SharedPanelRefused, sharedPanelsSet } from '@notrecode/runtime-contract
 import { sharedPanelsPlugin } from '@notrecode/shared-panels'
 import { sharedPanelsGet } from '@notrecode/shared-panels/contracts'
 import { threadsPlugin } from '@notrecode/threads'
-import { threadsArchive, threadsCreate, threadsPurge } from '@notrecode/threads/contracts'
+import { threadsArchive, threadsCreate, threadsDelete } from '@notrecode/threads/contracts'
 import { Effect, Exit, type Schema } from 'effect'
 import { whiteboardCreate, whiteboardDraw, whiteboardList, whiteboardOpen, whiteboardRead, whiteboardUpdate } from '../src/contracts.ts'
 import { whiteboardPlugin } from '../src/index.ts'
+import { drawingOrder } from '../src/order.ts'
 import { database } from './harness.ts'
 
 const inThread = withInvocation({ participant: localParticipant, scope: { project: 'p1', thread: 't1' }, correlationId: 'test' })
@@ -50,6 +51,29 @@ const change = (kernel: KernelShape, boardId: string, key: string, value: Schema
 const withoutPlace = (elements: ReadonlyArray<Record<string, Schema.Json>>) => elements.map(({ index: _index, ...rest }) => rest)
 
 describe('an old board drawn together', () => {
+  it.effect('lists the current panel revision and live shapes alongside an uncopied board', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const original = yield* oldBoard(kernel)
+      const boardId = original.id
+      const local = yield* kernel.invoke(whiteboardCreate, { title: 'Local' }).pipe(inThread)
+      yield* kernel.invoke(whiteboardOpen, { boardId })
+      yield* kernel.invoke(whiteboardDraw, { boardId, shapes: [{ kind: 'rectangle', id: 'extra' }] })
+      const { board } = yield* kernel.invoke(whiteboardRead, { boardId })
+      assert.strictEqual(board.elementCount, original.elementCount + 1)
+
+      const { boards } = yield* kernel.invoke(whiteboardList, { thread: 't1' })
+      assert.deepStrictEqual(
+        boards.find(each => each.id === boardId),
+        board,
+      )
+      assert.deepStrictEqual(
+        boards.find(each => each.id === local.id),
+        local,
+      )
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('is copied once when it is opened, reads the same after, and is closed to changes until then', () =>
     Effect.gen(function* () {
       const kernel = yield* start()
@@ -148,7 +172,7 @@ describe('a board whose thread is deleted for good', () => {
       const before = yield* kernel.invoke(whiteboardRead, { boardId: board.id })
 
       yield* kernel.invoke(threadsArchive, { thread: thread.id }).pipe(person)
-      yield* kernel.invoke(threadsPurge, { threads: [thread.id], confirm: true }).pipe(person)
+      yield* kernel.invoke(threadsDelete, { threads: [thread.id], confirm: true }).pipe(person)
 
       const after = yield* kernel.invoke(whiteboardRead, { boardId: board.id })
       assert.deepStrictEqual([after.board.thread, after.board.project], [null, null])
@@ -170,7 +194,7 @@ describe('a board whose thread is deleted for good', () => {
       yield* kernel.invoke(whiteboardCreate, { title: 'Pipeline', thread: thread.id, shapes: [{ kind: 'rectangle', id: 'start', text: 'Start' }] }).pipe(person)
       yield* kernel.invoke(threadsArchive, { thread: thread.id }).pipe(person)
 
-      const preview = yield* kernel.invoke(threadsPurge, { threads: [thread.id] }).pipe(person)
+      const preview = yield* kernel.invoke(threadsDelete, { threads: [thread.id] }).pipe(person)
       assert.deepStrictEqual(preview.purged, [])
       assert.deepStrictEqual(preview.preview?.[0]?.moves, ['The whiteboard “Pipeline” stays and moves to the installation, for whoever manages it.'])
       assert.strictEqual((yield* kernel.invoke(whiteboardList, {}).pipe(person)).boards[0]?.thread, thread.id, 'still in its thread')
@@ -208,6 +232,100 @@ describe('an agent on a board drawn together', () => {
     })
   const shape = (read: { readonly scene: { readonly elements: ReadonlyArray<Record<string, Schema.Json>> } }, id: string) =>
     read.scene.elements.find(element => element['id'] === id) ?? {}
+
+  it.effect('replays the original draw before checking its now stale revision, even after another draw', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const { board } = yield* opened(kernel)
+      const input = { boardId: board.id, shapes: [{ kind: 'text', text: 'Once' }] } as const
+      const request = { ...input, expectedRevision: board.revision, idempotencyKey: 'first' }
+      const first = yield* kernel.invoke(whiteboardDraw, request)
+      const second = yield* kernel.invoke(whiteboardDraw, input)
+      const third = yield* kernel.invoke(whiteboardDraw, input)
+      assert.notDeepEqual(second.ids, third.ids)
+      assert.deepStrictEqual(yield* kernel.invoke(whiteboardDraw, request), first)
+      const after = yield* kernel.invoke(whiteboardRead, { boardId: board.id })
+      assert.strictEqual(after.board.revision, third.board.revision)
+      assert.strictEqual(after.board.elementCount, board.elementCount + 3)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('saves one drawing for concurrent calls with the same key', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const { board } = yield* opened(kernel)
+      const draw = () => kernel.invoke(whiteboardDraw, { boardId: board.id, idempotencyKey: 'retry', shapes: [{ kind: 'rectangle' }] })
+      const [first, retry] = yield* Effect.all([draw(), draw()], { concurrency: 'unbounded' })
+      assert.deepStrictEqual(retry, first)
+      const after = yield* kernel.invoke(whiteboardRead, { boardId: board.id })
+      assert.strictEqual(after.board.elementCount, board.elementCount + 1)
+      assert.strictEqual(after.board.revision, first.board.revision)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('keeps a draw answer across the first open and scopes it to its board', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const board = yield* oldBoard(kernel)
+      const draw = (boardId: string) => kernel.invoke(whiteboardDraw, { boardId, idempotencyKey: 'same', shapes: [{ kind: 'text', text: 'Once' }] })
+      const first = yield* draw(board.id)
+      assert.deepStrictEqual(yield* draw(board.id), first)
+      yield* kernel.invoke(whiteboardOpen, { boardId: board.id })
+      assert.deepStrictEqual(yield* draw(board.id), first)
+      const other = yield* opened(kernel)
+      assert.strictEqual((yield* draw(other.board.id)).board.id, other.board.id)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it('repairs a whole tie in id order inside the gap without mutating the panel', () => {
+    const shapes = ['c', 'a', 'b'].map(id => ({ id, index: 'a0', version: 7 }))
+    const next = { id: 'next', index: 'a1', version: 3 }
+    const { elements, repairsFor } = drawingOrder([next, ...shapes])
+    assert.deepStrictEqual(
+      elements.map(shape => shape['id']),
+      ['a', 'b', 'c', 'next'],
+    )
+    const places = elements.map(shape => String(shape['index']))
+    assert.deepStrictEqual(places, [...new Set(places)].toSorted())
+    assert.strictEqual(elements.at(-1), next)
+    assert.deepStrictEqual(
+      shapes.map(shape => shape.index),
+      ['a0', 'a0', 'a0'],
+    )
+    assert.deepStrictEqual(repairsFor([{ index: 'a2' }]), [])
+    assert.deepStrictEqual(repairsFor([{ index: 'a0V' }]), elements.slice(0, 3))
+  })
+
+  it.effect('pins both tied neighbours with the insertion, keeping their versions and concurrent edits', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const before = yield* opened(kernel)
+      const boardId = before.board.id
+      yield* kernel.invoke(whiteboardUpdate, {
+        boardId,
+        expectedRevision: before.board.revision,
+        elements: ['right', 'left'].map(id => ({ id, type: 'rectangle', index: 'b00' })),
+      })
+      const tied = yield* kernel.invoke(whiteboardRead, { boardId })
+      const pair = tied.scene.elements.slice(-2)
+      assert.deepStrictEqual(
+        pair.map(element => element['id']),
+        ['left', 'right'],
+      )
+      const places = pair.map(element => String(element['index']))
+      assert.deepStrictEqual(places, ['b01', 'b02'])
+      yield* kernel.invoke(whiteboardUpdate, { boardId, expectedRevision: tied.board.revision, elements: [{ id: 'right', type: 'rectangle', x: 42 }] })
+      yield* kernel.invoke(whiteboardUpdate, { boardId, expectedRevision: tied.board.revision, elements: [{ id: 'middle', type: 'rectangle', index: 'b01V' }] })
+      const after = yield* kernel.invoke(whiteboardRead, { boardId })
+      assert.deepStrictEqual(
+        after.scene.elements.slice(-3).map(element => element['id']),
+        ['left', 'middle', 'right'],
+      )
+      assert.strictEqual(shape(after, 'right')['x'], 42)
+      assert.strictEqual(shape(after, 'left')['version'], shape(tied, 'left')['version'])
+      assert.strictEqual(shape(after, 'right')['index'], places[1])
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
 
   it.effect('draws after the last shape, ties its arrow to the shape it starts on, and reports the revision of the panel', () =>
     Effect.gen(function* () {

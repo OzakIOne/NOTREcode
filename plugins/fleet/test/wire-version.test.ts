@@ -133,7 +133,7 @@ describe('the fleet wire version handshake', () => {
             return
           }
           assert.include(older.reason, noCommonVersion)
-          assert.include(older.reason, 'upgrade notrecode')
+          assert.include(older.reason, 'update notrecode')
 
           // The same token, now asking for a version this coordinator speaks: the handshake settles on 2.
           const welcomed = yield* handshake({ url: coordinator.url, hello: hello([1, 2, 99]) })
@@ -170,7 +170,7 @@ describe('the fleet wire version handshake', () => {
             return
           }
           assert.include(greeted.reason, noCommonVersion)
-          assert.include(greeted.reason, 'upgrade notrecode')
+          assert.include(greeted.reason, 'update notrecode')
           assert.deepStrictEqual(yield* coordinator.liveWorkers, [], 'the old worker never joined')
         }),
       ),
@@ -232,7 +232,7 @@ describe('the fleet wire version handshake', () => {
           assert.strictEqual(outcome.failure._tag, 'WorkerError')
           if (outcome.failure._tag !== 'WorkerError') return
           assert.include(outcome.failure.message, `version ${named},`)
-          assert.include(outcome.failure.hint, 'notre upgrade')
+          assert.include(outcome.failure.hint, 'notre update')
         }),
       ),
     10_000,
@@ -249,7 +249,7 @@ describe('the fleet wire version handshake', () => {
           // enrollment, so the same token works again once one side is upgraded.
           const coordinator = yield* greetingCoordinator({
             _tag: 'Denied',
-            reason: `${noCommonVersion}; upgrade notrecode on the worker or coordinator, then run notre worker join again.`,
+            reason: `${noCommonVersion}; update notrecode on the worker or coordinator, then run notre worker join again.`,
           })
           const outcome = yield* Effect.scoped(
             Effect.result(runWorker({ url: coordinator.url, token: 'enrollment-token', workerId: wiredWorkerId, homeDirectory: home, slots: 1 })),
@@ -263,7 +263,7 @@ describe('the fleet wire version handshake', () => {
             return
           }
           assert.include(outcome.failure.reason, noCommonVersion, "the coordinator's own sentence reaches the operator")
-          assert.include(outcome.failure.hint, 'notre upgrade', 'the next step is an upgrade on one side')
+          assert.include(outcome.failure.hint, 'notre update', 'the next step is an upgrade on one side')
           assert.notInclude(outcome.failure.hint, 'fresh token', 'a version refusal never spends the enrollment, so no re-enrollment')
         }),
       ),
@@ -288,7 +288,7 @@ describe('the fleet wire version handshake', () => {
           }
           assert.include(outcome.failure.hint, 'fresh token')
           assert.include(outcome.failure.hint, 'notre fleet enroll --worker-id')
-          assert.notInclude(outcome.failure.hint, 'notre upgrade', 'a spent token is not an upgrade problem')
+          assert.notInclude(outcome.failure.hint, 'notre update', 'a spent token is not an upgrade problem')
         }),
       ),
     10_000,

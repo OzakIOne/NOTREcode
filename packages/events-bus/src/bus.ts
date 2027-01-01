@@ -1,14 +1,26 @@
 import { Context, Effect, Layer, Option, Queue, Schedule, Schema, type Scope, Semaphore, Stream } from 'effect'
 import type { BusLagged } from './contracts.ts'
 
-/** A named, typed feed. The schema encodes values for transports that cross a process boundary. */
+/**
+ * A named, typed feed. The schema encodes values for transports that cross a process boundary.
+ *
+ * `onDisk` (default true): a topic marked `false` is never handed to a transport that writes to disk. Its values reach
+ * the subscribers of this process only, and other processes on the same home never see them. Use it for values that must
+ * not be stored (live presence such as carets and pointers, plan 36 PC3). A transport that keeps nothing on disk, such as
+ * `memoryTransport`, carries such a topic as usual.
+ */
 export interface EventTopic<A> {
   readonly name: string
   readonly schema: Schema.Codec<A, unknown>
+  readonly onDisk: boolean
 }
 
 export const EventTopic = {
-  make: <A>(options: { readonly name: string; readonly schema: Schema.Codec<A, unknown> }): EventTopic<A> => ({ name: options.name, schema: options.schema }),
+  make: <A>(options: { readonly name: string; readonly schema: Schema.Codec<A, unknown>; readonly onDisk?: boolean | undefined }): EventTopic<A> => ({
+    name: options.name,
+    schema: options.schema,
+    onDisk: options.onDisk ?? true,
+  }),
 }
 
 export type Delivery<A> = { readonly _tag: 'Event'; readonly offset: number; readonly value: A } | BusLagged
@@ -32,6 +44,11 @@ export class BusTransportFailure extends Schema.TaggedError<BusTransportFailure>
  */
 export interface BusTransport {
   readonly name: string
+  /**
+   * True when the transport writes records to disk (`sqliteTransport`), false when it keeps them in memory
+   * (`memoryTransport`). A bus does not hand a topic marked `onDisk: false` to a transport that writes to disk.
+   */
+  readonly onDisk: boolean
   /**
    * The last offset assigned; a bus starts reading after it, so a new process never replays history. It stays where it
    * is when retention drops the records: a cursor past it can only come from another log (`BusLagged.restarted`).
@@ -417,13 +434,29 @@ const overTransport = Effect.fn('over transport')(function* (options: TransportO
   // What still waits when the bus closes is written, so another process reads the end of a stream this one published.
   yield* Effect.addFinalizer(() => flush)
 
+  /**
+   * A value of a topic marked `onDisk: false`, on a transport that writes to disk: it reaches this process's subscribers
+   * at once and no record is appended. Its offset is past every offset this process has ingested and past its own last
+   * local one, so a subscriber resuming from the head still gets it, and the topic log stays in offset order. `after`
+   * does not move: the transport spends no offset on it, so other processes' records are never skipped.
+   */
+  let localOffset = 0
+  const publishLocal = <A>(topic: EventTopic<A>, value: A) =>
+    logs.logFor(topic).pipe(
+      Effect.map(log => {
+        localOffset = Math.max(after, localOffset) + 1
+        logs.append(log, { offset: localOffset, value })
+      }),
+    )
+
   const shape: EventBusShape = {
     backend: transport.name,
     // The transport's own newest offset: what a subscriber starting now misses nothing after. The topic logs' heads would
     // also do, but a topic nobody published yet has none, and reading from 0 would replay the transport's whole history.
     head: transport.head.pipe(Effect.orElseSucceed(() => 0)),
-    publish: (topic, value, how) =>
-      Effect.gen(function* () {
+    publish: (topic, value, how) => {
+      if (!topic.onDisk && transport.onDisk) return publishLocal(topic, value)
+      return Effect.gen(function* () {
         const log = yield* logs.logFor(topic)
         const payload = yield* log.encode(value)
         yield* Effect.suspend(() => {
@@ -431,7 +464,8 @@ const overTransport = Effect.fn('over transport')(function* (options: TransportO
           if (how?.batched !== true || batchMs === 0 || waiting.length >= readBatch) return flush
           return Effect.asVoid(Queue.offer(due, undefined))
         }).pipe(Effect.uninterruptible)
-      }).pipe(warnDropped([topic.name])),
+      }).pipe(warnDropped([topic.name]))
+    },
     subscribe,
   }
   return shape

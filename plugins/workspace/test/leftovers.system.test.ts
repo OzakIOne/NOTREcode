@@ -10,9 +10,9 @@ import {
   leftoversPreview,
   leftoversReap,
   leftoversRemove,
-  leftoversRescue,
+  leftoversKeepCopy,
 } from '@notrecode/leftovers/contracts'
-import { messagesSend, threadsAdopt, threadsArchive, threadsCreate, threadsExport, threadsPurge } from '@notrecode/threads/contracts'
+import { messagesSend, threadsAdopt, threadsArchive, threadsCreate, threadsExport, threadsDelete } from '@notrecode/threads/contracts'
 import { makeThreadsPlugin, threadsPlugin } from '@notrecode/threads'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { runsPlugin } from '@notrecode/runs'
@@ -134,7 +134,7 @@ const agedWorkspace = <E = never, R = never>(
     if (input.silent !== true) yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'done' }] })
     yield* kernel.invoke(threadsArchive, { thread: thread.id })
     const document = yield* kernel.invoke(threadsExport, { threadId: thread.id })
-    yield* kernel.invoke(threadsPurge, { threads: [thread.id], confirm: true })
+    yield* kernel.invoke(threadsDelete, { threads: [thread.id], confirm: true })
     const now = yield* Clock.currentTimeMillis
     const messageAt = now - input.messageDaysAgo * 86_400_000
     const archivedAt = now - input.archivedDaysAgo * 86_400_000
@@ -172,7 +172,7 @@ describe.concurrent('leftovers kind workspace', () => {
         assert.deepStrictEqual((yield* kernel.invoke(leftoversList, { kinds: ['workspace'] })).items, [])
 
         const purged = yield* archivedWorkspace(kernel, root, 'purged thread')
-        yield* kernel.invoke(threadsPurge, { threads: [purged.thread.id], confirm: true })
+        yield* kernel.invoke(threadsDelete, { threads: [purged.thread.id], confirm: true })
 
         const active = yield* kernel.invoke(threadsCreate, { title: 'active thread', project: root })
         yield* kernel.invoke(workspacesCreate, { thread: active.id, project: root }).pipe(withInvocation(asThread(active.id)))
@@ -814,6 +814,36 @@ const ignoreInBase = (jj: Effect.Success<typeof initRepo>['jj'], root: string, p
 
 describe.concurrent('leftovers kind jj-workspace fails closed', () => {
   it.live(
+    'inspection counts lines against each held commit’s own parent',
+    () =>
+      Effect.gen(function* () {
+        const { root, jj } = yield* initRepo
+        const kernel = yield* kernelWith()
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        yield* kernel.invoke(workspacesCreate, { thread: 't-known', project: root })
+        const cwd = yield* addAgentWorkspace(jj, root, 'agent-counts')
+        const file = path.join(cwd, 'work.txt')
+        yield* fs.writeFileString(file, 'keep\nold\n')
+        yield* jj.text(['commit', '-m', 'first'], { cwd })
+        yield* fs.writeFileString(file, 'keep\nnew\nmore\nlast\n')
+        yield* jj.text(['describe', '-m', 'second'], { cwd })
+
+        const listed = yield* kernel.invoke(leftoversList, { kinds: ['jj-workspace'], olderThanDays: 0 })
+        const ids = listed.items.filter(item => item.title === 'agent-counts').map(item => item.id)
+        const [detail] = (yield* kernel.invoke(leftoversInspect, { ids, olderThanDays: 0 })).details
+        assert.deepStrictEqual(
+          detail?.commits.map(commit => [commit.description, commit.filesChanged, commit.insertions, commit.deletions]),
+          [
+            ['second', 1, 3, 1],
+            ['first', 1, 2, 0],
+          ],
+        )
+      }).pipe(Effect.provide(services)),
+    30_000,
+  )
+
+  it.live(
     'a folder waiting for a thread is no leftover, and with its record unreadable the scan answers nothing to remove',
     () =>
       Effect.gen(function* () {
@@ -1315,7 +1345,7 @@ describe.concurrent('leftovers kind jj-workspace sees ignored files', () => {
         assert.strictEqual(detail?.path, yield* fs.realPath(holding))
         assert.deepStrictEqual(detail?.files.map(file => file.path).toSorted(), copied.toSorted())
         const person = withInvocation({ participant: { id: 'test-person', kind: 'human' }, scope: {}, correlationId: 'click' })
-        const rescued = yield* kernel.invoke(leftoversRescue, { ids: [id], confirm: true, olderThanDays: 0 }).pipe(person)
+        const rescued = yield* kernel.invoke(leftoversKeepCopy, { ids: [id], confirm: true, olderThanDays: 0 }).pipe(person)
         assert.lengthOf(rescued.saved, copied.length, rescued.results[0]?.message)
         const [after] = (yield* kernel.invoke(leftoversList, { kinds: ['jj-workspace'], olderThanDays: 0 })).items
         assert.deepStrictEqual([after?.removable, after?.blocker], [true, null])

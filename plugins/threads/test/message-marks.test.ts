@@ -30,9 +30,12 @@ describe("a CLI session's messages are found by their marks", () => {
       yield* sql`DROP TRIGGER message_marks_removed`
       yield* sql`DROP TRIGGER message_marks_quote_added`
       yield* sql`DROP TRIGGER message_marks_quote_removed`
+      yield* sql`DROP TRIGGER message_marks_extension_added`
+      yield* sql`DROP TRIGGER message_marks_extension_removed`
       yield* sql`DROP TABLE message_marks`
-      yield* sql`DELETE FROM _migrations WHERE id IN ('021-message-marks', '023-card-and-subagent-marks', '036-quote-marks')`
+      yield* sql`DELETE FROM _migrations WHERE id IN ('021-message-marks', '023-card-and-subagent-marks', '036-quote-marks', '039-extension-marks')`
       const marker = JSON.stringify([
+        { _tag: 'Extension', kind: 'fixture.other', data: {} },
         { _tag: 'Extension', kind: session, data: {} },
         { _tag: 'Extension', kind: spent, data: {} },
       ])
@@ -48,6 +51,8 @@ describe("a CLI session's messages are found by their marks", () => {
         { kind: session, seq: 1100 },
         { kind: spent, seq: 3 },
         { kind: spent, seq: 1100 },
+        { kind: 'extension:fixture.other', seq: 3 },
+        { kind: 'extension:fixture.other', seq: 1100 },
       ])
 
       const sent = yield* kernel
@@ -170,6 +175,8 @@ describe("a CLI session's messages are found by their marks", () => {
       const thread = yield* createThread(kernel, { title: 'Many marks' })
       const sql = yield* SqlClient.SqlClient
       const both = JSON.stringify([
+        { _tag: 'Extension', kind: 'fixture.other', data: {} },
+        { _tag: 'Extension', kind: 'fixture.other', data: {} },
         { _tag: 'Extension', kind: spent, data: {} },
         { _tag: 'Extension', kind: 'quote', data: {} },
         { _tag: 'Text', text: '<!--notreui root = Button("Go") -->' },
@@ -179,7 +186,19 @@ describe("a CLI session's messages are found by their marks", () => {
         SELECT 'm-' || seq, ${thread.id}, seq, CASE WHEN seq % 2 = 0 THEN ${both} ELSE '[]' END,
           json_object('id', 'alice', 'kind', CASE WHEN seq % 4 = 0 THEN 'human' ELSE 'agent' END, 'installation', NULL), NULL, NULL, 'c' || seq, seq FROM n`
 
-      for (const filter of [{ extension: spent }, { comment: 'notreui' }, { extension: spent, comment: 'notreui' }, { extension: 'quote' }]) {
+      const absent = kernel.invoke(messagesList, { thread: thread.id, extension: 'comment:notreui', order: 'desc', limit: 1 })
+      assert.deepStrictEqual((yield* absent).messages, [], 'comment marks are not extension marks')
+      const missingPlans = yield* statementPlans(sql, absent, statement => /message_marks/u.test(statement))
+      assert.lengthOf(missingPlans, 1)
+      assert.match(missingPlans[0]?.steps[0] ?? '', /message_marks USING PRIMARY KEY/u)
+
+      for (const filter of [
+        { extension: spent },
+        { comment: 'notreui' },
+        { extension: spent, comment: 'notreui' },
+        { extension: 'quote' },
+        { extension: 'fixture.other' },
+      ]) {
         const page = (input: { readonly order: 'asc' | 'desc'; readonly cursor?: number; readonly within?: number; readonly author?: 'human' }) =>
           Effect.map(kernel.invoke(messagesList, { thread: thread.id, limit: 3, ...filter, ...input }), read => read.messages.map(message => message.seq))
         assert.deepStrictEqual(yield* page({ order: 'desc', cursor: 21 }), [20, 18, 16])

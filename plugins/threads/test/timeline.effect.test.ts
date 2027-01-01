@@ -18,7 +18,7 @@ import {
   CopyMessage,
   HistoryReserve,
   LaterReserve,
-  MentionCards,
+  TimelineRoot,
   RevealQuote,
   RunPageCommand,
   Timeline,
@@ -100,7 +100,7 @@ const opened = (panel: string, seed: Partial<TimelineFacts> = {}) =>
     timelineChannels.of(panel).publish(facts(seed))
     const s = yield* HtmlScene.make(Timeline, { panel })
 
-    s.expectMount(MentionCards({}))
+    s.expectMount(TimelineRoot({}))
     s.expectMount(LaterReserve({ scroller: seed.scope ? `thread-scroll--${seed.scope}` : 'thread-scroll' }))
     // The answer's closed `ts` fence is coloured by the one highlighter (`@notrecode/web-plugin/highlight`).
     if (seed.items === undefined) s.expectMount(CodeHighlight({ code: 'export const add = (a: number, b: number) => a + b', language: 'ts' }))
@@ -306,6 +306,34 @@ describe('the timeline draws the rows the thread view publishes', () => {
     }),
   )
 
+  it.effect('a single paragraph folds only while it wraps past twelve lines in this pane', () =>
+    Effect.gen(function* () {
+      const paragraph: Item = {
+        _tag: 'User',
+        key: 'wrap',
+        messageId: 'wrap',
+        author: undefined,
+        authorName: undefined,
+        text: 'Read this paragraph. '.repeat(100),
+        steer: undefined,
+        files: [],
+        quotes: [],
+        at: 0,
+      }
+      const s = yield* opened('t-wrap', { items: [paragraph] })
+      const button = Locator.attr('data-part', 'message-lines')
+      s.expect(button).toBeAbsent()
+      s.mounted(TimelineRoot, TimelineMessage.WrappedLines({ counts: { wrap: 13 } }))
+      s.expect(button).toHaveText('Show all 13 lines')
+      s.click(button).emitted(TimelineEvents.ToggledTool({ callId: 'lines:wrap' }))
+      s.subscription('facts', TimelineMessage.Received({ facts: facts({ items: [paragraph], expanded: ['lines:wrap'] }) }))
+      s.expect(button).toHaveText('Show less')
+      s.expect(Locator.attr('data-part', 'message-folded')).toBeAbsent()
+      s.mounted(TimelineRoot, TimelineMessage.WrappedLines({ counts: {} }))
+      s.expect(button).toBeAbsent()
+    }),
+  )
+
   it.effect('a long message folds to its first lines behind "Show all N lines", and opens to "Show less"', () =>
     Effect.gen(function* () {
       const long: Item = {
@@ -378,23 +406,32 @@ describe('the message chrome DSH draws around the rows', () => {
     }),
   )
 
-  it.effect("a turn in line for a slot says its place, and the thread's one line stays under it", () =>
+  it.effect("a turn in line for a slot says its place, and the thread's one line stays under it once the turn works", () =>
     Effect.gen(function* () {
       const waiting: Item = { _tag: 'Working', key: 'working', since: 0, thought: '', runId: 'r1', inLine: 'Held back until 14:00' }
       timelineChannels.of('t-in-line').publish(facts({ items: [waiting] }))
       const s = yield* HtmlScene.make(Timeline, { panel: 't-in-line', line: { open: false, version: '0', id: 'line', controls: 'status' } })
-      s.expectMount(MentionCards({}))
+      s.expectMount(TimelineRoot({}))
       s.expectMount(LaterReserve({ scroller: 'thread-scroll' }))
       s.expect(Locator.attr('data-part', 'in-line')).toHaveText('Held back until 14:00')
       s.expect(Locator.attr('data-part', 'thread-lane')).toExist()
       s.subscription('facts', TimelineMessage.Received({ facts: facts({ items: [{ _tag: 'Working', key: 'working', since: 1, thought: '', runId: 'r1' }] }) }))
       s.expect(Locator.attr('data-part', 'in-line')).toBeAbsent()
-      s.expect(Locator.attr('data-part', 'thread-lane')).toBeAbsent()
+      s.expect(Locator.attr('data-part', 'thread-lane')).toExist()
     }),
   )
 })
 
 describe('an expanded turn', () => {
+  it.effect('a closed fold offers to expand all finished turns', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('t-fold-all', {
+        items: [{ _tag: 'Fold', key: 'fold:r1', runId: 'r1', count: 1, failed: 0, refused: 0, ms: 1000, open: false }],
+      })
+      s.click(Locator.attr('data-part', 'fold-all')).emitted(TimelineEvents.SetWorkFolds({ open: true }))
+    }),
+  )
+
   it.effect('holds its work in one group under a sticky header, and Collapse after the work folds it back in one press', () =>
     Effect.gen(function* () {
       const at = new Date(2026, 11, 2, 21, 40).getTime()
@@ -438,6 +475,7 @@ describe('an expanded turn', () => {
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.text('Looking around.'))).toExist()
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.text('Shipped.'))).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.attr('data-part', 'fold'))).toHaveAttribute('aria-expanded', 'true')
+      s.click(Locator.attr('data-part', 'fold-all')).emitted(TimelineEvents.SetWorkFolds({ open: false }))
       s.click(Locator.attr('data-part', 'fold-collapse')).emitted(TimelineEvents.ToggledTool({ callId: 'fold:r1' }))
     }),
   )
@@ -805,7 +843,7 @@ describe('an image a message names (owner round 5, r5-img2)', () => {
       s.childEmit(PreviewCard, 'image-preview', PreviewCardEvents.RequestedOpen({ triggerId: 'image-ref-m9-0-1', reason: 'trigger-focus' }))
       s.expect(Locator.attr('data-part', 'image-preview-frame')).toHaveAttribute('role', 'alert')
       s.expect(Locator.inside(Locator.attr('data-image-preview', '/etc/shot.png'), Locator.attr('role', 'alert'))).toHaveText(/outside the workspace/u)
-      s.click(HtmlLocator.role('button', { name: 'Try again' })).emitted(TimelineEvents.RetriedImage({ uri: '/etc/shot.png' }))
+      s.click(HtmlLocator.role('button', { name: 'Retry' })).emitted(TimelineEvents.RetriedImage({ uri: '/etc/shot.png' }))
     }),
   )
 
@@ -958,12 +996,12 @@ describe('a picture an answer shows in place', () => {
       const reason = '/root/x.png is outside this thread’s workspace.'
       const item = shown({ text: '![](/root/x.png)', unshown: { '/root/x.png': reason } })
       const refused = yield* opened('t-embed-refused', { items: [item] })
-      refused.expect(Locator.attr('data-part', 'embed-problem')).toHaveText(`/root/x.png${reason}Try again`)
+      refused.expect(Locator.attr('data-part', 'embed-problem')).toHaveText(`/root/x.png${reason}Retry`)
       refused.expect(Locator.tag('img')).toBeAbsent()
-      refused.click(HtmlLocator.role('button', { name: 'Try again' })).emitted(TimelineEvents.RetriedImage({ uri: '/root/x.png' }))
+      refused.click(HtmlLocator.role('button', { name: 'Retry' })).emitted(TimelineEvents.RetriedImage({ uri: '/root/x.png' }))
       // It is tried again as the thread opens: the newer reason wins, and once it loads it is drawn.
       const still = yield* opened('t-embed-still', { items: [item], unreadable: { '/root/x.png': 'The file is gone.' } })
-      still.expect(Locator.attr('data-part', 'embed-problem')).toHaveText('/root/x.pngThe file is gone.Try again')
+      still.expect(Locator.attr('data-part', 'embed-problem')).toHaveText('/root/x.pngThe file is gone.Retry')
       const now = yield* opened('t-embed-now', { items: [item], thumbs: { '/root/x.png': served } })
       now.expect(Locator.attr('data-part', 'embed-problem')).toBeAbsent()
       now.expect(Locator.tag('img')).toHaveAttribute('src', served)

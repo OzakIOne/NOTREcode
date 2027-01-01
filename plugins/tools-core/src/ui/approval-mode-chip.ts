@@ -87,6 +87,7 @@ const styles = {
   }),
   /** Existing threads only: a new thread's chip is the only way to pick its first message's mode. */
   folded: css.class({
+    '[data-ui-moved] &': { display: 'inline-flex' },
     phoneLayout: { display: 'none' },
     composerTouchLess: { display: 'none' },
     // With touch the narrowest row is attach, ⋯, the model and Send.
@@ -202,6 +203,7 @@ export const ApprovalModeChipNoDeps = ChipDef.make({
             .attr('type', 'button')
             .attr('id', `approval-mode-chip-${model.threadId}`)
             .attr('data-approval-mode-chip', current.label)
+            .attr('data-ui-part-label', current.label)
             .attr('data-full-access', current.mode === 'full-access' ? '' : undefined)
             .attr('aria-label', `Approval mode: ${current.label}`)
             .attr('data-tip', `Approval mode: ${current.label}${drafted ? ', drafted for this thread' : ''}`)

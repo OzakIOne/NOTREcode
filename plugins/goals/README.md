@@ -67,7 +67,7 @@ notre goals block <id> --reason '…' | extend <id> --rounds 5 --justification '
       `agent.run` starts the turn with the agent and model of the thread's last turn. A refused `agent.run` pauses
       (`budget`); a round joined to a turn already running uses no round.
 3. A person's turn in between counts as engagement: it resets the idle counter and still continues the goal.
-4. `goals.create`, `goals.resume` and a reopening `goals.extend` start a round through `triggers.fire` on the goal's own
+4. `goals.create`, `goals.resume` and a reopening `goals.extend` start a round through `triggers.runNow` on the goal's own
    trigger, so budgets, the trigger's history and its rate limit see it like any other round.
 5. A stale active goal (no round for `staleAfterMinutes`, no turn running on its thread) is woken by the plugin's
    `goals.sweep` timer, through the same trigger: an idle lead gets its next round without waiting for a turn that never
@@ -120,7 +120,7 @@ default because it spends model tokens on every stall.
 5. **Pause, not block, on stall, budget and interrupt**, as goal-stall-guard argued: the goal and its budget are kept
    and a person decides. Blocked is for reported blocks and the round limit.
 6. **Persons resume and edit; agents complete, block (by rule), extend (last round) and pause.** DSH's
-   `requireDirectHuman` for create is not ported: notrecode's write ops say "runs only when the user asked", and the
+   `requireDirectHuman` for create is not ported: notrecode's write ops say "runs only when the person asked", and the
    round budget bounds what an over-eager agent can start.
 7. **Stall guard, the rest of `@dshfiles/goal-stall-guard` (2026-11-25).** Its `complete_blocked_goal` rule: an agent
    completes (with evidence) its active goal or one stopped only by the round limit, never one a person paused or

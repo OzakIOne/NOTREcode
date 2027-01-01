@@ -9,12 +9,13 @@ import { Host } from '@notrecode/host'
 import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { callingAgent } from '@notrecode/runtime-contracts/calling-agent'
+import { shellThreadJobs } from '@notrecode/tools-core/contracts'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import {
   type RunDetail,
   RunStateConflict,
   RunStates,
-  runsCancel,
+  runsStop,
   runsGet,
   runsList,
   runsRecord,
@@ -366,12 +367,12 @@ const runsControl = (sources: RuntimeSources): ReadonlyArray<Contribution | Each
       }),
   }),
   /**
-   * `runs.cancel` journals a signal the drive reads at its next boundary, which a CLI turn reaches only when its CLI
+   * `runs.stop` journals a signal the drive reads at its next boundary, which a CLI turn reaches only when its CLI
    * ends: so the CLI of a cancelled turn is stopped here, through the connection this server follows it on, or through
    * its keeper when no drive here follows it (a run cancelled after a restart). A CLI that reads an interrupt ends its
    * turn and stays, with its background commands; `force` ends the CLI and all of them, and the thread names them.
    */
-  contribute(runsCancel).around({
+  contribute(runsStop).around({
     name: sources.definition.id,
     band: 'policy',
     wrap: next => input =>
@@ -440,16 +441,34 @@ const runsControl = (sources: RuntimeSources): ReadonlyArray<Contribution | Each
           .pipe(Effect.catchTag(runErrorTags, error => (error._tag === 'RunNotFound' ? Effect.succeed(null) : Effect.fail(runsFailure(error)))))
         // Only this agent's runs: another external runtime (or the native loop) handles its own.
         if (detail === null || detail.kind !== sources.kind) return yield* next(input)
-        // `runs.cancel` records the cancel, then stops the CLI: one stopped before the signal is journaled could reach the
+        // `runs.stop` records the cancel, then stops the CLI: one stopped before the signal is journaled could reach the
         // settle boundary and complete the run before the cancel is seen.
         const cancel = { runId: input.runId, force: input.force === true }
         const cancelled = yield* kernel
-          .invoke(runsCancel, input.reason === undefined ? cancel : { ...cancel, reason: input.reason })
+          .invoke(runsStop, input.reason === undefined ? cancel : { ...cancel, reason: input.reason })
           .pipe(Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))))
 
         return { runId: input.runId, state: cancelled.run.state }
       }),
   }),
+  whenLoaded(
+    contribute(shellThreadJobs).around({
+      name: sources.definition.id,
+      band: 'policy',
+      wrap: next => input =>
+        Effect.gen(function* () {
+          const jobs = yield* next(input)
+          const home = sources.keeperHome
+          if (!input.includeSessionCalls || !sources.isClaudeCode || home === null) return jobs
+          const records = yield* Effect.forEach(yield* ClaudeSessions.sessionIds(home), runId => KeeperClient.find({ home, runId }), { concurrency: 4 })
+          const calls = records.flatMap(record =>
+            Option.isSome(record) && record.value.threadId === input.threadId ? (record.value.background?.callIds ?? []) : [],
+          )
+
+          return { ...jobs, sessionCalls: [...(jobs.sessionCalls ?? []), ...calls] }
+        }).pipe(Effect.provideService(FileSystem.FileSystem, sources.fileSystem), Effect.provideService(Path.Path, sources.path)),
+    }),
+  ),
   contribute(agentBackgroundCommands).around({
     name: sources.definition.id,
     band: 'policy',

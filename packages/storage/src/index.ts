@@ -1,4 +1,5 @@
-import { Clock, Context, Duration, Effect, type Layer, type Redacted, Schema } from 'effect'
+import type { PluginKv } from './plugin-kv.ts'
+import { Clock, Context, Duration, Effect, Layer, type Redacted, Schema } from 'effect'
 import { SqlClient, Statement } from 'effect/sql'
 
 import type { SqlError } from 'effect/sql/SqlError'
@@ -354,6 +355,11 @@ export const migrate = (options: { readonly plugin: string; readonly migrations:
     return applied
   }).pipe(Effect.withSpan('storage migrate', { attributes: { plugin: options.plugin } }))
 
+/** Capture during setup. Each call checks the current invocation. */
+export class PluginStorage extends Context.Service<PluginStorage, PluginKv>()('notrecode/storage/PluginStorage') {}
+
+export const PluginKvQuotaBytes = Context.Reference<number>('notrecode/storage/PluginKvQuotaBytes', { defaultValue: () => 5_000_000 })
+
 /** What a driver opens: one database file, or a Durable Object's storage, becomes the `SqlClient` plugins program against. */
 export interface StorageOpenOptions {
   readonly filename: string
@@ -426,7 +432,7 @@ export const openStorage = Effect.fn('storage open')(function* (options: {
       hint: `Set storage.driver to one of the loaded drivers (${options.drivers.map(candidate => candidate.id).join(', ')}), or load the plugin that provides it.`,
     })
 
-  return driver.open({
+  const database = driver.open({
     filename: options.filename,
     readonly: options.readonly,
     synchronous: options.settings?.sqlite?.synchronous,
@@ -435,4 +441,7 @@ export const openStorage = Effect.fn('storage open')(function* (options: {
     libsql: options.settings?.libsql,
     resolveSecret: options.resolveSecret,
   })
+  const quota = options.settings?.pluginKvQuotaBytes
+
+  return quota === undefined ? database : Layer.merge(database, Layer.succeed(PluginKvQuotaBytes, quota))
 })

@@ -1,15 +1,11 @@
 import { assert, describe, it } from '@effect/vitest'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
-import { builtin } from '@notrecode/runtime'
-import { threadsCreate } from '@notrecode/threads/contracts'
-import { Effect, Option, Queue, Schema, Stream } from 'effect'
+import { Effect, Option, Queue, Stream } from 'effect'
 // Federation routes the operations of presence by id and takes no dependency on it, so these cases live here.
 import { type PresenceView, presenceIdOf, presenceLeave, presenceList, presenceWatch } from '../src/contracts/heartbeat.ts'
 import { presenceChanged, presenceOverview, presenceTyping } from '../src/contracts/views.ts'
-import { makePresencePlugin } from '../src/index.ts'
-import { capabilitiesAccept, capabilitiesGrant, identitiesEnsure, Invitation, ResourceIds } from '@notrecode/federation/contracts'
+import { capabilitiesAccept, capabilitiesGrant, identitiesEnsure, Invitation } from '@notrecode/federation/contracts'
 import { nodeFederationLayer } from '@notrecode/federation/platform'
-import { startAgentInstallation } from '@notrecode/federation-test/agent-installation'
 import { as, invocationOf, overTheWire } from '@notrecode/federation-test/harness'
 
 /**
@@ -18,28 +14,7 @@ import { as, invocationOf, overTheWire } from '@notrecode/federation-test/harnes
  * hosts the thread, and he follows A's view of who is there. A share that only reads keeps bob's lease on B, as before.
  */
 
-const presenceBuiltin = builtin({
-  id: 'presence',
-  description: 'Presence.',
-  enabledByDefault: true,
-  config: Schema.Struct({}),
-  plugins: () => [makePresencePlugin()],
-})
-
-const startShared = (operations: readonly [string, ...ReadonlyArray<string>]) =>
-  Effect.gen(function* () {
-    const a = yield* startAgentInstallation({ name: 'a', turns: [{ text: ['ready'] }], builtins: [presenceBuiltin] })
-    const b = yield* startAgentInstallation({ name: 'b', turns: [{ text: ['ready'] }], builtins: [presenceBuiltin] })
-    const alice = yield* a.participant('alice')
-    const bob = yield* b.participant('bob')
-    const thread = yield* a.kernel.invoke(threadsCreate, { title: 'shared composer' }).pipe(as(alice))
-    const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
-    const invitation = yield* a.kernel.invoke(capabilitiesGrant, { resource, grantee: bob.id, operations: [...operations], ttlMs: 3_600_000 }).pipe(as(alice))
-    yield* b.kernel.invoke(capabilitiesAccept, overTheWire(Invitation, invitation))
-
-    return { a, b, alice, bob, thread, resource }
-  })
-
+import { startShared } from './shared-installations.ts'
 const watching = (view: PresenceView): ReadonlyArray<string> => [...new Set(view.watchers.map(watcher => watcher.participant))].sort()
 
 describe('federation: people co-editing a shared thread see each other on its host (multiplayer M49)', () => {
@@ -177,7 +152,9 @@ describe('federation: people co-editing a shared thread see each other on its ho
     'a co-editor from another installation only edits on the host: his Present and Take over are refused',
     () =>
       Effect.gen(function* () {
-        const shared = yield* startShared(['messages.list', 'messages.watch', 'messages.send'])
+        const started = yield* startShared(['messages.list', 'messages.watch', 'messages.send'])
+        // On her own server a person carries no installation; only somebody from another one does.
+        const shared = { ...started, alice: { id: started.alice.id, kind: started.alice.kind } }
         const alone = yield* shared.b.kernel
           .invoke(presenceWatch, { thread: shared.resource, via: 'web', session: 'bob-tab', presenting: true })
           .pipe(as(shared.bob))

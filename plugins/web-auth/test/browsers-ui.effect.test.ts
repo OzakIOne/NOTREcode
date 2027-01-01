@@ -151,15 +151,17 @@ describe('Settings › Signed-in browsers', () => {
       yield* play.click(action('sign-out'))
       yield* play.expect(Locator.text('This device is signed out')).toExist()
       assert.strictEqual(forgotten, 1)
-      assert.strictEqual(AskSignOut.body(0), 'It will need a new link to sign in again: run notre web login on the server.')
-      assert.strictEqual(
-        AskSignOut.body(2),
-        'It will need a new link to sign in again: run notre web login on the server. 2 changes on shared panels in this tab are not saved yet. Signing out deletes them.',
-      )
-      assert.strictEqual(
-        AskSignOut.body(1),
-        'It will need a new link to sign in again: run notre web login on the server. 1 change on shared panels in this tab is not saved yet. Signing out deletes it.',
-      )
+      assert.deepStrictEqual(AskSignOut.body(0), ['It will need a new link to sign in again: run ', { code: 'notre web sign-in' }, ' on the server.'])
+      assert.deepStrictEqual(AskSignOut.body(2), [
+        'It will need a new link to sign in again: run ',
+        { code: 'notre web sign-in' },
+        ' on the server. 2 changes on shared panels in this tab are not saved yet. Signing out deletes them.',
+      ])
+      assert.deepStrictEqual(AskSignOut.body(1), [
+        'It will need a new link to sign in again: run ',
+        { code: 'notre web sign-in' },
+        ' on the server. 1 change on shared panels in this tab is not saved yet. Signing out deletes it.',
+      ])
     }),
   )
 
@@ -223,7 +225,7 @@ describe('Settings › Signed-in browsers', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SessionsNoDeps, {})
       s.resolve(LoadSessions, SessionsMessage.Loaded({ sessions: [], current: null, elsewhere: [] }))
-      s.expect(Locator.text('This page did not sign in with a login link, so it holds no browser session to end.')).toExist()
+      s.expect(Locator.text('This page did not sign in with a sign-in link, so it holds no browser session to end.')).toExist()
       s.expect(action('sign-out')).toBeAbsent()
     }),
   )

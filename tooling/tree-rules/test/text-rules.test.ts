@@ -6,8 +6,42 @@ import { oneHighlighter } from '../rules/highlighter.ts'
 import { readMarks, unmarkedReads } from '../rules/read-marks.ts'
 import { conflictMarkers, jjSpawns, shellPolls, shellSleeps } from '../rules/scripts.ts'
 import { threadReads } from '../rules/thread-reads.ts'
+import { TreeVerdicts } from '../verdicts.ts'
 
 const flags = (rule: TreeRule<ReadonlyArray<string>>, path: string, text: string) => rule.scan({ path, text }) !== undefined
+
+describe('the vocabulary glossary', () => {
+  it('keeps contextual terms, exceptions and empty rules without turning them into bans', () => {
+    const rows = TreeVerdicts.glossaryOf(
+      [
+        '# Glossary',
+        '| Concept | Say | Never |',
+        '| ------- | --- | ----- |',
+        '| A waiting turn | in line | queued (that is a message) |',
+        '| A waiting message | queued | in line (that is a turn) |',
+        "| A proposal | pull request | PR, except where a phone's bar has no room |",
+        '| Notes | summary | — |',
+        '| A package | plugin | extension (of the harness), `add-on`, `addon` |',
+        '| A preset | Zen mode | `simple mode`; one panel alone |',
+      ].join('\n'),
+    )
+    assert.deepStrictEqual(
+      rows.map(row => row.say),
+      ['in line', 'queued', 'pull request', 'summary', 'plugin', 'Zen mode'],
+    )
+    assert.deepStrictEqual(rows[2]?.entries, [{ kind: 'context', text: "PR, except where a phone's bar has no room" }])
+    assert.deepStrictEqual(rows[3]?.entries, [{ kind: 'none', text: '—' }])
+    assert.strictEqual(rows[4]?.never, 'extension (of the harness), `add-on`, `addon`')
+    assert.deepStrictEqual(rows[5]?.entries, [
+      { kind: 'ban', text: 'simple mode' },
+      { kind: 'context', text: '; one panel alone' },
+    ])
+    assert.deepStrictEqual(
+      rows.flatMap(row => row.entries.filter(entry => entry.kind === 'ban').map(entry => entry.text)),
+      ['add-on', 'addon', 'simple mode'],
+    )
+  })
+})
 
 describe('jj spawns', () => {
   it('flags each spawn shape without the scripted flags, and a file that carries them passes', () => {

@@ -265,7 +265,7 @@ describe('AI accounts panel', () => {
       s.subscription(listRead(0), withOff()).expect(offRow).toExist().expect(offLine).toBeAbsent()
       s.click(Locator.attr('data-list-menu', ''))
         .expect(Locator.attr('data-menu-item', 'hide-off'))
-        .toHaveText('Hide accounts turned off')
+        .toHaveText('Hide disabled accounts')
         .childEmit(Menu, 'accounts-panel-menu', MenuEvents.Picked({ value: 'hide-off' }))
         .expectExact(SaveListOff.make({ listOff: 'hide' }))
         .resolve(SaveListOff, PanelMessage.LoadedListOff({ listOff: 'hide' }))
@@ -274,18 +274,18 @@ describe('AI accounts panel', () => {
         .expect(Locator.attr('data-account-row', 'work'))
         .toExist()
         .expect(offLine)
-        .toHaveText('1 turned off, hidden ·Show')
+        .toHaveText('1 disabled, hidden ·Show')
         .click(offToggle)
         .expect(offRow)
         .toExist()
         .expect(offLine)
-        .toHaveText('1 turned off, shown ·Hide')
+        .toHaveText('1 disabled, shown ·Hide')
         .click(offToggle)
         .expect(offRow)
         .toBeAbsent()
       s.click(Locator.attr('data-list-menu', ''))
         .expect(Locator.attr('data-menu-item', 'show-off'))
-        .toHaveText('Show accounts turned off')
+        .toHaveText('Show disabled accounts')
         .childEmit(Menu, 'accounts-panel-menu', MenuEvents.Picked({ value: 'show-off' }))
         .resolve(SaveListOff, PanelMessage.LoadedListOff({ listOff: 'show' }))
         .expect(offRow)
@@ -735,7 +735,7 @@ describe('AI accounts panel', () => {
           account: 'vibe-1',
           state: 'unknown',
           method: null,
-          detail: 'Mistral Vibe has no status command: run accounts.login.',
+          detail: 'Mistral Vibe has no status command: run accounts.signIn.',
           checkedAt: 1_767_225_660_000,
         },
       }
@@ -765,7 +765,7 @@ describe('AI accounts panel', () => {
         .resolve(LoadSettings, PanelMessage.LoadedSettings({ settings: settingsOf('vibe-1') }))
         // A check that could not confirm the sign-in is Unconfirmed, with its reason on hover, never Not checked.
         .expect(Locator.inside(Locator.attr('data-detail-head', 'vibe-1'), Locator.attr('data-status', 'Unconfirmed')))
-        .toHaveAttribute('data-tip', 'Mistral Vibe has no status command: run accounts.login.')
+        .toHaveAttribute('data-tip', 'Mistral Vibe has no status command: run accounts.signIn.')
         .expect(Locator.attr('data-detail-head', 'vibe-1'))
         .toHaveText(/Sign-in unconfirmed/)
         .expect(Locator.attr('data-settings-check', ''))

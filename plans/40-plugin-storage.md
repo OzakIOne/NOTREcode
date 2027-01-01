@@ -3,7 +3,9 @@
 Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 5 of 5. Audit row D17 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: K1 (`packages/storage/src/plugin-kv.ts`, `makePluginKv(plugin)`) is handed over (change uqzrosws). Next K2, the quota.
+K2 implementation (PS3 remains a candidate) uses 5,000,000 bytes for small preferences and snippets, shared across owners of one plugin. Raise `storage.pluginKvQuotaBytes` to allow more. Keys and serialized JSON count at their stored byte lengths.
+
+Resume here: K1–K4 written. K4 is the last slice. K2–K4 tests unrun by owner order 416mw5f0. The installed plugin reads PluginStorage during setup. plugins.storage scans a prefix for any named plugin within the caller’s accessible owners. Installation data requires the installation owner. Handles stay bound to the plugin id and check owner access on reads and writes. Operations guard user-requested changes.
 
 ## 1. The question
 

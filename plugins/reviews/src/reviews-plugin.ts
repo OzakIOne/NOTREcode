@@ -6,12 +6,12 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
-import { configResolve, type ResolvedSetting } from '@notrecode/runtime-contracts/config-resolve'
-import { runsSignal, runsWatch } from '@notrecode/runs/contracts'
+import { configResolve, type ResolvedSetting, resolveSetting } from '@notrecode/runtime-contracts/config-resolve'
+import { runsStop, runsSignal, runsWatch } from '@notrecode/runs/contracts'
 import { type MessagePart, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { threadsFactsNotify } from '@notrecode/threads/facts'
-import { Clock, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
+import { Clock, Effect, FileSystem, Match, Option, Path, Schema, Stream } from 'effect'
 import { RunChanges } from './changes.ts'
 import { catalogEntries as catalogRows } from './exposures.ts'
 import { ReviewGuidelines } from './guidelines.ts'
@@ -20,6 +20,7 @@ import {
   type GateOutcome,
   QuoteNotFound,
   type Review,
+  type ReviewAcceptOutcome,
   ReviewClosed,
   type ReviewComment,
   reviewCommentsPartKind,
@@ -71,6 +72,30 @@ const reviewEvent = (reviewId: string) => `review:${reviewId}`
 
 const decodeMode = Schema.decodeUnknownOption(ReviewMode)
 
+/** The review rules as the current configuration holds them, so a run pinned to an older plugin generation still applies today's settings. */
+const liveRules = Effect.fn('live review rules')(function* (options: ReviewsSettings) {
+  const modes = Schema.Record(Schema.String, ReviewMode)
+  const [mode, agents, projects, triggers, delegated] = yield* Effect.all(
+    [
+      resolveSetting({ key: 'reviews.mode', schema: ReviewMode }),
+      resolveSetting({ key: 'reviews.agents', schema: modes }),
+      resolveSetting({ key: 'reviews.projects', schema: modes }),
+      resolveSetting({ key: 'reviews.triggers', schema: modes }),
+      resolveSetting({ key: 'reviews.delegated', schema: ReviewMode }),
+    ],
+    { concurrency: 'unbounded' },
+  )
+
+  return {
+    ...options,
+    ...(Option.isSome(mode) ? { mode: mode.value } : {}),
+    ...(Option.isSome(agents) ? { agents: agents.value } : {}),
+    ...(Option.isSome(projects) ? { projects: projects.value } : {}),
+    ...(Option.isSome(triggers) ? { triggers: triggers.value } : {}),
+    ...(Option.isSome(delegated) ? { delegated: delegated.value } : {}),
+  }
+})
+
 const summarize = (review: Review): ReviewSummary => ({
   id: review.id,
   runId: review.runId,
@@ -89,6 +114,20 @@ const summarize = (review: Review): ReviewSummary => ({
   decidedAt: review.decidedAt,
   decidedBy: review.decidedBy,
 })
+
+/** A change set's content, ignoring the line numbers a rebased base shifts: equal keys mean the work changed nothing. */
+const changeContent = (changes: Review['changes']): string =>
+  JSON.stringify(
+    changes.files.map(file => ({
+      path: file.path,
+      oldPath: file.oldPath,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      binary: file.binary,
+      hunks: file.hunks.map(hunk => hunk.lines.map(line => [line.kind, line.text])),
+    })),
+  )
 
 /** The text an agent reads for line comments: one bullet per comment, with the quoted line when there is one. */
 const formatComments = (reviewId: string, comments: ReadonlyArray<ReviewComment>) =>
@@ -235,6 +274,35 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
 
       const decidedBy = Effect.map(Effect.service(CurrentInvocation), invocation => invocation.participant.id)
 
+      /** A cancelled run has nobody left to decide its open review: reject it with the reason so it leaves the pending list. */
+      const closeCancelledRun = Effect.fn('close cancelled run reviews')(function* (runId: string, reason: string | undefined) {
+        const by = yield* decidedBy
+        const now = yield* Clock.currentTimeMillis
+        const note = reason === undefined || reason.trim() === '' ? 'The run was cancelled.' : `The run was cancelled: ${reason}`
+        const open = (yield* store.list({ runId, limit: 100 })).filter(review => openStatuses.includes(review.status))
+        yield* Effect.forEach(
+          open,
+          review =>
+            Effect.gen(function* () {
+              const updated = yield* store.update(review.id, current =>
+                openStatuses.includes(current.status)
+                  ? Effect.succeed({ ...current, status: 'rejected' as const, decidedAt: now, decidedBy: by, note })
+                  : Effect.succeed(current),
+              )
+              if (Option.isNone(updated) || updated.value.status !== 'rejected') return
+              yield* reviewChanged(updated.value.threadId)
+              yield* ReviewNotices.resolve({ reviewId: updated.value.id, threadId: updated.value.threadId, round: updated.value.round }).pipe(
+                Effect.flatMap(receipt =>
+                  receipt._tag === 'Failed'
+                    ? Effect.logWarning(`review ${updated.value.id}: its inbox row stays open until it is read`, { message: receipt.message })
+                    : Effect.void,
+                ),
+              )
+            }),
+          { discard: true },
+        )
+      })
+
       /** Posts `text` plus the review's undelivered comments to the reviewed thread as the caller; marks them delivered. */
       const sendBack = (review: Review, text: string) =>
         Effect.gen(function* () {
@@ -346,8 +414,8 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
         if (file.hunks.length > 0 && !anchorExists(file, comment.line, comment.side))
           return Effect.fail(
             new ReviewInvalid({
-              message: `${comment.file}:${comment.line} (${comment.side}) is not a line the diff shows`,
-              hint: 'Anchor the comment to an added, deleted or context line of the diff (reviews.get shows the hunks).',
+              message: `${comment.file}:${comment.line} (${comment.side}) is not a line the changes show`,
+              hint: 'Anchor the comment to an added, deleted or context line of the changes (reviews.get shows the hunks).',
             }),
           )
         return Effect.void
@@ -459,6 +527,16 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
           const changes = yield* kernel.invoke(reviewsChanges, { threadId: input.threadId, runId: input.runId })
           // Only a read that came back empty skips the gate; a failed read above keeps it.
           if (changes.files.length === 0) return { _tag: 'Off' } satisfies GateOutcome
+          if (input.round > 1) {
+            const earlier = (yield* store.list({ runId: input.runId, limit: 100 })).filter(review => review.round < input.round)
+            const previous = earlier.toSorted((left, right) => right.round - left.round)[0]
+            if (
+              previous !== undefined &&
+              (previous.status === 'accepted' || previous.status === 'rejected') &&
+              changeContent(previous.changes) === changeContent(changes)
+            )
+              return { _tag: 'Off' } satisfies GateOutcome
+          }
           const messages = yield* RunChanges.messages(input.threadId, input.runId)
           const commands = RunChanges.commands(messages)
           const draft: Review = {
@@ -508,16 +586,42 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
           Effect.withSpan('review open', { attributes: { runId: input.runId, round: input.round } }),
         )
 
-      const accept = (input: typeof reviewsAccept.input.Type) =>
+      const acceptOne = (reviewId: string, integrate: boolean) =>
         Effect.gen(function* () {
           const by = yield* decidedBy
           const now = yield* Clock.currentTimeMillis
           // Integrated before the decision is recorded, outside its transaction: JJ can take seconds.
-          const review = yield* Effect.flatMap(load(input.reviewId), requireOpen)
-          const integration = yield* integrateIfAsked(review, input.integrate ?? options.integrateOnAccept ?? false)
-          return yield* decide(input.reviewId, current =>
-            Effect.succeed({ ...current, status: 'accepted' as const, decidedAt: now, decidedBy: by, integration }),
+          const review = yield* Effect.flatMap(load(reviewId), requireOpen)
+          const integration = yield* integrateIfAsked(review, integrate)
+          return yield* decide(reviewId, current => Effect.succeed({ ...current, status: 'accepted' as const, decidedAt: now, decidedBy: by, integration }))
+        })
+
+      const refusalOf = (reviewId: string, error: ReviewNotFound | ReviewClosed | ReviewInvalid | ReviewsFailure): ReviewAcceptOutcome =>
+        Match.valueTags(error, {
+          ReviewNotFound: ({ _tag: tag, hint }) => ({ _tag: 'Refused' as const, reviewId, tag, message: `review ${reviewId} was not found`, hint }),
+          ReviewClosed: ({ _tag: tag, hint, status }) => ({
+            _tag: 'Refused' as const,
+            reviewId,
+            tag,
+            message: `review ${reviewId} is already ${status}`,
+            hint,
+          }),
+          ReviewInvalid: ({ _tag: tag, hint, message }) => ({ _tag: 'Refused' as const, reviewId, tag, message, hint }),
+          ReviewsFailure: ({ _tag: tag, hint, message }) => ({ _tag: 'Refused' as const, reviewId, tag, message, hint }),
+        })
+
+      const accept = (input: typeof reviewsAccept.input.Type) =>
+        Effect.gen(function* () {
+          const outcomes = yield* Effect.forEach(
+            input.reviewIds,
+            reviewId =>
+              Effect.map(Effect.result(acceptOne(reviewId, input.integrate ?? options.integrateOnAccept ?? false)), (result): ReviewAcceptOutcome =>
+                result._tag === 'Success' ? { _tag: 'Accepted', review: result.success } : refusalOf(reviewId, result.failure),
+              ),
+            { concurrency: 1 },
           )
+
+          return { outcomes }
         })
 
       const requestChanges = (input: typeof reviewsRequestChanges.input.Type) =>
@@ -735,14 +839,16 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
           name: 'rules',
           strength: 'default',
           run: input =>
-            Effect.map(threadMode(input.threadId), thread => ({
-              mode: resolveMode(options, {
-                threadMode: Option.getOrUndefined(thread),
-                agent: input.agent,
-                startedBy: input.startedBy,
-                project: input.project,
-              }),
-            })),
+            Effect.flatMap(liveRules(options), settings =>
+              Effect.map(threadMode(input.threadId), thread => ({
+                mode: resolveMode(settings, {
+                  threadMode: Option.getOrUndefined(thread),
+                  agent: input.agent,
+                  startedBy: input.startedBy,
+                  project: input.project,
+                }),
+              })),
+            ),
         }),
         contribute(reviewsDecision).impl({ name: 'store', run: input => Effect.map(load(input.reviewId), review => ({ status: review.status })) }),
         contribute(reviewsChanges).impl({
@@ -791,6 +897,15 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
         contribute(reviewsComment).admit({ name: 'humans-decide', guard: () => Humans.only('comment on a review') }),
         contribute(messagesSend).prepare({ name: 'review-comments', map: attachComments }),
         contribute(messagesSend).finalize({ name: 'review-comments-sent', map: markSent }),
+        contribute(runsStop).around({
+          name: 'cancelled-run',
+          wrap: next => input =>
+            Effect.tap(next(input), () =>
+              closeCancelledRun(input.runId, input.reason).pipe(
+                Effect.catchCause(cause => Effect.logWarning(`reviews: closing the reviews of cancelled run ${input.runId} failed`, cause)),
+              ),
+            ),
+        }),
         // The per-thread view, the bar's diff stat, and the cards that carry what waits for a person.
         contributeUi({
           plugin: 'reviews',

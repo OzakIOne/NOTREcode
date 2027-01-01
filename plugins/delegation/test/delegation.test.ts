@@ -26,7 +26,7 @@ import {
   ThreadTitles,
 } from '@notrecode/threads/contracts'
 import { threadsCounts, threadsFacts } from '@notrecode/threads/facts'
-import { awaitEvent, runKind, runsCancel, runsGet, runsLease, runsList, runsSignal, runsStart, runsWatch, WaitOutcome } from '@notrecode/runs'
+import { awaitEvent, runKind, runsStop, runsGet, runsLease, runsList, runsSignal, runsStart, runsWatch, WaitOutcome } from '@notrecode/runs'
 import { turnUserOf } from '@notrecode/runs/turn-user'
 import { type Fire, triggersDisable, triggersHistory, triggersList, triggersPlugin, triggersRun, wakeMe } from '@notrecode/triggers'
 import { KernelClient } from '@notrecode/web-plugin/client'
@@ -249,7 +249,7 @@ class HostLoadFailure extends Schema.TaggedError<HostLoadFailure>()('HostLoadFai
 }) {}
 
 const hostMetrics = defineOperation({
-  id: 'host.metrics',
+  id: 'machine.metrics',
   kind: 'query',
   description: 'test: the host load average',
   input: Schema.Struct({}),
@@ -262,7 +262,7 @@ interface HostReading {
   error: boolean
 }
 
-/** Stands in for host-monitor's `host.metrics`: one mutable reading and the number of reads made. */
+/** Stands in for host-monitor's `machine.metrics`: one mutable reading and the number of reads made. */
 const hostLoadFixture = (input: { readonly reads: Ref.Ref<number>; readonly reading: HostReading }) =>
   definePlugin({
     id: 'fixture-host-load',
@@ -304,44 +304,53 @@ const background = defineOperation({
 })
 
 /** A tool call that leaves a run of its own on the caller's thread, waiting until the test signals `done`. */
-const backgroundFixture = definePlugin({
-  id: 'fixture.background',
-  version: '1.0.0',
-  operations: [background],
-  setup: Effect.succeed([
-    ...runKind({
-      kind: 'fixture.background',
-      description: 'Work that outlives the turn that started it.',
-      input: Schema.Struct({}),
-      output: WaitOutcome,
-      startOperation: null,
-      run: () => awaitEvent('done', { key: 'background' }),
-    }),
-    contribute(background).impl({
-      name: 'fixture',
-      strength: 'default',
-      run: () =>
-        Effect.gen(function* () {
-          const kernel = yield* Kernel
-          const invocation = yield* CurrentInvocation
-          const thread = invocation.scope.thread
-          // Started by the runtime, as a CLI's background run is, not by the agent's own grant.
-          yield* kernel
-            .invoke(runsStart, { kind: 'fixture.background', runId: 'fixture-background', input: {}, ...(thread === undefined ? {} : { threadId: thread }) })
-            .pipe(
-              withInvocation({
-                participant: { id: 'automation:fixture', kind: 'automation' },
-                scope: invocation.scope,
-                correlationId: invocation.correlationId,
-              }),
-              Effect.orDie,
-            )
+const backgroundWork = (timer: boolean) =>
+  definePlugin({
+    id: 'fixture.background',
+    version: '1.0.0',
+    operations: [background],
+    setup: Effect.succeed([
+      ...runKind({
+        kind: 'fixture.background',
+        description: 'Work that outlives the turn that started it.',
+        input: Schema.Struct({}),
+        output: WaitOutcome,
+        startOperation: null,
+        run: () => awaitEvent('done', { key: 'background' }),
+      }),
+      contribute(background).impl({
+        name: 'fixture',
+        strength: 'default',
+        run: () =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const invocation = yield* CurrentInvocation
+            const thread = invocation.scope.thread
+            if (timer && thread !== undefined) {
+              yield* kernel
+                .invoke(wakeMe, { threadId: thread, on: 'timer', target: '30m', message: 'Check the deploy.' })
+                .pipe(withInvocation(alice), Effect.orDie)
+              return { runId: 'timer' }
+            }
+            // Started by the runtime, as a CLI's background run is, not by the agent's own grant.
+            yield* kernel
+              .invoke(runsStart, { kind: 'fixture.background', runId: 'fixture-background', input: {}, ...(thread === undefined ? {} : { threadId: thread }) })
+              .pipe(
+                withInvocation({
+                  participant: { id: 'automation:fixture', kind: 'automation' },
+                  scope: invocation.scope,
+                  correlationId: invocation.correlationId,
+                }),
+                Effect.orDie,
+              )
 
-          return { runId: 'fixture-background' }
-        }),
-    }),
-  ]),
-})
+            return { runId: 'fixture-background' }
+          }),
+      }),
+    ]),
+  })
+
+const backgroundFixture = backgroundWork(false)
 
 const textOf = (message: Message) => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n')
 
@@ -935,7 +944,7 @@ describe.concurrent('coordinator and subagents', () => {
             const delegate = () => kernel.invoke(agentDelegate, { threadId: thread.id, tasks: [{ task: 'Task: nothing 0', agent: 'worker' }] })
             const refused = yield* Effect.flip(delegate())
             assert.strictEqual(refused._tag, 'DelegationRefused')
-            assert.include(refused._tag === 'DelegationRefused' ? refused.message : '', 'host load 15 is at or above 14')
+            assert.include(refused._tag === 'DelegationRefused' ? refused.message : '', 'machine load 15 is at or above 14')
             assert.include(refused._tag === 'DelegationRefused' ? refused.hint : '', 'loadBelow')
             assert.lengthOf(yield* kernel.invoke(agentChildren, { threadId: thread.id }), 0, 'no subagent was started')
             reading.load = 3
@@ -953,7 +962,7 @@ describe.concurrent('coordinator and subagents', () => {
     caseLimit,
   )
   it.live(
-    'agent.delegate never reads host.metrics when loadBelow is unset',
+    'agent.delegate never reads machine.metrics when loadBelow is unset',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -1733,7 +1742,7 @@ describe.concurrent('the CLI subagents of a stopped turn', () => {
               column.rows.filter(row => row.callId === 'cli-bg').map(row => [row.mark, row.result]),
             )
             assert.deepStrictEqual(yield* markOf, [['running', null]])
-            yield* kernel.invoke(runsCancel, { runId: turn.runId, reason: 'the owner stopped it' })
+            yield* kernel.invoke(runsStop, { runId: turn.runId, reason: 'the owner stopped it' })
             // A tool call that already runs finishes first, so the stop shows once the held one is let go.
             yield* Deferred.succeed(released, undefined)
             yield* kernel.stream(runsWatch, { runId: turn.runId }).pipe(
@@ -1972,7 +1981,7 @@ describe.concurrent('a delegated model picks its runtime', () => {
               })
               .pipe(Effect.provideService(CurrentInvocation, coordinator), Effect.flip)
             assert.strictEqual(refused._tag, 'DelegationRefused')
-            assert.include(refused.message, 'claude-code runtime')
+            assert.include(refused.message, 'claude-code agent CLI')
             assert.lengthOf(yield* kernel.invoke(agentChildren, { threadId: thread.id }), before, 'no child of the refused batch was created')
           }).pipe(Effect.provideService(CurrentInvocation, alice)),
           [claudeRuntime(asked)],
@@ -2083,6 +2092,52 @@ describe.concurrent('a child that works again after its delegated turn', () => {
 describe.concurrent('a child whose turn ends while its work still runs', () => {
   // 2026-12-17: Claude Code executors ended their turn with "Waiting on remote run …; its completion notice wakes me" while
   // a background task ran, and the coordinator was told they completed.
+  it.live(
+    'reports an armed timer with the answer and records the turn',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-delegation-' })
+        const database = (yield* Path.Path).join(home, 'data', 'notrecode.sqlite')
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            // The trigger supervisor runs only while its stream is read.
+            yield* Effect.forkScoped(Stream.runDrain(kernel.stream(triggersRun, {})))
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'background child' })
+            yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'Run it in the background.' }] })
+            yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'coordinator', wait: true })
+            const reportWith = (heading: string) =>
+              kernel.stream(messagesWatch, { thread: thread.id }).pipe(
+                Stream.flatMap(event => Stream.fromIterable(event._tag === 'Snapshot' ? event.messages : [event.message])),
+                Stream.filter(message => textOf(message).includes(heading)),
+                Stream.runHead,
+                Effect.map(Option.getOrThrow),
+                Effect.timeout('10 seconds'),
+              )
+            const resultsOf = (message: Message) =>
+              message.parts.flatMap(part => (part._tag === 'Extension' && part.kind === 'delegation.results' ? [part.data] : []))
+
+            const notice = yield* reportWith('### bg —')
+            assert.include(textOf(notice), 'Waiting on the background job')
+            assert.include(textOf(notice), '### bg — waiting (Wakes in')
+            assert.include(JSON.stringify(resultsOf(notice)), '"state":"waiting"')
+            const [child] = yield* kernel.invoke(agentChildren, { threadId: thread.id })
+            const rows = yield* Effect.flatMap(
+              SqlClient.SqlClient,
+              sql => sql<{ wakes: string; jobs: string }>`SELECT wakes, jobs FROM delegation_turn_waits WHERE child_thread = ${child?.threadId ?? ''}`,
+            ).pipe(Effect.provide(SqlitePlatform.node({ filename: database })), Effect.provide(NodeServices.layer), Effect.scoped)
+            assert.lengthOf(rows, 1)
+            assert.include(rows[0]?.wakes ?? '', 'timer')
+            assert.strictEqual(rows[0]?.jobs, '[]')
+          }).pipe(Effect.provideService(CurrentInvocation, alice)),
+          [backgroundWork(true)],
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Boots the local runtime (SQLite, four built-ins).
+    20_000,
+  )
   it.live(
     'is reported once as waiting on that work, then as completed when the work ends',
     () =>
@@ -2490,7 +2545,7 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
             assert.include(yield* reportOn(parent, '### crash — failed'), 'scripted invalid request')
             assert.include(yield* reportOn(parent, '### quota — stopped on a limit, continues by itself'), 'continues by itself at ')
             const held = made.children.find(child => child.title === 'held')
-            yield* kernel.invoke(runsCancel, { runId: held?.runId ?? '', reason: 'the owner stopped it' })
+            yield* kernel.invoke(runsStop, { runId: held?.runId ?? '', reason: 'the owner stopped it' })
             // A tool call that already runs finishes first, so the stop shows once the held one is let go.
             yield* Deferred.succeed(released, undefined)
             assert.include(yield* reportOn(parent, '### held — cancelled'), 'the owner stopped it')
@@ -2528,8 +2583,8 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
                 Effect.timeout('10 seconds'),
               )
             const coordinator = agent('agent:coordinator', { scope: { thread: parent }, correlationId: 'stop-mine' })
-            yield* kernel.invoke(runsCancel, { runId: runOf('mine'), reason: 'not needed' }).pipe(Effect.provideService(CurrentInvocation, coordinator))
-            yield* kernel.invoke(runsCancel, { runId: runOf('theirs'), reason: 'the owner stopped it' })
+            yield* kernel.invoke(runsStop, { runId: runOf('mine'), reason: 'not needed' }).pipe(Effect.provideService(CurrentInvocation, coordinator))
+            yield* kernel.invoke(runsStop, { runId: runOf('theirs'), reason: 'the owner stopped it' })
             // A tool call that already runs finishes first, so the stops show once the held ones are let go.
             yield* Deferred.succeed(released, undefined)
             yield* cancelled(runOf('mine'))
@@ -2660,7 +2715,7 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
     30_000,
   )
 
-  // 2026-12-24, 02:03 and 02:17: `notre runs cancel --force` posted this notice, started the coordinator's turn in its own
+  // 2026-12-24, 02:03 and 02:17: `notre runs stop --force` posted this notice, started the coordinator's turn in its own
   // process, exited, and took the turn's CLI down with it.
   it.live(
     'a notice posted inside a short cancel command wakes the coordinator on the server, whose turn outlives the command',
@@ -2724,7 +2779,7 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
               home,
               Effect.gen(function* () {
                 const command = yield* Kernel
-                yield* command.invoke(runsCancel, { runId: busy.runId, force: true })
+                yield* command.invoke(runsStop, { runId: busy.runId, force: true })
                 yield* Deferred.await(gates.wakeReached).pipe(Effect.timeout('10 seconds'))
               }).pipe(Effect.provideService(CurrentInvocation, alice)),
               [held],
@@ -2800,7 +2855,7 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
             const grand = (yield* delegateFrom(middle, [{ task: 'Task: hold the line', agent: 'holder', title: 'grand' }])).children[0]
             yield* kernel.invoke(threadsArchive, { thread: middle })
             // Forced, since a held tool call finishes before a plain stop shows, and letting it go would end `middle` too.
-            yield* kernel.invoke(runsCancel, { runId: grand?.runId ?? '', reason: 'the keeper went away', force: true })
+            yield* kernel.invoke(runsStop, { runId: grand?.runId ?? '', reason: 'the keeper went away', force: true })
             const told = yield* reportOn(root, '### grand — cancelled')
             assert.include(told, grand?.threadId ?? 'missing')
             assert.include(told, 'the keeper went away')

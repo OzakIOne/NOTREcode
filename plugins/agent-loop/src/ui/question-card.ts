@@ -33,7 +33,7 @@ import { ReviewSent } from './review-sent.ts'
 import { onPhone, reviewProps, VisualReview } from './visual-review.ts'
 
 /**
- * The questions of a call that asks the user. In the messages it is the call's own row (`timeline.card:questions.ask`,
+ * The questions of a call that asks the person. In the messages it is the call's own row (`timeline.card:questions.ask`,
  * params `{ threadId, callId, input, output, isError }`): what was asked and where it stands, whole once opened
  * (`question-row.ts`).
  *
@@ -46,7 +46,7 @@ import { onPhone, reviewProps, VisualReview } from './visual-review.ts'
  *
  * A visual review is looked at where it is asked: the card draws the same window the Questions panel does (`visual-review.ts`)
  * over the whole page, from the question it holds, and closing it or finishing it puts the person back on the thread they
- * pressed Look in — on that Look while the review still waits, on the message box once it is answered. Asked for from
+ * pressed Look in — on that Look while the review still waits, on the composer once it is answered. Asked for from
  * elsewhere (an inbox row's Open, a notification: `page.agentloop.review.open`), the page's opener names it in the address
  * bar and this card opens it here, so the same closing leaves the person on that thread (`review-open.ts`).
  *
@@ -97,7 +97,7 @@ const pictureButton = (options: { readonly id: string; readonly index: number; r
   Html.ref(`QuestionCardPicture-${options.large ? 'large-' : ''}${options.id}-${String(options.index)}`, 'button')
 
 /**
- * The thread's message box, by the id focus moves to in a thread panel (`id-scope.ts`, which gives the focused tab the
+ * The thread's composer, by the id focus moves to in a thread panel (`id-scope.ts`, which gives the focused tab the
  * plain one, every other tab a suffix): a review's card is gone once every change is answered, so the focus lands where
  * the person writes next. The window and the card fade with the same draw, which may take the slot this island sits in
  * with it, so the caret is put some frames later by the page itself: a press on their way ends the wait, nothing else.
@@ -199,6 +199,8 @@ export const QuestionCardMessage = UiSchema.TaggedEnum({
   /** The large question's main button: the next question without an answer, or the answers sent. */
   LargeNext: {},
   LargeSkipped: {},
+  /** The large question's stage: side by side over one large, kept until its window closes. */
+  ToggledLargeLayout: { side: Schema.Boolean },
   /** The address bar's large question, read again as `ReviewUrl` is. */
   LargeUrl: { question: Schema.String, restored: Schema.Boolean },
   /** A picture of a question, opened in the gallery. */
@@ -585,6 +587,8 @@ const QuestionCardModel = Schema.Struct({
   large: Schema.String,
   /** The choice whose picture the large question draws; `''` for the picked one. */
   shown: Schema.String,
+  /** Side by side over one large in the large question, as the person switched it; null is the question's own default. */
+  largeLayout: Schema.NullOr(Schema.Boolean),
   /** The picture open in the gallery, and the one the person pressed. */
   picture: Schema.NullOr(Schema.Struct({ id: Schema.String, index: Schema.Int, from: Schema.Int })),
 })
@@ -686,7 +690,7 @@ const publishDocked = ([panel, id]: readonly [string, string]) => {
   )
 }
 
-/** The files a person added to the message box while it answers this question: each handful once. */
+/** The files a person added to the composer while it answers this question: each handful once. */
 /** After Back, Forward or a view restoring its parameters: what the address names over this thread now. */
 const addressed = () =>
   addressMoves.pipe(
@@ -724,6 +728,7 @@ export const QuestionCardNoDeps = Def.make({
       reviewsOpen: false,
       large: '',
       shown: '',
+      largeLayout: null,
       picture: null,
     }),
   subscriptions: $ => {
@@ -887,12 +892,14 @@ export const QuestionCardNoDeps = Def.make({
       if (!formOf($.model).some(question => question.id === id)) return $
       reviewUrl.writeShared({ question: '' })
       reviewUrl.writeShared({ question: id }, 'push')
-      return $.evolve({ large: id, shown: '', picture: null })
+      return $.evolve({ large: id, shown: '', largeLayout: null, picture: null })
     },
     ClosedLarge: $ => {
       const { large } = $.model
       reviewUrl.writeShared({ question: '' })
-      return $.evolve({ large: '', shown: '', picture: null }).run(HtmlCommand.focus(largeButton(large), () => QuestionCardMessage.Focused()))
+      return $.evolve({ large: '', shown: '', largeLayout: null, picture: null }).run(
+        HtmlCommand.focus(largeButton(large), () => QuestionCardMessage.Focused()),
+      )
     },
     LargeNext: $ => {
       const question = largeOf($.model)
@@ -901,7 +908,7 @@ export const QuestionCardNoDeps = Def.make({
       const skipped = { ...$.model.skipped, [question.id]: false }
       const next = nextOpen($.model, question.id)
       reviewUrl.writeShared({ question: next?.id ?? '' })
-      const moved = $.evolve({ skipped, large: next?.id ?? '', shown: '', picture: null })
+      const moved = $.evolve({ skipped, large: next?.id ?? '', shown: '', largeLayout: next === undefined ? null : $.model.largeLayout, picture: null })
       return next === undefined ? moved.run(SubmitForm.make({}), ...(onPhone() ? [] : [FocusMessageBox.make({})])) : moved
     },
     LargeSkipped: $ => {
@@ -910,7 +917,7 @@ export const QuestionCardNoDeps = Def.make({
       if (alone($.model) && formOf($.model).length === 1) {
         reviewUrl.writeShared({ question: '' })
         forgetDraft(question.id)
-        return $.evolve({ large: '', shown: '', picture: null, busy: true, error: null }).run(
+        return $.evolve({ large: '', shown: '', largeLayout: null, picture: null, busy: true, error: null }).run(
           AnswerQuestion.make({ id: question.id, draft: EMPTY_DRAFT }),
           ...(onPhone() ? [] : [FocusMessageBox.make({})]),
         )
@@ -919,19 +926,23 @@ export const QuestionCardNoDeps = Def.make({
       const skipped = { ...$.model.skipped, [question.id]: true }
       const next = nextOpen($.model, question.id)
       reviewUrl.writeShared({ question: next?.id ?? '' })
-      const moved = $.evolve({ skipped, large: next?.id ?? '', shown: '', picture: null })
+      const moved = $.evolve({ skipped, large: next?.id ?? '', shown: '', largeLayout: next === undefined ? null : $.model.largeLayout, picture: null })
       return next === undefined ? moved.run(SubmitForm.make({}), ...(onPhone() ? [] : [FocusMessageBox.make({})])) : moved
     },
     LargeUrl: ($, { question, restored }) => {
       const { large } = $.model
       if (question === large) return $
-      if (large === '') return formOf($.model).some(each => each.id === question) ? $.evolve({ large: question, shown: '', picture: null }) : $
+      if (large === '')
+        return formOf($.model).some(each => each.id === question) ? $.evolve({ large: question, shown: '', largeLayout: null, picture: null }) : $
       if (restored) {
         reviewUrl.writeShared({ question: large })
         return $
       }
-      return $.evolve({ large: '', shown: '', picture: null }).run(HtmlCommand.focus(largeButton(large), () => QuestionCardMessage.Focused()))
+      return $.evolve({ large: '', shown: '', largeLayout: null, picture: null }).run(
+        HtmlCommand.focus(largeButton(large), () => QuestionCardMessage.Focused()),
+      )
     },
+    ToggledLargeLayout: ($, { side }) => $.evolve({ largeLayout: side }),
     OpenedPicture: ($, { id, index }) => $.evolve({ picture: { id, index, from: index } }),
     SteppedPicture: ($, { delta }) => {
       const { picture } = $.model
@@ -1068,6 +1079,8 @@ export const QuestionCardNoDeps = Def.make({
         threadId,
         draft: draftOf(model, id),
         shown: model.shown,
+        layout: model.largeLayout,
+        onLayout: side => QuestionCardMessage.ToggledLargeLayout({ side }),
         phone: onPhone(),
         last: nextOpen(model, id) === undefined,
         closed: QuestionCardMessage.ClosedLarge(),

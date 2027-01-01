@@ -1,11 +1,13 @@
+import type { TrackerSource } from '@notrecode/outside-sync/sources'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Effect, Option, Path, Redacted, Schema, type Scope } from 'effect'
-import { backlogGet, backlogList, backlogSync, type TrackerSource } from '../src/contracts.ts'
+import { backlogGet, backlogList, backlogSync } from '../src/contracts.ts'
 import { fakeLinear } from './fake-linear.ts'
 import { initRepo, scratch, session, untilItem } from './harness.ts'
 
+/** About 0.6 s a started issue, waiting for the real `jj`. The first case also loads the plugins' code, once for the file (M1, 2026-12-31). */
 const live = <A, E>(name: string, body: () => Effect.Effect<A, E, Scope.Scope | NodeServices.NodeServices>) =>
   it.live(name, () => Effect.scoped(Effect.provide(body(), NodeServices.layer)), 20_000) // boots the local runtime, a real jj repo and agent turns
 
@@ -253,7 +255,7 @@ describe('tracker auto-start', () => {
               action: { _tag: 'Invoke', operation: 'backlog.sync', input: { source: 'lin' } },
             }),
           )
-          const fire = yield* decodeFire(yield* kernel.invokeEncoded('triggers.fire', { id: trigger.id, data: { action: 'labeled' } }))
+          const fire = yield* decodeFire(yield* kernel.invokeEncoded('triggers.runNow', { id: trigger.id, data: { action: 'labeled' } }))
           assert.strictEqual(fire.outcome, 'fired')
           const item = itemIdOf((yield* kernel.invoke(backlogList, {})).items, 'ENG-9')
           yield* untilItem(item, each => each.status === 'review')

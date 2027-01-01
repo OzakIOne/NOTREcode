@@ -11,7 +11,7 @@ import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.
 import { frameMatching } from './screen-frames.ts'
 
 /**
- * Previewing a fire from the Triggers screen (EE17): one `p` press asks `triggers.fire` with `dryRun: true`, which runs
+ * Previewing a fire from the Triggers screen (EE17): one `p` press asks `triggers.runNow` with `dryRun: true`, which runs
  * the filter, loop, dedup and rate-limit checks and records what would happen without running the trigger's action. A dry
  * run changes nothing, so it asks nothing first. The result view names the outcome and the reason, the history keeps the
  * `dryRun` row, the action never ran, and `f` twice still fires for real. Nothing is mocked: the trigger is a real one whose action invokes a counting operation, and the
@@ -22,7 +22,7 @@ import { frameMatching } from './screen-frames.ts'
 const ranAction = defineOperation({
   id: 'fixture.ran',
   kind: 'mutation',
-  description: 'Counts one run of a trigger action. Runs only when the user asked.',
+  description: 'Counts one run of a trigger action. Runs only when the person asked.',
   input: Schema.Struct({}),
   output: Schema.Struct({ runs: Schema.Int }),
 })
@@ -127,27 +127,27 @@ describe('previewing a trigger fire from the triggers screen', () => {
           'the trigger row',
         )
         assert.include(opened.text, '● post')
-        assert.include(opened.text, 'never fired', 'the trigger has not run yet')
-        assert.include(opened.text, '[f] Fire twice', 'the live fire keeps its key')
+        assert.include(opened.text, 'never ran', 'the trigger has not run yet')
+        assert.include(opened.text, '[f] Run now twice', 'the live fire keeps its key')
 
         // Six keys do not fit one 80-column footer, so `?` is where the screen says all of them: preview is listed there.
         yield* term.type('?')
         const help = yield* frameMatching(frames, seen => seen.model.overlay._tag === 'Help' && seen.text.includes('Preview'), 'the keys page')
         assert.include(help.text, 'keys · Triggers · this screen')
-        assert.include(help.text, 'Fire twice')
+        assert.include(help.text, 'Run now twice')
         assert.notInclude(help.text, 'Preview twice', 'a dry run changes nothing, so preview asks nothing first')
         yield* snapshot('triggers-preview-keys', '? on the triggers row: every key the screen binds, the preview among them', help)
         yield* term.press('escape')
         yield* frameMatching(frames, seen => inScreen(seen) && seen.model.overlay._tag === 'Screen' && seen.model.overlay.rows.length === 1, 'the row again')
 
-        // `p` previews in one press: `triggers.fire` with `dryRun: true`, which records what would happen.
+        // `p` previews in one press: `triggers.runNow` with `dryRun: true`, which records what would happen.
         yield* term.type('p')
         const preview = yield* frameMatching(frames, seen => shows(seen, 'dryRun'), 'the preview result')
-        assert.include(preview.text, 'triggers.fire', 'the result names the operation it ran')
+        assert.include(preview.text, 'triggers.runNow', 'the result names the operation it ran')
         assert.include(preview.text, 'preview · dryRun', 'the outcome is named as a preview, not as a fire that ran')
-        assert.include(preview.text, 'would fire on timer: test fire', 'and the pipeline says what it would have done')
+        assert.include(preview.text, 'would run on timer: test fire', 'and the pipeline says what it would have done')
         assert.include(preview.text, 'test fire', 'with the event summary it was given')
-        yield* snapshot('triggers-preview', 'p once: triggers.fire with dryRun: true answers the outcome and the reason, the action unrun', preview)
+        yield* snapshot('triggers-preview', 'p once: triggers.runNow with dryRun: true answers the outcome and the reason, the action unrun', preview)
 
         // The action never ran: the counter the trigger's own action increments is still zero.
         const afterPreview = yield* connection.invoke(ranCount, {})
@@ -157,15 +157,15 @@ describe('previewing a trigger fire from the triggers screen', () => {
         yield* term.press('escape')
         const listed = yield* frameMatching(
           frames,
-          seen => inScreen(seen) && seen.model.overlay._tag === 'Screen' && seen.model.overlay.rowKey === trigger.id && seen.text.includes('never fired'),
+          seen => inScreen(seen) && seen.model.overlay._tag === 'Screen' && seen.model.overlay.rowKey === trigger.id && seen.text.includes('never ran'),
           'the row after the preview',
         )
-        assert.include(listed.text, 'never fired')
+        assert.include(listed.text, 'never ran')
         yield* snapshot('triggers-preview-row', 'back on the list: a preview is history, not a fire', listed)
 
         // Enter shows the history: the pipeline recorded the dryRun row with its reason.
         yield* term.press('return')
-        const history = yield* frameMatching(frames, seen => shows(seen, 'dryRun · just now · would fire on'), 'the recorded preview')
+        const history = yield* frameMatching(frames, seen => shows(seen, 'dryRun · just now · would run on'), 'the recorded preview')
         assert.include(history.text, 'triggers.history')
         assert.include(history.text, 'test fire')
         yield* snapshot('triggers-preview-history', 'Enter: triggers.history keeps the dryRun row with its reason', history)
@@ -183,8 +183,8 @@ describe('previewing a trigger fire from the triggers screen', () => {
 
         // The row counts the one fire the live press made; the preview is not one of them.
         yield* term.press('escape')
-        const counted = yield* frameMatching(frames, seen => inScreen(seen) && seen.text.includes('1 fire · last just now'), 'the row with its single fire')
-        assert.notInclude(counted.text, '2 fires')
+        const counted = yield* frameMatching(frames, seen => inScreen(seen) && seen.text.includes('1 run · last just now'), 'the row with its single fire')
+        assert.notInclude(counted.text, '2 runs')
         yield* snapshot('triggers-preview-fired', 'f twice on the same row: only the live fire ran the action', counted)
 
         // Every key and its label do not fit the footer: the overlay gives it 86 columns and six labels need 108, so

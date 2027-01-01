@@ -1,8 +1,11 @@
 import { defineOperation } from '@notrecode/kernel/operation'
-import { Effect, Schema } from 'effect'
-import { approvalButtons, approvalFactNames, approvalFacts } from './approval-buttons.ts'
+import { compilePatternSync } from '@notrecode/kernel/pattern-sync'
+import { Effect, Result, Schema } from 'effect'
+import { approvalButtons } from './approval-buttons.ts'
+import { ApprovalView } from './approval-view.ts'
 import { ContextCard as ContextCardEntry } from './context-cards.ts'
 import { DraftSuggestion as DraftSuggestionEntry } from './draft-suggestions.ts'
+import { slotPatterns } from './slot-patterns.ts'
 import { SettingsCategory } from './settings-category.ts'
 import { StatusItem as StatusItemEntry } from './status-items.ts'
 import { ThreadBand as ThreadBandEntry } from './thread-bands.ts'
@@ -37,7 +40,7 @@ const Ordering = {
 
 const JsonObject = Schema.Record(Schema.String, Schema.Json)
 
-/** A pattern that compiles as a JavaScript regular expression (with the `u` flag, as `slotWhenHolds` runs it). */
+/** A pattern that compiles as a JavaScript regular expression (with the `u` flag). */
 const RegexSource = Schema.NonEmptyString.check(
   Schema.makeFilter(source => {
     try {
@@ -59,7 +62,17 @@ const SlotWhen = Schema.Struct({
   equals: Schema.optionalKey(Schema.String),
   not: Schema.optionalKey(Schema.String),
   prefix: Schema.optionalKey(Schema.NonEmptyString),
-  matches: Schema.optionalKey(RegexSource),
+  matches: Schema.optionalKey(
+    Schema.NonEmptyString.check(
+      Schema.makeFilter(source => {
+        if (slotPatterns.has(source)) return undefined
+        const pattern = compilePatternSync(source)
+        if (Result.isFailure(pattern)) return `${pattern.failure.message} ${pattern.failure.hint}`
+        slotPatterns.set(source, pattern.success)
+        return undefined
+      }),
+    ),
+  ),
 }).check(
   Schema.makeFilter(clause =>
     [clause.equals, clause.not, clause.prefix, clause.matches].filter(value => value !== undefined).length === 1
@@ -67,6 +80,10 @@ const SlotWhen = Schema.Struct({
       : `a when clause on ${clause.param} names exactly one of equals, not, prefix or matches`,
   ),
 )
+
+/** Decode standalone slot declarations through the same boundary as the page. */
+const SlotConditions = Schema.NonEmptyArray(SlotWhen)
+export const decodeSlotConditions = Schema.decodeUnknownSync(SlotConditions)
 
 /** The command id segment a plugin owns: its id with the characters a command id cannot hold dropped (`side-chat` → `sidechat`). */
 const pageCommandSegment = (plugin: string) => plugin.toLowerCase().replace(/[^a-z0-9]/gu, '')
@@ -620,59 +637,6 @@ const CodeBlockAction = Schema.TaggedStruct('CodeBlockAction', {
   }),
 )
 
-/**
- * One answer an `ApprovalView` offers in place of Approve and Reject: its words, and the page command (`page.*`) or
- * operation id it runs with `input`, whose `$runId` and `$threadId` are filled from the waiting run. `primary` draws it
- * as the card's main button (one at most), `quiet` as a plain secondary one. `cli` is the `notre` line a terminal prints
- * for it, filled the same way: a page command has no terminal spelling of its own.
- */
-const ApprovalAction = Schema.Struct({
-  label: Schema.NonEmptyString,
-  command: Schema.String.check(Schema.isPattern(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/u)),
-  input: JsonObject,
-  primary: Schema.optionalKey(Schema.Boolean),
-  quiet: Schema.optionalKey(Schema.Boolean),
-  cli: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^notre /u))),
-  /** What the press does next, in the person's words: the button's tooltip and its accessible description. */
-  hint: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120))),
-  /**
-   * The label when the card answers the question in place (`question`): the action then draws as a secondary link
-   * beside the choices instead of the card's main button.
-   */
-  formLabel: Schema.optionalKey(Schema.NonEmptyString),
-})
-
-/**
- * How a run waiting on one tool's approval is answered when the answer is not a yes or a no (a question the agent
- * asks): the waiting card, the TUI's card and the inbox row draw these `actions` in place of Approve, Allow for this
- * thread and Reject (`decide: false`). The plugin that parks the run on `tool` declares it; a tool nobody declares keeps
- * the approval buttons. `question: true` says the wait is a question asked with `questions.ask` on the run's thread: the
- * card reads it (`questions.list`) and answers it in place (`questions.answer`), every surface says "Needs your answer"
- * instead of "Needs approval", and the inbox keeps the question's own row instead of a second one for the run.
- */
-const ApprovalView = Schema.TaggedStruct('ApprovalView', {
-  plugin: Schema.NonEmptyString,
-  id: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9.-]{0,63}$/u)),
-  tool: Schema.NonEmptyString,
-  decide: Schema.Literal(false),
-  question: Schema.optionalKey(Schema.Literal(true)),
-  actions: Schema.NonEmptyArray(ApprovalAction).check(Schema.isMaxLength(3)),
-}).check(
-  Schema.makeFilter(view => {
-    const unknown = view.actions
-      .flatMap(action => [...approvalFactNames(action.input), ...approvalFactNames(action.cli ?? '')])
-      .filter(name => !approvalFacts.includes(name))
-    return unknown.length === 0 ? undefined : `an approval view fills $runId and $threadId, not $${[...new Set(unknown)].join(', $')}`
-  }),
-  Schema.makeFilter(view =>
-    view.actions.filter(action => action.primary === true).length > 1 ? 'an approval view has one primary action at most' : undefined,
-  ),
-  Schema.makeFilter(view =>
-    view.actions.some(action => action.primary === true && action.quiet === true) ? 'an approval action is primary or quiet, not both' : undefined,
-  ),
-)
-export type ApprovalView = typeof ApprovalView.Type
-
 export class ApprovalViews {
   static readonly buttons = approvalButtons
 
@@ -716,7 +680,7 @@ export type ToolApproval = typeof ToolApproval.Type
  */
 export const ProjectScope = Schema.Literals(['follows', 'opens', 'global']).annotate({
   description:
-    "`follows`: the view shows the project the page's project scope chooses (its own project dropdown hides while scope is on); `opens`: a panel opened while one project is chosen opens filtered on it (`params.project`) and keeps its own picker; `global`: it ignores the project. Undeclared means global.",
+    "`follows`: the panel shows the project the page's project scope chooses (its own project dropdown hides while scope is on); `opens`: a panel opened while one project is chosen opens filtered on it (`params.project`) and keeps its own picker; `global`: it ignores the project. Undeclared means global.",
 })
 export type ProjectScope = typeof ProjectScope.Type
 
@@ -848,7 +812,7 @@ export const UiContribution = Schema.Union([
      * (`slotWhenHolds`): every clause holds. Default: always. An item that has nothing to say for some params says so
      * here instead of loading to draw nothing.
      */
-    when: Schema.optionalKey(Schema.NonEmptyArray(SlotWhen)),
+    when: Schema.optionalKey(SlotConditions),
     /**
      * Stays drawn in its bar when the slot folds the rest into a menu (a phone's thread header): for a small item whose
      * being drawn is its work, such as the watching chip that renews this page's watch. Default false.
@@ -919,8 +883,14 @@ export const UiContribution = Schema.Union([
     brief: Schema.optionalKey(Schema.Boolean),
     /**
      * Offered, not drawn, until a person adds it (the status bar's items popover writes `web.regions` › `shown`): for an item
-     * that spends machine time while it draws, such as a host reading polled every few seconds. Default false.
+     * that spends machine time while it draws, such as a machine reading polled every few seconds. Default false.
      */
+    /** Alternate regions whose inputs this item understands. The source remains its stable identity. */
+    destinations: Schema.optionalKey(Schema.NonEmptyArray(Schema.Struct({ slot: SlotName, title: Schema.NonEmptyString }))),
+    /** Named presentations the item accepts as its viewMode input. Omitted input selects its original view. */
+    viewModes: Schema.optionalKey(Schema.NonEmptyArray(Schema.Struct({ id: Schema.NonEmptyString, title: Schema.NonEmptyString }))),
+    /** Allow the local Hide action. A peer placement must opt in reciprocally in the same plugin. */
+    hideable: Schema.optionalKey(Schema.Struct({ peer: Schema.optionalKey(Schema.Struct({ slot: Schema.String, id: Schema.String })) })),
     hiddenByDefault: Schema.optionalKey(Schema.Boolean),
     /** Whether the item follows the page's project scope (`ProjectScope`), as a rail item does in the project column. Default global. */
     project: Schema.optionalKey(ProjectScope),
@@ -1101,7 +1071,7 @@ export const UiContribution = Schema.Union([
     terminal: Schema.optionalKey(Schema.TaggedStruct('Operation', { operation: Schema.NonEmptyString, input: Schema.Record(Schema.String, Schema.Json) })),
     /**
      * The field of a page command's input that takes the words typed after the name: `/<slash> <words>` sent from the
-     * message box runs the command with them, and no message is posted. Left out, the menu's pick is the only way to run it there.
+     * composer runs the command with them, and no message is posted. Left out, the menu's pick is the only way to run it there.
      */
     words: Schema.optionalKey(Schema.NonEmptyString),
     /** The answer's dotted field holding the thread a terminal moves to once the operation answered (`id`, `handoff.threadId`). */
@@ -1285,7 +1255,7 @@ export const uiContributions = defineOperation({
   kind: 'query',
   exposure: ['ui', 'guest'],
   description:
-    "The UI plugins contribute: panel kinds (dockable views, with the params they open on and where they open), slot items (named places such as thread.header.actions or statusbar.items) with their order constraints and where their code loads from, tool row views, Settings pages, the composer's `/` commands, its `@` mention sources, the row kinds a list's focused row stands for, typed page commands (`page.<plugin>.<name>`), context menu entries that run one, what opens a file path an answer links to, and themes (colours per scheme and an optional decoration). Plugins add entries with `contributeUi`. Read-only.",
+    "The UI plugins contribute: panel kinds (dockable panels, with the params they open on and where they open), slot items (named places such as thread.header.actions or statusbar.items) with their order constraints and where their code loads from, tool row views, Settings pages, the composer's `/` commands, its `@` mention sources, the row kinds a list's focused row stands for, typed page commands (`page.<plugin>.<name>`), context menu entries that run one, what opens a file path an answer links to, and themes (colours per scheme and an optional decoration). Plugins add entries with `contributeUi`. Read-only.",
   input: Schema.Struct({
     slot: Schema.optionalKey(SlotName),
     /** Every reader in the page says `false`, with the same input, so they share one answer (`pageCatalogs`). */

@@ -6,9 +6,8 @@ import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local } from '@notrecode/runtime'
-import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { type Message, messagesWatch, threadsCreate } from '@notrecode/threads/contracts'
-import { triggersFire, triggersGet } from '@notrecode/triggers/contracts'
+import { triggersRunNow, triggersGet } from '@notrecode/triggers/contracts'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Schema, type Scope, Stream } from 'effect'
 import { decide, prStewardCheck, prStewardList, prStewardMerge, prStewardStatus, prStewardStop, prStewardWatch } from '../src/index.ts'
@@ -43,14 +42,21 @@ const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Sco
       plugins: () => [agentLoopPlugin({ defaultModel: 'scripted/default', agents: [{ id: 'default', model: 'scripted/default', tools: [] }] })],
     }),
   ]
-  const booted = onlyBuiltins(['threads', 'runs', 'pr-steward', ...(triggers ? ['triggers'] : [])])
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => [...booted.entries(distribution), ...extra],
+    builtins: distribution => [...distribution, ...extra],
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
-  return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), booted.named, Effect.provideService(CurrentInvocation, alice))
+  // The steward is off in a new installation; `triggers` false is a person who switched that plugin off.
+  const switches = { 'pr-steward': { enabled: true }, ...(triggers ? {} : { triggers: { enabled: false } }) }
+
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    yield* fs.writeFileString(`${home}/config.json`, JSON.stringify({ plugins: { builtin: switches } }))
+
+    return yield* use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), Effect.provideService(CurrentInvocation, alice))
+  })
 }
 
 /**
@@ -241,7 +247,7 @@ describe('pr-steward', () => {
             assert.strictEqual(watched.id, 'acme/app#12')
             assert.strictEqual(
               watched.summary,
-              'PR acme/app#12 "Add durable sagas": OPEN · review REVIEW_REQUIRED · checks failing (lint) · 0 feedback · watching',
+              'pull request acme/app#12 "Add durable sagas": OPEN · review REVIEW_REQUIRED · checks failing (lint) · 0 feedback · watching',
             )
             assert.deepStrictEqual(watched.triggerIds, ['pr-steward-acme-app-12'])
             const trigger = yield* kernel.invoke(triggersGet, { id: 'pr-steward-acme-app-12' })
@@ -262,7 +268,7 @@ describe('pr-steward', () => {
               mergeStateStatus: 'BEHIND',
               reviews: [{ author: { login: 'bob' }, state: 'CHANGES_REQUESTED', body: 'Please journal the compensation.' }],
             })
-            const fire = yield* kernel.invoke(triggersFire, { id: 'pr-steward-acme-app-12', summary: 'PR acme/app#12 review' })
+            const fire = yield* kernel.invoke(triggersRunNow, { id: 'pr-steward-acme-app-12', summary: 'PR acme/app#12 review' })
             assert.strictEqual(fire.outcome, 'fired')
             const replied = yield* replies(2)
             const reviewReply = replied[1]

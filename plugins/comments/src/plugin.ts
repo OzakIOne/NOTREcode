@@ -4,8 +4,9 @@ import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
 import { Effect, PubSub } from 'effect'
 import { SqlClient } from 'effect/sql'
+import { commentAnchor } from './anchors.ts'
 import { makeComments } from './comments.ts'
-import { commentsAdd, commentsEdit, commentsList, commentsResolve, commentsWatch, operations } from './contracts.ts'
+import { commentsAdd, commentsAnchorKinds, commentsEdit, commentsList, commentsResolve, commentsWatch, operations } from './contracts.ts'
 import { exposures } from './exposures.ts'
 import { makeStore, migrations } from './store.ts'
 import { commentBar, messageComments, pageCommands, toolComments } from './ui-metadata.ts'
@@ -34,6 +35,11 @@ export const commentsPlugin = () =>
         contribute(commentsResolve).impl({ name: 'sqlite', strength: 'default', run: comments.resolve }),
         contribute(commentsEdit).impl({ name: 'sqlite', strength: 'default', run: comments.edit }),
         contribute(commentsWatch).impl({ name: 'pubsub', strength: 'default', run: comments.watch }),
+        // Nothing is declared by default: each kind below, and every other plugin's, adds itself to this list.
+        contribute(commentsAnchorKinds).impl({ name: 'none', strength: 'default', run: () => Effect.succeed([]) }),
+        ...commentAnchor({ kind: 'message', plugin: 'comments', label: 'message', resolve: comments.anchors.message }),
+        ...commentAnchor({ kind: 'toolCall', plugin: 'comments', label: 'tool call', resolve: comments.anchors.toolCall }),
+        ...commentAnchor({ kind: 'diffLine', plugin: 'comments', label: 'line', resolve: comments.anchors.diffLine }),
         exposures,
         contributeUi({ plugin: 'comments', entries: [messageComments, toolComments, commentBar, ...pageCommands] }),
       ]

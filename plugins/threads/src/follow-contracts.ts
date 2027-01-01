@@ -474,6 +474,9 @@ export const threadsTurns = defineOperation({
     last: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))).annotate({
       description: 'Only the newest turns, this many, still oldest first: what a reader of the last thing a person said asks for in a long thread.',
     }),
+    words: Schema.optionalKey(Schema.Boolean).annotate({
+      description: "`false` answers `label`, `preview` and the work's `last` as `''` (a read label is never empty). Default true.",
+    }),
   }),
   output: Schema.Struct({
     thread: Schema.String,

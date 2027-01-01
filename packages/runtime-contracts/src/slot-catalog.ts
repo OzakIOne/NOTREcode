@@ -9,7 +9,13 @@ export interface SlotCatalogEntry {
   readonly params: ReadonlyArray<string>
   readonly what: string
   /** The page's own items there, for a slot a person arranges by name (Page regions); a plugin's come from its declaration. */
-  readonly items?: ReadonlyArray<{ readonly id: string; readonly title: string; readonly rank: number; readonly hiddenByDefault?: true }>
+  readonly items?: ReadonlyArray<{
+    readonly id: string
+    readonly title: string
+    readonly rank: number
+    readonly hiddenByDefault?: true
+    readonly hideable?: { readonly peer: { readonly slot: string; readonly id: string } }
+  }>
 }
 
 /**
@@ -77,7 +83,6 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
     items: [
       { id: 'threads:new', title: 'New thread', rank: 100 },
       { id: 'threads:add-project', title: 'Add project', rank: 200 },
-      { id: 'threads:layout', title: 'List or board', rank: 300 },
       { id: 'threads:display', title: 'Display', rank: 400 },
       { id: 'threads:select', title: 'Select threads', rank: 500 },
       { id: 'threads:filters', title: 'Filters', rank: 600 },
@@ -131,6 +136,10 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   },
   {
     name: 'thread.composer.start',
+    items: [
+      { id: 'core:folder', title: 'Folder', rank: 300, hideable: { peer: { slot: 'thread.composer.meter', id: 'core:folder' } } },
+      { id: 'core:quota', title: 'Auto-retry', rank: 250, hideable: { peer: { slot: 'thread.composer.meter', id: 'core:quota' } } },
+    ],
     params: ['threadId', 'project', 'controls'],
     what: "The composer card's control row, before the model chip; a new thread hands `project` too (the folder picked for it, empty for the server's own), so an item can name what the thread will run with. `controls` (for `when` only) is `meter` where an open thread's settings stand on the meter line instead (a wide page).",
   },
@@ -147,6 +156,10 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   { name: 'thread.composer.working', params: ['threadId', 'runId', 'panel'], what: "The running turn's Working line." },
   {
     name: 'thread.composer.meter',
+    items: [
+      { id: 'core:folder', title: 'Folder', rank: 100, hideable: { peer: { slot: 'thread.composer.start', id: 'core:folder' } } },
+      { id: 'core:quota', title: 'Auto-retry', rank: 300, hideable: { peer: { slot: 'thread.composer.start', id: 'core:quota' } } },
+    ],
     params: ['threadId', 'panel', 'anchor', 'controls'],
     what: 'The meter line under the composer card: what the thread ran and cost, after its folder, approval mode and auto-retry on a wide page; `anchor` is the card a popover opens above, and `panel` the tab whose turns the line lists. `controls` (for `when` only) is `meter` where those settings stand here.',
   },
@@ -158,7 +171,7 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   { name: 'thread.start', params: ['threadId'], what: "A new thread's start bar under the composer: folder, workspace, machine." },
   { name: 'thread.rail', params: ['threadId'], what: "The turn rail on the thread panel's right edge." },
   { name: 'thread.replay', params: ['threadId'], what: "Replay mode's dock in the composer's place: the scrubber over the thread's markers." },
-  { name: 'thread.context', params: ['threadId'], what: "The context column beside a thread's conversation: the cards plugins declare (ContextCard)." },
+  { name: 'thread.context', params: ['threadId'], what: "The context column beside a thread's messages: the cards plugins declare (ContextCard)." },
   { name: 'thread.row.badges', params: ['threadId', 'inPanel', 'selected'], what: "Beside a thread row's title in the thread list (inline)." },
   {
     name: 'project.tabs',

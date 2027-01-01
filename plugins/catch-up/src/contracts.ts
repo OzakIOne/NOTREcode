@@ -61,7 +61,7 @@ const Lines = Schema.Struct({ source: Schema.String, text: Schema.String })
 export const InstallationCheck = Schema.Struct({
   /** `first` has nothing to compare with; `unchanged` only when every source answered, could be compared and none differs. */
   state: Schema.Literals(['first', 'changed', 'unchanged', 'incomplete']),
-  /** When the caller last checked, in ms; null on the first check since the server started. */
+  /** When the caller last checked, in ms, or null when no previous check is available. */
   since: Schema.NullOr(Schema.Number),
   /** What differs from the last check, with what it said then. */
   changes: Schema.Array(Schema.Struct({ ...Lines.fields, before: Schema.NullOr(Schema.String) })),

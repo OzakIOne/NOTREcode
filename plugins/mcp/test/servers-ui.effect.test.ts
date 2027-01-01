@@ -173,7 +173,7 @@ describe('MCP servers on Effect UI', () => {
         .click(opener('linear'))
         .expectMount(RevealDetails({}))
         .expect(inRow('linear', Locator.attr('data-mcp-signin', 'idle')))
-        .toHaveText(/notre mcp login linear/u)
+        .toHaveText(/notre mcp sign-in linear/u)
         .click(inRow('local', Locator.attr('data-mcp-fix', 'edit')))
         .expectExact(LoadConfig.make({ name: 'local' }), LoadAliases.make())
         .resolve(LoadAliases, McpServersMessage.GotAliases({ aliases: [] }))
@@ -200,7 +200,7 @@ describe('MCP servers on Effect UI', () => {
     serverInfo: null,
   })
 
-  it.effect('scene: Sign in runs mcp.servers.login, opens the provider’s page, waits for it, then shows the row signed in', () =>
+  it.effect('scene: Sign in runs mcp.servers.signIn, opens the provider’s page, waits for it, then shows the row signed in', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(McpServersNoDeps, {})
       s.resolve(ReadAnchor, settings)
@@ -239,7 +239,7 @@ describe('MCP servers on Effect UI', () => {
           StartSignIn,
           McpServersMessage.SignInFailed({
             name: 'linear',
-            message: 'the authorization server of linear does not register clients itself — run notre mcp login linear --client-id <id>',
+            message: 'the authorization server of linear does not register clients itself — run notre mcp sign-in linear --client-id <id>',
           }),
         )
         .expect(inRow('linear', Locator.attr('data-mcp-signin', 'failed')))
@@ -412,7 +412,7 @@ describe('MCP servers on Effect UI', () => {
         .expect(inRow('alpha', Locator.attr('data-mcp-fix')))
         .toBeAbsent()
         .expect(Locator.attr('id', 'mcp-servers-notice'))
-        .toHaveText('alpha is off: its tools are gone until you turn it on.')
+        .toHaveText('alpha is off: its tools are gone until you enable it.')
         .click(Locator.inside(Locator.attr('data-mcp-switch', 'alpha'), HtmlLocator.role('switch')))
         .expectExact(SwitchServer.make({ name: 'alpha', enabled: true }))
         .resolve(SwitchServer, McpServersMessage.Switched({ server: server('alpha') }))

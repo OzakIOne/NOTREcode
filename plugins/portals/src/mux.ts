@@ -5,6 +5,8 @@ import {
   type PortalWsFrame,
   type PortalWireRecord,
   PortalWireInvalid,
+  PortalWsPieces,
+  type WsAssembly,
   decodeWire,
   defaultMaxPayload,
   encodeWire,
@@ -29,11 +31,23 @@ const streamWindowBytes = 1024 * 1024
 /** Credit is returned in quarter-megabyte steps: one record each way per 256 KiB, not one per chunk. */
 const windowStepBytes = 256 * 1024
 
+/**
+ * The largest WebSocket frame, by `frameCost`: 768 KiB. A reader keeps back up to one step of credit it has not returned
+ * yet, so only this much of the window is sure to come back; a larger frame could wait for credit that never arrives.
+ */
+const maxFrameBytes = streamWindowBytes - windowStepBytes
+
 /** What a queued frame costs besides its content, so a flood of tiny or empty frames is bounded too. */
 const frameOverheadBytes = 64
 
-/** The credit one WebSocket frame takes, counted the same on both sides. A close always goes through. */
+/**
+ * The credit one WebSocket frame takes, at most `maxFrameBytes`, counted the same on both sides: a larger frame is
+ * refused at once instead of stalling the socket. A close always goes through.
+ */
 const frameCost = (frame: PortalWsFrame) => (frame._tag === 'Close' ? 0 : frameOverheadBytes + (frame._tag === 'Text' ? frame.text.length : frame.bytes.length))
+
+/** What a receiver gathers of one frame's pieces at most: text is counted as three bytes per UTF-16 unit. */
+const assemblyBytes = 3 * streamWindowBytes
 
 /** The owner reset one stream: the local app refused, or the exchange failed midway. */
 class PortalStreamRefused extends Schema.TaggedError<PortalStreamRefused>()('PortalStreamRefused', {
@@ -186,6 +200,12 @@ interface HostStream {
   readonly frames: Queue.Queue<PortalWsFrame, Cause.Done>
   /** Bytes the viewer allowed for this stream's `Data` records and WebSocket frames; the viewer returns them with `Window`. */
   readonly credit: Semaphore.Semaphore
+  /** The viewer's WebSocket frame whose pieces are still arriving. */
+  readonly assembly: WsAssembly
+  /** Bytes of the viewer's upload and frames queued here that the local app has not read yet: at most one window. */
+  readonly held: Ref.Ref<number>
+  /** Bytes the local app read since the last `Window` this side sent, returned to the viewer in quarter-megabyte steps. */
+  readonly read: Ref.Ref<number>
 }
 
 /**
@@ -251,6 +271,16 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
       yield* write({ _tag: 'End', stream: streamId })
     })
 
+  /** The local app read `cost` bytes of the viewer's: return them as credit once they add up to a step. */
+  const grant = (streamId: number, state: HostStream, cost: number): Effect.Effect<void, E | PortalWireInvalid> =>
+    Effect.gen(function* () {
+      yield* Ref.update(state.held, held => held - cost)
+      const total = yield* Ref.updateAndGet(state.read, read => read + cost)
+      if (total < windowStepBytes) return
+      yield* Ref.set(state.read, 0)
+      yield* write({ _tag: 'Window', stream: streamId, bytes: total })
+    })
+
   const runWs = (streamId: number, state: HostStream, answer: PortalWsAnswer<E>): Effect.Effect<void, E | PortalWireInvalid> =>
     Effect.gen(function* () {
       yield* write({ _tag: 'Head', stream: streamId, head: { status: 101, headers: answer.headers } })
@@ -258,21 +288,21 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
         for (;;) {
           const frames = yield* answer.receive
           for (const frame of frames) {
+            if (frame._tag === 'Close') return yield* write({ _tag: 'WsClose', stream: streamId, close: { code: frame.code, reason: frame.reason } })
+            if (frameCost(frame) > maxFrameBytes) {
+              // 1009 is WebSocket's own "message too big": both ends read why the socket closed.
+              const close = { code: 1009, reason: short(PortalWsPieces.tooLarge(frameCost(frame), maxFrameBytes).message) }
+              yield* answer.send({ _tag: 'Close', ...close })
+              return yield* write({ _tag: 'WsClose', stream: streamId, close })
+            }
             // Not read until the viewer took what it already has: the local app then waits on its own socket.
             yield* state.credit.take(frameCost(frame))
-            yield* write(
-              frame._tag === 'Close'
-                ? { _tag: 'WsClose', stream: streamId, close: { code: frame.code, reason: frame.reason } }
-                : frame._tag === 'Text'
-                  ? { _tag: 'WsText', stream: streamId, text: frame.text }
-                  : { _tag: 'WsBinary', stream: streamId, bytes: frame.bytes },
-            )
-            if (frame._tag === 'Close') return
+            yield* Effect.forEach(PortalWsPieces.records(streamId, frame, { maxPayload }), write, { discard: true })
           }
         }
       })
       // The viewer's frames end on its `WsClose` or when the channel ends; either way this direction is done.
-      const inbound = Stream.runForEach(Stream.fromQueue(state.frames), frame => answer.send(frame))
+      const inbound = Stream.runForEach(Stream.fromQueue(state.frames), frame => Effect.andThen(answer.send(frame), grant(streamId, state, frameCost(frame))))
       const finished = yield* Effect.raceFirst(Effect.result(outbound), Effect.result(inbound))
       if (finished._tag === 'Failure')
         yield* write({ _tag: 'WsClose', stream: streamId, close: { code: 1011, reason: short(formatMessage(finished.failure)) } })
@@ -280,7 +310,8 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
 
   const runStream = (streamId: number, request: PortalOpenRequest, state: HostStream): Effect.Effect<void, E | PortalWireInvalid, R> =>
     Effect.gen(function* () {
-      const answer = yield* Effect.result(options.open({ ...request, body: Stream.fromQueue(state.body) }))
+      const body = Stream.fromQueue(state.body).pipe(Stream.tap(bytes => grant(streamId, state, bytes.length)))
+      const answer = yield* Effect.result(options.open({ ...request, body }))
       if (answer._tag === 'Failure') {
         // A refused request still ends its body, so a stream the owner never reads does not keep a queue open.
         yield* Queue.end(state.body)
@@ -332,6 +363,22 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
       )
     })
 
+  /**
+   * Queues `cost` bytes of the viewer's for the local app, or resets the stream when the viewer wrote past the window it
+   * was given: a slow local app then holds at most one window per stream here, never the whole upload.
+   */
+  const admit = (streamId: number, state: HostStream, cost: number): Effect.Effect<boolean, E | PortalWireInvalid> =>
+    Effect.gen(function* () {
+      const held = yield* Ref.updateAndGet(state.held, total => total + cost)
+      if (held <= streamWindowBytes) return true
+      yield* Queue.end(state.body)
+      yield* Queue.end(state.frames)
+      yield* cleanup(streamId)
+      yield* write({ _tag: 'Reset', stream: streamId, reason: 'the viewer wrote past the window the owner gave it' })
+
+      return false
+    })
+
   const receive = Effect.gen(function* () {
     for (;;) {
       const record = yield* decodeWire(yield* options.duplex.receive, { maxPayload })
@@ -342,6 +389,9 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
               body: yield* Queue.unbounded<Uint8Array, Cause.Done>(),
               frames: yield* Queue.unbounded<PortalWsFrame, Cause.Done>(),
               credit: yield* Semaphore.make(0),
+              assembly: PortalWsPieces.assembly(assemblyBytes),
+              held: yield* Ref.make(0),
+              read: yield* Ref.make(0),
             }
             yield* Ref.update(streams, map => new Map(map).set(open.stream, state))
             yield* guarded(open.stream, runStream(open.stream, open.request, state)).pipe(Effect.forkScoped)
@@ -351,8 +401,8 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
           Effect.gen(function* () {
             const state = (yield* Ref.get(streams)).get(body.stream)
             if (state === undefined) return
-            if (body._tag === 'Body') yield* Queue.offer(state.body, body.bytes)
-            else yield* Queue.end(state.body)
+            if (body._tag === 'BodyEnd') return yield* Queue.end(state.body)
+            if (yield* admit(body.stream, state, body.bytes.length)) yield* Queue.offer(state.body, body.bytes)
           }),
         ),
         Match.tag('Window', grant =>
@@ -361,15 +411,20 @@ export const serveMux = Effect.fn('mux serve')(function* <E, R = never>(
             if (state !== undefined) yield* state.credit.release(grant.bytes)
           }),
         ),
-        Match.tag('WsText', 'WsBinary', 'WsClose', frame =>
+        Match.tag('WsText', 'WsBinary', 'WsTextPart', 'WsBinaryPart', piece =>
           Effect.gen(function* () {
-            const state = (yield* Ref.get(streams)).get(frame.stream)
+            const state = (yield* Ref.get(streams)).get(piece.stream)
             if (state === undefined) return
-            if (frame._tag === 'WsClose') {
-              yield* Queue.offer(state.frames, { _tag: 'Close', ...frame.close })
-              yield* Queue.end(state.frames)
-            } else if (frame._tag === 'WsText') yield* Queue.offer(state.frames, { _tag: 'Text', text: frame.text })
-            else yield* Queue.offer(state.frames, { _tag: 'Binary', bytes: frame.bytes })
+            const frame = yield* PortalWsPieces.assemble(state.assembly, piece)
+            if (frame !== undefined && (yield* admit(piece.stream, state, frameCost(frame)))) yield* Queue.offer(state.frames, frame)
+          }),
+        ),
+        Match.tag('WsClose', close =>
+          Effect.gen(function* () {
+            const state = (yield* Ref.get(streams)).get(close.stream)
+            if (state === undefined) return
+            yield* Queue.offer(state.frames, { _tag: 'Close', ...close.close })
+            yield* Queue.end(state.frames)
           }),
         ),
         Match.tag('Reset', reset =>
@@ -423,6 +478,14 @@ interface ClientStream {
   readonly frames: Queue.Queue<PortalWsFrame, PortalStreamRefused | PortalChannelClosed | Cause.Done>
   /** Bytes the consumer took since the last `Window`, so credit is returned in quarter-megabyte steps. */
   readonly consumed: Ref.Ref<number>
+  /** The owner's WebSocket frame whose pieces are still arriving. */
+  readonly assembly: WsAssembly
+  /** One frame's pieces go out together, so two sends on this stream never interleave theirs. */
+  readonly sending: Semaphore.Semaphore
+  /** Bytes of upload and frames the owner still accepts on this stream; one window to start, returned with `Window`. */
+  readonly credit: Semaphore.Semaphore
+  /** Done when the stream ended, so an upload or a send waiting for credit stops instead of waiting forever. */
+  readonly finished: Deferred.Deferred<void>
 }
 
 export interface ClientMuxOptions<E = never> {
@@ -467,6 +530,7 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
             yield* Deferred.succeed(stream.head, full.head)
             yield* Queue.offer(stream.body, full.bytes)
             yield* Queue.end(stream.body)
+            yield* Deferred.succeed(stream.finished, undefined)
             yield* forget(full.stream)
           }),
         ),
@@ -474,6 +538,7 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
         Match.tag('End', end =>
           Effect.gen(function* () {
             yield* Queue.end(stream.body)
+            yield* Deferred.succeed(stream.finished, undefined)
             yield* forget(end.stream)
           }),
         ),
@@ -483,18 +548,25 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
             yield* Deferred.done(stream.head, Exit.fail(refusal))
             yield* Queue.fail(stream.body, refusal)
             yield* Queue.fail(stream.frames, refusal)
+            yield* Deferred.succeed(stream.finished, undefined)
             yield* forget(reset.stream)
           }),
         ),
-        Match.tag('WsText', text => Queue.offer(stream.frames, { _tag: 'Text', text: text.text })),
-        Match.tag('WsBinary', binary => Queue.offer(stream.frames, { _tag: 'Binary', bytes: binary.bytes })),
+        Match.tag('WsText', 'WsBinary', 'WsTextPart', 'WsBinaryPart', piece =>
+          Effect.gen(function* () {
+            const frame = yield* PortalWsPieces.assemble(stream.assembly, piece)
+            if (frame !== undefined) yield* Queue.offer(stream.frames, frame)
+          }),
+        ),
         Match.tag('WsClose', close =>
           Effect.gen(function* () {
             yield* Queue.offer(stream.frames, { _tag: 'Close', ...close.close })
             yield* Queue.end(stream.frames)
+            yield* Deferred.succeed(stream.finished, undefined)
             yield* forget(close.stream)
           }),
         ),
+        Match.tag('Window', grant => stream.credit.release(grant.bytes)),
         Match.orElse(other => Effect.fail(unexpectedRecord(other, 'viewer'))),
       )
     })
@@ -517,6 +589,7 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
           yield* Deferred.done(stream.head, Exit.fail(closure))
           yield* Queue.fail(stream.body, closure)
           yield* Queue.fail(stream.frames, closure)
+          yield* Deferred.succeed(stream.finished, undefined)
         }
       })
     }),
@@ -534,6 +607,10 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
         body: yield* Queue.unbounded<Uint8Array, PortalStreamRefused | PortalChannelClosed | Cause.Done>(),
         frames: yield* Queue.unbounded<PortalWsFrame, PortalStreamRefused | PortalChannelClosed | Cause.Done>(),
         consumed: yield* Ref.make(0),
+        assembly: PortalWsPieces.assembly(assemblyBytes),
+        sending: yield* Semaphore.make(1),
+        credit: yield* Semaphore.make(streamWindowBytes),
+        finished: yield* Deferred.make<void>(),
       }
       yield* Ref.update(streams, map => new Map(map).set(streamId, stream))
       const release = permits.release(1).pipe(Effect.andThen(forget(streamId)))
@@ -562,6 +639,7 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
       yield* Deferred.done(stream.head, Exit.fail(refusal))
       yield* Queue.fail(stream.body, refusal)
       yield* Queue.fail(stream.frames, refusal)
+      yield* Deferred.succeed(stream.finished, undefined)
       yield* write({ _tag: 'Reset', stream: streamId, reason: short(reason) }).pipe(
         Effect.catchCause(logUnlessNormalEnd(`the portal reset for stream ${streamId} never reached the other side`)),
       )
@@ -570,10 +648,19 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
   const upload = (streamId: number, stream: ClientStream, body: Stream.Stream<Uint8Array, unknown> | undefined) =>
     Effect.gen(function* () {
       if (body !== undefined) {
-        yield* Stream.runForEach(body, bytes =>
-          Effect.forEach(split(bytes, maxDataBytes), piece => write({ _tag: 'Body', stream: streamId, bytes: piece }), { discard: true }),
+        yield* Stream.runForEachWhile(body, bytes =>
+          Effect.gen(function* () {
+            for (const piece of split(bytes, maxDataBytes)) {
+              // The owner's local app is slow to read: wait for its credit, or stop when the stream already ended.
+              if (!(yield* pay(stream, piece.length))) return false
+              yield* write({ _tag: 'Body', stream: streamId, bytes: piece })
+            }
+
+            return true
+          }),
         )
       }
+      if (Option.isSome(yield* Deferred.poll(stream.finished))) return
       yield* write({ _tag: 'BodyEnd', stream: streamId })
     }).pipe(
       Effect.catchCause(cause => {
@@ -583,6 +670,10 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
         return failStream(streamId, stream, formatMessage(failure.value))
       }),
     )
+
+  /** Takes `cost` of the owner's credit: `false` when the stream ended first, and nothing is to be sent any more. */
+  const pay = (stream: ClientStream, cost: number): Effect.Effect<boolean> =>
+    Effect.raceFirst(Effect.as(stream.credit.take(cost), true), Effect.as(Deferred.await(stream.finished), false))
 
   /** Returns the credit of what the consumer took, once it adds up to a step. */
   const consume = (streamId: number, stream: ClientStream, bytes: number) =>
@@ -644,14 +735,16 @@ export const clientMux = Effect.fn('client mux')(function* <E>(options: ClientMu
           Stream.tap(frame => consume(streamId, stream, frameCost(frame))),
           Stream.ensuring(Effect.andThen(leave(streamId), release)),
         ),
-        send: (frame: PortalWsFrame) =>
-          write(
-            frame._tag === 'Close'
-              ? { _tag: 'WsClose', stream: streamId, close: { code: frame.code, reason: frame.reason } }
-              : frame._tag === 'Text'
-                ? { _tag: 'WsText', stream: streamId, text: frame.text }
-                : { _tag: 'WsBinary', stream: streamId, bytes: frame.bytes },
-          ),
+        send: (frame: PortalWsFrame) => {
+          if (frame._tag === 'Close') return write({ _tag: 'WsClose', stream: streamId, close: { code: frame.code, reason: frame.reason } })
+          if (frameCost(frame) > maxFrameBytes) return Effect.fail(PortalWsPieces.tooLarge(frameCost(frame), maxFrameBytes))
+          return stream.sending.withPermit(
+            Effect.gen(function* () {
+              if (!(yield* pay(stream, frameCost(frame)))) return yield* Effect.fail(refused('the WebSocket already closed'))
+              yield* Effect.forEach(PortalWsPieces.records(streamId, frame, { maxPayload }), write, { discard: true })
+            }),
+          )
+        },
       } satisfies PortalUpgrade<E>
     })
 

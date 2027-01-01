@@ -25,11 +25,15 @@ const worker = definePlugin({
 
 const WithId = Schema.decodeUnknownEffect(Schema.Struct({ id: Schema.String }))
 
-/** A checkout with one commit, for the watch that follows it. */
-const checkoutIn = Effect.fn('checkout in')(function* (root: string) {
+/**
+ * A checkout with one commit, for the watch that follows it. Outside this repository: inside it, jj finds this repository
+ * above the checkout, and the landing queue then read main's newest commit as the line to land.
+ */
+const checkoutIn = Effect.fn('checkout in')(function* () {
   const fs = yield* FileSystem.FileSystem
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const directory = `${root}/checkout`
+  // One level down: a thread's folder goes beside the project, and must be removed with it.
+  const directory = `${yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-watched-' })}/checkout`
   yield* fs.makeDirectory(directory)
   yield* fs.writeFileString(`${directory}/kept.txt`, 'kept\n')
   const git = (...args: ReadonlyArray<string>) =>
@@ -56,6 +60,8 @@ const plugins = [
   'watchtower',
   'agent-mail',
   'plugin-manager',
+  'triggers',
+  'annotations',
 ]
 
 /**
@@ -69,7 +75,7 @@ describe('live views after the plugins were replaced', () => {
       Effect.gen(function* () {
         const dirs = yield* scratch
         const fs = yield* FileSystem.FileSystem
-        const checkout = yield* checkoutIn(dirs.root)
+        const checkout = yield* checkoutIn()
         const settings = {
           'integration-queue': { enabled: true, config: { paused: true } },
           'keep-awake': {
@@ -121,6 +127,22 @@ describe('live views after the plugins were replaced', () => {
             { id: 'watchtower.watch', change: call('watchtower.scan', {}) },
             { id: 'agents.mail.watch', change: Effect.suspend(() => call('agents.send', { to: 'human:local', body: next() })) },
             { id: 'installation.watch', change: Effect.andThen(checkout.edit, call('installation.dropLocalChanges', { confirm: true })) },
+            {
+              id: 'triggers.watch',
+              change: Effect.suspend(() =>
+                call('triggers.create', {
+                  name: `Trigger ${next()}`,
+                  enabled: false,
+                  source: { type: 'timer', config: { after: '1h' } },
+                  action: { _tag: 'Invoke', operation: 'threads.list', input: {} },
+                }),
+              ),
+            },
+            {
+              id: 'annotations.watch',
+              input: { threadId: thread },
+              change: Effect.suspend(() => call('annotations.add', { threadId: thread, text: `Quoted ${next()}`, attachments: [] })),
+            },
           ]
           const opened = yield* Effect.forEach(watches, watch =>
             Effect.gen(function* () {

@@ -33,7 +33,7 @@ const AsksNamed = Schema.Struct({ ids: Schema.optionalKey(Schema.Array(Schema.St
 const InProject = Schema.Struct({ root: Schema.optionalKey(Schema.String) })
 const Synced = Schema.Struct({ ...InProject.fields, dryRun: Schema.optionalKey(Schema.Boolean) })
 const Stack = Schema.Struct({ units: Schema.Array(Schema.Struct({ thread: Schema.String })) })
-const ReviewNamed = Schema.Struct({ reviewId: Schema.String })
+const ReviewNamed = Schema.Struct({ reviewId: Schema.optionalKey(Schema.String), reviewIds: Schema.optionalKey(Schema.Array(Schema.String)) })
 
 const Delegated = Schema.Struct({ children: Schema.Array(Schema.Struct({ runId: Schema.String, threadId: Schema.String })) })
 const AskRow = Schema.Struct({ path: Schema.String, threads: Schema.Array(Schema.String) })
@@ -45,7 +45,7 @@ export const hiddenRun = (run: string) => Verdict.deny(`there is no run ${run} y
 const namesNoRun = Verdict.deny('name the run you answer; `notre runs list` shows the ones you read')
 
 const approversCommand = Verdict.deny(
-  'this trigger runs a command, so only somebody who may approve in every thread it names changes what it watches or does. Ask one of them; you can still rename it or turn it off.',
+  'this trigger runs a command, so only somebody who may approve in every thread it names changes what it watches or does. Ask one of them; you can still rename it or disable it.',
 )
 const adminsCommand = Verdict.deny(
   'this trigger runs a command and names no thread, so only an owner or admin of the organization changes what it watches or does. Ask one of them.',
@@ -59,10 +59,10 @@ const adminsSetUp = Verdict.deny(
 )
 
 const approversRun = Verdict.deny(
-  'this trigger runs a command, so only somebody who may approve in every thread it names fires it or turns it on. Ask one of them; you can still turn it off.',
+  'this trigger runs a command, so only somebody who may approve in every thread it names runs it or enables it. Ask one of them; you can still disable it.',
 )
 const adminsRun = Verdict.deny(
-  'this trigger runs a command and names no thread, so only an owner or admin of the organization fires it or turns it on. Ask one of them.',
+  'this trigger runs a command and names no thread, so only an owner or admin of the organization runs it or enables it. Ask one of them.',
 )
 
 /** What an action names stands where it acts; one that acts in what its source saw acts in every thread the source watches. */
@@ -207,14 +207,18 @@ export const makeThreadWrites = (options: ThreadGuardsOptions): ReadonlyArray<Ea
     )
 
   const onReview = (operation: string, right: Right) =>
-    guarded(operation, ReviewNamed, ({ reviewId }, who) =>
-      Effect.gen(function* () {
-        const found = yield* known(lookedUp('reviews.get', { reviewId }, ReviewRow))
-        if (Option.isNone(found)) return Verdict.allow
-        const hidden = Verdict.deny(`there is no review ${reviewId} you may change; \`notre review list\` shows the ones you read`)
+    guarded(operation, ReviewNamed, ({ reviewId, reviewIds }, who) =>
+      worst(
+        (reviewIds ?? (reviewId === undefined ? [] : [reviewId])).map(id =>
+          Effect.gen(function* () {
+            const found = yield* known(lookedUp('reviews.get', { reviewId: id }, ReviewRow))
+            if (Option.isNone(found)) return Verdict.allow
+            const hidden = Verdict.deny(`there is no review ${id} you may change; \`notre review list\` shows the ones you read`)
 
-        return yield* judge(who, found.value.threadId, { operation, right }, hidden)
-      }),
+            return yield* judge(who, found.value.threadId, { operation, right }, hidden)
+          }),
+        ),
+      ),
     )
 
   return [
@@ -225,8 +229,8 @@ export const makeThreadWrites = (options: ThreadGuardsOptions): ReadonlyArray<Ea
     ...['triggers.update', 'triggers.disable', 'triggers.remove'].map(changesTrigger),
     guarded('triggers.enable', Named, ({ id }, who) => runsStored('triggers.enable', id, who, WatchedCommands.runsIn)),
     // A fire fills the action in with what the caller gives it; a dry run fills nothing in.
-    guarded('triggers.fire', Fired, ({ id, dryRun }, who) =>
-      runsStored('triggers.fire', id, who, trigger => dryRun !== true && WatchedCommands.runsInAction(trigger)),
+    guarded('triggers.runNow', Fired, ({ id, dryRun }, who) =>
+      runsStored('triggers.runNow', id, who, trigger => dryRun !== true && WatchedCommands.runsInAction(trigger)),
     ),
     guarded('wake.me', Wake, ({ threadId, on, target }, who) => {
       const woken = threadId ?? who.invocation.scope.thread

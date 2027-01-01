@@ -1,4 +1,5 @@
 import type { SearchPin } from '@notrecode/runtime-contracts/search-pin'
+import type { SearchPinMove } from '../views/search-pins.ts'
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { Match } from 'effect'
@@ -72,6 +73,7 @@ export interface PaletteFrameInputs<M, R> {
   readonly pluginActions: View.Content<M, R> | null
   /** A row's Pin or Unpin. */
   readonly onRowPinned: (event: { readonly pin: SearchPin; readonly pinned: boolean }) => M
+  readonly onRowMoved: (event: { readonly move: SearchPinMove }) => M
   /** A first-result card's Pin or Unpin on a view row (the Search screen draws the card). */
   readonly onPinned: (event: { readonly kind: string; readonly pinned: boolean }) => M
 }
@@ -115,6 +117,7 @@ export const paletteFrame = <M, R>(h: Html.H<M>, inputs: PaletteFrameInputs<M, R
                     Ran: event => inputs.onRan(event.command),
                     Pinned: event => inputs.onPinned(event),
                     RowPinned: event => inputs.onRowPinned(event),
+                    RowMoved: event => inputs.onRowMoved(event),
                     Previewed: event => inputs.onPreview(event),
                     Unpreviewed: event => inputs.onPreview(event),
                   })(event),

@@ -9,6 +9,7 @@ import { HintActions } from '@notrecode/web-plugin/hint-actions'
 import { LayoutMessage, LayoutModel } from '@notrecode/docklayout/ui/model'
 export { LayoutMessage, LayoutModel }
 import { SearchPin } from '@notrecode/runtime-contracts/search-pin'
+import { SearchPinMove } from '../views/search-pins.ts'
 import { PanelBadgeTone } from '@notrecode/runtime-contracts/ui'
 import { HotUpdate } from '@notrecode/runtime-contracts/serve-restart'
 import { Schema } from 'effect'
@@ -264,6 +265,7 @@ export const ShellModel = Schema.Struct({
   regionLayout: RegionLayout,
   /** The status bar's items popover is open (`page.status.menu`). */
   statusMenu: Schema.Boolean,
+  partMenu: Schema.NullOr(Schema.Struct({ slot: Schema.String, item: Schema.String, x: Schema.Number, y: Schema.Number })),
   /** The thread's context column on this device: shown or folded, and its folded cards (`page.context.toggle`, `page.context.fold`). */
   contextColumn: ContextColumnState,
   /** The side chats open beside their threads on this device, and the column's width (`page.thread.side`). */
@@ -309,6 +311,8 @@ export const ShellModel = Schema.Struct({
   threadPanelRequest: Schema.NullOr(ThreadPanelRequest),
   /** The layout's revision right after New thread was pressed before the stored layout answered; `null`: not pressed. */
   earlyNewThread: Schema.NullOr(Schema.Number),
+  /** The browser copy is on screen but the layout store has yet to answer. */
+  awaitingLayout: Schema.Boolean,
   /** The thread each thread tab showed when the live panels were last matched to the layout, by panel id. */
   threadSync: Schema.Record(Schema.String, Schema.String),
   /** The highest `opened` among the thread views let go: a new view counts on from it, since a message stream outlives its view under that count. */
@@ -535,6 +539,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   ReceivedSearchPins: { pins: Schema.Array(SearchPin) },
   /** A search result's Pin or Unpin (`page.palette.pin`): shown at once, then saved. */
   PinnedSearchResult: { pin: SearchPin, pinned: Schema.Boolean },
+  MovedSearchPin: { move: SearchPinMove },
   /** `web.phoneBar` and `web.search`, followed live: the phone bar's places (`None` while unset) and where Search opens on a phone. */
   ReceivedPhoneBar: { phoneBar: Schema.Option(PhoneBar), search: Schema.Literals(['palette', 'screen']) },
   /** `web.floatingPhoneLook`, followed live: sent once the look's own code is there, or gone. */
@@ -566,6 +571,11 @@ export const ShellMessage = UiSchema.TaggedEnum({
   /** `page.status.reset`: every status bar item goes back to its default place and visibility. */
   ResetStatusItems: {},
   /** `page.status.hide`: a status bar item leaves the bar, or comes back (one offered hidden is added). */
+  OpenedPartMenu: { slot: Schema.String, item: Schema.String, x: Schema.Number, y: Schema.Number },
+  ClosedPartMenu: {},
+  ChangedPartView: { slot: Schema.String, item: Schema.String, mode: Schema.String },
+  MovedPart: { slot: Schema.String, item: Schema.String, destination: Schema.String },
+  HidPart: { slot: Schema.String, item: Schema.String, hidden: Schema.Boolean, label: Schema.optionalKey(Schema.String) },
   HidStatusItem: { item: Schema.String, hidden: Schema.Boolean },
   /** `page.status.menu`: the status bar's items popover opens or closes. */
   ToggledStatusMenu: { open: Schema.Boolean },
@@ -580,7 +590,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   /** `page.thread.side.open`: a thread's side chat is asked for: `side` by its id, `''` the latest, `fresh` a new one. */
   AskedSideChat: { main: Schema.String, side: Schema.String, fresh: Schema.Boolean, draft: Schema.String, send: Schema.Boolean },
   /**
-   * The side chat is shown beside its thread, in place of the one shown there. `draft` fills its message box (`''` keeps
+   * The side chat is shown beside its thread, in place of the one shown there. `draft` fills its composer (`''` keeps
    * what the person left there), and `send` sends it at once.
    */
   OpenedSideChat: { chat: OpenSideChat, draft: Schema.String, send: Schema.Boolean },
@@ -594,7 +604,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   ResizedSideChat: { width: Schema.NullOr(Schema.Number) },
   /** The focus went into a thread view that shares its tab: the thread's, or the side chat's beside it. */
   FocusedThreadView: { key: Schema.String },
-  /** The key between a thread and its side chat: the cursor goes to the other message box. */
+  /** The key between a thread and its side chat: the cursor goes to the other composer. */
   MovedToThreadView: { key: Schema.String },
   /** An entry of that menu: the page command it stands for, run as a palette row runs one. */
   RanStatusMenu: { command: PaletteCommand },
@@ -644,11 +654,11 @@ export const ShellMessage = UiSchema.TaggedEnum({
   DismissedOverlays: {},
   PaletteTyped: { value: Schema.String },
   PaletteRan: { action: PaletteAction },
-  /** Text for the message box of the thread tab the chrome acts on once what was asked before is shown (New thread's draft). */
+  /** Text for the composer of the thread tab the chrome acts on once what was asked before is shown (New thread's draft). */
   WroteDraft: { text: Schema.String },
   /**
    * The text a view asked the thread `threadId` to open with (`thread.open` with `draft`): it goes into that thread's
-   * message box once the thread is shown, and only when the box is empty. Nothing is sent.
+   * composer once the thread is shown, and only when the box is empty. Nothing is sent.
    */
   OpenedDraftedThread: { threadId: Schema.String, text: Schema.String },
   /** A palette row: the controller command it names (`ui-control/commands.ts`). */

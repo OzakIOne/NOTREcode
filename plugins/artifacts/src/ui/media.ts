@@ -2,6 +2,7 @@ import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { type AlertDialogParts, Button, Dialog } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
+import { ImageZoom, PannedFields, ToggledFields, Zoom, ZoomedFields, ZoomImage } from '@notrecode/threads/web/image-zoom'
 import { fsReadImage, NotAnImage } from '@notrecode/tools-core/contracts'
 import { IslandEvents, IslandInstance, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { TextKit } from '@notrecode/runtime-contracts/text'
@@ -16,7 +17,7 @@ import { SelectField } from '@notrecode/web-plugin/select-field'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { viewer } from '@notrecode/web-plugin/viewer'
-import { Effect, Option, Schema, Stream } from 'effect'
+import { Effect, Match, Option, Schema, Stream } from 'effect'
 import { artifactIdOf, artifactsGet, artifactsMedia, type MediaItem, MediaItem as MediaItemSchema } from '../contracts.ts'
 import { everyThread, mediaThreadParam } from '../ui-metadata.ts'
 import { threadChanges } from './thread-changes.ts'
@@ -92,6 +93,15 @@ export const MediaMessage = UiSchema.TaggedEnum({
   Closed: {},
   Stepped: { delta: Schema.Number },
   Zoomed: {},
+  PictureGesture: {
+    id: Schema.String,
+    gesture: Schema.Union([
+      Schema.TaggedStruct('Zoomed', ZoomedFields),
+      Schema.TaggedStruct('Panned', PannedFields),
+      Schema.TaggedStruct('Toggled', ToggledFields),
+      Schema.TaggedStruct('Fitted', {}),
+    ]),
+  },
   Jumped: {},
   Copied: {},
   CopySettled: { copied: Schema.Boolean },
@@ -306,7 +316,8 @@ const Model = Schema.Struct({
   thread: Schema.String,
   missing: Missing,
   open: Schema.String,
-  zoom: Schema.Boolean,
+  actualSize: Schema.Boolean,
+  pictures: Schema.Record(Schema.String, Zoom),
 
   thumbs: Schema.Record(Schema.String, Schema.String),
   unreadable: Schema.Record(Schema.String, Schema.String),
@@ -320,6 +331,7 @@ const Model = Schema.Struct({
   error: Schema.String,
 })
 type Model = typeof Model.Type
+const isZoomed = (model: Model) => model.actualSize || Object.values(model.pictures).some(picture => picture.scale > 1)
 
 const Def = Html.component({ name: 'Media', model: Model, message: MediaMessage, events: IslandEvents })
 
@@ -748,16 +760,25 @@ const styles = {
   desktopOnly: css.class({ phone: { display: 'none' } }),
   phoneOnly: css.class({ display: 'none', phone: { display: 'block' } }),
   figureLabel: css.class({ fontSize: 'xs', color: 'fg-inverse', _dark: { color: 'fg-muted' }, _osDark: { color: 'fg-muted' } }),
-  // Fit to the stage, and a small capture grows to a readable size instead of sitting at its pixel size.
+  picture: css.class({
+    display: 'block',
+    maxWidth: '100%',
+    minWidth: 'min(560px, 100%)',
+    overflow: 'hidden',
+    touchAction: 'none',
+    userSelect: 'none',
+    phone: { minWidth: '100%' },
+  }),
+  // The untransformed wrapper measures and clips the picture.
   full: css.class({
     display: 'block',
     maxWidth: '100%',
     maxHeight: 'calc(100dvh - 120px)',
-    minWidth: 'min(560px, 100%)',
+    minWidth: '100%',
     objectFit: 'contain',
-    phone: { minWidth: '100%', maxHeight: 'calc(100dvh - 180px)' },
+    phone: { maxHeight: 'calc(100dvh - 180px)' },
   }),
-  fullPair: css.class({ width: '100%', minWidth: 0, maxHeight: 'calc(100dvh - 170px)', phone: { maxHeight: 'calc(50dvh - 120px)' } }),
+  fullPair: css.class({ maxHeight: 'calc(100dvh - 170px)', phone: { maxHeight: 'calc(50dvh - 120px)' } }),
   fullZoom: css.class({ maxWidth: 'none', maxHeight: 'none', minWidth: 0, width: 'auto' }),
   fileCard: css.class({
     display: 'grid',
@@ -818,7 +839,8 @@ const initial: Model = {
   thread: '',
   missing: '',
   open: '',
-  zoom: false,
+  actualSize: false,
+  pictures: {},
   thumbs: {},
   unreadable: {},
   asked: [],
@@ -903,7 +925,8 @@ export const MediaNoDeps = Def.make({
         }),
       }),
     ReadUrl: ($, { values }) => {
-      const { next, wanted } = withThumbs({ ...$.model, ...values, removed: removedKeys(values.removed) })
+      const reset = values.open === $.model.open ? {} : { actualSize: false, pictures: {} }
+      const { next, wanted } = withThumbs({ ...$.model, ...values, ...reset, removed: removedKeys(values.removed) })
       return wanted.length === 0 ? $.set(next) : $.set(next).run(LoadThumbs.make({ wanted }))
     },
     PickedSender: ($, { value }) => {
@@ -942,17 +965,31 @@ export const MediaNoDeps = Def.make({
       const { next, wanted } = withThumbs({ ...$.model, items: mergeItems($.model.items, items), paging: false, cursor: after })
       return wanted.length === 0 ? $.set(next) : $.set(next).run(LoadThumbs.make({ wanted }))
     },
-    Opened: ($, { id }) => $.evolve({ open: id, zoom: false, notice: '' }).run(mediaUrl.save({ open: id }, 'push')),
-    Closed: $ => $.evolve({ open: '', zoom: false, notice: '' }).run(mediaUrl.save({ open: '' })),
+    Opened: ($, { id }) => $.evolve({ open: id, actualSize: false, pictures: {}, notice: '' }).run(mediaUrl.save({ open: id }, 'push')),
+    Closed: $ => $.evolve({ open: '', actualSize: false, pictures: {}, notice: '' }).run(mediaUrl.save({ open: '' })),
     Stepped: ($, { delta }) => {
       const target = stepOf($.model, delta)
-      return target === undefined ? $.evolve({}) : $.evolve({ open: target.id, zoom: false, notice: '' }).run(mediaUrl.save({ open: target.id }))
+      return target === undefined
+        ? $.evolve({})
+        : $.evolve({ open: target.id, actualSize: false, pictures: {}, notice: '' }).run(mediaUrl.save({ open: target.id }))
     },
-    Zoomed: $ => $.evolve({ zoom: !$.model.zoom }),
+    Zoomed: $ => $.evolve({ actualSize: !isZoomed($.model), pictures: {} }),
+    PictureGesture: ($, { id, gesture }) => {
+      const current = $.model.items.find(item => item.id === $.model.open)
+      if (!current || (current.id !== id && partnerOf($.model, current)?.id !== id)) return $.evolve({})
+      const zoom = $.model.pictures[id] ?? ImageZoom.fitted(id)
+      const set = (next: Zoom) => $.evolve({ actualSize: false, pictures: { ...$.model.pictures, [id]: next } })
+      return Match.valueTags(gesture, {
+        Zoomed: zoomed => set(ImageZoom.around(zoom, zoomed)),
+        Panned: panned => (zoom.scale === 1 ? $.evolve({}) : set(ImageZoom.panned(zoom, panned))),
+        Toggled: toggled => set($.model.actualSize ? ImageZoom.fitted(id) : ImageZoom.toggled(zoom, toggled)),
+        Fitted: () => set(ImageZoom.fitted(id)),
+      })
+    },
     Jumped: $ => {
       const item = $.model.items.find(each => each.id === $.model.open)
       if (item === undefined) return $.evolve({})
-      return $.evolve({ open: '', zoom: false })
+      return $.evolve({ open: '', actualSize: false, pictures: {} })
         .run(mediaUrl.save({ open: '' }))
         .emit(
           IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: item.thread, title: item.threadTitle } }),
@@ -1246,23 +1283,33 @@ const stageOf = Def.fragment((h, model: Model, item: MediaItem) => {
   const partner = partnerOf(model, item)
   const full = (each: MediaItem, paired: boolean) => {
     const src = srcOf(model, each)
-    return src === ''
-      ? h.div
-          .class(styles.fileCard)
-          .attr('aria-busy', 'true')
-          .children(model.unreadable[thumbKey(each)] ?? 'Reading the image…')
-      : h.img
-          .class([styles.full, paired ? styles.fullPair : '', model.zoom ? styles.fullZoom : ''].join(' '))
+    if (src === '')
+      return h.div
+        .class(styles.fileCard)
+        .attr('aria-busy', 'true')
+        .children(model.unreadable[thumbKey(each)] ?? 'Reading the image…')
+    const zoom = model.pictures[each.id] ?? ImageZoom.fitted(each.id)
+    return h.div
+      .key(each.id)
+      .class(model.actualSize ? '' : styles.picture)
+      .attr('data-media-scale', String(zoom.scale))
+      .onMount(ZoomImage({ uri: each.id }).pipe(Mount.map(gesture => MediaMessage.PictureGesture({ id: each.id, gesture }))))
+      .children(
+        h.img
+          .class([styles.full, paired ? styles.fullPair : '', model.actualSize ? styles.fullZoom : ''].join(' '))
           .attr('src', src)
           .attr('alt', each.name)
+          .attr('draggable', 'false')
           .attr('data-media-full', each.id)
+          .style(zoom.scale === 1 ? {} : { transform: ImageZoom.transform(zoom), transformOrigin: '0 0' }),
+      )
   }
   if (!isPicture(item)) return h.div.class(styles.fileCard).attr('data-media-full', item.id).children(`${kindLabel[item.kind]}: ${item.name}`)
   if (partner === undefined || !isPicture(partner))
-    return h.div.class([styles.stage, model.zoom ? styles.stageZoom : ''].join(' ')).children(h.figure.class(styles.figure).children(full(item, false)))
+    return h.div.class([styles.stage, model.actualSize ? styles.stageZoom : ''].join(' ')).children(h.figure.class(styles.figure).children(full(item, false)))
   const [before, after] = item.pair === 'before' ? [item, partner] : [partner, item]
   return h.div
-    .class([styles.stage, model.zoom ? styles.stageZoom : ''].join(' '))
+    .class([styles.stage, model.actualSize ? styles.stageZoom : ''].join(' '))
     .attr('data-media-compare', '')
     .children(
       h.figure.class(styles.figure).children(full(before, true), h.figcaption.class(styles.figureLabel).children('Before')),
@@ -1271,6 +1318,7 @@ const stageOf = Def.fragment((h, model: Model, item: MediaItem) => {
 })
 
 const viewerView = Def.fragment((h, model: Model) => {
+  const zoomed = isZoomed(model)
   const item = model.items.find(each => each.id === model.open)
   const previous = stepOf(model, -1)
   const next = stepOf(model, 1)
@@ -1323,12 +1371,12 @@ const viewerView = Def.fragment((h, model: Model) => {
                       isPicture(item) &&
                         h.button
                           .attr('type', 'button')
-                          .attr('aria-label', model.zoom ? 'Fit to screen' : 'Actual size')
-                          .attr('aria-pressed', String(model.zoom))
-                          .attr('data-media-zoom', String(model.zoom))
+                          .attr('aria-label', zoomed ? 'Fit to screen' : 'Actual size')
+                          .attr('aria-pressed', String(zoomed))
+                          .attr('data-media-zoom', String(zoomed))
                           .class(`${styles.iconButton} ${styles.desktopOnly}`)
                           .on('click', MediaMessage.Zoomed())
-                          .children(h.span.class(model.zoom ? iconMasks.collapse : iconMasks.expand).attr('aria-hidden', 'true')),
+                          .children(h.span.class(zoomed ? iconMasks.collapse : iconMasks.expand).attr('aria-hidden', 'true')),
                       isPicture(item) &&
                         h.button
                           .attr('type', 'button')

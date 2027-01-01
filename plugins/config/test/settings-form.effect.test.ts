@@ -198,6 +198,38 @@ const chainLoaded = ConfigMessage.Loaded({
 })
 
 describe('settings form', () => {
+  it.effect('each installed setting distinguishes an inherited default from an override equal to that default', () =>
+    Effect.gen(function* () {
+      const { scene } = yield* openGreeter({ greeting: '' })
+      scene
+        .expect(Locator.attr('data-setting-source', 'greeter.greeting'))
+        .toHaveText('Override · Set in installation · default ""')
+        .expect(Locator.attr('data-setting-source', 'greeter.name'))
+        .toHaveText('Inherited · Default')
+    }),
+  )
+
+  it.effect('the effective source wins over the Modified flag and keeps the restart notice', () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ConfigNoDeps, { plugin: 'demo', query: '', modifiedOnly: true })
+      const info = { ...flagsInfo, apply: 'restart' as const }
+      const inactive: EffectiveSetting = {
+        ...flagsSetting,
+        source: 'default',
+        value: info.default,
+        modified: true,
+        apply: 'restart',
+        layers: [{ source: 'project', active: false, value: { on: false }, location: null }],
+      }
+      const loaded = ConfigMessage.Loaded({
+        plugins: [{ id: 'demo', title: 'Demo', description: '', settings: [info] }],
+        settings: [inactive],
+        themes: [],
+      })
+      scene.subscription('config:0', loaded).expect(Locator.attr('data-setting-source', info.key)).toHaveText('Inherited · Default · applies after a restart')
+    }),
+  )
+
   it.effect('text typed into an entry that takes an id or a route is saved as the id', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ConfigNoDeps, { plugin: 'demo', query: '', modifiedOnly: false })

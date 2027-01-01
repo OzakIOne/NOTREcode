@@ -60,7 +60,7 @@ const exported = (now: number) => {
       importedFrom: null,
     },
     messages: [
-      message(1, human, [{ _tag: 'Text', text: 'Read the notes and tell me what you find.' }]),
+      message(1, human, [{ _tag: 'Text', text: 'Read the notes and tell me what you find. '.repeat(60) + 'End of paragraph.' }]),
       message(2, agent, [{ _tag: 'ToolCall', callId: 'call-1', tool: 'fs.read', input: { path: 'notes.txt' } }]),
       message(3, agent, [{ _tag: 'ToolResult', callId: 'call-1', output: { content: output }, isError: false }]),
       message(4, agent, [{ _tag: 'Text', text: 'The notes list two hundred rows.' }]),
@@ -107,29 +107,47 @@ const longThread = (now: number) => {
 }
 
 /** Where the turn holding `words` sits in the pane once it has kept its place for ten frames; `held` is false when it never did. */
-const settled = (page: Page, words: string) =>
+const settled = (page: Page, turn: number) =>
   Effect.promise(() =>
-    page.evaluate(async wanted => {
-      const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-      const read = () => {
-        const scroller = document.querySelector<HTMLElement>('[id^="thread-scroll"]')
-        const row = [...(scroller?.querySelectorAll<HTMLElement>('[data-turn="user"]') ?? [])].find(each => each.textContent?.includes(wanted))
-        if (scroller === null || row === undefined) return { top: Number.NaN, height: 0 }
-        const pane = scroller.getBoundingClientRect()
+    page.evaluate(
+      async ({ wanted, above }) => {
+        const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        const read = () => {
+          const scroller = document.querySelector<HTMLElement>('[id^="thread-scroll"]')
+          const row = [...(scroller?.querySelectorAll<HTMLElement>('[data-turn="user"]') ?? [])].find(each => each.textContent?.includes(wanted))
+          if (scroller === null || row === undefined) return { top: Number.NaN, height: 0, layout: () => null }
+          const pane = scroller.getBoundingClientRect()
+          const target = row.getBoundingClientRect()
+          // The timeline centers the message. The assertion tracks the user turn inside it.
+          const layout = () => {
+            const message = row.closest('[data-message-id]')?.getBoundingClientRect()
+            const report = scroller.querySelector(`[data-mail="${above}"]`)?.getBoundingClientRect()
+            return {
+              scrollTop: scroller.scrollTop,
+              contentTop: target.top - pane.top + scroller.scrollTop,
+              paneHeight: pane.height,
+              messageHeight: message?.height,
+              centerError: message && message.top + message.height / 2 - pane.top - pane.height / 2,
+              turnInset: message && target.top - message.top,
+              reportHeight: report?.height,
+              gapAfterReport: report && target.top - report.bottom,
+            }
+          }
+          return { top: Math.round(target.top - pane.top), height: Math.round(pane.height), layout }
+        }
+        let kept = 0
+        let last = read()
+        for (let attempt = 0; attempt < 240 && kept < 10; attempt += 1) {
+          await frame()
+          const next = read()
+          kept = next.top >= 0 && next.top < next.height && Math.abs(next.top - last.top) <= 1 ? kept + 1 : 0
+          last = next
+        }
 
-        return { top: Math.round(row.getBoundingClientRect().top - pane.top), height: Math.round(pane.height) }
-      }
-      let kept = 0
-      let last = read()
-      for (let attempt = 0; attempt < 240 && kept < 10; attempt += 1) {
-        await frame()
-        const next = read()
-        kept = next.top >= 0 && next.top < next.height && Math.abs(next.top - last.top) <= 1 ? kept + 1 : 0
-        last = next
-      }
-
-      return { ...last, held: kept >= 10 }
-    }, words),
+        return { ...last, layout: last.layout(), held: kept >= 10 }
+      },
+      { wanted: `Question ${turn}:`, above: mailId(turn - 1) },
+    ),
   )
 
 const Imported = Schema.Struct({ id: Schema.String })
@@ -256,6 +274,15 @@ describe('web: a thread opens with its long rows folded, and reads the rest when
               }),
             )
             yield* paths.shoot(page, `folded-thread/${viewport.name}-03-found.png`)
+            yield* visit
+            const paragraph = page.locator('#messages [data-turn="user"]', { hasText: 'End of paragraph.' })
+            const toggle = paragraph.locator('[data-part="message-lines"]')
+            yield* Effect.promise(() => paragraph.locator('[data-part="message-folded"]').waitFor())
+            yield* Effect.promise(() => toggle.click())
+            yield* Effect.promise(() => paragraph.locator('[data-part="message-text"]').waitFor())
+            assert.strictEqual(yield* Effect.promise(() => toggle.innerText()), 'Show less')
+            yield* Effect.promise(() => toggle.click())
+            yield* Effect.promise(() => paragraph.locator('[data-part="message-folded"]').waitFor())
             yield* Effect.promise(() => page.close())
           }
           assert.deepStrictEqual(pageErrors, [])
@@ -293,7 +320,8 @@ describe('web: a thread opens with its long rows folded, and reads the rest when
 
             yield* Effect.promise(() => page.locator(`[data-part="turn-rail"] [data-turn-seq="${seq}"]`).click())
             yield* seeVisible(page, target, 20_000)
-            const landed = yield* settled(page, `Question ${turn}:`)
+            const landed = yield* settled(page, turn)
+            const layouts = [landed.layout]
             assert.isTrue(landed.held, `the jump lands on the turn and holds (top ${landed.top} of ${landed.height})`)
             yield* paths.shoot(page, `folded-thread/${viewport.name}-04-jumped.png`)
 
@@ -303,7 +331,8 @@ describe('web: a thread opens with its long rows folded, and reads the rest when
               assert.strictEqual(yield* Effect.promise(() => page.locator(row, { hasText: inReport }).count()), 0, `report ${neighbour} arrives folded`)
               yield* Effect.promise(() => page.locator(`${row} [data-part="message-lines"]`).dispatchEvent('click'))
               yield* Effect.promise(() => page.locator(row, { hasText: inReport }).waitFor({ state: 'attached', timeout: 15_000 }))
-              const after = yield* settled(page, `Question ${turn}:`)
+              const after = yield* settled(page, turn)
+              layouts.push(after.layout)
               assert.isTrue(after.held, `the turn is in view after report ${neighbour} was read (top ${after.top} of ${after.height})`)
               assert.isAtMost(Math.abs(after.top - landed.top), 2, `reading report ${neighbour} moved the turn from ${landed.top} to ${after.top}`)
             }
@@ -317,9 +346,17 @@ describe('web: a thread opens with its long rows folded, and reads the rest when
               yield* Effect.promise(() =>
                 page.locator(`#messages [data-mail="${mailId(neighbour)}"]`, { hasText: inReport }).waitFor({ state: 'attached', timeout: 20_000 }),
               )
-            const back = yield* settled(page, `Question ${turn}:`)
+            const back = yield* settled(page, turn)
+            const evidence = JSON.stringify({
+              viewport: viewport.name,
+              turn,
+              first: layouts[0],
+              aboveOpen: layouts[1],
+              bothOpen: layouts[2],
+              back: back.layout,
+            })
             assert.isTrue(back.held, `a jump back lands on the turn with both reports open (top ${back.top} of ${back.height})`)
-            assert.isAtMost(Math.abs(back.top - landed.top), 2, `the jump back put the turn at ${back.top}, not ${landed.top}`)
+            assert.isAtMost(Math.abs(back.top - landed.top), 2, `the jump back put the turn at ${back.top}, not ${landed.top}. ${evidence}`)
             yield* Effect.promise(() => page.close())
           }
           assert.deepStrictEqual(pageErrors, [])

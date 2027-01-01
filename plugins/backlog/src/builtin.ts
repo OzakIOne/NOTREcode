@@ -8,7 +8,7 @@ const hasSources = Schema.is(Schema.Struct({ sources: Schema.Json }))
 /**
  * The backlog (`backlog.*`): a board of items linked to threads, runs, reviews and workspaces, with claims, `b:<id>`
  * references and tracker sync. Off by default like the prompt library (its setup migrates SQLite tables); configuring a
- * tracker source turns it on. Tracker tokens resolve through the runtime's `Secrets`, server-side only.
+ * tracker source enables it. Tracker tokens resolve through the runtime's `Secrets`, server-side only.
  */
 export const backlogBuiltin = {
   id: 'backlog',
@@ -21,15 +21,15 @@ export const backlogBuiltin = {
     area: 'general' as const,
     name: 'Backlog',
     requires: { plugins: ['threads', 'runs'] },
-    capabilities: { operations: ['backlog.*'], permissions: ['process', 'net'] as const },
+    capabilities: { operations: ['backlog.*', 'outside-sync.*'], permissions: ['process', 'net'] as const },
   },
   load: async (config: BacklogSettings) => {
-    const [{ backlogPlugin }, { operations }] = await Promise.all([import('./plugin.ts'), import('./contracts.ts')])
+    const { backlogOperations, backlogPlugin } = await import('./plugin.ts')
     return [
       definePlugin({
         id: 'backlog',
         version: '0.1.0',
-        operations,
+        operations: backlogOperations,
         setup: Effect.gen(function* () {
           const secrets = yield* Secrets
           return yield* backlogPlugin({ ...config, resolveSecret: ref => secrets.resolve(ref) }).setup

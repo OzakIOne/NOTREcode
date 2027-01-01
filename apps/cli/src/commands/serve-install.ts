@@ -1,4 +1,5 @@
 import { Host, type HostShape } from '@notrecode/host'
+import { SourcePin } from '@notrecode/host/source-revision'
 import { ConfigStores, notreCommandFor, OwnerTokens, ProfileName, runtimePaths, ServerBind, UserProfiles } from '@notrecode/runtime'
 import { captureProcess } from '@notrecode/kernel/bounded-output'
 import { Duration, Effect, FileSystem, Option, Path, Schedule, Schema } from 'effect'
@@ -114,7 +115,12 @@ const systemdEnvironment = (name: string, value: string): string =>
 
 /** The user unit: one file, no root, `systemctl --user` from the account that installed it. */
 const systemdUnit = (options: ServiceUnitOptions): string => {
-  const execStart = [options.command.executable, ...options.command.args].map(systemdArgument).join(' ')
+  // ExecStart expands dollars even inside double quotes. Leave expansion to the source launcher's shell.
+  const execStart = [options.command.executable, ...options.command.args]
+    .map(systemdArgument)
+    .join(' ')
+    .replaceAll('$', () => '$$')
+    .replaceAll('%', '%%')
   return `[Unit]
 Description=NOTREcode server (notre serve on ${options.host}:${options.port})
 After=network-online.target
@@ -203,9 +209,27 @@ export const runProcess = (argv: ReadonlyArray<string>) => {
   )
 }
 
-/** The current executable as argv: a Node checkout passes the heap flags and its script, a compiled binary is its own argv[0]. */
+// Keep the repair in the unit itself. Even main.ts can be missing halfway through a move.
+// $0 is the checkout, leaving "$@" as the original command in the service's working directory.
+const sourceEntry = '/apps/cli/src/main.ts'
+const sourceLauncher = [
+  'set -eu;',
+  'gitdir=$(git -C "$0" rev-parse --absolute-git-dir);',
+  `marker="$gitdir/${SourcePin.cutMoveFile}";`,
+  'if [ -e "$marker" ]; then',
+  '(cd "$0" && sh "$marker") && [ ! -e "$marker" ] || {',
+  'echo "Update incomplete. Run sh \\"$marker\\" and restart the service." >&2; exit 1; };',
+  'fi;',
+  'exec "$@"',
+].join(' ')
+
+/** Only the installed source server needs a pre-Node repair. Keep shutdown and packaged commands direct. */
 const currentCommand = (host: Pick<HostShape, 'execPath' | 'script'>, args: ReadonlyArray<string>): ServiceCommand => {
   const [executable = host.execPath, ...own] = programWords(host)
+  if (args[0] === 'serve' && own.length > 0 && host.script?.endsWith(sourceEntry)) {
+    const root = host.script.slice(0, -sourceEntry.length) || '/'
+    return { executable: '/bin/sh', args: ['-c', sourceLauncher, root, executable, ...own, ...args] }
+  }
   return { executable, args: [...own, ...args] }
 }
 
@@ -271,7 +295,7 @@ export const installServe = Effect.fn('serve install')(function* (options: Insta
   const userHome = environment.HOME
   if (userHome === undefined || userHome.length === 0)
     return yield* failure(
-      'cannot find the OS user config directory: HOME is not set',
+      'cannot find the OS user config folder: HOME is not set',
       'Set HOME to your account home, or pass --dir to write the unit yourself.',
       'config_invalid',
     )
@@ -324,7 +348,7 @@ export const installServe = Effect.fn('serve install')(function* (options: Insta
     .makeDirectory(directory, { recursive: true })
     .pipe(
       Effect.mapError(error =>
-        failure(`cannot create ${directory}: ${error.message}`, 'Check that you own that directory, then retry; or pass --dir to write elsewhere.'),
+        failure(`cannot create ${directory}: ${error.message}`, 'Check that you own that folder, then retry; or pass --dir to write elsewhere.'),
       ),
     )
   // The unit starts in its working directory: on a first install nothing has created the home yet, and systemd fails every
@@ -333,18 +357,18 @@ export const installServe = Effect.fn('serve install')(function* (options: Insta
     .makeDirectory(workingDirectory, { recursive: true, mode: 0o700 })
     .pipe(
       Effect.mapError(error =>
-        failure(`cannot create ${workingDirectory}: ${error.message}`, 'Check that you own its parent directory, then retry; or pass --project <dir>.'),
+        failure(`cannot create ${workingDirectory}: ${error.message}`, 'Check that you own its parent folder, then retry; or pass --project <dir>.'),
       ),
     )
   yield* fs
     .writeFileString(file, systemdUnit(unit))
-    .pipe(Effect.mapError(error => failure(`cannot write ${file}: ${error.message}`, 'Check that you own that directory, then retry.')))
+    .pipe(Effect.mapError(error => failure(`cannot write ${file}: ${error.message}`, 'Check that you own that folder, then retry.')))
   yield* out.line(`unit: wrote ${file}`)
   yield* out.line(`exec: ${runnable.executable} ${runnable.args.join(' ')}`)
   if (options.profile !== undefined) yield* out.line(`profile: serve starts with --profile ${options.profile}`)
   if (explicitHost === '0.0.0.0' || explicitHost === '::')
     yield* out.status(
-      `address: ${resolved.host} is a wildcard, which a browser cannot open: pass --host <the address this machine is reached at> so \`notre web login\` has an origin to mint for`,
+      `address: ${resolved.host} is a wildcard, which a browser cannot open: pass --host <the address this machine is reached at> so \`notre web sign-in\` has an origin to mint for`,
     )
   yield* lingerReport({ host, out })
   const tokens = yield* installationTokens

@@ -57,7 +57,7 @@ const decodeClientData = Schema.decodeUnknownOption(ClientData)
 /** The library and its x509 dependency load on the first passkey request, never with the plugin. */
 const library = Effect.promise(() => import('@simplewebauthn/server'))
 
-const refused = (message: string) => new WebFailure({ message, hint: 'Sign in with a link from `notre web login`, then save a passkey again.' })
+const refused = (message: string) => new WebFailure({ message, hint: 'Sign in with a link from `notre web sign-in`, then save a passkey again.' })
 
 /** The RP ID is the host's name without its port: the passkey works on this name only. */
 const rpIdOf = (host: string): string => host.replace(/:\d+$/u, '').toLowerCase()
@@ -221,7 +221,7 @@ export const makePasskeys = (deps: {
       const address = input.address ?? 'unknown'
       const recent = (failures.get(address) ?? []).filter(time => at - time < 60_000)
       if (recent.length >= failuresPerMinute)
-        return yield* new WebRateLimited({ message: `too many failed passkey sign-ins from ${address}`, hint: 'Wait a minute and try again.' })
+        return yield* new WebRateLimited({ message: `too many failed passkey sign-ins from ${address}`, hint: 'Wait a minute and retry.' })
       const host = input.host.toLowerCase()
       const outcome = yield* verifyAndMint({ ...input, host, at })
       yield* recordRecovery({ host, outcome })

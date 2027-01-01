@@ -535,26 +535,50 @@ counting model and judge calls per scenario:
 | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | 1. `doneWhen` / `node` / verdict on the goal, probe-first, refusal, suite (§7.2)                                           | landed (`Work-Item: fa36qjta`)  |
 | 2. §6 compiled guards C1, C2, C4 under G2 (a): shared clause contract, guards plugin, a `Guard` done condition             | landed (`Work-Item: fa36qjta`)  |
-| 3. Judge agreement report on labelled fixtures (non-gating) and the §5.3 PoC numbers                                       | `CANDIDATE` (§7.4 P1)           |
+| 3. Judge agreement report on labelled fixtures (non-gating) and the §5.3 PoC numbers                                       | `DECIDED` 3s3d7w8b (§7.4 P1)    |
 | 4. Durable steps, `Approval` and `Event` conditions through the plan run; one decide function shared with the plans engine | landed (`Work-Item: fa36qjta`)  |
 | Tamper guard (an agent editing the checks it is judged by)                                                                 | DEFERRED ([31](31-deferred.md)) |
 
-Resume here: slice 3, the judge agreement report on labelled fixtures and the §5.3 PoC numbers (owner to approve first). Nothing
-below is built; §7.4 lists each remaining piece as a proposal.
+Resume here: owner 3s3d7w8b via 1793c9c6 approved slice 3 on 2026-12-31. The non-gating measurements
+below supersede the preliminary shared prompt. Batch verification is pending. No default changes.
+
+**Judge agreement (2026-12-31).** Eight independent ephemeral Codex CLI turns used
+`judgeSystem`, `judgePrompt` and `readVerdict` from the production judge. The CLI included repository instructions.
+The scorer in `verification/bench/judge-agreement/report.ts` found 6/8 agreement, no missing answers and no
+false positives. Both false negatives (a and h) showed a passing cart run without saying when the cart was edited.
+The criterion required a pass after the latest edit. Clarify that boundary before drawing conclusions about other
+transcripts. This sample covers one model and bypasses the surrounding `decide.ask` operation.
+
+**§5.3 scratch replication (2026-12-31).** Same source tree as 7ae9418e, fresh homes, ABC/BCA/CAB.
+All nine finished green with the same cart line. A and B changed addition to multiplication. C began fixed.
+Each repetition of an arm gave the same counts. Cost uses catalog rates in microdollars, estimated from CLI usage.
+
+| Arm | CLI turns | Input | Cached | Output | Estimated µ$ | Rounds | Probes | Check receipts | Plan receipts |
+| --- | --------- | ----- | ------ | ------ | ------------ | ------ | ------ | -------------- | ------------- |
+| A   | 1         | 14917 | 9344   | 18     | 49042        | 1      | 0      | 2              | 0             |
+| B   | 1         | 14916 | 9344   | 18     | 49034        | 2      | 2      | 3              | 2             |
+| C   | 0         | 0     | 0      | 0      | 0            | 2      | 2      | 2              | 2             |
+
+B missed the 50% bar at 14,934 / 14,935 tokens (99.99%). C met the zero-call and zero-token bar three times.
+The scratch runtime recorded `usage.requests`, `checks.run` receipts and plan activities. Only one test host ran
+the JavaScript type contract and cart examples. The type contract checked runtime types. A bounded CLI adapter
+supplied the failing example and accepted only the exact corrected line. This isolates probe behaviour but leaves
+normal agent-loop discovery, tool costs and static compilation unmeasured. The combined table and raw records
+are under `.tmp/judge-agreement/2026-12-31/` in `combined.md`, `independent/`, `arms/` and `fleet.json`.
 
 ### 7.4 Proposals (2026-12-19, not built)
 
 Each row is `CANDIDATE`: an assistant proposal, not a decision, until the owner approves it.
 
-| #   | Proposal                                                                                                                                                           | From       | Status                                                                                                       |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| P1  | Slice 3: a judge agreement report on labelled fixtures (non-gating), and the §5.3 PoC numbers for the land-and-fix loop's 3 arms                                   | §5.3, §7.3 | `CANDIDATE`                                                                                                  |
-| P2  | Slice 4: durable steps, `Approval` and `Event` conditions through the plan run, one decide function shared with the plans engine                                   | §7.3       | `DONE`: waits start a plan (`goal.planId`), no round while only waits are left; `ConditionProbes` shared     |
-| P3  | C3: `guards.compile`, a sentence to a guard, with fixtures and the deterministic review rendering (G6, G7)                                                         | §6.5       | `DONE`                                                                                                       |
-| P4  | C4 rest: a plan step's `Guard` condition with probe, a guard as a trigger source, a guard as a `decide` rule (G5)                                                  | §6.5       | `DONE`                                                                                                       |
-| P5  | C5: shadow evaluation, memo and revision proposals (G7–G9), and the S5 token meter reading what a guard saved                                                      | §6.5       | `DONE`: shadow, memo, proposals, S5 meter (usage rows carry their run id)                                    |
-| P6  | The §6.8 read additions guards do not have yet: E2 fetch reads (gh/jj/git in R4; HTTP GET not built), dependent reads, `maxAge` on a read, a count for `satisfies` | §6.8       | `DONE` but the HTTP GET fetch read                                                                           |
-| P7  | Recorded CLI evidence for the `notre guards …` verbs; the features surfaces cap (130) is full, so this needs a surface freed or the cap reviewed                   | §6.5       | `DONE`: `guards-{list,get,eval,review}.txt` recorded; recordings cover the cli surface, so the cap stays 130 |
+| #   | Proposal                                                                                                                                                                     | From       | Status                                                                                                        |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------- |
+| P1  | Slice 3: the non-gating judge report found false negatives on fixtures a and h. The three-arm scratch probe left the full production loop unmeasured.                        | §5.3, §7.3 | `OPEN` 25f62ca7. Do not rely on `Judge` until both errors are fixed and the full production loop is measured. |
+| P2  | Slice 4: durable steps, `Approval` and `Event` conditions through the plan run, one decide function shared with the plans engine                                             | §7.3       | `DONE`: waits start a plan (`goal.planId`), no round while only waits are left; `ConditionProbes` shared      |
+| P3  | C3: `guards.compile`, a sentence to a guard, with fixtures and the deterministic review rendering (G6, G7)                                                                   | §6.5       | `DONE`                                                                                                        |
+| P4  | C4 rest: a plan step's `Guard` condition with probe, a guard as a trigger source, a guard as a `decide` rule (G5)                                                            | §6.5       | `DONE`                                                                                                        |
+| P5  | C5: shadow evaluation, memo and revision proposals (G7–G9), and the S5 token meter reading what a guard saved                                                                | §6.5       | `DONE`: shadow, memo, proposals, S5 meter (usage rows carry their run id)                                     |
+| P6  | The §6.8 read additions guards do not have yet: E2 fetch reads (gh/jj/git in R4, HTTP GET as the `Fetch` read), dependent reads, `maxAge` on a read, a count for `satisfies` | §6.8       | `DONE`: the `Fetch` read (`plugins/guards/test/guards.test.ts` › guards fetch read)                           |
+| P7  | Recorded CLI evidence for the `notre guards …` verbs; the features surfaces cap (130) is full, so this needs a surface freed or the cap reviewed                             | §6.5       | `DONE`: `guards-{list,get,eval,review}.txt` recorded; recordings cover the cli surface, so the cap stays 130  |
 
 ### 7.5 Self-heal: a judge's second opinion when a condition fails (2026-12-20)
 

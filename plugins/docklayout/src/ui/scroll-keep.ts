@@ -1,23 +1,4 @@
-/** One scrolled element, by its child-index path from the swapped view's container: a swapped body keeps the markup shape. */
-interface SavedScroll {
-  readonly container: Element
-  readonly path: ReadonlyArray<number>
-  readonly top: number
-  readonly left: number
-  readonly element: Element
-}
-
-const scrollPathOf = (element: Element, root: Element): ReadonlyArray<number> | undefined => {
-  const path: Array<number> = []
-  let current: Element | null = element
-  while (current !== null && current !== root) {
-    const parent: Element | null = current.parentElement
-    if (parent === null) return undefined
-    path.unshift(Array.prototype.indexOf.call(parent.children, current))
-    current = parent
-  }
-  return current === root ? path : undefined
-}
+import type { SavedScroll } from './scroll-capture.ts'
 
 const scrollElementAt = (root: Element, path: ReadonlyArray<number>): Element | null => {
   let current: Element | null = root
@@ -30,13 +11,10 @@ const scrollElementAt = (root: Element, path: ReadonlyArray<number>): Element | 
 
 const interactionEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 
-const containersFor = (key: string): ReadonlyArray<Element> =>
-  typeof document === 'undefined' ? [] : Array.from(document.querySelectorAll(`[data-wb-swap-key="${CSS.escape(key)}"]`))
-
 /** Saves and restores the scroll offsets inside one swapped view. */
 export interface ScrollKeeper {
-  /** Captures the offsets inside the container of the view `key` before the old body leaves: the new body starts at zero. */
-  readonly capture: (key: string) => void
+  /** Keeps the offsets `captureScrolls` read before the old body left: the new body starts at zero. */
+  readonly keep: (fresh: ReadonlyArray<SavedScroll>) => void
   /** Restores once the new body mounts; waits, bounded, while the swapped body is still loading. */
   readonly restore: () => void
 }
@@ -101,25 +79,15 @@ export const makeScrollKeeper = (): ScrollKeeper => {
     if (pending.length > 0 && attempts < 600) frame = requestAnimationFrame(step)
     else stop()
   }
+  // A waiting offset survives another swap of the same container, which happens when two edits land before its
+  // content loads: only a fresh offset on that element's own path replaces it.
+  const keep = (fresh: ReadonlyArray<SavedScroll>) => {
+    const replaced = (waiting: SavedScroll) => fresh.some(next => next.container === waiting.container && next.path.join() === waiting.path.join())
+    pending = [...pending.filter(saved => !replaced(saved)), ...fresh]
+    attempts = 0
+  }
   return {
-    capture: key => {
-      const containers = containersFor(key)
-      const fresh: Array<SavedScroll> = []
-      for (const container of containers) {
-        const save = (element: Element) => {
-          if (element.scrollTop === 0 && element.scrollLeft === 0) return
-          const path = scrollPathOf(element, container)
-          if (path !== undefined) fresh.push({ container, path, top: element.scrollTop, left: element.scrollLeft, element })
-        }
-        save(container)
-        for (const element of container.querySelectorAll('*')) save(element)
-      }
-      // A waiting offset survives another swap of the same container, which happens when two edits land before its
-      // content loads: only a fresh offset on that element's own path replaces it.
-      const replaced = (waiting: SavedScroll) => fresh.some(next => next.container === waiting.container && next.path.join() === waiting.path.join())
-      pending = [...pending.filter(saved => !replaced(saved)), ...fresh]
-      attempts = 0
-    },
+    keep,
     restore: () => {
       if (pending.length === 0 || frame !== null) return
       frame = requestAnimationFrame(step)

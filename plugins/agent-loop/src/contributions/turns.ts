@@ -1,5 +1,6 @@
 import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { contribute } from '@notrecode/kernel/contribution'
+import { ContentHash } from '@notrecode/kernel/hash'
 import { Participants, CurrentInvocation, callerIsPerson, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { modelsUnserved } from '@notrecode/models/contracts/serving'
@@ -188,7 +189,7 @@ const turnChoice = Effect.fnUntraced(function* (
     readonly start?: string | undefined
   },
 ) {
-  const overrides = yield* ThreadSettings.overrides(input.threadId)
+  const overrides = yield* ThreadSettings.overrides(input.threadId, ['model'])
   const preset = yield* AgentPresets.presetFor(input.threadId, input.agent.presetId)
   const model = yield* sources.modelFor(
     input.agent,
@@ -347,7 +348,7 @@ const runtimeOfModel = Effect.fnUntraced(function* (sources: AgentLoopSources, m
 })
 
 /**
- * The CLI runtimes whose catalog lists a bare model id (`gpt-6.1-sol`, the label a picker shows), as the namespaced id
+ * The agent CLIs whose catalog lists a bare model id (`gpt-6.1-sol`, the label a picker shows), as the namespaced id
  * each runs it under. The catalogs the runtimes already know first; when none lists it, each CLI is read once (no
  * tokens), since this process may never have read one and the turn fails without it.
  */
@@ -378,7 +379,7 @@ const listingIn = Effect.fnUntraced(function* (model: string, readModels: boolea
  * the runtime through its model, and its brief was dropped.
  */
 const threadRole = (sources: AgentLoopSources, threadId: string) =>
-  Effect.map(ThreadSettings.overrides(threadId), overrides => {
+  Effect.map(ThreadSettings.overrides(threadId, ['agent']), overrides => {
     const id = Option.getOrUndefined(overrides.agent)
     return sources.settings.agents.some(agent => agent.id === id) ? id : undefined
   })
@@ -394,7 +395,7 @@ const cliMove = (turn: { readonly threadId: string; readonly agent: ResolvedAgen
 
 /** `agent.cliFallback`: `cliMove` for the turn a bare `agent.run` would start on the thread now. */
 const nextCliMove = Effect.fn('agent cli fallback')(function* (sources: AgentLoopSources, input: typeof agentCliFallback.input.Type) {
-  const overrides = yield* ThreadSettings.overrides(input.threadId)
+  const overrides = yield* ThreadSettings.overrides(input.threadId, ['agent', 'route'])
   const named = input.agent ?? Option.getOrUndefined(overrides.agent)
   // An agent a CLI already runs has no API account to leave.
   if (sources.settings.agents.find(entry => entry.id === named)?.harness !== undefined) return null
@@ -425,6 +426,12 @@ const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) 
     return startTurnHolding(sources, call, held).pipe(Effect.onExit(() => Effect.sync(() => giveBack(sources, held))))
   })
 
+/** The run id a retry of one keyed call finds again. It has the shape of every other run id: lists show its first eight characters. */
+const keyedRunId = (key: readonly [caller: string, thread: string, key: string]) => {
+  const text = JSON.stringify(key)
+  return `${ContentHash.long(text)}${ContentHash.long(`run:${text}`)}`.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/u, '$1-$2-$3-$4-$5')
+}
+
 const startTurnHolding = (sources: AgentLoopSources, call: typeof agentRun.input.Type, held: HeldClaim) =>
   Effect.gen(function* () {
     const { settings, turnState } = sources
@@ -434,12 +441,24 @@ const startTurnHolding = (sources: AgentLoopSources, call: typeof agentRun.input
     const handoff = ({ idempotencyKey: _key, ...turn }: typeof agentRun.input.Type) =>
       kernel.invoke(agentRun, turn).pipe(AskedAddress.partOf(agentRun.id, turn.threadId))
     const caller = yield* CurrentInvocation
+    // The run can outlive a crash before the kernel saves the reply. Recover it
+    // before routing, posting a message or deciding there's nothing left to run.
+    let requestedRunId = call.runId
+    if (call.idempotencyKey !== undefined) {
+      requestedRunId ??= keyedRunId([caller.participant.id, call.threadId, call.idempotencyKey])
+      const prior = yield* Turns.loadTurn(requestedRunId).pipe(Effect.catchTag('AgentRunNotFound', () => Effect.succeed(undefined)))
+      if (prior !== undefined) {
+        if (prior.turn.threadId !== call.threadId || prior.turn.user.id !== caller.participant.id)
+          return yield* new AgentLoopFailure({ message: 'This run id belongs to another turn.', hint: 'Start the turn with a fresh run id.' })
+        return { runId: requestedRunId, started: false, state: prior.detail.state, eventsFrom: yield* sources.busHead }
+      }
+    }
     // A model id names its runtime: an unnamed turn that asks for `claude-code/…` runs on claude-code, whatever the
     // thread's own agent is. So does a turn naming a role of this loop's own (the composer's agent select), whose model
     // the model picker chose apart.
     // A thread's own agent and model (`config.set --thread`) apply unless the caller names one; its preset's model
     // comes after both, before the agent's own.
-    const overrides = yield* ThreadSettings.overrides(call.threadId)
+    const overrides = yield* ThreadSettings.overrides(call.threadId, ['agent', 'model', 'route'])
     const savedRoute = Option.getOrUndefined(overrides.route)
     const input = call.route === undefined ? call : { ...call, route: RoutePick.stated({ route: call.route, kept: savedRoute, person: yield* callerIsPerson }) }
     const threadAgent = Option.getOrUndefined(overrides.agent)
@@ -545,7 +564,7 @@ const startTurnHolding = (sources: AgentLoopSources, call: typeof agentRun.input
     if (input.execution !== undefined)
       return yield* new AgentLoopFailure({
         message: `the native loop cannot run a turn bound to ${input.execution.account} on worker ${input.execution.workerId}`,
-        hint: `Name the external runtime that runs that CLI (agent.run with agent: "vibe" or "codex" plus the same execution), or drop \`execution\` to run the turn natively here.`,
+        hint: `Name the agent CLI that runs that CLI (agent.run with agent: "vibe" or "codex" plus the same execution), or drop \`execution\` to run the turn natively here.`,
       })
     const agent = yield* settings.agent(named)
     // Owner 2026-12-16 (Q-B): the route a thread remembers is never swapped once it cannot run (its account removed, its
@@ -610,7 +629,7 @@ const startTurnHolding = (sources: AgentLoopSources, call: typeof agentRun.input
         const runnable = pending || (input.retry === true && (yield* hasPending({ threadId: thread.id, seenThrough: 0, selfId: agent.participantId })))
         if (!runnable) return yield* new NothingToRun({ thread: thread.id, hint: nothingToRunHint })
 
-        const runId = input.runId ?? WallClock.randomId()
+        const runId = requestedRunId ?? WallClock.randomId()
         turnState.active.set(thread.id, runId)
         held.threadId = thread.id
         held.runId = runId

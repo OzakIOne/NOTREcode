@@ -7,17 +7,21 @@ import { budgeted, TestShards } from '../../plugins/project-checks/src/test-budg
 import { advise, formatAdvise } from '../../plugins/project-checks/src/test-advise.ts'
 import { Related } from '../../plugins/project-checks/src/related.ts'
 import { recordOf, type Selection, select, TestSelectCore, TestSelectFailed, traceOf, whyLines } from '../../plugins/project-checks/src/test-select.ts'
+import { ChangedFiles } from '../test-remote/changed.ts'
+import { Orchestrator } from '../test-remote/orchestrator.ts'
 
 /**
  * `node --run test:select [--base <rev>] [--json] [--run]`: the `unit` test files a change has to run, answered from
  * Vitest's record of what each file loaded. `--run` hands them to `vitest run`; a change no record can carry (a
  * toolchain file, a file added, deleted or renamed, a modified input no record names, no record) runs the whole `unit`
- * project instead, and a change that selects no file starts nothing at all. `--advise` answers the other question: which
+ * project instead, unless this machine sends checks to the fleet: then `--run` refuses it and names the fleet command;
+ * without a fleet it runs only the touched and nearest unit files and leaves the rest to CI or the landing gate; only
+ * `--allow-local` (or a CI opt-in) runs the whole project here. A change that selects no file starts nothing at all. `--advise` answers the other question: which
  * input files cost the most when they change, by the recorded seconds of the unit files that read them.
  */
 
 const usage = [
-  'node tooling/test-select/main.ts [--base <rev>] [--json] [--why] [--run] [--budget <seconds>] [--sample-unrecorded] [--wall <seconds> --hosts <shard-hosts.tsv>] [--max-file <seconds>] [--file-overhead <seconds>] [--related] [--red-before <file>] [--no-refill] [--durations <results.json>]',
+  'node tooling/test-select/main.ts [--base <rev>] [--json] [--why] [--run] [--allow-local] [--budget <seconds>] [--sample-unrecorded] [--wall <seconds> --hosts <shard-hosts.tsv>] [--max-file <seconds>] [--file-overhead <seconds>] [--related] [--red-before <file>] [--no-refill] [--durations <results.json>]',
   'node tooling/test-select/main.ts --advise [--json] [--durations <results.json>]',
   '',
   "`node --run test:select`: the unit test files this checkout's change has to run, from the record of what every test",
@@ -30,8 +34,11 @@ const usage = [
   '--why         also print why: what the answer added beyond the record, each inert path (`comment-only`: a source',
   '              edit that only moved comments or whitespace; `docs-only`: a note or evidence file no traced test',
   '              reads), or the paths that forced a full run',
-  '--run         run what it selected with `vitest run`, which records the map again (or the whole unit project when it',
-  '              selected a full run); no file selected starts no Vitest at all, and `0` exits mean that',
+  '--run         run what it selected with `vitest run`, which records the map again (a full selection runs the whole',
+  '              project only with --allow-local or a CI opt-in: with fleet workers it is refused naming the fleet',
+  '              command, and without one only the touched and nearest tests run here); no file selected starts no Vitest',
+  '              at all, and `0` exits mean that',
+  '--allow-local  with --run, run a full unit project here in spite of the fleet guard',
   '--budget <s>  run the files closest to the change until <s> recorded seconds are spent (touched tests and tree guards',
   '              always), and list the rest as `deferred`',
   '--sample-unrecorded  with --budget, treat a record whose unrecorded files alone would cost more than <s> as no record:',
@@ -76,6 +83,7 @@ interface Options {
   json: boolean
   why: boolean
   run: boolean
+  allowLocal: boolean
   help: boolean
   budget?: number | undefined
   maxFile: number
@@ -96,6 +104,7 @@ const options = Effect.fn('test-select options')(function* (args: ReadonlyArray<
     json: false,
     why: false,
     run: false,
+    allowLocal: false,
     help: false,
     maxFile: 90,
     fileOverhead: 0,
@@ -141,6 +150,7 @@ const options = Effect.fn('test-select options')(function* (args: ReadonlyArray<
     else if (arg === '--json') parsed.json = true
     else if (arg === '--why') parsed.why = true
     else if (arg === '--run') parsed.run = true
+    else if (arg === '--allow-local') parsed.allowLocal = true
     else if (arg === '--advise') parsed.advise = true
     else if (arg === '--related') parsed.related = true
     else if (arg === '--no-refill') parsed.refill = false
@@ -160,7 +170,7 @@ const options = Effect.fn('test-select options')(function* (args: ReadonlyArray<
 const unknown = (arg: string) =>
   new UsageError({
     message: `test-select: unknown argument \`${arg}\``,
-    hint: 'Run `node --run test:select --help` for its flags: --base, --json, --why, --run, --budget, --sample-unrecorded, --wall, --hosts, --max-file, --file-overhead, --related, --red-before, --no-refill and --durations.',
+    hint: 'Run `node --run test:select --help` for its flags: --base, --json, --why, --run, --allow-local, --budget, --sample-unrecorded, --wall, --hosts, --max-file, --file-overhead, --related, --red-before, --no-refill and --durations.',
   })
 /**
  * What the answer adds beyond the record, in the words the `Selection` uses: a change that touches a contributed command
@@ -211,17 +221,56 @@ const summary = (selection: Selection) =>
         ].join('\n')
 
 /**
+ * What a Full selection does on this host, decided from two facts: whether the local opt-in is on (`--allow-local` or a
+ * CI opt-in) and whether this machine sends checks to the fleet. The opt-in wins; beside a fleet the whole project is
+ * refused and the fleet command named; otherwise only the touched and nearest files run here.
+ */
+export const fullRunChoice = (input: { readonly allowed: boolean; readonly fleet: boolean }): 'whole' | 'refuse' | 'narrow' =>
+  input.allowed ? 'whole' : input.fleet ? 'refuse' : 'narrow'
+
+/**
  * `vitest run` over what was selected, inheriting the terminal, so a reader sees the run itself: the selected files, or
  * the whole `unit` project for a full run. `--experimental.recordDependencies` is passed explicitly, because a run is
  * what refreshes the map the next selection reads — the checkout's config turning it on is a default, not a promise. A
  * selection with no file starts nothing: `vitest run` without a filter is the whole project, which is the one answer an
  * empty selection must never become.
  */
-const run = Effect.fn('test-select run')(function* (input: { readonly root: string; readonly selection: Selection }) {
+const run = Effect.fn('test-select run')(function* (input: {
+  readonly root: string
+  readonly selection: Selection
+  readonly allowLocal: boolean
+  /** Every path the change touched; `selection.paths` alone is only what decided a Full refusal. */
+  readonly changed?: ReadonlyArray<string> | undefined
+}) {
   if (input.selection._tag === 'Selected' && input.selection.files.length === 0) return 0
+  let files: ReadonlyArray<string> = input.selection._tag === 'Selected' ? [...input.selection.files] : []
+  if (input.selection._tag === 'Full') {
+    const allowed = yield* Orchestrator.allowsLocal(input.allowLocal)
+    const choice = fullRunChoice({ allowed, fleet: allowed ? false : yield* Orchestrator.sendsToFleet(input.root) })
+    if (choice === 'whole') {
+      // The explicit opt-in runs the whole unit project here.
+    } else if (choice === 'refuse') {
+      yield* Orchestrator.refuseWholeRepo({
+        cwd: input.root,
+        what: 'A run of every unit test',
+        fleet: 'node --run test:remote -- unit --changed --typecheck',
+        scoped: 'node --run t -- <test file>',
+        allowLocal: input.allowLocal,
+      })
+    } else {
+      const narrowed = yield* ChangedFiles.ofSelection({
+        root: input.root,
+        selection: input.selection,
+        changed: input.changed ?? input.selection.paths,
+        guards: 'touched',
+      })
+      files = narrowed.files
+      yield* Console.log(`test-select: ${String(files.length)} touched and nearest unit file(s) run here; ${ChangedFiles.restLine}.`)
+      if (files.length === 0) return 0
+    }
+  }
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const files = input.selection._tag === 'Selected' ? [...input.selection.files] : []
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* spawner.spawn(
@@ -273,7 +322,7 @@ const program = Effect.gen(function* () {
         .map(line => `why: ${line}`)
         .join('\n'),
     )
-  if (flags.run) yield* (yield* Host).setExitCode(yield* run({ root: answer.root, selection }))
+  if (flags.run) yield* (yield* Host).setExitCode(yield* run({ root: answer.root, selection, allowLocal: flags.allowLocal, changed: answer.changed }))
 })
 
 const Results = Schema.fromJsonString(
@@ -394,10 +443,11 @@ const budget = Effect.fn('test-select budget')(function* (input: {
 /** One line naming what went wrong, one naming the recovery; both errors report themselves, so the runtime prints once. */
 const reported = (error: TestSelectFailed | UsageError) => Effect.andThen(Console.error(`${error.message}\n${error.hint}`), Effect.fail(error))
 
-NodeRuntime.runMain(
-  program.pipe(
-    Effect.catchTag('TestSelectFailed', reported),
-    Effect.catchTag('UsageError', reported),
-    Effect.provide(Layer.mergeAll(NodeServices.layer, layerNode)),
-  ),
-)
+if (import.meta.main)
+  NodeRuntime.runMain(
+    program.pipe(
+      Effect.catchTag('TestSelectFailed', reported),
+      Effect.catchTag('UsageError', reported),
+      Effect.provide(Layer.mergeAll(NodeServices.layer, layerNode)),
+    ),
+  )

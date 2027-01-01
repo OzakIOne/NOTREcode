@@ -89,7 +89,7 @@ const make = Effect.fn('command bundle make')(function* (options: { readonly dir
   const stale = Effect.gen(function* () {
     if (!(yield* scriptExists)) return null
     const written = (yield* fs.readFileString(path.join(dist, '.source-commit')).pipe(Effect.orElseSucceed(() => ''))).trim()
-    const commit = /^[\da-f]{40,64}$/u.test(written) ? written : null
+    const commit = /^[\da-f]{40,64}$/u.test(written) && (yield* exists) ? written : null
     const head = Option.getOrNull(yield* git(['rev-parse', 'HEAD']))
     if (commit !== null && commit === head) return null
     const unknown: StaleBundle = { commit, head, behind: null, files: null }
@@ -156,7 +156,7 @@ const make = Effect.fn('command bundle make')(function* (options: { readonly dir
    */
   const buildNow = Effect.fn('command bundle build')(function* (input: { readonly yielding: boolean }) {
     const lock = Option.getOrNull(yield* lockPath)
-    if (lock === null) return `git could not name the git directory of ${directory}`
+    if (lock === null) return `git could not name the git folder of ${directory}`
     if ((yield* running) !== null) return `another build of the command still runs (${lock})`
     const script = `(set -C; echo $$ > ${quote(lock)}) 2>/dev/null || exit ${lockHeld}; exec ${build.map(quote).join(' ')}`
     const [command, args] = yield* LaunchPriority.shellCommand({

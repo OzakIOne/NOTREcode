@@ -42,7 +42,7 @@ import { type FleetLink, fleetHostOf, fleetLink } from '@notrecode/web-plugin/fl
 import { ThreadAccess } from '@notrecode/threads/web/thread-rights'
 import { pageUrl } from '@notrecode/web-plugin/page-url'
 import { PanelParts, panelIcons } from '@notrecode/web-plugin/panel'
-import { TurnScope, turnUrl } from '@notrecode/threads/web/turn-scope'
+import { TurnScope, turnScopeLabels, turnUrl } from '@notrecode/threads/web/turn-scope'
 import { ScrubberEvents } from '@notrecode/threads/web/scrub'
 import { ThreadReplayEvent, type ThreadReplayState } from '@notrecode/threads/web/thread-replay'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -50,6 +50,7 @@ import type { TurnsRead } from './message-rows.ts'
 import { YourMessages } from './your-messages-button.ts'
 import { registerReloadSave } from '@notrecode/web-plugin/reload-save'
 import { ScrollPlace } from '@notrecode/web-plugin/scroll-place'
+import { ReloadIsland } from './reload-island.ts'
 import { isFollowing, ReadingPlace, ReloadScroll, tellPlaces } from './reload-scroll.ts'
 import {
   decodeRoutePick,
@@ -133,6 +134,7 @@ const readingPlace = (scroller: Element): ReadingPlace => {
  */
 const saveReloadPlace = () => {
   const panels = globalThis.document?.querySelectorAll('[data-thread-panel]') ?? []
+  ReloadIsland.save(panels, WallClock.currentTimeMillis())
   for (const panel of panels) {
     const threadId = panel.getAttribute('data-thread-panel') ?? ''
     const scroller = panel.querySelector('[data-part="thread-scroll"]')
@@ -198,6 +200,7 @@ export const ThreadPanelModel = Schema.Struct({
   outbox: Schema.NullOr(ThreadPanelOut),
   runControl: RunControlModel,
   threadView: ThreadViewModel,
+  reloadHeight: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   /** Where this panel's reader was in the thread; null lets a fresh thread land on its unread line. */
   reading: Schema.NullOr(ReadingPlace),
   /** The newest message there was when the reader left it, 0 when none was loaded: what came later is "2 new". */
@@ -258,6 +261,8 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   GotThreadViewMessage: { message: ThreadViewMessage },
   /** A rail mark was pressed: that turn's message, scrolled to — read around first when the page has not loaded it. */
   PressedTurn: { seq: Schema.Number },
+  /** A hand reached the rail: its cards are about to show the turns' words. */
+  ReachedTurns: {},
   PickedTurnScope: { panel: Schema.String, scope: TurnScope },
   ReadTurnScope: { scope: TurnScope },
   SavedTurnScope: {},
@@ -632,7 +637,7 @@ const dropRefusal = (model: ThreadPanelModel): string => {
   if (model.threadView.threadId !== '') {
     const reader = ThreadAccess.readerOf(model.threadView.rights)
     if (reader === 'comment') return 'Comment only: this thread takes no files'
-    if (reader === 'view') return 'View only: this thread takes no files'
+    if (reader === 'view') return 'Can view: this thread takes no files'
   }
   return ''
 }
@@ -745,6 +750,10 @@ const approvalFollowed = (view: ThreadPanelModel['threadView'], before: RunContr
   }
 }
 
+/** The thread view reads its turns' words, once: what the Messages list and the rail's cards show. */
+const wantWords = (model: ThreadPanelModel): ThreadPanelStep =>
+  threadViewStepped(model, ThreadViewPart.update(model.threadView, ThreadViewMessage.WantedWords({ threadId: model.threadView.threadId })))
+
 const threadViewStepped = (model: ThreadPanelModel, step: ThreadViewStep): ThreadPanelStep => {
   const stays = model.threadView.threadId === step.model.threadId
   const next = { ...model, threadView: step.model, ...(stays ? {} : { reading: null, messages: closedMessages, returnTo: null }) }
@@ -844,8 +853,11 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
     ToggledMessages: (message): ThreadPanelStep => {
       const open = (message.open ?? !model.messages.open) && turnsOf(model).length > 0
       if (open === model.messages.open) return { model, commands: [] }
-      return { model: { ...model, messages: { open, at: open ? WallClock.currentTimeMillis() : model.messages.at } }, commands: [] }
+      const next = { ...model, messages: { open, at: open ? WallClock.currentTimeMillis() : model.messages.at } }
+      // The list draws the turns' words: a thread opened on its marks alone reads them now.
+      return open ? wantWords(next) : { model: next, commands: [] }
     },
+    ReachedTurns: (): ThreadPanelStep => wantWords(model),
     // The thread view lands on that message, reading the ones around it when the page has not loaded it. Back goes to
     // where the reader was before the first of several jumps, as Slack's and VS Code's do.
     JumpedToMessage: (message): ThreadPanelStep => {
@@ -1039,7 +1051,7 @@ const lineOf = <M>(model: ThreadPanelModel, wrap: (message: ThreadPanelMessage) 
     ...(queued === undefined ? {} : { own: { id: 'agent-loop.queue', title: 'Queue', text: queued === 0 ? null : `${String(queued)} queued` } }),
     open: model.status.open,
     asks: requestOnComposer(model),
-    // What this page sees move: the queue, the turn, and each tool that ended (it may have armed an automation).
+    // What this page sees move: the queue, the turn, and each tool that ended (it may have armed a trigger).
     version: `${String(view.queued)}:${String(model.queue)}:${view.busy ? view.runId : 'idle'}:${String(settled)}`,
     id,
     controls: scopedId('thread-status'),
@@ -1141,6 +1153,7 @@ export const showThread = (
   const opened = openThread(model.threadView, thread.threadId, thread.title, thread.choice, thread.project, thread.draftKey, thread.listFolder)
   return {
     ...model,
+    reloadHeight: ReloadIsland.read(thread.threadId, WallClock.currentTimeMillis()),
     threadView:
       thread.addingProject && !thread.threadId
         ? { ...opened, project: '', start: { ...opened.start, host: '' }, addProject: 'machine', reopenHost: true }
@@ -1429,6 +1442,17 @@ const styles = {
     paneCompact: { display: 'none' },
     phoneLayout: { display: 'none' },
   }),
+  phoneTurnFilter: css.class({
+    display: 'flex',
+    flex: 'none',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 1,
+    paddingInline: 2,
+    fontSize: 'sm',
+    color: 'accent-ink',
+    backgroundColor: 'accent-subtle',
+  }),
   rail: css.class({
     position: 'absolute',
     // Against the conversation, under the header (44 px), so it never runs over the context column. An open find row
@@ -1700,11 +1724,19 @@ const styles = {
     '&:has([data-part="message-lines"][aria-expanded="true"])': { scrollPaddingBottom: 0, $raw: { marginBottom: '0' } },
   }),
   /** The row's height after the last message, so the buttons cover no word of the newest one. */
+  // The region can mount after its panel, and the lazy child after the region. Reserve the same space
+  // through both draws, even when the snapshot has arrived before the child can render its rows.
+  restoringIsland: css.class({
+    '&:not(:has([data-timeline-island]))::before': { content: '""', minHeight: 'var(--reload-height)' },
+    '& [data-timeline-island]:not(:has([data-message-id]))': { minHeight: 'var(--reload-height)' },
+  }),
   clearOfJumps: css.class({
     '&::after': { content: '""', display: 'block', height: '32px' },
     paneNarrow: { '&::after': { height: '52px' } },
     phoneLayout: { '&::after': { height: '52px' } },
     '[data-thread-empty="true"] &': { '&::after': { height: 0 } },
+    // The thread's line stands in that row, over the messages: the newest one ends above it, and the buttons stand on it.
+    '&:has([data-part="thread-lane"] > [data-part="thread-line"])::after': { height: 0 },
   }),
   composerColumn: css.class(columnBase, {
     position: 'relative',
@@ -1767,26 +1799,17 @@ const styles = {
     paddingTop: 0.5,
     paddingInline: 1,
     minWidth: 0,
-    // A phone folds it behind the ⓘ beside the composer's controls (`meterToggle`), and shows it over the card once checked.
+    // On phones, More reveals this row in the composer so even a wrapped row reserves its full height.
     phoneLayout: { display: 'none' },
     '[data-wb-focus] &': { display: 'none' },
     // Spelled whole: nested under `phoneLayout`, the panel's selector would land before `[data-phone]`, not inside it.
+    '&:is([data-phone] *):has([data-ui-moved])': { display: 'flex' },
+    '&:is([data-phone] [data-thread-panel]:not(:has([data-meter-toggle] > input:checked)) *):has([data-ui-moved]) [data-ui-item]:not([data-ui-moved])': {
+      display: 'none',
+    },
     '[data-phone] [data-thread-panel]:has([data-meter-toggle] > input:checked) &': {
       display: 'flex',
-      flexWrap: 'wrap',
-      position: 'absolute',
-      left: '12px',
-      right: '12px',
-      // Over the gutter above the card.
-      bottom: 'calc(100% - 26px)',
-      zIndex: 4,
-      paddingBlock: 0.75,
-      paddingInline: 1.25,
-      borderWidth: '1px',
-      borderStyle: 'solid',
-      borderColor: 'border',
-      borderRadius: 'lg',
-      backgroundColor: 'bg-raised',
+      minHeight: 'tap',
     },
   }),
   // The ⓘ under a phone's prompt: a checkbox (it needs no message) over a small round glyph, a 28 × 44 target.
@@ -2060,9 +2083,9 @@ const styles = {
     composerFull: { flexShrink: 1, overflowX: 'auto', gap: 0.25 },
     composerSends: { gap: 0 },
     // A narrow composer folds the auto-retry tick into ⋯, where its toggle stays one entry.
-    paneCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
-    composerCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
-    composerTouchCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
+    paneCompact: { '& [data-ui-item="core:quota"]:not([data-ui-moved])': foldedSeat },
+    composerCompact: { '& [data-ui-item="core:quota"]:not([data-ui-moved])': foldedSeat },
+    composerTouchCompact: { '& [data-ui-item="core:quota"]:not([data-ui-moved])': foldedSeat },
   }),
   // A pane narrower than a phone (a sidebar, a stacked half) keeps one row: the folder chip folds into ⋯ and the model
   // chip draws its short name (`paneTight`), so Send stays in the card.
@@ -2081,6 +2104,11 @@ const styles = {
     // ⋯ sits left of the model chip, which comes with its plugin: until then a phone drew ⋯ beside Send and moved it.
     phoneLayout: {
       '&:is(:has([data-region-awaits]), :has([data-wb-body-loading])) [id^="composer-more"]': { visibility: 'hidden' },
+    },
+    // At 360 px the two groups otherwise share the shortage, even when the model chip has reached
+    // its minimum. Let the scrolling start group absorb the rest instead of pushing Send out.
+    '@container composer-row (inline-size < 24rem)': {
+      '[data-phone] [data-part="composer-bar"][data-idle]:not(:has([data-mode="plan"])) &': { minWidth: 'min-content' },
     },
     composerFull: { flexShrink: 0 },
     composerSends: { gap: 'px' },
@@ -2106,6 +2134,7 @@ const styles = {
   // out at the card's start, unseen and out of the tab order, so the picker ⋯ opens still has its anchor there.
   // A phone folds it too: beside the usage ⓘ it pushed Send past the card.
   folderSeat: css.class({
+    '[data-ui-moved] &': { display: 'contents', position: 'static', visibility: 'visible' },
     display: 'contents',
     paneTight: foldedSeat,
     paneCompact: foldedSeat,
@@ -2236,7 +2265,7 @@ const replayDock = <M>(
     return h.p
       .attrs({ id: scopedId('replay-status'), role: 'status' })
       .class(styles.replayNote)
-      .children(scrub.status === 'loading' ? 'Reading the thread’s history…' : `The replay could not be read: ${scrub.reason}. Close it and try again.`)
+      .children(scrub.status === 'loading' ? 'Reading the thread’s history…' : `The replay could not be read: ${scrub.reason}. Close it and retry.`)
   return h.div.key(`replay:${inputs.panel}`).children(
     Scrubber(h, {
       key: `replay:${inputs.panel}`,
@@ -2366,7 +2395,7 @@ const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thread
               return h.input
                 .attr('type', 'text')
                 .attr('id', scopedId('thread-title'))
-                .attr('aria-label', 'Edit title')
+                .attr('aria-label', 'Rename')
                 .attr('value', model.titleDraft.value)
                 .class(classes(inputs.label === null ? styles.title : styles.sideTitle, styles.titleField))
                 .onMount(FocusTitleField({}))
@@ -2569,6 +2598,8 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
   const newPageProject = model.threadView.threadId === '' ? projectLabelOf(model.threadView.project) : ''
   const tinted = model.threadView.threadId === '' && model.newPageTint && newPageProject !== ''
   // A phone's New page with the heading on: two centred choosers under the composer, the project first and the machine after.
+  const height = model.reloadHeight
+  const restoring = height != null && model.threadView.watch.reason === '' && (!model.threadView.snapshotted || model.threadView.messages.length > 0)
   const newPageChoosers = model.threadView.threadId === '' && model.newPageHeading && inputs.phone
   return (
     h.div
@@ -2655,7 +2686,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                               inputs.region(
                                 ThreadRegions.composerDock,
                                 {
-                                  // DSH's stack, top to bottom: what the turn does now, the triggers plugin's automations (`triggers.reminders`), then the queue on the card; the goals plugin's
+                                  // DSH's stack, top to bottom: what the turn does now, the triggers plugin's triggers (`triggers.reminders`), then the queue on the card; the goals plugin's
                                   // row sits between them (`goals.row`, rank 200).
                                   // The Working line (agent-loop's Working row, then what else the turn keeps at work), keyed by the
                                   // turn so a new turn's items read their own. A turn parked on a person shows its approval or
@@ -2795,6 +2826,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                       h.div
                                         .class(styles.bar)
                                         .attr('data-part', 'composer-bar')
+                                        .attr('data-idle', model.threadView.busy ? undefined : '')
                                         .attr('data-every-send', ComposerBar.drawsEverySend(model.threadView) ? '' : undefined)
                                         .children(
                                           h.div.class(classes(styles.barStart, phoneTargets)).children(
@@ -2982,8 +3014,9 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                         ),
                       h.div
                         .key('timeline-column')
-                        .class(classes(styles.timelineColumn, scrub === null && styles.clearOfJumps))
-                        .style(columnStyle(model))
+                        .class(classes(styles.timelineColumn, scrub === null && styles.clearOfJumps, restoring && styles.restoringIsland))
+                        .attr('data-reload-column', '')
+                        .style({ ...columnStyle(model), ...(restoring ? { '--reload-height': `${height}px` } : {}) })
                         .children(
                           inputs.region(ThreadRegions.body, {
                             'core:landing': () => inputs.landing(),
@@ -3036,7 +3069,7 @@ const viewOnly = <M>(h: Html.H<M>) =>
     .attr('data-part', 'view-only')
     .attr('role', 'status')
     .class(styles.viewOnly)
-    .children(h.span.class(iconMasks.eye).attr('aria-hidden', 'true'), 'View only')
+    .children(h.span.class(iconMasks.eye).attr('aria-hidden', 'true'), 'Can view')
 
 /**
  * Where the composer would be while the machine a paired server's thread lives on does not answer: one line that says
@@ -3279,7 +3312,7 @@ const turnRefsOf = (turns: ReadonlyArray<TurnSummary>): ReadonlyArray<TurnRef> =
  * a narrow column, so it draws the marks, and leaves them their gutter, only from `sideMarksFrom` turns on.
  *
  * `place` positions the button (`web.threadMarksPlace`). On phones it folds into More unless placed above the box. It also sets what
- * the row above the message box does, which keeps its height only above the box (owner, 2026-12-27: the button "taking a
+ * the row above the composer does, which keeps its height only above the box (owner, 2026-12-27: the button "taking a
  * whole row kinda annoys me").
  */
 const marksOf = (model: ThreadPanelModel, inputs: { readonly label: string | null; readonly phone: boolean }) => {
@@ -3296,10 +3329,12 @@ const sideMarksFrom = 4
 const turnAt = (turns: ReadonlyArray<TurnSummary>, seq: number): number => (turns.findLast(turn => turn.seq <= seq) ?? turns[0])?.at ?? 0
 
 /** Whether the thread's turns are here: the page does not wait for them, and the server adds a long thread's older ones bit by bit. */
-const turnsRead = ({ replay, turnsFor, turnsMissed, turnsPartial, turnsReading }: ThreadPanelModel['threadView']): TurnsRead => {
+const turnsRead = ({ replay, turnsFor, turnsMissed, turnsPartial, turnsReading, turnsWords }: ThreadPanelModel['threadView']): TurnsRead => {
   if (turnsPartial > 0) return 'partial'
   if (turnsReading !== '' || (turnsFor === '' && !replay)) return 'reading'
-  return turnsMissed ? 'missed' : 'done'
+  if (turnsMissed) return 'missed'
+  // The marks alone are no rows to list: the list waits for the words.
+  return turnsWords || replay ? 'done' : 'reading'
 }
 
 /** Back after a jump, the way to the newest message with what needs the person, and at the row's end your messages (`ThreadEdge`). */
@@ -3358,7 +3393,8 @@ const jumpsView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadP
             panel: inputs.panel,
             at,
             // Made into rows only for a list on screen: a long thread draws on every stream event.
-            turns: open ? turns : [],
+            turns: open && (model.threadView.turnsWords || model.threadView.replay) ? turns : [],
+            names: model.threadView.names,
             read: turnsRead(model.threadView),
             failedLatest: model.runControl.state === 'failed',
             seq: readerAt(model)?.seq ?? null,
@@ -3398,6 +3434,24 @@ const waitsOnEvent = (run: ThreadPanelModel['runControl']): boolean => run.state
 const working = (view: ThreadPanelModel['threadView']) => view.busy && view.runId !== '' && !TimelineRead.parked(view.toolStatus)
 
 const railView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
+  // A shared link can filter a phone before any marks arrive. Keep Clear available even with no matches.
+  if (inputs.phone) {
+    if (model.turnScope === 'all' || model.threadView.threadId === '') return null
+    const label = turnScopeLabels[model.turnScope]
+    return h.div
+      .key(`turn-filter:${inputs.panel}`)
+      .class(classes(styles.phoneTurnFilter, phoneTargets))
+      .attr('data-part', 'phone-turn-filter')
+      .children(
+        h.span.children(label),
+        h.button
+          .attr('type', 'button')
+          .class(buttonClasses.secondarySm)
+          .attr('aria-label', `Clear turn filter: ${label}`)
+          .on('click', inputs.wrap(ThreadPanelMessage.PickedTurnScope({ panel: inputs.panel, scope: 'all' })))
+          .children('Clear'),
+      )
+  }
   if (!marksOf(model, inputs).rail || turnsOf(model).length === 0) return null
   return (
     h.div
@@ -3419,6 +3473,7 @@ const railView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPa
           onEmit: event => {
             if (event._tag === 'Pressed') return inputs.wrap(ThreadPanelMessage.PressedTurn({ seq: event.seq }))
             if (event._tag === 'OpenedMessages') return inputs.wrap(ThreadPanelMessage.ToggledMessages({ open: true }))
+            if (event._tag === 'Reached') return inputs.wrap(ThreadPanelMessage.ReachedTurns())
             return inputs.wrap(ThreadPanelMessage.PickedTurnScope({ panel: inputs.panel, scope: event.scope }))
           },
         }),

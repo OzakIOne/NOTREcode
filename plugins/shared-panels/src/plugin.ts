@@ -1,6 +1,7 @@
+import { notExposed } from '@notrecode/kernel/not-exposed'
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
+import { callerIsPerson, callerRootedAtOwner, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
 import { invoke, isLoaded, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -30,14 +31,25 @@ import {
 import { presenceIdOf } from '@notrecode/runtime-contracts/presence-key'
 import { followThreadPurge, isThreadNotFound } from '@notrecode/runtime-contracts/thread-purge'
 import { migrate } from '@notrecode/storage'
-import { Clock, Context, Effect, Layer, RcMap, Schema, Semaphore, Stream } from 'effect'
+import { Clock, Context, Effect, Layer, Option, Record, RcMap, Schema, Semaphore, Stream } from 'effect'
 import { Digest } from 'effect/crypto'
 import { SqlClient } from 'effect/sql'
-import { agentKeys, operations, sharedPanelsChange, sharedPanelsGet } from './contracts.ts'
+import {
+  agentKeys,
+  operations,
+  sharedPanelsChange,
+  sharedPanelsGet,
+  sharedPanelsCompact,
+  sharedPanelsHistory,
+  sharedPanelsRestore,
+  sharedPanelsRevertRun,
+  sharedPanelsUndo,
+} from './contracts.ts'
 import { entries as exposures } from './exposures.ts'
 import { Hearing } from './hear.ts'
 import type { SharedPanelsOptions } from './options.ts'
 import { type Looker, makeRooms } from './rooms.ts'
+import { mergeText } from './text.ts'
 import { makeSharedPanelStore, migrations, type SharedPanelStore } from './store.ts'
 
 /** A call changed a panel: which one and its newest revision, never a value. */
@@ -66,7 +78,7 @@ const unknownKind = (kind: string) =>
   new SharedPanelRefused({
     reason: 'unknown-kind',
     message: `No plugin that is on shares panels of the kind "${kind}".`,
-    hint: 'Turn on the plugin the panel belongs to: `notre plugins list` shows them, `notre plugins enable <plugin>` turns one on. What was set stays stored.',
+    hint: 'Enable the plugin the panel belongs to: `notre plugins list` shows them, `notre plugins enable <plugin>` enables one. What was set stays stored.',
   })
 
 const unknownPanel = (message: string, hint: string) => new SharedPanelRefused({ reason: 'unknown-panel', message, hint })
@@ -80,7 +92,7 @@ const check = (input: typeof sharedPanelsCheck.input.Type) =>
         Effect.fail(
           new SharedPanelFailure({
             message: `The plugin that owns panels of the kind "${input.kind}" did not answer within ${checkSeconds} seconds.`,
-            hint: 'Try again. If it goes on, `notre shared-panels kinds` names the plugin; turn it off and on again.',
+            hint: 'Retry. If it goes on, `notre shared-panels kinds` names the plugin; disable and enable it again.',
           }),
         ),
     }),
@@ -97,7 +109,7 @@ const requireThread = Effect.fn('shared-panels thread')(function* (thread: strin
           ? unknownPanel('The thread of this panel does not exist.', 'Open a thread that exists, and use the panel there.')
           : new SharedPanelFailure({
               message: `the thread of this panel could not be read: ${failed.message}`,
-              hint: 'Try again; nothing was changed.',
+              hint: 'Retry; nothing was changed.',
             }),
       ),
     ),
@@ -108,6 +120,41 @@ const requireThread = Effect.fn('shared-panels thread')(function* (thread: strin
 const namedOf = (input: { readonly thread?: string | undefined; readonly project?: string | undefined }) => ({
   ...(input.thread === undefined ? {} : { thread: input.thread }),
   ...(input.project === undefined ? {} : { project: input.project }),
+})
+
+/** The rights that let a person see every person's values of a secret kind: writing the thread's panels, approving or managing it. */
+const seeingRights: ReadonlySet<string> = new Set(['edit', 'approve', 'manage'])
+const RightsAnswer = Schema.Struct({ rights: Schema.Array(Schema.String) })
+
+/**
+ * Whether the caller may see every person's values of a secret kind. A panel of a thread asks the thread's rights of
+ * `threads.access`, which the caller's own invocation answers; without the members plugin nothing is enforced, so
+ * everybody may. A panel of a project or the installation has no thread to ask about: only the installation's owner
+ * sees them all. An answer that cannot be read fails the call; it never shows anybody's values by default.
+ */
+const seesEveryone = Effect.fn('shared-panels sees everyone')(function* (owner: PanelOwner) {
+  if (owner.scope !== 'thread') return yield* callerRootedAtOwner
+  const kernel = yield* Kernel
+  if (!(yield* isLoaded(kernel, 'threads.access'))) return true
+
+  const answer = yield* kernel.invokeEncoded('threads.access', { thread: owner.owner }).pipe(
+    Effect.mapError(
+      () =>
+        new SharedPanelFailure({
+          message: 'the rights this person has on the thread could not be read, so its values are not shown',
+          hint: 'Open the panel again; nothing was changed.',
+        }),
+    ),
+  )
+  const rights = Option.getOrUndefined(Option.map(Schema.decodeUnknownOption(RightsAnswer)(answer), each => each.rights))
+  if (rights === undefined) {
+    return yield* new SharedPanelFailure({
+      message: 'the rights this person has on the thread did not answer in the form expected, so its values are not shown',
+      hint: 'Open the panel again; nothing was changed.',
+    })
+  }
+
+  return rights.some(right => seeingRights.has(right))
 })
 
 /** Where a person writes their own values, and where they are stored. */
@@ -136,6 +183,11 @@ interface Person {
 
 /** One write, as `set` and `change` hand it to the store. */
 interface CommitInput {
+  readonly reach?: { readonly seq: number } | { readonly run: string }
+  readonly restoreHead?: number
+  readonly revertPanel?: string
+  readonly history?: boolean
+  readonly undo?: { readonly beforeRevision: number; readonly panel: string; readonly revision: number; readonly key: string }
   readonly thread?: string | undefined
   readonly project?: string | undefined
   readonly kind: string
@@ -170,6 +222,15 @@ const follow = (options: {
       const refreshed = yield* options.bus.subscribe(refreshedTopic)
       const person = yield* options.you
       const you = person === undefined ? null : `person/${person.id}/`
+      const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+      const personal = declared?.personal === true ? (declared.secret ? 'secret' : 'shared') : null
+      /** The entries this watcher may be sent: a secret kind leaves the values of other people out for one who may only read. */
+      const sent = <E extends { readonly key: string }>(entries: ReadonlyArray<E>) =>
+        declared?.secret !== true
+          ? Effect.succeed(entries)
+          : Effect.map(seesEveryone(owner), everyone =>
+              everyone ? entries : entries.filter(each => !each.key.startsWith('person/') || (you !== null && each.key.startsWith(you))),
+            )
 
       const place = Effect.map(check({ ...named, kind, id, changes: [] }), found =>
         found._tag === 'Unknown' ? { panel: null, closed: null } : { panel: found.panel, closed: found.closed },
@@ -181,16 +242,16 @@ const follow = (options: {
       const read = Effect.fnUntraced(function* (all: boolean, after = all ? 0 : cursor) {
         const entries = shown.panel === null ? [] : yield* options.store.entries({ ...owner, kind, panel: shown.panel, after })
         cursor = entries.at(-1)?.revision ?? after
+        const visible = yield* sent(entries)
 
         // The last revision delivered, not a second read: a write between the two would claim a change the client never got.
-        return { _tag: 'Values', ...shown, all, entries, you, upTo: cursor } satisfies SharedPanelsWatchElement
+        return { _tag: 'Values', ...shown, all, entries: visible, you, upTo: cursor, personal } satisfies SharedPanelsWatchElement
       })
       const readNew = Effect.gen(function* () {
         // oxlint-disable-next-line antislop/no-passthrough-variable -- a snapshot: `read` below moves `cursor`
         const before = cursor
         const element = yield* read(false)
         if (element.entries.length === 0) return []
-        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
 
         const remembered = Math.min(declared?.limits.keys ?? 0, options.ceiling)
         // A panel remembers as many removed keys as it may hold. Further behind than that, one may be forgotten, and only
@@ -208,7 +269,7 @@ const follow = (options: {
         // Only the words changed: the entries the view holds are still right.
         return shown.closed === before.closed
           ? []
-          : [{ _tag: 'Values', ...shown, all: false, entries: [], you, upTo: cursor } satisfies SharedPanelsWatchElement]
+          : [{ _tag: 'Values', ...shown, all: false, entries: [], you, upTo: cursor, personal } satisfies SharedPanelsWatchElement]
       })
 
       /** The revision the client holds, when the first element may carry only what came after it, and a full list is not due. */
@@ -364,7 +425,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
       const purge = followThreadPurge({
         plugin: 'shared-panels',
         kept: 'values of shared panels',
-        operations: { purge: 'threads.purge', read: 'threads.get' },
+        operations: { purge: 'threads.delete', read: 'threads.get' },
         notes: {
           purging: store.purging,
           settled: store.settled,
@@ -380,8 +441,13 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
       yield* purge.resume
 
       const get = Effect.fn('shared-panels get')(function* (input: typeof sharedPanelsGet.input.Type) {
-        const kinds = new Set((yield* invoke(sharedPanelsKinds, {})).map(each => each.kind))
+        const declared = yield* invoke(sharedPanelsKinds, {})
+        const kinds = new Set(declared.map(each => each.kind))
+        const secret = new Set(declared.filter(each => each.secret).map(each => each.kind))
         const panels = yield* store.panels({ ...ownerOf(input), kind: input.kind, panel: input.panel })
+        // A secret kind keeps the values of other people from a caller who may only read; then the names of others are left out too.
+        const hidden = panels.some(each => secret.has(each.kind)) && !(yield* seesEveryone(ownerOf(input)))
+        const you = (yield* callerIsPerson) ? `person/${(yield* personOf()).id}/` : undefined
         const people = yield* store.people(ownerOf(input))
         // Who hides is not named behind their own values, to anybody but themselves: their keys stay, without whose they are.
         const caller = (yield* CurrentInvocation).participant
@@ -390,10 +456,17 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const { seen } = yield* invoke(sharedPanelsSeenOf, {
           people: others.slice(0, 100).map(each => ({ id: each.participant, installation: each.installation })),
         }).pipe(Effect.orElseSucceed(() => nobodySeen))
-        const shown = new Set([...people.filter(own), ...others.filter((_, index) => seen[index] === true)])
+        const shown = new Set([...people.filter(own), ...(hidden ? [] : others.filter((_, index) => seen[index] === true))])
 
         return {
-          panels: panels.map(each => ({ ...each, owner: kinds.has(each.kind) ? ('on' as const) : ('off' as const) })),
+          panels: panels.map(each => ({
+            ...each,
+            owner: kinds.has(each.kind) ? ('on' as const) : ('off' as const),
+            values:
+              hidden && secret.has(each.kind)
+                ? Record.filter(each.values, (_value, key) => !key.startsWith('person/') || (you !== undefined && key.startsWith(you)))
+                : each.values,
+          })),
           people: people.filter(each => shown.has(each)).map(({ person, participant, installation }) => ({ person, participant, installation })),
         }
       })
@@ -455,7 +528,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           return yield* new SharedPanelRefused({
             reason: 'people-only',
             message: `Only a person writes their own values in a panel of the kind "${kind}", and ${changes.find(change => change.key.startsWith(mine) || change.key.startsWith('person/'))?.key ?? 'a key'} is one.`,
-            hint: 'Ask the user to set it in the thread; read the values of every person with sharedPanels.get.',
+            hint: 'Ask the person to set it in the thread; read the values of every person with sharedPanels.get.',
           })
         }
         const person = yield* personOf()
@@ -493,11 +566,13 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
        * kind looked at it, in one transaction, and everyone who follows the panel hears of it.
        */
       const commit = Effect.fn('shared-panels commit')(function* (input: CommitInput) {
-        const { thread, project, kind, id, changes, writer, person, declared } = input
+        const { thread, project, kind, id, changes: requested, writer, person, declared } = input
+        const invocation = yield* CurrentInvocation
+        const runId = invocation.participant.kind === 'agent' ? invocation.correlationId : undefined
         const { startsFrom } = declared
         const limits = limitsOf(declared.limits)
         const unordered =
-          startsFrom === null ? [] : changes.filter(change => change.key.startsWith(startsFrom) && (change.from === undefined || change.value === undefined))
+          startsFrom === null ? [] : requested.filter(change => change.key.startsWith(startsFrom) && (change.from === undefined || change.value === undefined))
         if (unordered.length > 0) {
           return yield* new SharedPanelRefused({
             reason: 'bad-value',
@@ -509,8 +584,39 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const owner = ownerOf(named)
         const writeAlone = Effect.gen(function* () {
           if (thread !== undefined) yield* requireThread(thread)
-          const found = yield* check({ ...named, kind, id, changes: changes.map(({ key, value }) => ({ key, ...(value === undefined ? {} : { value }) })) })
-          if (found._tag === 'Unknown') {
+          const target = requested.some(change => change.update !== undefined) ? yield* check({ ...named, kind, id, changes: [] }) : undefined
+          const panel = target?._tag === 'Panel' ? target.panel : undefined
+          const current = panel === undefined ? [] : yield* store.entries({ ...owner, kind, panel, after: 0, keys: requested.map(change => change.key) })
+          const changes = yield* Effect.forEach(requested, change =>
+            Effect.gen(function* () {
+              const { key, update } = change
+              if (update === undefined) return change
+              if (change.value !== undefined) return yield* refusedValues(kind, declared.plugin, [key])
+              const entry = current.find(each => each.key === key)
+              const merged = yield* mergeText(entry, update)
+
+              return { ...change, ...merged }
+            }),
+          )
+          const revisions = requested.flatMap(({ key, update }) =>
+            update === undefined
+              ? []
+              : [
+                  {
+                    _tag: 'Revision' as const,
+                    key,
+                    revision: current.find(each => each.key === key)?.revision ?? 0,
+                    refused: 'The text changed. Send the update again.',
+                  },
+                ],
+          )
+          const found = yield* check({
+            ...named,
+            kind,
+            id,
+            changes: changes.map(({ key, value, update }) => ({ key, ...(value === undefined ? {} : { value }), text: update !== undefined })),
+          })
+          if (found._tag === 'Unknown' || (panel !== undefined && found.panel !== panel)) {
             return yield* unknownPanel(
               `${thread === undefined ? (project === undefined ? 'This installation' : 'This project') : 'This thread'} has no ${kind} behind this panel.`,
               'Open it again and use the panel it shows now.',
@@ -525,6 +631,11 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           }
           if (found.bad.length > 0) return yield* refusedValues(kind, declared.plugin, found.bad)
 
+          const { undo } = input
+          const expected = input.revertPanel ?? undo?.panel
+          if (expected !== undefined && expected !== found.panel) {
+            return yield* unknownPanel('This view now shows another panel.', 'Open the original panel and try again.')
+          }
           const at = { ...owner, kind, panel: found.panel }
           const now = yield* Clock.currentTimeMillis
           // Not interruptible: a caller that goes away right after the commit must not keep the others from hearing of it.
@@ -534,17 +645,36 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
                 ...at,
                 writer,
                 ...input.write,
+                runId,
+                reach: input.reach,
+                restoreHead: input.restoreHead,
+                revert: input.revertPanel !== undefined,
+                ...(undo === undefined ? {} : { undo }),
                 changes,
                 together: input.together === true,
                 startsFrom,
-                conditions: found.conditions,
+                conditions: [
+                  ...found.conditions,
+                  ...revisions,
+                  ...(undo === undefined
+                    ? []
+                    : [
+                        {
+                          _tag: 'Revision' as const,
+                          key: undo.key,
+                          revision: undo.revision,
+                          inverse: true as const,
+                          refused: 'This key has changed since that revision.',
+                        },
+                      ]),
+                ],
                 person,
                 limits,
                 at: now,
               })
               if (written.newest !== undefined) yield* bus.publish(changedTopic, { ...at, revision: written.newest })
 
-              return { panel: found.panel, changes: written.changes }
+              return { panel: found.panel, changes: written.changes, ...(input.history ? { revisions: revisions.length > 0 ? [] : written.revisions } : {}) }
             }),
           )
         })
@@ -624,10 +754,12 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const { kind } = input
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
         if (declared === undefined) return yield* unknownKind(kind)
-        const signer = (yield* CurrentInvocation).participant
+        const { participant: signer, answeringGrant } = yield* CurrentInvocation
         if (signer.kind !== 'service' || signer.id !== declared.plugin) return yield* notDeclared(kind, declared.plugin, signer)
 
         const answering = answeringOf(signer)
+        const direct = Participants.actsAsPerson(answering) ? sharedPanelsSet.id : sharedPanelsChange.id
+        if (answeringGrant !== undefined && !answeringGrant.has(direct)) return yield* notExposed(direct)
         if (declared.writers === 'people' && !Participants.actsAsPerson(answering)) {
           return yield* new SharedPanelRefused({
             reason: 'people-only',
@@ -645,10 +777,180 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         }
 
         pluginCount = Math.max(pluginCount + 1, yield* Clock.currentTimeMillis)
-        return yield* changedAs(input, declared, JSON.stringify([signer.id, null]), { client: 'plugin', count: pluginCount })
+        const caller = answering.kind === 'service' ? null : [answering.id, answering.installation ?? null]
+        return yield* changedAs(input, declared, JSON.stringify([signer.id, null, caller]), { client: 'plugin', count: pluginCount })
+      })
+
+      const history = Effect.fn('shared-panels list history')(function* (input: typeof sharedPanelsHistory.input.Type) {
+        if (input.thread !== undefined) yield* requireThread(input.thread)
+        return yield* store.history({ ...input, ...ownerOf(namedOf(input)) })
+      })
+
+      const compact = Effect.fn('shared-panels compact')(function* (input: typeof sharedPanelsCompact.input.Type) {
+        if (!(yield* callerIsPerson))
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: 'Only a person can compact panel history.',
+            hint: 'Ask the panel owner to review the preview.',
+          })
+        if (input.thread !== undefined) yield* requireThread(input.thread)
+        const owner = ownerOf(namedOf(input))
+        const { panel, seq } = input
+        const stats = yield* alone(owner, store.compact({ ...input, ...owner }))
+        yield* Effect.annotateCurrentSpan({ panel, seq, ...stats })
+
+        return { ...stats, panel, oldestSeq: seq, applied: input.confirm === true, limited: stats.changes ? (['undo', 'revertRun', 'restore'] as const) : [] }
+      })
+
+      const restore = Effect.fn('shared-panels restore')(function* (input: typeof sharedPanelsRestore.input.Type) {
+        const { kind, panel, seq } = input
+        if (!(yield* callerIsPerson))
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: 'Only a person can restore a panel.',
+            hint: 'Ask a panel editor to restore it.',
+          })
+        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+        if (!declared) return yield* unknownKind(kind)
+        const at = { ...ownerOf(namedOf(input)), kind, panel }
+        yield* store.reach(at, { seq })
+        const head = yield* store.newest(at)
+        const rows = yield* store.changes({ ...at, after: seq, through: head })
+        if (seq > head || rows.length !== head - seq || (seq > 0 && (yield* store.history({ ...at, before: seq + 1, limit: 1 })).changes[0]?.seq !== seq))
+          return yield* unknownPanel('This sequence is unavailable.', 'Choose a sequence from sharedPanels.history.')
+        if (rows.some(row => row.hasText))
+          return yield* new SharedPanelRefused({
+            reason: 'bad-value',
+            message: 'This restore includes SharedText. Nothing was restored.',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+          })
+        // Keep the earliest inverse and the latest revision of each affected key.
+        const inverses = new Map<string, (typeof sharedPanelsSet.input.Type)['changes'][number]>()
+        for (const { key, before, revision } of [...rows].reverse()) {
+          const from = inverses.get(key)?.from ?? revision
+          inverses.set(key, { key, from, ...(before === undefined ? {} : { value: before }) })
+        }
+        const requested = [...inverses.values()]
+        const { changes, person } = declared.personal ? yield* ownKeys(kind, requested) : { changes: requested, person: undefined }
+        agentCount = Math.max(agentCount + 1, yield* Clock.currentTimeMillis)
+        const written = yield* commit({
+          ...input,
+          declared,
+          person,
+          changes,
+          reach: { seq },
+          restoreHead: head,
+          revertPanel: panel,
+          together: true,
+          history: true,
+          writer: Hearing.writerOf((yield* CurrentInvocation).participant),
+          write: { client: 'restore', count: agentCount },
+        })
+        yield* Effect.annotateCurrentSpan({ panel, seq, keys: changes.length })
+
+        return { panel, seq: written.revisions?.at(-1) ?? head }
+      })
+
+      const revertRun = Effect.fn('shared-panels revert run')(function* (input: typeof sharedPanelsRevertRun.input.Type) {
+        const { kind, panel, runId } = input
+        if (!(yield* callerIsPerson))
+          return yield* new SharedPanelRefused({ reason: 'people-only', message: 'Only a person can revert a run.', hint: 'Ask a panel editor to revert it.' })
+        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+        if (!declared) return yield* unknownKind(kind)
+        const at = { ...ownerOf(namedOf(input)), kind, panel }
+        yield* store.reach(at, { run: runId })
+        const rows = yield* store.changes({ ...at, after: 0 })
+        if (rows.some(row => row.runId === runId && row.hasText))
+          return yield* new SharedPanelRefused({
+            reason: 'bad-value',
+            message: 'This run includes SharedText. Nothing was reverted.',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+          })
+        const heads = new Map(rows.map(row => [row.key, row.revision] as const))
+        const inverses = new Map<string, (typeof sharedPanelsSet.input.Type)['changes'][number]>()
+        const skipped = new Set<string>()
+        // Fold each chain backwards. Stop at an intervening writer, whose value the next inverse restores.
+        for (const row of [...rows].reverse()) {
+          const { key, before } = row
+          if (row.runId !== runId) continue
+          if (heads.get(key) !== row.revision) {
+            if (!inverses.has(key)) skipped.add(key)
+            continue
+          }
+          const from = inverses.get(key)?.from ?? row.revision
+          inverses.set(key, { key, from, ...(before === undefined ? {} : { value: before }) })
+          heads.set(key, row.beforeRevision)
+        }
+        if (!inverses.size && !skipped.size) return yield* unknownPanel('No recorded changes match this run.', 'Check the run ID and stored panel.')
+        const reverted: string[] = []
+        if (inverses.size) {
+          agentCount = Math.max(agentCount + 1, yield* Clock.currentTimeMillis)
+          const written = yield* commit({
+            ...input,
+            revertPanel: panel,
+            declared,
+            writer: Hearing.writerOf((yield* CurrentInvocation).participant),
+            person: undefined,
+            reach: { run: runId },
+            changes: [...inverses.values()],
+            write: { client: 'revert/' + runId, count: agentCount },
+          })
+          for (const { saved, entry } of written.changes)
+            if (saved) reverted.push(entry.key)
+            else skipped.add(entry.key)
+        }
+        yield* Effect.annotateCurrentSpan({ panel, runId, reverted: reverted.length, skipped: skipped.size })
+
+        return { panel, reverted, skipped: [...skipped] }
+      })
+      const undo = Effect.fn('shared-panels undo')(function* (input: typeof sharedPanelsUndo.input.Type) {
+        const { kind, panel, revision } = input
+        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+        if (declared === undefined) return yield* unknownKind(kind)
+        const writer = Hearing.writerOf((yield* CurrentInvocation).participant)
+        yield* store.reach({ ...ownerOf(namedOf(input)), kind, panel }, { seq: revision })
+        const [row] = yield* store.changes({ ...ownerOf(namedOf(input)), kind, panel, after: revision - 1, through: revision })
+        if (row === undefined || row.revision !== revision || row.writer !== writer || row.count === null) {
+          return yield* unknownPanel('No change of yours matches this revision.', 'Check the panel and revision with sharedPanels.get.')
+        }
+        const { key, before } = row
+        if (!(yield* callerIsPerson) && (key.startsWith(mine) || key.startsWith('person/') || (declared.writers === 'people' && !key.startsWith(agentKeys)))) {
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: 'Only a person can change this key.',
+            hint: 'Ask the user to open the panel.',
+          })
+        }
+        if (yield* store.includesText({ ...ownerOf(namedOf(input)), kind, panel, revision })) {
+          return yield* new SharedPanelRefused({
+            reason: 'bad-value',
+            message: 'This change includes SharedText. Nothing was undone.',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+          })
+        }
+        const inverse = [{ key, from: revision, ...(before === undefined ? {} : { value: before }) }]
+        const { changes, person } = declared.personal ? yield* ownKeys(kind, inverse) : { changes: inverse, person: undefined }
+        agentCount = Math.max(agentCount + 1, yield* Clock.currentTimeMillis)
+        const written = yield* commit({
+          ...input,
+          writer,
+          declared,
+          changes,
+          person,
+          reach: { seq: revision },
+          undo: { panel, revision, beforeRevision: row.beforeRevision, key },
+          write: { client: 'undo', count: agentCount },
+        })
+
+        return { panel: written.panel, revision: written.changes[0]?.entry.revision ?? 0, saved: written.changes.every(each => each.saved) }
       })
 
       return [
+        contribute(sharedPanelsCompact).impl({ name: 'sqlite', strength: 'default', run: compact }),
+        contribute(sharedPanelsHistory).impl({ name: 'sqlite', strength: 'default', run: history }),
+        contribute(sharedPanelsRestore).impl({ name: 'sqlite', strength: 'default', run: restore }),
+        contribute(sharedPanelsRevertRun).impl({ name: 'sqlite', strength: 'default', run: revertRun }),
+        contribute(sharedPanelsUndo).impl({ name: 'sqlite', strength: 'default', run: undo }),
         contribute(sharedPanelsGet).impl({ name: 'sqlite', strength: 'default', run: get }),
         contribute(sharedPanelsWatch).impl({
           name: 'sqlite',

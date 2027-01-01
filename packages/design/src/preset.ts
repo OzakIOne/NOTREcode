@@ -162,6 +162,11 @@ const space = { $tokens: 'spacing' } as const
 const radius = { $tokens: 'radii' } as const
 /** A box size takes a size token (`tap`, `control-md`…) by name and any other length raw. */
 const size = { $tokens: 'sizes', $strict: false } as const
+/**
+ * A logical padding or margin side takes a spacing step by name and any other length raw (the views wrote `'12px'` there
+ * long before the sides were mapped); a bare number that is no step stays a type error, as on a physical side.
+ */
+const sideSpace = { $tokens: 'spacing', $strict: false } as const
 
 export const notrecodePreset = define.preset(
   define.theme({ config, tokens: themed }),
@@ -201,7 +206,7 @@ export const notrecodePreset = define.preset(
       /** A thread pane too tight for the composer's whole row: the folder chip folds into ⋯, the model chip shortens. */
       paneTight: '@container (inline-size < 22rem)',
       /**
-       * The message box's row (`thread-panel-part.ts`) while it holds more than a phone has room for: every way to send a
+       * The composer's row (`thread-panel-part.ts`) while it holds more than a phone has room for: every way to send a
        * draft beside Stop, or plan mode's chip and Approve. Only in the phone layout: names and words go, or fold into ⋯.
        */
       composerFull: '[data-phone] [data-part="composer-bar"]:is([data-every-send], :has([data-mode="plan"])) &',
@@ -212,7 +217,7 @@ export const notrecodePreset = define.preset(
       /** The same with a mouse, in a row wide enough to name the effort too (`paneCompact` hides it), which needs more room. */
       composerWordsWide: ['@container (inline-size >= 42rem)', '@media (hover: hover)', '[data-part="composer-bar"]:not([data-phone] *) &'],
       /**
-       * The message box's row in a desktop pane, by its own width; a phone uses `composerFull` and `composerSends`. Each step
+       * The composer's row in a desktop pane, by its own width; a phone uses `composerFull` and `composerSends`. Each step
        * keeps what the wider ones did. In plan mode the folder chip, the auto-retry tick and the context gauge fold into ⋯ first.
        */
       composerCompact: ['@container (inline-size < 45rem)', '[data-part="composer-bar"]:not([data-phone] *):has([data-mode="plan"]) &'],
@@ -331,6 +336,15 @@ export const notrecodePreset = define.preset(
       marginRight: space,
       marginBottom: space,
       marginLeft: space,
+      // The logical sides too: unmapped, `marginInlineStart: 1.75` type-checked and then failed the stylesheet build.
+      paddingInlineStart: sideSpace,
+      paddingInlineEnd: sideSpace,
+      paddingBlockStart: sideSpace,
+      paddingBlockEnd: sideSpace,
+      marginInlineStart: sideSpace,
+      marginInlineEnd: sideSpace,
+      marginBlockStart: sideSpace,
+      marginBlockEnd: sideSpace,
       gap: space,
       rowGap: space,
       columnGap: space,

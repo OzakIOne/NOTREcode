@@ -7,6 +7,7 @@ import { type AnyOperation, defineOperation, type OperationDef, type StreamKind,
 import {
   Cause,
   Clock,
+  Context,
   Deferred,
   Duration,
   Effect,
@@ -378,6 +379,12 @@ const lingerBacklog = 4096
  * so the new read joins it instead of a Cancel and a new Invoke (live capture 2026-12-20: 96 of 128 `threads.get`).
  */
 const abandonedReadGrace = '2 seconds'
+
+/**
+ * Every shared read made inside lets go (`RequestOptions.letGo`), whoever builds it. For a caller that gives up a read on
+ * purpose and asks again soon (`LiveRead` after a timeout, then a Retry), so the new read is not joined to the lost one.
+ */
+export const ReadsLetGo = Context.Reference<boolean>('notrecode/transport/ReadsLetGo', { defaultValue: () => false })
 /** Answers kept for `remembered`: enough for every view of a page, never the whole session. */
 const rememberedAnswers = 128
 
@@ -741,7 +748,7 @@ export const connect = Effect.fn('client connect')(function* (
             new ProtocolError({
               kind: 'overflow',
               message: `${subscription.operation.id}: the server sent more than ${window} unconsumed elements and the stream has no resume cursor`,
-              hint: 'Upgrade the server to transport protocol 2 (flow control), consume the stream faster, or raise streamWindow.',
+              hint: 'Update the server to transport protocol 2 (flow control), consume the stream faster, or raise streamWindow.',
             }),
           ),
         ),
@@ -886,8 +893,8 @@ export const connect = Effect.fn('client connect')(function* (
       return yield* versionMismatch(
         `the server chose transport protocol ${version}, outside this client's ${range.min}–${range.max}`,
         version < range.min
-          ? 'Upgrade the server (notre upgrade on that installation) to a version that speaks this protocol.'
-          : 'Upgrade the client (notre upgrade, or @notrecode/sdk to the server version).',
+          ? 'Upgrade the server (notre update on that installation) to a version that speaks this protocol.'
+          : 'Upgrade the client (notre update, or @notrecode/sdk to the server version).',
       )
     negotiated = version
     const limits = first.limits
@@ -1116,6 +1123,7 @@ export const connect = Effect.fn('client connect')(function* (
   }) =>
     Effect.gen(function* () {
       const key = sharingKey(options.operation, options.input)
+      const letGo = options.asked?.letGo === true || (yield* ReadsLetGo)
       // `setGeneration` keeps the same object while the generation holds, so identity says whether it changed.
       const generationIn = yield* SubscriptionRef.get(generation)
       const refused = refusedIn(generationIn, options.operation)
@@ -1154,7 +1162,7 @@ export const connect = Effect.fn('client connect')(function* (
             source: Stream.fromEffect(ask),
             replay: true,
             rendezvous: false,
-            linger: options.asked?.letGo ? undefined : abandonedReadGrace,
+            linger: letGo ? undefined : abandonedReadGrace,
           }),
         ),
       )

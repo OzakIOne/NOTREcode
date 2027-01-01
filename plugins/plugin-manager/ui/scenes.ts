@@ -351,7 +351,7 @@ export default defineScenes({
     },
     {
       id: 'plugin-manager-share-populated',
-      label: 'Share on a solo home, listing what sharing turns on',
+      label: 'Share on a solo home, listing what sharing enables',
       state: 'populated',
       viewport: 'desktop',
       fixtures: [{ operation: 'sharing.status', reply: answered(solo) }],
@@ -379,7 +379,7 @@ export default defineScenes({
     },
     {
       id: 'plugin-manager-sharing-settings-populated',
-      label: 'Settings › Sharing on a solo home, with Turn on sharing',
+      label: 'Settings › Sharing on a solo home, with Enable sharing',
       state: 'populated',
       viewport: 'desktop',
       fixtures: [{ operation: 'sharing.status', reply: answered(solo) }],

@@ -30,10 +30,17 @@ const peers = {
   main: peer('landing.main'),
   queue: peer('landing.queue'),
   history: peer('landing.history'),
-  targets: peer('host.targets'),
-  metrics: peer('host.metrics'),
+  targets: peer('machine.targets'),
+  metrics: peer('machine.metrics'),
   accounts: peer('accounts.list'),
-  status: defineOperation({ id: 'host.status', kind: 'stream', description: 'A peer the check reads.', input: Schema.Json, output: Schema.Json, error: Down }),
+  status: defineOperation({
+    id: 'machine.status',
+    kind: 'stream',
+    description: 'A peer the check reads.',
+    input: Schema.Json,
+    output: Schema.Json,
+    error: Down,
+  }),
   asks: peer('workstream.asks.list'),
 }
 
@@ -124,6 +131,25 @@ const setup = Effect.gen(function* () {
 })
 
 describe('catchUp.installation', () => {
+  it.effect('a fresh kernel compares with the last check of this caller across a restart', () =>
+    Effect.gen(function* () {
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { check } = yield* setup
+          assert.strictEqual((yield* check().pipe(alice)).state, 'first')
+        }),
+      )
+      const { check, session } = yield* setup
+      assert.strictEqual((yield* check().pipe(bob)).state, 'first')
+      yield* Ref.set(session, 0)
+      const resumed = yield* check().pipe(alice)
+      assert.strictEqual(resumed.state, 'changed')
+      assert.isNotNull(resumed.since)
+      assert.deepStrictEqual(resumed.now, [])
+      assert.deepStrictEqual(resumed.changes, [{ source: 'accounts', text: 'claude-a: quota spent', before: 'claude-a: session 60% left, week 80% left' }])
+    }).pipe(Effect.provide(database)),
+  )
+
   it.effect('lists everything once, then one line while nothing changed', () =>
     Effect.gen(function* () {
       const { session, askReads, check } = yield* setup

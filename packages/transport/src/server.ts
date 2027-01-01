@@ -148,7 +148,7 @@ const tooManyInFlight = (operation: string, limit: number) =>
     operationId: operation,
     by: 'transport/limits',
     reason: 'The server is busy and did not take this',
-    hint: `Try again in a moment. One connection runs at most ${limit} requests at once; server.maxInFlight on the server raises it.`,
+    hint: `Retry in a moment. One connection runs at most ${limit} requests at once; server.maxInFlight on the server raises it.`,
   })
 
 /** Close code sent after `Rejected`, in the application range (4000–4999). */
@@ -559,8 +559,8 @@ const tracked = <A, E>(handle: ConnectionHandle | undefined, call: TrackedCall, 
 
 const incompatibleHint = (server: ProtocolRange, client: ProtocolRange) =>
   client.max < server.min
-    ? `This server speaks transport protocol ${server.min}–${server.max} and the client at most ${client.max}: upgrade the client (notre upgrade, or @notrecode/sdk to the server's version).`
-    : `This server speaks transport protocol ${server.min}–${server.max} and the client at least ${client.min}: upgrade the server (notre upgrade on that installation), or connect with an older client.`
+    ? `This server speaks transport protocol ${server.min}–${server.max} and the client at most ${client.max}: upgrade the client (notre update, or @notrecode/sdk to the server's version).`
+    : `This server speaks transport protocol ${server.min}–${server.max} and the client at least ${client.min}: upgrade the server (notre update on that installation), or connect with an older client.`
 
 const sameContracts = (held: ContractFingerprints | undefined, current: ContractFingerprints | undefined): boolean => {
   if (held === undefined || current === undefined) return held === current

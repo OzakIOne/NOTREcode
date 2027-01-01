@@ -939,7 +939,7 @@ const styles = {
     phone: { height: '36px' },
   }),
   body: css.class({ position: 'relative', display: 'flex', flex: '1 1 auto', minWidth: 0, minHeight: 0 }),
-  /** The lane and its columns are the kit's (`@notrecode/web-plugin/board-lane`): the thread list's board draws the same. */
+  /** The lane and its columns are the kit's (`@notrecode/web-plugin/board-lane`). */
   lane: boardLane.lane,
   column: boardLane.column,
   folded: boardLane.folded,
@@ -1542,6 +1542,8 @@ const styles = {
   sheetBody: css.class({ display: 'flex', flexDirection: 'column' }),
   /** The item's own title, wrapped rather than clipped: a long name never pans the board sideways. */
   sheetTitle: css.class({ margin: 0, minWidth: 0, fontSize: 'lg', fontWeight: 'semibold', lineHeight: 'snug', overflowWrap: 'anywhere' }),
+  /** The title is a button for F2 and a double-click: a phone gives it a 44 px target. */
+  sheetTitleTarget: css.class({ phone: { minHeight: 'tap', paddingBlock: 1.5, boxSizing: 'border-box' } }),
   /** The title as its own field: the same text where it was, in a thin accent outline, growing with what it holds. */
   titleField: css.class({
     display: 'block',
@@ -2503,7 +2505,7 @@ const column = (board: Board, group: Group) => {
       .attr('id', `backlog-column-${group.key}`)
       .dropTarget({ accepts: [dragType], dropEffect: 'move' })
       .on('drop', () => BacklogMessage.DroppedOn({ group: group.key, before: '' }))
-      .attrs(boardLane.attributes({ carried: model.dragging.length > 0 ? 'accepts' : 'idle', computed: false }))
+      .attrs(boardLane.attributes({ carried: model.dragging.length > 0 }))
       .attr('aria-label', `${group.title}, ${group.items.length} items`)
   if (group.collapsed)
     return drop(styles.folded).children(
@@ -2548,7 +2550,7 @@ const listSection = (board: Board, group: Group) => {
     .class(styles.section)
     .dropTarget({ accepts: [dragType], dropEffect: 'move' })
     .on('drop', () => BacklogMessage.DroppedOn({ group: group.key, before: '' }))
-    .attrs(boardLane.attributes({ carried: model.dragging.length > 0 ? 'accepts' : 'idle', computed: false }))
+    .attrs(boardLane.attributes({ carried: model.dragging.length > 0 }))
     .attr('aria-label', `${group.title}, ${group.items.length} items`)
     .children(
       h.div
@@ -3253,7 +3255,7 @@ const titleView = (h: Html.H<BacklogMessage>, item: Item, retitling: BacklogMode
     ? [
         h.h3
           .attr('id', 'backlog-sheet-title')
-          .class(styles.sheetTitle)
+          .class(classes(styles.sheetTitle, styles.sheetTitleTarget))
           .attr('tabindex', '0')
           .attr('aria-keyshortcuts', 'F2')
           .on('dblclick', BacklogMessage.RetitleBegan())

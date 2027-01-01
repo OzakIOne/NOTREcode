@@ -2,7 +2,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { callerRootedAtOwner, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { projectsBrowse } from '@notrecode/threads/projects'
 import { invoke, isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
-import { Clock, Deferred, Effect, FileSystem, Glob, Option, Path, Predicate, Semaphore, Stream } from 'effect'
+import { Clock, Deferred, Duration, Effect, FileSystem, Glob, Option, Path, Predicate, Semaphore, Stream } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import { Base64, Hex } from 'effect/encoding'
 import {
@@ -123,6 +123,12 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
    * here, and one that runs away holds this thread.
    */
   readonly grepChild?: GrepChild | undefined
+  /**
+   * How often a watched file or folder is stamped beside its platform events (`plans/17` CW1: the platform can report
+   * late or never). One second, by default: the config store checks its documents on the same beat (5922edcdd799), so
+   * a change the platform misses shows within a second, and a stat of one entry per tick stays cheap for a folder.
+   */
+  readonly watchLookEvery?: Duration.Input | undefined
 }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -181,7 +187,7 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
     })
 
   const notAFile = (target: Resolved) =>
-    new NotAFile({ path: target.relative, hint: `${target.relative} is a directory: list it with fs.glob (path "${target.relative}", pattern "*").` })
+    new NotAFile({ path: target.relative, hint: `${target.relative} is a folder: list it with fs.glob (path "${target.relative}", pattern "*").` })
 
   /** Stat, size and type checks shared by every tool that reads a whole existing file. */
   const existingFile = (target: Resolved, verb: string) =>
@@ -667,7 +673,7 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
                 return yield* new PatchFailed({
                   path: target.relative,
                   message: 'the patch deletes a file',
-                  hint: 'Deleting needs allowDelete: true. Confirm the user wants the file gone, then retry with it.',
+                  hint: 'Deleting needs allowDelete: true. Confirm the person wants the file gone, then retry with it.',
                 })
               yield* existingFile(target, 'before deleting it')
               return plan([removeStep(target)], { path: target.relative, action: 'delete', movedTo: null })
@@ -702,7 +708,7 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
       }),
   })
 
-  /** The directory a search covers, as a root-relative base for the walker. */
+  /** The folder a search covers, as a root-relative base for the walker. */
   const searchBase = (input: string | undefined, thread?: string) =>
     Effect.gen(function* () {
       const target = yield* resolveIn(input ?? '.', thread)
@@ -951,10 +957,53 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
       }),
   })
 
+  /** One entry's change stamp, from the platform `stat` a watcher compares beside its events. */
+  interface WatchStamp {
+    readonly type: FileSystem.File.Type
+    readonly size: number
+    readonly modified: number | null
+    readonly inode: bigint | null
+  }
+
+  const watchStampOf = (file: string) =>
+    fs.stat(file).pipe(
+      Effect.map(info =>
+        Option.some<WatchStamp>({
+          type: info.type,
+          size: Number(info.size),
+          modified: Option.getOrNull(Option.map(info.mtime, date => date.getTime())),
+          inode: Option.getOrNull(info.ino),
+        }),
+      ),
+      Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<WatchStamp>())),
+      Effect.orElseSucceed(() => Option.none<WatchStamp>()),
+    )
+
+  const sameWatchStamp = (left: Option.Option<WatchStamp>, right: Option.Option<WatchStamp>) => {
+    if (Option.isNone(left)) return Option.isNone(right)
+    if (Option.isNone(right)) return false
+    const a = left.value
+    const b = right.value
+    return a.type === b.type && a.size === b.size && a.modified === b.modified && a.inode === b.inode
+  }
+
+  const listWatched = (directory: string) =>
+    fs.readDirectory(directory).pipe(
+      Effect.map(names => Option.some<ReadonlyArray<string>>(names)),
+      Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<ReadonlyArray<string>>())),
+      Effect.orElseSucceed(() => Option.none<ReadonlyArray<string>>()),
+    )
+
+  /** How often a watcher compares stamps beside its events, from `options.watchLookEvery`. */
+  const watchLookEvery = options.watchLookEvery ?? '1 second'
+
   /**
    * One file or one folder, followed for a client that shows it. A file is watched through its folder and its events
    * matched by name: an editor that saves by writing a temporary file and renaming it over replaces the inode a file
    * watcher would hold. `Ready` waits on the watcher's own installed signal, so a change after it always reports.
+   *
+   * The platform watcher is the fast path: beside its events a stamp check once a second publishes a change the
+   * watcher missed, as the config store does for its documents.
    */
   const watch = contribute(fsWatch).impl({
     name: 'watch',
@@ -970,12 +1019,96 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
           const name = path.basename(target.absolute)
           const installed = yield* Deferred.make<void>()
 
-          const changes = fs.watch(watched, { onReady: () => Deferred.doneUnsafe(installed, Effect.void) }).pipe(
-            Stream.filter(event => folder || event.path === watched || path.basename(event.path) === name),
-            Stream.map(() => ({ _tag: 'Changed' as const })),
-            Stream.mapError(toFsFailure(target.relative)),
+          let fileSeen = yield* watchStampOf(target.absolute)
+          // Entries of the watched folder: `null` is one that was there when the watcher started and is not stamped yet.
+          let entries = new Map<string, Option.Option<WatchStamp> | null>()
+          let present = folder
+          let turn = 0
+          if (folder) {
+            const names = yield* listWatched(watched)
+            for (const entry of Option.getOrElse(names, () => [])) entries.set(entry, null)
+          }
+
+          const observeFile = watchStampOf(target.absolute).pipe(
+            Effect.map(now => {
+              if (sameWatchStamp(fileSeen, now)) return false
+              fileSeen = now
+              return true
+            }),
           )
-          return Stream.merge(changes, Stream.fromEffect(Deferred.await(installed)).pipe(Stream.map(() => ({ _tag: 'Ready' as const }))))
+          /** Lists what the folder holds now and stamps one entry: a forced event's entry, or the next one in turn. */
+          const observeFolder = (forced: string | undefined, rotate: boolean) =>
+            Effect.gen(function* () {
+              let moved = false
+              const listed = yield* listWatched(watched)
+              if (Option.isNone(listed)) {
+                if (present || entries.size > 0) moved = true
+                present = false
+                entries = new Map()
+                return moved
+              }
+              if (!present) {
+                present = true
+                moved = true
+              }
+              const names = listed.value
+              const listedNames = new Set(names)
+              for (const known of entries.keys()) {
+                if (listedNames.has(known)) continue
+                entries.delete(known)
+                moved = true
+              }
+              const added = names.filter(entry => !entries.has(entry))
+              if (added.length > 0) {
+                const stamps = yield* Effect.forEach(added, entry => watchStampOf(path.join(watched, entry)))
+                for (const [index, entry] of added.entries()) entries.set(entry, stamps[index] ?? Option.none())
+                moved = true
+              }
+              const forcedName = forced === undefined ? undefined : path.basename(forced)
+              if (forcedName !== undefined && entries.has(forcedName)) {
+                const before = entries.get(forcedName) ?? null
+                const after = yield* watchStampOf(path.join(watched, forcedName))
+                if (before !== null && !sameWatchStamp(before, after)) moved = true
+                entries.set(forcedName, after)
+              } else if (!moved && rotate && entries.size > 0) {
+                const known = [...entries.keys()]
+                const chosen = known[turn % known.length]
+                turn = (turn + 1) % known.length
+                if (chosen !== undefined) {
+                  const before = entries.get(chosen) ?? null
+                  const after = yield* watchStampOf(path.join(watched, chosen))
+                  if (before !== null && !sameWatchStamp(before, after)) moved = true
+                  entries.set(chosen, after)
+                }
+              }
+
+              return moved
+            })
+
+          const triggers = Stream.merge(
+            fs.watch(watched, { onReady: () => Deferred.doneUnsafe(installed, Effect.void) }).pipe(
+              Stream.filter(event => folder || event.path === watched || path.basename(event.path) === name),
+              Stream.map(event => ({ _tag: 'Event' as const, path: event.path })),
+              Stream.mapError(toFsFailure(target.relative)),
+            ),
+            Stream.tick(watchLookEvery).pipe(Stream.map(() => ({ _tag: 'Look' as const, path: '' }))),
+          )
+          const changes = triggers.pipe(
+            Stream.mapEffect(trigger =>
+              Effect.map(
+                trigger._tag === 'Event'
+                  ? folder
+                    ? observeFolder(trigger.path, false)
+                    : observeFile.pipe(Effect.as(true))
+                  : folder
+                    ? observeFolder(undefined, true)
+                    : observeFile,
+                moved => (trigger._tag === 'Event' || moved ? [{ _tag: 'Changed' as const }] : []),
+              ),
+            ),
+            Stream.flatMap(Stream.fromIterable),
+          )
+          return Stream.merge(Stream.fromEffect(Deferred.await(installed)).pipe(Stream.map(() => ({ _tag: 'Ready' as const }))), changes)
         }),
       ),
   })

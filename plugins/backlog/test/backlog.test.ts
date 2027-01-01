@@ -25,6 +25,7 @@ import {
   backlogReconcile,
   backlogRelease,
   backlogRemove,
+  backlogRestore,
   backlogStart,
   backlogUpdate,
   backlogWatch,
@@ -282,7 +283,7 @@ describe('lifecycle', () => {
 
           const [review] = yield* kernel.invoke(reviewsList, { threadId: started.threadId, status: 'pending' })
           if (review === undefined) return yield* Effect.die('no pending review')
-          yield* kernel.invoke(reviewsAccept, { reviewId: review.id })
+          yield* kernel.invoke(reviewsAccept, { reviewIds: [review.id] })
 
           const done = yield* untilItem(item.id, each => each.status === 'done')
           assert.isNull(done.claim)
@@ -526,7 +527,7 @@ describe('lifecycle', () => {
           yield* untilItem(item.id, each => each.status === 'review')
           const [first] = yield* kernel.invoke(reviewsList, { threadId: started.threadId, status: 'pending' })
           if (first === undefined) return yield* Effect.die('no pending review')
-          yield* kernel.invoke(reviewsAccept, { reviewId: first.id })
+          yield* kernel.invoke(reviewsAccept, { reviewIds: [first.id] })
           yield* untilItem(item.id, each => each.status === 'done')
 
           yield* kernel.invoke(messagesSend, { thread: started.threadId, parts: [{ _tag: 'Text', text: 'Wake: check it again.' }] })
@@ -553,7 +554,7 @@ describe('lifecycle', () => {
           yield* untilItem(item.id, each => each.status === 'review')
           const [review] = yield* kernel.invoke(reviewsList, { threadId: started.threadId, status: 'pending' })
           if (review === undefined) return yield* Effect.die('no pending review')
-          yield* kernel.invoke(reviewsAccept, { reviewId: review.id })
+          yield* kernel.invoke(reviewsAccept, { reviewIds: [review.id] })
           const done = yield* untilItem(item.id, each => each.status === 'done')
           // The accept's own receipt, before the second run adds to what the thread spent.
           yield* untilDetail(item.id, each => each.receipts.some(receipt => receipt.at >= done.updatedAt))
@@ -646,7 +647,8 @@ const assertInWorkspace = (input: { readonly workspace: string; readonly project
   }).pipe(Effect.provide(NodeServices.layer))
 
 const jjLive = <A, E>(name: string, body: () => Effect.Effect<A, E, Scope.Scope | NodeServices.NodeServices>) =>
-  // Real `jj` processes (init, workspace add) and a full agent turn: a few seconds, not the 2 s unit default.
+  // What these cases claim is where files land in a real workspace and on `main`, so they run the real `jj`: 16 programs
+  // for a start (0.6 s), 45 for a start that is then integrated (1.3 s), nearly all of it waiting for them (M1, 2026-12-31).
   it.live(name, () => Effect.scoped(Effect.provide(body(), NodeServices.layer)), 20_000)
 
 describe('attempt workspace', () => {
@@ -867,6 +869,36 @@ describe('done governance', () => {
     }),
   )
 
+  live('restoring a done column while a review is pending refuses like the move, and moves nothing', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        { home: dirs.home, workspace: dirs.workspace, turns: reviewedTurn('reopened.txt') },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const item = yield* kernel.invoke(backlogCreate, { title: 'Reopened', status: 'done' })
+          yield* kernel.invoke(backlogMove, { id: item.id, status: 'todo' })
+          const reopened = (yield* kernel.invoke(backlogGet, { id: item.id })).activity.findLast(entry =>
+            entry.changes.some(change => change.field === 'status'),
+          )
+          const started = yield* kernel.invoke(backlogStart, { route: scriptedRoute, id: item.id, wait: true })
+          const inReview = yield* untilItem(item.id, each => each.status === 'review')
+          const review = inReview.links.findLast(link => link.type === 'review')?.target ?? ''
+
+          const refused = yield* Effect.flip(kernel.invoke(backlogRestore, { id: item.id, change: reopened?.id ?? '', field: 'status', apply: true }))
+          assert.strictEqual(refused._tag, 'TransitionRefused', 'the earlier done column is no way around the pending review')
+          if (refused._tag === 'TransitionRefused') assert.include(refused.hint, `reviews.accept ${review}`)
+          assert.strictEqual((yield* kernel.invoke(backlogGet, { id: item.id })).item.status, 'review', 'the refusal moved nothing')
+          assert.strictEqual((yield* kernel.invoke(reviewsGet, { reviewId: review })).status, 'pending', 'and decided nothing')
+
+          // Deciding the review is still the way to done, and it lets the held run complete before the session closes.
+          assert.strictEqual((yield* kernel.invoke(backlogMove, { id: item.id, status: 'done', acceptReview: true })).status, 'done')
+          assert.strictEqual((yield* kernel.invoke(runsGet, { runId: started.runId })).state, 'completed')
+        }),
+      )
+    }),
+  )
+
   live('doneWhen integrated: an accept whose attempt cannot be integrated keeps the item in review, flagged', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
@@ -887,7 +919,7 @@ describe('done governance', () => {
           yield* untilItem(item.id, each => each.status === 'review')
           const [review] = yield* kernel.invoke(reviewsList, { threadId: started.threadId, status: 'pending' })
           if (review === undefined) return yield* Effect.die('no pending review')
-          yield* kernel.invoke(reviewsAccept, { reviewId: review.id })
+          yield* kernel.invoke(reviewsAccept, { reviewIds: [review.id] })
           const flagged = yield* untilItem(item.id, each => each.attention === 'blocked')
           assert.strictEqual(flagged.status, 'review')
           assert.include(flagged.attentionNote ?? '', 'not integrated')
@@ -922,7 +954,7 @@ describe('done governance', () => {
           yield* untilItem(item.id, each => each.status === 'review')
           const [review] = yield* kernel.invoke(reviewsList, { threadId: started.threadId, status: 'pending' })
           if (review === undefined) return yield* Effect.die('no pending review')
-          yield* kernel.invoke(reviewsAccept, { reviewId: review.id })
+          yield* kernel.invoke(reviewsAccept, { reviewIds: [review.id] })
           const done = yield* untilItem(item.id, each => each.status === 'done')
           assert.strictEqual(done.attention, 'none')
           const enqueued = yield* kernel.invoke(integrationsList, { thread: started.threadId })

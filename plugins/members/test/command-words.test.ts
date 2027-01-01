@@ -67,7 +67,6 @@ describe('the clean-up of a thread', () => {
         const { items } = yield* read(bob, 'leftovers.list', { thread }).pipe(Effect.flatMap(decodeRows))
         assert.strictEqual(items.find(({ id }) => id === `trigger:${script}`)?.detail, `script a command; disable trigger wake ${thread} on script a command`)
       }),
-      { also: ['leftovers'] },
     ),
   )
 })
@@ -91,7 +90,7 @@ describe('a wake that was given no message', () => {
         source,
         action: { _tag: 'Wake', threadId, ...action },
       }).pipe(Effect.flatMap(decodeId))
-      yield* read(root, 'triggers.fire', { id, ...event })
+      yield* read(root, 'triggers.runNow', { id, ...event })
 
       return id
     })

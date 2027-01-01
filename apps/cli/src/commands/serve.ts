@@ -16,8 +16,10 @@ import {
   ServerBind,
   uiExposure,
 } from '@notrecode/runtime'
-import { webLogin, webOrigins, webRequestAccess } from '@notrecode/web-auth/contracts'
-import { Array, Config, ConfigProvider, Deferred, Effect, Exit, Option, Path, PubSub, Ref, Schedule, Schema, Stdio, Stream } from 'effect'
+import { readFileSettings } from '@notrecode/runtime-contracts/cli-settings'
+import { SharedServerEnvironment } from '@notrecode/runtime-contracts/shared-server'
+import { webSignIn, webOrigins, webRequestAccess } from '@notrecode/web-auth/contracts'
+import { Array, Config, ConfigProvider, Deferred, Effect, Exit, Option, Path, PubSub, Ref, Schedule, Schema, type Scope, Stdio, Stream } from 'effect'
 import { browserOpen, type BrowserOpener } from '../browser-open.ts'
 import { cliErrors, type CliFailure } from '../errors.ts'
 import { checkoutCommit } from '../checkout-commit.ts'
@@ -65,7 +67,7 @@ export interface ServeOptions {
   readonly profile?: string | undefined
 }
 
-/** What `web.login` answers (its link, QR and warnings): minted by this server, or by the one already running (`./login-link.ts`). */
+/** What `web.signIn` answers (its link, QR and warnings): minted by this server, or by the one already running (`./login-link.ts`). */
 
 const ServerDocument = Schema.Struct({
   host: Schema.optionalKey(Schema.String),
@@ -101,17 +103,17 @@ const serveTitle = (url: string) => {
 }
 
 /**
- * The one-use login link, minted on demand (`notre web login`). A terminal, and a loopback bind without one (a launcher, an
+ * The one-use login link, minted on demand (`notre web sign-in`). A terminal, and a loopback bind without one (a launcher, an
  * editor task), get the link itself: the owner token was minted here anyway. serve.log (a service unit, a successor), any
  * other pipe or log gets the address and the command instead: a code printed into a file is a credential in a file, and the page's own sign-in screen says so.
  */
 const minted = Effect.fn('cli minted')(function* (kernel: KernelShape) {
   const out = yield* Output
-  return yield* kernel.invoke(webLogin, {}).pipe(
+  return yield* kernel.invoke(webSignIn, {}).pipe(
     Effect.map(Option.some<LoginLink>),
     // The built-in is off (`plugins.builtin.web-app.enabled: false`) or an older installation lacks it: nothing to announce.
     Effect.catchTag('ResolutionError', error => (error.kind === 'UnknownOperation' ? Effect.succeed(Option.none<LoginLink>()) : Effect.fail(error))),
-    Effect.catchTag('WebFailure', failure => Effect.as(out.status(`web UI: no login link: ${failure.message} ${failure.hint}`), Option.none<LoginLink>())),
+    Effect.catchTag('WebFailure', failure => Effect.as(out.status(`web UI: no sign-in link: ${failure.message} ${failure.hint}`), Option.none<LoginLink>())),
   )
 })
 
@@ -168,7 +170,7 @@ const announceSetup = Effect.fn('serve setup announce')(function* (options: {
   for (const line of rest) yield* options.out.status(line)
 })
 
-/** One-use link line (and its QR in a terminal), the way `notre web login` renders it. */
+/** One-use link line (and its QR in a terminal), the way `notre web sign-in` renders it. */
 const printLink = Effect.fn('serve link print')(function* (options: { readonly out: OutputShape; readonly link: LoginLink; readonly qr: boolean }) {
   if (options.qr) yield* options.out.line(options.link.qr)
   yield* options.out.line(loginLinkLine(options.link))
@@ -201,14 +203,14 @@ const announce = Effect.fn('cli announce')(function* (options: {
   // A machine stream carries data, not a credential: no link, no QR, and the command that mints one as a diagnostic.
   // `--open` is a person asking for the browser, so it mints and opens one without printing it into the stream.
   if (settings.json && !options.open) {
-    yield* options.out.status(`web UI: ${shown} — sign in with: notre web login`)
+    yield* options.out.status(`web UI: ${shown} — sign in with: notre web sign-in`)
     if (!servedUi) yield* options.out.status(uiExposureHint)
     return
   }
   // A service unit, the guard and a takeover's successor write stdout into serve.log: a file is no terminal, loopback or not.
   const intoLog = options.logged || (yield* unattended)
   if (!settings.json && !terminal && (intoLog || !loopbackUrl(options.url)) && !options.open) {
-    yield* options.out.line(`web UI: ${shown} — sign in with: notre web login`)
+    yield* options.out.line(`web UI: ${shown} — sign in with: notre web sign-in`)
     if (!servedUi) yield* options.out.status(uiExposureHint)
     return
   }
@@ -228,7 +230,7 @@ const announce = Effect.fn('cli announce')(function* (options: {
 })
 
 /**
- * One stdout line per sign-in request: a headless server's owner reads its log (journald, launchd), not an inbox, and the
+ * One stdout line per access request: a headless server's owner reads its log (journald, launchd), not an inbox, and the
  * line names the match code and the exact command, with NOTRECODE_HOME for a non-default home (the page itself never shows
  * the path). Never the browser's request id, which is that browser's secret.
  */
@@ -243,7 +245,7 @@ const accessRequestAnnouncer = (options: { readonly out: OutputShape; readonly n
           tap: event =>
             event._tag === 'Succeeded'
               ? options.out.line(
-                  `sign-in request from ${event.input.name ?? 'a visitor'} at ${event.input.address ?? 'an unknown address'}, match ${event.output.matchCode} (expires ${clockOf(event.output.expiresAt)}): approve with \`${options.notreCommand} approve ${event.output.matchCode}\``,
+                  `access request from ${event.input.name ?? 'a visitor'} at ${event.input.address ?? 'an unknown address'}, match ${event.output.matchCode} (expires ${clockOf(event.output.expiresAt)}): approve with \`${options.notreCommand} approve ${event.output.matchCode}\``,
                 )
               : Effect.void,
         }),
@@ -341,7 +343,7 @@ const ownerPipeLoss: Effect.Effect<Option.Option<Effect.Effect<void>>, CliFailur
   if (Option.getOrElse(yield* explicitHome, () => '').trim() === '')
     return yield* cliErrors.failure(
       `${ownerPipeVariable}=1 needs NOTRECODE_HOME set to the scratch home it serves`,
-      `Set NOTRECODE_HOME to the test's own directory, so a pipe that closes can never stop the installation at $HOME/.notrecode.`,
+      `Set NOTRECODE_HOME to the test's own folder, so a pipe that closes can never stop the installation at $HOME/.notrecode.`,
       'config_invalid',
     )
 
@@ -386,7 +388,7 @@ const staleWebBuild = Effect.fn('serve web build stamp')(
 
 /**
  * A second `notre serve` on a home that already serves: its address, why this CLI is not the one serving it, and the way in
- * (`notre web login`'s one-use link, minted by the running server). No kernel boots: two runtimes on one home would run its
+ * (`notre web sign-in`'s one-use link, minted by the running server). No kernel boots: two runtimes on one home would run its
  * triggers and schedules twice, and the running server already holds the store the code belongs in.
  */
 const announceRunning = Effect.fn('serve already running')(function* (options: {
@@ -406,10 +408,41 @@ const announceRunning = Effect.fn('serve already running')(function* (options: {
   } else {
     yield* out.line(`already running at ${options.live.url}${flags}`)
     if (Option.isSome(link)) yield* printLink({ out, link: link.value, qr: yield* (yield* Stdio.Stdio).stdoutIsTerminal })
-    else yield* out.line(`web UI: ${options.live.url} — sign in with: notre web login`)
+    else yield* out.line(`web UI: ${options.live.url} — sign in with: notre web sign-in`)
   }
   if (options.open)
     yield* options.opener({ url: Option.match(link, { onNone: () => options.live.url, onSome: each => each.link }), asked: true }).pipe(Effect.asVoid)
+})
+
+/**
+ * The terminal sessions this server serves, `undefined` when it takes none: `cli.terminalsJoinServer` is off (the
+ * default) or unreadable, or this is a `--safe` boot or one with no project. A key that cannot be made never costs the
+ * server: it serves without them and says why.
+ */
+const liveTerminalsOf = Effect.fn('serve live terminals')(function* (options: {
+  readonly home: string
+  readonly project: string | null
+  readonly profile: string | undefined
+  readonly draining: Ref.Ref<boolean>
+  readonly scope: Scope.Scope
+}) {
+  const { project } = options
+  if (project === null) return undefined
+  const on = yield* readFileSettings({ home: options.home }).pipe(
+    Effect.map(read => read.settings.cli?.terminalsJoinServer === true),
+    Effect.orElseSucceed(() => false),
+  )
+  if (!on) return undefined
+  const { makeLiveTerminals } = yield* Effect.promise(() => import('../shared-server/live-terminals.ts'))
+  const env = yield* (yield* Host).env
+  return yield* makeLiveTerminals({ ...options, project, env }).pipe(
+    Effect.catchCause(cause =>
+      Effect.as(
+        Effect.logWarning('notre serve: terminals cannot use this server, so they keep their own background server; check `<home>/servers/key`', cause),
+        undefined,
+      ),
+    ),
+  )
 })
 
 /**
@@ -417,7 +450,7 @@ const announceRunning = Effect.fn('serve already running')(function* (options: {
  * `--port` through the profile's `server` override, so the exposure list and token resolution have one owner.
  *
  * A terminal also gets a one-use login link for the web UI (QR code included): the person serving from their laptop should
- * not have to mint a second one. `notre web login` mints another at any time.
+ * not have to mint a second one. `notre web sign-in` mints another at any time.
  *
  * When this home already runs a `notre serve`, this command never holds the terminal: the same build prints its address and
  * a one-use link and exits 0, and any other build (or any build with `--restart`) is replaced by a successor on this CLI's
@@ -520,7 +553,9 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
       servingAgain,
     })
     const handoff = Option.isSome(previous) ? serveHandoff.handoffTo({ previous: previous.value, socket }) : undefined
-    return yield* withCliRuntime(
+    const servingScope = yield* Effect.scope
+    const terminals = yield* liveTerminalsOf({ home: prepared.home, project: (yield* served.safeBoot) ? null : cwd, profile, draining, scope: servingScope })
+    const serve = withCliRuntime(
       // Scoped inside the runtime: what this server forks (a recovery pass rides an adopted run to its end) is interrupted
       // while the kernel and the database are still open. In the command's own scope it outlived both (2026-12-23).
       ({ kernel }) =>
@@ -607,7 +642,7 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
           // project, and a warm session's keeper outlives the server that drove it, so its run is `running` with nobody
           // driving it until this pass. Past a take-over it waits for the replaced pid to leave first.
           yield* Effect.forkChild(serveHandoff.recoverUnclaimed({ kernel, previous: Option.getOrUndefined(previous) }))
-          // Record the address before announcing: `notre web login` in another terminal, a launcher or a test that reacts to
+          // Record the address before announcing: `notre web sign-in` in another terminal, a launcher or a test that reacts to
           // the printed URL must find where the page answers.
           const servedVersion = Option.getOrUndefined(yield* served.versionOf(kernel.invokeEncoded('installation.version', {})))
           yield* served.record({
@@ -619,6 +654,7 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
             password: runtime.homePassword,
             sqlite: runtime.config.sqlite,
             start,
+            terminals: terminals?.record,
           })
           // A server that serves answers any restart that failed before it.
           yield* RestartFailures.clear(runtime.config.home).pipe(Effect.ignore)
@@ -660,6 +696,7 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
                 version: servedVersion,
                 explicitHost: prepared.explicitHost,
                 start,
+                terminals: terminals?.record,
               }),
             ),
           ).pipe(
@@ -677,12 +714,15 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
         mode: 'server',
         pluginLoad: 'config',
         hot,
-        plugins: [announcer, serveHandoff.drainGate(draining)],
+        plugins: [announcer, serveHandoff.drainGate(draining), ...(terminals === undefined ? [] : [terminals.plugin])],
         handedOver: Ref.get(handedOver),
         hostHeld: yield* heldRuns.host({ home: prepared.home, draining }),
         server: { host: prepared.host, port, handoff, restart, servingAgain: Stream.fromPubSub(servingAgain), hotSince },
       },
-    ).pipe(
+    )
+    // The tools plugin reads the sessions when it is set up: around the whole boot, as the daemon provides its own.
+    const withTerminals = terminals === undefined ? serve : Effect.provideService(serve, SharedServerEnvironment, terminals.environment)
+    return yield* withTerminals.pipe(
       // Rollback: a takeover that failed before it bound the port never stopped the server it displaced, so the
       // home's claim goes back to it instead of leaving the home unlocked under a running server.
       Effect.onExit(exit =>

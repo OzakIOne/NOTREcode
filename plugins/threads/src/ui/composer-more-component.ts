@@ -58,6 +58,7 @@ const MoreMessage = UiSchema.TaggedEnum({
   Seated: { offers: Schema.Boolean },
   ToggledUsage: { meter: Schema.Boolean },
   ToggledQuota: { quota: Schema.Boolean },
+  Customize: { item: Schema.String, x: Schema.Number, y: Schema.Number },
   Picked: { value: Schema.String },
   Ran: { error: Schema.String },
 })
@@ -389,6 +390,14 @@ const ComposerMoreNoDeps = MoreDef.make({
     Seated: ($, { offers }) => $.evolve({ offers }),
     ToggledUsage: ($, { meter }) => $.evolve({ meter }),
     ToggledQuota: ($, { quota }) => $.evolve({ quota }),
+    Customize: ($, { item, x, y }) =>
+      // The selected control may disappear before the next open reads its folded entries.
+      $.evolve({ open: false, mode: null, folder: null, quota: null }).run(
+        RunEntry.make({
+          run: { _tag: 'Page', command: 'page.ui.part.menu', input: { slot: 'thread.composer.start', item, x, y } },
+          threadId: $.props.threadId,
+        }),
+      ),
     Picked: ($, { value }) => {
       const closed = $.evolve({ open: false })
       if (value === folderEntry) return $.model.folder?.choosable === true ? closed.run(OpenFolder.make({ pickerId: $.props.folderId })) : closed
@@ -469,6 +478,11 @@ const ComposerMoreNoDeps = MoreDef.make({
     // dead tap on a phone (owner, 2026-12-16). The folded controls are read on mount, so a control out of sight still
     // gives the menu its entry.
     const hiddenForNow = h.props.threadId === '' && model.loaded && !model.offers && items.length === 0 && !model.open
+    const foldedParts = new Map([
+      [folderEntry, 'core:folder'],
+      [quotaEntry, 'core:quota'],
+      [modeEntry, 'tools-core.approval-mode'],
+    ])
     const menu = Menu(h, {
       key: 'composer-more',
       props: { open: model.open, id: `${h.props.id}-menu`, items, side: 'top', align: 'end' },
@@ -501,13 +515,15 @@ const ComposerMoreNoDeps = MoreDef.make({
                   .children(h.span.class(`${iconOf(entry.icon)} ${styles.icon}`).attr('aria-hidden', 'true'), entry.title),
               ),
               ...(pageEntries.length === 0 || usable.length === 0 ? [] : [h.div.class(styles.separator)]),
-              ...pageEntries.map(entry =>
-                menu
-                  .item({ element: h.div, value: entry.value })
-                  .class(styles.entry)
-                  .attr('data-more-entry', entry.value)
-                  .children(h.span.class(`${iconOf(entry.icon)} ${styles.icon}`).attr('aria-hidden', 'true'), entry.label),
-              ),
+              ...pageEntries.map(entry => {
+                const item = foldedParts.get(entry.value)
+                const row = menu.item({ element: h.div, value: entry.value }).class(styles.entry).attr('data-more-entry', entry.value)
+                const target =
+                  item === undefined
+                    ? row
+                    : row.attr('data-press-menu', '').on('contextmenu', ({ x, y }) => MoreMessage.Customize({ item, x, y }), { preventDefault: true })
+                return target.children(h.span.class(`${iconOf(entry.icon)} ${styles.icon}`).attr('aria-hidden', 'true'), entry.label)
+              }),
               ...(model.error === '' ? [] : [h.p.class(styles.error).attr('role', 'alert').children(model.error)]),
             ),
           ),

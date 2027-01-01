@@ -1,10 +1,12 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, type Scope } from 'effect'
+import { ConfigProvider, Effect, FileSystem, Path, Schema, type Scope } from 'effect'
 import { aliasTableOf, commandAliases } from '../src/command-aliases.ts'
 import { helpTiers } from '../src/help-tiers.ts'
 import { builtinOperations } from '../src/exposed/builtin-operations.gen.ts'
 import type { ExposedOperation } from '../src/exposed/manifest.ts'
+import { manifestFile } from '../src/exposed/manifest-file.ts'
+import { locate } from '../src/exposed/plugin-state.ts'
 import { exposedPlan } from '../src/exposed/plan.ts'
 import { runCliIn } from '@notrecode/cli-testing'
 import { scratch, type Scratch } from '@notrecode/cli-testing/scratch'
@@ -401,6 +403,117 @@ describe('a plugin declares the letters its commands answer to', () => {
   const notes = claimed({ operation: 'notes.list', path: ['notes', 'list'], letters: ['n'], default: true, plugin: 'notes' })
   const nectar = claimed({ operation: 'nectar.list', path: ['nectar', 'list'], letters: ['n'], default: true, plugin: 'nectar' })
   const clashing = [notes, nectar]
+
+  live('an installed manifest claims its group without a default, until a second plugin claims the letter', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const config = ConfigProvider.layer(ConfigProvider.fromUnknown({ NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project }))
+      const where = yield* locate.pipe(Effect.provide(config))
+      assert.strictEqual(where.home, dirs.home)
+      assert.strictEqual(where.project, dirs.project)
+      yield* fs.makeDirectory(path.dirname(where.file), { recursive: true })
+      const key = yield* manifestFile.signature(where).pipe(Effect.provide(config))
+      const origin = { plugin: 'notes', kind: 'installed', cliGroupAliases: { notes: 'n', unrelated: 'z' } } as const
+      const show = { ...claimed({ operation: 'notes.show', path: ['notes', 'show'], letters: ['v'] }), origin }
+      const edit = { ...exposed('notes.edit'), origin }
+      const cached = (operations: ReadonlyArray<ExposedOperation>) =>
+        Effect.gen(function* () {
+          const text = Schema.encodeSync(manifestFile.ManifestJson)({
+            format: 13,
+            project: dirs.project,
+            key,
+            generation: 'fixture',
+            operations,
+            contributors: {},
+          })
+          yield* fs.writeFileString(where.file, text)
+          const read = yield* manifestFile.inspect.pipe(Effect.provide(config))
+          assert.isTrue(read.fresh)
+          assert.isFalse(read.fromSnapshot)
+          const generated = { commands: exposedPlan.commands({ operations: read.operations }) }
+          const aliases = commandAliases.table({ generated })
+          const clashes = exposedPlan.aliasClashes({ operations: read.operations })
+
+          return { aliases, help: helpTiers.render({ generated, aliases, clashes }), all: helpTiers.all({ entries: [], generated, gated: [] }) }
+        })
+
+      const single = yield* cached([show, edit])
+      assert.deepStrictEqual(single.aliases.expand(['n']), ['notes'])
+      assert.strictEqual(single.aliases.of('unrelated'), undefined)
+      assert.deepStrictEqual(single.aliases.expand(['n', 'v', 'n', '--label', 'v']), ['notes', 'show', 'n', '--label', 'v'])
+      assert.include(single.help, 'notes (n)')
+      assert.include(single.all, '  notes show\n')
+      assert.notInclude(single.all, '  n v\n')
+
+      const both = yield* cached([show, edit, nectar])
+      assert.deepStrictEqual(both.aliases.expand(['n', 'v']), ['n', 'v'])
+      assert.deepStrictEqual(both.aliases.expand(['notes', 'v', '--help']), ['notes', 'show', '--help'])
+      assert.include(both.help, '"n" is claimed by notes.show and nectar.list: neither runs it.')
+      assert.notInclude(both.help, 'notes (n)')
+    }),
+  )
+
+  live(
+    'an installed plugin declares its group letter beside the group, independently of its child command',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        // The installed copy resolves the plugin API from this package's dependencies.
+        const directory = path.join(import.meta.dirname, '..', '.runtime')
+        yield* fs.makeDirectory(directory, { recursive: true })
+        const root = yield* fs.makeTempDirectoryScoped({ directory, prefix: 'alias-' })
+        const source = path.join(root, 'notes')
+        const project = path.join(root, 'project')
+        const home = path.join(root, 'home')
+        yield* fs.makeDirectory(source)
+        yield* fs.makeDirectory(project)
+        yield* fs.writeFileString(
+          path.join(source, 'notrecode.plugin.json'),
+          JSON.stringify({
+            id: 'notes',
+            version: '1.0.0',
+            entry: 'notes.ts',
+            capabilities: { operations: ['notes.show'] },
+            cliGroups: [{ path: ['notes'], summary: 'Read notes.', alias: 'n' }],
+          }),
+        )
+        yield* fs.writeFileString(
+          path.join(source, 'notes.ts'),
+          `import { contribute } from '@notrecode/kernel/contribution'
+import { defineOperation } from '@notrecode/kernel/operation'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { Effect, Schema } from 'effect'
+const show = defineOperation({ id: 'notes.show', kind: 'query', description: 'Read a note.', input: Schema.Struct({ id: Schema.String }), output: Schema.String })
+export default definePlugin({
+  id: 'notes',
+  version: '1.0.0',
+  operations: [show],
+  setup: Effect.succeed([
+    contribute(show).impl({ name: 'show', run: input => Effect.succeed(input.id) }),
+    exposeTools({ name: 'notes', entries: [{ _tag: 'Tool', operation: show.id, cli: { aliases: ['v'], positional: ['id'] } }] }),
+  ]),
+})
+`,
+        )
+        const run = (...args: string[]) => runCliIn({ home, project, args })
+        const installed = yield* run('plugins', 'install', source, '--grant', 'trusted')
+        assert.isTrue(installed.success, installed.output)
+        const refreshed = yield* run('ops', 'exposed', '--refresh')
+        assert.isTrue(refreshed.success, refreshed.output)
+        const help = yield* run('n', '--help')
+        assert.isTrue(help.success, help.output)
+        assert.include(help.stdout, 'notes')
+        assert.include(help.stdout, 'show')
+        const result = yield* run('n', 'v', 'n', '--json')
+        assert.isTrue(result.success, result.output)
+        assert.strictEqual(result.stdout.trim(), '"n"')
+      }),
+    bootsRuntime,
+  )
 
   it('`notre i` runs inbox.list: the letter is declared on the exposure, not guessed from its word', () => {
     const inbox = claimed({ operation: 'inbox.list', path: ['inbox', 'list'], letters: ['i'], default: true, plugin: 'inbox', kind: 'builtin' })

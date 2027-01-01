@@ -36,6 +36,7 @@ The program installed on the owner's Mac speaks protocol 3. Once a server with t
 new sessions run under the built-in keeper, with one notice a day, until a new build is put in its place.
 The week of real use starts again from then.
 
+- [ ] Build protocol 6 for background command call IDs (wa1m2m33), compare it with the built-in keeper on Linux and m1, then install it after owner approval. Keep the built-in keeper until then. ^nk6c4nds
 - [ ] Install protocol 5 on the Mac. The m1 round ended on 2026-12-28 with a CLI still running. Keep the built-in keeper until the failure is explained, the owner agrees and the server speaks protocol 5. ^nkpr4mac
 - [x] A native keeper that does not match this server is recognised once per server start: one warning that names the next step, then the built-in keeper without a failed start on every turn (the lead, 2026-12-28; one server log held 557 identical refusals). `native/README.md` says who rebuilds the program when the format changes. Proof: `keeper-native.system.test.ts` red on the old code (`7939a4aa9560c3dc`), green on the new (`d6b05fe85210cab6`). ^nkrfsd1c
 
@@ -49,7 +50,8 @@ On Linux the same day: 28 of 28 scenarios the same as the built-in keeper, and t
 73 of 73 in nine files, and the large file of Claude session tests four times, 107 of 107 twice and 106 of 107 twice. The
 built-in keeper had 106 of 107 once and 107 of 107 three times. The three red tests are two known unreliable ones:
 
-- "a wake whose start a draining server refused …" (AWK1 in [plans/17](../17-verification-debt.md)): once with each keeper.
+- "a wake whose start a draining server refused …" (AWK1 in [plans/17](../17-verification-debt.md)): once with each keeper. Not the keeper: a race in the
+  re-arm of a refused wake, fixed 2026-12-31.
 - "a session keeper killed while a background task is pending …" (KLV1): once, with the native one only. Its wait for the
   wake file to go, 15 s, ran out. That wait starts when the keeper is already dead. Alone it passed 10 of 10 with each
   keeper, six of them at once on two cores. The cause is not found.

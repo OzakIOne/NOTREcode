@@ -226,7 +226,7 @@ export default definePlugin({
             // A bare word nobody installed is an npm name (`notre plugins add my-plugin`); one no package can be named keeps the
             // advice about the forms an install takes.
             const unknown = yield* Effect.flip(kernel.invoke(pluginsInstall, { source: 'No Such Plugin', grant: ['trusted'] }))
-            assert.include(unknown.message, 'No Such Plugin is neither a directory, a git URL nor an npm package')
+            assert.include(unknown.message, 'No Such Plugin is neither a folder, a git URL nor an npm package')
             // The id is read only after the directory check: a directory named `greeter` under the project is the source.
             const twin = path.join(dirs.project, 'greeter')
             yield* writeGreeter({ directory: twin })
@@ -983,8 +983,10 @@ export default definePlugin({
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
             yield* installFixture(source)
-            const unconfirmed = yield* Effect.flip(kernel.invokeEncoded('plugins.remove', { id: 'greeter' }))
-            assert.strictEqual(unconfirmed._tag, 'InvalidInput', 'confirm has no default')
+            const unconfirmed = yield* kernel.invoke(pluginsRemove, { id: 'greeter', deleteData: true })
+            assert.isTrue(unconfirmed.preview)
+            assert.isFalse(unconfirmed.storage.deleted)
+            assert.include(yield* registered, 'greet.say')
             const removed = yield* kernel.invoke(pluginsRemove, { id: 'greeter', confirm: true })
             assert.include(removed.generation.removed, 'greeter')
             assert.notInclude(yield* registered, 'greet.say')

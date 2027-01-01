@@ -3,9 +3,9 @@ import { PluginControl, RuntimeConfig } from '@notrecode/runtime-contracts/servi
 import { Effect, Schema } from 'effect'
 
 const ToolchainSettings = Schema.Struct({
-  toolchainUpgrade: Schema.optionalKey(Schema.Boolean).annotate({
+  toolchainUpdate: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Let `notre toolchain upgrade <tool> --apply` run the package manager step it previews (never sudo, never a shell). Default false: it only previews, because the step changes this machine's own tools.",
+      "Let `notre toolchain update <tool> --apply` run the package manager step it previews (never sudo, never a shell). Default false: it only previews, because the step changes this machine's own tools.",
   }),
 })
 type ToolchainSettings = typeof ToolchainSettings.Type
@@ -18,7 +18,7 @@ type ToolchainSettings = typeof ToolchainSettings.Type
 export const toolchainBuiltin = {
   id: 'toolchain',
   description:
-    'Check the developer tools this host is held to (node, pnpm, git, jj) against their floors, plan how a package manager would raise one, and preview or run the upgrade.',
+    'Check the developer tools this machine is held to (node, pnpm, git, jj) against their floors, plan how a package manager would update one, and preview or run the update.',
   enabledByDefault: true,
   config: ToolchainSettings,
   manifest: {
@@ -35,7 +35,7 @@ export const toolchainBuiltin = {
         operations: toolchainOperations,
         setup: Effect.gen(function* () {
           const config = yield* RuntimeConfig
-          const plugin = toolchainPlugin({ upgrades: settings.toolchainUpgrade ?? false, project: config.project })
+          const plugin = toolchainPlugin({ upgrades: settings.toolchainUpdate ?? false, project: config.project })
           // `tools.exposed` belongs to the mcp built-in; marking without it would target an operation this generation lacks.
           const mcp = (yield* (yield* PluginControl).active).builtin.includes('mcp')
 

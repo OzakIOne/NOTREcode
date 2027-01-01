@@ -2,6 +2,7 @@ import type { LayoutStoreShape } from '@notrecode/docklayout'
 import { type LayoutDocument, LayoutDocument as LayoutDocumentSchema } from '@notrecode/runtime-contracts/layout'
 import { deviceStore } from '@notrecode/web-plugin/device-store'
 import { Deferred, Effect, Option, Schema } from 'effect'
+import { UnsentLayout } from './unsent-layout.ts'
 
 /**
  * The arrangement this device drew last, per participant and device: a server busy enough that `docklayout.get` takes
@@ -122,7 +123,12 @@ export class DrawnLayout {
             // Another device's arrangement answered: this edit belongs to a layout that is no longer the server's.
             if (Option.getOrElse(settled, () => false)) return yield* Effect.void
           }
-          yield* store.save(document).pipe(Effect.tap(() => keep(document)))
+          const outcome = yield* store.save(document)
+          // Refused for a newer layout another tab saved: that one is what the server took, so it is the copy.
+          const taken = UnsentLayout.stood(outcome) ? outcome.document : document
+          if (taken !== null) yield* keep(taken)
+
+          return outcome
         }),
     }
   }

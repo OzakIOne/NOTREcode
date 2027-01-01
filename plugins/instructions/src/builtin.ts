@@ -3,7 +3,7 @@ import { Schema } from 'effect'
 const InstructionsConfig = Schema.Struct({
   nativeRules: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      'Native turns also read the global rules file of the harness whose model they run on (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md). Default true.',
+      'Native turns also read the global rules file of the agent CLI whose model they run on (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md). Default true.',
     default: true,
   }),
   globalRules: Schema.optionalKey(Schema.Union([Schema.String, Schema.Literal(false)])).annotate({
@@ -22,6 +22,8 @@ export const instructionsBuiltin = {
   id: 'instructions',
   description: 'AGENTS.md, CLAUDE.md and rule discovery for the project.',
   enabledByDefault: true,
+  // Every server surface that serves a project turns it on (`ServerStarts`): it reads the project's tree.
+  startsOnServer: 'with-project' as const,
   config: InstructionsConfig,
   manifest: { area: 'general' as const, tags: ['agents'] as const },
   load: async (config: typeof InstructionsConfig.Type) => {

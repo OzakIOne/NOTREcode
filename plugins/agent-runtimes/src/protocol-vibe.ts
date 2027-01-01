@@ -299,7 +299,7 @@ const vibeArgs = (input: ExternalProtocolArgs) => [
   'streaming',
   ...(input.exportDir == null ? [] : [vibeReportFile.flag, input.exportDir]),
   // A remote turn runs in a worker run directory no trust list on that machine names: without `--trust` Vibe ignores
-  // the project's AGENTS.md and .agents there. A local turn keeps the user's own trust decision, so this is opt-in.
+  // the project's AGENTS.md and .agents there. A local turn keeps the person's own trust decision, so this is opt-in.
   ...(input.trustWorkspace === true ? ['--trust'] : []),
   // A headless turn has no user to ask, so an unapproved tool is denied. Only a full-access thread approves every call.
   ...(input.fullAccess ? ['--auto-approve'] : []),
@@ -326,7 +326,7 @@ const vibeStoppedBy = (stderr: string): string | null => {
  * the way back when the default is not served to this account.
  */
 const vibeFailureHint =
-  'For the subscription, use Vibe 3.1.5 or newer and run `notre accounts login <account>` (browser sign-in, the default). To pay with API credit once it is spent, add a Mistral API-key account in Settings > Accounts and turn on its Spend API credit switch, off by default (`notre accounts update <account> --spend-credit`); a key the CLI itself holds needs `notre config set agent-runtimes.auth cli`. If Vibe rejected the model, pick another alias with `vibe` /model and set the runtime option { model: "<alias>" }.'
+  'For the subscription, use Vibe 3.1.5 or newer and run `notre accounts sign-in <account>` (browser sign-in, the default). To pay with API credit once it is spent, add a Mistral API-key account in Settings > Accounts and turn on its Spend API credit switch, off by default (`notre accounts update <account> --spend-credit`); a key the CLI itself holds needs `notre config set agent-runtimes.auth cli`. If Vibe rejected the model, pick another alias with `vibe` /model and set the runtime option { model: "<alias>" }.'
 
 // Vibe's OIDC mode resolves the browser session instead of looking in dotenv or the OS keyring for an API key. An inherited
 // mechanism override would send the turn back to a key, so it is cleared with the key itself.

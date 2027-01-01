@@ -1,11 +1,10 @@
+import type { GithubCliFailed } from '@notrecode/host/github-cli'
+import { ImportDetails } from '@notrecode/outside-sync/contracts'
 import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { RoutePickedBy } from '@notrecode/runtime-contracts/route-pick'
 import { defineOperation } from '@notrecode/kernel/operation'
-import { settingKindKey } from '@notrecode/runtime-contracts/settings'
+import { TrackerSource } from '@notrecode/outside-sync/sources'
 import { Effect, Schema } from 'effect'
-
-/** A `provider/model` id (`models.list` names them): a settings form draws the model picker for it. */
-const ModelId = Schema.NonEmptyString.annotate({ [settingKindKey]: 'model' })
 
 /**
  * The route a start runs on, read as agent-loop's `ThreadModelRoute` reads it. Spelled here rather than imported so the
@@ -18,7 +17,7 @@ const StartRoute = Schema.Struct({
   pickedBy: Schema.optionalKey(RoutePickedBy),
 })
 
-const userAsked = 'Runs only when the user asked.'
+const userAsked = 'Runs only when the person asked.'
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 /** `b:<id>` without the prefix: 4–5 lowercase Crockford base32 characters with at least one letter. */
@@ -457,7 +456,7 @@ export const backlogMove = defineOperation({
 })
 
 /**
- * An earlier value of one field, put back: a new edit, never a rewrite of the history (golden rule 17). It runs through
+ * An earlier value of one field, reverted: a new edit, never a rewrite of the history (golden rule 17). It runs through
  * `backlog.update` or `backlog.move`, so it has exactly those rights — an agent still cannot put an item back to done —
  * and it records a version of its own. Any version of the field may be picked, not only the newest: the value it held
  * before is written over whatever the field reads now, checked against the item's revision. The text of an item mirrored
@@ -468,7 +467,7 @@ export const backlogRestore = defineOperation({
   id: 'backlog.restore',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Put one field of an item back to what one of its earlier versions held, as a new edit. ${userAsked} \`change\` is the activity entry's id from backlog.get (the rows that carry \`changes\`) and \`field\` the field of that entry to put back; any row of the field may be picked, not only the newest. Previews unless \`apply: true\`, and moves a column through backlog.move with its rules (an agent cannot restore an item to done). Text changes stay here for an item mirrored from GitHub or Linear; \`pushes\` names the column the next sync sends to the tracker when the restore crosses its own state.`,
+  description: `Revert one field of an item to what one of its earlier versions held, as a new edit. ${userAsked} \`change\` is the activity entry's id from backlog.get (the rows that carry \`changes\`) and \`field\` the field of that entry to revert; any row of the field may be picked, not only the newest. Previews unless \`apply: true\`, and moves a column through backlog.move with its rules (an agent cannot restore an item to done). Text changes stay here for an item mirrored from GitHub or Linear; \`pushes\` names the column the next sync sends to the tracker when the restore crosses its own state.`,
   input: Schema.Struct({
     id: Schema.String,
     change: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(128)).annotate({
@@ -476,7 +475,7 @@ export const backlogRestore = defineOperation({
     }),
     field: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(32)).annotate({
       description:
-        'Which changed field of that entry to put back (`title`, `body`, `status`, `priority`, `tags`, `assignee`, `parent`, `project`, `estimate`, `dueOn`).',
+        'Which changed field of that entry to revert (`title`, `body`, `status`, `priority`, `tags`, `assignee`, `parent`, `project`, `estimate`, `dueOn`).',
     }),
     apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the earlier value back; without it, nothing changes.' })),
   }),
@@ -550,7 +549,7 @@ export const backlogSuggestTitle = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   description:
-    "Suggests a short title for an item from its title and body; it renames nothing. Asks the routes the board's `titleRoutes` setting names (a model, and the account that pays for it or any), in order, and refuses when none is configured. Spends a model call: runs only when the user asked, or when the backlog titles an item it just captured.",
+    "Suggests a short title for an item from its title and body; it renames nothing. Asks the routes the board's `titleRoutes` setting names (a model, and the account that pays for it or any), in order, and refuses when none is configured. Spends a model call: runs only when the person asked, or when the backlog titles an item it just captured.",
   input: Schema.Struct({ id: Schema.String }),
   output: TitleSuggestion,
   error: ReadError,
@@ -608,7 +607,7 @@ export const backlogReorder = defineOperation({
 export const backlogDone = defineOperation({
   id: 'backlog.done',
   kind: 'mutation',
-  description: `Move an item to a done column on behalf of the person accountable for it, recording the caller as the actor plus \`onBehalfOf\` and the reason. Internal: a plugin that verified the work calls it (task-collab); people use backlog.move. Runs only when the user asked.`,
+  description: `Move an item to a done column on behalf of the person accountable for it, recording the caller as the actor plus \`onBehalfOf\` and the reason. Internal: a plugin that verified the work calls it (task-collab); people use backlog.move. Runs only when the person asked.`,
   input: Schema.Struct({
     id: Schema.String,
     status: ColumnId,
@@ -689,7 +688,7 @@ export const StartResult = Schema.Struct({
   runId: Schema.String,
   /** The JJ workspace directory the attempt works in; null without workspace or a project. */
   workspace: Schema.NullOr(Schema.String),
-  /** Where the attempt's review gate came from: always on for item runs unless config sets `reviewMode: off`. */
+  /** Where the attempt's review came from: always on for item runs unless config sets `reviewMode: off`. */
   reviewMode: Schema.String,
 })
 export type StartResult = typeof StartResult.Type
@@ -715,7 +714,7 @@ const startChoices = {
   instructions: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20_000))),
   host: Schema.optionalKey(Schema.NonEmptyString).annotate({
     description:
-      'The host this attempt counts against in the per-host slots (config `slots`); local by default. It does not move the turn: the agent’s account decides where it runs.',
+      'The machine this attempt counts against in the per-machine slots (config `slots`); local by default. It does not move the turn: the agent’s account decides where it runs.',
   }),
   /**
    * A named executor: the worker whose CLI profile holds `account`, and that account. Exclusive with `host` and
@@ -723,7 +722,7 @@ const startChoices = {
    */
   execution: Schema.optionalKey(ExecutionBinding).annotate({
     description:
-      'Run the attempt as one named account on the worker that holds it (`{ workerId, account, model }`). The worker’s slots bucket is reserved before the thread exists, the turn leases exactly that account, and it never falls back to another account, another worker or the CLI’s ambient login. Exclusive with `host` and `model`.',
+      'Run the attempt as one named account on the worker that holds it (`{ workerId, account, model }`). The worker’s slots bucket is reserved before the thread exists, the turn leases exactly that account, and it never falls back to another account, another worker or the CLI’s ambient sign-in. Exclusive with `host` and `model`.',
   }),
   ignoreReadiness: Schema.optionalKey(Schema.Boolean).annotate({
     description: 'Start even when the item has open blockers or open children. Default false: such a start is refused with the blockers.',
@@ -734,7 +733,7 @@ export const backlogStart = defineOperation({
   id: 'backlog.start',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Start work on an item: claim it for the agent, create a thread (and a JJ workspace when \`project\` is given and workspace is loaded), post the item as the prompt (the project's WORKFLOW.md body is the template when present), run the agent, and move the item to the doing column. ${userAsked} Spends model tokens. The run ends in a review gate; accepting the review moves the item to done. Refused while the item is blocked or has open children (backlog.ready says why) unless \`ignoreReadiness: true\`. A start that is not an agent's own names what runs (\`agent\`, \`model\`, \`route\` or \`execution\`): one naming none is refused, never run on a default. The attempt's project is \`project\` when given, else the item's own, else the caller's project scope. A thread that starts several items (\`alsoIds\`) carries the sum of the budgets they name, and holds one slot, not one per item; their projects have to agree, or \`project\` names the one that thread runs in.`,
+  description: `Start work on an item: claim it for the agent, create a thread (and a JJ workspace when \`project\` is given and workspace is loaded), post the item as the prompt (the project's WORKFLOW.md body is the template when present), run the agent, and move the item to the doing column. ${userAsked} Spends model tokens. The run ends in review; accepting the review moves the item to done. Refused while the item is blocked or has open children (backlog.ready says why) unless \`ignoreReadiness: true\`. A start that is not an agent's own names what runs (\`agent\`, \`model\`, \`route\` or \`execution\`): one naming none is refused, never run on a default. The attempt's project is \`project\` when given, else the item's own, else the caller's project scope. A thread that starts several items (\`alsoIds\`) carries the sum of the budgets they name, and holds one slot, not one per item; their projects have to agree, or \`project\` names the one that thread runs in.`,
   input: Schema.Struct({
     id: Schema.String,
     /**
@@ -774,7 +773,7 @@ export const backlogStartSelection = defineOperation({
   id: 'backlog.startSelection',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Start several items at once from one choice of agent and route. ${userAsked} Spends model tokens. \`mode: each\` (the default) starts one thread for each item, each its own attempt: one that fails does not stop the others, and the answer names which failed and why. \`mode: one\` starts one thread for every item, whose first message names each one with its reference and title, and links every item to it the way a single start links its item: all of them start or none does, and items of different projects are refused unless \`project\` says which project that thread runs in. Every start is a \`backlog.start\`, so its rules hold: the claim, the readiness, the per-host slots and what a start must name all apply per start.`,
+  description: `Start several items at once from one choice of agent and route. ${userAsked} Spends model tokens. \`mode: each\` (the default) starts one thread for each item, each its own attempt: one that fails does not stop the others, and the answer names which failed and why. \`mode: one\` starts one thread for every item, whose first message names each one with its reference and title, and links every item to it the way a single start links its item: all of them start or none does, and items of different projects are refused unless \`project\` says which project that thread runs in. Every start is a \`backlog.start\`, so its rules hold: the claim, the readiness, the per-machine slots and what a start must name all apply per start.`,
   input: Schema.Struct({
     // An array, not `NonEmptyArray`: the CLI repeats `--ids b:a --ids b:b` for one, and a `NonEmptyArray` flag takes one value.
     ids: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
@@ -826,60 +825,31 @@ export const backlogReconcile = defineOperation({
 
 // ── Tracker sources ───────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * One tracker. `kind` selects the `backlog.tracker.*` implementation (built in: `github` through the `gh` CLI, `linear`
- * through its GraphQL API); a plugin adds another kind with an impl matched on it.
- */
-export const TrackerSource = Schema.Struct({
-  id: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,31}$/u)),
-  kind: Schema.NonEmptyString,
-  /** github: `owner/repo`. */
-  repo: Schema.optionalKey(Schema.NonEmptyString),
-  /** linear: the team key (`ENG`). */
-  team: Schema.optionalKey(Schema.NonEmptyString),
-  /** `secret:ALIAS` of the API token (linear). github uses the `gh` login. */
-  token: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^secret:[A-Za-z0-9_.-]+$/u)).annotate({ [settingKindKey]: 'secret' })),
-  /** Executable for CLI trackers (`gh`); an absolute path avoids PATH lookups. */
-  command: Schema.optionalKey(Schema.NonEmptyString),
-  /** Arguments put before every call of `command` (a wrapper script, a profile flag). */
-  args: Schema.optionalKey(Schema.Array(Schema.String)),
-  /** API endpoint override (linear: a self-hosted proxy, or a fake in tests). */
-  endpoint: Schema.optionalKey(Schema.NonEmptyString),
-  /** Only issues carrying every label. */
-  labels: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
-  /** Create items for open issues the board does not have. Default true. */
-  importNew: Schema.optionalKey(Schema.Boolean),
-  /** Send status (close/reopen) and comments to the tracker. Off unless `true`: other people may read what is sent there. */
-  push: Schema.optionalKey(Schema.Boolean),
-  /** Start an isolated run for a ready issue that carries `label`, or whose comment by one of `authors` contains `mention`. Off unless set: it spends tokens on outside input. */
-  autoStart: Schema.optionalKey(
-    Schema.Struct({
-      project: Schema.NonEmptyString,
-      label: Schema.optionalKey(Schema.NonEmptyString),
-      mention: Schema.optionalKey(Schema.Struct({ text: Schema.NonEmptyString, authors: Schema.NonEmptyArray(Schema.NonEmptyString) })),
-      agent: Schema.optionalKey(Schema.NonEmptyString),
-      model: Schema.optionalKey(ModelId),
-      maxActive: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
-      budgetMicros: Schema.optionalKey(Count),
-    }),
-  ),
-})
-export type TrackerSource = typeof TrackerSource.Type
-
-const TrackerComment = Schema.Struct({ id: Schema.String, author: Schema.String, body: Schema.String, at: Count })
+/** A shared `gh` failure as the backlog's tracker failure: the recovery hint names the backlog's own command. */
+export const githubTrackerFailure = (source: TrackerSource, error: GithubCliFailed) =>
+  new TrackerFailure({
+    source: source.id,
+    message: error.message,
+    hint:
+      error.reason === 'CouldNotStart'
+        ? 'install the GitHub CLI and run `gh auth login`, or set the source `command` to its absolute path'
+        : error.reason === 'DidNotFinish'
+          ? 'check the network and `gh auth status`, then run backlog.sync again'
+          : 'run the same gh command in a terminal; `gh auth status` must show a login with access to the repository',
+  })
 
 export const TrackerIssue = Schema.Struct({
-  key: Schema.NonEmptyString,
+  key: ImportDetails.fields.key,
   url: Schema.String,
   title: Schema.String,
   body: Schema.String,
   state: Schema.Literals(['open', 'closed']),
   /** Why a closed issue closed, when the tracker says: `done`, or `canceled` (won't do), which is never done; null when open or unsaid. */
   resolution: Schema.NullOr(Schema.Literals(['done', 'canceled'])),
-  labels: Schema.Array(Schema.String),
+  labels: ImportDetails.fields.labels,
   /** Opaque change marker (GitHub `updatedAt`); a different value means the issue changed since the last sync. */
   version: Schema.String,
-  comments: Schema.Array(TrackerComment),
+  comments: ImportDetails.fields.comments,
   /** Tracker keys of the issues that block this one (Linear's `blocks` relation); empty when the tracker says none. */
   blockedBy: Schema.Array(Schema.String),
 })
@@ -925,7 +895,7 @@ export const backlogTrackerPush = defineOperation({
   id: 'backlog.tracker.push',
   kind: 'mutation',
   description:
-    'Internal: write one change to a tracker issue (comment, close, reopen, create under a caller UUID, field update). Implemented per source `kind`; called by backlog.sync and the workstream sync. Runs only when the user asked (a sync they started or scheduled).',
+    'Internal: write one change to a tracker issue (comment, close, reopen, create under a caller UUID, field update). Implemented per source `kind`; called by backlog.sync and the workstream sync. Runs only when the person asked (a sync they started or scheduled).',
   seam: true,
   input: Schema.Struct({ source: TrackerSource, key: Schema.NonEmptyString, change: TrackerChange }),
   /** The tracker's id of a created comment; the issue as the tracker stored it after a create or an update. */
@@ -1010,7 +980,7 @@ export const backlogDispatchOrder = defineOperation({
   id: 'backlog.dispatchOrder',
   kind: 'mutation',
   description:
-    'Dispatches at most one order of a named, owner-approved executor lane: validates the packet through the plans contract against the approved digest and base, checks the exact bound worker’s free disk, slots and drain state, then starts the order through `backlog.start` without a readiness bypass. Default starts the first ready order in packet order; `orderKey` uses the same checks for one order. The intent is journaled in a durable run keyed by lane, digest and order before the start, so a crash reconciles the item’s attempt link or parks for a person instead of starting twice. Runs only when the user asked, an approved lane, or the lane’s own timer.',
+    'Dispatches at most one order of a named, owner-approved executor lane: validates the packet through the plans contract against the approved digest and base, checks the exact bound worker’s free disk, slots and drain state, then starts the order through `backlog.start` without a readiness bypass. Default starts the first ready order in packet order; `orderKey` uses the same checks for one order. The intent is journaled in a durable run keyed by lane, digest and order before the start, so a crash reconciles the item’s attempt link or parks for a person instead of starting twice. Runs only when the person asked, an approved lane, or the lane’s own timer.',
   input: Schema.Struct({
     lane: Schema.String.annotate({ description: 'The configured lane to dispatch from.' }),
     orderKey: Schema.optionalKey(Schema.String).annotate({
@@ -1040,7 +1010,7 @@ export const backlogImport = defineOperation({
   kind: 'mutation',
   exposure: ['admin'],
   description:
-    'Import items from another backlog database. `dsh` reads the DSH backlog database (default <DSH_HOME>/plugins/backlog/backlog.db, read only) and stores each selected item with its title, body, status, priority, tags, URL links and dates; a rerun imports only items never imported, and `dryRun` reports what it would create without writing. `ids` narrows to named source items (DSH item ids or short references). Runs only when the user asked.',
+    'Import items from another backlog database. `dsh` reads the DSH backlog database (default <DSH_HOME>/plugins/backlog/backlog.db, read only) and stores each selected item with its title, body, status, priority, tags, URL links and dates; a rerun imports only items never imported, and `dryRun` reports what it would create without writing. `ids` narrows to named source items (DSH item ids or short references). Runs only when the person asked.',
   input: Schema.Struct({
     source: Schema.Literals(['dsh']),
     path: Schema.optionalKey(Schema.String.annotate({ description: 'The backlog database to read; default <DSH_HOME>/plugins/backlog/backlog.db.' })),

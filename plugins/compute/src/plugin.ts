@@ -20,7 +20,7 @@ import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { StartedKind } from '@notrecode/runtime-contracts/started-kind'
 import { usageRecord } from '@notrecode/runtime-contracts/usage'
 import { activity, runKind } from '@notrecode/runs/authoring'
-import { runsCancel, runsStart } from '@notrecode/runs/contracts'
+import { runsStop, runsStart } from '@notrecode/runs/contracts'
 import { Clock, Duration, Effect, Option, Random, Redacted, Schema } from 'effect'
 import {
   ComputeFailure,
@@ -302,7 +302,7 @@ export const computePlugin = (options: ComputeOptions = {}) =>
           return yield* new ComputeNotConfigured({
             provider: parent.machine.provider,
             message: `${parent.machine.provider} cannot fork machines`,
-            hint: 'Fork needs a provider with the fork capability (`notre compute providers`), such as microvm on a smolvm or microsandbox host.',
+            hint: 'Fork needs a provider with the fork capability (`notre compute providers`), such as microvm on a smolvm or microsandbox machine.',
           })
         const suffix = (yield* Random.nextIntBetween(0, 0xfff)).toString(16).padStart(3, '0')
         const count = input.count ?? 1
@@ -342,8 +342,8 @@ export const computePlugin = (options: ComputeOptions = {}) =>
         // After the destroy: cancelling a run nobody drives settles it at once, and its undo would read this release's
         // drain as a failed provisioning and end the machine failed instead of released.
         if (machine.state !== 'ready' && machine.state !== 'draining' && machine.runId !== null)
-          yield* invoke(runsCancel, { runId: machine.runId, reason: input.reason }).pipe(
-            Effect.ignore({ log: 'Warn', message: `compute could not cancel run ${machine.runId} of ${machine.id}; its machine is already destroyed` }),
+          yield* invoke(runsStop, { runId: machine.runId, reason: input.reason }).pipe(
+            Effect.ignore({ log: 'Warn', message: `compute could not stop run ${machine.runId} of ${machine.id}; its machine is already destroyed` }),
           )
 
         return (yield* machineOf(machine.id)).machine

@@ -625,7 +625,7 @@ describe('approvals', () => {
       const { kernel } = yield* workspace({ approvals: { projects: { web: 'auto-edit' } } })
       const agent = agentIn('t1', 'web')
       const denied = yield* Effect.flip(kernel.invoke(approvalsSetMode, { level: 'thread', id: 't1', mode: 'full-auto' }).pipe(withInvocation(agent)))
-      assert.isTrue(denied._tag === 'OperationDenied' && denied.reason.includes('Ask the user'))
+      assert.isTrue(denied._tag === 'OperationDenied' && denied.reason.includes('Ask the person'))
       yield* kernel.invoke(approvalsSetMode, { level: 'thread', id: 't1', mode: 'ask' }).pipe(withInvocation(alice))
       assert.strictEqual((yield* Effect.flip(kernel.invoke(fsWrite, { path: 'd.txt', content: 'd' }).pipe(withInvocation(agent))))._tag, 'ApprovalRequired')
       yield* kernel.invoke(approvalsSetMode, { level: 'thread', id: 't1', mode: null }).pipe(withInvocation(alice))
@@ -673,7 +673,7 @@ describe('approvals', () => {
     }),
   )
 
-  it.live('every mutating tool says in its description that it runs only when the user asked', () =>
+  it.live('every mutating tool says in its description that it runs only when the person asked', () =>
     Effect.gen(function* () {
       const { kernel } = yield* workspace({ approvals: {} })
       const operations = yield* kernel.operations
@@ -685,7 +685,7 @@ describe('approvals', () => {
       // `shell.guard` is called by a launched session's own hook and `shell.readingProgram` by the plugin that launches it,
       // never by an agent or on a person's request: no "asked" to state.
       for (const operation of mutations.filter(each => each.id !== 'shell.guard' && each.id !== 'shell.readingProgram'))
-        assert.include(operation.description ?? '', 'only when the user asked', operation.id)
+        assert.include(operation.description ?? '', 'only when the person asked', operation.id)
     }),
   )
 })

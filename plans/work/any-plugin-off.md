@@ -17,7 +17,7 @@ The harness is `verification/src/plugin-off/` (data half `matrix.ts`, unit-teste
 2. `doctor` — `notre doctor --json`; broken only for a fatal finding (`home`, `database`, `config`, `plugins`) the defaults pass.
 3. `serve` — `notre serve --port 0` prints its address.
 4. `reads` — every query the running server lists is asked with an empty input. One the defaults answer must answer here, or name the plugin to turn on; an operation listed but not runnable is a break (since 2026-12-24).
-5. `web` — Chromium on that address (through an owner login link when `web.login` serves one): the shell connects and ⌘K opens the palette.
+5. `web` — Chromium on that address (through an owner login link when `web.signIn` serves one): the shell connects and ⌘K opens the palette.
 6. `mcp` — `notre mcp serve` over stdio: `initialize`, then `tools/list` lists a tool.
 7. `tui` — `notre tui` in a pty reaches `● idle`.
 8. `remote` — a separate scratch client calls `notre ops run operations.list --server row --json` against this server and decodes the list.
@@ -105,10 +105,10 @@ A one-off test ran 70 singles and 20 groups of eight, each asked 82 reads, the p
 
 Evidence and file lines: [the audit](../../verification/quality/composition-2026-12-24.md).
 
-- [ ] **NOT STARTED** `notre inbox list` with `threads` off says `unknown command "inbox"`: a built-in that is off only because one it requires is off should name the plugin to turn on, as one turned off directly does ^q7m2xk4d
-- [ ] **NOT STARTED** The server and project start sets are data on the built-in's own entry, not three lists of plugin names (`surfaces.ts`, `capabilities.ts`, `profile.ts`) ^w3h8vn5r
+- [x] **DONE** `notre inbox list` with `threads` off said `unknown command "inbox"`: a built-in that is off only because one it requires is off now names the plugin to turn on, as one turned off directly does. The generated placements carry each built-in's `requires`, and the pre-boot guard answers `builtin-off` with the disabled requirement as the reason. Proof: `apps/cli/test/plugin-state.test.ts` and `plugins-command-state.test.ts` (4 red without the fix). ^q7m2xk4d
+- [x] **DONE** The server and project start sets are data on the built-in's own entry (`startsOnServer: 'always' | 'with-project'`), read by `ServerStarts.ids` for the web profile and the CLI's plugin-loading boot. `capabilities.ts` stays a list on purpose: a command switches those on by name before any entry is imported. Proof: `apps/cli/test/capability-switches.test.ts` and `apps/web/test/web-profile-capabilities.test.ts` (3 red without the fix). ^w3h8vn5r
 - [ ] **NOT STARTED** `packages/runtime` stops importing 15 plugins: generated mounts move to the distribution, six plugins hand their part in ^c9t4pz6j
-- [ ] **NOT STARTED** A built-in moved out of the repository keeps its screens: lend plugin files `Button`, `Layer`, `inlineError`, `wall-clock` and `threads/contracts` first ^f5y1gs8b
+- [ ] **PARTIAL** A built-in moved out of the repository keeps its screens. `wall-clock` is lent to plugin files (`packages/runtime/test/plugin-api-child.test.ts`). Left: the page's `Button`, `Layer` and `inlineError` go in `packages/web-plugin/src/shared-modules.ts` once a web build has measured their first-load cost; `threads/contracts` and `runs/contracts` wait on c9t4pz6j, or `packages/runtime` would depend on two plugins. Starts again with a web build slot or c9t4pz6j. ^f5y1gs8b
 - [ ] **NOT STARTED** An Enable refused for a required plugin that is off (relay needs pairing) carries it as a `needs` row, so the panel offers Enable pairing instead of only the CLI hint (found by thread 3eda3ebe on portals.system.test.ts, 2026-12-30); starts again when someone picks up plugin-needs ^rq7pn2ve
 - [ ] **NOT STARTED** invites imports `@notrecode/members/audience-signal` (a module-level listener set shared with members' writers) and relay imports `makeFederationApp`: move the shared helper to a contracts module and reach federation through its service. Left out of the composition fixes as not a small move (ask 1cq5vec4). ^cmp8c7k2
 - [x] **DONE** With share-links off, the message menu and the palette still offer "Share from here", which then opens Share without its Publish tab: offer it only where share-links is loaded, as the sheet does. Proof: `apps/web/test/requires-gate.test.ts` (2 passed); `plugins/invites/test/share-from-here-off.system.test.ts` green on m1 (ada5ebd4271a191b) and red on the base (pictures in `.tmp/share-from-here/2026-12-30/`). ^shrfrm7k

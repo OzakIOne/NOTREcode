@@ -47,7 +47,7 @@ import { patternKindOf } from './patterns.ts'
 import { makeRetroWake, retroWakeMigrations } from './retro-wake.ts'
 import { SignalAdvice } from './signal-advice.ts'
 import { Friction } from './signals.ts'
-import { defaultThresholds, SelfImproveOptions, wholeTurnOperations } from './settings.ts'
+import { defaultThresholds, SelfImproveOptions, defaultIgnoredSlow } from './settings.ts'
 import { dayMillis, makeStore, migrations, type SignalQuery, type Store, utcDayStart } from './store.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
@@ -204,7 +204,7 @@ const exposures = exposeTools({
           { label: 'REASON', value: '{reason|default:-}' },
         ],
         empty:
-          'the loop has not fired yet: it runs on a trigger only when plugins.builtin.self-improve.config.retro.enabled is set, and every skip it records says why.',
+          'the loop has not run yet: it runs on a trigger only when plugins.builtin.self-improve.config.retro.enabled is set, and every skip it records says why.',
       },
     },
     {
@@ -279,7 +279,7 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
       const minEvents = reviewOptions?.minEvents ?? 5
       const cooldownMillis = (retroOptions?.cooldownMinutes ?? 60) * 60 * 1_000
       const ignoredErrors = new Set(options.ignoreErrors ?? ['RunSuspended'])
-      const ignoredSlow = new Set(options.ignoreSlow ?? wholeTurnOperations)
+      const ignoredSlow = new Set(options.ignoreSlow ?? defaultIgnoredSlow)
       // Optional: the review then skips its duplicate-rule check, and apply names the workspace root when it has one.
       const workspace = yield* Effect.serviceOption(Workspace)
       const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem)
@@ -352,12 +352,15 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
               const durationMs = (yield* Clock.currentTimeMillis) - started
               if (Exit.isFailure(exit)) {
                 const error = Cause.squash(exit.cause)
-                const limited = operationId === 'runs.body' && errorTagOf(error) === 'RunBodyFailed' && RunReason.namesLimit(errorTextOf(error))
-                if (collectors.failures !== false && !Cause.hasInterruptsOnly(exit.cause) && !ignoredErrors.has(errorTagOf(error)) && !limited) {
+                const tag = errorTagOf(error)
+                // A short prefix also raises RunNotFound. Keep that actionable failure.
+                const missingRun = operationId === 'runs.get' && tag === 'RunNotFound' && errorTextOf(error).startsWith('no run ')
+                const limited = operationId === 'runs.body' && tag === 'RunBodyFailed' && RunReason.namesLimit(errorTextOf(error))
+                if (collectors.failures !== false && !Cause.hasInterruptsOnly(exit.cause) && !ignoredErrors.has(tag) && !limited && !missingRun) {
                   yield* quietly(
                     record({
                       kind: 'failure',
-                      key: `failure:${operationId}:${errorTagOf(error)}`,
+                      key: `failure:${operationId}:${tag}`,
                       excerpt: excerptOfFailure(error),
                       operationId,
                       durationMs,
@@ -720,16 +723,16 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
           const skip = (reason: string) => record({ outcome: 'skipped', reason, proposals: 0, model: null })
           if (retroOptions?.enabled !== true)
             return yield* skip(
-              'the loop runs on a trigger only when retro.enabled is set, because a fire spends tokens: set plugins.builtin.self-improve.config.retro.enabled, or run `notre improve review` for one review by hand.',
+              'the loop runs on a trigger only when retro.enabled is set, because a run spends tokens: set plugins.builtin.self-improve.config.retro.enabled, or run `notre improve review` for one review by hand.',
             )
           const lastRun = yield* store.newestRetro('ran')
           if (lastRun !== undefined && now - lastRun.at < cooldownMillis)
             return yield* skip(
-              `the last retro ran ${Math.floor((now - lastRun.at) / 60_000)} minute(s) ago and retro.cooldownMinutes is ${retroOptions?.cooldownMinutes ?? 60}, so this fire spends nothing.`,
+              `the last retro ran ${Math.floor((now - lastRun.at) / 60_000)} minute(s) ago and retro.cooldownMinutes is ${retroOptions?.cooldownMinutes ?? 60}, so this run spends nothing.`,
             )
           const events = (yield* store.signals({ since: lastRun?.at, recurringOnly: false, limit: 1, thresholds })).events
           if (events < minEvents)
-            return yield* skip(`${events} new friction event(s) since the last retro and review.minEvents is ${minEvents}, so this fire spends nothing.`)
+            return yield* skip(`${events} new friction event(s) since the last retro and review.minEvents is ${minEvents}, so this run spends nothing.`)
           if (retroOptions?.budgetId !== undefined) {
             const ceiling = yield* ceilingOf(retroOptions.budgetId)
             if (ceiling !== undefined) return yield* skip(ceiling)
@@ -860,7 +863,7 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
           callers: [
             {
               id: 'signal',
-              question: 'Does this session really show the pattern the classifier fired on?',
+              question: 'Does this session really show the pattern the classifier matched?',
               setting: 'self-improve.signalAdvice',
               active: options.signalAdvice === 'decide',
             },

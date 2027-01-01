@@ -114,6 +114,31 @@ describe("the composer's editor applies list continuation on Shift+Enter", () =>
     field.remove()
   })
 
+  it('one Undo restores the item and its split point, and Redo restores the continued marker', () => {
+    for (const [marker, next] of [
+      ['- ', '- '],
+      ['* ', '* '],
+      ['+ ', '+ '],
+      ['9. ', '10. '],
+      ['1) ', '2) '],
+      ['- [x] ', '- [ ] '],
+    ] as const) {
+      const before = `${marker}milk`
+      const after = `${before}\n${next}`
+      const field = editorWith(`${before}bread`, before.length)
+      press(field, { key: 'Enter', shiftKey: true })
+      assert.strictEqual(field.value, `${after}bread`)
+      const undo = press(field, { key: 'z', ctrlKey: true })
+      assert.strictEqual(undo.drafted, `${before}bread`)
+      assert.strictEqual(field.selectionStart, before.length)
+      assert.strictEqual(field.selectionEnd, before.length)
+      const redo = press(field, { key: 'z', ctrlKey: true, shiftKey: true })
+      assert.strictEqual(redo.drafted, `${after}bread`)
+      assert.strictEqual(field.selectionStart, after.length)
+      field.remove()
+    }
+  })
+
   it('Shift+Enter on an empty item ends the list', () => {
     const field = editorWith('1. one\n2. ', 10)
     const pressed = press(field, { key: 'Enter', shiftKey: true })

@@ -375,7 +375,7 @@ describe('Pull request panel: chosen lines', () => {
         .type(textbox('Comment on line 2'), 'Why open?')
       const action = inFieldAction(button('Add line to thread'))
       s.expect(action).toExist()
-      s.expect(action).toHaveAttribute('data-tip', 'Puts this line in the message box of “Queue merges” as context, for you to ask your question')
+      s.expect(action).toHaveAttribute('data-tip', 'Puts this line in the composer of “Queue merges” as context, for you to ask your question')
       s.expect(inFieldAction(button('Line above'))).toHaveAttribute('aria-disabled', 'false')
       s.expect(inFieldAction(button('Line below'))).toHaveAttribute('aria-disabled', 'true')
 
@@ -402,7 +402,7 @@ describe('Pull request panel: chosen lines', () => {
           IslandEvents.RunCommand({ command: 'composer.type', input: { text: prompt, append: true, paragraph: true, thread: 't1' } }),
         )
       s.expect(inFieldAction(HtmlLocator.role('status'))).toHaveText(
-        'The lines were added to the message box of “Queue merges”: write your question there, then send it.',
+        'The lines were added to the composer of “Queue merges”: write your question there, then send it.',
       )
       s.expect(textbox('Comment on lines removed 2 to 2')).toHaveValue('Why open?')
       s.expect(Locator.attr('data-pr-review-form', 'Line')).toExist()
@@ -507,9 +507,7 @@ describe('Pull request panel: chosen lines', () => {
           IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: 't1', title: 'Queue merges' } }),
           IslandEvents.RunCommand({ command: 'composer.type', input: { text: prompt, append: true, paragraph: true, thread: 't1' } }),
         )
-      s.expect(inBar(HtmlLocator.role('status'))).toHaveText(
-        'The lines were added to the message box of “Queue merges”: write your question there, then send it.',
-      )
+      s.expect(inBar(HtmlLocator.role('status'))).toHaveText('The lines were added to the composer of “Queue merges”: write your question there, then send it.')
       s.expect(bar).toExist()
 
       s.click(inBar(button('Clear')))
@@ -560,9 +558,7 @@ describe('Pull request panel: chosen lines', () => {
             IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: 't1', title: 'Queue merges' } }),
             IslandEvents.RunCommand({ command: 'composer.type', input: { text: prompt, append: true, paragraph: true, thread: 't1' } }),
           )
-        s.expect(inBar(HtmlLocator.role('status'))).toHaveText(
-          'The line was added to the message box of “Queue merges”: write your question there, then send it.',
-        )
+        s.expect(inBar(HtmlLocator.role('status'))).toHaveText('The line was added to the composer of “Queue merges”: write your question there, then send it.')
       }),
   )
 

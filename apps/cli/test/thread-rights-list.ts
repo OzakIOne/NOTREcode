@@ -40,7 +40,7 @@ export const exceptions = {
     'drop.keys.get',
     'drop.send',
     'drop.targets',
-    'host.open',
+    'machine.open',
     'invites.askLink',
     'invites.audit',
     'invites.create',
@@ -50,6 +50,7 @@ export const exceptions = {
     'multiplayer.revoke',
     'multiplayer.revokeAll',
     'multiplayer.summary',
+    'plugins.storage',
     'presence.changed',
     'presence.leave',
     'presence.list',
@@ -89,6 +90,13 @@ export const exceptions = {
     'vcs.source.trust',
   ],
   'called from inside, by an operation that has passed its own right': ['fleet.readHost'],
+  'a presence room’s `scope` names a kind of surface; the room checks the read right of its `owner` thread itself': [
+    'presence.room.broadcast',
+    'presence.room.join',
+    'presence.room.leave',
+    'presence.room.set',
+    'presence.room.watch',
+  ],
   'its address is a web address, never one of a thread or an agent': ['fabric.copy', 'fabric.files', 'fabric.look', 'sharedWork.connect', 'sharedWork.share'],
   'its field says yes or no and names no thread': ['fleet.hostSet'],
 } satisfies Readonly<Record<string, ReadonlyArray<string>>>
@@ -111,4 +119,4 @@ export const reachesThrough: ReadonlyArray<string> = [
  * How many other operations name a thread, and the hash of their sorted ids. A new operation gets its right instead of a
  * place in this count; the count goes down when the members plugin gives one of them its right (^apm9rght).
  */
-export const counted = { operations: 95, hash: '46d5ec6036f5e95a' }
+export const counted = { operations: 95, hash: '92a59583b7cdce01' }

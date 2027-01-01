@@ -22,6 +22,8 @@ const CliLine = Schema.Union([
     subtype: Schema.Literals(['task_started', 'task_notification']),
     task_id: Schema.String,
     tool_use_id: Schema.optionalKey(Schema.String),
+    task_type: Schema.optionalKey(Schema.String),
+    owned_by_subagent: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({ type: Schema.String }),
 ])
@@ -40,6 +42,7 @@ export interface BackgroundSummary {
 export const makeBackgroundTasks = () => {
   const commands = new Map<string, string>()
   const running = new Map<string, boolean>()
+  const calls = new Map<string, string>()
   const summary = (): BackgroundSummary => ({ tasks: running.size, polls: [...running.values()].filter(Boolean).length })
   const observe = (line: string) => {
     const decoded = decodeCliLine(line)
@@ -47,18 +50,23 @@ export const makeBackgroundTasks = () => {
     const value = decoded.value
     if (value.type === 'assistant' && 'message' in value) {
       for (const part of value.message.content)
-        if ('id' in part && part.name === 'Bash' && part.input.command !== undefined) commands.set(part.id, part.input.command)
+        if ('id' in part && (part.name === 'Bash' || part.name === 'Monitor')) commands.set(part.id, part.input.command ?? '')
       return false
     }
     if (!('task_id' in value)) return false
-    if (value.subtype === 'task_notification') return running.delete(value.task_id)
+    if (value.subtype === 'task_notification') {
+      calls.delete(value.task_id)
+      return running.delete(value.task_id)
+    }
     const command = value.tool_use_id === undefined ? undefined : commands.get(value.tool_use_id)
+    if ((command !== undefined || value.task_type === 'local_bash') && value.tool_use_id !== undefined && !value.owned_by_subagent)
+      calls.set(value.task_id, value.tool_use_id)
     running.set(value.task_id, command !== undefined && isPurePoll(command))
 
     return true
   }
 
-  return { observe, summary }
+  return { observe, summary, callIds: () => [...calls.values()] }
 }
 
 /** Whether a session is pinned only by polls: it runs tasks, and each of them is one. */

@@ -532,7 +532,9 @@ const idsIn = (value: Schema.Json, field: string): ReadonlyArray<string> => {
 const regionRow = <Msg>(
   context: FieldContext<Msg>,
   row: {
+    readonly places?: string | undefined
     readonly entry: Schema.Json
+    readonly peer?: { readonly slot: string; readonly id: string; readonly offered: boolean } | undefined
     readonly entryPath: ReadonlyArray<string>
     readonly shown: ReadonlyArray<string>
     readonly item: SourceItem
@@ -559,17 +561,30 @@ const regionRow = <Msg>(
     const without = (field: string) => idsIn(row.entry, field).filter(id => id !== row.item.id)
     const hidden = without('hidden')
     const added = without('shown')
-    return context.events.set(row.entryPath, {
+    const remaining = removeAt(getIn(row.entry, ['labels']), row.item.id)
+    const update = {
+      ...Object.fromEntries(recordEntries(row.entry).filter(([key]) => key === 'destinations' || key === 'views')),
+      ...(recordEntries(remaining).length ? { labels: remaining } : {}),
       hidden: here && !row.offered ? [...hidden, row.item.id] : hidden,
       shown: !here && row.offered ? [...added, row.item.id] : added,
       order: here ? without('order') : [...row.shown, row.item.id],
-    })
+    }
+    const peer = row.peer
+    if (!peer) return context.events.set(row.entryPath, update)
+    const path = row.entryPath.slice(0, -1)
+    const layout = setIn(getIn(context.root, path), [row.region.id], update)
+    const entry = getIn(layout, [peer.slot])
+    const field = peer.offered ? 'shown' : 'hidden'
+    const ids = idsIn(entry, field).filter(id => id !== peer.id)
+    const labels = removeAt(getIn(entry, ['labels']), peer.id)
+    const clean = recordEntries(labels).length ? setIn(entry, ['labels'], labels) : removeAt(entry, 'labels')
+    return context.events.set(path, setIn(layout, [peer.slot], setIn(clean, [field], here !== peer.offered ? [...ids, peer.id] : ids)))
   }
   return h.li
     .key(row.item.id)
     .class(regionStyles.row)
     .attr('data-region-item', row.item.id)
-    .attr('aria-label', `${row.item.label}, ${index + 1} of ${row.shown.length} in ${row.region.title}`)
+    .attr('aria-label', here ? `${row.item.label}, ${index + 1} of ${row.shown.length} in ${row.region.title}` : row.item.label)
     .draggable({ [dragType]: row.item.id }, { effectAllowed: 'move' })
     .dropTarget({ accepts: [dragType], dropEffect: 'move' })
     .on('drop', drop => {
@@ -595,14 +610,21 @@ const regionRow = <Msg>(
       h.span
         .class(regionStyles.name)
         .attr('data-region-item-name', row.item.id)
-        .children(row.item.label, row.plugin === undefined || row.plugin === row.item.label ? [] : h.span.class(regionStyles.plugin).children(row.plugin)),
+        .children(
+          row.item.label,
+          row.places
+            ? h.span.class(regionStyles.places).children(row.places)
+            : row.plugin === undefined || row.plugin === row.item.label
+              ? []
+              : h.span.class(regionStyles.plugin).children(row.plugin),
+        ),
       h.button
         .attr('type', 'button')
         .class(regionStyles.action)
         .attr('data-region-item-action', `${row.item.id}/${here ? 'hide' : 'add'}`)
-        .attr('aria-label', `${here ? 'Hide' : 'Add'} ${row.item.label} ${here ? 'from' : 'to'} ${row.region.title}`)
+        .attr('aria-label', `${here ? 'Hide' : 'Show'} ${row.item.label} ${here ? 'from' : 'in'} ${row.region.title}`)
         .on('click', cross)
-        .children(here ? 'Hide' : 'Add'),
+        .children(here ? 'Hide' : 'Show'),
     )
 }
 
@@ -618,9 +640,11 @@ const regionCards = <Msg>(context: FieldContext<Msg>, shape: Extract<Shape, { re
   const h = context.h
   const value = getIn(context.root, path)
   const regions: NonNullable<typeof shape.regions> = shape.regions ?? new Map()
-  const saved = recordEntries(value).filter(([regionId]) => regions.has(regionId))
+  const saved = recordEntries(value).filter(([regionId, entry]) => regions.has(regionId) || idsIn(entry, 'hidden').length > 0)
   const untouched = [...regions].filter(([id, region]) => region.items !== undefined && !saved.some(([regionId]) => regionId === id))
   const entries: ReadonlyArray<readonly [string, Schema.Json]> = [...saved, ...untouched.map(([id]) => [id, {}] as const)]
+  // The first placement represents both when the two declarations agree and both are hidden.
+  const represented = new Map<string, Set<string>>()
   return h.ul
     .class(regionStyles.cards)
     .attr('data-setting-regions', context.key)
@@ -649,17 +673,32 @@ const regionCards = <Msg>(context: FieldContext<Msg>, shape: Extract<Shape, { re
             .class(regionStyles.zone)
             .attr('data-region-zone', name)
             .children(
-              h.p.class(regionStyles.zoneLabel).children(name === 'shown' ? `Shown (${ids.length})` : 'Available'),
+              h.p.class(regionStyles.zoneLabel).children(name === 'shown' ? `Shown (${ids.length})` : 'Hidden items'),
               ids.length === 0
                 ? h.p.class(regionStyles.missing).children(name === 'shown' ? 'Nothing shown' : 'Everything shown')
                 : h.ul.class(regionStyles.list).children(
                     ...ids.map(one => {
                       const plugin = pluginOf.get(one)
+                      const peer = held.find(part => part.id === one)?.hideable?.peer
+                      const other =
+                        peer &&
+                        [...(regions.get(peer.slot)?.items ?? []), ...(context.slotItemsOf?.(peer.slot) ?? [])].find(
+                          part => part.id === peer.id && part.plugin === plugin && part.hideable?.peer?.slot === regionId && part.hideable.peer.id === one,
+                        )
+                      const paired = peer && other && name === 'available' && idsIn(getIn(value, [peer.slot]), 'hidden').includes(peer.id)
+                      if (peer && paired) {
+                        const seen = represented.get(peer.slot) ?? new Set<string>()
+                        seen.add(peer.id)
+                        represented.set(peer.slot, seen)
+                      }
+                      const saved = getIn(entry, ['labels', one])
                       return regionRow(context, {
+                        places: paired && peer ? [region.title, regions.get(peer.slot)?.title ?? peer.slot].join(' · ') : undefined,
+                        peer: peer && other ? { ...peer, offered: other.hiddenByDefault === true } : undefined,
                         entry,
                         entryPath,
                         shown,
-                        item: item(one),
+                        item: name === 'available' && typeof saved === 'string' ? { id: one, label: saved } : item(one),
                         region: id,
                         offered: offered.has(one),
                         plugin: plugin === undefined ? undefined : context.pluginNameOf?.(plugin),
@@ -667,6 +706,7 @@ const regionCards = <Msg>(context: FieldContext<Msg>, shape: Extract<Shape, { re
                     }),
                   ),
             )
+        const available = all.map(one => one.id).filter(one => !shown.includes(one) && !represented.get(regionId)?.has(one))
         return h.li
           .key(regionId)
           .class(regionStyles.card)
@@ -675,10 +715,7 @@ const regionCards = <Msg>(context: FieldContext<Msg>, shape: Extract<Shape, { re
             // The region's own name only: its setting key is what a person never needs to read (council rounds 1 and 2).
             h.div.class(regionStyles.cardHead).children(h.h4.class(regionStyles.title).attr('data-tip', regionId).children(region.title)),
             zone('shown', shown),
-            zone(
-              'available',
-              all.map(one => one.id).filter(one => !shown.includes(one)),
-            ),
+            available.length === 0 && represented.has(regionId) ? [] : zone('available', available),
           )
       }),
     )

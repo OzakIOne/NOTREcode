@@ -102,7 +102,7 @@
     },
     {
       "id": "approval-mode",
-      "title": "The thread's approval mode picks the CLI's flags",
+      "title": "The thread's permission mode picks the CLI's flags",
       "summary": "Only a thread in full-access lets the CLI approve every tool (--allow-all-tools, --auto, --auto-approve); under ask or auto-edit the turn that needs a tool is refused, and the refusal names the approval-mode switch that would allow it. The mode is never loosened by the runtime.",
       "surfaces": ["agent", "server"],
       "operations": ["agent.run"],

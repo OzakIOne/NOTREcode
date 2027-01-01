@@ -8,7 +8,7 @@ import {
   accountsAdopt,
   accountsDetect,
   accountsList,
-  accountsLogin,
+  accountsSignIn,
   accountsQuota,
   accountsStatus,
   DetectedLogin,
@@ -121,7 +121,7 @@ const styles = {
 const AccountsModel = Schema.Struct({
   logins: Schema.Array(DetectedLogin),
   accounts: Schema.Array(AccountView),
-  /** The sign-in instructions last read per account id: the shell line the user copies, or an API key's env reference. */
+  /** The sign-in instructions last read per account id: the shell line the person copies, or an API key's env reference. */
   instructions: Schema.Record(Schema.String, LoginInstructions),
   /** The add panel shows the CLI kinds and the API-key form. */
   adding: Schema.Boolean,
@@ -201,7 +201,7 @@ const readAccounts = Effect.fn('accounts read')(function* (client: Kernel) {
   const now = yield* Clock.currentTimeMillis
   const instructions = yield* Effect.forEach(
     accounts.filter(view => (view.auth?.state !== 'authenticated' && view.auth?.state !== 'unverified') || endsNear(view, now)),
-    view => client.invoke(accountsLogin, { account: view.account.id }),
+    view => client.invoke(accountsSignIn, { account: view.account.id }),
     { concurrency: 'unbounded' },
   )
 
@@ -588,7 +588,7 @@ export const AccountsNoDeps = AccountsDef.make({
         !model.loaded && model.error === '' && h.p.attr('id', id('loading')).attr('role', 'status').class(styles.note).children('Loading accounts…'),
         model.loaded &&
           empty &&
-          h.p.attr('id', id('empty')).class(styles.note).children('No AI account yet: add the CLI login you already use, or an API key.'),
+          h.p.attr('id', id('empty')).class(styles.note).children('No AI account yet: add the CLI sign-in you already use, or an API key.'),
         model.adding &&
           AddAccountChild(h, {
             key: 'add-account',

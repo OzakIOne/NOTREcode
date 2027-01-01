@@ -52,11 +52,21 @@ const readText = Effect.fn('tree verdict read')(function* (root: string, file: s
 /** Text a person authored in a fixture, not a label the product draws: the file and the exact text. */
 const authored: ReadonlyArray<readonly [string, string]> = [['plugins/workstream/ui/scenes.ts', 'Diffs: a folder tree or a flat list']]
 
-const bannedWords = (principles: string): ReadonlyArray<string> => {
-  const section = principles.split('### One word per concept')[1]?.split('\n## ')[0] ?? ''
-  const rows = section.split('\n').filter(line => line.startsWith('|') && !line.startsWith('| --'))
+/** Keep the Never cell intact. Only its code spans are unconditional bans. Plain words can be
+ * the preferred term for another concept, and the same cell can also explain exceptions. */
+const glossaryOf = (glossary: string) => {
+  const rows = glossary.split('\n').filter(line => line.startsWith('|') && !line.startsWith('| --'))
 
-  return rows.slice(1).flatMap(row => [...(row.split('|')[3] ?? '').matchAll(/`([^`]+)`/gu)].map(match => match[1] ?? ''))
+  return rows.slice(1).map(row => {
+    const [, concept = '', say = '', never = ''] = row.split('|').map(cell => cell.trim())
+    const entries = never.split(/(`[^`]+`)/gu).flatMap((text, index): Array<{ kind: 'ban' | 'context' | 'none'; text: string }> => {
+      if (text === '') return []
+      if (index % 2 === 1) return [{ kind: 'ban', text: text.slice(1, -1) }]
+      return [{ kind: never === '—' ? 'none' : 'context', text }]
+    })
+
+    return { concept, say, never, entries }
+  })
 }
 
 /** The fewest files a rule must have read: a scan that reached nothing would pass whatever the tree holds. */
@@ -115,20 +125,19 @@ const reach: TreeVerdict = {
 
 const vocabulary: TreeVerdict = {
   id: 'vocabulary',
-  title: 'no label or description says a word PRINCIPLES.md bans',
+  title: 'no label or description says a word GLOSSARY.md bans',
   judge: Effect.fn('vocabulary judge')(function* ({ root, tree }) {
-    const banned = bannedWords(yield* readText(root, 'PRINCIPLES.md'))
+    const glossary = glossaryOf(yield* readText(root, 'GLOSSARY.md'))
+    const banned = glossary.flatMap(row => row.entries.flatMap(entry => (entry.kind === 'ban' ? [entry.text] : [])))
     const lost = ['conversation', 'diffs', 'change set'].filter(word => !banned.includes(word))
-    if (!Array.isReadonlyArrayEmpty(lost)) return [{ file: 'PRINCIPLES.md', message: `the glossary table no longer parses: it lost ${lost.join(', ')}` }]
+    if (!Array.isReadonlyArrayEmpty(lost)) return [{ file: 'GLOSSARY.md', message: `the glossary table no longer parses: it lost ${lost.join(', ')}` }]
     const pattern = new RegExp(`\\b(${banned.map(word => word.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|')})\\b`, 'iu')
 
     return [...tree.factsOf(labels)].flatMap(([file, found]) =>
       found.flatMap(label => {
         if (authored.some(([where, text]) => where === file && text === label)) return []
         const word = pattern.exec(label.replaceAll(/`[^`]*`/gu, ''))?.[1]
-        return word === undefined
-          ? []
-          : [{ file, message: `"${word}" in ${JSON.stringify(label.slice(0, 120))}: say the canonical word from PRINCIPLES.md § One word per concept` }]
+        return word === undefined ? [] : [{ file, message: `"${word}" in ${JSON.stringify(label.slice(0, 120))}: say the canonical word from GLOSSARY.md` }]
       }),
     )
   }),
@@ -322,6 +331,7 @@ const redsOf = (verdict: TreeVerdict, options: Judged) =>
 
 /** Every judgement over one reading of the tree. */
 export class TreeVerdicts {
+  static readonly glossaryOf = glossaryOf
   static readonly all = verdicts
   static readonly redsOf = redsOf
 }

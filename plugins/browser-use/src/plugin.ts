@@ -5,7 +5,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { CurrentRunScope } from '@notrecode/runs/scope'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
-import { threadsArchive, threadsPurge } from '@notrecode/threads/contracts'
+import { threadsArchive, threadsDelete } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { attentionContributions } from './attention.ts'
@@ -53,7 +53,7 @@ const byOwnerAlone = (what: string) => () =>
     const inRun = (yield* CurrentRunScope) !== undefined
     if ((yield* ownerInPerson) && channel === 'web' && !inRun) return Verdict.allow
 
-    return Verdict.deny(`Only the owner can ${what}, on the card above the message box of that thread. Go on without the browser.`)
+    return Verdict.deny(`Only the owner can ${what}, on the card above the composer of that thread. Go on without the browser.`)
   })
 
 const noSites =
@@ -144,7 +144,7 @@ export const browserUsePlugin = (
           }),
         ),
         whenLoaded(
-          contribute(threadsPurge).observe({
+          contribute(threadsDelete).observe({
             name: 'end-purged-chrome-sessions',
             tap: event => (event._tag === 'Succeeded' ? Effect.forEach(event.input.threads, sessions.forget, { discard: true }) : Effect.void),
           }),

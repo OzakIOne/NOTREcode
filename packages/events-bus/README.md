@@ -6,19 +6,19 @@ several processes on one home, and (with a transport) across installations.
 
 ## What it provides
 
-| Export                                                 | What                                                                                                                                                                                                                            |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EventBus` (`Context.Service`)                         | `publish(topic, value)` (never fails), `subscribe(topic)` (scoped; starts at the current head), `backend`                                                                                                                       |
-| `EventTopic.make({ name, schema })`                    | A named, typed feed; the schema encodes values for transports that cross a process boundary                                                                                                                                     |
-| `Delivery<A>`, `BusLagged`                             | `Event { offset, value }` or `Lagged { missedFrom, resumeCursor, restarted? }`                                                                                                                                                  |
-| `EventBuses.inProcess / layerInProcess`                | Per-topic bounded logs in this process: the backend of `:memory:` homes. The runtime defaults to `sqlite` on a file home; a profile picks another default with `eventsBackend` (`packages/runtime/test/events-backend.test.ts`) |
-| `EventBuses.overTransport / layerTransport`            | Any `BusTransport`; one follower fiber per process reads records back into the topic logs                                                                                                                                       |
-| `EventBuses.resolve(key?)`                             | The provided `EventBus`, else one in-process bus per key (plugins pass their `SqlClient`, so feeds outlive a plugin reload)                                                                                                     |
-| `sqliteTransport`, `layerSqlite`                       | The append-only `bus_events` table: every process on one SQLite file appends and polls it with its own cursor                                                                                                                   |
-| `memoryTransport`                                      | The reference `BusTransport`, shared in memory (several kernels in one process, tests)                                                                                                                                          |
-| `EventBusSettings` (`./settings`), `layerFromSettings` | The installation config section and the layer the runtime builds from it                                                                                                                                                        |
+| Export                                                 | What                                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `EventBus` (`Context.Service`)                         | `publish(topic, value)` (never fails), `subscribe(topic)` (scoped; starts at the current head), `backend`                                                                                                                                  |
+| `EventTopic.make({ name, schema, onDisk? })`           | A named, typed feed; the schema encodes values for transports that cross a process boundary. `onDisk: false` keeps its values out of any transport that writes to disk: they reach this process's subscribers only (presence, plan 36 PC3) |
+| `Delivery<A>`, `BusLagged`                             | `Event { offset, value }` or `Lagged { missedFrom, resumeCursor, restarted? }`                                                                                                                                                             |
+| `EventBuses.inProcess / layerInProcess`                | Per-topic bounded logs in this process: the backend of `:memory:` homes. The runtime defaults to `sqlite` on a file home; a profile picks another default with `eventsBackend` (`packages/runtime/test/events-backend.test.ts`)            |
+| `EventBuses.overTransport / layerTransport`            | Any `BusTransport`; one follower fiber per process reads records back into the topic logs                                                                                                                                                  |
+| `EventBuses.resolve(key?)`                             | The provided `EventBus`, else one in-process bus per key (plugins pass their `SqlClient`, so feeds outlive a plugin reload)                                                                                                                |
+| `sqliteTransport`, `layerSqlite`                       | The append-only `bus_events` table: every process on one SQLite file appends and polls it with its own cursor                                                                                                                              |
+| `memoryTransport`                                      | The reference `BusTransport`, shared in memory (several kernels in one process, tests)                                                                                                                                                     |
+| `EventBusSettings` (`./settings`), `layerFromSettings` | The installation config section and the layer the runtime builds from it                                                                                                                                                                   |
 
-It is a package and not a plugin: it has no operation and nothing to switch off, and the runtime composes its layer before
+It is a package and not a plugin: it has no operation and nothing to disable, and the runtime composes its layer before
 any plugin loads.
 
 ## Configuration
@@ -74,7 +74,7 @@ kernel generations.
    batches text and reasoning deltas only: SQLite's log keeps whole pages, so a commit per chunk of text writes about
    17 kB for 100 bytes. A process that dies loses at most `batchMs` of deltas, which are not stored anyway (the
    finished step is a thread message); closing the bus writes what waits. The in-process bus ignores the option.
-7. **`BusTransport` is six members** (`name`, `head`, `append` of a list returning the assigned offsets, `readAfter`, `wait`, `prune`). `sqlite` implements them
+7. **`BusTransport` is seven members** (`name`, `onDisk`, `head`, `append` of a list returning the assigned offsets, `readAfter`, `wait`, `prune`). `onDisk` is true for `sqlite` and false for `memory`: a topic marked `onDisk: false` is never written by a transport whose `onDisk` is true. `sqlite` implements them
    with a table and a wait on the newest offset; `memory` with an array.
 8. **Waiting costs one index lookup, not a read.** `wait(after)` returns once `MAX(offset)` is past the
    follower's own cursor (not past what the transport returned: a resuming subscriber reads ahead of the follower, and
@@ -101,7 +101,7 @@ offset; the log-plus-cursor shape follows Kafka consumer groups and tokio's `bro
 3. two buses over one `memoryTransport` see each other's events and their own in one order;
 4. two connections to one SQLite file see each other's events through `bus_events`;
 5. a scripted turn (step, text deltas, approval, finish, with the status lines a terminal writes between them) reaches a
-   local subscriber in the same order over `sqlite` as in process, with the follower parked (fails without the fast
+   local subscriber in the same order over `sqlite` as in process, with the follower idle (fails without the fast
    path: the pull waits for a follower that never reads);
 6. a local publish first ingests what another connection appended before it (offsets 1, 2 from the other, 3 local;
    fails without the fast path);

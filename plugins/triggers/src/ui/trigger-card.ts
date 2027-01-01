@@ -2,7 +2,11 @@ import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
-import { classes } from '@notrecode/web-plugin/design'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { describeError } from '@notrecode/web-plugin/errors'
+import { stackBanner } from '@notrecode/web-plugin/stack-card'
+import { triggersEnable, triggersGet, triggersHistory } from '../contracts.ts'
+import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { markdownNodes } from '@notrecode/web-plugin/markdown'
 import { prose } from '@notrecode/web-plugin/markdown-blocks'
@@ -14,11 +18,12 @@ import { minuteOf } from './trigger-chip.ts'
  * A trigger's wake-up in a thread (`timeline.part:trigger.fire`), drawn as another agent's mail is: a rule down its left,
  * a head naming the trigger (a press opens it in the Triggers panel), what fires it and the instant it fired for, then
  * the prompt as Markdown. The prompt's closing "Scheduled run date" line is what the head already shows, so it is left
- * out. Everything travels with the slot (`IslandParams`: the part's `data` and the message's `text`): it reads nothing.
+ * out. Everything travels with the slot (`IslandParams`: the part's `data` and the message's `text`): only Retry reads the current trigger and firing.
  */
 
 const FirePart = Schema.Struct({
   triggerId: Schema.String,
+  retryFire: Schema.optionalKey(Schema.String),
   trigger: Schema.String,
   event: Schema.optionalKey(
     Schema.Struct({
@@ -31,6 +36,7 @@ const decodeFire = Schema.decodeUnknownOption(Schema.fromJsonString(FirePart))
 
 const Card = Schema.Struct({
   triggerId: Schema.String,
+  retryFire: Schema.optionalKey(Schema.String),
   name: Schema.String,
   schedule: Schema.String,
   due: Schema.NullOr(Schema.Number),
@@ -47,6 +53,7 @@ export const cardFromParams = (params: Readonly<Record<string, string>>): Option
     const text = params['text'] ?? ''
     return {
       triggerId: fire.triggerId,
+      ...(fire.retryFire === undefined ? {} : { retryFire: fire.retryFire }),
       name: fire.trigger,
       schedule: fire.event?.summary ?? '',
       due,
@@ -59,6 +66,8 @@ export const TriggerCardMessage = UiSchema.TaggedEnum({
   /** A part this card cannot read keeps the message's words. */
   Unreadable: { text: Schema.String },
   PressedName: {},
+  Retry: {},
+  Retried: { status: Schema.String },
 })
 
 export class ReadCard extends Command.Service<ReadCard>()('trigger-card/Read', { args: {}, success: TriggerCardMessage }) {
@@ -73,6 +82,35 @@ export class ReadCard extends Command.Service<ReadCard>()('trigger-card/Read', {
           }),
         ),
     ),
+  )
+}
+
+/** Re-enable the original delivery, never fire a synthetic event or rearm a spent wake from an old message. */
+export class RetryWake extends Command.Service<RetryWake>()('trigger-card/Retry', {
+  args: { id: Schema.String, fire: Schema.String },
+  success: TriggerCardMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ id, fire }) =>
+        Effect.gen(function* () {
+          const trigger = yield* client.invoke(triggersGet, { id })
+          if (trigger.enabled) return 'Wake already on.'
+          const [last] = yield* client.invoke(triggersHistory, { id, limit: 1 })
+          if (last?.id !== fire || last.outcome !== 'failed' || (trigger.once && trigger.fires > 0) || trigger.offBy === 'archive')
+            return 'This wake has changed. Open it in Triggers to review it.'
+          yield* client.invoke(triggersEnable, { id })
+
+          return 'Wake turned on.'
+        }).pipe(
+          Effect.match({
+            onSuccess: status => TriggerCardMessage.Retried({ status }),
+            onFailure: error => TriggerCardMessage.Retried({ status: `Could not retry. ${describeError(error)}` }),
+          }),
+        )
+    }),
   )
 }
 
@@ -115,15 +153,21 @@ const styles = {
   body: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
 }
 
-const Model = Schema.Struct({ card: Schema.NullOr(Card), text: Schema.String })
+const Model = Schema.Struct({ card: Schema.NullOr(Card), text: Schema.String, busy: Schema.Boolean, status: Schema.String })
 
 const Def = Html.component({ name: 'TriggerCard', model: Model, message: TriggerCardMessage, events: IslandEvents })
 
 export const TriggerCardNoDeps = Def.make({
-  init: $ => $.set({ card: null, text: '' }).run(ReadCard.make()),
+  init: $ => $.set({ card: null, text: '', busy: false, status: '' }).run(ReadCard.make()),
   update: {
     Loaded: ($, { card }) => $.evolve({ card }),
     Unreadable: ($, { text }) => $.evolve({ text }),
+    Retry: $ => {
+      const card = $.model.card
+      if ($.model.busy || card?.retryFire === undefined) return $
+      return $.evolve({ busy: true, status: '' }).run(RetryWake.make({ id: card.triggerId, fire: card.retryFire }))
+    },
+    Retried: ($, { status }) => $.evolve({ busy: false, status }),
     PressedName: $ => ($.model.card === null ? $ : $.emit(IslandEvents.OpenPanel({ kind: triggersPanel.id, params: { triggerId: $.model.card.triggerId } }))),
   },
   view: (h, model) => {
@@ -154,10 +198,21 @@ export const TriggerCardNoDeps = Def.make({
             schedule !== '' && h.span.class(styles.schedule).attr('data-part', 'trigger-schedule').children(schedule),
           ),
         card.body !== '' && body(card.body),
+        card.retryFire !== undefined &&
+          h.div.children(
+            h.button
+              .class(classes(stackBanner.action, phoneTargets))
+              .attr('type', 'button')
+              .attr('data-part', 'trigger-retry')
+              .attr('disabled', model.busy ? '' : undefined)
+              .on('click', TriggerCardMessage.Retry())
+              .children(model.busy ? 'Retrying…' : 'Retry'),
+            h.span.attr('role', 'status').children(model.status),
+          ),
       )
   },
 })
 
-export const TriggerCard = TriggerCardNoDeps.pipe(Component.provide([ReadCard.layer], { local: true }))
+export const TriggerCard = TriggerCardNoDeps.pipe(Component.provide([ReadCard.layer, RetryWake.layer], { local: true }))
 
 export default { component: TriggerCard, events: IslandEvents } satisfies IslandModule
