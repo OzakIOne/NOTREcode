@@ -1675,14 +1675,21 @@ describe('a thread tab off screen', () => {
   it('a covered tab draws what it already holds, and reads nothing again', () => {
     const covered = coveredTab()
     assert.deepStrictEqual(covered.commands, [], 'the cover asks nothing of the server')
-    assert.deepStrictEqual(covered.model.messages.map(item => item.seq), [1, 2], 'what it holds stays')
+    assert.deepStrictEqual(
+      covered.model.messages.map(item => item.seq),
+      [1, 2],
+      'what it holds stays',
+    )
     assert.strictEqual(ThreadViewPart.rows(covered.model).length, ThreadViewPart.rows(readTab()).length, 'the same rows, drawn at once')
   })
 
   // Planted fault: drop what a covered tab receives and its reader opens on a hole once it is shown.
   it('a covered tab keeps the messages that arrive while it is behind', () => {
     const missed = arrival(coveredTab().model, 3)
-    assert.deepStrictEqual(missed.model.messages.map(item => item.seq), [1, 2, 3])
+    assert.deepStrictEqual(
+      missed.model.messages.map(item => item.seq),
+      [1, 2, 3],
+    )
   })
 
   // Planted fault: gate `threads.see` on document visibility alone and a covered tab marks the thread read unseen.
