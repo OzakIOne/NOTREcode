@@ -170,6 +170,7 @@ Load the matching project skill (the `notrecode-skills` pack, `packs/notrecode-s
 21. `upstream-issue` — a bug, patch or workaround that traces back to a dependency or tool we do not own: duplicate search, minimal standalone repro, the Claude Opus disclosure line, then file and record the URL.
 22. `mockup` — asking a person to pick between drawn design options: decisions with lettered options and one recommendation on one interactive page (`questions.ask` with `mockup`), and what to build from the picks.
 23. `vocabulary` — before research, `replicate-best` or a council in a field you do not know well: fresh models list its terms of art by subdomain, each checked against a source, kept out of `ask-rephrased` round 1.
+24. `train-small-model` — before proposing, training, judging or shipping a small model of our own for one narrow job: a numeric goal, a blind judge on invented messages kept out of training, a pretrained start, confidence-filtered teacher labels, checks over the candidates, a guarded run on a shared card, and an export to the product runtime.
 
 ## Delegation and recovery
 
