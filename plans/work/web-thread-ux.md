@@ -1061,7 +1061,8 @@ These were there before the pull request (probe on main `234f285d`, run `6ef9d76
 - [x] On a 360 px phone with no turn running, Send reaches past the message box's edge, and the model chip is cut by 4 px (mail 45f19c47). ^pr159ph3
   - On main already: the end group keeps its minimum content width so the scrolling start group takes the shortage (`plugins/threads/src/ui/thread-panel-part.ts`, the `@container composer-row (inline-size < 24rem)` rule in `barEnd`, landed as 6c6bdf22aaf2). Proof: `plugins/threads/test/composer-idle-phone.system.test.ts` measures the idle row at 360 px, green (`7c2a0b6be27f5f47`), where its carried form was red only on a stale wait (`f2460062ae5b315c`: it waited for the desktop name on a phone, which draws the short one).
 - [ ] On a tablet the plan chip's × is 24 × 24 px, under the 44 px a finger needs (mail 45f19c47). ^pr159px4
-- [ ] The widest row (718 px) with a running tool, the folder, auto-retry and the gauge has no room for the model's name: its mark stands alone (mail 45f19c47). ^pr159nm5
+- [ ] The widest row (718 px) with a running tool, the folder, auto-retry and the gauge has no room for the model's name: its mark stands alone (mail 45f19c47). Starts with a case that draws the auto-retry chip beside the running tool's chip, or the person's own picture of that row. ^pr159nm5
+  - Not reproduced on main: rows of 718, 686, 626 and 446 px holding a running tool, the folder chip, Your messages, Status, the agent, ⋯, the gauge and Stop leave the name 96, 68, 68 and 88 px, cut with an ellipsis and never its mark alone (`plugins/models/src/ui/picker.ts`: `chipWords`, `composerWords`, `composerWordsWide`), and the idle 718 px row draws `scripted/…` (`.tmp/review/2027-01-01/pr159nm5/before-1280.webp`). The auto-retry chip drew nowhere in that probe, so the row's own state is unproven.
 
 ## Left by the Status rows and stored page links (2026-12-29)
 
