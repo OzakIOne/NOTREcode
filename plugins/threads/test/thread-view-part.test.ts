@@ -338,9 +338,11 @@ describe('thread view messages', () => {
       assert.deepStrictEqual(send(refused, pressNow).model.steers, { m1: { state: 'queued', mode: 'next-step', taking: 'sending' } })
     })
 
-    it('a turn the press cannot reach: the row says the message waits for the turn’s end', () => {
-      const answered = send(send(queued, pressNow).model, SteerAnswer.shown('m1', { delivered: false, reason: 'turn-end' })).model
-      assert.deepStrictEqual(answered.steers, { m1: { state: 'queued', mode: 'next-step', refused: 'It waits for the turn’s end.' } })
+    it('a turn the press cannot reach: the row says when the agent reads the message, in the words Send all gives it', () => {
+      const answered = (reason: 'step-end' | 'turn-end') =>
+        send(send(queued, pressNow).model, SteerAnswer.shown('m1', { delivered: false, reason })).model
+      assert.deepStrictEqual(answered('step-end').steers, { m1: { state: 'queued', mode: 'next-step', refused: 'Sent, read at the next step' } })
+      assert.deepStrictEqual(answered('turn-end').steers, { m1: { state: 'queued', mode: 'next-step', refused: 'Sent, read when this turn ends' } })
     })
 
     describe('while it is still in the queue and another server drives the turn', () => {

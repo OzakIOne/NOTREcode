@@ -274,7 +274,7 @@ describe('web: a queued steer says what it waits for', () => {
             yield* seeVisible(running, '[data-part="steer-detail"][data-tone="refused"]', 20_000)
             const refusedLine = yield* readLine(running)
             yield* Console.log(`steer-wait refused ${viewport.name}: ${String(refusedLine.width)} px wide`)
-            assert.strictEqual(refusedLine.words, 'It waits for the turn’s end.Send now')
+            assert.strictEqual(refusedLine.words, 'Sent, read at the next stepSend now')
             assert.isFalse(refusedLine.cut, 'the whole reason reads without a hover')
             assert.deepStrictEqual(refusedLine.place, waitingLine.place)
             yield* paths.shoot(running, `steer-wait/refused-${viewport.name}.png`)

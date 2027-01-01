@@ -146,7 +146,7 @@ describe('web: Send now on a queued row', () => {
           yield* Console.log(`queue-send-now press ${viewport.name}: "${pressed.going}" after ${String(pressed.millis)} ms`)
           assert.strictEqual(pressed.going, 'Sending…', 'the press is answered by the next frame')
           const sending = yield* readRow(page)
-          assert.deepStrictEqual([waiting.card, sending.card], ['', 'not waiting for'], 'the card right above says the turn leaves the command')
+          assert.deepStrictEqual([waiting.card, sending.card], ['', 'goes on in the background'], 'the card right above says where the command goes')
           assert.isAtLeast(sending.named.width, 60, `the command's name keeps room beside the longer words (${String(sending.named.width)} px)`)
           assert.notStrictEqual(sending.named.color, waiting.named.color, 'the command goes quieter, so the two states read apart')
           assert.deepStrictEqual([sending.top, sending.height, sending.overflows], [waiting.top, waiting.height, false], 'the row keeps its box')

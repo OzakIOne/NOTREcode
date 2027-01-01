@@ -90,6 +90,15 @@ describe('the composer reports what the person does', () => {
     }),
   )
 
+  // Owner 2026-12-25, with `bq7sw3xh`: under a first message the server has not confirmed, no turn runs, so the next
+  // message waits for that message, not for a turn.
+  it.effect('under a first message the server has not confirmed, the field says the next one goes after it', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('p-first-message', { busy: true, threadId: '', runId: '' })
+      s.expect(field).toHaveAttribute('placeholder', 'Sent after your first message')
+    }),
+  )
+
   it.effect('while several messages wait, the empty field names the keys that send them all, unless it says something else', () =>
     Effect.gen(function* () {
       const waits = { busy: true, runId: 'r1', sendsQueued: 3 }
