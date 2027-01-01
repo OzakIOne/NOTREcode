@@ -8,6 +8,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { processState } from '@notrecode/kernel/process-state'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { shellWord } from '@notrecode/runtime-contracts/notre-command'
 import { LiveConfig } from '@notrecode/runtime-contracts/services'
 import { type Migration, migrate } from '@notrecode/storage'
 import {
@@ -22,7 +23,7 @@ import {
   threadsList,
 } from '@notrecode/threads/contracts'
 import { MessagePages } from '@notrecode/threads/message-pages'
-import { Effect, Option, Semaphore } from 'effect'
+import { Effect, Exit, Option, Semaphore } from 'effect'
 import { SqlClient } from 'effect/sql'
 import {
   operations,
@@ -162,6 +163,32 @@ export const sideChatPlugin = () =>
           ),
         )
 
+      /**
+       * The fork the caller never got: archived, then deleted for good (`threads.delete` purges archived threads only), so
+       * no empty thread is left to open. Whichever step fails is the one the warning names, with the command that finishes
+       * the clean-up where it stopped: archiving a fork that is archived already hides nothing, and deleting one the first
+       * step left unarchived purges nothing.
+       */
+      const discard = (kernel: KernelShape, thread: string) =>
+        Effect.gen(function* () {
+          const archived = yield* Effect.exit(kernel.invoke(threadsArchive, { thread }))
+          if (Exit.isFailure(archived)) {
+            yield* Effect.logWarning(
+              `a side chat that could not be set up left its fork ${thread}; archiving it failed, so \`notre threads archive ${shellWord(thread)}\` hides it`,
+              { thread, cause: archived.cause },
+            )
+            return
+          }
+          // The plugin's own service, because opening the side chat is what the caller asked for: an agent's turn never
+          // meets the approval guard on this deletion, so nobody is asked about a thread they never wanted.
+          const deleted = yield* Effect.exit(Participants.asPartOf('side-chat')(kernel.invoke(threadsDelete, { threads: [thread], confirm: true })))
+          if (Exit.isFailure(deleted))
+            yield* Effect.logWarning(
+              `a side chat that could not be set up left its fork ${thread} archived; deleting it failed, so \`notre threads delete ${shellWord(thread)} --yes\` removes it for good`,
+              { thread, cause: deleted.cause },
+            )
+        })
+
       /** The thread's side chat used last; one made before side chats were forks does not share its history, so it is not one. */
       const latestOf = (kernel: KernelShape, parent: Thread) =>
         Effect.gen(function* () {
@@ -206,21 +233,7 @@ export const sideChatPlugin = () =>
           )
           // One without its settings must not be there at all: archived, then deleted for good (`threads.delete` purges
           // archived threads only), so no empty thread is left to open. The failure the caller reads stays this one.
-          yield* setUp(thread.id, parent.id).pipe(
-            Effect.tapError(() =>
-              kernel.invoke(threadsArchive, { thread: thread.id }).pipe(
-                // The plugin's own service, because opening the side chat is what the caller asked for: an agent's turn
-                // never meets the approval guard on this deletion, so nobody is asked about a thread they never wanted.
-                Effect.andThen(Participants.asPartOf('side-chat')(kernel.invoke(threadsDelete, { threads: [thread.id], confirm: true }))),
-                Effect.catchCause(cause =>
-                  Effect.logWarning('a side chat that could not be set up left its fork archived; `notre threads archive` hides it', {
-                    thread: thread.id,
-                    cause,
-                  }),
-                ),
-              ),
-            ),
-          )
+          yield* setUp(thread.id, parent.id).pipe(Effect.tapError(() => discard(kernel, thread.id)))
 
           return { sideChat: described(thread, parent, true), leftOut: cut.leftOut }
         })

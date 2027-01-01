@@ -10,10 +10,20 @@ import type { ModelRequest } from '@notrecode/models/contracts'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { ConfigStore, LiveConfig } from '@notrecode/runtime-contracts/services'
 import { lockedThreads } from '@notrecode/threads/ancestry'
-import { messagesList, messagesSend, threadsArchive, threadsGet, threadsList, threadsDelete, threadsTree, threadsUnarchive } from '@notrecode/threads/contracts'
+import {
+  messagesList,
+  messagesSend,
+  ThreadsStorageFailure,
+  threadsArchive,
+  threadsGet,
+  threadsList,
+  threadsDelete,
+  threadsTree,
+  threadsUnarchive,
+} from '@notrecode/threads/contracts'
 import { runsList } from '@notrecode/runs/contracts'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
-import { Effect, Exit, FileSystem, Option, Path, Ref, Schema } from 'effect'
+import { Effect, Exit, FileSystem, Logger, Option, Path, Ref, Schema } from 'effect'
 import { operations, sideChatLinkKind, sideChatNoteExtension, threadsSideAsk, threadsSideOpen, threadsSidePromote } from '../src/index.ts'
 import { createThread, messagesOf, prompt, say, scratch, session, settled, textOf, transcript } from './harness.ts'
 
@@ -42,6 +52,45 @@ const decodeWake = Schema.decodeUnknownEffect(
 )
 
 const sideOf = (kernel: KernelShape, thread: string) => kernel.invoke(threadsSideOpen, { thread })
+
+/** Every record a warning writes, so a test reads the words a person would, not the branch that wrote them. */
+const collected = () => {
+  const records: Array<string> = []
+  const logger = Logger.make(options => {
+    records.push(String(options.message))
+  })
+  return {
+    records,
+    capturing: <A, E>(effect: Effect.Effect<A, E>) => effect.pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger]))),
+  }
+}
+
+/** What a step of the clean-up meets when the store refuses it, as a full disk or a restart would leave it. */
+const neverLands = new ThreadsStorageFailure({ message: 'the threads store could not be written', hint: 'Check the disk, then open the side chat again.' })
+
+/** The fork's archiving never lands; its deletion would have. */
+const archiveNeverLands = definePlugin({
+  id: 'archive-never-lands',
+  version: '1.0.0',
+  setup: Effect.succeed([
+    contribute(threadsArchive).around({
+      name: 'never-lands',
+      wrap: () => () => Effect.fail(neverLands),
+    }),
+  ]),
+})
+
+/** The fork's deletion never lands; its archiving did. */
+const deleteNeverLands = definePlugin({
+  id: 'delete-never-lands',
+  version: '1.0.0',
+  setup: Effect.succeed([
+    contribute(threadsDelete).around({
+      name: 'never-lands',
+      wrap: () => () => Effect.fail(neverLands),
+    }),
+  ]),
+})
 
 describe('side chat', () => {
   it.live(
@@ -218,6 +267,77 @@ describe('side chat', () => {
             assert.isTrue(Exit.isFailure(yield* Effect.exit(kernel.invoke(threadsSideOpen, { thread: main.id }))))
             const left = yield* made
             assert.lengthOf(left, 0, 'the fork it made is gone, not archived for nothing')
+          }).pipe(Effect.provide(NodeServices.layer)),
+        )
+      }),
+    timeout,
+  )
+
+  it.live(
+    'a fork that could not be archived says so, and names the command that hides it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session(
+          { home: dirs.home, script, plugins: [archiveNeverLands] },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const fs = yield* FileSystem.FileSystem
+            const path = yield* Path.Path
+            const main = yield* createThread(kernel, 'Damaged settings, archiving down', dirs.folder)
+            yield* prompt(kernel, main.id, 'the parser drops the last line')
+            const folder = path.join(dirs.home, 'data', 'config', 'threads')
+            yield* fs.makeDirectory(folder, { recursive: true })
+            yield* Effect.acquireRelease(fs.chmod(folder, 0o555), () => Effect.ignore(fs.chmod(folder, 0o755)))
+
+            const log = collected()
+            assert.isTrue(Exit.isFailure(yield* Effect.exit(log.capturing(sideOf(kernel, main.id)))), 'the open still fails')
+
+            const forks = (yield* kernel.invoke(threadsList, { limit: 200, linkKind: sideChatLinkKind, includeArchived: true })).threads
+            assert.lengthOf(forks, 1, 'the fork it made is still there: its archiving never landed')
+            const fork = forks[0] ?? assert.fail('no fork to read')
+            assert.isNull((yield* kernel.invoke(threadsGet, { thread: fork.id })).archivedAt, 'not archived')
+
+            const warned = log.records.find(record => record.includes('could not be set up')) ?? assert.fail(`no warning: ${JSON.stringify(log.records)}`)
+            assert.include(warned, 'archiving it failed', 'the step that failed is named')
+            assert.include(warned, `notre threads archive ${fork.id}`, 'with the command that hides that fork')
+            assert.notInclude(warned, 'threads delete', 'and nothing about the step that never ran')
+          }).pipe(Effect.provide(NodeServices.layer)),
+        )
+      }),
+    timeout,
+  )
+
+  it.live(
+    'a fork that could not be deleted says it is archived already, and names the command that deletes it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session(
+          { home: dirs.home, script, plugins: [deleteNeverLands] },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const fs = yield* FileSystem.FileSystem
+            const path = yield* Path.Path
+            const main = yield* createThread(kernel, 'Damaged settings, deleting down', dirs.folder)
+            yield* prompt(kernel, main.id, 'the parser drops the last line')
+            const folder = path.join(dirs.home, 'data', 'config', 'threads')
+            yield* fs.makeDirectory(folder, { recursive: true })
+            yield* Effect.acquireRelease(fs.chmod(folder, 0o555), () => Effect.ignore(fs.chmod(folder, 0o755)))
+
+            const log = collected()
+            assert.isTrue(Exit.isFailure(yield* Effect.exit(log.capturing(sideOf(kernel, main.id)))), 'the open still fails')
+
+            const forks = (yield* kernel.invoke(threadsList, { limit: 200, linkKind: sideChatLinkKind, includeArchived: true })).threads
+            assert.lengthOf(forks, 1, 'the fork it made is still there: its deletion never landed')
+            const fork = forks[0] ?? assert.fail('no fork to read')
+            assert.isNotNull((yield* kernel.invoke(threadsGet, { thread: fork.id })).archivedAt, 'archived already')
+
+            const warned = log.records.find(record => record.includes('could not be set up')) ?? assert.fail(`no warning: ${JSON.stringify(log.records)}`)
+            assert.include(warned, 'archived', 'it says where the fork stands')
+            assert.include(warned, 'deleting it failed', 'the step that failed is named')
+            assert.include(warned, `notre threads delete ${fork.id} --yes`, 'with the opt-in flag that deletes it, and the fork it takes')
+            assert.notInclude(warned, 'threads archive', 'and nothing about the step that landed')
           }).pipe(Effect.provide(NodeServices.layer)),
         )
       }),
