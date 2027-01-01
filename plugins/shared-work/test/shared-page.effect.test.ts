@@ -4,6 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import SharedIsland, {
   ConnectShared,
+  InviteContributor,
   JoinShared,
   HandInShared,
   ReadChoices,
@@ -100,7 +101,7 @@ describe('Shared page', () => {
   it.effect('scene: behind the switch, the form asks for the address, the workspace and a token reference, then connects', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
-      s.resolve(ReadShared, SharedMessage.NotJoined())
+      s.resolve(ReadShared, SharedMessage.NotJoined({}))
         .expect(Locator.attr('data-shared', 'away'))
         .toExist()
         .expect(Locator.attr('data-shared-error'))
@@ -130,7 +131,7 @@ describe('Shared page', () => {
     Effect.gen(function* () {
       const link = `https://work.example.com/workspaces/my-project#work-invitation-${'a'.repeat(64)}`
       const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
-      s.resolve(ReadShared, SharedMessage.NotJoined())
+      s.resolve(ReadShared, SharedMessage.NotJoined({}))
         .expect(Locator.attr('data-shared-link'))
         .toHaveAttribute('type', 'password')
         .expect(Locator.attr('data-shared-address'))
@@ -252,7 +253,15 @@ describe('Shared page', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
       s.resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
-        .resolve(ReadChoices, SharedMessage.GotChoices({ items: [{ id: 'e', title: 'Tidy the headers' }, { id: 'b', title: 'Write the guide' }] }))
+        .resolve(
+          ReadChoices,
+          SharedMessage.GotChoices({
+            items: [
+              { id: 'e', title: 'Tidy the headers' },
+              { id: 'b', title: 'Write the guide' },
+            ],
+          }),
+        )
         .expect(Locator.attr('data-shared-choice', 'e'))
         .toHaveText('Tidy the headers')
         // `b` is on the list above, so the chooser never offers it a second time.
@@ -293,6 +302,51 @@ describe('Shared page', () => {
         .expectExact(ReadShared.make({}))
         .resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
         .resolve(ReadChoices, SharedMessage.GotChoices({ items: [] }))
+    }),
+  )
+
+  // The invitation is the maintainer's, shown once in a field nothing else keeps. Planted fault: draw it for whoever
+  // reads the page, or keep the link after a refresh, and an invitation outlives the person who was meant to get it.
+  it.effect('story: a maintainer invites one contributor and reads the link once in a masked field', () =>
+    Effect.gen(function* () {
+      const link = 'https://work.example.com/workspaces/my-project#work-invitation-' + '0'.repeat(64)
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list: maintained }))
+        .resolve(ReadChoices, SharedMessage.GotChoices({ items: openTasks.items }))
+        .expect(Locator.attr('data-shared-invite-section'))
+        .toExist()
+        .expect(Locator.attr('data-shared-invitation'))
+        .toBeAbsent()
+        .click(Locator.attr('data-shared-invite'))
+        .expect(Locator.attr('data-shared-invite-error'))
+        .toHaveText(/Type the login/u)
+        .type(Locator.attr('data-shared-invitee'), 'kim')
+        .click(Locator.attr('data-shared-invite'))
+        .expectExact(InviteContributor.make({ name: 'kim' }))
+        .resolve(InviteContributor, SharedMessage.Invited({ invitation: { link, endsAt: now + 48 * hour } }))
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveAttribute('type', 'password')
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveAttribute('readonly', '')
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveValue(link)
+        .expect(Locator.inside(Locator.attr('data-shared-invitation'), Locator.text('It works once, and it ends 2 d left.')))
+        .toExist()
+        // Masked until the person asks to read it, and masked again on a refresh: the field is the only place it lives.
+        .click(Locator.attr('data-shared-invite-reveal'))
+        .expect(Locator.attr('data-shared-invitation-link'))
+        .toHaveAttribute('type', 'text')
+    }),
+  )
+
+  it.effect('scene: a contributor is never offered the invitation field', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.GotList({ list }))
+        .expect(Locator.attr('data-shared-invite-section'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-shared-invitation'))
+        .toBeAbsent()
     }),
   )
 

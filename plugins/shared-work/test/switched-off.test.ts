@@ -139,14 +139,12 @@ it.effect('the item this plugin adds is declared as data for Workstreams, and Wo
     assert.strictEqual(sharedItem.slot, 'workstream.item')
     assert.strictEqual(sharedItem.source._tag, 'Island')
     assert.deepStrictEqual(sharedItem.requires, ['sharedWork.list', 'sharedWork.preview', 'sharedWork.share'])
-    const root = path.join(import.meta.dirname, '..', '..', 'workstream', 'src')
+    // Workstreams' own sources, found through its package name: no path climbs out of this plugin.
+    const root = path.dirname(yield* path.fromFileUrl(new URL(import.meta.resolve('@notrecode/workstream'))))
     const files = yield* fs.readDirectory(root, { recursive: true })
     const named = yield* Effect.forEach(
       files.filter(file => file.endsWith('.ts')),
-      file =>
-        fs
-          .readFileString(path.join(root, file))
-          .pipe(Effect.map(text => (text.includes('sharedWork.') ? [file] : []))),
+      file => fs.readFileString(path.join(root, file)).pipe(Effect.map(text => (text.includes('sharedWork.') ? [file] : []))),
       { concurrency: 8 },
     )
     assert.deepStrictEqual(named.flat(), [])

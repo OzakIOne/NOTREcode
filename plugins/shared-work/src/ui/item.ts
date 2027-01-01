@@ -6,7 +6,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { Preview, sharedList, sharedPreview, sharedShare } from '../contracts.ts'
 
 /**
@@ -44,7 +44,9 @@ export class ReadSharedItem extends Command.Service<ReadSharedItem>()('shared-wo
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
-      const id = (yield* IslandParams)['id'] ?? ''
+      // The sheet hands the item's id over; a host that hands nothing over has no task to speak of.
+      const params = yield* Effect.serviceOption(IslandParams)
+      const id = (Option.isSome(params) ? params.value['id'] : undefined) ?? ''
 
       return () =>
         // `sharedWork.list` answers with every shared task; a refusal means no connection, which is nothing to say here.
@@ -105,7 +107,15 @@ const SharedItemModel = Schema.Struct({
 type SharedItemModel = typeof SharedItemModel.Type
 
 const styles = {
-  box: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingBlock: 1.5, borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' }),
+  box: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 1,
+    paddingBlock: 1.5,
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+  }),
   label: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' }),
   title: css.class({ margin: 0, color: 'fg', fontSize: 'md' }),
   text: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', lineHeight: 'base', overflowWrap: 'anywhere' }),
@@ -115,7 +125,7 @@ const styles = {
 
 const Def = Html.component({ name: 'SharedWorkItem', model: SharedItemModel, message: SharedItemMessage, events: IslandEvents })
 
-const previewed = (preview: Preview, id: string) => preview.publicItems.find(item => item.id === id)
+const previewed = (preview: typeof Preview.Type, id: string) => preview.publicItems.find(item => item.id === id)
 
 export const SharedItemNoDeps = Def.make({
   init: $ => $.set({ phase: 'reading', preview: null, id: '', maintainer: false, busy: false, error: '', notice: '' }).run(ReadSharedItem.make({})),
@@ -143,22 +153,25 @@ export const SharedItemNoDeps = Def.make({
     const shown = model.preview === null ? undefined : previewed(model.preview, model.id)
     if (shown === undefined) return h.span
 
-    return h.div.class(styles.box).attr('data-shared-item', 'open').children(
-      h.p.class(styles.label).children('Others will see'),
-      h.p.class(styles.title).attr('data-shared-item-title', '').children(shown.title),
-      h.p.class(styles.text).attr('data-shared-item-text', '').children(shown.text),
-      h.p.class(styles.label).children('Only what these two lines say leaves this installation.'),
-      error,
-      h.div.class(styles.actions).children(
-        h.button
-          .attr('type', 'button')
-          .attr('data-shared-item-share', model.id)
-          .attr('disabled', model.busy ? '' : undefined)
-          .class(classes(buttonClasses.secondarySm, phoneTargets))
-          .on('click', SharedItemMessage.PressedShare())
-          .children(model.busy ? 'Sharing…' : 'Share this task'),
-      ),
-    )
+    return h.div
+      .class(styles.box)
+      .attr('data-shared-item', 'open')
+      .children(
+        h.p.class(styles.label).children('Others will see'),
+        h.p.class(styles.title).attr('data-shared-item-title', '').children(shown.title),
+        h.p.class(styles.text).attr('data-shared-item-text', '').children(shown.text),
+        h.p.class(styles.label).children('Only what these two lines say leaves this installation.'),
+        error,
+        h.div.class(styles.actions).children(
+          h.button
+            .attr('type', 'button')
+            .attr('data-shared-item-share', model.id)
+            .attr('disabled', model.busy ? '' : undefined)
+            .class(classes(buttonClasses.secondarySm, phoneTargets))
+            .on('click', SharedItemMessage.PressedShare())
+            .children(model.busy ? 'Sharing…' : 'Share this task'),
+        ),
+      )
   },
 })
 

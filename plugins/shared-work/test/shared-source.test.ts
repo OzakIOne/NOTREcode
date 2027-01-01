@@ -83,7 +83,10 @@ describe('the Shared source of the joined work list', () => {
         ['ef56ab78', 'Handed in', 'sam', now + hour],
       ],
     )
-    assert.deepStrictEqual(heldRows(held, 'kim').map(row => row.id), ['pq56rs78'])
+    assert.deepStrictEqual(
+      heldRows(held, 'kim').map(row => row.id),
+      ['pq56rs78'],
+    )
     assert.deepStrictEqual(heldRows(listed({ name: 'sam', role: 'contributor' }, []), 'sam'), [])
   })
 

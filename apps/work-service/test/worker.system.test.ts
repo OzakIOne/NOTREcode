@@ -967,24 +967,19 @@ it.live('protected invitation joins once and only the reference survives restart
       yield* owner.connect({ address: new URL(worker.url).origin, workspace: 'invented', alias: 'secret:TEST' })
       const fs = yield* FileSystem.FileSystem
       const home = yield* fs.makeTempDirectoryScoped()
-      const fields: Array<Redacted.Redacted<string>> = []
-      const show = (value: Redacted.Redacted<string>) =>
-        Effect.sync(() => {
-          fields.push(value)
-        })
-      const invited = yield* owner.invite('sam', show)
-      const link = fields[0] ?? assert.fail('no link')
+      const invited = yield* owner.invite('sam')
+      // The invitation comes back redacted, for the page's masked field alone: printing it, tracing it or keeping it in
+      // a span shows nothing.
+      assert.isFalse(JSON.stringify(invited).includes('work-invitation-'))
       const store = (value: Redacted.Redacted<string>) =>
         fs.writeFileString(home + '/TOKEN', Redacted.value(value), { mode: 0o600 }).pipe(Effect.as('secret:TOKEN'))
       const restart = () => sharedClient(home, () => fs.readFileString(home + '/TOKEN').pipe(Effect.map(Redacted.make)))
-      const joined = yield* restart().join(link, store, show)
-      assert.strictEqual(fields.length, 2)
+      const joined = yield* restart().join(invited.link, store)
       assert.strictEqual(joined.name, 'sam')
-      assert.isTrue(yield* Effect.isFailure(restart().join(link, store, show)))
-      assert.strictEqual(fields.length, 2)
+      assert.isTrue(yield* Effect.isFailure(restart().join(invited.link, store)))
       assert.deepEqual((yield* restart().list).items, [])
       assert.isTrue(told.length > 0)
-      const output = JSON.stringify([invited, joined, fields, told, yield* fs.readFileString(home + '/shared-work.json')])
+      const output = JSON.stringify([invited, joined, told, yield* fs.readFileString(home + '/shared-work.json')])
       assert.isFalse(/work-(?:token|invitation)-[a-f0-9]{64}/u.test(output))
     }).pipe(Effect.provideService(Tracer.Tracer, tracer), Effect.provide(Logger.layer([logger], { mergeWithExisting: false }))),
   )

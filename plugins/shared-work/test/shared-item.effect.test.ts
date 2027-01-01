@@ -36,7 +36,10 @@ describe('the shared item of a work sheet', () => {
   it.effect('scene: reading the sheet\u2019s item draws nothing yet, and a task the review answers shows what others will see', () =>
     Effect.gen(function* () {
       const reading = yield* HtmlScene.make(SharedItemNoDeps, {})
-      reading.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'reading', preview: null, id: '', maintainer: false })).expect(box).toBeAbsent()
+      reading
+        .resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'reading', preview: null, id: '', maintainer: false }))
+        .expect(box)
+        .toBeAbsent()
       const s = yield* HtmlScene.make(SharedItemNoDeps, {})
       s.resolve(ReadSharedItem, SharedItemMessage.Read({ phase: 'open', preview, id, maintainer: true }))
         .expect(Locator.attr('data-shared-item', 'open'))

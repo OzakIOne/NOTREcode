@@ -19,6 +19,7 @@ describe('the shared-work scenes', () => {
     )
     assert.isAbove(outputs.length, 0)
     for (const each of outputs) {
+      // SAFETY: a scene answers one of the operations `answers` describes, and the assertion below names any other.
       const decode = answers[each.operation as keyof typeof answers]
       assert.isDefined(decode, `${each.scene} answers an operation no scene may stand in for: ${each.operation}`)
       decode(each.output)

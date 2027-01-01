@@ -40,7 +40,7 @@ const read = Effect.gen(function* () {
   const kernel = yield* Kernel
   const list = yield* kernel.invoke(sharedList, {}).pipe(
     Effect.catchIf(
-      error => error.notConnected === true,
+      error => error._tag === 'SharedWorkFailure' && error.notConnected === true,
       () => Effect.succeed(null),
     ),
   )

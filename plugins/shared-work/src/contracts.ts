@@ -33,8 +33,7 @@ export type SharedRole = typeof SharedRole.Type
  * Who this installation is on the list, so a view can tell a task held by this person from another person's, and a
  * maintainer from a contributor. `name` is null until the list says it: joining answers it, a token connection does not.
  */
-export const Me = Schema.Struct({ name: Schema.NullOr(Schema.String), role: SharedRole })
-export type Me = typeof Me.Type
+const Me = Schema.Struct({ name: Schema.NullOr(Schema.String), role: SharedRole })
 
 export const sharedList = defineOperation({
   id: 'sharedWork.list',
@@ -77,7 +76,7 @@ export const sharedPreview = defineOperation({
   error: SharedWorkFailure,
 })
 /** A task a maintainer may offer: its id and the title the board draws, never its body. */
-export const OpenTask = Schema.Struct({
+const OpenTask = Schema.Struct({
   id: WorkId,
   title: Schema.String.annotate({ description: 'The task as its work file writes it.' }),
 })
@@ -112,7 +111,15 @@ export const sharedInvite = defineOperation({
   input: Schema.Struct({
     name: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,38}$/u)).annotate({ description: 'Contributor username to invite.' }),
   }),
-  output: Schema.Struct({ name: Schema.String, endsAt: Schema.Int }),
+  output: Schema.Struct({
+    name: Schema.String,
+    endsAt: Schema.Int,
+    /**
+     * The invitation link, shown once in the page's protected field and never written down: a `Redacted` string, so a
+     * renderer, a log or an error prints the marker rather than the invitation that would let anyone join.
+     */
+    link: RedactedString('The invitation link: show it once, in a masked field, and send it privately.'),
+  }),
   error: SharedWorkFailure,
 })
 export const sharedJoin = defineOperation({

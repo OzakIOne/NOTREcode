@@ -11,7 +11,7 @@ import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { workstreamBoard } from '@notrecode/workstream/contracts'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { FetchHttpClient } from 'effect/http'
-import { SharedField, sharedClient } from './client.ts'
+import { sharedClient } from './client.ts'
 import {
   operations,
   sharedConnect,
@@ -45,7 +45,11 @@ const exposures = exposeTools({
         ],
       },
     })),
-    { _tag: 'Internal', operation: sharedInvite.id, reason: 'Requires the protected invitation field on the Work sheet.' },
+    {
+      _tag: 'Internal',
+      operation: sharedInvite.id,
+      reason: 'Its link is shown once in the Shared page’s protected field; a flag or a tool would keep it in history.',
+    },
     {
       _tag: 'Internal',
       operation: sharedJoin.id,
@@ -126,9 +130,7 @@ const boardRows = Effect.fn('shared board')(function* () {
     })
 
   return yield* kernel.invoke(workstreamBoard, { roots: [root], changelog: false }).pipe(
-    Effect.mapError(
-      () => new SharedWorkFailure({ message: 'Could not read the tasks of this repository.', hint: 'Check the work files, then review again.' }),
-    ),
+    Effect.mapError(() => new SharedWorkFailure({ message: 'Could not read the tasks of this repository.', hint: 'Check the work files, then review again.' })),
     Effect.map(board => board.rows),
   )
 })
@@ -143,9 +145,7 @@ const selection = Effect.fn('shared review')(function* (ids: ReadonlyArray<strin
 /** The open tasks a maintainer may choose from: every open item of the board, without its body. */
 const openTasks = Effect.fn('shared open tasks')(function* () {
   return {
-    items: (yield* boardRows())
-      .filter(row => row.kind === 'item' && row.state === 'open')
-      .map(row => ({ id: row.id, title: row.title })),
+    items: (yield* boardRows()).filter(row => row.kind === 'item' && row.state === 'open').map(row => ({ id: row.id, title: row.title })),
   }
 })
 
@@ -171,16 +171,17 @@ export const sharedWorkPlugin = () =>
         contribute(sharedInvite).impl({
           name: 'service',
           strength: 'default',
+          // The invitation link comes back redacted, for the page's masked field alone: invite stays off the CLI, the
+          // agent tools and the MCP server, where a shown-then-forgotten value has nowhere to go.
           run: ({ name }) =>
             Effect.gen(function* () {
-              const field = yield* SharedField
-              if (!field || !(yield* callerDecides))
+              if (!(yield* callerDecides))
                 return yield* new SharedWorkFailure({
-                  message: 'A private field is required.',
-                  hint: 'Open the protected invitation field on your own installation.',
+                  message: 'Only a maintainer invites a contributor.',
+                  hint: 'Open Workstreams › Shared on your own installation and press Invite there.',
                 })
 
-              return yield* installed(client.invite(name, field.show))
+              return yield* installed(client.invite(name))
             }),
         }),
         contribute(sharedJoin).impl({
@@ -196,11 +197,7 @@ export const sharedWorkPlugin = () =>
 
               return yield* installed(
                 // The token goes to the secret store and is shown nowhere: the field takes the link, never gives one back.
-                client.join(
-                  link,
-                  value => kernel.invoke(secretsSet, { value, for: 'shared-work' }).pipe(Effect.map(saved => saved.reference)),
-                  () => Effect.void,
-                ),
+                client.join(link, value => kernel.invoke(secretsSet, { value, for: 'shared-work' }).pipe(Effect.map(saved => saved.reference))),
               )
             }),
         }),

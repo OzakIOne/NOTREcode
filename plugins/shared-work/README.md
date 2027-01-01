@@ -22,6 +22,13 @@ A maintainer shares a task from the task itself: open it in Workstreams and its 
 exact public title and text, then **Share this task**. An installation without a joined list, or a task the review
 refuses, leaves the sheet exactly as it was: no row and no button that would refuse.
 
+## Inviting a contributor, for a maintainer
+
+The maintainer's Shared page also holds **Invite a contributor**: type the person's login and press Invite. The link the
+service answers appears once, in a masked field, with the time it has left; **Show** unmasks it to copy, and a refresh
+forgets it. The operation stays off the CLI, the agent tools and the MCP server: a value a person reads once has nowhere
+to go in a terminal history or a tool answer, and only a person sends this link.
+
 ## Choosing tasks, for a maintainer
 
 A maintainer's Shared page ends with **Choose tasks**: this project's open tasks as checkboxes, the tasks already on the
@@ -44,22 +51,25 @@ taking one is a press there, where the claim is confirmed. With nothing joined t
 with shared work off it leaves the list with its plugin.
 
 Who this installation is comes from the list: joining answers the person's name and role. A connection made with a
-token (`connect`) answers the role alone — the service tells a maintainer who may share, and answers nobody else — and
-their name stays unknown, so their own held tasks stay on the Shared page until they join as a person.
+token (`connect`) keeps no name — the service names a person only when they join — so their own held tasks stay on the
+Shared page until then. Its role is asked once, on the first read of that connection, of `People`, which the service
+answers to a maintainer and refuses to everybody else: a maintainer sees the page's verbs, a contributor never does, and
+a question that comes back with nothing to read leaves the page without them rather than failing a read that worked.
 
 ## Operations
 
-| Operation               | Who             | What                                                                                   |
-| ----------------------- | --------------- | -------------------------------------------------------------------------------------- |
-| `sharedWork.connect`    | person only     | Verify and save a connection to a workspace of a service (HTTPS origin, or localhost). |
-| `sharedWork.join`       | person only     | Join a workspace from an invite link; the token it gives is kept in the secret store.  |
-| `sharedWork.list`       | person or agent | List the shared tasks, their holders and pull requests.                                |
-| `sharedWork.disconnect` | person only     | Remove the connection.                                                                 |
-| `sharedWork.openTasks`  | person or agent | The open tasks of this project a maintainer may pick from, by id and title.             |
-| `sharedWork.preview`    | person or agent | The exact public title and text of the open tasks named by id, read from the board.    |
-| `sharedWork.share`      | person only     | Publish the reviewed tasks. Review again if anything changed.                          |
-| `sharedWork.take`       | person or agent | Take one task for a claim. Reuse the same operation id when retrying.                  |
-| `sharedWork.handIn`     | person or agent | Hand in a pull request number for your current claim.                                  |
+| Operation               | Who                    | What                                                                                   |
+| ----------------------- | ---------------------- | -------------------------------------------------------------------------------------- |
+| `sharedWork.connect`    | person only            | Verify and save a connection to a workspace of a service (HTTPS origin, or localhost). |
+| `sharedWork.join`       | person only            | Join a workspace from an invite link; the token it gives is kept in the secret store.  |
+| `sharedWork.list`       | person or agent        | List the shared tasks, their holders and pull requests.                                |
+| `sharedWork.disconnect` | person only            | Remove the connection.                                                                 |
+| `sharedWork.openTasks`  | person or agent        | The open tasks of this project a maintainer may pick from, by id and title.            |
+| `sharedWork.preview`    | person or agent        | The exact public title and text of the open tasks named by id, read from the board.    |
+| `sharedWork.share`      | person only            | Publish the reviewed tasks. Review again if anything changed.                          |
+| `sharedWork.invite`     | person only, page only | One contributor invitation; its link shows once in the page's masked field.            |
+| `sharedWork.take`       | person or agent        | Take one task for a claim. Reuse the same operation id when retrying.                  |
+| `sharedWork.handIn`     | person or agent        | Hand in a pull request number for your current claim.                                  |
 
 ## Where the public text comes from
 
@@ -88,6 +98,8 @@ hint is `notre plugins enable workstream`, then review the tasks again. The othe
   with its plugin, and a connection that answers no name holding nothing.
 - `test/shared-page.effect.test.ts` also holds the chooser: a maintainer is offered it, a contributor never is, the
   tasks already shared are left out, a refused pick says why, and Share sends exactly the reviewed text.
+- `test/shared-page.effect.test.ts` holds the invitation too: a maintainer types a login, reads the link once in a masked
+  field, unmasks it, and a contributor is never shown the section.
 - `test/shared-item.effect.test.ts`: the sheet's item — the public text, Share sending exactly the review, a task already
   shared, a refused share, and nothing at all when there is nothing to say.
 - `apps/work-service/test/worker.system.test.ts`: the take, hand-in and share paths against the Worker fixture.

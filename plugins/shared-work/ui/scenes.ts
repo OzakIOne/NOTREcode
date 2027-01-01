@@ -1,4 +1,5 @@
 import { defineScenes } from '@notrecode/ui-scenes/contracts'
+import type { SharedRole } from '../src/contracts.ts'
 
 /**
  * The Shared page's scenes (`plugins/shared-work/src/ui/shared.ts`, Workstreams › Shared): a kept connection that does not
@@ -14,6 +15,9 @@ const now = 1_766_000_000_000
 
 const row = (id: string, title: string, text: string) => ({ id, title, text, done: false, claim: null, pullRequest: null, canTake: true, avatarInitial: null })
 
+/** Who the pictures are on this installation, and what the page turns its maintainer's verbs on. */
+const me = (role: SharedRole) => ({ name: 'sam', role })
+
 const list = {
   _tag: 'List' as const,
   tag: 'shared-list-1',
@@ -22,7 +26,7 @@ const list = {
   now,
   workspace: 'acme-docs',
   // The contributor's list: the chooser is the maintainer's alone, so these pictures show the rows anybody sees.
-  me: { name: 'sam', role: 'contributor' as const },
+  me: me('contributor'),
   items: [
     row('ab12cd34', 'Fix the broken links on the install page', 'Three links point at the old docs host.'),
     row('ef56ab78', 'Add a phone screenshot to the quick start', 'The quick start shows only the desktop layout.'),
@@ -46,8 +50,8 @@ const list = {
 type Listed = typeof list
 const nothing: Listed['items'] = []
 
-/** The same list on the maintainer's installation, whose page also picks tasks to share. */
-const maintained = { ...list, me: { name: 'sam', role: 'maintainer' as const } }
+/** The same list on the maintainer's installation, whose page also picks tasks to share and invites a person. */
+const maintained = { ...list, me: me('maintainer') }
 
 /** The open tasks the maintainer picks from: a task already on the list is not offered a second time. */
 const openTasks = {
