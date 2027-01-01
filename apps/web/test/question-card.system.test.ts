@@ -135,7 +135,10 @@ describe('web: the question card layout and the status fold', () => {
                     return last === undefined ? 0 : Math.round(last.getBoundingClientRect().bottom - item.getBoundingClientRect().top)
                   }),
                   firstBottom: Math.round(
-                    Math.max(0, ...[...(items[0]?.querySelectorAll<HTMLElement>('[data-question-choice]') ?? [])].map(choice => choice.getBoundingClientRect().bottom)),
+                    Math.max(
+                      0,
+                      ...[...(items[0]?.querySelectorAll<HTMLElement>('[data-question-choice]') ?? [])].map(choice => choice.getBoundingClientRect().bottom),
+                    ),
                   ),
                   roomBottom: Math.round(room.bottom),
                   cardTop: Math.round(cardRect.top),
@@ -150,7 +153,9 @@ describe('web: the question card layout and the status fold', () => {
             // Its text and every choice; the own-answer box under them may wait below the fold.
             for (const [index, height] of fit.toChoices.entries())
               if (height > fit.room + 1)
-                misfits.push(`${size}: question ${String(index + 1)} is ${String(height)} px to its last choice in ${String(fit.room)} px of room (${JSON.stringify(fit)})`)
+                misfits.push(
+                  `${size}: question ${String(index + 1)} is ${String(height)} px to its last choice in ${String(fit.room)} px of room (${JSON.stringify(fit)})`,
+                )
             if (fit.firstBottom > fit.roomBottom + 1) misfits.push(`${size}: the first question is cut at rest (${JSON.stringify(fit)})`)
             // The messages keep a strip above the form: the thread's line and the question's own row stay reachable.
             if (fit.messages < 48) misfits.push(`${size}: the messages keep ${String(fit.messages)} px (${JSON.stringify(fit)})`)

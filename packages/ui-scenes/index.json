@@ -67521,16 +67521,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67539,12 +67539,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67561,16 +67561,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67579,12 +67579,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67601,16 +67601,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67619,12 +67619,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67641,16 +67641,16 @@
             "reply": {
               "ok": true,
               "output": {
-                "turns": 298,
-                "steps": 5327,
-                "tokens": 3005068751,
-                "cacheHit": 97,
-                "costMicros": 1177430000,
-                "uncachedInputTokens": 10902,
-                "cachedInputTokens": 2897202208,
-                "cacheWriteTokens": 103976176,
-                "outputTokens": 3879465,
-                "tokensPerSecond": 78.4
+                "turns": 42,
+                "steps": 1284,
+                "tokens": 412512000,
+                "cacheHit": 96.5,
+                "costMicros": 1234500000,
+                "uncachedInputTokens": 12000,
+                "cachedInputTokens": 402000000,
+                "cacheWriteTokens": 9000000,
+                "outputTokens": 1500000,
+                "tokensPerSecond": 64.2
               }
             }
           },
@@ -67659,12 +67659,12 @@
             "reply": {
               "ok": true,
               "output": {
-                "llmMs": 39660000,
-                "toolMs": 114000000,
-                "turnMs": 150000000,
-                "activeMs": 118000000,
-                "ttftMs": 3600,
-                "tokensPerSecond": 191.4
+                "llmMs": 1815000,
+                "toolMs": 612000,
+                "turnMs": 2100000,
+                "activeMs": 1980000,
+                "ttftMs": 2400,
+                "tokensPerSecond": 58.6
               }
             }
           }
@@ -67691,24 +67691,24 @@
                       "harness": "Claude Code"
                     },
                     "mixed": false,
-                    "runs": 218,
-                    "completed": 201,
-                    "stopped": 14,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
                     "failed": 3,
-                    "medianMs": 45000,
-                    "p90Ms": 131000,
-                    "tokensPerRun": 142856,
-                    "measuredRuns": 213
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
                   },
                   {
                     "route": null,
                     "mixed": false,
-                    "runs": 7,
-                    "completed": 4,
+                    "runs": 6,
+                    "completed": 3,
                     "stopped": 3,
                     "failed": 0,
-                    "medianMs": 9200,
-                    "p90Ms": 42700,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
                     "tokensPerRun": null,
                     "measuredRuns": 0
                   },
@@ -67719,14 +67719,14 @@
                       "harness": "Codex"
                     },
                     "mixed": false,
-                    "runs": 162,
-                    "completed": 153,
+                    "runs": 150,
+                    "completed": 141,
                     "stopped": 9,
                     "failed": 0,
-                    "medianMs": 73000,
-                    "p90Ms": 224000,
-                    "tokensPerRun": 114061,
-                    "measuredRuns": 162
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
                   },
                   {
                     "route": {
@@ -67735,14 +67735,14 @@
                       "harness": "OpenCode Go"
                     },
                     "mixed": false,
-                    "runs": 98,
-                    "completed": 93,
-                    "stopped": 4,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
                     "failed": 1,
-                    "medianMs": 18900,
-                    "p90Ms": 59000,
-                    "tokensPerRun": 98462,
-                    "measuredRuns": 96
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
                   }
                 ]
               }
@@ -68677,11 +68677,263 @@
         ]
       },
       {
+        "id": "usage-chart-runs-loading",
+        "label": "Usage while runs are loading",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "usage.dashboard",
+            "reply": {
+              "ok": true,
+              "output": {
+                "from": 1796428800000,
+                "to": 1796515200000,
+                "previousFrom": 1796342400000,
+                "grain": "day",
+                "group": "model",
+                "totals": {
+                  "requests": 9,
+                  "failures": 0,
+                  "threads": 1,
+                  "inputTokens": 855000,
+                  "cachedTokens": 720000,
+                  "cacheWriteTokens": 54000,
+                  "outputTokens": 27000,
+                  "costMicros": 1440000,
+                  "estimatedCalls": 0
+                },
+                "previous": {
+                  "requests": 0,
+                  "failures": 0,
+                  "threads": 0,
+                  "inputTokens": 0,
+                  "cachedTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "outputTokens": 0,
+                  "costMicros": 0,
+                  "estimatedCalls": 0
+                },
+                "cacheMisses": {
+                  "current": {
+                    "newText": 135000,
+                    "compaction": 0,
+                    "expired": 0,
+                    "rewritten": 0,
+                    "firstCall": 0,
+                    "switched": 0,
+                    "unclassified": 0
+                  },
+                  "previous": {
+                    "newText": 0,
+                    "compaction": 0,
+                    "expired": 0,
+                    "rewritten": 0,
+                    "firstCall": 0,
+                    "switched": 0,
+                    "unclassified": 0
+                  }
+                },
+                "series": ["anthropic/claude-opus-4.5"],
+                "other": false,
+                "cacheByModel": [],
+                "buckets": [
+                  {
+                    "start": 1796428800000,
+                    "series": [
+                      {
+                        "requests": 9,
+                        "tokens": 882000,
+                        "costMicros": 1440000
+                      }
+                    ],
+                    "uncachedTokens": 81000,
+                    "cachedTokens": 720000,
+                    "cacheWriteTokens": 54000,
+                    "outputTokens": 27000,
+                    "requests": 9,
+                    "failures": 0,
+                    "ttftP50": 900,
+                    "ttftP90": 2100,
+                    "durationP50": 9000,
+                    "durationP90": 21000
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "anthropic/claude-opus-4.5",
+                    "requests": 9,
+                    "failures": 0,
+                    "threads": 1,
+                    "inputTokens": 855000,
+                    "cachedTokens": 720000,
+                    "cacheWriteTokens": 54000,
+                    "outputTokens": 27000,
+                    "costMicros": 1440000,
+                    "estimatedCalls": 0
+                  }
+                ],
+                "shares": {
+                  "model": [
+                    {
+                      "key": "anthropic/claude-opus-4.5",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "account": [
+                    {
+                      "key": "claude-work",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "project": [
+                    {
+                      "key": "/home/me/dev/site",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ],
+                  "purpose": [
+                    {
+                      "key": "agent",
+                      "requests": 9,
+                      "tokens": 882000,
+                      "costMicros": 1440000
+                    }
+                  ]
+                },
+                "days": [
+                  {
+                    "start": 1796428800000,
+                    "requests": 9,
+                    "tokens": 882000,
+                    "costMicros": 1440000
+                  }
+                ],
+                "topThreads": [
+                  {
+                    "thread": "t1",
+                    "project": "/home/me/dev/site",
+                    "requests": 9,
+                    "tokens": 882000,
+                    "costMicros": 1440000
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "usage.report",
+            "reply": {
+              "ok": true,
+              "output": {
+                "groups": []
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [],
+                "next": null,
+                "empty": []
+              }
+            }
+          },
+          {
+            "operation": "accounts.list",
+            "reply": {
+              "ok": true,
+              "output": []
+            }
+          }
+        ]
+      },
+      {
         "id": "usage-cache-card",
         "label": "The cache hit ratio over 30 days, one line per model, a gap where a model had too few calls",
         "state": "populated",
         "viewport": "desktop",
         "fixtures": [
+          {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "since": 1796256000000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
           {
             "operation": "usage.dashboard",
             "reply": {
@@ -70173,6 +70425,78 @@
         "viewport": "phone",
         "fixtures": [
           {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "since": 1796256000000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
+          {
             "operation": "usage.dashboard",
             "reply": {
               "ok": true,
@@ -71622,185 +71946,6 @@
                     "requests": 417,
                     "tokens": 40866000,
                     "costMicros": 66720000
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "operation": "usage.report",
-            "reply": {
-              "ok": true,
-              "output": {
-                "groups": []
-              }
-            }
-          },
-          {
-            "operation": "threads.list",
-            "reply": {
-              "ok": true,
-              "output": {
-                "threads": [],
-                "next": null,
-                "empty": []
-              }
-            }
-          },
-          {
-            "operation": "accounts.list",
-            "reply": {
-              "ok": true,
-              "output": []
-            }
-          }
-        ]
-      },
-      {
-        "id": "usage-chart-runs-loading",
-        "label": "Usage while runs are loading",
-        "state": "loading",
-        "viewport": "desktop",
-        "fixtures": [
-          {
-            "operation": "usage.dashboard",
-            "reply": {
-              "ok": true,
-              "output": {
-                "from": 1796428800000,
-                "to": 1796515200000,
-                "previousFrom": 1796342400000,
-                "grain": "day",
-                "group": "model",
-                "totals": {
-                  "requests": 9,
-                  "failures": 0,
-                  "threads": 1,
-                  "inputTokens": 855000,
-                  "cachedTokens": 720000,
-                  "cacheWriteTokens": 54000,
-                  "outputTokens": 27000,
-                  "costMicros": 1440000,
-                  "estimatedCalls": 0
-                },
-                "previous": {
-                  "requests": 0,
-                  "failures": 0,
-                  "threads": 0,
-                  "inputTokens": 0,
-                  "cachedTokens": 0,
-                  "cacheWriteTokens": 0,
-                  "outputTokens": 0,
-                  "costMicros": 0,
-                  "estimatedCalls": 0
-                },
-                "cacheMisses": {
-                  "current": {
-                    "newText": 135000,
-                    "compaction": 0,
-                    "expired": 0,
-                    "rewritten": 0,
-                    "firstCall": 0,
-                    "switched": 0,
-                    "unclassified": 0
-                  },
-                  "previous": {
-                    "newText": 0,
-                    "compaction": 0,
-                    "expired": 0,
-                    "rewritten": 0,
-                    "firstCall": 0,
-                    "switched": 0,
-                    "unclassified": 0
-                  }
-                },
-                "series": ["anthropic/claude-opus-4.5"],
-                "other": false,
-                "buckets": [
-                  {
-                    "start": 1796428800000,
-                    "series": [
-                      {
-                        "requests": 9,
-                        "tokens": 882000,
-                        "costMicros": 1440000
-                      }
-                    ],
-                    "uncachedTokens": 81000,
-                    "cachedTokens": 720000,
-                    "cacheWriteTokens": 54000,
-                    "outputTokens": 27000,
-                    "requests": 9,
-                    "failures": 0,
-                    "ttftP50": 900,
-                    "ttftP90": 2100,
-                    "durationP50": 9000,
-                    "durationP90": 21000
-                  }
-                ],
-                "rows": [
-                  {
-                    "key": "anthropic/claude-opus-4.5",
-                    "requests": 9,
-                    "failures": 0,
-                    "threads": 1,
-                    "inputTokens": 855000,
-                    "cachedTokens": 720000,
-                    "cacheWriteTokens": 54000,
-                    "outputTokens": 27000,
-                    "costMicros": 1440000,
-                    "estimatedCalls": 0
-                  }
-                ],
-                "shares": {
-                  "model": [
-                    {
-                      "key": "anthropic/claude-opus-4.5",
-                      "requests": 9,
-                      "tokens": 882000,
-                      "costMicros": 1440000
-                    }
-                  ],
-                  "account": [
-                    {
-                      "key": "claude-work",
-                      "requests": 9,
-                      "tokens": 882000,
-                      "costMicros": 1440000
-                    }
-                  ],
-                  "project": [
-                    {
-                      "key": "/home/me/dev/site",
-                      "requests": 9,
-                      "tokens": 882000,
-                      "costMicros": 1440000
-                    }
-                  ],
-                  "purpose": [
-                    {
-                      "key": "agent",
-                      "requests": 9,
-                      "tokens": 882000,
-                      "costMicros": 1440000
-                    }
-                  ]
-                },
-                "days": [
-                  {
-                    "start": 1796428800000,
-                    "requests": 9,
-                    "tokens": 882000,
-                    "costMicros": 1440000
-                  }
-                ],
-                "topThreads": [
-                  {
-                    "thread": "t1",
-                    "project": "/home/me/dev/site",
-                    "requests": 9,
-                    "tokens": 882000,
-                    "costMicros": 1440000
                   }
                 ]
               }
@@ -81496,6 +81641,77 @@
         "viewport": "desktop",
         "fixtures": [
           {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
+          {
             "operation": "usage.dashboard",
             "reply": {
               "ok": true,
@@ -83153,6 +83369,77 @@
         "viewport": "desktop",
         "fixtures": [
           {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
+          {
             "operation": "usage.dashboard",
             "reply": {
               "ok": true,
@@ -84392,6 +84679,77 @@
         "state": "phone",
         "viewport": "phone",
         "fixtures": [
+          {
+            "operation": "usage.runStats",
+            "reply": {
+              "ok": true,
+              "output": {
+                "sampled": 1000,
+                "rows": [
+                  {
+                    "route": {
+                      "provider": "claude-code",
+                      "model": "Opus 5.6",
+                      "harness": "Claude Code"
+                    },
+                    "mixed": false,
+                    "runs": 200,
+                    "completed": 186,
+                    "stopped": 11,
+                    "failed": 3,
+                    "medianMs": 48000,
+                    "p90Ms": 120000,
+                    "tokensPerRun": 125000,
+                    "measuredRuns": 197
+                  },
+                  {
+                    "route": null,
+                    "mixed": false,
+                    "runs": 6,
+                    "completed": 3,
+                    "stopped": 3,
+                    "failed": 0,
+                    "medianMs": 9000,
+                    "p90Ms": 40000,
+                    "tokensPerRun": null,
+                    "measuredRuns": 0
+                  },
+                  {
+                    "route": {
+                      "provider": "codex",
+                      "model": "GPT-6.3 Astra",
+                      "harness": "Codex"
+                    },
+                    "mixed": false,
+                    "runs": 150,
+                    "completed": 141,
+                    "stopped": 9,
+                    "failed": 0,
+                    "medianMs": 75000,
+                    "p90Ms": 210000,
+                    "tokensPerRun": 110000,
+                    "measuredRuns": 150
+                  },
+                  {
+                    "route": {
+                      "provider": "deepseek",
+                      "model": "DeepSeek V4.1 Flash",
+                      "harness": "OpenCode Go"
+                    },
+                    "mixed": false,
+                    "runs": 90,
+                    "completed": 84,
+                    "stopped": 5,
+                    "failed": 1,
+                    "medianMs": 20000,
+                    "p90Ms": 55000,
+                    "tokensPerRun": 96000,
+                    "measuredRuns": 88
+                  }
+                ]
+              }
+            }
+          },
           {
             "operation": "usage.dashboard",
             "reply": {

@@ -1225,7 +1225,11 @@ export const QuestionCardNoDeps = Def.make({
     const settled = questions.filter(question => question.status !== 'open')
     const prompt = (question: Question) => {
       const text = QuestionAnswer.rich(h, { text: question.question, label: 'Preview', pictureOf: pictureOf(question) })
-      if (!veryLong(question)) return h.div.attr('data-question-prompt', question.id).class(styles.prompt).children(...text)
+      if (!veryLong(question))
+        return h.div
+          .attr('data-question-prompt', question.id)
+          .class(styles.prompt)
+          .children(...text)
       // A very long question stops under a fade, its choices in sight below it; Show more reads it whole, maximize reads it large.
       const whole = model.whole.includes(question.id)
       return h.div
