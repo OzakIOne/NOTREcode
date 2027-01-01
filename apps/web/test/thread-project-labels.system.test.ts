@@ -54,7 +54,8 @@ describe('two project folders with the same name', () => {
   })
 
   it('keeps a folder name that nobody shares short', () => {
-    assert.deepStrictEqual(labelsOf(['/work/alpha/web', '/work/notrecode']), ['web', 'notrecode'])
+    // By title the projects come back in label order (`orderProjects`), so `notrecode` sorts before `web`.
+    assert.deepStrictEqual(labelsOf(['/work/alpha/web', '/work/notrecode']), ['notrecode', 'web'])
     assert.strictEqual(ThreadRow.projectLabel('/work/alpha/web'), 'web', 'one path on its own is still named by its folder')
   })
 

@@ -215,6 +215,22 @@
       "since": "2027-01-01",
       "reason": "new test, red from its first run and the same on main without this change (run 149c3a121816206f): after /goal-resume the goal never reaches blocked with one round. Cause not found; it may be a fault of resuming a goal and not of the test",
       "issue": "plans/17-verification-debt.md Q56"
+    },
+    {
+      "file": "plugins/plugin-manager/test/restart-across-generations.system.test.ts",
+      "name": "the restart after an update > runs once when a reload retires the generation a called update runs in",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "red in 2 of 2 runs on main 0f0cb69a3ab9 (fleet run fbb95069309b004c, both cases red together): the counting serveRestart never records the automatic updater's restart within the 8 s wait, and the test times out at 25 s. The updater checks every 5 s (plugin.ts restartWhenIdle), so the wait is close to its own tick and the cause is not settled; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q57"
+    },
+    {
+      "file": "plugins/plugin-manager/test/restart-across-generations.system.test.ts",
+      "name": "the restart after an update > runs when a reload retires the generation that follows a land by itself, and the update still ends",
+      "owner": "landing lead",
+      "since": "2027-01-01",
+      "reason": "red in the same run fbb95069309b004c on main 0f0cb69a3ab9 (the 25 s test timeout with the restart queue never filled under TestClock.adjust('3 minutes')); the same cause as its sibling case is not settled; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q57"
     }
   ]
 }

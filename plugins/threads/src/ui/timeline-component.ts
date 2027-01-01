@@ -2022,7 +2022,7 @@ const styles = {
     phone: { height: 'tap' },
     // An empty line takes no room, nor the timeline's gap above it: at rest the newest answer's actions sit on the
     // composer's row instead of a blank line above it (owner 2026-12-29).
-    '&:has(> [hidden]:only-child)': { height: 0, marginTop: -1.5 },
+    '&:has(> [hidden]:only-child)': { height: 0, paddingBottom: 0, marginTop: -1.5 },
     // The open over-page phone bar lifts the message box 24 px (`timelineColumn`): the line rides above it too.
     'body:has(#phone-nav[data-phone-bar-over]) [data-phone] &': { bottom: '24px' },
   }),
