@@ -1202,6 +1202,56 @@
           "test": "an agent drafts only in the folder its thread works in, and the default folder comes from there"
         }
       ]
+    },
+    {
+      "id": "the-authors-update",
+      "title": "Read the author's update for a plugin you changed",
+      "summary": "plugins.edit.incoming fetches the author's newest version from the source plugins.lock.json records for the plugin — a caller names no address — and reads it as inert files: nothing from it is imported, run or tested. It merges that version with the one that runs, file by file against the author's version the change started from: the author's file where the change touched nothing, the changed file where the author did, either where both changed it the same way, and a three-way text merge where both changed different lines. add/add, delete/edit, binary files and a disagreement about whether a file runs as a program are structured conflicts that name both sides, never markers in a file, and a conflicting file keeps the version that runs. The answer is the version and its tree hash, the author's notes from the CHANGELOG.md it ships, the permissions it asks for beyond the granted ones, the plugins it requires and the running version does not, the size of the author's own change counted from the two author trees, every file's outcome, each conflict with its kind and paths, and the files the source check only flagged; the merge is kept under plugin-updates/<id>/incoming/<hash> so a later step binds an agreement to exactly that version. Nothing that runs changes, and a plugin nobody changed or an author with nothing newer is an answer, not an error.",
+      "surfaces": ["agent", "mcp"],
+      "operations": ["plugins.edit.incoming"],
+      "settings": [],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "merges the author’s file with yours as data, keeps what you changed, and moves nothing that runs"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "reports a text conflict in the same lines as data, and writes no conflict marker anywhere"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "names delete/edit and add/add as conflicts of their own, each naming both sides"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "reads the author’s version inert: the module-level side effect it ships never runs"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "takes no source from the caller: a `source` field is dropped, and the version comes from the source the lock records"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "lists the permissions the version asks for beyond what runs, the plugins it needs, and the notes it ships"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "answers plainly for a plugin nobody changed, and for an author who published nothing newer"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "serves the author’s update to a @default client and never to a guest"
+        }
+      ]
     }
   ]
 }

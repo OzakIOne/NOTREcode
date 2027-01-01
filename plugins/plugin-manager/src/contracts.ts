@@ -501,6 +501,105 @@ export const pluginsEditUndo = defineOperation({
   error: PluginManagerError,
 })
 
+/** One file of the author's update, and what the merge against the version your change started from does with it. */
+export const IncomingFile = Schema.Struct({
+  path: Schema.String.annotate({ description: 'The file, relative to the plugin folder.' }),
+  status: Schema.Literals(['from-author', 'kept-as-edited', 'merged', 'conflict']).annotate({
+    description:
+      '`from-author`: the author changed it and you did not, so it comes in. `kept-as-edited`: the author left it alone, so your version stays. `merged`: both changed it — the same way, or on different lines a merge combined. `conflict`: both changed it, so nothing is decided here and the version that runs is kept.',
+  }),
+})
+export type IncomingFile = typeof IncomingFile.Type
+
+/** The kind of disagreement the author's update leaves for a person, with an agent if they want one. */
+export const IncomingConflict = Schema.Struct({
+  kind: Schema.Literals(['text', 'add-add', 'delete-edit', 'binary', 'mode']).annotate({
+    description:
+      '`text`: both changed the same lines. `add-add`: both added the file, with different content. `delete-edit`: one side deleted it while the other changed it. `binary`: both changed bytes that are not text. `mode`: both changed it and they disagree on whether it runs as a program.',
+  }),
+  /** The file, relative to the plugin folder. */
+  paths: Schema.Array(Schema.String),
+  /** What the author's version did to it. */
+  author: Schema.Literals(['added', 'changed', 'deleted']),
+  /** What your version did to it. */
+  edited: Schema.Literals(['added', 'changed', 'deleted']),
+  lines: Schema.optionalKey(
+    Schema.Struct({
+      /** The lines of the author's version that disagree, 1-based and inclusive; `end` is below `start` when it has none. */
+      author: Schema.Struct({ start: Schema.Int, end: Schema.Int }),
+      /** The same lines of the version that runs. */
+      edited: Schema.Struct({ start: Schema.Int, end: Schema.Int }),
+    }).annotate({ description: '`text` conflicts only: which lines of each side disagree.' }),
+  ),
+})
+export type IncomingConflict = typeof IncomingConflict.Type
+
+/** How much the author's version changes since the one the change started from, counted by the host, never by a model. */
+export const IncomingSize = Schema.Struct({
+  /** The files the author's version holds. */
+  files: Schema.Int,
+  /** Files it adds to the author's version the change started from. */
+  added: Schema.Int,
+  /** Files whose content differs from that version. */
+  changed: Schema.Int,
+  /** Files that version has and it does not. */
+  removed: Schema.Int,
+  /** What the added and changed files hold there, in bytes. */
+  bytes: Schema.Int,
+})
+export type IncomingSize = typeof IncomingSize.Type
+
+/** One newer version of a plugin, as the host read it: fetched, checked and merged, with nothing from it run. */
+export const AuthorUpdate = Schema.Struct({
+  version: Schema.String.annotate({ description: 'The version the author published, as its manifest names it.' }),
+  /** `sha256-…` over the author's tree: what a later step binds an agreement to. */
+  integrity: Schema.String,
+  /** The author's version your change started from, as plugins.lock.json records it. */
+  base: Schema.String,
+  /** The author's notes, when the version ships a `CHANGELOG.md`: its first section, as written. */
+  notes: Schema.NullOr(Schema.String),
+  /** The permissions it asks for that this installation does not grant yet. */
+  rights: Schema.Array(Schema.String),
+  /** The plugins it requires and the version that runs does not. */
+  dependencies: Schema.Array(Schema.Struct({ id: Schema.String, version: Schema.NullOr(Schema.String) })),
+  size: IncomingSize,
+  /** Every file the merge looked at, sorted by path. */
+  files: Schema.Array(IncomingFile),
+  conflicts: Schema.Array(IncomingConflict),
+  /** What the source check only flagged in the author's version: look at these before you take it. */
+  flagged: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
+  /** Where the merge is kept, keyed by `integrity`: a later step binds to exactly this version from here. */
+  kept: Schema.String,
+})
+export type AuthorUpdate = typeof AuthorUpdate.Type
+
+export const PluginIncoming = Schema.Struct({
+  plugin: Schema.String,
+  status: Schema.Literals(['available', 'not-edited', 'up-to-date']).annotate({
+    description:
+      '`available`: the author published a version this installation does not run. `not-edited`: you never changed this plugin, so an update is `plugins.update`’s. `up-to-date`: nothing newer than the version that runs.',
+  }),
+  /** One sentence, in a person’s words: what came in, or why there is nothing to bring in and what to run instead. */
+  message: Schema.String,
+  /** The author's update; `null` unless `status` is `available`. */
+  update: Schema.NullOr(AuthorUpdate),
+})
+export type PluginIncoming = typeof PluginIncoming.Type
+
+export const pluginsEditIncoming = defineOperation({
+  id: 'plugins.edit.incoming',
+  kind: 'query',
+  // A read that changes nothing that runs, served like `plugins.anatomy`: an agent, the page and the CLI take it without
+  // asking. A guest never reaches it: `@guest` is its own ceiling and this operation declares no `guest`
+  // (packages/runtime-contracts/src/exposure-groups.ts, packages/runtime/test/guest-exposure.test.ts).
+  exposure: ['default'],
+  description:
+    "Read the author's update for a plugin this installation changed: fetch the author's newest version from the source plugins.lock.json records for it (never an address a caller gives), check it, and merge it with the version that runs — file by file against the author's version your change started from: take theirs where you changed nothing, yours where they did, either where both changed it the same way, and a text merge where both changed different lines. Answers the version, its hash, the author's notes when it ships a `CHANGELOG.md`, the permissions it asks for beyond what you grant, the plugins it requires and the running version does not, the size of the author's change, every file's outcome, each conflict's kind with the lines it touches, and what the source check only flagged. A text conflict is data, never markers written into a file. Nothing from that version runs, its tests included: it is read as inert files in a private folder, and the merge is kept under the plugin manager's storage keyed by its hash, so a later step can bind to exactly this version. It changes nothing that runs. A plugin you did not change, and an author who published nothing new, are answers, not errors.",
+  input: Schema.Struct({ plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin you changed.' }) }),
+  output: PluginIncoming,
+  error: PluginManagerError,
+})
+
 /** Called by the plugin host after `plugins.revert`, only when the manager is loaded: the lock entry follows the files back. */
 export const pluginsFollowRevert = defineOperation({
   id: 'plugins.followRevert',
@@ -2289,6 +2388,7 @@ export const operations = [
   pluginsEditStart,
   pluginsEditApply,
   pluginsEditUndo,
+  pluginsEditIncoming,
   pluginsRemove,
   pluginsEnable,
   pluginsDisable,

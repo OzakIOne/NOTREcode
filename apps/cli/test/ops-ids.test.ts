@@ -383,6 +383,7 @@ plugins.conformance
 plugins.create
 plugins.disable
 plugins.edit.apply
+plugins.edit.incoming
 plugins.edit.start
 plugins.edit.undo
 plugins.enable

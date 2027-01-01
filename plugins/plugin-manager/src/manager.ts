@@ -40,6 +40,7 @@ import {
   type PluginAnatomy,
   type PluginAsset,
   type PluginImpact,
+  type PluginIncoming,
   type PluginSource,
   PluginConfigInvalid,
   type PluginDetail,
@@ -69,6 +70,7 @@ import { personRequest } from './edit-request.ts'
 import { appendEdit, readEdits } from './edits.ts'
 import { runTests } from './create.ts'
 import { Grants } from './grants.ts'
+import { Incoming } from './incoming.ts'
 import { Marketplace } from './marketplace.ts'
 import { CheckingOnboarding, harnessSteps, Onboarding, RunFacts, type RunContext } from './onboarding.ts'
 import { makePacks, withRollback } from './pack-engine.ts'
@@ -2765,6 +2767,104 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       }
     }).pipe(Effect.scoped)
 
+  /**
+   * The author's entry whose tree the change started from (`edited.original`): the entry that version had when it was
+   * placed here, else the record's own, so its source can fetch it again on a machine that lost the copy.
+   */
+  const originalEntry = (id: string, integrity: string) =>
+    Effect.gen(function* () {
+      const recorded = (yield* Store.readEntries(entriesFile(id)))[integrity]
+      if (recorded !== undefined) return recorded
+      const record = yield* readEdits(editsFile(id))
+      if (record !== undefined && record.original.integrity === integrity) return record.original
+
+      return undefined
+    })
+
+  /**
+   * Where a merge of one author's version is kept, keyed by that version's hash: beside the versions `plugins.sync`
+   * offers, never inside `plugins/<id>/`, and outside discovery and every cleanup.
+   */
+  const incomingRoot = (id: string, integrity: string) => path.join(control.home, 'plugin-updates', id, 'incoming', integrity)
+
+  /**
+   * `plugins.edit.incoming`: the author's update for a plugin this installation changed, read without running any of it.
+   * The newer version comes from the source `plugins.lock.json` records, never from the caller; the merge is kept keyed by
+   * its hash so a later step binds to exactly that version; and nothing that runs is touched.
+   */
+  const editIncoming = (input: { readonly plugin: string }) =>
+    Effect.gen(function* () {
+      const collected = yield* collect
+      const { entry } = yield* draftable(input.plugin, collected)
+      const id = input.plugin
+      if (entry.edited === undefined)
+        return {
+          plugin: id,
+          status: 'not-edited',
+          message: `${id} runs the version you installed: an update is \`notre plugins update ${id}\`, and there is nothing of yours to carry over.`,
+          update: null,
+        } satisfies PluginIncoming
+      const original = yield* originalEntry(id, entry.edited.original)
+      if (original === undefined)
+        return yield* Store.failed(
+          `${id} runs a version you changed, and the author's version it started from is not recorded here`,
+          `Go back to the author's version first (\`notre plugins edit undo ${id} --to original\`) and change it again, or install it again from its source.`,
+        )
+      // The version the change started from: the copy this installation keeps, else the author's source at the pinned
+      // commit, verified against the hash the lock recorded.
+      const basePresent = yield* matches(contentRoot(id, original), original.integrity)
+      const baseRoot = basePresent
+        ? contentRoot(id, original)
+        : (yield* stage({ source: original.source, pin: original, retry: `notre plugins edit incoming ${id}` })).ready
+      const staged = yield* stage({ source: entry.source, retry: `notre plugins edit incoming ${id}` })
+      if (staged.manifest.id !== id)
+        return yield* Store.failed(
+          `Expected ${id}, found ${staged.manifest.id}.`,
+          `Check that the source plugins.lock.json records for ${id} still holds ${id}, then \`notre plugins sync\` it.`,
+        )
+      const version = staged.manifest.version ?? staged.entry.version
+      const upToDate = (why: string) => ({ plugin: id, status: 'up-to-date', message: why, update: null }) satisfies PluginIncoming
+      if (staged.entry.integrity === entry.integrity)
+        return upToDate(`The author published nothing newer: ${id} still runs the newest version, which you changed.`)
+      if (staged.entry.integrity === original.integrity)
+        return upToDate(`The author published nothing since you changed ${id}: version ${version} is still the newest.`)
+      const runningManifest = yield* installedManifest(id, entry)
+      const base = yield* Incoming.readTree(baseRoot)
+      const edited = yield* Incoming.readTree(contentRoot(id, entry))
+      const author = yield* Incoming.readTree(staged.ready)
+      const merged = Incoming.mergeTrees({ base, edited, author })
+      // The merge nobody has agreed to yet: kept where discovery and every cleanup leave it, keyed by the exact version.
+      const kept = incomingRoot(id, staged.entry.integrity)
+      yield* fs.remove(kept, { recursive: true, force: true })
+      yield* Incoming.writeTree({ tree: merged.files, root: kept })
+      const running = requiredPlugins(runningManifest)
+      const dependencies = requiredPlugins(staged.manifest).filter(each => !running.some(other => other.id === each.id))
+      const coming = merged.rows.filter(row => row.status !== 'kept-as-edited').length
+
+      return {
+        plugin: id,
+        status: 'available',
+        message:
+          merged.conflicts.length === 0
+            ? `The author published version ${version} of ${id}: ${coming} file${coming === 1 ? '' : 's'} come in and nothing disagrees.`
+            : `The author published version ${version} of ${id}: ${merged.conflicts.length} disagreement${merged.conflicts.length === 1 ? '' : 's'} wait for you, and nothing has changed yet.`,
+        update: {
+          version,
+          integrity: staged.entry.integrity,
+          base: original.integrity,
+          notes: Incoming.notesOf(author),
+          // The same tokens `checkGrant` would refuse when the update goes live, so the answer never disagrees with it.
+          rights: Grants.missingOf(Grants.requestedOf(staged.manifest), Grants.merge(entry.grant)),
+          dependencies: dependencies.map(each => ({ id: each.id, version: each.range ?? null })),
+          size: Incoming.sizeOf({ base, author }),
+          files: merged.rows,
+          conflicts: merged.conflicts,
+          flagged: staged.flagged,
+          kept,
+        },
+      } satisfies PluginIncoming
+    }).pipe(Effect.scoped)
+
   const remove = (input: { readonly id: string }) =>
     Effect.gen(function* () {
       const lock = yield* Store.readLock(lockFile)
@@ -3118,6 +3218,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     editStart,
     editApply,
     editUndo,
+    editIncoming,
     remove,
     permissions,
     enable: (input: { readonly id: string; readonly scope?: SwitchScope | undefined; readonly grant?: ReadonlyArray<string> | undefined }) =>

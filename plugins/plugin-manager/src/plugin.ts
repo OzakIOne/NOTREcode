@@ -97,6 +97,7 @@ import {
   pluginsSync,
   pluginsFollowRevert,
   pluginsEditApply,
+  pluginsEditIncoming,
   pluginsEditStart,
   pluginsEditUndo,
   pluginsUpdate,
@@ -331,6 +332,30 @@ const exposures = exposeTools({
       render: {
         _tag: 'Text' as const,
         lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'],
+      },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: pluginsEditIncoming.id,
+      cli: { positional: ['plugin'] },
+      render: {
+        _tag: 'Text' as const,
+        lines: [
+          '{message}',
+          {
+            when: '{update|present:x}',
+            lines: [
+              'version {update.version} ({update.integrity|head:19}…) merged onto {update.base|head:19}…',
+              '{update.size.files} file(s): {update.size.added} added, {update.size.changed} changed, {update.size.removed} removed, {update.size.bytes} bytes coming in',
+              { when: '{update.rights|join:, }', lines: ['asks for: {update.rights|join:, }'] },
+              { each: 'update.dependencies', lines: ['needs {id}[[ {version}]]'] },
+              { each: 'update.conflicts', lines: ['  conflict {kind|pad:12} {paths|join:, }'] },
+              { each: 'update.files', lines: ['  {status|pad:16} {path}'] },
+              { each: 'update.flagged', lines: ['  look at {path}: {reason}'] },
+              { when: '{update.notes|present:x}', lines: ['the author writes:', '{update.notes}'] },
+            ],
+          },
+        ],
       },
     },
     {
@@ -1042,6 +1067,7 @@ export const makePluginManagerPlugin = (options: {
         }),
         contribute(pluginsEditApply).impl({ name: 'manager', run: input => run(manager.editApply(input)) }),
         contribute(pluginsEditUndo).impl({ name: 'manager', run: input => run(manager.editUndo(input)) }),
+        contribute(pluginsEditIncoming).impl({ name: 'manager', run: input => run(manager.editIncoming(input)) }),
         contribute(pluginsFollowRevert).impl({ name: 'manager', run: input => run(manager.followRevert(input)) }),
         contribute(pluginsRemove).admit({
           name: 'delete-storage',

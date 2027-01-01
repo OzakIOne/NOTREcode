@@ -383,6 +383,15 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       gets a notice naming the plugin, the version, each new right and the undo command; in the other modes an agent's
       call asks a person (owner, 1 January 2027). A test for each refusal. On screen it
       is "the author's update", never "incoming" or "integrate" ^pse5mrg2
+  - [x] The read: `plugins.edit.incoming` merges B (`edited.original`), E (what runs) and N (the source the lock records)
+        per file, keeps add/add, delete/edit, binary and mode disagreements as structured conflicts, answers notes,
+        rights, dependencies, size, files, conflicts and flagged files, and stores the merge under
+        `plugin-updates/<id>/incoming/<hash>` (change `svpotowu`, preflight `de66bdd1fc62b87b`; after the rebase
+        `b1380e8cdd02a38e`, whose five reds are main's own — `5119311c86e0179a`, `e8189dec5af49e30`). The text half is
+        `node-diff3` 4.0.0 (MIT, no dependencies), adopted for its regions rather than for its text ^psgrdn8k
+  - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the reading agent with
+        limited tools, the built-ins carried across `installation.update`, and a merge measured over the replay's real
+        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): starts now, the read it waited on is above ^psgrnxt7
 - [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
       a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).

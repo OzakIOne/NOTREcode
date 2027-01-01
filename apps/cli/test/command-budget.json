@@ -1268,6 +1268,7 @@
     "plugins anatomy": "the fixture cannot answer id",
     "plugins asset": "the fixture cannot answer id, file",
     "plugins catalog check-source": "the fixture cannot answer url",
+    "plugins edit incoming": "the fixture cannot set it up: it needs an installed plugin this installation changed, and an author who published a newer version of it",
     "plugins conformance": "the fixture cannot answer plugin",
     "plugins history": "the fixture cannot answer the plugins.history operation (not registered in this boot)",
     "plugins impact": "the fixture cannot answer id",
