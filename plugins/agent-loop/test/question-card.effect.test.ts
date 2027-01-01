@@ -124,6 +124,15 @@ describe('the question card', () => {
     }),
   )
 
+  // A choice-only question has no typed answer, so nothing can be attached: no attach control and no "Attach files" text.
+  it.effect('a choice-only question has no attach control at all', () =>
+    Effect.gen(function* () {
+      const scene = yield* loaded(question({ id: 'q-1', allowCustom: false, options: [{ label: 'SQLite' }] }))
+      scene.expect(Locator.attr('data-question-attach', 'q-1')).toBeAbsent()
+      scene.expect(Locator.text('Attach files')).toHaveCount(0)
+    }),
+  )
+
   it.effect('is declared as an island under the questions.ask row', () =>
     Effect.sync(() => {
       assert.deepStrictEqual(questionTimelineCard.source, { _tag: 'Island', module: '@notrecode/agent-loop/ui/question-card' })
@@ -925,8 +934,8 @@ describe('a question rendered rich, recommended and gathered', () => {
     }),
   )
 
-  // The thread line above the docked form already states a single question's text ("<agent> asks: …"): the form repeats only its header.
-  it.effect('scene: a single question docked over the message box shows its text once, in the thread line, and its header in the form', () =>
+  // gdd9eq1d: the thread line steps aside while the form is docked, so the question's text stays under its header in the form.
+  it.effect('scene: a single question docked over the message box shows its text under its header', () =>
     Effect.gen(function* () {
       const stated = question({ id: 'q-once', header: 'Release', question: 'claude-code asks: Ship the release?' })
       const docked = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
@@ -934,7 +943,7 @@ describe('a question rendered rich, recommended and gathered', () => {
       )
       docked
         .expect(Locator.attr('data-question-prompt', 'q-once'))
-        .toBeAbsent()
+        .toExist()
         .expect(Locator.attr('data-question-header'))
         .toHaveText('Release')
         .expect(Locator.attr('data-question-answer', 'q-once'))

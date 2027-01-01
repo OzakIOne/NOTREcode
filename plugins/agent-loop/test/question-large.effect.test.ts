@@ -94,8 +94,6 @@ describe('a question opened large', () => {
         .expect(shown)
         .toBeAbsent()
         .resolve(HtmlCommand.Focus, { found: true })
-        .expect(Locator.attr('data-question-kept', 'q-1'))
-        .toHaveText('Close')
         .click(Locator.attr('data-question-submit', 'q-1'))
         .expectHas(AnswerQuestion.make({ id: 'q-1', draft: { selected: ['Close'], custom: '' } }))
         .resolve(AnswerQuestion, QuestionCardMessage.Loaded({ questions: [], thread: 't-1', place: 'composer' }))

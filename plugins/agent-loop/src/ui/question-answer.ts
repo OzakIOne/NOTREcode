@@ -93,8 +93,6 @@ interface FormOptions<M> extends BodyOptions<M> {
   readonly skip: M
   /** The answer button's words: the Questions panel's "Answer"; a form above the box names it "Submit", as its batch does. */
   readonly answerLabel?: string
-  /** What the form keeps for sending: the pick, or the typed words, shown before Submit (a choice made in the large view too). */
-  readonly kept?: string | undefined
 }
 
 interface ActionsOptions<M> {
@@ -104,7 +102,6 @@ interface ActionsOptions<M> {
   readonly answerLabel: string
   readonly answer: M
   readonly skip: M
-  readonly kept?: string | undefined
   /** A row of several questions has its Skip in each composer, so its foot holds the answer alone. */
   readonly showSkip?: boolean
   /** A form of several's Skip all, quiet, just left of the answer; none without it. */
@@ -698,8 +695,7 @@ export class QuestionAnswer {
   /** The choices, proposal and own-answer field of one question, in order. */
   static readonly body = <M>(h: Html.H<M>, options: BodyOptions<M>) => [
     QuestionAnswer.choices(h, options),
-    // Without a typed answer there is no composer to hold the files: they get the text button beside the choices, and the Skip.
-    !options.allowCustom && filesView(h, options.draft, options.onFile, styles.action, options.busy, options.id),
+    // A choice-only question has no typed answer, so no attach control and no files: its batch item keeps only its own Skip.
     !options.allowCustom &&
       options.ownSkip !== undefined &&
       h.div
@@ -732,7 +728,6 @@ export class QuestionAnswer {
           .class(styles.action)
           .on('click', () => options.skip)
           .children('Skip'),
-      options.kept !== undefined && h.span.attr('data-question-kept', options.id).class(styles.status).children(options.kept),
       skipAll !== undefined &&
         h.button
           .attr('type', 'button')
@@ -773,7 +768,6 @@ export class QuestionAnswer {
           answerLabel: options.answerLabel ?? 'Answer',
           answer: options.answer,
           skip: options.skip,
-          kept: options.kept,
         }),
       )
 
