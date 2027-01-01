@@ -87,6 +87,23 @@ const migrations: ReadonlyArray<Migration> = [
       sql`CREATE TABLE members_signouts (org TEXT NOT NULL, participant TEXT NOT NULL, PRIMARY KEY (org, participant)) WITHOUT ROWID`.pipe(Effect.asVoid),
     ),
   },
+  {
+    // Friends and installation invites: a membership can expire and remember the invitation that made it.
+    id: '009-members-friend-invites',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.all(
+        [
+          sql`ALTER TABLE members_memberships ADD COLUMN expires_at INTEGER`,
+          sql`ALTER TABLE members_memberships ADD COLUMN invitation TEXT`,
+          sql`ALTER TABLE members_invitations ADD COLUMN max_uses INTEGER NOT NULL DEFAULT 1`,
+          sql`ALTER TABLE members_invitations ADD COLUMN uses INTEGER NOT NULL DEFAULT 0`,
+          sql`ALTER TABLE members_invitations ADD COLUMN access_ttl_ms INTEGER`,
+          sql`ALTER TABLE members_invitations ADD COLUMN projects TEXT`,
+        ],
+        { discard: true },
+      ),
+    ),
+  },
 ]
 
 const OrgRow = Schema.Struct({
@@ -107,6 +124,8 @@ const MembershipRow = Schema.Struct({
   added_by: Schema.String,
   added_at: Schema.Number,
   reports_to: Schema.NullOr(Schema.String),
+  expires_at: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  invitation: Schema.optionalKey(Schema.NullOr(Schema.String)),
 })
 const RoleRow = Schema.Struct({ org: Schema.String, name: Schema.String, operations: Schema.fromJsonString(Schema.Array(Schema.String)) })
 const ProjectRow = Schema.Struct({ project: Schema.String, org: Schema.String })
@@ -114,7 +133,11 @@ const InvitationRow = Schema.Struct({
   id: Schema.String,
   org: Schema.String,
   role: Schema.String,
-  project: Schema.NullOr(Schema.String),
+  project: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  projects: Schema.NullOr(Schema.String),
+  max_uses: Schema.Number,
+  uses: Schema.Number,
+  access_ttl_ms: Schema.NullOr(Schema.Number),
   created_by: Schema.String,
   created_at: Schema.Number,
   expires_at: Schema.Number,
@@ -164,13 +187,20 @@ const toMembership = (row: typeof MembershipRow.Type): Membership => ({
   reportsTo: row.reports_to,
   addedBy: row.added_by,
   addedAt: row.added_at,
+  ...(row.expires_at === undefined || row.expires_at === null ? {} : { expiresAt: row.expires_at }),
+  ...(row.invitation === undefined || row.invitation === null ? {} : { invitation: row.invitation }),
 })
+
+const decodeProjects = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)))
 
 const toInvitation = (row: typeof InvitationRow.Type): Invitation => ({
   id: row.id,
   org: row.org,
   role: row.role,
-  project: row.project,
+  projects: row.projects === null ? (row.project === undefined || row.project === null ? [] : [row.project]) : decodeProjects(row.projects),
+  maxUses: row.max_uses,
+  uses: row.uses,
+  accessTtlMs: row.access_ttl_ms,
   createdBy: row.created_by,
   createdAt: row.created_at,
   expiresAt: row.expires_at,
@@ -233,6 +263,7 @@ const toSnapshot = (tables: typeof SnapshotRow.Type): Snapshot => {
 
 const encodeOperations = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)))
 const encodeRights = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Right)))
+const encodeProjects = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)))
 
 /**
  * SQLite tables of the members plugin. Migrated on first use, not at boot: an installation that never asks about
@@ -243,7 +274,13 @@ export const makeStore = Effect.fn('store make')(function* (sql: SqlClient.SqlCl
     migrate({ plugin: 'members', migrations }).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.mapError(failed('migrate'))),
   )
   const run = <A, E>(what: string, effect: Effect.Effect<A, E, SqlClient.SqlClient>) =>
-    Effect.flatMap(ready, () => effect.pipe(transaction, Effect.provideService(SqlClient.SqlClient, sql), Effect.mapError(failed(what))))
+    Effect.flatMap(ready, () =>
+      effect.pipe(
+        transaction,
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.mapError(error => (error instanceof MembersFailure ? error : failed(what)(error))),
+      ),
+    )
   /** One statement, atomic on its own: no explicit transaction to hold a write lock across a scheduler yield. */
   const runStatement = <A, E>(what: string, effect: Effect.Effect<A, E>) => Effect.flatMap(ready, () => Effect.mapError(effect, failed(what)))
 
@@ -260,7 +297,7 @@ export const makeStore = Effect.fn('store make')(function* (sql: SqlClient.SqlCl
           (SELECT json_group_array(json_object('id', id, 'name', name, 'is_default', is_default, 'created_by', created_by, 'created_at', created_at, 'team', team)
             ORDER BY created_at, id) FROM members_orgs) AS orgs,
           (SELECT json_group_array(json_object('org', org, 'participant', participant, 'project', project, 'name', name, 'source', source, 'role', role,
-            'added_by', added_by, 'added_at', added_at, 'reports_to', reports_to) ORDER BY added_at, participant) FROM members_memberships) AS memberships,
+            'added_by', added_by, 'added_at', added_at, 'reports_to', reports_to, 'expires_at', expires_at, 'invitation', invitation) ORDER BY added_at, participant) FROM members_memberships) AS memberships,
           (SELECT json_group_array(json_object('org', org, 'name', name, 'operations', operations) ORDER BY org, name) FROM members_roles) AS roles,
           (SELECT json_group_array(json_object('project', project, 'org', org) ORDER BY project) FROM members_projects) AS projects,
           (SELECT json_group_array(json_object('thread', thread, 'visibility', visibility)) FROM members_threads) AS threads,
@@ -282,22 +319,24 @@ export const makeStore = Effect.fn('store make')(function* (sql: SqlClient.SqlCl
    * instant cannot both pass, whatever each read before. No row back means the demotion was refused.
    */
   const putMembership = (membership: Membership) =>
-    sql`INSERT INTO members_memberships (org, participant, project, name, source, role, added_by, added_at, reports_to)
-        VALUES (${membership.org}, ${membership.participant}, ${membership.project ?? ''}, ${membership.name}, ${membership.source}, ${membership.role}, ${membership.addedBy}, ${membership.addedAt}, ${membership.reportsTo})
-        ON CONFLICT (org, participant, project) DO UPDATE SET role = excluded.role, name = COALESCE(excluded.name, members_memberships.name), reports_to = excluded.reports_to
+    sql`INSERT INTO members_memberships (org, participant, project, name, source, role, added_by, added_at, reports_to, expires_at, invitation)
+        VALUES (${membership.org}, ${membership.participant}, ${membership.project ?? ''}, ${membership.name}, ${membership.source}, ${membership.role}, ${membership.addedBy}, ${membership.addedAt}, ${membership.reportsTo}, ${membership.expiresAt ?? null}, ${membership.invitation ?? null})
+        ON CONFLICT (org, participant, project) DO UPDATE SET role = excluded.role, name = COALESCE(excluded.name, members_memberships.name), reports_to = excluded.reports_to,
+          expires_at = excluded.expires_at, invitation = excluded.invitation
         WHERE NOT (members_memberships.role = 'owner' AND excluded.role != 'owner' AND members_memberships.project = ''
           AND (SELECT COUNT(*) FROM members_memberships AS owners WHERE owners.org = excluded.org AND owners.role = 'owner' AND owners.project = '') <= 1)
         RETURNING participant`.pipe(Effect.map((rows): 'stored' | 'last-owner' => (rows.length > 0 ? 'stored' : 'last-owner')))
 
   return {
     snapshot,
-    createOrg: (org: Org, owner: Membership) =>
+    createOrg: (org: Org, owner: Membership, members: ReadonlyArray<Membership> = []) =>
       run(
         'create the organization',
         Effect.all(
           [
             sql`INSERT INTO members_orgs (id, name, is_default, created_by, created_at) VALUES (${org.id}, ${org.name}, ${org.isDefault ? 1 : 0}, ${org.createdBy}, ${org.createdAt})`,
             putMembership(owner),
+            ...members.map(member => putMembership(member)),
           ],
           { discard: true },
         ),
@@ -471,13 +510,13 @@ export const makeStore = Effect.fn('store make')(function* (sql: SqlClient.SqlCl
     putInvitation: (invitation: Invitation, codeHash: string) =>
       run(
         'store the invitation',
-        sql`INSERT INTO members_invitations (id, org, role, project, code_hash, created_by, created_at, expires_at)
-            VALUES (${invitation.id}, ${invitation.org}, ${invitation.role}, ${invitation.project}, ${codeHash}, ${invitation.createdBy}, ${invitation.createdAt}, ${invitation.expiresAt})`,
+        sql`INSERT INTO members_invitations (id, org, role, project, projects, max_uses, uses, access_ttl_ms, code_hash, created_by, created_at, expires_at)
+            VALUES (${invitation.id}, ${invitation.org}, ${invitation.role}, NULL, ${encodeProjects(invitation.projects)}, ${invitation.maxUses}, ${invitation.uses}, ${invitation.accessTtlMs}, ${codeHash}, ${invitation.createdBy}, ${invitation.createdAt}, ${invitation.expiresAt})`,
       ),
     invitations: (org: string) =>
       run(
         'read invitations',
-        sql`SELECT id, org, role, project, created_by, created_at, expires_at, accepted_by, accepted_at, revoked_at FROM members_invitations
+        sql`SELECT id, org, role, project, projects, max_uses, uses, access_ttl_ms, created_by, created_at, expires_at, accepted_by, accepted_at, revoked_at FROM members_invitations
             WHERE org = ${org} ORDER BY created_at DESC, id`.pipe(
           Effect.flatMap(rowsOf(InvitationRow)),
           Effect.map(rows => rows.map(toInvitation)),
@@ -487,26 +526,62 @@ export const makeStore = Effect.fn('store make')(function* (sql: SqlClient.SqlCl
       run(
         'read the invitation',
         ('id' in by
-          ? sql`SELECT id, org, role, project, created_by, created_at, expires_at, accepted_by, accepted_at, revoked_at FROM members_invitations WHERE id = ${by.id}`
-          : sql`SELECT id, org, role, project, created_by, created_at, expires_at, accepted_by, accepted_at, revoked_at FROM members_invitations WHERE code_hash = ${by.codeHash}`
+          ? sql`SELECT id, org, role, project, projects, max_uses, uses, access_ttl_ms, created_by, created_at, expires_at, accepted_by, accepted_at, revoked_at FROM members_invitations WHERE id = ${by.id}`
+          : sql`SELECT id, org, role, project, projects, max_uses, uses, access_ttl_ms, created_by, created_at, expires_at, accepted_by, accepted_at, revoked_at FROM members_invitations WHERE code_hash = ${by.codeHash}`
         ).pipe(
           Effect.flatMap(rowsOf(InvitationRow)),
           Effect.map(rows => rows.map(toInvitation).at(0)),
         ),
       ),
     revokeInvitation: (options: { readonly id: string; readonly at: number }) =>
-      run(
-        'revoke the invitation',
-        sql`UPDATE members_invitations SET revoked_at = ${options.at} WHERE id = ${options.id} AND accepted_at IS NULL AND revoked_at IS NULL`,
-      ),
-    /** Marks an invitation accepted unless it was used, revoked or expired meanwhile; true when this call won. */
-    acceptInvitation: (options: { readonly id: string; readonly by: string; readonly at: number }) =>
+      run('revoke the invitation', sql`UPDATE members_invitations SET revoked_at = ${options.at} WHERE id = ${options.id} AND revoked_at IS NULL`),
+    /**
+     * Marks the invitation accepted while a use is left and it is live, and stores the memberships it grants in the same
+     * transaction. `unusable` when no use was left; `last-owner` when a membership would demote the sole owner.
+     */
+    acceptInvitation: (options: { readonly id: string; readonly by: string; readonly at: number; readonly memberships: ReadonlyArray<Membership> }) =>
       run(
         'accept the invitation',
-        sql`UPDATE members_invitations SET accepted_by = ${options.by}, accepted_at = ${options.at}
-            WHERE id = ${options.id} AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ${options.at} RETURNING id`.pipe(
-          Effect.map(rows => rows.length > 0),
-        ),
+        Effect.gen(function* () {
+          const refused = yield* Effect.forEach(
+            options.memberships,
+            membership =>
+              sql`SELECT 1 FROM members_memberships WHERE org = ${membership.org} AND participant = ${membership.participant} AND project = ${membership.project ?? ''}
+                AND role = 'owner' AND ${membership.role} != 'owner' AND ${membership.project ?? ''} = ''
+                AND (SELECT COUNT(*) FROM members_memberships AS owners WHERE owners.org = ${membership.org} AND owners.role = 'owner' AND owners.project = '') <= 1`,
+          )
+          if (refused.some(rows => rows.length > 0)) return 'last-owner' as const
+          const changed = yield* sql`UPDATE members_invitations SET uses = uses + 1, accepted_by = ${options.by}, accepted_at = ${options.at}
+              WHERE id = ${options.id} AND revoked_at IS NULL AND expires_at > ${options.at} AND uses < max_uses RETURNING id`
+          if (changed.length === 0) return 'unusable' as const
+          for (const membership of options.memberships) {
+            if ((yield* putMembership(membership)) === 'last-owner')
+              return yield* Effect.fail(
+                new MembersFailure({
+                  reason: 'last-owner',
+                  message: `${membership.participant} is the sole owner of ${membership.org}`,
+                  hint: `Make someone else an owner first (notre members update ${membership.org} <participant> --role owner).`,
+                }),
+              )
+          }
+
+          return 'accepted' as const
+        }),
+      ),
+    /** Removes every membership an invitation created (never the sole owner), recording the pending browser sign-outs. */
+    removeMembershipsOf: (invitation: string) =>
+      run(
+        'remove the memberships of the invitation',
+        Effect.gen(function* () {
+          yield* sql`INSERT OR IGNORE INTO members_signouts (org, participant)
+            SELECT org, participant FROM members_memberships WHERE invitation = ${invitation}
+              AND NOT (role = 'owner' AND project = ''
+                AND (SELECT COUNT(*) FROM members_memberships AS owners WHERE owners.org = members_memberships.org AND owners.role = 'owner' AND owners.project = '') <= 1)`
+          return yield* sql`DELETE FROM members_memberships WHERE invitation = ${invitation}
+              AND NOT (role = 'owner' AND project = ''
+                AND (SELECT COUNT(*) FROM members_memberships AS owners WHERE owners.org = members_memberships.org AND owners.role = 'owner' AND owners.project = '') <= 1)
+              RETURNING org, participant`.pipe(Effect.flatMap(rowsOf(Schema.Struct({ org: Schema.String, participant: Schema.String }))))
+        }),
       ),
     setVisibility: (options: { readonly thread: string; readonly visibility: Visibility; readonly by: string; readonly at: number }) =>
       run(

@@ -22,7 +22,7 @@ export {
  * import this entry without loading the store or the guards.
  */
 
-export const builtinRoles = ['owner', 'admin', 'member', 'commenter', 'viewer'] as const
+export const builtinRoles = ['owner', 'admin', 'member', 'friend', 'commenter', 'viewer'] as const
 export type BuiltinRole = (typeof builtinRoles)[number]
 
 export const RoleName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,39}$/))
@@ -61,6 +61,10 @@ export const Membership = Schema.Struct({
   reportsTo: Schema.NullOr(Schema.String),
   addedBy: Schema.String,
   addedAt: Millis,
+  /** When this membership stops counting (ms epoch); absent: never. */
+  expiresAt: Schema.optionalKey(Millis),
+  /** The invitation that made this row; absent for a membership added directly. */
+  invitation: Schema.optionalKey(Schema.String),
 })
 export type Membership = typeof Membership.Type
 
@@ -79,10 +83,18 @@ export const Invitation = Schema.Struct({
   id: Schema.String,
   org: OrgId,
   role: RoleName,
-  project: Schema.NullOr(Schema.String),
+  /** The project ids the invitation's role applies in; empty: the whole organization. */
+  projects: Schema.Array(Schema.String),
+  /** How many acceptances the invitation allows. */
+  maxUses: Schema.Int,
+  /** How many acceptances it made so far. */
+  uses: Schema.Int,
+  /** Lifetime of the membership each acceptance creates (ms); null: never expires. */
+  accessTtlMs: Schema.NullOr(Schema.Int),
   createdBy: Schema.String,
   createdAt: Millis,
   expiresAt: Millis,
+  /** Who accepted it last; null until the first acceptance. */
   acceptedBy: Schema.NullOr(Schema.String),
   acceptedAt: Schema.NullOr(Millis),
   revokedAt: Schema.NullOr(Millis),
@@ -227,7 +239,7 @@ export const orgsRolesList = defineOperation({
   id: 'orgs.roles.list',
   kind: 'query',
   exposure: ['default'],
-  description: 'The roles of an organization: owner, admin, member, commenter, viewer and its custom roles, each with the operations it allows.',
+  description: 'The roles of an organization: owner, admin, member, friend, commenter, viewer and its custom roles, each with the operations it allows.',
   input: Schema.Struct({ org }),
   output: Schema.Array(Role),
   error: MembersFailure,
@@ -326,14 +338,68 @@ export const membersInvite = defineOperation({
   asksAs: 'invites a member',
   exposure: ['default'],
   description:
-    'Mints a single-use invitation code for a role in an organization (or one project). Whoever accepts it with members.accept becomes a member as the participant they call as. The code is shown once and stored hashed. Owners and admins only. Runs only when a person asked.',
+    'The way to invite a person onto this installation: mints an invitation to an organization, for one or more named projects (empty: the whole organization), single use by default (up to 10 uses), for a role (default friend). The web join route builds its link from this invitation; whoever accepts the code with members.accept, or joins through the web link, becomes a member with the invited role, and an access expiry when one is given. The code is shown once and stored hashed. Owners and admins only. Runs only when a person asked.',
   input: Schema.Struct({
     org,
-    role: RoleName,
-    project: Schema.optionalKey(Schema.String),
-    ttlMs: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 60_000, maximum: 31_536_000_000 }))),
+    role: Schema.optionalKey(RoleName).annotate({
+      description: 'The role the people who join get: a built-in or custom role of the organization; default friend.',
+    }),
+    projects: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(20))).annotate({
+      description: 'The project ids the role applies in (at most 20); empty: the whole organization. A friend invite needs at least one.',
+    }),
+    maxUses: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 }))).annotate({
+      description: 'How many people may join through it, 1 to 10; default 1.',
+    }),
+    accessTtlMs: Schema.optionalKey(Schema.Literals([86_400_000, 604_800_000, 2_592_000_000])).annotate({
+      description: 'How long each membership that joins through it lasts: 1, 7 or 30 days; absent: never.',
+    }),
+    ttlMs: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 3_600_000, maximum: 2_592_000_000 }))).annotate({
+      description: 'How long the invitation itself may be used, 1 hour to 30 days; default members.invitationTtlMs (7 days).',
+    }),
   }),
-  output: Schema.Struct({ invitation: Invitation, code: Schema.String }),
+  output: Schema.Struct({
+    invitation: Invitation,
+    code: Schema.String,
+    /** The web link of the invitation (`<origin>/#login=<code>`), when the web sign-in plugin is on and the caller owns the installation. */
+    link: Schema.optionalKey(Schema.String),
+  }),
+  error: MembersFailure,
+})
+
+/** One browser waiting to join through an invitation's web link, as the owner sees it: never a request id or an address. */
+export const MemberJoin = Schema.Struct({
+  id: Schema.String,
+  invitation: Schema.String,
+  matchCode: Schema.String,
+  device: Schema.NullOr(Schema.String),
+  createdAt: Schema.Number,
+  expiresAt: Schema.Number,
+})
+export type MemberJoin = typeof MemberJoin.Type
+
+export const membersJoins = defineOperation({
+  id: 'members.joins',
+  kind: 'query',
+  exposure: ['default'],
+  description:
+    'The browsers waiting to join this installation through an invitation link, with the two match words each one shows. Installation owner only; empty when the web sign-in plugin is off.',
+  input: Schema.Struct({}),
+  output: Schema.Array(MemberJoin),
+  error: MembersFailure,
+})
+
+export const membersJoinDecide = defineOperation({
+  id: 'members.joinDecide',
+  kind: 'mutation',
+  asksAs: 'lets a person join',
+  exposure: ['default'],
+  description:
+    'Lets one browser waiting on an invitation link join (approve), or turns it away (deny), by the match words it shows or its id: check the words with the person first. An approved browser joins as a new person with the invitation role. Installation owner only. Runs only when the person asked.',
+  input: Schema.Struct({
+    code: Schema.NonEmptyString.annotate({ description: 'The two match words the waiting page shows (or its request id).' }),
+    decision: Schema.Literals(['approve', 'deny']),
+  }),
+  output: Schema.Struct({ join: MemberJoin, decision: Schema.Literals(['approve', 'deny']) }),
   error: MembersFailure,
 })
 
@@ -351,9 +417,10 @@ export const membersUninvite = defineOperation({
   id: 'members.uninvite',
   kind: 'mutation',
   exposure: ['default'],
-  description: 'Revokes an invitation that was not accepted yet. Owners and admins only. Runs only when a person asked.',
-  input: Schema.Struct({ id: Schema.NonEmptyString, confirm: Schema.Literal(true) }),
-  output: Invitation,
+  description:
+    'Stops an invitation; with removeJoined also removes the people who joined through it (their web sessions end with web.participantRevoke). Owners and admins only. Runs only when a person asked.',
+  input: Schema.Struct({ id: Schema.NonEmptyString, confirm: Schema.Literal(true), removeJoined: Schema.optionalKey(Schema.Boolean) }),
+  output: Schema.Struct({ invitation: Invitation, removed: Schema.Int }),
   error: MembersFailure,
 })
 
@@ -364,6 +431,20 @@ export const membersAccept = defineOperation({
   description: 'Accepts an invitation code: the caller becomes a member with the invited role. Runs only when a person asked.',
   input: Schema.Struct({ code: Schema.NonEmptyString, name: Schema.optionalKey(Schema.String) }),
   output: Membership,
+  error: MembersFailure,
+})
+
+export const membersAdmit = defineOperation({
+  id: 'members.admit',
+  kind: 'mutation',
+  description:
+    'Makes the person a web invitation link just signed in a member, as members.accept would, and spends one use. Only the web sign-in plugin calls it, as the installation; never a tool.',
+  input: Schema.Struct({
+    invitation: Schema.NonEmptyString,
+    participant: Schema.String.check(Schema.isPattern(/^person:[a-z0-9_-]{8,64}$/)),
+    name: Schema.optionalKey(Schema.String),
+  }),
+  output: Schema.Array(Membership),
   error: MembersFailure,
 })
 
@@ -386,6 +467,22 @@ export const membersMe = defineOperation({
 
 export const Candidate = Schema.Struct({ participant: Schema.String, source: MemberSource, name: Schema.NullOr(Schema.String) })
 export type Candidate = typeof Candidate.Type
+
+export const orgsBootstrap = defineOperation({
+  id: 'orgs.bootstrap',
+  kind: 'mutation',
+  asksAs: 'turns membership on',
+  exposure: ['default'],
+  description:
+    'Turns membership on by creating the installation organization: the caller becomes its owner and every named keep participant a member, in one transaction. Without confirm it changes nothing and previews who loses access (every known candidate that is neither an installation owner nor kept); with confirm: true it creates it. When an organization people made already exists it changes nothing and answers that one. Only an installation owner may call it. Runs only when the person asked.',
+  input: Schema.Struct({
+    name: Schema.optionalKey(Schema.String),
+    keep: Schema.optionalKey(Schema.Array(Schema.String)),
+    confirm: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  output: Schema.Struct({ created: Schema.Boolean, org: Schema.NullOr(Org), losing: Schema.Array(Candidate) }),
+  error: MembersFailure,
+})
 
 export const membersCandidates = defineOperation({
   id: 'members.candidates',
@@ -777,6 +874,7 @@ export const operations = [
   orgsCreate,
   orgsList,
   orgsGet,
+  orgsBootstrap,
   orgsRemove,
   orgsProjectsAdd,
   orgsProjectsRemove,
@@ -791,6 +889,9 @@ export const operations = [
   membersInvitations,
   membersUninvite,
   membersAccept,
+  membersAdmit,
+  membersJoins,
+  membersJoinDecide,
   membersMe,
   membersCandidates,
   orgsJoinPolicyGet,
