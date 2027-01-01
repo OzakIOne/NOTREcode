@@ -359,7 +359,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       with `docs/guide/hello-panel`, as step 2 above says (asks `vdj2nm0v`, `h1pwavw0`) ^pse2edt7
 - [ ] An agent finds what to change: `ui.provenance` exposed to agents (`plugins/inspect/src/contracts.ts`),
       `plugins.anatomy` names the source folder and author guide, `plugins.conformance` exposed and able to check a draft.
-      Starts after `pse2edt7` (ask `h1pwavw0`) waits:pse2edt7 ^pse3dsc4
+      Starts after `pse2edt7` (ask `h1pwavw0`). First part built (change `mknmomyl`: `ui.provenance` to every channel,
+      new `ui.regions`, preflight `85187412fdefd117`); `plugins.anatomy` and `plugins.conformance` remain
+      waits:pse2edt7 ^pse3dsc4
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
       builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
       `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
@@ -368,7 +370,15 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`) waits:pse2edt7 ^pse5mrg2
 - [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
-      a fetch (asks `vdj2nm0v`, `h1pwavw0`) ^pse6adm9
+      a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).
+      Before it is applied, fix the lead's review (mail 9c128668, read from the code), each with a test:
+      (1) any `src` folder or stray `.ts` file (`dist/src`, `index.d.ts`, `vite.config.ts`) counts as source, so
+      `dist/src/main.js` alone is admitted; (2) an extension is dropped for every file type, so a missing `./panel.css` is
+      found as `panel.ts`: only `.js`/`.mjs`/`.cjs` map to TypeScript names; (3) a symbolic link named `node_modules` or
+      `.git` is skipped before the link check; (4) the import scan stops after 200 files without saying so and still
+      admits; (5) an import in a comment or string refuses, though a heuristic never should; (6) `./icon.svg?url` and
+      `./View` for `View.jsx` are reported missing; (7) a hand-written `lib/main.js` is called built output; (8) with the
+      source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit ^pse6adm9
 - [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
       `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
 - [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
