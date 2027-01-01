@@ -384,6 +384,34 @@ describe('goals', () => {
   )
 
   it.live(
+    'a resumed goal runs its last allowed round and then moves to blocked, the round limit',
+    () =>
+      live(
+        Effect.gen(function* () {
+          const home = yield* tempHome
+          yield* session({
+            home,
+            script: () => ({ text: ['one round of work'] }),
+            use: Effect.gen(function* () {
+              const kernel = yield* Kernel
+              yield* supervise(kernel)
+              const thread = yield* kernel.invoke(threadsCreate, { title: 'one round' })
+              yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'Review the first document.' }] })
+              yield* kernel.invoke(agentRun, { threadId: thread.id, wait: true })
+              yield* kernel.invoke(goalsCreate, { threadId: thread.id, objective: 'Ship the last part.', maxRounds: 1, start: false })
+              yield* kernel.invoke(goalsPause, { threadId: thread.id, reason: 'later' })
+              yield* goalWhere(kernel, thread.id, goal => goal.phase === 'paused')
+              yield* kernel.invoke(goalsResume, { threadId: thread.id })
+              const blocked = yield* goalWhere(kernel, thread.id, goal => goal.phase === 'blocked')
+              assert.deepStrictEqual([blocked.rounds, blocked.reason?.code], [1, 'round-limit'], 'the one round ran, then the limit blocks the goal')
+            }),
+          })
+        }),
+      ),
+    20_000,
+  )
+
+  it.live(
     'the goal’s own agent may pause it and edit it, another thread’s agent is refused, and a person keeps doneWhen and selfHeal',
     () =>
       live(
