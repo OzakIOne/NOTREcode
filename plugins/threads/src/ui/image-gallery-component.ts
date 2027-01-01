@@ -41,7 +41,13 @@ const numbered = (image: typeof Image.Type) => (image.number === null ? image.na
 /** An image's right-click menu while the gallery is open: drawn inside the dialog, which sits in the page's top layer. */
 const OpenMenu = Schema.Struct({ uri: Schema.String, x: Schema.Number, y: Schema.Number, revealable: Schema.Boolean })
 
-const GalleryProps = Schema.Struct({ images: Schema.Array(Image), index: Schema.Number, menu: Schema.NullOr(OpenMenu) })
+const GalleryProps = Schema.Struct({
+  images: Schema.Array(Image),
+  index: Schema.Number,
+  menu: Schema.NullOr(OpenMenu),
+  /** The line a refused Copy image, Download or Show in Finder left, drawn over the scrim: empty when there is none. */
+  notice: Schema.optionalKey(Schema.String),
+})
 
 const GalleryMessage = UiSchema.TaggedEnum({
   Closed: {},
@@ -134,6 +140,16 @@ const styles = {
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
     color: 'fg-muted',
+    fontSize: 'sm',
+  }),
+  // A refused image action's one line: on a card, since the scrim under a dark picture hides plain words.
+  notice: css.class({
+    maxWidth: '92vw',
+    paddingInline: 1.5,
+    paddingBlock: 0.5,
+    borderRadius: 'md',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
     fontSize: 'sm',
   }),
   pending: css.class({
@@ -256,6 +272,7 @@ export const ImageGallery = GalleryDef.make({
     const current = images[h.props.index]
     const many = images.length > 1
     const menu = h.props.menu
+    const notice = h.props.notice ?? ''
     // The stored zoom is drawn only on the picture it was made on: any other one opens fitted.
     const zoom = ImageZoom.of(model.zoom, current?.uri ?? '')
     return Dialog(h, {
@@ -325,6 +342,12 @@ export const ImageGallery = GalleryDef.make({
                           .children(h.span.class(iconMasks.chevron).attr('aria-hidden', 'true')),
                       ]
                     : []),
+                  notice !== '' &&
+                    h.div
+                      .class(styles.notice)
+                      .attr('role', 'status')
+                      .attr('data-part', 'gallery-notice')
+                      .children(notice),
                   h.div
                     .class(styles.caption)
                     .attr('data-part', 'gallery-caption')

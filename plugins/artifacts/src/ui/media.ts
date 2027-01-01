@@ -2,6 +2,7 @@ import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { type AlertDialogParts, Button, Dialog } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
+import { ImageActions } from '@notrecode/threads/web/image-actions'
 import { ImageZoom, PannedFields, ToggledFields, Zoom, ZoomedFields, ZoomImage } from '@notrecode/threads/web/image-zoom'
 import { fsReadImage, NotAnImage } from '@notrecode/tools-core/contracts'
 import { IslandEvents, IslandInstance, type IslandModule, IslandParams } from '@notrecode/web-plugin'
@@ -104,7 +105,7 @@ export const MediaMessage = UiSchema.TaggedEnum({
   },
   Jumped: {},
   Copied: {},
-  CopySettled: { copied: Schema.Boolean },
+  CopySettled: { copied: Schema.Boolean, why: Schema.optionalKey(Schema.String) },
   Scrubbed: { day: Schema.String },
   Thumbs: {
     read: Schema.Record(Schema.String, Schema.String),
@@ -283,16 +284,16 @@ const ScrollToDay = Command.make('media-island/ScrollToDay', { args: { anchor: S
   }),
 )
 
-/** Copies the open picture as an image when the browser allows it, else its address. */
+/**
+ * The open picture onto the clipboard through the one Copy an image has (the thread view’s `ImageActions.copy`): its
+ * bytes read from the address, whatever the picture’s own type, and a refusal said in words with the way out.
+ */
 const CopyImage = Command.make('media-island/CopyImage', { args: { src: Schema.String } }, ({ src }) =>
-  Effect.tryPromise(async () => {
-    const blob = await (await fetch(src)).blob()
-    // oxlint-disable-next-line notrecode/no-secure-context-api -- guarded: a page without a secure context throws here and settles not copied
-    await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })])
-    return true
-  }).pipe(
-    Effect.orElseSucceed(() => false),
-    Effect.map(copied => MediaMessage.CopySettled({ copied })),
+  ImageActions.copy(src).pipe(
+    Effect.match({
+      onFailure: error => MediaMessage.CopySettled({ copied: false, why: describeError(error) }),
+      onSuccess: () => MediaMessage.CopySettled({ copied: true, why: '' }),
+    }),
   ),
 )
 
@@ -1001,12 +1002,12 @@ export const MediaNoDeps = Def.make({
       const src = item === undefined ? '' : srcOf($.model, item)
       return src === '' ? $.evolve({ notice: 'Nothing to copy yet.' }) : $.evolve({ notice: '' }).run(CopyImage.make({ src }))
     },
-    CopySettled: ($, { copied }) => {
+    CopySettled: ($, { copied, why = '' }) => {
       if (copied) {
         toasts.show({ message: 'Copied.' })
         return $.evolve({ notice: '' })
       }
-      return $.evolve({ notice: 'This browser did not allow copying the image: use Download.' })
+      return $.evolve({ notice: why === '' ? 'The image could not be copied: use Download.' : why })
     },
     Scrubbed: ($, { day }) => $.evolve({}).run(ScrollToDay.make({ anchor: anchorOf($.model, day) })),
     Thumbs: ($, { read, failed, gone = [] }) => {

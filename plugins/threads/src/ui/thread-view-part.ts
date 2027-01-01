@@ -7181,6 +7181,8 @@ const galleryView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadView
             images.findIndex(image => image.uri === model.gallery),
           ),
           menu: model.imageMenu === null ? null : { ...model.imageMenu, revealable: revealable(model.imageMenu.uri) },
+          // A refused Copy image over the gallery says so in it: the thread’s own notice lies under the dialog.
+          notice: model.imageFailure,
         },
         onEmit: event =>
           Match.typeTags<typeof event, M | undefined>()({

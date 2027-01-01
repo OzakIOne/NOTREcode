@@ -225,7 +225,6 @@ const elementRules: ReadonlyArray<ElementRule> = [
     mark: /\bcopyText\b|\bcopyRich\b/u,
     where: 'nearby',
     known: [
-      'clipboard copy: plugins/artifacts/src/ui/media.ts', // to fix: k4vm9cz3
       'clipboard copy: plugins/pr-cockpit/src/ui/components/copy-to-clipboard.ts', // to fix: k4vm9cz3
       'clipboard copy: plugins/threads/src/ui/image-actions.ts', // to fix: k4vm9cz3
       'clipboard copy: plugins/threads/src/ui/timeline-component.ts', // to fix: k4vm9cz3

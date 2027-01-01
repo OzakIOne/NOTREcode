@@ -175,6 +175,7 @@
       "./timeline",
       "./web/answer-files",
       "./web/answer-pictures",
+      "./web/image-actions",
       "./web/image-gallery-component",
       "./web/image-zoom",
       "./web/mention-chips",
