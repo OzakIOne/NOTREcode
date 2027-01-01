@@ -656,7 +656,7 @@ export const ThreadViewModel = Schema.Struct({
   }),
   /** The newest seq this page told the server it showed (`threads.see`). */
   reported: Schema.Number,
-  /** When the page went out of view (epoch ms), null while in view: only an absence of `awayAfter` or more draws a line. */
+  /** When the page went out of view or another tab of its group covered it (epoch ms), null while in view: only an absence of `awayAfter` or more draws a line. */
   away: Schema.NullOr(Schema.Number),
   /** This open's first snapshot arrived: with the place read, the open decides its line on what it holds (`settleLine`). */
   snapshotted: Schema.Boolean,
@@ -1203,9 +1203,9 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ActedOnImage: { uri: Schema.String, action: ImageAction },
   /** An image action was refused (an image that could not be read, no clipboard): its notice stays until the next one. */
   ImageActionFailed: { message: Schema.String },
-  /** The page went out of view at `at` (epoch ms): it reports nothing and its place stops following until it returns. */
+  /** The page went out of view, or another tab of its group covered it, at `at` (epoch ms): it reports nothing and its place stops following until it returns. */
   Left: { at: Schema.Number },
-  /** The page came back into view at `at`: what arrived while it was hidden is read now. */
+  /** The page came back into view at `at`: what arrived while it was hidden or covered is read now. */
   Returned: { at: Schema.Number },
   Saw: { seq: Schema.Number },
   /** A `threads.see` that did not land (the server restarting, a handoff): the place keeps following, the next report catches up. */
@@ -6097,21 +6097,34 @@ const readSeen = (threadId: string): Stream.Stream<ThreadViewMessage, never, Ker
     ),
   )
 
-/** The page leaving view and coming back, with when; a page that opens hidden (a background tab) starts away. */
-const returns: Stream.Stream<ThreadViewMessage> = Stream.callback<ThreadViewMessage>(queue =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const onChange = () => {
-        const at = WallClock.currentTimeMillis()
-        Queue.offerUnsafe(queue, document.visibilityState === 'visible' ? ThreadViewMessage.Returned({ at }) : ThreadViewMessage.Left({ at }))
-      }
-      if (document.visibilityState !== 'visible') onChange()
-      document.addEventListener('visibilitychange', onChange)
-      return onChange
-    }),
-    onChange => Effect.sync(() => document.removeEventListener('visibilitychange', onChange)),
-  ).pipe(Effect.andThen(Effect.never)),
-)
+/**
+ * What the tab tells the model of its own view: away unless it is in view (`onScreen`, and the page visible), and a tab
+ * that was not away says nothing as it starts — only a tab that left hears of its return. A covered tab counts as away,
+ * so the thread behind another tab of its group reports nothing read.
+ */
+const viewMessage = (given: { readonly inView: boolean; readonly away: boolean; readonly at: number }): ThreadViewMessage | null =>
+  given.inView ? (given.away ? ThreadViewMessage.Returned({ at: given.at }) : null) : ThreadViewMessage.Left({ at: given.at })
+
+/**
+ * The page leaving view and coming back, with when. A page that opens hidden (a background tab) starts away, and so does
+ * a tab another one of its group covers (`onScreen` false); both report nothing until they are in view again.
+ */
+const returns = (onScreen: boolean, away: boolean): Stream.Stream<ThreadViewMessage> =>
+  Stream.callback<ThreadViewMessage>(queue =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const inView = () => onScreen && document.visibilityState === 'visible'
+        const onChange = () => {
+          const said = viewMessage({ inView: inView(), away, at: WallClock.currentTimeMillis() })
+          if (said !== null) Queue.offerUnsafe(queue, said)
+        }
+        onChange()
+        document.addEventListener('visibilitychange', onChange)
+        return onChange
+      }),
+      onChange => Effect.sync(() => document.removeEventListener('visibilitychange', onChange)),
+    ).pipe(Effect.andThen(Effect.never)),
+  )
 
 /** The conversation's text size when `web.fontSize` is unset or out of its range (the setting's Schema default). */
 const defaultFontSize = 14
@@ -6262,7 +6275,7 @@ const looked = (threadId: string, entries: ReadonlyArray<QueueEntry>): Stream.St
 const lookFor = (threadId: string, entries: ReadonlyArray<QueueEntry>) =>
   Stream.map(looked(threadId, entries), ({ id, state }) => ThreadViewMessage.QueueLooked({ threadId, id, state }))
 
-/** `panel` prefixes each key (the shell passes the panel id) and names the composer whose Answering chip the seat follows; `onScreen` is false for a tab another one covers. */
+/** `panel` prefixes each key (the shell passes the panel id) and names the composer whose Answering chip the seat follows; `onScreen` is false for a tab another one covers, and such a tab counts as away (`Left`) until it is shown. */
 const subscriptions = <M>(
   model: ThreadViewModel,
   wrap: (message: ThreadViewMessage) => M,
@@ -6373,7 +6386,11 @@ const subscriptions = <M>(
                         lookFor(threadId, unread).pipe(Stream.map(wrap)),
                       ),
                     ]),
-                Subscription.make(`${prefix}visible`, model.threadId, () => returns.pipe(Stream.map(wrap))),
+                // A tab another one covers starts away, and one that was away hears of its return: `away` is a dep so
+                // that the cover and the page's own visibility reach the model as the same `Left`/`Returned`.
+                Subscription.make(`${prefix}visible`, [model.threadId, onScreen, model.away !== null], ([, onScreen, away]) =>
+                  returns(onScreen, away).pipe(Stream.map(wrap)),
+                ),
                 // The authors' faces were read once; a picture changed since (theirs, saved here, or seen on coming back)
                 // reads them again, so the timeline redraws it with no reload (M44).
                 ...(facePeople(model).length === 0
@@ -7547,6 +7564,8 @@ export class ThreadViewPart {
   static readonly view = view
   /** The timeline rows a draw shows: what a test reads to see whether a "Since you left" line is drawn. */
   static readonly rows = rowsOf
+  /** What a tab announces about its own view: what a test reads to see that a covered tab counts as away. */
+  static readonly viewMessage = viewMessage
   static readonly placeAway = placeAway
   static readonly drawnAfter = drawnAfter
   /** What this page pressed into the queue, and how many wait there with the ones the server holds. */

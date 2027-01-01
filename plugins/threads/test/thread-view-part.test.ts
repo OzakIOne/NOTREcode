@@ -1652,6 +1652,61 @@ describe('a thread tab off screen', () => {
     assert.strictEqual(model.agentFrom, 41)
     assert.isNull(openThread(model, 't2', 't2', undefined).agentFrom)
   })
+
+  const fromAgent = (seq: number): ThreadMessage => ({ ...message(seq), author: { id: 'claude', kind: 'agent', installation: null } })
+  const arrival = (model: ThreadViewModel, seq: number) => send(model, received({ _tag: 'Delta', message: fromAgent(seq), cursor: seq }))
+  const seeing = (step: ReturnType<typeof send>) => step.commands.filter(command => command.name === 'SeeThread').map(argsOf)
+  const watchOf = (model: ThreadViewModel, onScreen: boolean) =>
+    ThreadViewPart.subscriptions(model, each => each, '', onScreen).find(each => each.name === 'visible')?.key
+  /** A thread read to its end (place 2, reported): in front, and on a page in view. */
+  const readTab = () => {
+    const known = send(
+      threadViewInitial('t1', 'Fix login'),
+      ThreadViewMessage.ReceivedContext({ me: 'alice', agentId: 'default', model: 'scripted/default', agents: {}, profiles: [] }),
+    ).model
+    const placed = send(known, ThreadViewMessage.ReceivedSeen({ thread: 't1', seq: 2, at: null })).model
+    const read = send(placed, received({ _tag: 'Snapshot', thread: 't1', messages: [message(1), fromAgent(2)], cursor: 2 })).model
+    return send(read, ThreadViewMessage.Saw({ seq: 2 })).model
+  }
+  /** The same thread, with another tab of its group in front of it: what the shell's cover flag turns into. */
+  const coveredTab = () => send(readTab(), ThreadViewMessage.Left({ at: 60_000 }))
+
+  // Owner ask: a thread behind another tab of its group was marked read although nobody looked at it.
+  it('a covered tab draws what it already holds, and reads nothing again', () => {
+    const covered = coveredTab()
+    assert.deepStrictEqual(covered.commands, [], 'the cover asks nothing of the server')
+    assert.deepStrictEqual(covered.model.messages.map(item => item.seq), [1, 2], 'what it holds stays')
+    assert.strictEqual(ThreadViewPart.rows(covered.model).length, ThreadViewPart.rows(readTab()).length, 'the same rows, drawn at once')
+  })
+
+  // Planted fault: drop what a covered tab receives and its reader opens on a hole once it is shown.
+  it('a covered tab keeps the messages that arrive while it is behind', () => {
+    const missed = arrival(coveredTab().model, 3)
+    assert.deepStrictEqual(missed.model.messages.map(item => item.seq), [1, 2, 3])
+  })
+
+  // Planted fault: gate `threads.see` on document visibility alone and a covered tab marks the thread read unseen.
+  it('a covered tab writes no `threads.see`: the cover counts as away', () => {
+    assert.deepStrictEqual(ThreadViewPart.viewMessage({ inView: false, away: false, at: 60_000 }), ThreadViewMessage.Left({ at: 60_000 }))
+    assert.strictEqual(ThreadViewPart.viewMessage({ inView: true, away: false, at: 60_000 }), null, 'a tab in view says nothing as it starts')
+    const covered = coveredTab()
+    assert.notStrictEqual(watchOf(covered.model, true), watchOf(covered.model, false), 'the cover starts its view watch again')
+    assert.deepStrictEqual(seeing(covered), [], 'the cover itself reports nothing')
+    assert.deepStrictEqual(seeing(arrival(covered.model, 3)), [], 'neither does a message that arrives while covered')
+    assert.strictEqual(arrival(covered.model, 3).model.seen.seq, 2, 'the place stands still')
+  })
+
+  // Planted fault: let a tab shown again keep away and the thread it showed stays unread; report per message and it reports twice.
+  it('a tab shown again reports once, up to the newest message on screen', () => {
+    const missed = arrival(coveredTab().model, 3)
+    const said = ThreadViewPart.viewMessage({ inView: true, away: true, at: 80_000 })
+    if (said === null) return assert.fail('a tab that was away hears of its return')
+    assert.deepStrictEqual(said, ThreadViewMessage.Returned({ at: 80_000 }))
+    const back = send(missed.model, said)
+    assert.deepStrictEqual(seeing(back), [{ threadId: 't1', seq: 3 }], 'one report, up to the newest on screen')
+    const answered = send(back.model, ThreadViewMessage.Saw({ seq: 3 })).model
+    assert.deepStrictEqual(seeing(send(answered, ThreadViewMessage.Returned({ at: 90_000 }))), [], 'a second look adds nothing')
+  })
 })
 
 describe('the thread view under playback', () => {
