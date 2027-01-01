@@ -143,6 +143,46 @@
       "since": "2027-01-01",
       "reason": "red twice on m1 in the main check of c71dffb0cc54 and again alone in run 90a03e486eb4ba6a: 10 s after its keeper was SIGKILLed, the fake CLI still runs under pid 1. Only the watcher's stopIfKeeperGone/orphanIfDead stops it then, and either that path is not reached or recordedCli refuses the pid; not settled. The same wait ran out in 2 of 4 runs on 2026-12-29 (KLV1), so no recent commit is the cause",
       "issue": "plans/17-verification-debt.md Q49"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-all.system.test.ts",
+      "name": "desktop: one line, one list, and the way back to the newest message never covered",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 in run 8305dea1b96fbc11 (and in run 35947f6736b6221f): the button to the newest message is covered at all 25 sample points by the open list at 1280x800. Probably from 204f96acb972, which moved the line over the messages; not bisected. The phone case stays green",
+      "issue": "plans/17-verification-debt.md Q53"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "desktop, the card alone, reader at the bottom",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -12 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "desktop, the card alone, reader scrolled up",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -12 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "phone, the card alone, reader at the bottom",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -4 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
+    },
+    {
+      "file": "plugins/threads/test/thread-line-parts.system.test.ts",
+      "name": "phone, the card alone, reader scrolled up",
+      "owner": "red-sweep (thread 94485557)",
+      "since": "2027-01-01",
+      "reason": "red on main c71dffb0cc54 (run 35947f6736b6221f): a message the reader sees moves by -4 px when the line appears with the card alone. Probably from 204f96acb972, which removed the 52 px space under the messages when the line is there; not bisected",
+      "issue": "plans/17-verification-debt.md Q52"
     }
   ]
 }
