@@ -191,7 +191,7 @@ Tests that fail first:
 - [ ] Add shared rows to the joined list after the first slice. The plugin and its operations are tracked
       under `shwpkgn2` in `plans/work/workstream-backends.md`. ^y29ppdzb
 - [ ] Rows from elsewhere on the Board view of Workstreams, and actions on them. ^mak4temx
-- [ ] A repository the board could not read is named in the joined list. ^7pv568ve
+- [x] A repository the board could not read is named in the joined list. Proof: plugins/workstream/test/sources.test.ts, a project no read could open is named once as a failed source ^7pv568ve
       Today `workstream.rows` leaves out `projects[].error` of the board, so the source says it answered in full.
 - [ ] `workstream.board` can answer an MCP caller with more than `tools.call` reads, also when only `thread` is given, because its default carries the changelog and every row. Bound it by default (no changelog, the named thread's rows, a page limit) and say in the answer how to ask for more; a test calls it through MCP over hundreds of work files and stays under the limit (orchestrator, mail 8a406ae6). ^bq5rd2wm
 
