@@ -4,6 +4,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
+import { RuntimeLocations } from '@notrecode/runtime-contracts/profile'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { workstreamPlugin } from '@notrecode/workstream'
 import { workstreamRows, workstreamSources } from '@notrecode/workstream/sources'
@@ -90,17 +91,24 @@ describe('the Shared source of the joined work list', () => {
     assert.deepStrictEqual(heldRows(listed({ name: 'sam', role: 'contributor' }, []), 'sam'), [])
   })
 
-  it.effect('is registered as data beside the board, and gone with its plugin', () =>
+  it.effect('is registered once this installation joined a shared list, and gone with its plugin', () =>
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const home = yield* fs.makeTempDirectoryScoped()
+      const keep = (connection: object) => fs.writeFileString(path.join(home, 'shared-work.json'), JSON.stringify(connection))
+      const kept = { address: 'http://localhost:9000', workspace: 'acme-docs', alias: 'secret:TEST' }
       yield* withPlugins([fixture(held)], kernel =>
         Effect.gen(function* () {
-          const sources = yield* kernel.invoke(workstreamSources, {})
-          assert.deepStrictEqual(
-            sources.filter(source => source.id === 'shared'),
-            [{ id: 'shared', title: 'Shared', icon: 'users', watch: null }],
-          )
+          const shared = Effect.map(kernel.invoke(workstreamSources, {}), sources => sources.filter(source => source.id === 'shared'))
+          // One listed source replaces the work files' own list, so an installation that never joined must not list this one.
+          assert.deepStrictEqual(yield* shared, [], 'never joined')
+          yield* keep(kept)
+          assert.deepStrictEqual(yield* shared, [], 'connected with a token, which names nobody: it can hold no task')
+          yield* keep({ ...kept, name: 'sam', role: 'contributor' })
+          assert.deepStrictEqual(yield* shared, [{ id: 'shared', title: 'Shared', icon: 'users', watch: null }], 'joined')
         }),
-      )
+      ).pipe(Effect.provideService(RuntimeLocations, { home, dataDir: home, project: null }))
       yield* Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
@@ -114,7 +122,7 @@ describe('the Shared source of the joined work list', () => {
           )
         }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
       })
-    }).pipe(Effect.provide(NodeServices.layer)),
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
   it.effect('puts the held tasks in the list the person reads, and nothing else of the shared list', () =>

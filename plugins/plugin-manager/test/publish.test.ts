@@ -203,7 +203,8 @@ describe('plugins publish (GitHub)', () => {
       yield* git(working, 'config', 'user.email', 'notrecode@example.invalid')
       yield* git(working, 'remote', 'add', 'origin', 'git@github.com:ada/bundled.git')
       yield* git(working, 'remote', 'set-url', '--push', 'origin', bare)
-      yield* git(working, 'add', '.')
+      // Forced: a person's own git settings may ignore `dist` everywhere, and this commit has to carry it.
+      yield* git(working, 'add', '--force', '.')
       yield* git(working, 'commit', '--quiet', '-m', 'bundled 1.0.0')
       const file = path.join(root, 'notrecode.catalog.json')
 

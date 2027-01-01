@@ -92,6 +92,13 @@ export const sharedClient = (directory: string, resolve: (alias: string) => Effe
     return { connection: remembered, service, result }
   }).pipe(Effect.mapError(error => (error instanceof SharedWorkFailure ? error : failure())))
   return {
+    /** Whether this installation joined under a name, from the kept file alone: nothing is asked of the service. */
+    joined: Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const kept = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Kept))(yield* fs.readFileString(yield* file))
+
+      return typeof kept.name === 'string'
+    }).pipe(Effect.orElseSucceed(() => false)),
     take: (input: typeof TakeInput.Type) =>
       current.pipe(
         Effect.flatMap(({ service }) => service.send({ ...input, _tag: 'Take' })),

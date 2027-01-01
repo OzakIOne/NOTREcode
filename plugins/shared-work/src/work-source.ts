@@ -51,7 +51,10 @@ const read = Effect.gen(function* () {
   return { rows: heldRows(list, list.me.name) }
 })
 
-export const sharedWorkSource = WorkSources.defineWorkSource({
-  source: { id: 'shared', title: 'Shared', icon: 'users', watch: null },
-  read,
-})
+/** `joined` says whether this installation has a name on a shared list: without one it holds no task, so no source shows. */
+export const sharedWorkSource = (joined: Effect.Effect<boolean>) =>
+  WorkSources.defineWorkSource({
+    source: { id: 'shared', title: 'Shared', icon: 'users', watch: null },
+    read,
+    listed: joined,
+  })

@@ -260,11 +260,11 @@ describe('web: the ask-the-user card in the timeline', () => {
                 [
                   'Open the question large',
                   'Fold the question',
-                  '1StagingShip to the staging cluster first',
-                  '2ProductionShip straight to production',
+                  'StagingShip to the staging cluster first1',
+                  'ProductionShip straight to production2',
                   'Attach files',
                   'Skip',
-                  'Send',
+                  'Submit',
                 ],
                 'the controls of a waiting question on a phone, in page order',
               )

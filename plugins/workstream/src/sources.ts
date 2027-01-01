@@ -232,16 +232,19 @@ const reasonOf = (source: WorkSource, cause: Cause.Cause<unknown>) => {
  * Registers a source of the joined list: put the result in its plugin's setup, each one through `whenLoaded` when that
  * plugin also runs without workstream. `read` runs as the caller, so what its operations hide from that caller stays
  * hidden here. A read that fails or takes too long becomes the reason the source has no rows, never the list's failure.
+ * `listed` is for a source that is on but not set up yet (no shared list joined): one listed source is enough to draw the
+ * joined list instead of the work files' own, so a source that can hold no row stays out of it.
  */
 const defineWorkSource = (definition: {
   readonly source: WorkSource
   readonly read: Effect.Effect<SourceAnswer, unknown, Kernel>
+  readonly listed?: Effect.Effect<boolean>
 }): ReadonlyArray<Contribution> => {
-  const { source, read } = definition
+  const { source, read, listed = Effect.succeed(true) } = definition
   return [
     contribute(workstreamSources).finalize({
       name: source.id,
-      map: sources => Effect.succeed([...sources.filter(each => each.id !== source.id), source]),
+      map: sources => Effect.map(listed, shown => [...sources.filter(each => each.id !== source.id), ...(shown ? [source] : [])]),
     }),
     contribute(workstreamRows).impl({
       name: source.id,

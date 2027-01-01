@@ -225,8 +225,9 @@ export const sharedWorkPlugin = () =>
         contribute(sharedList).impl({ name: 'service', strength: 'default', run: () => installed(client.list) }),
         contribute(sharedDisconnect).impl({ name: 'service', strength: 'default', run: () => installed(client.disconnect) }),
         whenLoaded(exposures),
-        // Its own rows in the Workstreams list (`workstream.sources`, source `Shared`), only while Workstreams is on.
-        ...sharedWorkSource.map(whenLoaded),
+        // Its own rows in the Workstreams list (`workstream.sources`, source `Shared`), only while Workstreams is on and
+        // this installation joined a shared list.
+        ...sharedWorkSource(locations === null ? Effect.succeed(false) : client.joined.pipe(Effect.provide(services))).map(whenLoaded),
         contributeUi({ plugin: 'shared-work', entries: [sharedPage, sharedItem] }),
       ]
     }),
