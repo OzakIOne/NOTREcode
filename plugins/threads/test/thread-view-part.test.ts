@@ -339,8 +339,7 @@ describe('thread view messages', () => {
     })
 
     it('a turn the press cannot reach: the row says when the agent reads the message, in the words Send all gives it', () => {
-      const answered = (reason: 'step-end' | 'turn-end') =>
-        send(send(queued, pressNow).model, SteerAnswer.shown('m1', { delivered: false, reason })).model
+      const answered = (reason: 'step-end' | 'turn-end') => send(send(queued, pressNow).model, SteerAnswer.shown('m1', { delivered: false, reason })).model
       assert.deepStrictEqual(answered('step-end').steers, { m1: { state: 'queued', mode: 'next-step', refused: 'Sent, read at the next step' } })
       assert.deepStrictEqual(answered('turn-end').steers, { m1: { state: 'queued', mode: 'next-step', refused: 'Sent, read when this turn ends' } })
     })

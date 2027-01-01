@@ -299,8 +299,7 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
       }),
     ]
   }
-  if (!drawsEverySend(model))
-    return noTurn ? [seat({ ...queue, disabled: empty && model.pending.length === 0 })] : [seat(stop)]
+  if (!drawsEverySend(model)) return noTurn ? [seat({ ...queue, disabled: empty && model.pending.length === 0 })] : [seat(stop)]
   const steer: ButtonSpec = {
     id: queues ? 'steer' : 'send',
     label: spoken(noRun ? 'Steer now, once the turn has started' : `Steer now (${queues ? (model.modifierHeld ? '⌘/Ctrl+Enter' : 'Alt+Enter') : 'Enter'})`),

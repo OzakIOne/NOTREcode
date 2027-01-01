@@ -745,10 +745,7 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkMode
             .attr('data-tip-when', described === undefined ? 'cut' : undefined)
             .children(current?.command === undefined || described !== undefined ? line : CommandLines.inline(h, current.command)),
           current?.status === 'running' &&
-            h.span
-              .class(classes(styles.leaving, styles.leavingAlone))
-              .attr('data-part', 'working-leaving')
-              .children('goes on in the background'),
+            h.span.class(classes(styles.leaving, styles.leavingAlone)).attr('data-part', 'working-leaving').children('goes on in the background'),
           current?.command !== undefined && h.span.class(styles.copy).children(CommandLines.copyButton(h, current.command)),
           others > 0 && h.span.class(styles.more).attr('data-part', 'working-more').children(`+${others} running`),
           stop?.failed === true &&

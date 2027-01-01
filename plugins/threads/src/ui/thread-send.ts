@@ -158,9 +158,7 @@ export class SteerAnswer {
     if (answer.delivered) return ThreadViewMessage.SteerTaken()
     if (answer.reason === 'not-answering') return ThreadViewMessage.SteerSlow({ messageId })
     const readAt = answer.reason ?? 'turn-end'
-    return all
-      ? ThreadViewMessage.SteerWaits({ messageId, readAt })
-      : ThreadViewMessage.SteerRefused({ messageId, reason: sentWords(1, readAt) })
+    return all ? ThreadViewMessage.SteerWaits({ messageId, readAt }) : ThreadViewMessage.SteerRefused({ messageId, reason: sentWords(1, readAt) })
   }
 }
 
