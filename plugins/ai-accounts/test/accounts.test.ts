@@ -159,8 +159,7 @@ describe('accounts.add', () => {
 // Owner ask gs5pcb4p: a newly added account becomes its provider's default only when it is the first account of that kind;
 // adding a second or later one never changes the default, and a default a person chose is never overwritten.
 describe('the first account of a kind is its default', () => {
-  const defaultOf = (kernel: KernelShape, kind: 'claude' | 'codex') =>
-    Effect.map(kernel.invoke(accountsSelect, { kind }), selection => selection.account.id)
+  const defaultOf = (kernel: KernelShape, kind: 'claude' | 'codex') => Effect.map(kernel.invoke(accountsSelect, { kind }), selection => selection.account.id)
 
   it.effect('the first account of a kind is its default; a second one does not take it', () =>
     Effect.gen(function* () {
