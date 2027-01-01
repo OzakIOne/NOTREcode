@@ -416,10 +416,7 @@ export const AccountsNoDeps = AccountsDef.make({
     ClickedAddFound: $ => $.evolve({ busy: true, error: '' }).run(AddFound.make(foundSources($.model))),
     Imported: $ => $.evolve({ busy: false, unticked: [], error: '', asked: $.model.asked + 1 }).emit(AccountsEvents.Changed()),
   },
-  subscriptions: ({ model }) => [
-    Subscription.make('accounts', model.asked, accountsRead),
-    Subscription.make('settingsAccount', openedByAddress()),
-  ],
+  subscriptions: ({ model }) => [Subscription.make('accounts', model.asked, accountsRead), Subscription.make('settingsAccount', openedByAddress())],
   view: (h, model) => {
     const scope = h.props.scope ?? 'accounts'
     const id = (name: string) => `${scope}-${name}`
