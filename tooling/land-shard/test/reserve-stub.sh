@@ -17,7 +17,6 @@ unset FAKE_HOST
 # this fake fleet starts from none of them.
 unset $(compgen -v | grep -E '^(SHARD|LANDER)_')
 mkdir -p "$S/bin" "$S/hosts" "$S/tree" "$S/hosts/wsl-box@wsl-box" "$S/hosts/me@build-box"
-mkdir -p "$S/tree/tooling/land-shard" && cp "$(dirname "$SU")/gate-clock.sh" "$S/tree/tooling/land-shard/"
 export FAKE_ROOT=$S SHARD_HOSTS_FILE=$S/hosts.tsv SHARD_DURATIONS=$S/results.json SHARD_REMOTE_ROOT=fleet/ci SHARD_PNPM=$S/bin/pnpm PATH=$S/bin:$PATH
 
 printf '{"version":1,"projects":{"unit":{"files":{"a.test.ts":{"duration":40000},"b.test.ts":{"duration":9000},"c.test.ts":{"duration":9000},"d.test.ts":{"duration":9000},"e.test.ts":{"duration":9000},"f.test.ts":{"duration":5000}}}}}' >"$S/results.json"
@@ -62,10 +61,7 @@ files=(); for a in "$@"; do case $a in *.test.ts) files+=("$a") ;; esac; done
 echo "$host ${files[*]}" >>"$FAKE_ROOT/calls"
 echo "$host ${VITEST_FS_MODULE_CACHE:-on}" >>"$FAKE_ROOT/calls.cache"
 case " $* " in *" --pool"*) echo "$host" >>"$FAKE_ROOT/calls.pool" ;; esac
-echo "$host ${NOTRECODE_YIELD_TO_GATE:-no}" >>"$FAKE_ROOT/calls.yield"
 [ -e "$FAKE_ROOT/dies-$host" ] && { echo "Killed"; exit 137; }
-# A landing that starts meanwhile takes its lock the way land-git.sh does.
-[ -e "$FAKE_ROOT/gate-starts" ] && mkdir "$NOTRECODE_YIELD_TO_GATE" 2>/dev/null && echo "taken beside ${#files[@]}" >>"$FAKE_ROOT/gate-starts"
 [ -e "$FAKE_ROOT/hangs" ] && { echo " ✓ |unit| ${files[0]} (1 test) 3ms"; sleep 60; }
 [ -e "$FAKE_ROOT/lasts" ] && sleep 1.2
 red=0
@@ -111,8 +107,6 @@ SHARD_LANDING_POLL=0.2 SHARD_LANDING_WAIT=1 node "$SU" "$S/tree" "$out" >/dev/nu
 check "a gate that outlasts the wait: rc 75 (host failure, no red) after the bound, note says it waited" '[ "$rc" = 75 ] && [ "$took" -ge 1 ] && [ "$took" -lt 15 ] && grep -q "waited [0-9]*s for a landing gate to end" "$out/shards.note" && [ ! -s "$S/calls" ]'
 
 check "a gate reads Vitest's module cache on every host" '[ -s "$S/calls.cache" ] && ! grep -qv " on$" "$S/calls.cache"'
-check "a gate's own shards never give way to a gate" '[ -s "$S/calls.yield" ] && ! grep -qv " no$" "$S/calls.yield"'
-
 fi
 echo "pass=$pass fail=$fail"
 [ "$fail" = 0 ]

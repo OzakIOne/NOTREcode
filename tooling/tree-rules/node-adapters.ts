@@ -221,9 +221,6 @@ export const adapters: ReadonlyArray<string> = [
   // calls neither, and their reads are the ones no trace in this process can see.
   "tooling/vitest/trace-reads.ts: from 'node:child_process",
   "tooling/vitest/trace-reads.ts: from 'node:worker_threads",
-  // main's full run waits for a landing gate between two test files: the wait blocks the test worker before the next file
-  // is imported, which no Effect service can do (they are async, and a previous file's fake timers would hold them).
-  "tooling/vitest/yield-to-gate.ts: from 'node:fs",
   // The hard bench task set's starting programs: each `fixtures/<task>/test/*.test.js` is the workspace content the eval
   // hands to the agent under test, which edits it, and the task's `node --test` scorer runs it in a child process. The
   // imports are that child's, not this repository's — task data, the same escape as the codemode fixtures below. The
@@ -490,9 +487,6 @@ export const processReaders: ReadonlyArray<string> = [
   // The ledger-mirror bench takes the ledger copy and its run count from `argv`, as `node … run.ts <ledger> --runs 3`;
   // the import it measures is `makeLedgerMirror` through Effect services.
   'verification/bench/ledger-mirror/run.ts',
-  // A Vitest setup file, loaded in the test worker before any Effect runs: it reads the lock folder from its environment
-  // and asks with signal 0 whether the gate's pid lives, synchronously (its `node:fs` entry above says why).
-  'tooling/vitest/yield-to-gate.ts',
   // A measured CLI child prints its own resident memory as it exits, from the hook this bench gives it on its command line:
   // no Effect runtime of ours lives in that child, and Linux carries the parent's peak into `resourceUsage().maxRSS`.
   'verification/bench/slim-distribution/measure.ts',

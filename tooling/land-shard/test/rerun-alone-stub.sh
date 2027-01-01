@@ -20,7 +20,7 @@ check() { if eval "$2"; then echo "ok   $1"; pass=$((pass + 1)); else echo "FAIL
 unset FAKE_HOST
 # A Mac in French writes its load 13,92.
 export LANG=fr_FR.UTF-8; unset LC_ALL LC_NUMERIC
-mkdir -p "$S/bin" "$S/hosts" "$S/tree/tooling/land-shard" && cp "$HERE/gate-clock.sh" "$S/tree/tooling/land-shard/"
+mkdir -p "$S/bin" "$S/hosts" "$S/tree"
 export FAKE_ROOT=$S SHARD_HOSTS_FILE=$S/hosts.tsv SHARD_REMOTE_ROOT=fleet/ci
 
 cat >"$S/bin/ssh" <<'EOF'
@@ -48,7 +48,6 @@ host=${FAKE_HOST:-local}
 files=()
 [ -e "$FAKE_ROOT/dies-$host" ] && { echo "Killed"; exit 137; }; for a in "$@"; do case $a in *.test.ts) files+=("$a") ;; esac; done
 echo "$host ${files[*]}" >>"$FAKE_ROOT/calls"
-echo "$host ${NOTRECODE_YIELD_TO_GATE:-no} ${VITEST_FS_MODULE_CACHE:-on} $*" >>"$FAKE_ROOT/calls.how"
 [ -e "$FAKE_ROOT/runs-forever-$host" ] && { echo $$ >"$FAKE_ROOT/forever.pid"; while :; do sleep 0.2; done; }
 reds=()
 for f in "${files[@]}"; do
