@@ -93,6 +93,8 @@ interface FormOptions<M> extends BodyOptions<M> {
   readonly skip: M
   /** The answer button's words: the Questions panel's "Answer"; a form above the box names it "Submit", as its batch does. */
   readonly answerLabel?: string
+  /** A docked form: its questions scroll in their own box and the answer row sits below it, never over them. */
+  readonly scroll?: boolean
 }
 
 interface ActionsOptions<M> {
@@ -129,6 +131,21 @@ const stickyActions = css.class({
 
 const styles = {
   area: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
+  /**
+   * A docked form's questions and choices: their own scrolling box, so the row that sends the answer sits below it and never
+   * lies over an option (owner, the docked Submit over "Change permissions"). Its room is the dock's (`thread-panel-part.ts`).
+   */
+  scrollBody: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 1,
+    flex: '0 1 auto',
+    minHeight: 0,
+    maxHeight: 'max(120px, calc(50dvh - 170px))',
+    phone: { maxHeight: 'max(120px, calc(60dvh - 230px))' },
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+  }),
   /** The choices, one 32 px row each on a pointer (44 on touch), with no gap: a list, not separate buttons. */
   choices: css.class({ display: 'flex', flexDirection: 'column', gap: 0 }),
   choice: css.class({
@@ -757,10 +774,20 @@ export class QuestionAnswer {
       .dropTarget(fileDrop)
       .on('drop', ({ files }) => options.onFile({ _tag: 'Add', files }))
       .children(
-        ...QuestionAnswer.body(h, {
-          ...options,
-          onSend: QuestionAnswer.ready(options.draft, options.allowCustom) && !options.busy ? options.answer : undefined,
-        }),
+        options.scroll === true
+          ? h.div
+              .class(styles.scrollBody)
+              .attr('data-question-scroll', '')
+              .children(
+                ...QuestionAnswer.body(h, {
+                  ...options,
+                  onSend: QuestionAnswer.ready(options.draft, options.allowCustom) && !options.busy ? options.answer : undefined,
+                }),
+              )
+          : QuestionAnswer.body(h, {
+              ...options,
+              onSend: QuestionAnswer.ready(options.draft, options.allowCustom) && !options.busy ? options.answer : undefined,
+            }),
         QuestionAnswer.actions(h, {
           id: options.id,
           busy: options.busy,
@@ -768,6 +795,8 @@ export class QuestionAnswer {
           answerLabel: options.answerLabel ?? 'Answer',
           answer: options.answer,
           skip: options.skip,
+          // In its own scrolling box the row stays in the flow below it; sticky would lie over the options.
+          sticky: options.scroll !== true,
         }),
       )
 

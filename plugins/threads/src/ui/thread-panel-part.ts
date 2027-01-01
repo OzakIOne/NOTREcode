@@ -2060,7 +2060,7 @@ const styles = {
     // A batch of questions: the dock takes the room the first whole question needs, a little over half the window, while
     // the messages keep a strip above it (owner, ask 4p8hfqrx; `question-card.ts`, `batchBody`). No floor: a floor of
     // 200 px pushed the composer out of a 440 px window.
-    '&:has([data-question-batch])': { maxHeight: 'min(calc(50dvh + 32px), calc(100dvh - 328px))' },
+    '&:has([data-question-batch], [data-question-scroll])': { maxHeight: 'min(calc(50dvh + 32px), calc(100dvh - 328px))' },
     // On a short window (under 520 px) the batch takes half the window: its questions scroll inside it, and the card keeps its
     // head and Skip/Submit row (`question-card.ts`). The run line above it hides there (`conversation`), so the room goes to
     // the card (owner, 2026-12-31: the card says the turn waits on answers; the line comes back when the batch is answered).
@@ -2073,7 +2073,7 @@ const styles = {
     // questions takes 60dvh (`question-card.ts`, `batchBody`).
     phone: {
       '&:has([data-part="context-strip"] button)': { maxHeight: '40dvh' },
-      '&:has([data-question-batch])': { maxHeight: '60dvh' },
+      '&:has([data-question-batch], [data-question-scroll])': { maxHeight: '60dvh' },
       '@media (max-height: 520px)': {
         '&:has([data-question-batch])': { maxHeight: 'none', flex: '1 1 0', minHeight: 0 },
       },

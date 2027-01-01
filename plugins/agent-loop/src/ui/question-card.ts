@@ -1449,6 +1449,8 @@ export const QuestionCardNoDeps = Def.make({
             multiSelect: question.multiSelect,
             allowCustom: question.allowCustom,
             answerLabel: 'Submit',
+            // Docked, the choices scroll in their own box and Submit stays in the flow below them (`QuestionAnswer.scrollBody`).
+            scroll: docked,
             draft,
             pictureOf: pictureOf(question),
             proposal: question.proposal === undefined ? null : { messageId: question.proposal.messageId, text: QuestionAnswer.wordsOf(question.proposal) },
