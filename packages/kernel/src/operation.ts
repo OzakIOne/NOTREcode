@@ -28,6 +28,8 @@ export interface PersonOnlyMark {
   readonly undo: string
   /** Set only when full access must not open it, with the reason. */
   readonly stays?: PersonOnlyStays
+  /** `refused` where a guest decides nothing for the installation (what `callerDecides` said); a guest passes otherwise. */
+  readonly guests?: 'refused'
 }
 
 export interface OperationDef<I, O, E, K extends Kind> {

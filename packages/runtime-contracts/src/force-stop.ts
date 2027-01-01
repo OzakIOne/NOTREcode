@@ -28,6 +28,9 @@ export const ownCleanup: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Eff
  * Who may stop with `force`, for each operation that takes it (`agent.interrupt`, `runs.stop`): both reach any thread,
  * and a forced stop also ends that thread's background commands, so it is a person's to decide. An agent of this
  * installation has it only in full access, where nothing asks a person. A stop without `force` is not this rule's.
+ * It keeps its own check instead of `PersonGate` (orchestrator's decision, 2027-01-01): the gate passes only the owner's
+ * agent of the calling turn, and this rule already passes any agent of this installation in full access, which the
+ * gate would narrow.
  * `modeRead` is the approvals plugin's read of the mode, named by the plugin that adds the guard.
  */
 export const forceStopGuard = (modeRead: string) =>

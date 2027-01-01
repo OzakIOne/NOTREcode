@@ -182,11 +182,37 @@ const tellOwner = Effect.fn('person gate notice publish')(function* (participant
   }).pipe(withInvocation({ participant: gateProducer, scope, correlationId: `person-gate:${correlationId}` }), Effect.provideService(CallerGrant, undefined))
 })
 
+/** Set while a marked operation runs: a marked call it makes in turn (a cockpit write through its forge seam) is the same step. */
+const InsideMarked = Context.Reference<boolean>('notrecode/PersonGateInsideMarked', { defaultValue: () => false })
+
+/** One step a hand-written check guards: the words a mark would carry and the operation it belongs to. */
+export interface PersonGateStep extends PersonOnlyMark {
+  readonly operation: string
+}
+
+const isGuestCaller = Effect.map(CurrentInvocation, ({ participant }) => isGuestSubject(participant.id))
+
+/** Whether the caller may take `step`: a person (not a guest when the step refuses guests), or the owner's agent in full access unless it `stays`. */
+const allows = Effect.fn('person gate allows')(function* (step: PersonGateStep) {
+  const answer = yield* PersonGate.decides
+  if (answer === 'person') return step.guests !== 'refused' || !(yield* isGuestCaller)
+
+  return answer === 'full-access' && step.stays === undefined
+})
+
+/** The refusal of `step` to the caller, with the reason a `stays` step is refused also in full access and the step to ask for. */
+const refusalOf = Effect.fn('person gate refusal')(function* (step: PersonGateStep) {
+  const { participant } = yield* CurrentInvocation
+  if (isGuestSubject(participant.id)) return `a guest cannot call ${step.operation}: only a person of this installation may. Ask the person to ${step.step}.`
+
+  return refusal(participant, step.operation, step, yield* PersonGate.decides)
+})
+
 /**
- * The shared gate. `decides` answers who is deciding; `require` is the same check a hand-written guard would make, for
- * a step no mark can name (a field of the input, one row of many): it allows a person, allows the owner's agent in full
- * access unless the step `stays` a person's, and refuses everyone else with the step to ask for. A `require` that allows
- * the agent does not tell the owner by itself: mark the operation `personOnly` for that.
+ * The shared gate. `decides` answers who is deciding. For a step no mark can name (a field of the input, one row of
+ * many) a hand-written check asks `require` (an admit verdict) or `allows` with `refusal` (its own error), and after the
+ * step succeeded calls `tell`: a mark does both by itself. Each allows a person and the owner's own agent in full access
+ * unless the step `stays` a person's, and refuses everyone else with the step to ask for.
  */
 export class PersonGate {
   /** Whether the owner's own agent in full access makes this call, read through `turn`: what `approvals.fullAccessAgent` answers. */
@@ -200,12 +226,22 @@ export class PersonGate {
     return agent ? 'full-access' : 'refused'
   })
 
-  static readonly require = Effect.fn('person gate require')(function* (input: { readonly operation: string } & PersonOnlyMark) {
-    const answer = yield* PersonGate.decides
-    if (answer === 'person' || (answer === 'full-access' && input.stays === undefined)) return Verdict.allow
-    const { participant } = yield* CurrentInvocation
+  static readonly allows = allows
 
-    return Verdict.deny(refusal(participant, input.operation, input, answer))
+  static readonly refusal = refusalOf
+
+  static readonly require = Effect.fn('person gate require')(function* (step: PersonGateStep) {
+    return (yield* allows(step)) ? Verdict.allow : Verdict.deny(yield* refusalOf(step))
+  })
+
+  /**
+   * Tells the owner that their agent took `step`, after it succeeded; nothing for a person, nor inside a marked operation,
+   * whose own notice covers it. Publishing never fails the step.
+   */
+  static readonly tell = Effect.fn('person gate tell')(function* (step: PersonGateStep) {
+    const { participant } = yield* CurrentInvocation
+    if (Participants.actsAsPerson(participant) || (yield* InsideMarked)) return
+    yield* tellOwner(participant, step.operation, step)
   })
 }
 
@@ -227,9 +263,6 @@ const personOnlyGuard = contributeEach({
     },
   }),
 })
-
-/** Set while a marked operation runs: a marked call it makes in turn (a cockpit write through its forge seam) is the same step. */
-const InsideMarked = Context.Reference<boolean>('notrecode/PersonGateInsideMarked', { defaultValue: () => false })
 
 /** Marks the run of a unary marked operation, so the notice of a marked call inside it is left to the outer one. */
 const personOnlyOuter = contributeEach({
