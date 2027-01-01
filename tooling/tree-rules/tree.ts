@@ -34,6 +34,7 @@ import { scrollWrites } from './rules/scroll-writes.ts'
 import { pagePolls } from './rules/page-polls.ts'
 import { serveOwner } from './rules/serve-owner.ts'
 import { askingGuards } from './rules/asking-guards.ts'
+import { personGuards } from './rules/person-guards.ts'
 import { setupLoops } from './rules/setup-loops.ts'
 import { signalWatches } from './rules/signal-watches.ts'
 import { hoverRules, pageWideHasRules, paneRecipes, tapSeats } from './rules/styles.ts'
@@ -79,6 +80,7 @@ const rules: ReadonlyArray<TreeRule> = [
   pathClimbs,
   serveOwner,
   askingGuards,
+  personGuards,
   setupLoops,
   urlState,
   clickable,

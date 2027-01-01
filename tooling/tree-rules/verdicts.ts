@@ -27,6 +27,7 @@ import { conflictMarkers, jjSpawns, shellPolls } from './rules/scripts.ts'
 import { scrollWrites } from './rules/scroll-writes.ts'
 import { ownerVariable, serveOwner } from './rules/serve-owner.ts'
 import { askingGuards } from './rules/asking-guards.ts'
+import { personGuards } from './rules/person-guards.ts'
 import { setupLoops } from './rules/setup-loops.ts'
 import { signalWatches } from './rules/signal-watches.ts'
 import { hoverRules, pageWideHasRules, paneRecipes, tapSeats } from './rules/styles.ts'
@@ -40,6 +41,7 @@ import { nameVerdict } from './name-verdict.ts'
 import { nodeVerdicts } from './node-verdicts.ts'
 import { pageVerdicts } from './page-verdicts.ts'
 import { askingGuardVerdict } from './asking-guard-verdict.ts'
+import { personGuardVerdict } from './person-guard-verdict.ts'
 import { setupLoopVerdict } from './setup-loop-verdict.ts'
 import { signalWatchVerdict } from './signal-watch-verdict.ts'
 
@@ -92,6 +94,7 @@ const floors: ReadonlyArray<readonly [Pick<TreeRule, 'id' | 'reads'>, number]> =
   [pathClimbs, 3000],
   [serveOwner, 100],
   [askingGuards, 500],
+  [personGuards, 500],
   [setupLoops, 500],
   [urlState, 200],
   [clickable, 200],
@@ -274,6 +277,7 @@ const verdicts: ReadonlyArray<TreeVerdict> = [
   ...pageVerdicts,
   nameVerdict,
   askingGuardVerdict,
+  personGuardVerdict,
   setupLoopVerdict,
   signalWatchVerdict,
   lineVerdict(
