@@ -1,7 +1,7 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, Redacted, Schema } from 'effect'
 import SharedIsland, {
   ConnectShared,
   InviteContributor,
@@ -405,7 +405,7 @@ describe('Shared page', () => {
         .type(Locator.attr('data-shared-invitee'), 'kim')
         .click(Locator.attr('data-shared-invite'))
         .expectExact(InviteContributor.make({ name: 'kim' }))
-        .resolve(InviteContributor, SharedMessage.Invited({ invitation: { link, endsAt: now + 48 * hour } }))
+        .resolve(InviteContributor, SharedMessage.Invited({ invitation: { link: Redacted.make(link), endsAt: now + 48 * hour } }))
         .expect(Locator.attr('data-shared-invitation-link'))
         .toHaveAttribute('type', 'password')
         .expect(Locator.attr('data-shared-invitation-link'))
@@ -418,6 +418,20 @@ describe('Shared page', () => {
         .click(Locator.attr('data-shared-invite-reveal'))
         .expect(Locator.attr('data-shared-invitation-link'))
         .toHaveAttribute('type', 'text')
+    }),
+  )
+
+  // Page state is data a replay, an export or a log may hold, so the one link that joins the workspace never reaches it
+  // in the clear. Planted fault: unwrap it into the message, and the model keeps an invitation anyone could use.
+  it.effect('story: the invitation stays redacted in the message and in the model, and only the field reads it', () =>
+    Effect.gen(function* () {
+      const link = 'https://work.example.com/workspaces/my-project#work-invitation-' + '0'.repeat(64)
+      const invited = SharedMessage.Invited({ invitation: { link: Redacted.make(link), endsAt: now + 48 * hour } })
+      assert.notInclude(JSON.stringify(Schema.encodeSync(SharedWorkNoDeps.message)(invited)), link, 'what a message carries is the marker')
+      const s = yield* Story.make(SharedWorkNoDeps, {})
+      s.resolve(ReadShared, SharedMessage.NotJoined({})).send(invited)
+      assert.notInclude(JSON.stringify(Schema.encodeSync(SharedWorkNoDeps.model)(s.model)), link, 'and so is what the page keeps')
+      assert.strictEqual(Redacted.value(s.model.invitation?.link ?? Redacted.make('')), link, 'the field draws it from the redacted value')
     }),
   )
 

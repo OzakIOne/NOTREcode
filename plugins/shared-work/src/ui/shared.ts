@@ -36,8 +36,15 @@ type Row = Listed['items'][number]
 const OpenTasks = sharedOpenTasks.output
 type OpenTasks = typeof OpenTasks.Type
 
-/** One contributor invitation as the page shows it: the masked link, and when it ends. */
-const Invitation = Schema.Struct({ link: Schema.String, endsAt: Schema.Int })
+/**
+ * One contributor invitation as the page shows it: the masked link, and when it ends. The link stays a `Redacted` in the
+ * message and in the model, whose encoded side is the marker alone: page state is data a replay, an export or a log may
+ * hold, and only the field that draws it reads the value out.
+ */
+const Invitation = Schema.Struct({
+  link: Schema.Redacted(Schema.String).annotate({ description: 'The invitation link: show it once, in a masked field, and send it privately.' }),
+  endsAt: Schema.Int,
+})
 type Invitation = typeof Invitation.Type
 
 /** The reviewed text of the chosen tasks: what Share sends, bound to the exact lines the person read. */
@@ -286,7 +293,7 @@ export class InviteContributor extends Command.Service<InviteContributor>()('sha
       return ({ name }) =>
         client.invoke(sharedInvite, { name }).pipe(
           Effect.match({
-            onSuccess: answer => SharedMessage.Invited({ invitation: { link: Redacted.value(answer.link), endsAt: answer.endsAt } }),
+            onSuccess: answer => SharedMessage.Invited({ invitation: { link: answer.link, endsAt: answer.endsAt } }),
             onFailure: error => SharedMessage.InviteFailed({ message: describeError(error) }),
           }),
         )
@@ -533,7 +540,7 @@ const invite = (h: Html.H<typeof SharedMessage.Type>, model: SharedModel, now: n
                 .attr('spellcheck', 'false')
                 .attr('data-shared-invitation-link', '')
                 .class(styles.input)
-                .value(invitation.link),
+                .value(Redacted.value(invitation.link)),
             ),
             h.p.class(styles.hint).children(`It works once, and it ends ${timeLeft(invitation.endsAt, now)}. It is not shown again.`),
             h.div.class(styles.actions).children(
