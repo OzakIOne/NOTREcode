@@ -108,11 +108,7 @@ const endLeftBehind = Effect.fn('claude session end left behind')(function* (inp
   /** Whether a person chose another account for the thread than the one a session runs on. */
   readonly leftBehind: (account: string | null) => Effect.Effect<boolean>
 }) {
-  const found = yield* Effect.forEach(
-    yield* sessionIds(input.home),
-    id => KeeperClient.find({ home: input.home, runId: id }),
-    { concurrency: 'unbounded' },
-  )
+  const found = yield* Effect.forEach(yield* sessionIds(input.home), id => KeeperClient.find({ home: input.home, runId: id }), { concurrency: 'unbounded' })
   const mine = found.flatMap(each => (Option.isSome(each) && each.value.threadId === input.threadId && reapRank(each.value) !== null ? [each.value] : []))
   let ended = 0
   yield* Effect.forEach(

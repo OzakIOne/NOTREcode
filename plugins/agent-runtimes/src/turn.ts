@@ -2513,8 +2513,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         const rows = Option.flatMap(read, decodeRoutingRows)
         if (Option.isNone(rows)) return false
         /** Whether the next turn may run as `chosen` at all: the agent's own set of accounts bounds every lease of it. */
-        const reachable = (chosen: string) =>
-          input.accounts === undefined || input.accounts.rest === 'any' || input.accounts.ids.includes(chosen)
+        const reachable = (chosen: string) => input.accounts === undefined || input.accounts.rest === 'any' || input.accounts.ids.includes(chosen)
         // The choice the session does not honour: a row a person pinned to another account than the one this session runs on.
         const chosen = rows.value.accounts.filter(row => row.pinned && row.account !== account && reachable(row.account))
         if (chosen.length === 0) return false
@@ -2524,13 +2523,11 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         const takes = yield* Effect.forEach(
           choices,
           choice =>
-            kernel
-              .invokeEncoded('accounts.next', { thread: input.threadId, kind: choice.kind })
-              .pipe(
-                withInvocation(as),
-                Effect.map(answer => Option.exists(decodeNextAccount(answer), next => next.next?.account === choice.account)),
-                Effect.orElseSucceed(() => false),
-              ),
+            kernel.invokeEncoded('accounts.next', { thread: input.threadId, kind: choice.kind }).pipe(
+              withInvocation(as),
+              Effect.map(answer => Option.exists(decodeNextAccount(answer), next => next.next?.account === choice.account)),
+              Effect.orElseSucceed(() => false),
+            ),
           { concurrency: 'unbounded' },
         )
 

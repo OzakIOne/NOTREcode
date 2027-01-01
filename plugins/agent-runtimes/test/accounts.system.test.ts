@@ -286,8 +286,7 @@ const accountRouter = (input: {
             const [chosen, routed, spent] = [yield* chosenNow, yield* routedNow, yield* cannotTake]
             // One kind at a time, as the plugin ranks it (`pinnedFor` reads the thread's row of that kind): a choice of
             // another kind says nothing about the accounts of this one.
-            const ofKind = (id: string | null) =>
-              id === null || (request.kind !== undefined && kindOf(id) !== request.kind) ? null : id
+            const ofKind = (id: string | null) => (id === null || (request.kind !== undefined && kindOf(id) !== request.kind) ? null : id)
             const usable = [ofKind(chosen), ofKind(routed)].find((id): id is string => id !== null && !spent.has(id)) ?? null
 
             return {
@@ -844,9 +843,7 @@ const warmAccounts = (options: { readonly profile?: string } = {}) =>
       const held = (text: string, stated: { readonly route?: StatedRoute } = {}) =>
         Effect.gen(function* () {
           yield* post(thread.id, text)
-          const running = yield* Effect.forkChild(
-            kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true, ...named, ...stated }),
-          )
+          const running = yield* Effect.forkChild(kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true, ...named, ...stated }))
           yield* linesOf(files.inputs).pipe(
             Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: lines => lines.length > 0, times: 200 }),
             Effect.timeout('10 seconds'),

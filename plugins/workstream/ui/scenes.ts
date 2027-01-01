@@ -220,13 +220,7 @@ const joinedSources = [
 
 const rowsOf = (source: string, output: WorkRows) => ({ operation: 'workstream.rows', input: { source }, reply: { ok: true as const, output } })
 
-const joined = [
-  sourcesAre(joinedSources),
-  rowsOf('backlog', cards),
-  rowsOf('task-collab', unread),
-  rowsOf('shared', heldTasks),
-  ...board(populated).slice(1),
-]
+const joined = [sourcesAre(joinedSources), rowsOf('backlog', cards), rowsOf('task-collab', unread), rowsOf('shared', heldTasks), ...board(populated).slice(1)]
 
 export default defineScenes({
   plugin: 'workstream',
@@ -255,6 +249,12 @@ export default defineScenes({
       viewport: 'desktop',
       fixtures: joined,
     },
-    { id: 'workstream-work-joined-phone', label: 'The same joined list on a phone, the tasks you hold from Shared included', state: 'phone', viewport: 'phone', fixtures: joined },
+    {
+      id: 'workstream-work-joined-phone',
+      label: 'The same joined list on a phone, the tasks you hold from Shared included',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: joined,
+    },
   ],
 })

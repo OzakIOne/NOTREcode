@@ -340,11 +340,17 @@ describe('Shared page', () => {
       assert.strictEqual(s.model.review, null, 'the answer begun before `f` was unticked is dropped, so Share stays off')
       assert.strictEqual(s.model.reviewing, true, 'the answer for what is ticked is still on its way')
       s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e') }))
-      assert.deepStrictEqual(s.model.review?.publicItems.map(item => item.id), ['e'])
+      assert.deepStrictEqual(
+        s.model.review?.publicItems.map(item => item.id),
+        ['e'],
+      )
       assert.strictEqual(s.model.reviewing, false)
       // And an answer that lands after the right one does not replace it either.
       s.resolve(ReviewChoices, SharedMessage.Reviewed({ review: reviewOf('e', 'f') }))
-      assert.deepStrictEqual(s.model.review?.publicItems.map(item => item.id), ['e'])
+      assert.deepStrictEqual(
+        s.model.review?.publicItems.map(item => item.id),
+        ['e'],
+      )
     }),
   )
 
@@ -378,11 +384,7 @@ describe('Shared page', () => {
       assert.strictEqual(s.model.sharingChoices, true)
       s.send(SharedMessage.ToggledChoice({ item: 'f' }))
       assert.deepStrictEqual(s.model.choices, ['e'], 'a press while sharing changes nothing')
-      assert.strictEqual(
-        s.pending.filter(entry => entry.command.name === 'shared-work/ReviewChoices').length,
-        0,
-        'and asks for no review of it',
-      )
+      assert.strictEqual(s.pending.filter(entry => entry.command.name === 'shared-work/ReviewChoices').length, 0, 'and asks for no review of it')
       s.resolve(ShareChoices, SharedMessage.ShareChoicesFailed({ message: 'The service refused the publication.' }))
     }),
   )
