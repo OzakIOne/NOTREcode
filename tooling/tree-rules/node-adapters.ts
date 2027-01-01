@@ -198,11 +198,6 @@ export const adapters: ReadonlyArray<string> = [
   // The boot-set probe registers Node's module load hook to list which bundle files one command loads: Node's own loader
   // API, which no Effect service observes, in a process `boot-set.system.test.ts` spawns.
   "tooling/composition/test/boot-set-probe.ts: from 'node:module",
-  // The coverage recorder of main-check's recording run asks V8's inspector for each file's precise coverage and reads the
-  // modules it loaded to map it: Node's own profiler, in the test worker, which no Effect service observes.
-  "tooling/vitest/trace-coverage.ts: from 'node:fs",
-  "tooling/vitest/trace-coverage.ts: from 'node:inspector",
-  "tooling/vitest/trace-coverage.ts: from 'node:module",
   // A tool run in the test's own process prints into a string: Node's `Console` over that stream formats values, groups and
   // tables as the started tool does, and Effect has no such formatter.
   "tooling/vitest/run-program.ts: from 'node:console",

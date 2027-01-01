@@ -2,11 +2,11 @@
 import fs from 'node:fs'
 
 /**
- * A recording run on main gives way to a landing gate between two test files (2026-12-23: 23 of 25 "new" reds of one run were
+ * A long run gives way to a landing gate between two test files (2026-12-23: 23 of 25 "new" reds of one run were
  * timeouts from the hour it shared m1 with gates). Loaded first, and only when `NOTRECODE_YIELD_TO_GATE` names the
- * gate's lock folder (`tooling/land-shard/shard-unit.ts --record`): Vitest runs the setup files before it imports a test
- * file and outside every test timeout, so a worker that meets a gate here starts nothing until the gate ends. The files
- * already running end on their own.
+ * gate's lock folder: Vitest runs the setup files before it imports a test file and outside every test timeout, so a
+ * worker that meets a gate here starts nothing until the gate ends. The files already running end on their own. Nothing
+ * sets the variable since 2026-12-31; the whole-project run on main did.
  *
  * The variable leaves the worker's environment at once: a Vitest that a test itself starts must not wait, or that test
  * would stop half way and time out.

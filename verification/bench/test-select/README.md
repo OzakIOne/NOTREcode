@@ -487,7 +487,10 @@ Soundness: for each of the 10 changes that carried files, the undone diff was ap
 `browser-safe-server`, `no-node-imports`, `screenshot-write`) are red on main too, and a failed file carries nothing.
 
 ```sh
-NOTRECODE_TRACE_READS=1 NOTRECODE_TRACE_COVERAGE=1 pnpm exec vitest run --project unit --isolate packages/
+NOTRECODE_TRACE_READS=1 pnpm exec vitest run --project unit --isolate packages/
 node verification/bench/test-select/carry.ts --map node_modules/.vitest/vitest/<hash>/dependencies.json \
   --durations node_modules/.vitest/vitest/<hash>/results.json --commits 40
 ```
+
+The coverage recorder this recording loaded is gone (2026-12-31, with the whole-project run on main), so `carry.ts` finds
+no coverage today and drops nothing: the numbers above are what it measured while the recorder existed.

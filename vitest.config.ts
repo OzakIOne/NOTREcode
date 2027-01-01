@@ -54,7 +54,6 @@ const shared = {
     './tooling/vitest/database-template.ts',
     './apps/cli/test/register-cli-boot.ts',
     ...(process.env['NOTRECODE_TRACE_READS'] === '1' ? ['./tooling/vitest/trace-reads.ts'] : []),
-    ...(process.env['NOTRECODE_TRACE_COVERAGE'] === '1' ? ['./tooling/vitest/trace-coverage.ts'] : []),
     './tooling/vitest/settle-imports.ts',
   ],
   pool: 'threads' as const,

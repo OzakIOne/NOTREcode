@@ -8,8 +8,9 @@ import type { TestBoot as TestBoots } from '@notrecode/runtime/test-boot'
  * (`packages/runtime/src/test-boot.ts`). A file that boots without its own row in its package's `test/boot.gen.json`
  * fails and names the command that writes it.
  *
- * `NOTRECODE_TEST_BOOT=full`: every boot is the whole distribution. main-check's run sets it (`shard-unit.ts --record`),
- * so a plugin that changes another's result without taking part in the call shows there. No landing sets it.
+ * `NOTRECODE_TEST_BOOT=full`: every boot is the whole distribution, so a plugin that changes another's result without
+ * taking part in the call shows there. No landing and no run sets it: set it yourself when a test fails only in a narrow
+ * boot.
  * `NOTRECODE_TEST_BOOT=record:<directory>`: `node --run test:boot` learning what each file reaches.
  */
 const mode = Effect.runSync(Config.String('NOTRECODE_TEST_BOOT').pipe(Config.withDefault('')))
