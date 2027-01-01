@@ -53,7 +53,8 @@ import { toolsCall, toolsDescribe, toolsIds, toolsSurface, type SurfaceChannel, 
 import { type EventHub, makeEventHub } from './events.ts'
 import { versionOf } from './version.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
-import { McpServerAsks, type ReadStored, ServerAliases, type TurnOperations } from '@notrecode/runtime-contracts/mcp-server-asks'
+import { McpServerAsks, type ReadStored, ServerAliases } from '@notrecode/runtime-contracts/mcp-server-asks'
+import { type TurnOperations } from '@notrecode/runtime-contracts/person-only'
 
 export interface McpPluginOptions {
   /** How long connecting to one server (spawn, initialize, list tools) may take before it is reported as failed. Default 10 seconds. */

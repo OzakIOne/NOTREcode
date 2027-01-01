@@ -19,7 +19,10 @@ export type PullRequestReviewOutput = typeof PullRequestReviewOutput.Type
 export const prCockpitPullRequestsWriteReview = defineOperation({
   id: 'prCockpit.pullRequests.writeReview',
   kind: 'mutation',
-  personOnly: 'submit the comment or review action in PR Cockpit',
+  personOnly: {
+    step: 'submit the comment or review action in PR Cockpit',
+    undo: 'edit or delete what it wrote on the forge; a submitted review stays, and only a new review or a dismissal changes its verdict',
+  },
   exposure: ['ui'],
   description:
     'Writes to a pull request’s review for the PR Cockpit panels, as the signed-in person: posts a comment or a reply, edits their comment, resolves or reopens a thread, adds or removes a reaction, requests or removes a reviewer, or submits a review (comment, approve, request changes) with its inline comments, pinned to the head commit the person reviewed (refused when the head moved). Says when a reply went into a review the person never submitted on the forge, and when the forge did not confirm a write. Checks the viewer’s permissions on a fresh read first; afterwards clears the shared answers about it and tells every open panel to read again. Other people see what it writes. Runs only when a person asked, from a PR Cockpit panel; never an agent tool.',

@@ -760,7 +760,10 @@ export class ApprovalModeNotSaved extends Schema.TaggedError<ApprovalModeNotSave
 export const approvalsSetMode = defineOperation({
   id: 'approvals.setMode',
   kind: 'mutation',
-  personOnly: 'change the approval mode themselves: `notre approvals set-mode`',
+  personOnly: {
+    step: 'change the approval mode themselves: `notre approvals set-mode`',
+    undo: 'set the mode back: `notre approvals set-mode <mode>`',
+  },
   ownerOnly: true,
   description:
     'Sets or clears (`mode: null`) the approval mode of a thread or project. It holds until a person changes it, also after a restart. Only a human participant can change it, so an agent cannot widen its own permissions. Runs only when the person asked.',

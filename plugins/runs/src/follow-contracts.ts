@@ -260,7 +260,10 @@ export const approvalKey = Schema.optionalKey(Schema.String).annotate({
 export const runsApprove = defineOperation({
   id: 'runs.approve',
   kind: 'mutation',
-  personOnly: 'answer it with `notre runs approve` or in the thread',
+  personOnly: {
+    step: 'approve it in the thread or with `notre runs approve`',
+    undo: 'stop the run',
+  },
   exposure: ['default', 'guest'],
   approval: true,
   description:
@@ -289,7 +292,10 @@ export const runsApprove = defineOperation({
 export const runsReject = defineOperation({
   id: 'runs.reject',
   kind: 'mutation',
-  personOnly: 'decide in the thread or use `notre runs reject` to reject it',
+  personOnly: {
+    step: 'reject it in the thread or with `notre runs reject`',
+    undo: 'run it again',
+  },
   exposure: ['default', 'guest'],
   description:
     'Rejects the approval a run waits for. A body that asked to handle rejections gets `{ _tag: "Rejected", by, reason? }` and continues; otherwise the run fails with the reason and runs.retry asks again. `request` binds it to the call with that digest: another one is refused with ApprovalChanged, nothing recorded. Idempotent. Runs only when a person asked.',

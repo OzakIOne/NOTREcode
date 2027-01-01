@@ -19,7 +19,10 @@ export const Connection = Schema.Struct({
 export const sharedConnect = defineOperation({
   id: 'sharedWork.connect',
   kind: 'mutation',
-  personOnly: 'connect shared work',
+  personOnly: {
+    step: 'connect shared work',
+    undo: 'disconnect it in Shared work',
+  },
   description: 'Verify and save a shared work connection. Runs only when the person asked.',
   input: Connection,
   output: Schema.Struct({ workspace: Schema.String, count: Schema.Int }),
@@ -51,7 +54,10 @@ export const sharedList = defineOperation({
 export const sharedDisconnect = defineOperation({
   id: 'sharedWork.disconnect',
   kind: 'mutation',
-  personOnly: 'disconnect shared work',
+  personOnly: {
+    step: 'disconnect shared work',
+    undo: 'connect it again in Shared work',
+  },
   description: 'Remove this connection. Runs only when the person asked.',
   input: Schema.Struct({}),
   output: Schema.Struct({ connected: Schema.Literal(false) }),
@@ -101,7 +107,10 @@ export const sharedShare = defineOperation({
   id: 'sharedWork.share',
   kind: 'mutation',
   callsOthersById: ['runtime.info', 'workstream.board'],
-  personOnly: 'approve the exact public task preview',
+  personOnly: {
+    step: 'approve the exact public task preview',
+    undo: 'unpublish the task in Shared work',
+  },
   description: 'Publish the reviewed tasks. Runs only when the person asked. Review again if anything changed.',
   input: Preview,
   output: Schema.Struct({ version: Schema.Int }),
@@ -110,7 +119,11 @@ export const sharedShare = defineOperation({
 export const sharedInvite = defineOperation({
   id: 'sharedWork.invite',
   kind: 'mutation',
-  personOnly: 'invite a contributor',
+  personOnly: {
+    step: 'invite a contributor',
+    undo: 'revoke the invitation in Shared work',
+    stays: 'another-person',
+  },
   description: 'Prepare one protected contributor invitation. Runs only when the person asked.',
   input: Schema.Struct({
     name: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,38}$/u)).annotate({ description: 'Contributor username to invite.' }),
@@ -129,7 +142,10 @@ export const sharedInvite = defineOperation({
 export const sharedJoin = defineOperation({
   id: 'sharedWork.join',
   kind: 'mutation',
-  personOnly: 'join shared work',
+  personOnly: {
+    step: 'join shared work',
+    undo: 'leave the shared work in Shared work',
+  },
   description:
     'Join a shared work list with the invite link a maintainer gave privately: the token it returns goes straight to the secret store. Runs only when the person asked.',
   input: Schema.Struct({ link: RedactedString('The invite link, pasted in the protected field on the Shared page.') }),

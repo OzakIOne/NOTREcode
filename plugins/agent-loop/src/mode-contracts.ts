@@ -25,7 +25,10 @@ export const agentPlanApprove = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   approval: true,
-  personOnly: 'approve the plan themselves in the thread',
+  personOnly: {
+    step: 'approve the plan themselves in the thread',
+    undo: 'stop the turn: `notre threads interrupt <thread>`',
+  },
   description:
     "Approves the agent's latest plan on a thread: switches the thread back to `build`, posts the plan as the person's instruction and (unless `run: false`) starts a turn that implements it. Runs only when the person asked.",
   input: Schema.Struct({

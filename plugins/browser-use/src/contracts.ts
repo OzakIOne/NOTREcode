@@ -98,7 +98,10 @@ const chromeWatch = defineOperation({
 const chromeAnswer = defineOperation({
   id: 'chrome.answer',
   kind: 'mutation',
-  personOnly: 'answer on the card above the composer of that thread',
+  personOnly: {
+    step: 'answer on the card above the composer of that thread',
+    undo: 'press Stop on the card above the message box',
+  },
   description: 'Answer what an agent asks about the person’s own Chrome. Only a person answers. Runs only when the person asked.',
   input: Schema.Struct({
     threadId,
@@ -111,7 +114,10 @@ const chromeAnswer = defineOperation({
 const chromeGoOn = defineOperation({
   id: 'chrome.goOn',
   kind: 'mutation',
-  personOnly: 'press “Let it use Chrome again” on the card above the composer of that thread',
+  personOnly: {
+    step: 'press “Let it use Chrome again” on the card above the composer of that thread',
+    undo: 'press Stop on the card above the message box',
+  },
   description:
     'Lift a stop, so that the agent of this thread may use the person’s Chrome again. It opens nothing by itself. Only a person lifts a stop. Runs only when the person asked.',
   input: Thread,

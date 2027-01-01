@@ -45,7 +45,10 @@ export const webOpen = defineOperation({
   exposure: ['admin'],
   description:
     'Ask a configured server to mint a sign-in link and return it, so the browser can navigate there. The stored token never leaves the server. Only the owner may run it, since the link signs a browser in as them. Runs only when a person asked.',
-  personOnly: 'open it themselves: `notre web open <server>`',
+  personOnly: {
+    step: 'open it themselves: `notre web open <server>`',
+    undo: 'close the page',
+  },
   input: Schema.Struct({
     server: Bounded(80).annotate({ description: 'The configured server name, as `notre web servers` lists it.' }),
   }),

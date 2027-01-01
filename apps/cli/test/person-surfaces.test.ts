@@ -22,7 +22,7 @@ import { Effect, Schema } from 'effect'
 const unlock = defineOperation({
   id: 'fixture.unlock',
   kind: 'mutation',
-  personOnly: 'run `fixture unlock`',
+  personOnly: { step: 'run `fixture unlock`', undo: 'lock it again' },
   input: Schema.Struct({}),
   output: Schema.String,
   description: 'Fixture for a decision that belongs to a person',

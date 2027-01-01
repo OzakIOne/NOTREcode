@@ -24,7 +24,7 @@ const looksPlugin = (seen: Queue.Queue<Participant>, kind: 'query' | 'mutation' 
     id: 'fixture.decision',
     kind: 'query',
     description: 'A read only a person makes.',
-    personOnly: 'Ask the person to read it.',
+    personOnly: { step: 'Ask the person to read it.', undo: 'nothing to undo: it only reads' },
     input: Schema.Struct({}),
     output: Schema.Struct({ state: Schema.String }),
   })

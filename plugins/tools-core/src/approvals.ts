@@ -7,6 +7,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { DecisionAdvice, DecisionCallers } from '@notrecode/runtime-contracts/decision-advice'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
+import { PersonGate, personGateFullAccess, type TurnOperations } from '@notrecode/runtime-contracts/person-only'
 import { lockedThreads, threadsAncestry } from '@notrecode/threads/ancestry'
 import { threadsGet } from '@notrecode/threads/contracts'
 import { Effect, Option, Schema } from 'effect'
@@ -237,6 +238,17 @@ const riskAdvice = (described: string) =>
 const grantedCall = (grant: ApprovalGrant | undefined, operationId: string, canonicalInput: string | undefined) =>
   grant !== undefined && grant.operationId === operationId && grant.input === canonicalInput
 
+/** What the person gate reads to tell the owner's own agent in full access: the owner, the thread's creator, the mode and the turn's author. */
+const gateTurn: TurnOperations = {
+  membersMe: 'members.me',
+  threadsGet: threadsGet.id,
+  approvalsGetMode: approvalsGetMode.id,
+  turnPerson: 'agent.turn.person',
+}
+
+/** The approvals plugin's operations: the mode, and whether the caller is the owner's own agent in it (`approvals.fullAccessAgent`, the person gate's question). */
+export const approvalsPluginOperations = [...approvalOperations, personGateFullAccess] as const
+
 /**
  * The default approval policy: an admit guard on every workspace-changing tool, resolving the mode from the calling
  * thread (its own mode, else never looser than the threads it was made from), then its project (the stricter, when the call names another folder than the thread's own project), then the default. `ask` asks for every change, `auto-edit` lets file edits run and asks
@@ -246,7 +258,7 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
   definePlugin({
     id: 'approvals',
     version: '1.0.0',
-    operations: approvalOperations,
+    operations: approvalsPluginOperations,
     setup: Effect.sync(() => {
       const memory = inMemory(options)
       const threads = options.threadModes ?? memory.threads
@@ -434,10 +446,18 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
           }),
       })
 
+      // The approval mode is this plugin's, so it answers whether the caller is the owner's own agent in full access.
+      const gate = contribute(personGateFullAccess).impl({
+        name: 'owner-agent',
+        strength: 'default',
+        run: () => Effect.flatMap(Effect.service(CurrentInvocation), invocation => PersonGate.fullAccess(invocation.participant, gateTurn)),
+      })
+
       return [
         guard,
         getMode,
         setMode,
+        gate,
         DecisionCallers.declare({
           plugin: 'approvals',
           callers: [

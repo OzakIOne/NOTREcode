@@ -36,7 +36,7 @@ const sign = defineOperation({
   id: 'fixture.sign',
   kind: 'mutation',
   description: 'Records who signed. Runs only when the user asked.',
-  personOnly: 'sign it',
+  personOnly: { step: 'sign it', undo: 'unsign it' },
   input: Nothing,
   output: Nothing,
 })

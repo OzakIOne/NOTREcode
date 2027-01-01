@@ -517,7 +517,10 @@ export const artifactsPageErrorsTell = defineOperation({
   id: 'artifacts.pageErrors.tell',
   exposure: ['default'],
   kind: 'mutation',
-  personOnly: "press Tell the agent under the page's card yourself",
+  personOnly: {
+    step: "press Tell the agent under the page's card yourself",
+    undo: "nothing to undo: it only posts the page's errors",
+  },
   description:
     "Post what one page reported today to its thread as the person's message, the reports quoted as the page's own text, so the agent that wrote the page reads them. Runs only when a person presses Tell the agent under the page's card.",
   input: Schema.Struct(PageAt),

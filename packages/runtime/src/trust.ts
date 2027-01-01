@@ -55,7 +55,10 @@ export const trustStatus = defineOperation({
 export const trustGrant = defineOperation({
   id: 'trust.grant',
   kind: 'mutation',
-  personOnly: 'run `notre trust` in the project folder',
+  personOnly: {
+    step: 'run `notre trust` in the project folder',
+    undo: '`notre trust revoke` in the project folder',
+  },
   exposure: ['admin'],
   description:
     'Trusts a project folder so its .notrecode/ config, plugins and hooks load, pinned to a content fingerprint. Runs only when the person asked: needs an explicit `confirm: true` and only a human participant may grant. Takes effect in this runtime without a restart: its plugins, profiles and config keys are re-applied on the new generation.',
@@ -67,7 +70,10 @@ export const trustGrant = defineOperation({
 export const trustRevoke = defineOperation({
   id: 'trust.revoke',
   kind: 'mutation',
-  personOnly: 'run `notre trust revoke` in the project folder',
+  personOnly: {
+    step: 'run `notre trust revoke` in the project folder',
+    undo: '`notre trust` in the project folder',
+  },
   description:
     'Removes a project folder’s trust grant, so its .notrecode/ no longer loads; the running runtime drops its project plugins. Runs only when the person asked: needs an explicit `confirm: true`; `trust.grant` reverses it. Trust granted by `trust.default: "trusted"` or NOTRECODE_TRUST_ALL keeps applying.',
   input: TrustRevokeInput,

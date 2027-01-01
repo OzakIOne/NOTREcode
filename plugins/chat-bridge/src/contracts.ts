@@ -768,7 +768,11 @@ export const chatBridgeApproveGuest = defineOperation({
   kind: 'mutation',
   asksAs: 'lets a chat guest in',
   exposure: ['ui'],
-  personOnly: 'press Approve on the guest’s request in their inbox',
+  personOnly: {
+    step: 'press Approve on the guest’s request in their inbox',
+    undo: 'turn chat guests off for that thread',
+    stays: 'another-person',
+  },
   description:
     'Let in one chat guest who waits to talk to a mirrored thread, with the right its guests setting gives now; what they posted while waiting is delivered. Also lets in someone denied before. Runs only when the user asked.',
   input: WaitingGuest,
@@ -780,7 +784,11 @@ export const chatBridgeDenyGuest = defineOperation({
   id: 'chatBridge.denyGuest',
   kind: 'mutation',
   exposure: ['ui'],
-  personOnly: 'press Deny on the guest’s request in their inbox',
+  personOnly: {
+    step: 'press Deny on the guest’s request in their inbox',
+    undo: 'approve the guest: Approve also lets in someone denied before',
+    stays: 'another-person',
+  },
   description:
     'Turn away one chat guest who waits to talk to a mirrored thread: a short line in the channel says so, what they posted stays out of the thread, and they are not asked about again until guests are turned off and on. Runs only when the user asked.',
   input: WaitingGuest,

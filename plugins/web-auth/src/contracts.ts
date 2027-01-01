@@ -205,7 +205,11 @@ export const webAccessRequests = defineOperation({
 export const webApproveAccess = defineOperation({
   id: 'web.approveAccess',
   kind: 'mutation',
-  personOnly: 'answer the access request themselves: `notre approve <match code>`',
+  personOnly: {
+    step: 'answer the access request themselves: `notre approve <match code>`',
+    undo: '`notre web revoke <id>`',
+    stays: 'another-person',
+  },
   exposure: ['admin'],
   description:
     'Approve one pending access request: the browser’s next status poll receives a session token. An owner request acts as the approving owner; a view or comment request becomes a guest of its one thread, listed in that thread’s Share so removing it there ends the session. Grants the role asked unless a lesser one is given; never a greater one. Takes the owner-facing request id, or the two-word match code the waiting page shows, after comparing it with the browser. Refuses a denied or expired request. Runs only when the person asked.',

@@ -248,7 +248,10 @@ export const browserInput = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   confidential: true,
-  personOnly: 'click and type in the Browser panel of that thread',
+  personOnly: {
+    step: 'click and type in the Browser panel of that thread',
+    undo: 'nothing to undo in NOTREcode: look at the Browser panel of that thread',
+  },
   description: 'Passes a person’s own pointer and keyboard on to the page of the thread browser. Runs only when that person uses the live view.',
   input: Schema.Struct({
     threadId: Schema.NonEmptyString,
@@ -266,7 +269,10 @@ export const browserDevTools = defineOperation({
   kind: 'subscription',
   exposure: ['ui'],
   confidential: true,
-  personOnly: 'press “DevTools” in the Browser panel of that thread',
+  personOnly: {
+    step: 'press “DevTools” in the Browser panel of that thread',
+    undo: 'nothing to undo in NOTREcode: look at the Browser panel of that thread',
+  },
   description:
     'Opens Chrome’s own DevTools on a tab of the thread browser, for as long as it is followed: which copy of its files to load, then what the page says to it. Runs only when a person opens them.',
   input: Schema.Struct({
@@ -283,7 +289,10 @@ export const browserDevToolsSend = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   confidential: true,
-  personOnly: 'use DevTools in the Browser panel of that thread',
+  personOnly: {
+    step: 'use DevTools in the Browser panel of that thread',
+    undo: 'nothing to undo in NOTREcode: look at the Browser panel of that thread',
+  },
   description: 'Passes what a person’s DevTools window says on to the page it inspects, in order. Runs only when that person uses DevTools.',
   input: Schema.Struct({
     threadId: Schema.NonEmptyString,
@@ -306,7 +315,10 @@ export const browserHold = defineOperation({
   id: 'browser.hold',
   kind: 'mutation',
   exposure: ['ui'],
-  personOnly: 'press “Take over” or “Give back” in the Browser panel of that thread',
+  personOnly: {
+    step: 'press “Take over” or “Give back” in the Browser panel of that thread',
+    undo: 'press “Give back” in the Browser panel',
+  },
   description:
     'Takes the thread browser over from the agent, or gives it back: while a person holds it, agents can neither read nor drive it. Runs only when that person asked.',
   input: Schema.Struct({ threadId: Schema.NonEmptyString, held: Schema.Boolean }),
@@ -328,7 +340,10 @@ export const browserSuggestions = defineOperation({
   kind: 'query',
   exposure: ['ui'],
   confidential: true,
-  personOnly: 'type in the address bar of the Browser panel',
+  personOnly: {
+    step: 'type in the address bar of the Browser panel',
+    undo: 'nothing to undo in NOTREcode: look at the Browser panel of that thread',
+  },
   description:
     'Lists what the address bar of the Browser panel offers its person: the pages they saw there, the latest first, and where it looks up words that are no address.',
   input: Schema.Struct({}),
@@ -340,7 +355,10 @@ export const browserForget = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   idempotent: true,
-  personOnly: 'choose “Forget visited pages…” in the Browser panel',
+  personOnly: {
+    step: 'choose “Forget visited pages…” in the Browser panel',
+    undo: 'nothing to undo: the visited pages are gone',
+  },
   description: 'Deletes the list of pages a person saw in the Browser panel, for good. Runs only when that person asked.',
   input: Schema.Struct({ all: PlainOptIn.annotate({ description: 'Says that the whole list goes. There is no way back.' }) }),
   output: Schema.Struct({ forgotten: Schema.Boolean }),

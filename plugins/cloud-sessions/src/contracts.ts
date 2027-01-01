@@ -218,7 +218,10 @@ export const cloudAdd = defineOperation({
 export const cloudCheck = defineOperation({
   id: 'cloud.check',
   kind: 'mutation',
-  personOnly: 'open the session at its provider, then run `notre cloud check <session> --found <running|ended|not-there>`',
+  personOnly: {
+    step: 'open the session at its provider, then run `notre cloud check <session> --found <running|ended|not-there>`',
+    undo: 'run `notre cloud check <session>` again with what you found',
+  },
   exposure: ['ui'],
   description:
     'Records what a person saw after opening a cloud session at its provider, when this installation cannot know: the last message is being worked on (`running`), its turn ended (`ended`), or it never arrived (`not-there`, only for an `unsure` one). It sends nothing. Runs only when the person asked.',

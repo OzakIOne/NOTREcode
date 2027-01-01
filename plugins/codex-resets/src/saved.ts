@@ -26,7 +26,11 @@ export const savedOptions = defineOperation({
 export const automaticResets = defineOperation({
   id: 'codexResets.automatic',
   kind: 'mutation',
-  personOnly: 'change automatic use of saved resets in account Usage',
+  personOnly: {
+    step: 'change automatic use of saved resets in account Usage',
+    undo: 'turn automatic use off again in account Usage',
+    stays: 'money',
+  },
   description:
     "Use this account's saved resets by itself while NOTREcode runs: when the week, or the account's own maximum, is used up and no free reset is near, or shortly before a reset expires, whatever the usage. Runs only when the person asked.",
   input: AutomaticResets,

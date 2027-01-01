@@ -8,14 +8,13 @@ import { RuntimeLocations } from '@notrecode/runtime-contracts/profile'
 import { RuntimeDefaults } from '@notrecode/runtime-contracts/services'
 import { Effect, Layer, Option, Schema, type Types } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { type ApprovalsOptions, approvalsPlugin, type ThreadModes } from './approvals.ts'
+import { type ApprovalsOptions, approvalsPlugin, approvalsPluginOperations, type ThreadModes } from './approvals.ts'
 import type { ToolsConfig } from './builtin.ts'
 import {
   anyPathOperations,
   ApprovalMode,
   ApprovalModeNotSaved,
   downloadOperations,
-  approvalOperations,
   historyOperations,
   shellGuardOperations,
   shellThreadOperations,
@@ -107,7 +106,7 @@ export const toolsPlugins = (config: ToolsConfig) => {
   const approvals = definePlugin({
     id: 'approvals',
     version: '1.0.0',
-    operations: approvalOperations,
+    operations: approvalsPluginOperations,
     setup: Effect.gen(function* () {
       const defaultMode = Option.getOrNull(yield* Effect.serviceOption(RuntimeDefaults))?.approvalMode
       const options: Types.Mutable<ApprovalsOptions> = {

@@ -66,7 +66,13 @@ export const toolsBuiltin = {
     because: 'while the call review (`tools.riskAdvice`) relies on it',
   },
   manifest: { area: 'general' as const, tags: ['agents'] as const, capabilities: { operations: ['fs.*', 'shell.*', 'workspace.*'] } },
-  notificationKinds: async () => (await import('./notification.ts')).shellNotificationKinds,
+  notificationKinds: async () => {
+    const [{ shellNotificationKinds }, { personGateNotificationKinds }] = await Promise.all([
+      import('./notification.ts'),
+      import('@notrecode/runtime-contracts/person-only'),
+    ])
+    return [...shellNotificationKinds, ...personGateNotificationKinds]
+  },
   load: async (config: ToolsConfig) => {
     const { toolsPlugins } = await import('./tools-entry.ts')
     return toolsPlugins(config)
