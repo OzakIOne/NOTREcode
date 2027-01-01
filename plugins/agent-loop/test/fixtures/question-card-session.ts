@@ -98,6 +98,62 @@ const script = JSON.stringify([
     ],
   },
   { match: 'Ask typed answer for phone', text: ['Noted the phone database.'] },
+  // The owner's docked card (dock bottom, the question's own ask): choices with descriptions, one recommended, and the typed
+  // answer box under them, so Skip and Submit sit at the card's foot above the rows of the dock. The phone copy comes first.
+  {
+    match: 'Ask docked access for phone',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question:
+                'Docked access on the phone: which actions should still wait for you, even when an agent runs in full access? Everything else will run and send you a notice with an undo.',
+              header: 'Full access',
+              multiSelect: true,
+              options: [
+                { label: 'Delete files', description: 'Removes files from the project.', recommended: true },
+                { label: 'Push to a remote', description: 'Sends commits to a shared repository.' },
+                { label: 'Spend money', description: 'Starts a paid service or a purchase.' },
+                { label: 'Change permissions', description: 'Grants access to another account or tool.' },
+              ],
+              wait: false,
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask docked access for phone', text: ['Noted the phone docked access choice.'] },
+  { match: 'Ask docked access for phone', text: ['The question waits for you in the dock.'] },
+  {
+    match: 'Ask docked access(?! for phone)',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question:
+                'Docked access: which actions should still wait for you, even when an agent runs in full access? Everything else will run and send you a notice with an undo.',
+              header: 'Full access',
+              multiSelect: true,
+              options: [
+                { label: 'Delete files', description: 'Removes files from the project.', recommended: true },
+                { label: 'Push to a remote', description: 'Sends commits to a shared repository.' },
+                { label: 'Spend money', description: 'Starts a paid service or a purchase.' },
+                { label: 'Change permissions', description: 'Grants access to another account or tool.' },
+              ],
+              wait: false,
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask docked access(?! for phone)', text: ['Noted the docked access choice.'] },
+  { match: 'Ask docked access(?! for phone)', text: ['The question waits for you in the dock.'] },
   // A header, a long question text, several choices with descriptions and one recommended: the question text must show under the header.
   {
     match: 'Ask full access',
