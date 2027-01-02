@@ -14,6 +14,7 @@ import { EventBus } from '@notrecode/events-bus'
 import { Clock, Effect, Match, Option, Ref, Schema, Scope, Semaphore } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { type AccessState, type CachedSnapshot, makeAccess } from './access.ts'
+import { type OwnerTarget, ownerTargetsOf } from './owner-targets.ts'
 import type { MembersOptions } from './config.ts'
 import { editAskRule, waitsForAnswer } from './edit-asks.ts'
 import {
@@ -91,6 +92,12 @@ export interface MembersPluginOptions extends MembersOptions {
   readonly operationRights?: Readonly<Record<string, Right>>
   /** Identities the entry point knows (the configured participant, server token participants) for `members.candidates`. */
   readonly knownParticipants?: ReadonlyArray<Candidate>
+  /**
+   * What other plugins declared about their operations that carry an owner (a thread, a project or the installation):
+   * the offers of `ownerTargets` (`./owner-targets.ts`), which `./builtin.ts` reads. Absent, no operation carries one and
+   * every guarded call is read for the thread it names.
+   */
+  readonly ownerTargets?: ReadonlyArray<OwnerTarget>
 }
 
 const defaultCacheMillis = 1000
@@ -199,6 +206,7 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
         defaultApprovals,
         cacheMillis: options.cacheMillis ?? defaultCacheMillis,
         operationRights: options.operationRights ?? defaultOperationRights,
+        ownerTargets: ownerTargetsOf(options.ownerTargets ?? []),
       })
       const writes = yield* Semaphore.make(1)
       /** Writes are serialized in this process, so two removals cannot both see a second owner. */

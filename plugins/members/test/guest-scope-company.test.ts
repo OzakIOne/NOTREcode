@@ -1,6 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { commentsPlugin } from '@notrecode/comments'
+import { commentOwnerTarget } from '@notrecode/comments/owner-targets'
 import { commentsAdd } from '@notrecode/comments/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
@@ -55,7 +56,7 @@ const setup = Effect.gen(function* () {
     commentsPlugin(),
     makePresencePlugin(),
     makeParticipantsPlugin(),
-    makeMembersPlugin({ owners: ['root'] }),
+    makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] }),
     counter,
   ])
   yield* kernel.invoke(orgsCreate, { id: 'acme' }).pipe(withInvocation(root))

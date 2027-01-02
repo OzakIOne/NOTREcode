@@ -1,7 +1,9 @@
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { Contributions } from '@notrecode/runtime-contracts/contributions'
 import { RuntimeConfig, type RuntimeConfigShape } from '@notrecode/runtime-contracts/services'
 import { Effect, Option, Schema } from 'effect'
 import { MembersOptions } from './config.ts'
+import { ownerTargets, ownerTargetsOffered } from './owner-targets.ts'
 
 /** The `server.tokens` section the runtime's config carries beyond the fields its contract names. */
 const ServerTokens = Schema.Struct({
@@ -50,8 +52,15 @@ export const membersBuiltin = {
         operations,
         setup: Effect.gen(function* () {
           const runtime = yield* RuntimeConfig
+          // What the packages carried beside this one declared about their own operations that carry an owner (plan 37
+          // C7): comments offers its `comments.*` ones here, so no guard names an operation this plugin does not own. A
+          // composition that collects no offers (a bare kernel, a test harness) declares nothing, and every guarded call
+          // is read for the thread it names.
+          const contributions = yield* Effect.serviceOption(Contributions)
+          const offered = Option.isNone(contributions) ? [] : ownerTargetsOffered(yield* contributions.value.offered(ownerTargets))
           return yield* makeMembersPlugin({
             ...config,
+            ownerTargets: offered,
             owners: [...new Set(['local', runtime.participant.id, ...(config.owners ?? [])])],
             knownParticipants: [
               { participant: runtime.participant.id, source: 'local', name: null },

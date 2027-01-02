@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./builtin": "./src/builtin.ts",
     "./contracts": "./src/contracts.ts",
+    "./owner-targets": "./src/owner-targets.ts",
     "./policy": "./src/policy.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./config": "./src/config.ts",

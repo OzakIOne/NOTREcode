@@ -10,6 +10,7 @@
     "./builtin": "./src/builtin.ts",
     "./contracts": "./src/contracts.ts",
     "./mentions": "./src/mentions.ts",
+    "./owner-targets": "./src/owner-targets.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/bar": "./src/ui/bar.ts",
     "./ui/message": "./src/ui/message.ts"

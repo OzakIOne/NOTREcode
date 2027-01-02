@@ -1,6 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { commentsPlugin } from '@notrecode/comments'
+import { commentOwnerTarget } from '@notrecode/comments/owner-targets'
 import { commentsList } from '@notrecode/comments/contracts'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
@@ -35,7 +36,7 @@ const kernelOf = () =>
     runsPlugin(),
     commentsPlugin(),
     artifactsPlugin({ expose: false, store: 'sqlite' }),
-    makeMembersPlugin({ owners: ['root'] }),
+    makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] }),
   ])
 
 /** The failure behind an `Exit`, for asserting it is the members guard's refusal. */
