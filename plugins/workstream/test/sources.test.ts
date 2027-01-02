@@ -185,7 +185,11 @@ describe('the joined work list', () => {
           const name = unreadable[0]?.name ?? ''
           const joined = yield* kernel.invoke(workstreamRows, {})
           const named = joined.sources.filter(status => status.title === name)
-          assert.deepStrictEqual(named.map(status => status.state), ['failed'], 'the project no read could open is named, once')
+          assert.deepStrictEqual(
+            named.map(status => status.state),
+            ['failed'],
+            'the project no read could open is named, once',
+          )
           assert.deepStrictEqual(
             named.map(status => status.reason.includes('the work files could not be read')),
             [true],
