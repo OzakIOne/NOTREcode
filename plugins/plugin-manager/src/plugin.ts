@@ -1422,7 +1422,16 @@ export const makePluginManagerPlugin = (options: {
       })
       const catalog = whenLoaded(exposeTools({ name: 'plugin-manager-catalog', defaults: true, entries: catalogRows }))
       const suggestTool = suggestionsEnabled
-        ? exposeTools({ name: 'plugin-manager-suggest', entries: [{ _tag: 'Tool', operation: pluginsSuggest.id }] })
+        ? exposeTools({
+            name: 'plugin-manager-suggest',
+            entries: [
+              {
+                _tag: 'Tool',
+                operation: pluginsSuggest.id,
+                render: { _tag: 'Text', lines: ['posted a card suggesting {plugin} in thread {thread}: a person installs it from there'] },
+              },
+            ],
+          })
         : undefined
       return active.builtin.includes('mcp')
         ? [...contributions, exposures, ...(suggestTool === undefined ? [] : [suggestTool]), catalog, ui]

@@ -4481,7 +4481,15 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             name: 'delegation',
             entries: [
               { _tag: 'Tool', operation: agentDelegate.id },
-              ...(suggestedTasksEnabled ? [{ _tag: 'Tool' as const, operation: delegationSuggestTasks.id }] : []),
+              ...(suggestedTasksEnabled
+                ? [
+                    {
+                      _tag: 'Tool' as const,
+                      operation: delegationSuggestTasks.id,
+                      render: { _tag: 'Text' as const, lines: ['posted a card with {tasks|count} suggested task(s): a person starts them from there'] },
+                    },
+                  ]
+                : []),
               {
                 _tag: 'Tool',
                 operation: agentChildren.id,

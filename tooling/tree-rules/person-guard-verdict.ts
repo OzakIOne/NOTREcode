@@ -16,6 +16,8 @@ const frozen: ReadonlyMap<string, number> = new Map([
   ['packages/runtime/src/restart-asks.ts', 1],
   ['packages/storage/src/plugin-kv.ts', 1],
   ['plugins/agent-browser/src/plugin.ts', 3],
+  // It refuses nobody: it only decides whether a mode change is remembered for the folder, and an agent's never is (#247).
+  ['plugins/agent-loop/src/contributions/settings.ts', 1],
   ['plugins/agent-loop/src/contributions/steering.ts', 1],
   ['plugins/agent-loop/src/contributions/thread-route.ts', 1],
   ['plugins/agent-loop/src/contributions/turns.ts', 2],
