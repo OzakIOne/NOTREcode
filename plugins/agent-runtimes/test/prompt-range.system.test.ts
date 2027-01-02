@@ -13,6 +13,7 @@ type ListRead = {
   readonly order: 'asc' | 'desc' | undefined
   readonly limit: number | undefined
   readonly extension: string | undefined
+  readonly comment: string | undefined
 }
 
 /** Every `messages.list` read the kernel serves, in order: the real store answers them, this only watches. */
@@ -33,6 +34,7 @@ const listReads = (reads: Array<ListRead>) =>
                   order: event.input.order,
                   limit: event.input.limit,
                   extension: event.input.extension,
+                  comment: event.input.comment,
                 })
               : undefined,
           ),
@@ -87,11 +89,14 @@ describe.concurrent('a turn reads its prompt from where the agent left off', () 
             startReads.length = 0
             assert.strictEqual((yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code', wait: true })).state, 'completed')
 
-            // A turn whose CLI launched no subagent never reads the thread from its start.
-            const whole = startReads.filter(read => read.thread === threadId && read.cursor === undefined && read.order !== 'desc')
+            // A turn whose CLI launched no subagent never reads the thread from its start. NOTREui's card fold is no read of
+            // the turn's: on a person's send it walks the messages that carry a card from the thread's start, to know which
+            // cards that message closes (`comment: 'notreui'`, a text view no prompt, brief or frontier read asks for).
+            const turnReads = startReads.filter(read => read.thread === threadId && read.comment === undefined)
+            const whole = turnReads.filter(read => read.cursor === undefined && read.order !== 'desc')
             assert.strictEqual(whole.length, 0, JSON.stringify(startReads))
             // A thread this short is read from its end in one small page, not a full one.
-            const newest = startReads.filter(read => read.thread === threadId && read.order === 'desc')
+            const newest = turnReads.filter(read => read.order === 'desc')
             assert.isTrue(newest.length > 0 && newest.every(read => (read.limit ?? 500) < 500), JSON.stringify(startReads))
           }),
         { plugins: [listReads(startReads)] },
