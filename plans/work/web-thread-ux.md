@@ -1093,3 +1093,7 @@ These were there before the pull request (probe on main `234f285d`, run `6ef9d76
 ## Left by the narrowed built-in view's proof (2027-01-02)
 
 - [ ] `page.panel.open` with `to: 'left'` or `to: 'right'` leaves the panel in the main area and draws no sidebar group, while `beside` and `bottom` land where asked; its description promises the left or right sidebar. Seen once by an executor on a scratch server at 1280 px (^pspc4t8m), not reproduced yet. Starts with a failing unit test of the shell's layout for both sides, then the repair (orchestrator, mail e0445731) ^pnsdbr4k
+
+## A wheel scroll up that jumps back (2027-01-02)
+
+- [ ] A wheel scroll up in a long thread never lands above or below where it was going: the owner still sees it jump back, often, with messages arriving (ask grj2d23h). Earlier repairs (`0nekeep4`, `r0wgrw5k`, `jmpfrm1p`) are on main, but the test of the four orders is quarantined, so nothing holds them now. Starts with a fleet example: long thread, messages streaming, heights changing, wheel up; then a failing test and the repair ^scrjmp27
