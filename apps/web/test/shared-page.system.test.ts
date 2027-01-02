@@ -178,6 +178,56 @@ const followsTheApp = Effect.fn('shared page follows the app')(function* (page: 
   assert.strictEqual(own, painted, `${viewport.name}: the page's background is the app's`)
 })
 
+/**
+ * Scrolls the thread until the line of the older card and the row about what the agent heard are in one picture: the line
+ * is what says that the page above was taken over, so a picture of the row alone shows half of what happened. The card
+ * itself goes to the top, which keeps the line inside it whole rather than cut by the thread's edge. The scroll is asked
+ * for again when the thread puts itself back at the newest message under it; a failure says where the two stood.
+ */
+const lineWithRow = Effect.fn('shared page line and row')(function* (page: Page, viewport: Viewport) {
+  const settled = Effect.gen(function* () {
+    yield* Effect.promise(() =>
+      page.evaluate(() => {
+        document.querySelector('figure[data-artifact-card="html"]')?.scrollIntoView({ block: 'start' })
+      }),
+    )
+    yield* Effect.promise(() =>
+      page.waitForFunction(
+        () => {
+          const pane = document.querySelector('[id^="thread-scroll"]')
+          const line = document.querySelector('[data-artifact-notice]')
+          const row = document.querySelector('[data-part="context-updated"]')
+          if (!(pane instanceof HTMLElement) || line === null || row === null) return false
+          const box = pane.getBoundingClientRect()
+
+          return line.getBoundingClientRect().top >= box.top - 1 && row.getBoundingClientRect().bottom <= box.bottom + 1
+        },
+        undefined,
+        { timeout: 8_000 },
+      ),
+    )
+  })
+  yield* settled.pipe(
+    Effect.retry({ times: 3 }),
+    Effect.catchCause(cause =>
+      Effect.promise(async () => {
+        const apart = await page.evaluate(() => {
+          const pane = document.querySelector('[id^="thread-scroll"]')
+          const line = document.querySelector('[data-artifact-notice]')
+          const row = document.querySelector('[data-part="context-updated"]')
+          const box = pane?.getBoundingClientRect()
+          if (box === undefined || line === null || row === null) return 'one of the two is not in the thread'
+
+          return `the line starts ${String(Math.round(line.getBoundingClientRect().top - box.top))} px from the top of ${String(Math.round(box.height))} px of thread, the row ends ${String(Math.round(row.getBoundingClientRect().bottom - box.top))} px down`
+        })
+        throw new Error(`${viewport.name}: the page's line and the row about it are not in one picture: ${apart} (${String(Cause.squash(cause))})`, {
+          cause: Cause.squash(cause),
+        })
+      }),
+    ),
+  )
+})
+
 /** Waits until exactly these keys are ticked in the page. */
 const showsTicks = Effect.fn('shared page ticks wait')(function* (page: Page, selector: string, step: string, keys: ReadonlyArray<string>) {
   const drawn = pageIn(page, selector)
@@ -379,20 +429,10 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* Effect.promise(() => row.click())
             const fold = page.locator('[data-part="context-updated-body"] summary', { hasText: 'What the agent read' }).last()
             yield* waitStep({ page, step: `${viewport.name}: the agent's notice is open`, locator: fold })
-            // Read at the newest message, where the row and the page it tells of both fit: the floating jumps stand only over
-            // the messages the reader left behind, so in the picture they cover neither the row nor the ticks the page keeps.
-            yield* Effect.promise(() =>
-              page
-                .locator('[id^="thread-scroll"]')
-                .first()
-                .evaluate(pane => pane.scrollTo({ top: 0 })),
-            )
-            yield* waitStep({
-              page,
-              step: `${viewport.name}: the floating jumps are away`,
-              locator: page.locator('[data-part="thread-edge"]:not([data-away])').first(),
-              state: 'attached',
-            })
+            // The picture holds the line of the older card and this row: the line says that the page above was taken over,
+            // so the row alone would show half of what happened. The line starts at the top of the thread, and the whole
+            // page that took it over, with the ticks people kept, follows the row.
+            yield* lineWithRow(page, viewport)
             yield* shootTo(page, `shared-page-${viewport.name}-light-notice.png`)
             // Opened, the fold gives the reminder the agent read, word for word.
             yield* Effect.promise(() => fold.click())
