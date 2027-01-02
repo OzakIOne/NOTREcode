@@ -8,6 +8,42 @@ import { css } from '@notrecode/design/css'
  */
 export const anchoredPanel = {
   layer: css.class({ position: 'fixed', inset: 0, pointerEvents: 'none', phone: { backgroundColor: 'backdrop', pointerEvents: 'auto' } }),
+  /** Top-layer scrim behind a phone bottom sheet (`Combobox` / `Menu` backdrop): absorbs outside taps so nothing underneath activates. */
+  backdrop: css.class({
+    display: 'none',
+    phone: {
+      '&[data-open]': {
+        display: 'block',
+        position: 'fixed',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        margin: 0,
+        padding: 0,
+        border: 0,
+        backgroundColor: 'backdrop',
+      },
+    },
+  }),
+  /** Phone bottom sheet with a search input: sits on the iOS keyboard (`--keyboard-inset`), and pins to the visible viewport top while `data-keyboard` is up (`theme-boot.js`). */
+  searchSheet: css.class({
+    phone: {
+      position: 'fixed',
+      right: 0,
+      left: 0,
+      width: 'auto',
+      $raw: { bottom: 'var(--keyboard-inset, 0px)', maxHeight: 'min(80dvh, calc(var(--app-height, 100dvh) - 24px))' },
+      ':root[data-keyboard] &': {
+        bottom: 'auto',
+        borderRadius: 0,
+        $raw: { top: 'var(--app-top, 0px)', maxHeight: 'var(--app-height, 80dvh)' },
+      },
+      borderBottomWidth: 0,
+      borderBottomLeftRadius: 0,
+      borderBottomRightRadius: 0,
+      paddingBottom: 1.5,
+    },
+  }),
   popup: css.class({
     display: 'flex',
     flexDirection: 'column',
