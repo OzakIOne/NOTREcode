@@ -15,7 +15,7 @@ import {
 } from '@notrecode/web-testing'
 
 /**
- * Settings › Harnesses on a real `notre serve`, signed in as its owner: a scratch `HOME` and `PATH` whose `claude` is a real
+ * Settings › Agent CLIs on a real `notre serve`, signed in as its owner: a scratch `HOME` and `PATH` whose `claude` is a real
  * npm global package and whose `opencode` is a plain script in its own directory. Neither is a CLI notrecode drives on this
  * machine, so the test proves the rule the panel is built on — the row with its installed version and owner, and the step
  * a person runs, never a button that cannot honour it. No registry lookup is made: "Check for updates" is the person's
@@ -76,7 +76,7 @@ const absent = (page: Page, selector: string) =>
       .then(count => count === 0),
   )
 
-describe('Settings › Harnesses', () => {
+describe('Settings › Agent CLIs', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
       'lists every CLI with its version and owner, and gives an install notrecode does not drive its step instead of a button',
@@ -131,7 +131,7 @@ describe('Settings › Harnesses', () => {
             yield* Effect.promise(() => page.goto(link))
             yield* seeAttached(page, '#connection[data-status="connected"]')
             yield* openSettings(page, viewport)
-            yield* settingsTab(page, 'Harnesses')
+            yield* settingsTab(page, 'Agent CLIs')
             // One row per CLI, with the version the executable prints and who installed it — evidence, not a guess.
             yield* seeAttached(page, '#harnesses [data-provider="claude"]')
             yield* seeText(page, '#harnesses-installed-claude', '2.1.314')
