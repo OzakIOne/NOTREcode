@@ -138,6 +138,12 @@ const clean = (text: string) =>
 /** A frame's text with its soft wraps folded, so a row wider than the pane still reads as one sentence. */
 const folded = (seen: Seen) => seen.text.replace(/\s+/gu, ' ')
 
+/**
+ * The turn is over and the status line knows it. The line counts runs (`runs.here`) and is read again when one ends, so
+ * the first frame after a turn may still say `1 running`.
+ */
+const settled = (seen: Seen) => seen.model.run === null && seen.model.statusItems.every(item => item.id !== 'runs.here')
+
 const snapshot = (name: string, seen: Seen) =>
   Effect.promise(() => expect(clean(seen.text)).toMatchFileSnapshot(`./__screens__/timeline-notice-${name}-${seen.model.width}x${seen.model.height}.txt`))
 
@@ -171,7 +177,7 @@ const scene = (width: number, height: number) =>
     // The first answer records the model the thread started on: one notice row above it.
     yield* term.type('say hi')
     yield* term.press('return')
-    const opened = yield* frames.until(seen => seen.model.run === null && seen.model.messages.some(message => message.author.kind === 'agent'))
+    const opened = yield* frames.until(seen => settled(seen) && seen.model.messages.some(message => message.author.kind === 'agent'))
     assert.include(
       folded(opened),
       '── Answered on <machine> · scripted/default ──',
@@ -183,9 +189,7 @@ const scene = (width: number, height: number) =>
     yield* term.type('now fail over')
     yield* term.press('return')
     const swapped = yield* frames.until(
-      seen =>
-        seen.model.run === null &&
-        seen.model.messages.some(message => message.parts.some(part => part._tag === 'Text' && part.text === 'The backup answered.')),
+      seen => settled(seen) && seen.model.messages.some(message => message.parts.some(part => part._tag === 'Text' && part.text === 'The backup answered.')),
     )
     assert.include(folded(swapped), '── Model scripted/default → scripted/alt (failover:', 'the row says old → new and why')
     assert.include(folded(swapped), 'rate-limited) ──', 'wrapped inside the pane, not cut at its edge')
@@ -194,7 +198,7 @@ const scene = (width: number, height: number) =>
     // The third call is refused and nothing fails over: the turn ends failed, its reason recorded.
     yield* term.type('and now break')
     yield* term.press('return')
-    const failed = yield* frames.until(seen => seen.model.run === null && seen.model.lastRun?.state === 'failed')
+    const failed = yield* frames.until(seen => settled(seen) && seen.model.lastRun?.state === 'failed')
     assert.include(folded(failed), '✗ scripted rejected the credentials (InvalidKey)', 'the row is the reason, without its error tag')
     assert.include(folded(failed), '→ Check the secret the scripted account', 'and the recovery hint the failure carries')
     yield* snapshot('failure', failed)
