@@ -534,7 +534,7 @@ export const noticeOf = (state: PanelState): PanelNotice | null => {
       return { kind: 'failed', text: `Changes here are not saved now: ${sentence(state.unread)} It retries on its own; keep this open.` }
     }
     return state.kept
-      ? { kind: 'offline', text: 'Not connected. Your changes are kept in this tab and saved when the connection is back.' }
+      ? { kind: 'offline', text: 'Not connected. Your changes are kept in this browser and saved when the connection is back.' }
       : { kind: 'offline', text: 'Not connected. Keep this open: your changes are saved when the connection is back.' }
   }
   return state.gaveWay.size > 0 ? { kind: 'gave-way', text: givenWayText(state.gaveWay, state.labels) } : null

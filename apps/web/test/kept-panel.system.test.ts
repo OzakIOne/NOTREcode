@@ -36,7 +36,7 @@ const Created = Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
 
 const cardFrame = 'figure[data-artifact-card="html"] iframe'
 const cardNotice = 'figure[data-artifact-card="html"] [data-artifact-notice]'
-const keptWords = 'Not connected. Your changes are kept in this tab and saved when the connection is back.'
+const keptWords = 'Not connected. Your changes are kept in this browser and saved when the connection is back.'
 const openWords = 'Not connected. Keep this open: your changes are saved when the connection is back.'
 const signOutWords = '1 change on shared panels in this browser is not saved yet. Signing out deletes it.'
 /** Where a browser keeps a shared panel's unsent changes: one entry per panel and writer. */

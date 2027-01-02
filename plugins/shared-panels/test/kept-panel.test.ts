@@ -125,7 +125,7 @@ const open = Effect.fnUntraced(function* (device: Device, id: string) {
   }
 })
 
-const keptWords = 'Not connected. Your changes are kept in this tab and saved when the connection is back.'
+const keptWords = 'Not connected. Your changes are kept in this browser and saved when the connection is back.'
 const openWords = 'Not connected. Keep this open: your changes are saved when the connection is back.'
 
 /** The revision of the change that set a key: another call that saves it again counts one more. */
