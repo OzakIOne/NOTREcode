@@ -50,7 +50,7 @@ import { guardHookContributions, guardHookExposures } from './codex-guard-hook.t
 import { type AccountsSettings, makeAccounts } from './accounts.ts'
 import { QuotaLanes } from './quota-lanes.ts'
 import { accountsImportFrom } from './import-contracts.ts'
-import { importFromDsh, importFromExposure } from './import-dsh.ts'
+import { dshImportStep, importFromDsh, importFromExposure } from './import-dsh.ts'
 import { dshCredentialsBackend, dshLocations } from './dsh-credentials.ts'
 import {
   type Account,
@@ -108,6 +108,7 @@ import { type AccountCatalog, makeModelCuration } from './model-curation.ts'
 import { type ClaudeAllowRecord, ClaudeProfileSettings } from './claude-settings.ts'
 import { ApprovedChanges, type ChangedSetting, type ChangeStep, type ChangeUndo } from '@notrecode/runtime-contracts/approved-changes'
 import { configResolve } from '@notrecode/runtime-contracts/config-resolve'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { carryClaudeTrust } from './claude-trust.ts'
 import { AntigravityModels } from './antigravity-models.ts'
 import { type CatalogReading, type CliKind, profileModelCacheOf, readCatalog, withAllowedModels } from './cli-catalog.ts'
@@ -118,7 +119,7 @@ import { Logins } from './detect.ts'
 import { drivers } from './drivers.ts'
 import { accountQuotaSource } from './quota-source.ts'
 import { quotaResetLabel } from './quota-reset-label.ts'
-import { spendingIsForAPerson, vibeLaneIsForAPerson } from './spending-guard.ts'
+import { SpendingGuard } from './spending-guard.ts'
 import { PlanGuard } from './plan-guard.ts'
 import { strictAccount, strictQuota } from './strict-quota.ts'
 import { rankBy } from './strategies.ts'
@@ -2067,13 +2068,17 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           name: 'sqlite',
           run: () => Effect.map(workingNow(store, agents), byAccount => [...byAccount].map(([account, served]) => ({ account, threads: [...served] }))),
         }),
-        contribute(accountsAdd).admit({ name: 'spending-person-only', guard: input => spendingIsForAPerson(input.id, input) }),
+        contribute(accountsAdd).admit({ name: 'spending-person-only', guard: input => SpendingGuard.isForAPerson(accountsAdd.id, input.id, input) }),
         contribute(accountsAdd).impl({
           name: 'sqlite',
           // A profile a person adds carries this installation's settings from that moment: a `claude` run beside us in it
           // offers no model the list leaves out, and fast mode and the flagged-turn fallback are off there too, before its
           // first turn.
-          run: input => accounts.add(input).pipe(Effect.tap(added => writeClaudeProfileOf(added))),
+          run: input =>
+            accounts.add(input).pipe(
+              Effect.tap(added => writeClaudeProfileOf(added)),
+              Effect.tap(() => SpendingGuard.tell(accountsAdd.id, input.id, input)),
+            ),
         }),
         contribute(accountsDetect).impl({ name: 'files', run: () => reconciling.pipe(Effect.andThen(accounts.detect())) }),
         contribute(accountsAdopt).impl({
@@ -2098,7 +2103,13 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         homesDoctor(store),
         contribute(accountsImportFrom).impl({
           name: 'dsh',
-          run: input => importFromDsh(input).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path)),
+          run: input =>
+            importFromDsh(input).pipe(
+              // Only an applied import changes accounts; a preview changes nothing and tells nobody.
+              Effect.tap(() => (input.apply === true ? PersonGate.tell(dshImportStep) : Effect.void)),
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(Path.Path, path),
+            ),
         }),
         contribute(accountsDeclare).impl({ name: 'sqlite', run: input => accounts.declare(input) }),
         contribute(accountsSignIn).impl({ name: 'cli', run: input => accounts.login(input) }),
@@ -2113,15 +2124,33 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           name: 'spending-person-only',
           guard: input => {
             const window = input.maximumWindow
-            if (window === undefined) return spendingIsForAPerson(input.account, input)
+            if (window === undefined) return SpendingGuard.isForAPerson(accountsUpdate.id, input.account, input)
             return store.get(input.account).pipe(
-              Effect.flatMap(found => spendingIsForAPerson(input.account, input, Option.getOrUndefined(found)?.account.maximums?.[window])),
+              Effect.flatMap(found =>
+                SpendingGuard.isForAPerson(accountsUpdate.id, input.account, input, Option.getOrUndefined(found)?.account.maximums?.[window]),
+              ),
               Effect.catch(() => Effect.succeed(Verdict.deny('Refresh AI accounts and try again.'))),
             )
           },
         }),
-        contribute(accountsUpdate).admit({ name: 'vibe-lane-person-only', guard: input => vibeLaneIsForAPerson(input.account, input) }),
-        contribute(accountsUpdate).impl({ name: 'sqlite', run: input => accounts.update(input) }),
+        contribute(accountsUpdate).admit({
+          name: 'vibe-lane-person-only',
+          guard: input => SpendingGuard.vibeLaneIsForAPerson(accountsUpdate.id, input.account, input),
+        }),
+        contribute(accountsUpdate).impl({
+          name: 'sqlite',
+          run: input =>
+            accounts
+              .update(input)
+              .pipe(
+                Effect.tap(() =>
+                  Effect.all([
+                    SpendingGuard.tell(accountsUpdate.id, input.account, input),
+                    SpendingGuard.vibeLaneTell(accountsUpdate.id, input.account, input),
+                  ]),
+                ),
+              ),
+        }),
         contribute(accountsMove).impl({ name: 'sqlite', run: input => accounts.move(input) }),
         contribute(accountsRecovery).impl({ name: 'sqlite', run: input => accounts.recovery(input) }),
         contribute(accountsClearRefusal).impl({ name: 'sqlite', run: input => accounts.clearRefusal(input) }),
@@ -2138,8 +2167,15 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
             Effect.gen(function* () {
               const { participant } = yield* CurrentInvocation
               // A person acting for themselves answers their own change; an agent, and an agent acting for a person, is
-              // asked like any other caller (`callerIsPerson`).
-              if (yield* callerIsPerson) return Verdict.allow
+              // asked like any other caller. A model list can spend money (an API-billed model), so full access never
+              // skips the ask: `stays` is `money`.
+              const step: PersonGateStep = {
+                operation: accountsModelsAllow.id,
+                step: 'change the models it allows: `accounts.models.allow`',
+                undo: 'change the list back: `accounts.models.allow` with the models it had',
+                stays: 'money',
+              }
+              if (yield* PersonGate.allows(step)) return Verdict.allow
               if (!isCliKind(change.kind)) return Verdict.allow
               const kind = change.kind
               const { stored, list, offered, aliases } = yield* providerListState(kind)

@@ -193,7 +193,7 @@ describe('side chat', () => {
   )
 
   it.live(
-    'settings that cannot be read make no side chat; a folder that cannot be written leaves an archived thread nothing runs in',
+    'settings that cannot be read make no side chat; a folder that cannot be written leaves no thread behind',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
@@ -217,10 +217,75 @@ describe('side chat', () => {
             yield* Effect.acquireRelease(fs.chmod(folder, 0o555), () => Effect.ignore(fs.chmod(folder, 0o755)))
             assert.isTrue(Exit.isFailure(yield* Effect.exit(kernel.invoke(threadsSideOpen, { thread: main.id }))))
             const left = yield* made
-            assert.deepStrictEqual(
-              left.map(thread => thread.archivedAt !== null),
-              [true],
+            assert.lengthOf(left, 0, 'the fork it made is gone, not archived for nothing')
+          }).pipe(Effect.provide(NodeServices.layer)),
+        )
+      }),
+    timeout,
+  )
+
+  it.live(
+    'an agent opening a side chat in ask mode is asked nothing for the fork it deletes, and no thread is left',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session(
+          { home: dirs.home, script },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const fs = yield* FileSystem.FileSystem
+            const path = yield* Path.Path
+            const main = yield* createThread(kernel, 'Opened by an agent', dirs.folder)
+            yield* prompt(kernel, main.id, 'the parser drops the last line')
+            const made = Effect.map(kernel.invoke(threadsList, { limit: 200, linkKind: sideChatLinkKind, includeArchived: true }), page => page.threads)
+            // The approval mode of a session nobody set is `ask`: the fork's own deletion is the one call here it guards.
+            const folder = path.join(dirs.home, 'data', 'config', 'threads')
+            yield* fs.makeDirectory(folder, { recursive: true })
+            yield* Effect.acquireRelease(fs.chmod(folder, 0o555), () => Effect.ignore(fs.chmod(folder, 0o755)))
+
+            const failure = yield* Effect.flip(
+              sideOf(kernel, main.id).pipe(
+                withInvocation({ participant: { id: 'agent:default', kind: 'agent' }, scope: { thread: main.id }, correlationId: 'side-chat-agent-ask' }),
+              ),
             )
+            assert.strictEqual(failure._tag, 'SideChatFailure', 'the turn reads the set-up failure, never a deletion to approve')
+            assert.include(failure.hint, 'notre doctor', 'and what to do about the folder')
+            assert.lengthOf(yield* made, 0, 'the fork went as asked, so nobody was asked to approve its deletion')
+          }).pipe(Effect.provide(NodeServices.layer)),
+        )
+      }),
+    timeout,
+  )
+
+  it.live(
+    'a thread that can no longer be read is refused with the way to go on, after its side chat was made',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session(
+          { home: dirs.home, script },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* createThread(kernel, 'Gone before its side chat is read', dirs.folder)
+            const made = yield* sideOf(kernel, parent.id)
+            assert.isTrue(made.sideChat.created)
+
+            // An archived thread still reads (`threadsGet` reads archived or not), so archiving is not what loses it.
+            yield* kernel.invoke(threadsArchive, { thread: parent.id })
+            assert.isNotNull((yield* kernel.invoke(threadsGet, { thread: parent.id })).archivedAt, 'archived, and still read')
+            yield* kernel.invoke(threadsUnarchive, { thread: parent.id })
+
+            // Deleted for good is the one state nothing reads it in any more.
+            yield* kernel.invoke(threadsArchive, { thread: parent.id })
+            const purged = yield* kernel.invoke(threadsDelete, { threads: [parent.id], confirm: true })
+            assert.deepStrictEqual(purged.purged, [parent.id])
+            assert.strictEqual((yield* Effect.flip(kernel.invoke(threadsGet, { thread: parent.id })))._tag, 'ThreadNotFound')
+
+            const refused = yield* Effect.flip(sideOf(kernel, parent.id))
+            assert.strictEqual(refused._tag, 'SideChatRefused', 'a refusal with words to read, never a defect')
+            assert.include(refused.hint, 'notre threads list')
+            // It was a fork: what its side chat shows stays its own, and nothing of it went with the thread.
+            assert.strictEqual((yield* kernel.invoke(threadsGet, { thread: made.sideChat.threadId })).id, made.sideChat.threadId)
           }).pipe(Effect.provide(NodeServices.layer)),
         )
       }),

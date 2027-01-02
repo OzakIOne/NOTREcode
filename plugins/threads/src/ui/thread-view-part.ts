@@ -683,7 +683,7 @@ export const ThreadViewModel = Schema.Struct({
   early: Schema.Array(Schema.Struct({ read: Schema.Number, ...readBack })),
   /** How many reads of files this tab started: each names its own files in `arriving`. */
   reads: Schema.Number,
-  /** The press a file read held back: `''` when none waits, else what the person asked for. */
+  /** The press a wait held back (a file being read, the last run not read yet): `''` when none waits, else what the person asked for. */
   held: Schema.Literals(['', 'send', 'queue', 'now']),
   draftCaret: Schema.optionalKey(Schema.NullOr(DraftCaret)),
   /** The tray's × or a picture's name rewrote the draft: the field takes each as an edit Undo steps back over, not as a new draft. */
@@ -3241,7 +3241,10 @@ const inputOf = (model: ThreadViewModel): TimelineInput => {
   }
 }
 
-/** A press that arrived while the composer read files waits for them, instead of sending the words alone. */
+/**
+ * A press that cannot go yet waits on the page: while the composer reads files, so the words and the picture never travel
+ * apart, and while the page has not read whether a turn runs, so it goes as the press it was.
+ */
 const heldFrom = (model: ThreadViewModel, held: ThreadViewModel['held']): ThreadViewStep => only({ ...model, held })
 
 /** NOTREcode is being started on the machine this thread was put on, so nothing can be sent there yet. */
@@ -3255,6 +3258,26 @@ const releaseHeld = (step: ThreadViewStep): ThreadViewStep => {
   if (step.model.held === '' || waitsToSend(step.model)) return step
   const sent = update({ ...step.model, held: '' }, pressHeld(step.model.held))
   return { ...sent, commands: [...step.commands, ...sent.commands] }
+}
+
+/**
+ * A thread just reopened: `busy: false` may only mean the page has not read whether a turn runs yet (`turnKnown`), so a
+ * press waits on the page (`held`) rather than in the queue. `agent.queue.add` carries the words, the files and the
+ * annotations only, while the start the press asked for also carries the agent of another installation it mentions, the
+ * folder and route of a thread this page just made and the runtime picked here. A replay asks nothing of the thread: it
+ * shows what the recording said.
+ */
+const turnUnread = (model: ThreadViewModel) => model.threadId !== '' && !model.turnKnown && !model.busy && !model.replay
+
+/**
+ * After the page read whether a turn runs (or asked and failed to): the press it held goes now, as the ordinary start it
+ * was pressed as when no turn runs, and into the queue when one does -- never into a turn this page has only just seen.
+ */
+const releaseTurn = (step: ThreadViewStep): ThreadViewStep => {
+  if (step.model.held !== 'send' || waitsToSend(step.model) || !step.model.turnKnown) return step
+  const open: ThreadViewModel = { ...step.model, held: '' }
+  const pressed = open.busy ? queuedDraft(open, '') : update(open, pressHeld('send'))
+  return { model: pressed.model, commands: [...step.commands, ...pressed.commands] }
 }
 
 /** Ends a start, or puts its refusal away. A press it held goes back to being a draft. */
@@ -3798,6 +3821,8 @@ const landed = (before: ThreadViewModel, step: ThreadViewStep): ThreadViewStep =
 
 const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewStep => {
   if (model.sending !== null) return queuedDraft(model, correlationId)
+  // A press before the page read whether a turn runs waits on the page, not in the queue (`turnUnread`).
+  if (turnUnread(model)) return heldFrom(model, 'send')
   if (model.busy && annotationsAlone(model)) return queuedDraft(model, correlationId)
   const text = model.draft.trim()
   if (model.busy && model.runId === '') return queuedDraft(model, correlationId)
@@ -5514,10 +5539,12 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       }
       const resumed = message.agent === '' || model.agentPicked ? known : { ...known, agent: { id: message.agent, model: message.model } }
       // The opening read may trail live events. Only a terminal snapshot of the same turn can advance them.
-      if (model.runId !== '' && model.runId === message.runId && !message.active) return only(idleTurn(settledLive(resumed)))
-      return message.runId === '' || model.busy || model.runId !== ''
-        ? only(resumed)
-        : { model: { ...resumed, runId: message.runId, busy: message.active }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } }
+      if (model.runId !== '' && model.runId === message.runId && !message.active) return releaseTurn(only(idleTurn(settledLive(resumed))))
+      return releaseTurn(
+        message.runId === '' || model.busy || model.runId !== ''
+          ? only(resumed)
+          : { model: { ...resumed, runId: message.runId, busy: message.active }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } },
+      )
     },
     ReceivedAccess: (message): ThreadViewStep => (message.thread === model.threadId ? only({ ...model, rights: message.rights }) : only(model)),
     ReceivedFleetLink: (message): ThreadViewStep => (message.thread === model.threadId ? only({ ...model, fleetLink: message.link }) : only(model)),
@@ -5724,7 +5751,9 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         error: message.message,
         errorTag: message.tag,
       }),
-    Failed: (message): ThreadViewStep => only({ ...model, busy: false, turnKnown: true, seek: null, error: message.message, errorTag: message.tag ?? '' }),
+    // A read that failed answers like one that did: no turn this page can see runs, so a press it held goes.
+    Failed: (message): ThreadViewStep =>
+      releaseTurn(only({ ...model, busy: false, turnKnown: true, seek: null, error: message.message, errorTag: message.tag ?? '' })),
     // Nothing this browser kept of it is drawn either: the server no longer has it, so no turn of it runs.
     FoundNoThread: (message): ThreadViewStep =>
       only(message.threadId === model.threadId ? { ...model, missing: true, busy: false, turnKnown: true, messages: [] } : model),

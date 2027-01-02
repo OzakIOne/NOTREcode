@@ -1183,7 +1183,6 @@ export const webAuthPlugin = (options: WebAuthPluginOptions = {}) =>
 
       const decideGuest = (input: { readonly prefix: string; readonly id: string; readonly decision: 'approve' | 'deny' }) =>
         Effect.gen(function* () {
-          if (!(yield* callerIsPerson)) return yield* failure('only a person may decide a guest request', 'Ask the person sharing the thread to open Share.')
           const at = yield* now
           const notWaiting = failure(
             `no browser is waiting with ${input.id}`,
@@ -1200,7 +1199,6 @@ export const webAuthPlugin = (options: WebAuthPluginOptions = {}) =>
 
       const mintGuestCode = (input: { readonly prefix: string }) =>
         Effect.gen(function* () {
-          if (!(yield* callerIsPerson)) return yield* failure('only a person may show a guest code', 'Ask the person sharing the thread to open Share.')
           const at = yield* now
           const threads = yield* store.threadsOfLive({ prefix: input.prefix, at })
           const mayShare = yield* Effect.forEach(threads, thread => (thread === null ? Effect.succeed(false) : callerMayShare(thread)))

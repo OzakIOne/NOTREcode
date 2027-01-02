@@ -1,4 +1,5 @@
 import { ContentHash } from '@notrecode/kernel/hash'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { Clock, FileSystem, Path, Effect } from 'effect'
 import {
   type ActionResult,
@@ -54,11 +55,37 @@ const staleOf = (input: {
   return `Nothing was deleted, and nothing else was changed. “${item.title}” now holds ${files === 1 ? '1 unsaved file' : `${String(files)} unsaved files`}${item.brief === undefined ? '' : `: ${item.brief}`}. Save ${them}, then retry.`
 }
 
-/** What a write answers when the caller is not a person. */
-export const refusedToAgent = new LeftoverFailure({
-  message: 'only a person may land, abandon, keep a copy or remove leftovers',
-  hint: 'Ask the person at this installation to decide in the Leftovers panel, or run `notre leftovers` themselves.',
-})
+/**
+ * The step a write on leftovers is: a person's decision, which the owner's own agent in full access takes too (the owner
+ * is told with how to undo it). Each row the gate refuses answers the person's step in the words of the person gate.
+ */
+export const leftoverStep = (action: LeftoverAction): PersonGateStep => leftoverSteps[action]
+
+/** Tells the owner after a write changed at least one row; a write whose every row was refused or stale tells nobody. */
+export const tellLeftoverWrite = (action: LeftoverAction, changed: boolean) => (changed ? PersonGate.tell(leftoverStep(action)) : Effect.void)
+
+const leftoverSteps = {
+  land: {
+    operation: 'leftovers.land',
+    step: 'queue it for landing: `leftovers.land` with `confirm: true`',
+    undo: 'nothing is pushed; cancel the queued landing in the landing queue',
+  },
+  abandon: {
+    operation: 'leftovers.abandon',
+    step: 'drop its commits: `leftovers.abandon` with `confirm: true`',
+    undo: 'the repository’s operation log brings them back (`vcs.undo`)',
+  },
+  rescue: {
+    operation: 'leftovers.keepCopy',
+    step: 'keep a copy of its ignored files: `leftovers.keepCopy` with `confirm: true`',
+    undo: 'remove the copy with `leftovers.remove`',
+  },
+  remove: {
+    operation: 'leftovers.remove',
+    step: 'remove it: `leftovers.remove` with `confirm: true`',
+    undo: 'nothing comes back: keep a copy first with `leftovers.keepCopy`',
+  },
+} as const satisfies Record<LeftoverAction, PersonGateStep>
 
 /** The detail of one leftover from its owner's seam, or the reason the row cannot expand. */
 const detailsOf = (

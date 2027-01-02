@@ -36,11 +36,6 @@ type RuleSource = typeof RuleSource.Type
 export const ListedRule = Schema.Struct({ ...PolicyRule.fields, source: RuleSource })
 export type ListedRule = typeof ListedRule.Type
 
-export class PolicyChangeDenied extends Schema.TaggedError<PolicyChangeDenied>()('PolicyChangeDenied', {
-  message: Schema.String,
-  hint: Schema.String,
-}) {}
-
 export class PolicyPatternInvalid extends Schema.TaggedError<PolicyPatternInvalid>()('PolicyPatternInvalid', {
   message: Schema.String,
   hint: Schema.String,
@@ -77,7 +72,11 @@ export const policiesSave = defineOperation({
   id: 'policies.save',
   kind: 'mutation',
   description:
-    'Save a deny policy (a deny policy with the same name is replaced). Only a person can change policies: an agent call is refused, because a deny policy the agent could lift would not bind it. Runs only when a person asked.',
+    'Save a deny policy (a deny policy with the same name is replaced). Only a person can change policies, or the owner’s own agent in full access, which tells the owner; any other agent call is refused. Runs only when the person asked.',
+  personOnly: {
+    step: 'save it with `notre policies save <name> --tool <operation> --match <regex>`',
+    undo: 'remove it with `notre policies remove <name> --confirm`',
+  },
   input: Schema.Struct({
     name: RuleName,
     tool: PolicyRuleFields.tool,
@@ -86,17 +85,22 @@ export const policiesSave = defineOperation({
     enabled: Schema.optionalKey(PolicyRuleFields.enabled),
   }),
   output: Schema.Struct({ rule: PolicyRule, replaced: Schema.Boolean }),
-  error: Schema.Union([PolicyChangeDenied, PolicyPatternInvalid, PolicyStorageFailure]),
+  error: Schema.Union([PolicyPatternInvalid, PolicyStorageFailure]),
 })
 
 export const policiesRemove = defineOperation({
   id: 'policies.remove',
   kind: 'mutation',
   description:
-    'Delete a saved deny policy. Requires confirm: true. Only a person can change policies; deny policies from settings are changed in Settings. Runs only when a person asked.',
+    'Delete a saved deny policy. Requires confirm: true. Only a person can change policies, or the owner’s own agent in full access, which tells the owner; deny policies from settings are changed in Settings. Runs only when the person asked.',
+  personOnly: {
+    optIn: 'confirm',
+    step: 'remove it with `notre policies remove <name> --confirm`',
+    undo: 'save it again with `notre policies save <name> --tool <operation> --match <regex>`',
+  },
   input: Schema.Struct({ name: RuleName, confirm: Schema.Literal(true).annotate({ description: 'Must be true: the deny policy stops applying at once.' }) }),
   output: Schema.Struct({ removed: Schema.Boolean }),
-  error: Schema.Union([PolicyChangeDenied, PolicyStorageFailure]),
+  error: PolicyStorageFailure,
 })
 
 export const operations = [policiesList, policiesCheck, policiesSave, policiesRemove] as const

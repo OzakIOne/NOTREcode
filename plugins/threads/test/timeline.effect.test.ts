@@ -470,6 +470,8 @@ describe('an expanded turn', () => {
         ],
       })
       s.expect(Locator.attr('data-part', 'fold-group')).toHaveCount(1)
+      // The header that sticks to the top names itself, so the row lookup leaves it out of the rows that land.
+      s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.attr('data-part', 'fold-head'))).toHaveCount(1)
       // The work, with the text between its steps, is inside; the closing answer stays below the group, in view.
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.attr('data-part', 'thought'))).toHaveCount(2)
       s.expect(Locator.inside(Locator.attr('data-part', 'fold-group'), Locator.text('Looking around.'))).toExist()

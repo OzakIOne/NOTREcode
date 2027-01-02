@@ -61,7 +61,8 @@ const sent = (step: Step, to: Server) =>
     return { said, model: said.reduce((model, message) => ThreadViewPart.update(model, message).model, step.model) }
   })
 
-const inThread = (id = 't1') => openThread(ThreadViewPart.init().model, id, 'Login', undefined)
+// The page read the thread's last run on open: it presses into a thread it knows the turn of.
+const inThread = (id = 't1') => ({ ...openThread(ThreadViewPart.init().model, id, 'Login', undefined), turnKnown: true })
 const pressed = (model: ThreadViewModel) => ThreadViewPart.update({ ...model, draft: 'fix the login' }, ThreadViewMessage.Submitted({}))
 const tags = (said: ReadonlyArray<ThreadViewMessage>) => said.map(message => message._tag)
 const operations = (to: Server) => to.calls.map(call => call.operation)

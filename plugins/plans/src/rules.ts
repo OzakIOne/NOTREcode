@@ -1,5 +1,6 @@
-import { type Participant, Participants } from '@notrecode/kernel/invocation'
+import type { Participant } from '@notrecode/kernel/invocation'
 import { DagLayers } from '@notrecode/task-graph'
+import type { PersonGateAnswer } from '@notrecode/runtime-contracts/person-only'
 import { Match } from 'effect'
 import {
   approvalReasons,
@@ -308,22 +309,34 @@ const approversOf = (input: { readonly owner: string; readonly step: Step }): Re
 /**
  * The approval rule, in one place: a person decides, one of the step's approvers, and never whoever did the step's work.
  * An agent, bot or service is not a person even when it acts on a person's behalf: the point of a gate is a human
- * answer, and the plan's own work must not sign it off.
+ * answer, and the plan's own work must not sign it off. The one agent that decides is the owner's own in full access
+ * (`PersonGate.decides`), as the person it acts for, and only from another thread: the plan's rounds are turns of its
+ * own thread, so an agent there did the step's work.
  */
 const mayApprove = (input: {
   readonly participant: Participant
+  /** Who decides, as `PersonGate.decides` answers for this caller. */
+  readonly answer: PersonGateAnswer
+  /** Whether the call comes from a turn of the plan's own thread. */
+  readonly inPlanThread: boolean
   readonly owner: string
   readonly approvers: ReadonlyArray<string>
   /** Participants whose work this step did (the agent rounds, the run's actor): never approvers. */
   readonly workers: ReadonlyArray<string>
 }): PlansRefused | null => {
-  const id = input.participant.id
-  if (!Participants.actsAsPerson(input.participant))
+  const { participant } = input
+  if (input.answer === 'refused')
     return new PlansRefused({
-      message: `only a person may decide a plan approval (${id} is ${input.participant.kind})`,
+      message: `only a person may decide a plan approval (${participant.id} is ${participant.kind})`,
       hint: 'Tell a person what the step needs decided and let them approve it (`notre plans approve`).',
     })
-  if (input.workers.includes(id))
+  if (input.answer === 'full-access' && input.inPlanThread)
+    return new PlansRefused({
+      message: `${participant.id} works on this plan’s steps in its thread and cannot approve them`,
+      hint: 'Ask the plan’s owner to approve it (`notre plans approve`).',
+    })
+  const id = input.answer === 'full-access' ? (participant.onBehalfOf?.id ?? participant.id) : participant.id
+  if (input.workers.includes(id) || input.workers.includes(participant.id))
     return new PlansRefused({
       message: `${id} did this step’s work and cannot approve it`,
       hint: 'Ask another approver: the plan’s owner, or a participant the step names in `by`.',

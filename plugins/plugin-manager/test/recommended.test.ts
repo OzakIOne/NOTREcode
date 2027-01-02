@@ -1,9 +1,11 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { makeNodeHttpServer } from '@notrecode/transport'
 import { Effect, FileSystem, Path } from 'effect'
+import { HttpServer, HttpServerResponse } from 'effect/http'
 import { onboardingStatus, pluginsApplyRecommended, pluginsCatalog, pluginsList, pluginsRecommended } from '../src/contracts.ts'
-import { scratch, session } from './harness.ts'
+import { scratch, session, writeFixture } from './harness.ts'
 
 // Each test boots a runtime: seconds, not milliseconds.
 const boots = 30_000
@@ -105,6 +107,83 @@ describe('the recommended plugins step', () => {
             assert.deepStrictEqual(offered, ['whiteboard'])
             const marked = (yield* kernel.invoke(pluginsCatalog, {})).entries.filter(entry => entry.recommended).map(entry => entry.id)
             assert.deepStrictEqual(marked, ['whiteboard'])
+          }),
+        })
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  /**
+   * A catalog plugin can live in a subfolder of the source it names (`MarketEntry.path`, a repository holding several).
+   * The step installs it from that folder, and the command it hands back when an install does not go through names the
+   * folder too: a plugin installed from the repository's root is not the plugin the person picked.
+   */
+  it.live(
+    'installs a catalog plugin from the folder it names, and the command it hands back carries that folder',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const dirs = yield* scratch
+        yield* fs.makeDirectory(dirs.home, { recursive: true })
+        // One source holding several plugins, one holding a single plugin at its root, and one holding no manifest at all.
+        const monorepo = path.join(dirs.sources, 'monorepo')
+        const solo = path.join(dirs.sources, 'solo')
+        const nowhere = path.join(dirs.sources, 'nowhere')
+        yield* writeFixture({ directory: path.join(monorepo, 'plugins', 'scratchpad'), id: 'scratchpad' })
+        yield* writeFixture({ directory: solo, id: 'standup-log' })
+        const server = yield* makeNodeHttpServer({ port: 0, host: '127.0.0.1' })
+        const catalog = {
+          version: 2,
+          plugins: [
+            {
+              id: 'scratchpad',
+              name: 'Scratchpad',
+              description: 'A place to think beside the thread.',
+              source: monorepo,
+              version: '1.0.0',
+              path: 'plugins/scratchpad',
+              recommended: true,
+            },
+            {
+              id: 'sketchpad',
+              name: 'Sketchpad',
+              description: 'Sketches beside the thread.',
+              source: monorepo,
+              version: '1.0.0',
+              path: 'plugins/sketch pad; echo hi',
+              recommended: true,
+            },
+            { id: 'standup-log', name: 'Standup log', description: 'What each day said.', source: solo, version: '1.0.0', recommended: true },
+            { id: 'trail-log', name: 'Trail log', description: 'Where the way went.', source: nowhere, version: '1.0.0', recommended: true },
+          ],
+        }
+        yield* server.serve(Effect.succeed(HttpServerResponse.text(JSON.stringify(catalog), { contentType: 'application/json' })))
+        yield* fs.writeFileString(
+          path.join(dirs.home, 'config.json'),
+          `${JSON.stringify({
+            plugins: {
+              builtin: {
+                'plugin-manager': { config: { catalog: { sources: [{ url: `${HttpServer.formatAddress(server.address)}/notrecode.catalog.json` }] } } },
+              },
+            },
+          })}\n`,
+        )
+        yield* session({
+          home: dirs.home,
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const offered = (yield* kernel.invoke(pluginsRecommended, {})).choices.filter(choice => choice.kind === 'index').map(choice => choice.id)
+            assert.deepStrictEqual([...offered].sort(), ['scratchpad', 'sketchpad', 'standup-log', 'trail-log'])
+
+            const applied = yield* kernel.invoke(pluginsApplyRecommended, { ids: 'scratchpad, sketchpad, standup-log, trail-log' })
+            // `monorepo` holds no manifest of its own: the plugin kept in its `plugins/scratchpad` folder installs, so the
+            // install was given that folder. `solo` is a plugin at its source's root and needs none.
+            assert.deepStrictEqual([...applied.installed].sort(), ['scratchpad', 'standup-log'])
+            const commandOf = (id: string) => applied.pending.find(each => each.id === id)?.command ?? ''
+            assert.include(commandOf('sketchpad'), "--path 'plugins/sketch pad; echo hi'", 'the folder is one quoted word')
+            assert.include(commandOf('trail-log'), nowhere)
+            assert.notInclude(commandOf('trail-log'), '--path', 'a plugin at its source’s root is installed from the source itself')
           }),
         })
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

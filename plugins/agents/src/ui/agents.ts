@@ -2243,7 +2243,7 @@ const threadsView = AgentsDef.fragment((h, model: AgentsModel, agent: AgentInfo)
   if (model.usage.threads.length === 0)
     return PanelParts.empty(h, {
       marker: 'data-agent-threads-empty',
-      title: `No threads yet. Threads @${agent.id} starts are listed here and stay after a restart.`,
+      title: `No threads yet. Threads @${agent.id} starts show here, also after a restart.`,
       action: { label: 'Start thread', onPress: AgentsMessage.ClickedStart({ handle: agent.id }) },
     })
   return h.div
@@ -2286,7 +2286,7 @@ const eventsView = AgentsDef.fragment((h, model: AgentsModel, agent: AgentInfo) 
   if (model.events.length === 0)
     return PanelParts.empty(h, {
       marker: 'data-agent-events-empty',
-      title: `No history yet: saving @${agent.id}, turning it on or off and its threads are listed here.`,
+      title: `No history yet: saving @${agent.id}, enabling or disabling it and its threads are listed here.`,
     })
   return h.ul
     .attr('aria-label', 'Events')

@@ -1825,8 +1825,12 @@ export const onboardingRun = defineOperation({
   id: 'onboarding.run',
   kind: 'mutation',
   exposure: ['admin'],
+  personOnly: {
+    step: 'press Run on the step’s card, or copy the command it prints into a terminal',
+    undo: 'stop the terminal the step opened, then press Check again on the card',
+  },
   description:
-    'Runs one setup step’s command in a terminal the person can see and type in, once they press Run on its card: `plugin` and `step` name the step, `manager` the package manager whose command (its own when the step names no package), and the command is read from the loaded manifest at that step, never from the caller. Refuses a step that is done, unknown, still to be filled in, or whose command this computer cannot install. Answers the terminal it started, which the page opens. A person at this installation runs it: agents, guests and remote callers are refused. Runs only when a person asked.',
+    'Runs one setup step’s command in a terminal the person can see and type in, once they press Run on its card: `plugin` and `step` name the step, `manager` the package manager whose command (its own when the step names no package), and the command is read from the loaded manifest at that step, never from the caller. Refuses a step that is done, unknown, still to be filled in, or whose command this computer cannot install. Answers the terminal it started, which the page opens. A person at this installation runs it, or the owner’s own agent in full access, and the owner is told; other agents and guests are refused. Runs only when a person asked.',
   input: Schema.Struct({
     plugin: Schema.NonEmptyString.annotate({ description: 'The plugin whose step runs, as `onboarding.status` names it.' }),
     step: Schema.NonEmptyString.annotate({ description: 'The step id within that plugin.' }),
@@ -1863,6 +1867,10 @@ export const onboardingRunEnd = defineOperation({
   id: 'onboarding.runEnd',
   onGenerationChange: 'restart',
   kind: 'subscription',
+  personOnly: {
+    step: 'follow the step’s terminal, or press Check again on the card once the command ends',
+    undo: 'nothing to undo: following a step changes nothing',
+  },
   exposure: ['admin'],
   description:
     'Follows the terminal `onboarding.run` started for one setup step and answers once when its command ends: its exit code (null: it was stopped), and whether it succeeded and that step’s check passes now. The command is the terminal’s own process, so its end is the terminal’s; nothing is guessed from a clock or from what it printed. Owner only. Reads only.',
@@ -2187,6 +2195,55 @@ export const MarketPack = Schema.Struct({
 })
 export type MarketPack = typeof MarketPack.Type
 
+/** The kind of the Extension part a plugin suggestion card stands for. */
+export const suggestionPartKind = 'plugin-manager.suggestion'
+
+/** Why `plugins.suggest` or `plugins.installSuggested` refused a plugin. */
+export class PluginSuggestionRefused extends Schema.TaggedError<PluginSuggestionRefused>()('PluginSuggestionRefused', {
+  plugin: Schema.String,
+  reason: Schema.Literals(['not-in-catalog', 'enabled']),
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+/**
+ * A plugin an agent suggests in a thread: one message with a `plugin-manager.suggestion` part, drawn by the suggestion
+ * card. Nothing is installed and no plugin changes state.
+ */
+export const pluginsSuggest = defineOperation({
+  id: 'plugins.suggest',
+  kind: 'mutation',
+  callsOthersById: ['messages.send'],
+  description:
+    'Suggest a plugin to the person in a thread: posts one message whose `plugin-manager.suggestion` part names the plugin id from plugins.catalog and the reason. Refuses an id not in the catalog or one already enabled. Runs only when the person or agent asked. Installs nothing; the person adds it from the card.',
+  input: Schema.Struct({
+    thread: Schema.NonEmptyString.annotate({ description: 'The thread the suggestion card is posted in.' }),
+    plugin: Schema.NonEmptyString.annotate({ description: 'The plugin id from plugins.catalog.' }),
+    reason: Schema.NonEmptyString.check(Schema.isMaxLength(300)).annotate({ description: 'Why this plugin helps, at most 300 characters.' }),
+  }),
+  output: Schema.Struct({ messageId: Schema.String, thread: Schema.String, plugin: Schema.String }),
+  error: Schema.Union([PluginManagerError, PluginSuggestionRefused]),
+})
+
+/**
+ * Installs the plugin a person pressed Install (or Enable) on in a suggestion card: installs it when it is not installed, then enables it.
+ * Only a person may call it: the person gate refuses every other caller (the owner's agent in full access passes and the owner is told).
+ */
+export const pluginsInstallSuggested = defineOperation({
+  id: 'plugins.installSuggested',
+  kind: 'mutation',
+  exposure: ['ui'],
+  personOnly: {
+    step: 'press Install or Enable on the plugin suggestion card',
+    undo: 'disable the plugin in Settings › Plugins, or run `notre plugins disable <id>`',
+  },
+  description:
+    'Install the plugin a suggestion card names: installs it from plugins.catalog when it is not installed, then enables it. Refuses an id not in the catalog. Runs only when the person pressed Install or Enable on the suggestion card.',
+  input: Schema.Struct({ plugin: Schema.NonEmptyString.annotate({ description: 'The plugin id from the suggestion card.' }) }),
+  output: Schema.Struct({ id: Schema.String, installed: Schema.Boolean }),
+  error: Schema.Union([PluginManagerError, PluginSuggestionRefused]),
+})
+
 export const pluginsCatalog = defineOperation({
   id: 'plugins.catalog',
   kind: 'query',
@@ -2273,6 +2330,8 @@ export const RecommendedPlugin = Schema.Struct({
   kind: Schema.Literals(['builtin', 'index']),
   /** What `plugins.install` takes, for a plugin only the catalog lists; `null` for a built-in. */
   install: Schema.NullOr(Schema.String),
+  /** The subdirectory of `install` that holds the plugin (a monorepo layout); `null` for the source's root or a built-in. */
+  path: Schema.NullOr(Schema.String),
 })
 
 export const pluginsRecommended = defineOperation({
@@ -2430,6 +2489,8 @@ export const operations = [
   pluginsConformance,
   pluginsPublish,
   pluginsCatalog,
+  pluginsSuggest,
+  pluginsInstallSuggested,
   pluginsCatalogSources,
   pluginsCatalogCheckSource,
   pluginsCatalogAddSource,

@@ -11,6 +11,7 @@ import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { toasts } from '@notrecode/web-plugin/toast'
 import type { Pending } from '@notrecode/threads/web/attachments'
+import { sentWords } from '@notrecode/threads/web/steer-lines'
 import { ThreadViewMessage, type CreateInput, type SendInput, type QueueInput, type SteerInput, ThreadViewPart } from './thread-view-part.ts'
 
 const { naming, attachmentIo, unconfirmedChunk, startChunk, hostedElsewhere, routeSetting, decodeEffort, unconfirmedAfter, modeSetting, roleSetting } =
@@ -145,8 +146,8 @@ export class ThreadRouteSave {
 
 /**
  * What the row of a message shows once its "Send now" was answered. A press reaches only a turn its own server drives: for
- * any other the message is read when that turn ends, and the row says that. After Send all (`all`) nobody pressed on that
- * one message: it waits like the ones sent with it, without a refusal of its own.
+ * any other the message waits where it stands, and the row says when the agent reads it, in the words Send all uses for
+ * the same reason. After Send all (`all`) nobody pressed on that one message: it waits like the ones sent with it.
  */
 export class SteerAnswer {
   static readonly shown = (
@@ -156,9 +157,8 @@ export class SteerAnswer {
   ): ThreadViewMessage => {
     if (answer.delivered) return ThreadViewMessage.SteerTaken()
     if (answer.reason === 'not-answering') return ThreadViewMessage.SteerSlow({ messageId })
-    return all
-      ? ThreadViewMessage.SteerWaits({ messageId, readAt: answer.reason ?? 'turn-end' })
-      : ThreadViewMessage.SteerRefused({ messageId, reason: 'It waits for the turn’s end.' })
+    const readAt = answer.reason ?? 'turn-end'
+    return all ? ThreadViewMessage.SteerWaits({ messageId, readAt }) : ThreadViewMessage.SteerRefused({ messageId, reason: sentWords(1, readAt) })
   }
 }
 

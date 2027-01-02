@@ -93,6 +93,34 @@ export const runInNewTerminalCommand = {
 } satisfies UiContribution
 
 /**
+ * Show or hide the open thread's terminal (`page.terminal.show`, VS Code's Ctrl+`): a focused terminal in the shown
+ * bottom panel → hide the bottom panel; an open terminal of the thread → show and focus it; none → open one, in the
+ * bottom panel where a terminal opens. Declared as data (`OpenPanel` with `toggle`), so the shell knows no terminal.
+ * Only a person runs it: a terminal is the machine.
+ */
+export const showTerminalCommand = {
+  _tag: 'PageCommand',
+  plugin: 'terminal',
+  id: 'page.terminal.show',
+  title: 'Show or hide the terminal',
+  description:
+    "Shows the open thread's terminal and focuses it, opening one in the bottom panel when the thread has none; while a terminal has the focus in the bottom panel, hides the bottom panel. Runs only when the person asked.",
+  input: PageCommands.input(Schema.Struct({})),
+  authority: 'human',
+  needsThread: true,
+  run: { _tag: 'OpenPanel', kind: terminalPanel.id, params: { thread: '{threadId}' }, toggle: true },
+  palette: [
+    {
+      label: 'Show or hide the terminal',
+      icon: 'terminal',
+      keywords: 'terminal shell console pty command line bottom panel toggle hide show',
+      input: {},
+      onQuery: true,
+    },
+  ],
+} satisfies UiContribution
+
+/**
  * The Run in terminal button on a shell block of an answer: the block's code, in the thread the answer is in, at that
  * thread's workspace root (`folder: ''`), so a terminal someone moved elsewhere still runs the block where it belongs.
  */

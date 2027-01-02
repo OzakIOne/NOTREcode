@@ -1,5 +1,6 @@
 import { NotificationKinds, notificationsAudience } from '@notrecode/runtime-contracts/notifications'
 import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { composerAudience, editAskBanner, headerAudience, membersSettingsSection, rowAudience } from './ui-metadata.ts'
 import { contribute } from '@notrecode/kernel/contribution'
@@ -1659,16 +1660,18 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
             write(
               Effect.gen(function* () {
                 const who = yield* caller
-                // Who must approve is a person's decision: an agent acting for the sharer may not loosen it (D48).
-                if (!Participants.actsAsPerson(who.participant))
-                  return yield* failure(
-                    'forbidden',
-                    `${who.participant.id} is not a person, and only a person decides who approves agent changes on ${input.thread}`,
-                    `Ask a person to choose it in Share, or to run \`notre threads approvals set ${input.thread} --policy ${input.policy}\` themselves.`,
-                  )
+                // Who must approve is a person's decision, or their own agent's in full access, which tells them (D48).
+                const step: PersonGateStep = {
+                  operation: threadsApprovalsSet.id,
+                  step: `choose who approves agent changes on ${input.thread} in Share, or run \`notre threads approvals set ${input.thread} --policy ${input.policy}\``,
+                  undo: 'choose the earlier answer again in Share',
+                }
+                if (!(yield* PersonGate.allows(step)))
+                  return yield* failure('forbidden', yield* PersonGate.refusal(step), 'Ask a person to choose it in Share.')
                 const facts = yield* access.factsOf(input.thread)
                 if (facts === undefined) return yield* failure('not-found', `no thread ${input.thread}`, 'List threads with `notre threads list`.')
                 yield* store.setApprovals({ thread: facts.id, policy: input.policy, by: who.subject.id, at: yield* now })
+                yield* PersonGate.tell(step)
                 return yield* threadAccess({ thread: facts.id, snapshot: yield* fresh, subject: who.subject.id })
               }),
             ),

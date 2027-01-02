@@ -280,7 +280,7 @@ export const vcsSourceTrust = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   description:
-    "Lets language servers run on one pull request head from a fork, pinned by its commit id: a new push needs trusting again. Language servers run the project's build scripts and plugins, so only a person decides it. Runs only when the person asked for it.",
+    "Lets language servers run on one pull request head from a fork, pinned by its commit id: a new push needs trusting again. Language servers run the project's build scripts and plugins, so a person decides it, or their own agent in full access, which tells them the commit. Runs only when the person asked for it.",
   input: Schema.Struct({
     source: CodeSource,
     confirm: Schema.Literal(true).annotate({ description: 'Must be true: the head’s code may run on this machine.' }),

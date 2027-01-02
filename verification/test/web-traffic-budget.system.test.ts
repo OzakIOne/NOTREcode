@@ -57,8 +57,12 @@ describe('web traffic budget on a scratch instance', () => {
             out: path.join(root, 'idle-2min'),
           })
 
-          assert.isTrue(cold.passed, TrafficBudget.render(cold))
-          assert.isTrue(idle.passed, TrafficBudget.render(idle))
+          // Both scenarios in one assertion: a red cold load must not hide what the idle tab sent, so a run names every
+          // scenario over its budget instead of stopping at the first.
+          const verdicts = [cold, idle]
+          const over = verdicts.filter(verdict => !verdict.passed)
+          const named = over.map(verdict => TrafficBudget.render(verdict))
+          assert.isTrue(over.length === 0, [`${String(over.length)} of ${String(verdicts.length)} scenarios over budget`, ...named].join('\n'))
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
     600_000,

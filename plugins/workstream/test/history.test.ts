@@ -21,6 +21,7 @@ import {
 } from '../src/contracts.ts'
 import { WorkstreamHistory } from '../src/history.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
 /**
  * Every change a workstream operation makes is kept as history (plugins/workstream/README.md): who
@@ -76,7 +77,7 @@ describe('workstream history', () => {
     Effect.gen(function* () {
       const scratch = yield* scratchRepository
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const close = { root: scratch.root, id: 'aaaa0001', state: 'closed-by-owner' as const, words: 'yes', answer: '#42852', by: 'owner' as const }
         yield* kernel.invoke(workstreamAsksClose, close)
         const refused = yield* Effect.exit(kernel.invoke(workstreamAsksClose, { ...close, apply: true }).pipe(withInvocation(asAgent('t1'))))
@@ -137,7 +138,7 @@ describe('workstream history', () => {
       Effect.gen(function* () {
         const scratch = yield* scratchRepository
         yield* Effect.gen(function* () {
-          const kernel = yield* makeKernel([workstreamPlugin()])
+          const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
           const file = path.join(scratch.root, 'plans', 'work', 'asks.md')
@@ -215,7 +216,7 @@ describe('the page `notre workstream history` prints', () => {
       const path = yield* Path.Path
       const database = path.join(yield* fs.makeTempDirectoryScoped(), 'workstream.db')
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([exposureBase, workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, exposureBase, workstreamPlugin()])
         const exposed = yield* kernel.invoke(toolsExposed, {})
         const declared = exposed.find((entry): entry is ToolExposure => entry._tag === 'Tool' && entry.operation === workstreamHistory.id)?.render
         assert.isDefined(declared, 'the history command declares a render')

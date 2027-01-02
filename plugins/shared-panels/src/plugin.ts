@@ -6,6 +6,7 @@ import { invoke, isLoaded, Kernel, KernelHandle } from '@notrecode/kernel/kernel
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import {
   ownerOf,
   type PanelOwner,
@@ -685,18 +686,26 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const { kind } = input
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
         if (declared === undefined) return yield* unknownKind(kind)
-        if (declared.writers === 'people' && !(yield* callerIsPerson)) {
+        const writeStep: PersonGateStep = {
+          operation: sharedPanelsSet.id,
+          step: `change the panel of the kind "${kind}" in the thread`,
+          undo: 'set the values back: the panel keeps its history, so sharedPanels.undo or the panel history reverts it',
+        }
+        if (declared.writers === 'people' && !(yield* PersonGate.allows(writeStep))) {
           return yield* new SharedPanelRefused({
             reason: 'people-only',
-            message: `Only a person changes a panel of the kind "${kind}".`,
-            hint: 'Ask the user to change it in the thread; read what is set with sharedPanels.get.',
+            message: yield* PersonGate.refusal(writeStep),
+            hint: 'Ask the person to change it in the thread; read what is set with sharedPanels.get.',
           })
         }
         // From the call itself, never from its input: nobody writes in another's name.
         const writer = Hearing.writerOf((yield* CurrentInvocation).participant)
 
         const { changes, person } = declared.personal ? yield* ownKeys(kind, input.changes) : { changes: input.changes, person: undefined }
-        return yield* commit({ ...input, changes, writer, person, declared })
+        const saved = yield* commit({ ...input, changes, writer, person, declared })
+        if (declared.writers === 'people') yield* PersonGate.tell(writeStep)
+
+        return saved
       })
 
       /**
@@ -727,7 +736,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         if (personal !== undefined) {
           return yield* new SharedPanelRefused({
             reason: 'people-only',
-            message: `"${personal.key}" holds the own values of a person, which only that person writes, so nothing of this call was saved.`,
+            message: `"${personal.key}" holds a person’s own values, which only that person writes, so nothing of this call was saved.`,
             hint: "Leave the keys under `me/` and `person/` out; read every person's values with sharedPanels.get.",
           })
         }
@@ -736,7 +745,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           return yield* new SharedPanelRefused({
             reason: 'people-only',
             message: `Only people change ${theirs.map(each => `"${each.key}"`).join(', ')} in a panel of the kind "${kind}", so nothing of this call was saved.`,
-            hint: `Write your own keys under \`${agentKeys}\`, or ask the user to change it in the thread.`,
+            hint: `Write your own keys under \`${agentKeys}\`, or ask the person to change it in the thread.`,
           })
         }
         const writer = Hearing.writerOf((yield* CurrentInvocation).participant)
@@ -764,14 +773,14 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           return yield* new SharedPanelRefused({
             reason: 'people-only',
             message: `Only a person changes a panel of the kind "${kind}", and this call answers the ${answering.kind} "${answering.id}", not a person.`,
-            hint: 'Ask the user to make the change in the thread; a plugin writes a panel only for a person who asked for it.',
+            hint: 'Ask the person to make the change in the thread; a plugin writes a panel only for a person who asked for it.',
           })
         }
         const personal = input.changes.find(each => each.key.startsWith(mine) || each.key.startsWith('person/'))
         if (personal !== undefined) {
           return yield* new SharedPanelRefused({
             reason: 'people-only',
-            message: `"${personal.key}" holds the own values of a person, which only that person writes, so nothing of this call was saved.`,
+            message: `"${personal.key}" holds a person’s own values, which only that person writes, so nothing of this call was saved.`,
             hint: 'Leave the keys under `me/` and `person/` out; a person changes them in the thread.',
           })
         }
@@ -804,10 +813,15 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
 
       const restore = Effect.fn('shared-panels restore')(function* (input: typeof sharedPanelsRestore.input.Type) {
         const { kind, panel, seq } = input
-        if (!(yield* callerIsPerson))
+        const restoreStep: PersonGateStep = {
+          operation: sharedPanelsRestore.id,
+          step: `restore the panel "${panel}" to sequence ${seq} in the thread`,
+          undo: 'restore the sequence it had before: the panel keeps its history',
+        }
+        if (!(yield* PersonGate.allows(restoreStep)))
           return yield* new SharedPanelRefused({
             reason: 'people-only',
-            message: 'Only a person can restore a panel.',
+            message: yield* PersonGate.refusal(restoreStep),
             hint: 'Ask a panel editor to restore it.',
           })
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
@@ -822,7 +836,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           return yield* new SharedPanelRefused({
             reason: 'bad-value',
             message: 'This restore includes SharedText. Nothing was restored.',
-            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo.',
           })
         // Keep the earliest inverse and the latest revision of each affected key.
         const inverses = new Map<string, (typeof sharedPanelsSet.input.Type)['changes'][number]>()
@@ -847,14 +861,24 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           write: { client: 'restore', count: agentCount },
         })
         yield* Effect.annotateCurrentSpan({ panel, seq, keys: changes.length })
+        yield* PersonGate.tell(restoreStep)
 
         return { panel, seq: written.revisions?.at(-1) ?? head }
       })
 
       const revertRun = Effect.fn('shared-panels revert run')(function* (input: typeof sharedPanelsRevertRun.input.Type) {
         const { kind, panel, runId } = input
-        if (!(yield* callerIsPerson))
-          return yield* new SharedPanelRefused({ reason: 'people-only', message: 'Only a person can revert a run.', hint: 'Ask a panel editor to revert it.' })
+        const revertStep: PersonGateStep = {
+          operation: sharedPanelsRevertRun.id,
+          step: `revert the run ${runId} of the panel "${panel}" in the thread`,
+          undo: 'change the values back: the panel keeps its history',
+        }
+        if (!(yield* PersonGate.allows(revertStep)))
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: yield* PersonGate.refusal(revertStep),
+            hint: 'Ask a panel editor to revert it.',
+          })
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
         if (!declared) return yield* unknownKind(kind)
         const at = { ...ownerOf(namedOf(input)), kind, panel }
@@ -864,7 +888,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           return yield* new SharedPanelRefused({
             reason: 'bad-value',
             message: 'This run includes SharedText. Nothing was reverted.',
-            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo.',
           })
         const heads = new Map(rows.map(row => [row.key, row.revision] as const))
         const inverses = new Map<string, (typeof sharedPanelsSet.input.Type)['changes'][number]>()
@@ -900,6 +924,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
             else skipped.add(entry.key)
         }
         yield* Effect.annotateCurrentSpan({ panel, runId, reverted: reverted.length, skipped: skipped.size })
+        if (inverses.size > 0) yield* PersonGate.tell(revertStep)
 
         return { panel, reverted, skipped: [...skipped] }
       })
@@ -918,14 +943,14 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           return yield* new SharedPanelRefused({
             reason: 'people-only',
             message: 'Only a person can change this key.',
-            hint: 'Ask the user to open the panel.',
+            hint: 'Ask the person to open the panel.',
           })
         }
         if (yield* store.includesText({ ...ownerOf(namedOf(input)), kind, panel, revision })) {
           return yield* new SharedPanelRefused({
             reason: 'bad-value',
             message: 'This change includes SharedText. Nothing was undone.',
-            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo.',
           })
         }
         const inverse = [{ key, from: revision, ...(before === undefined ? {} : { value: before }) }]

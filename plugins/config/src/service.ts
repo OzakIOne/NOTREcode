@@ -2,6 +2,7 @@ import { principalOf } from '@notrecode/kernel/delegation'
 import { following } from '@notrecode/kernel/following'
 import { Verdict } from '@notrecode/kernel/contribution'
 import { callerIsPerson, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { type BuiltinPlugin, ConfigLayers, InstallationConfigFile, ProjectConfigFile, requestedBuiltinIds } from '@notrecode/runtime'
 import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
@@ -43,6 +44,14 @@ import { pluginKvTransfer } from '@notrecode/storage/plugin-kv'
 import { ConfigStoreFailure, type ConfigStoreShape, type ConfigTarget, type JsonObject } from '@notrecode/runtime-contracts/services'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { shellWord } from '@notrecode/runtime-contracts/notre-command'
+
+/** Restoring stored plugin data from an import is a person's step, and the owner's own agent in full access takes it too. */
+const restoreDataStep = {
+  operation: 'config.import',
+  step: 'restore it with `notre config import <file> --apply --yes`',
+  undo: 'import the values you want again, or restore the plugin data from a backup',
+} as const
 
 /** A whole number written as text, as `notre config set` sends one. */
 const isDigitString = Schema.is(Schema.String.check(Schema.isPattern(/^-?\d+$/u)))
@@ -326,7 +335,7 @@ const Installed = Schema.Struct({ version: Schema.String, lock: Schema.Struct({ 
 const notInstalledHint = (id: string, source: string | undefined): string =>
   source === undefined
     ? `${id} is not installed here: install it (\`notre plugins install <its directory, a git URL or npm:package>\`), then import again; its settings are skipped until then.`
-    : `${id} is not installed here: install it from the document's own source (\`notre plugins install ${source}\`), then import again; its settings are skipped until then.`
+    : `${id} is not installed here: install it from the document's own source (\`notre plugins install ${shellWord(source)}\`), then import again; its settings are skipped until then.`
 
 /** The list without `kind: 'builtin'` rows: the built-ins ship with every installation, so a share names only what to install. */
 const nonBuiltinRows = (installed: Schema.Json | null): Schema.Json | null => {
@@ -1506,6 +1515,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
         }),
       )
     const appliedLive = applied ? yield* withWriteLock(false, commit) : null
+    if (applied && pluginData.length > 0) yield* PersonGate.tell(restoreDataStep)
     const total = effective.length + sectionWrites + installs.length + pluginData.length
 
     const result: ImportResult = {
@@ -1533,7 +1543,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
   const mayImport = (input: ImportInput) =>
     Effect.gen(function* () {
       const verdict = yield* SettingsRehearsal.verdict(Option.some(store), planImport({ ...input, install: false }))
-      if (verdict._tag !== 'Allow' || input.apply !== true || (yield* callerIsPerson)) return verdict
+      if (verdict._tag !== 'Allow' || input.apply !== true || (yield* PersonGate.allows(restoreDataStep))) return verdict
       const decoded = yield* Effect.option(input.share !== undefined ? ConfigShare.decode(input.share) : ConfigShare.decodeDocument(input.document))
 
       return Option.isSome(decoded) && decoded.value.pluginData?.some(row => input.plugins === undefined || input.plugins.includes(row.plugin))
@@ -1570,7 +1580,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
             error =>
               new ConfigImportInvalid({
                 message: `${plugin.id} could not be installed from ${plugin.source}: ${error.message}`,
-                hint: `Install it yourself (\`notre plugins install ${plugin.source}\`), then import again without install.`,
+                hint: `Install it yourself (\`notre plugins install ${shellWord(plugin.source)}\`), then import again without install.`,
               }),
           ),
         ),

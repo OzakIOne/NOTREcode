@@ -63,23 +63,16 @@ const open = {
     'agentPresets.set',
   ],
   'its own check refuses everyone but the people it names': [
-    'plans.approve',
-    'plans.reject',
     'envelopes.create',
     'envelopes.revoke',
-    'vcs.source.trust',
     'reviews.accept',
-    'threads.approvals.set',
-    'budgets.override',
-    'policies.save',
-    'policies.remove',
     'accounts.guardHook.trust',
     'accounts.guardHook.revoke',
     'agent.codex.guardHook',
-    'secrets.grants.approve',
     'accounts.provision.approve',
-    'prSteward.merge',
   ],
+  // A mark would fail the call; these answer a refusal their own way (trusted: false, a Share hint) and still tell the owner.
+  'asks PersonGate in its implementation': ['vcs.source.trust', 'threads.approvals.set'],
   'can only make the asking stricter': ['mcp.approvals.revoke'],
   // It says "untrusted data" of the page, not "trust": a download changes nothing about what a person is asked.
   'downloads and stores a file a public page already shows': ['animations.save'],
@@ -97,7 +90,6 @@ const open = {
     'federation.agents.remote.run',
   ],
   'lets someone in under their own name; who counts as a person is plans/work/unproven-caller.md': [
-    'web.guestDecide',
     'web.memberSignIn',
     'web.memberDecide',
     'web.denyAccess',

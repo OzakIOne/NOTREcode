@@ -5,7 +5,7 @@ import { evalsPlugin } from '@notrecode/evals'
 import type { EvalsOptions } from '@notrecode/evals/builtin'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
-import { definePlugin } from '@notrecode/kernel/plugin'
+import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { modelsList } from '@notrecode/models/contracts'
 import { runsGet } from '@notrecode/runs/contracts'
 import { SecretNotFound, Secrets } from '@notrecode/runtime-contracts/secrets'
@@ -72,6 +72,8 @@ export const accountInstallation = Effect.fnUntraced(function* (input: {
   readonly providers?: ReadonlyArray<string>
   /** What the agent does in its folder, and the reply it ends with. Default: says it is done. */
   readonly act?: (turn: TurnAsked) => Effect.Effect<string>
+  /** More plugins beside these, such as the person gate's stand-in. */
+  readonly plugins?: ReadonlyArray<Plugin>
 }) {
   const threads = new Map<string, Thread & { readonly project: string }>()
   const replies = new Map<string, Message>()
@@ -170,7 +172,7 @@ export const accountInstallation = Effect.fnUntraced(function* (input: {
   })
   // Built into the test's scope: the results are written after the kernel is made.
   const database = yield* Layer.build(SqliteClient.layer({ filename: ':memory:' }))
-  const kernel = yield* makeKernel([installation, evalsPlugin(input.evals)]).pipe(
+  const kernel = yield* makeKernel([installation, evalsPlugin(input.evals), ...(input.plugins ?? [])]).pipe(
     Effect.provideContext(database),
     Effect.provideService(Secrets, {
       resolve: ref => {

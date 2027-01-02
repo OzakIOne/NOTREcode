@@ -283,7 +283,7 @@
         {
           "kind": "unit",
           "file": "plugins/invites/test/share.effect.test.ts",
-          "test": "a role changes in place, and the last choice removes after asking"
+          "test": "a role changes in place, and the red trash button beside it removes access after asking"
         },
         {
           "kind": "unit",

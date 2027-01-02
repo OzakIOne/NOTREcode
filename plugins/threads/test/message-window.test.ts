@@ -45,7 +45,7 @@ class Reader {
   constructor(total: number) {
     this.total = total
     this.at = total
-    this.model = openThread(ThreadViewPart.init().model, 't1', 't1', undefined)
+    this.model = { ...openThread(ThreadViewPart.init().model, 't1', 't1', undefined), turnKnown: true }
     this.send(
       ThreadViewMessage.ReceivedMessages({
         event: { _tag: 'Snapshot', thread: 't1', messages: range(total - timelinePage + 1, total), cursor: total, earlier: total - timelinePage + 1 },
@@ -406,5 +406,19 @@ describe('MessageWindow.rowAt', () => {
     assert.strictEqual(MessageWindow.rowAt(column, 70), second)
     assert.strictEqual(MessageWindow.rowAt(column, 210), inner, 'nor the one inside an open turn')
     assert.strictEqual(MessageWindow.firstRow(column), first)
+  })
+
+  // An open turn's box starts with the header that sticks to the pane's top, then the rows that scroll under it.
+  const [head, under, older] = [drawn('fold-head', 90), drawn('message', 360), drawn('message', 200)]
+  const turn = (children: ReadonlyArray<Element>) => drawn('fold-group', 400, children)
+  const standing = drawn('column', 400, [drawn('divider', 20), turn([head, under])])
+
+  it('never answers the sticky header of an open turn, which stays while an older page lands under it', () => {
+    assert.strictEqual(MessageWindow.firstRow(standing), under, 'the row under the header, not the header')
+    assert.strictEqual(MessageWindow.rowAt(standing, 50), under, 'nor does a hold take the header at its height')
+    // An older page lands right under the header, which stays where it was and keeps the column's height.
+    const landed = drawn('column', 400, [drawn('divider', 20), turn([head, older, under])])
+    assert.strictEqual(MessageWindow.firstRow(landed), older, 'the landing is seen')
+    assert.notStrictEqual(MessageWindow.firstRow(landed), MessageWindow.firstRow(standing))
   })
 })

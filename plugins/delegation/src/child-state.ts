@@ -26,15 +26,19 @@ interface Reading {
 /** A run that waits and names no reason: said as unknown, never guessed. */
 const unknownWait = 'Its run gives no reason'
 
-/** What a parked child waits for: its run's own label first, then the person, a free slot, its armed wake, what its thread's run says (its background jobs by name). */
+/**
+ * What a parked child waits for: its run's own label first, then the person, a free slot, its armed wake, what its thread's
+ * run says (its background jobs by name). A hold nobody trusts the project for is the whole wait, so it names that instead.
+ */
 const waitWords = (input: { readonly run: ChildRun | undefined; readonly placed: Placed | undefined; readonly now: number }): string => {
   const label = input.run?.state === 'waiting' ? input.run.pendingWait?.reason?.label : undefined
   if (label !== undefined) return label
   const placed = input.placed
-  if (placed === undefined && input.run?.held !== undefined) return "Its project's own settings"
+  const heldBack = input.run?.held?.untrusted === true ? 'You: project not trusted' : undefined
+  if (placed === undefined && input.run?.held !== undefined) return heldBack ?? "Its project's own settings"
   if (placed === undefined) return unknownWait
   if (placed.waitingOn === 'quota') return 'Its quota to reset'
-  if (placed.waitingOn === 'held') return 'You, to run it in its project'
+  if (placed.waitingOn === 'held') return heldBack ?? 'You, to run it in its project'
   if (placed.waitingOn !== '') return `Your answer: ${placed.waitingOn}`
   if (placed.inLine) return 'Its turn in line'
   if (placed.wake?.dead !== undefined) return `${placed.wake.on} (${placed.wake.dead})`

@@ -618,6 +618,11 @@ export const webGuestRequests = defineOperation({
 export const webGuestDecide = defineOperation({
   id: 'web.guestDecide',
   kind: 'mutation',
+  personOnly: {
+    step: 'approve or deny the guest in Share, after comparing the words',
+    undo: 'the guest asks again from the invitation link',
+    stays: 'another-person',
+  },
   description:
     "Approve or deny one browser waiting on an invitation link, by its id or match code: only a pending, unexpired join changes. It answers only a person who may share the invitation's thread; the invites plugin calls it. Runs only when the person asked.",
   input: Schema.Struct({ prefix: GuestPrefix, id: Bounded(100), decision: Schema.Literals(['approve', 'deny']) }),
@@ -632,6 +637,11 @@ export const webGuestDecide = defineOperation({
 export const webGuestCode = defineOperation({
   id: 'web.guestCode',
   kind: 'mutation',
+  personOnly: {
+    step: 'show the code in Share',
+    undo: 'the code expires after fifteen minutes, or a new one replaces it',
+    stays: 'another-person',
+  },
   description:
     "Mint a six-character in-person code for one invitation's unused link: single use, fifteen minutes, stored only as a hash, replacing any earlier code. It answers only a caller who may share the invitation's thread; the invites plugin calls it. Runs only when the person asked.",
   input: Schema.Struct({ prefix: GuestPrefix }),

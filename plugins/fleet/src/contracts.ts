@@ -683,6 +683,7 @@ export const fleetHostConnect = defineOperation({
   personOnly: {
     step: 'choose that machine under “Runs on” in a new thread',
     undo: 'choose another machine under “Runs on”',
+    guests: 'refused',
   },
   exposure: ['admin'],
   description:

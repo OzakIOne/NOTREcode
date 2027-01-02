@@ -1,5 +1,5 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { mcpServersCommand, mcpServersPopover, mcpServersSettingsSection } from './ui-metadata.ts'
+import { mcpCustomizeTab, mcpServersCommand, mcpServersPopover, mcpServersSettingsSection } from './ui-metadata.ts'
 import { contribute, type Contribution, contributeEach, Verdict } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelHandleShape, type KernelShape } from '@notrecode/kernel/kernel-service'
@@ -54,7 +54,7 @@ import { type EventHub, makeEventHub } from './events.ts'
 import { versionOf } from './version.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { McpServerAsks, type ReadStored, ServerAliases } from '@notrecode/runtime-contracts/mcp-server-asks'
-import { type TurnOperations } from '@notrecode/runtime-contracts/person-only'
+import { PersonGate, type PersonGateStep, type TurnOperations } from '@notrecode/runtime-contracts/person-only'
 
 export interface McpPluginOptions {
   /** How long connecting to one server (spawn, initialize, list tools) may take before it is reported as failed. Default 10 seconds. */
@@ -184,18 +184,27 @@ const migrations = [
 /** A token refresh runs between calls, for whoever's call needed it; the secret write is the installation's own. */
 const refresher = () => ({ participant: { id: 'service:mcp-oauth', kind: 'service' as const }, scope: {}, correlationId: `mcp-oauth:${WallClock.randomId()}` })
 
-/** Signing in opens a browser and stores credentials: a person's act, like granting a standing approval. */
-const personOnly = {
-  name: 'person-only',
-  guard: () =>
-    Effect.map(Effect.service(CurrentInvocation), invocation =>
-      Participants.actsAsPerson(invocation.participant)
-        ? Verdict.allow
-        : Verdict.deny(
-            'only a person signs in to an MCP server. Tell the person to run `notre mcp sign-in <name>` in a terminal, or to type `/mcp-servers` in the message box of the web app and sign in from the panel, then try again.',
-          ),
-    ),
-}
+/**
+ * Signing in opens a browser and stores credentials: a person's act, like granting a standing approval. The owner's own
+ * agent in full access may start it too, and the owner is told; a guest or any other agent is refused.
+ */
+const signInStep = {
+  operation: mcpServersSignIn.id,
+  step: 'sign in with `notre mcp sign-in <name>`, or from the MCP servers panel in the web app',
+  undo: 'sign the server out from the MCP servers panel',
+} as const
+const signInCompleteStep = {
+  operation: mcpServersSignInComplete.id,
+  step: 'finish the sign-in in the browser window it opened',
+  undo: 'sign the server out from the MCP servers panel',
+} as const
+const signOutStep = {
+  operation: mcpServersSignOut.id,
+  step: 'sign the server out from the MCP servers panel',
+  undo: 'sign in again from the MCP servers panel',
+} as const
+
+const personOnly = (step: PersonGateStep) => ({ name: 'person-only', guard: () => PersonGate.require(step) })
 
 /** How long a started sign-in waits for its browser step. */
 const pendingMillis = 10 * 60 * 1000
@@ -738,6 +747,8 @@ export const mcpPlugin = (options: McpPluginOptions = {}): Plugin<SqlClient.SqlC
               const now = WallClock.currentTimeMillis()
               for (const [state, waiting] of pending) if (waiting.expiresAt < now) pending.delete(state)
               pending.set(started.state, { ...started.pending, expiresAt: now + pendingMillis })
+              yield* PersonGate.tell(signInStep)
+
               return { name: input.name, authorizationUrl: started.authorizationUrl, state: started.state }
             }),
         }),
@@ -769,6 +780,7 @@ export const mcpPlugin = (options: McpPluginOptions = {}): Plugin<SqlClient.SqlC
               yield* refreshKernel
               const status = yield* loadedStatus(name)
               if (status === undefined) return yield* new McpStorageFailure({ message: `${name} signed in but was not loaded; run mcp.servers.refresh` })
+              yield* PersonGate.tell(signInCompleteStep)
 
               return status
             }),
@@ -796,13 +808,14 @@ export const mcpPlugin = (options: McpPluginOptions = {}): Plugin<SqlClient.SqlC
               )
               yield* Effect.flatMap(poolFor, connections => connections.invalidate(input.name))
               yield* refreshKernel
+              yield* PersonGate.tell(signOutStep)
 
               return { name: input.name, signedOut }
             }),
         }),
-        contribute(mcpServersSignIn).admit(personOnly),
-        contribute(mcpServersSignInComplete).admit(personOnly),
-        contribute(mcpServersSignOut).admit(personOnly),
+        contribute(mcpServersSignIn).admit(personOnly(signInStep)),
+        contribute(mcpServersSignInComplete).admit(personOnly(signInCompleteStep)),
+        contribute(mcpServersSignOut).admit(personOnly(signOutStep)),
         contribute(mcpApprovalsGrant).impl({
           name: 'store',
           run: input =>
@@ -840,7 +853,7 @@ export const mcpPlugin = (options: McpPluginOptions = {}): Plugin<SqlClient.SqlC
         }),
         ...bindings.map(binding => binding.contribution),
       ]
-      const serversCommand = contributeUi({ plugin: 'mcp', entries: [mcpServersCommand, mcpServersPopover, mcpServersSettingsSection] })
+      const serversCommand = contributeUi({ plugin: 'mcp', entries: [mcpServersCommand, mcpServersPopover, mcpServersSettingsSection, mcpCustomizeTab] })
       // DSH's `/mcp-servers` in the composer's menus hangs the servers' quick panel above the draft.
       return options.callerWrites === 'guards' ? [...contributions, serversCommand] : [...contributions, callerWritesAsk(standing), serversCommand]
     }),

@@ -21,6 +21,7 @@ import {
   serverHistory,
 } from '@notrecode/server-clients'
 import { ServerClientsOptions } from '@notrecode/server-clients/settings'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { HttpIdle, ServerConnections } from '@notrecode/runtime-contracts/server-connections'
 import { serverClientNotificationKinds } from '@notrecode/server-clients/notification'
 import { notifyPublish, PublishReceipt } from '@notrecode/runtime-contracts/notifications'
@@ -546,15 +547,15 @@ describe('clients.disconnect and clients.revoke', () => {
   it.effect('a person disconnects one open session; an agent is refused and an unknown or HTTP session is named', () =>
     Effect.gen(function* () {
       const registry = yield* makeConnectionRegistry()
-      const kernel = yield* makeKernelWithBus([makeServerClientsPlugin()]).pipe(Effect.provideService(ServerConnections, registry))
+      const kernel = yield* makeKernelWithBus([personOnlyPlugin, makeServerClientsPlugin()]).pipe(Effect.provideService(ServerConnections, registry))
       const ended: Array<string> = []
       registry.open({ id: 'c1', transport: 'websocket', participant: person('alice'), remoteAddress: '100.64.0.9', disconnect: () => void ended.push('c1') })
       registry.touchHttp({ key: 'h1', transport: 'http', participant: person('alice'), remoteAddress: '100.64.0.9' })
 
       const refused = yield* Effect.flip(kernel.invoke(clientsDisconnect, { session: 'c1' }).pipe(withInvocation(agent)))
-      assert.deepInclude(refused, { _tag: 'ClientActionRefused', reason: 'not-a-person' })
+      assert.deepInclude(refused, { _tag: 'OperationDenied' })
       const byRelay = yield* Effect.flip(kernel.invoke(clientsDisconnect, { session: 'c1' }).pipe(withInvocation(relayed)))
-      assert.deepInclude(byRelay, { _tag: 'ClientActionRefused', reason: 'not-a-person' })
+      assert.deepInclude(byRelay, { _tag: 'OperationDenied' })
       assert.deepStrictEqual(ended, [], 'an agent ends nothing, nor does someone acting for a person')
 
       assert.deepStrictEqual(yield* kernel.invoke(clientsDisconnect, { session: 'c1' }).pipe(withInvocation(as('root'))), { session: 'c1', disconnected: true })
@@ -569,7 +570,9 @@ describe('clients.disconnect and clients.revoke', () => {
   it.effect('revoke previews without confirm, revokes the paired device with it, and refuses a token session', () =>
     Effect.gen(function* () {
       const registry = yield* makeConnectionRegistry()
-      const kernel = yield* makeKernelWithBus([makeServerClientsPlugin(), devicesFixture]).pipe(Effect.provideService(ServerConnections, registry))
+      const kernel = yield* makeKernelWithBus([personOnlyPlugin, makeServerClientsPlugin(), devicesFixture]).pipe(
+        Effect.provideService(ServerConnections, registry),
+      )
       registry.open({ id: 'relay:did:mac:web', transport: 'relay', participant: person('alice'), remoteAddress: 'relay:did:mac' })
       registry.open({ id: 'c1', transport: 'websocket', participant: person('alice'), remoteAddress: '100.64.0.9' })
 
@@ -578,9 +581,9 @@ describe('clients.disconnect and clients.revoke', () => {
       assert.deepStrictEqual(revoked, [], 'a call without confirm changes nothing')
 
       const refused = yield* Effect.flip(kernel.invoke(clientsRevoke, { session: 'relay:did:mac:web', confirm: true }).pipe(withInvocation(agent)))
-      assert.deepInclude(refused, { reason: 'not-a-person' })
+      assert.deepInclude(refused, { _tag: 'OperationDenied' })
       const byRelay = yield* Effect.flip(kernel.invoke(clientsRevoke, { session: 'relay:did:mac:web', confirm: true }).pipe(withInvocation(relayed)))
-      assert.deepInclude(byRelay, { reason: 'not-a-person' })
+      assert.deepInclude(byRelay, { _tag: 'OperationDenied' })
       assert.deepStrictEqual(revoked, [], 'neither revoked anything')
 
       const done = yield* kernel.invoke(clientsRevoke, { session: 'relay:did:mac:web', confirm: true }).pipe(withInvocation(as('root')))

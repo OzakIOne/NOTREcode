@@ -96,7 +96,7 @@ Inventory of what moves today:
 
 1. `apps/web/src/web`: 81 `.ts` files, 16 450 lines; 52 import Foldkit. `packages/docklayout`: 12 files import Foldkit
    (3 783 lines total). No plugin package imports Foldkit; plugins reach the page through `ui.contributions`
-   (`Builtin` / `Module` / `Frame`, `packages/docklayout/src/ui/sources.ts`).
+   (`Builtin` / `Module` / `Frame`, now `plugins/docklayout/src/ui/sources.ts`).
 2. Foldkit Plus actually used: `foldkit-mixins-ui` `Button.view` (96 calls) and `Button.style`/`Recipes` (15, all in
    `ui/button.ts`), `Dialog` (2), `Tabs` (1); `foldkit-bundle` `Bundle` (22 files); `foldkit-surface` `Module`/`Surface`
    (3 files); `foldkit-mixins` Theme/AppStyle (`entry.ts`). `@foldkit/ui` dialog (1).

@@ -13,20 +13,40 @@ exits 1 on any red row. `verification/test/traffic-budget.test.ts` holds the jud
 CI runs `verification/test/web-traffic-budget.system.test.ts` in the `system` job: it starts a scratch instance, records
 `cold` (30 s) and `idle-2min`, and fails on any red row. The 5-minute scenarios stay manual.
 
-| Scenario          | Recording (`recorder` in `budgets.json`) | Baseline (2026-12-20, `main` `bfa30728`)  | Total ceiling          |
-| ----------------- | ---------------------------------------- | ----------------------------------------- | ---------------------- |
-| `cold`            | 30 s, list tab, Host panel open          | 88 calls, 4 029 kB                        | 110 calls, 4 836 kB    |
-| `idle`            | 5 min, list tab, Host panel closed       | 97 calls, 284 kB                          | 100 calls (the target) |
-| `idle-host-panel` | 5 min, list tab, Host panel open         | 142 calls, 6 187 kB (84 calls Host panel) | 178 calls, 7 425 kB    |
-| `idle-2min`       | 2 min, list tab, Host panel closed       | 74 calls, 282 kB (max of two runs)        | 93 calls, 338 kB       |
+| Scenario          | Recording (`recorder` in `budgets.json`) | Baseline (2027-01-01, max of two runs) | Total ceiling      |
+| ----------------- | ---------------------------------------- | -------------------------------------- | ------------------ |
+| `cold`            | 30 s, list tab, Host panel open          | 65 calls, 1 590 kB                     | 82 calls, 1 908 kB |
+| `idle`            | 5 min, list tab, Host panel closed       | 55 calls, 214 kB                       | 69 calls, 257 kB   |
+| `idle-host-panel` | 5 min, list tab, Host panel open         | 67 calls, 1 683 kB                     | 84 calls, 2 020 kB |
+| `idle-2min`       | 2 min, list tab, Host panel closed       | 55 calls, 214 kB                       | 69 calls, 258 kB   |
 
+The 30 s and the 2 min scenarios are the max of two runs; the 5 min ones are one run each, and stay manual.
 Per-operation ceilings are the baseline with headroom: calls `max(n + 1, ⌈1.25 n⌉)`, bytes `max(1.2 b, b + 2 kB)`
-rounded up to a kB; `unlisted` is 2 calls and 16 kB. The scratch home is the default one (scripted model, no seeded
+rounded up to a kB; `unlisted` is 2 calls and 16 kB. The cold load is mostly two catalog answers: `tools.list`
+1 325 kB and `ui.contributions` 152 kB of the 1 590 kB it reads. The scratch home is the default one (scripted model, no seeded
 threads), so thread-list and thread-open bytes are far below a real home. The goals for a home with 200 threads and a
 500-message thread: catalogs on an unchanged reload ≤ 10 kB, a cold thread open ≤ 150 kB, a reopen ≤ 5 kB with no list
 call, archiving one thread ≤ 2 kB with no `threads.list`, a hidden tab with no periodic request, and `messages.list` p95
 ≤ 100 kB on the server. When a slice lowers a number, re-record and lower its
 ceiling in the same revision.
+
+A landing gate runs the test only for a line that changes the test file itself: it takes over four minutes, so a line that
+merely reaches it leaves it to the run after the push.
+
+### Rows raised on 1 January 2027
+
+Every total went down; these rows went up, each to the recorded size plus the headroom above.
+
+| Row                        | Scenarios                 | Ceiling before → now    | Measured   | Why                                                                               |
+| -------------------------- | ------------------------- | ----------------------- | ---------- | --------------------------------------------------------------------------------- |
+| `ui.contributions`         | all four                  | 139 264 → 187 392 B     | 152 kB     | The catalog grew by about 17 kB. A debt, not a target: Q47 stays open to lower it |
+| `tools.list`               | `cold`, `idle-host-panel` | 1 447 936 → 1 628 160 B | 1 325 kB   | The answer grew since 20 December; the page reads it once                         |
+| `ui.operations`            | all four                  | 19 456 → 20 480 B       | 17 001 B   | The answer fits the old ceiling; the headroom is counted from today's size        |
+| `onboarding.status`        | all four                  | 11 264 → 12 288 B       | 9 to 10 kB | The headroom is counted from today's size; what grew was not looked into          |
+| `threads.list` (calls)     | `cold`, `idle-host-panel` | 3 → 4                   | 3          | One call of headroom over what was recorded                                       |
+| `accounts.working` (calls) | `idle-2min`               | 2 → 3                   | 2          | One call of headroom over what was recorded                                       |
+
+`machine.watch` is new in `idle-host-panel`, at 172 032 B.
 
 ## What a page asks or hears twice
 

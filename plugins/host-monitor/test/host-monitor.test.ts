@@ -7,6 +7,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { processesPlugin } from '@notrecode/processes'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { processesList } from '@notrecode/processes/contracts'
 import { Effect, Exit, Fiber, FileSystem, Option, Path, Queue, Ref, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -18,7 +19,7 @@ import { hostEndSurplus, hostKill, hostLimits, hostMetrics, hostProcesses, hostS
 const selfPid = globalThis.process.pid
 
 const boot = (plugins: ReadonlyArray<ReturnType<typeof federationStandIn>> = []) =>
-  makeKernel([makeHostMonitorPlugin({ intervalMs: 0, historySize: 5 }), ...plugins], {})
+  makeKernel([personOnlyPlugin, makeHostMonitorPlugin({ intervalMs: 0, historySize: 5 }), ...plugins], {})
 
 /** The refusal's reason, or the tag of any other failure, so a wrong failure shows in the assertion. */
 const refusalOf = (error: { readonly _tag: string }) => (error instanceof KillRefused ? error.reason : error._tag)
@@ -452,9 +453,9 @@ describe('host-monitor', () => {
       const pid = Number(child.pid)
 
       const agent = yield* kernel.invoke(hostKill, { pid, confirm: true }).pipe(asAgent, Effect.flip, Effect.map(refusalOf))
-      assert.strictEqual(agent, 'not-a-person')
+      assert.strictEqual(agent, 'OperationDenied')
       const relayed = yield* kernel.invoke(hostKill, { pid, confirm: true }).pipe(asRelayed, Effect.flip, Effect.map(refusalOf))
-      assert.strictEqual(relayed, 'not-a-person')
+      assert.strictEqual(relayed, 'OperationDenied')
       const server = yield* kernel.invoke(hostKill, { pid: selfPid, confirm: true }).pipe(Effect.flip, Effect.map(refusalOf))
       assert.strictEqual(server, 'protected')
       const launchd = yield* kernel.invoke(hostKill, { pid: 1, confirm: true }).pipe(Effect.flip, Effect.map(refusalOf))
@@ -533,7 +534,7 @@ describe('host-monitor', () => {
       // A link, not a copy: macOS kills a copy of a platform binary the moment it starts.
       yield* fs.symlink((yield* fs.exists('/bin/sleep')) ? '/bin/sleep' : '/usr/bin/sleep', probe)
       const kernel = yield* makeKernel(
-        [makeHostMonitorPlugin({ intervalMs: 0, historySize: 5 }), processesPlugin({ home, limits: [{ command: probeName, max: 1 }] })],
+        [personOnlyPlugin, makeHostMonitorPlugin({ intervalMs: 0, historySize: 5 }), processesPlugin({ home, limits: [{ command: probeName, max: 1 }] })],
         {},
       )
       const first = yield* ChildProcess.make(probe, ['30'], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
@@ -558,11 +559,9 @@ describe('host-monitor', () => {
           )
 
           const agentError = yield* kernel.invoke(hostEndSurplus, { command: probeName, confirm: true }).pipe(asAgent, Effect.flip)
-          assert.isTrue(agentError instanceof SurplusRefused)
-          if (agentError instanceof SurplusRefused) assert.strictEqual(agentError.reason, 'not-a-person')
+          assert.strictEqual(agentError._tag, 'OperationDenied')
           const relayedError = yield* kernel.invoke(hostEndSurplus, { command: probeName, confirm: true }).pipe(asRelayed, Effect.flip)
-          assert.isTrue(relayedError instanceof SurplusRefused)
-          if (relayedError instanceof SurplusRefused) assert.strictEqual(relayedError.reason, 'not-a-person')
+          assert.strictEqual(relayedError._tag, 'OperationDenied')
 
           const ended = yield* kernel.invoke(hostEndSurplus, { command: probeName, confirm: true })
           assert.deepStrictEqual(ended.ended, [{ pid: expectedSurplus, name: probeName }])

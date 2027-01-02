@@ -367,7 +367,15 @@ export const pruneArchivedUsage = Effect.fn('usage prune')(function* (options: {
     const ids = (yield* Effect.forEach(lines, line => decodeLine(line))).map(entry => entry.id)
     // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- short transactions, one after the other, so a prune never holds the write lock long
     for (let index = 0; index < ids.length; index += pruneBatch) {
-      const removed = yield* transaction(sql`DELETE FROM usage_entries WHERE ${sql.in('id', ids.slice(index, index + pruneBatch))} RETURNING 1`)
+      const batch = ids.slice(index, index + pruneBatch)
+      const removed = yield* transaction(
+        Effect.gen(function* () {
+          // A counted line's name goes with the call it named: a name would otherwise outlive every call it counted.
+          yield* sql`DELETE FROM usage_once WHERE ${sql.in('call', batch)}`
+
+          return yield* sql`DELETE FROM usage_entries WHERE ${sql.in('id', batch)} RETURNING 1`
+        }),
+      )
       deleted += removed.length
     }
     yield* sql`UPDATE usage_archive_segments SET pruned_at = ${yield* Clock.currentTimeMillis} WHERE file = ${segment.file}`

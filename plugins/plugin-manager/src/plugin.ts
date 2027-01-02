@@ -2,6 +2,7 @@ import { SecretReferences } from '@notrecode/runtime-contracts/secret-reference'
 import { pluginKvBinder, pluginKvTransfer } from '@notrecode/storage/plugin-kv'
 import { ConfigStore, PluginControl } from '@notrecode/runtime-contracts/services'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
+import { messagesSend } from '@notrecode/threads/contracts'
 import { contribute, type Contribution, Verdict } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import type { RenderSpec } from '@notrecode/runtime-contracts/exposure-presentation'
@@ -9,7 +10,8 @@ import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Context, Duration, Effect, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, Stream, SubscriptionRef } from 'effect'
-import { callerIsPerson, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { processState } from '@notrecode/kernel/process-state'
@@ -72,6 +74,10 @@ import {
   pluginsCreate,
   pluginsPublish,
   pluginsCatalog,
+  pluginsSuggest,
+  pluginsInstallSuggested,
+  suggestionPartKind,
+  PluginSuggestionRefused,
   pluginsCatalogAddSource,
   pluginsCatalogCheckSource,
   pluginsCatalogRemoveSource,
@@ -125,7 +131,11 @@ import { Sources } from './sources.ts'
 import { Store } from './store.ts'
 import { catalogEntries as catalogRows, installationUpdatesRender } from './exposures.ts'
 import {
+  customizePanel,
+  customizePluginsTab,
+  customizeSidebarPlace,
   discoverPanel,
+  suggestionCard,
   joinTeamCommand,
   joinTeamPanel,
   firstRunCard,
@@ -146,6 +156,13 @@ import {
   whatsNewPanel,
 } from './ui-metadata.ts'
 import { makeWhatsNew } from './whats-new.ts'
+
+/** Deleting a plugin's stored data is a person's step, and the owner's own agent in full access takes it too. */
+const removeDataStep = {
+  operation: 'plugins.remove',
+  step: 'remove it with its stored data deleted: `notre plugins remove <id> --yes`',
+  undo: 'the deleted data is gone: reinstall the plugin, then restore its data from a backup if one exists',
+} as const
 
 const isManagerError = Schema.is(PluginManagerError)
 
@@ -733,6 +750,8 @@ export const makePluginManagerPlugin = (options: {
   }
   /** The ids the first run offers and Discover marks recommended; absent, the catalog pages decide. */
   readonly recommended?: ReadonlyArray<string> | undefined
+  /** Whether agents may suggest a plugin in a thread. Default on: a card spends nothing and installs nothing. */
+  readonly suggestions?: { readonly enabled?: boolean | undefined } | undefined
 }) =>
   definePlugin({
     id: managerId,
@@ -750,8 +769,15 @@ export const makePluginManagerPlugin = (options: {
       const digest = yield* Layer.build(Digest.layerWebCrypto)
       const manager = yield* makeManager({ cwd: control.project ?? path.resolve('.') })
       const active = yield* control.active
+      const suggestionsEnabled = options.suggestions?.enabled !== false
       const run = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
         effect.pipe(Effect.mapError(normalize), Effect.provideContext(digest), Effect.provideContext(services))
+      const runSuggestion = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.mapError(error => (Schema.is(PluginSuggestionRefused)(error) ? error : normalize(error))),
+          Effect.provideContext(digest),
+          Effect.provideContext(services),
+        )
       // The checkout notrecode runs from, found once: a release binary or an npm install has none, and says so.
       const followedBranch = options.updates.branch ?? 'main'
       const runningCheckout = yield* CheckoutUpdate.running
@@ -1005,6 +1031,21 @@ export const makePluginManagerPlugin = (options: {
             sources: indexed.sources,
           }
         })
+      /** The catalog entry a suggestion names, or the refusal both suggestion operations give for an unknown id. */
+      const suggestedEntry = (plugin: string) =>
+        Effect.flatMap(catalogOf(false), whole => {
+          const entry = whole.entries.find(each => each.id === plugin)
+          return entry === undefined
+            ? Effect.fail(
+                new PluginSuggestionRefused({
+                  plugin,
+                  reason: 'not-in-catalog',
+                  message: `${plugin} is not in this installation's plugin catalog`,
+                  hint: 'Run `notre plugins discover` (or plugins.catalog) to see the plugins this installation can install.',
+                }),
+              )
+            : Effect.succeed(entry)
+        })
       // Writing the sources writes this plugin's whole config, so the keys this generation runs with are written back too.
       const configuredSources = options.catalog.sources ?? PluginIndex.defaultSources
       const writeSources = (sources: ReadonlyArray<CatalogSource>) =>
@@ -1071,8 +1112,10 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsRemove).admit({
           name: 'delete-storage',
           guard: input =>
-            Effect.map(callerIsPerson, person =>
-              !person && input.confirm === true && input.deleteData === true ? Verdict.ask('Ask the user before deleting stored plugin data.') : Verdict.allow,
+            Effect.map(PersonGate.allows(removeDataStep), allowed =>
+              !allowed && input.confirm === true && input.deleteData === true
+                ? Verdict.ask('Ask the person before deleting stored plugin data.')
+                : Verdict.allow,
             ),
         }),
         contribute(pluginsRemove).impl({
@@ -1092,6 +1135,7 @@ export const makePluginManagerPlugin = (options: {
                 if (input.deleteData === true && storage.count === null)
                   return yield* new PluginOperationFailed({ message: 'Plugin storage is unavailable.', hint: 'Retry with storage enabled.' })
                 const change = yield* manager.remove(input)
+                if (input.deleteData === true) yield* PersonGate.tell(removeDataStep)
 
                 return { ...change, preview: false, storage: input.deleteData === true ? yield* transfer.remove(input) : storage }
               }),
@@ -1151,6 +1195,65 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsIsolation).impl({ name: 'manager', run: () => run(manager.isolation) }),
         contribute(pluginsAllowNetwork).impl({ name: 'manager', run: input => run(manager.allowNetwork(input)) }),
         contribute(pluginsConformance).impl({ name: 'manager', run: input => run(manager.conformance(input)) }),
+        contribute(pluginsSuggest).impl({
+          name: 'manager',
+          run: input =>
+            runSuggestion(
+              Effect.gen(function* () {
+                const kernel = yield* Kernel
+                const entry = yield* suggestedEntry(input.plugin)
+                if (entry.status !== 'available' && entry.status !== 'disabled')
+                  return yield* new PluginSuggestionRefused({
+                    plugin: input.plugin,
+                    reason: 'enabled',
+                    message: `${input.plugin} is already enabled`,
+                    hint: `Open Settings › Plugins to see it, or run \`notre plugins info ${input.plugin}\`.`,
+                  })
+                const message = yield* kernel
+                  .invoke(messagesSend, {
+                    thread: input.thread,
+                    parts: [{ _tag: 'Extension', kind: suggestionPartKind, data: { plugin: input.plugin, reason: input.reason } }],
+                  })
+                  .pipe(
+                    Effect.mapError(
+                      error =>
+                        new PluginOperationFailed({
+                          message: `plugins.suggest could not post the suggestion: ${'message' in error && typeof error.message === 'string' ? error.message : error._tag}`,
+                          hint: 'Check that the thread exists and is not archived, then try again.',
+                        }),
+                    ),
+                  )
+
+                return { messageId: message.id, thread: input.thread, plugin: input.plugin }
+              }),
+            ),
+        }),
+        contribute(pluginsInstallSuggested).impl({
+          name: 'manager',
+          run: input =>
+            runSuggestion(
+              Effect.gen(function* () {
+                const kernel = yield* Kernel
+                const entry = yield* suggestedEntry(input.plugin)
+                if (entry.status !== 'available' && entry.status !== 'disabled') return { id: input.plugin, installed: false }
+                let installed = false
+                if (entry.install !== null) {
+                  yield* kernel
+                    .invoke(pluginsInstall, {
+                      source: entry.install,
+                      ...(entry.path === null ? {} : { path: entry.path }),
+                      ...(entry.integrity === null ? {} : { expectedIntegrity: entry.integrity }),
+                      enable: false,
+                    })
+                    .pipe(Effect.mapError(normalize))
+                  installed = true
+                }
+                yield* kernel.invoke(pluginsEnable, { id: input.plugin }).pipe(Effect.mapError(normalize))
+
+                return { id: input.plugin, installed }
+              }),
+            ),
+        }),
         contribute(pluginsCatalog).impl({
           name: 'manager',
           run: input =>
@@ -1294,7 +1397,11 @@ export const makePluginManagerPlugin = (options: {
           setupSettingsSection,
           sharingSettingsSection,
           discoverPanel,
+          customizePanel,
+          customizePluginsTab,
+          customizeSidebarPlace,
           packsPanel,
+          suggestionCard,
           pluginPanel,
           whatsNewPanel,
           updatePanel,
@@ -1312,6 +1419,11 @@ export const makePluginManagerPlugin = (options: {
         ],
       })
       const catalog = whenLoaded(exposeTools({ name: 'plugin-manager-catalog', defaults: true, entries: catalogRows }))
-      return active.builtin.includes('mcp') ? [...contributions, exposures, catalog, ui] : [...contributions, ui]
+      const suggestTool = suggestionsEnabled
+        ? exposeTools({ name: 'plugin-manager-suggest', entries: [{ _tag: 'Tool', operation: pluginsSuggest.id }] })
+        : undefined
+      return active.builtin.includes('mcp')
+        ? [...contributions, exposures, ...(suggestTool === undefined ? [] : [suggestTool]), catalog, ui]
+        : [...contributions, ui]
     }),
   })

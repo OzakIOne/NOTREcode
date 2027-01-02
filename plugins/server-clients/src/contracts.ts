@@ -157,7 +157,7 @@ export const serverActivity = defineOperation({
 /** Why `clients.disconnect` or `clients.revoke` did nothing: who asked, what the session is, or what is not loaded. */
 export class ClientActionRefused extends Schema.TaggedError<ClientActionRefused>()('ClientActionRefused', {
   session: Schema.String,
-  reason: Schema.Literals(['not-a-person', 'not-serving', 'not-connected', 'not-revocable', 'current-browser', 'no-devices', 'no-logins', 'revoke-failed']),
+  reason: Schema.Literals(['not-serving', 'not-connected', 'not-revocable', 'current-browser', 'no-devices', 'no-logins', 'revoke-failed']),
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -165,9 +165,13 @@ export class ClientActionRefused extends Schema.TaggedError<ClientActionRefused>
 export const clientsDisconnect = defineOperation({
   id: 'clients.disconnect',
   kind: 'mutation',
+  personOnly: {
+    step: 'end it from the Clients panel, or with `notre clients`',
+    undo: 'the client dials again with the same credential; revoke it to keep it out',
+  },
   exposure: ['admin'],
   description:
-    'End one connected session of this server from the server side: its socket closes and its calls stop. The client may dial again with the same credential; `clients.revoke` keeps a paired device out. A person only, never an agent; runs only when a person asked. @admin.',
+    'End one connected session of this server from the server side: its socket closes and its calls stop. The client may dial again with the same credential; `clients.revoke` keeps a paired device out. Only a person may, or the owner’s own agent in full access (the owner is told); runs only when a person asked. @admin.',
   input: Schema.Struct({ session: Text(200).annotate({ description: 'The session id `server.clients` lists.' }) }),
   output: Schema.Struct({ session: Schema.String, disconnected: Schema.Boolean }),
   error: ClientActionRefused,
@@ -176,9 +180,14 @@ export const clientsDisconnect = defineOperation({
 export const clientsRevoke = defineOperation({
   id: 'clients.revoke',
   kind: 'mutation',
+  personOnly: {
+    optIn: 'confirm',
+    step: 'revoke it from the Clients panel, or with `notre clients`',
+    undo: 'pair the device or sign in again to restore access',
+  },
   exposure: ['admin'],
   description:
-    'Revoke the credential behind one session, not only its socket: a paired device (`devices.revoke`) or a browser sign-in (`web.revoke`). Its credential is refused from the next call and its open sessions close. Without `confirm: true` it only answers what it would revoke. The browser making this call is refused unless `self: true`. A person only, never an agent; runs only when a person asked. Pair or sign in again to restore access. @admin.',
+    'Revoke the credential behind one session, not only its socket: a paired device (`devices.revoke`) or a browser sign-in (`web.revoke`). Its credential is refused from the next call and its open sessions close. Without `confirm: true` it only answers what it would revoke. The browser making this call is refused unless `self: true`. Only a person may, or the owner’s own agent in full access (the owner is told); runs only when a person asked. Pair or sign in again to restore access. @admin.',
   input: Schema.Struct({
     session: Text(200).annotate({ description: 'The session id `server.clients` lists; a paired device’s or a browser sign-in’s.' }),
     confirm: Schema.optionalKey(Schema.Boolean).annotate({ description: 'true revokes; absent or false answers the preview and changes nothing.' }),
@@ -206,7 +215,7 @@ export const clientsRename = defineOperation({
   kind: 'mutation',
   exposure: ['admin'],
   description:
-    'Name the browser or device making this call as this server lists it (the clients popover, the Clients panel, notre server clients), instead of what the client reports ("NOTREcode web"). Kept for its browser sign-in or paired device, so other tabs, a reconnect and a server restart keep it; a session on a server token keeps it until it closes (`kept: false`). `null` or an empty name goes back to what the client reports. Runs only when a person asked. @admin.',
+    'Name the browser or device making this call as this server lists it (the clients popover, the Clients panel, notre server clients), instead of what the client reports ("NOTREcode web"). Kept for its browser sign-in or paired device, so other tabs, a reconnect and a server restart keep it; a session on a server token keeps it until it closes (`kept: false`). `null` or an empty name goes back to what the client reports. Runs only when the person asked. @admin.',
   input: Schema.Struct({
     name: Schema.NullOr(Text(80)).annotate({ description: 'The new name, at most 80 characters; null or empty clears it.' }),
   }),

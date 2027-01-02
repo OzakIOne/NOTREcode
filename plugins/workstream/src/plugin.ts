@@ -2,7 +2,6 @@ import { trackerSources } from '@notrecode/outside-sync/sources'
 import { contribute } from '@notrecode/kernel/contribution'
 import { ContentHash } from '@notrecode/kernel/hash'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 import { isLoaded, Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { makeSharedReads } from '@notrecode/kernel/shared-reads'
@@ -2081,9 +2080,15 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             source: ownSources[kind],
             read: Effect.gen(function* () {
               const board = yield* (yield* Kernel).invoke(workstreamBoard, { kind, changelog: false })
+              // A project its read could not open holds no row here: the joined list names it instead of leaving it out.
+              const unreadable = board.projects.flatMap(project => (project.error === null ? [] : [{ name: project.name, error: project.error }]))
 
               // The rows are the last known stages while a project's commits are behind: the source says so, never complete.
-              return { rows: board.rows.map(ownRow), behind: board.projects.some(project => project.commits !== 'current') }
+              return {
+                rows: board.rows.map(ownRow),
+                behind: board.projects.some(project => project.commits !== 'current'),
+                ...(unreadable.length === 0 ? {} : { unreadable }),
+              }
             }),
           }),
         ),
@@ -2531,11 +2536,6 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              if (!(yield* callerDecides))
-                return yield* new WorkstreamFailure({
-                  message: 'only the person closes or declines an ask',
-                  hint: 'Ask the owner with a question; they close it (`notre workstream asks close <id> --state closed-by-owner --words "..."`); a machine writes up to landed, never past it.',
-                })
               const root = yield* rootOf(input.root)
               const found = yield* locateAsk(root, input.id)
               if (found.ask.state === 'closed-by-owner' || found.ask.state === 'declined')
@@ -2585,11 +2585,6 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              if (!(yield* callerDecides))
-                return yield* new WorkstreamFailure({
-                  message: 'only the person decides an ask',
-                  hint: 'Ask the owner with a question; they decide it (`notre workstream asks decide <id> --option A --by owner`, or --words when it carries no question); a machine writes up to landed, never past it.',
-                })
               const root = yield* rootOf(input.root)
               const found = yield* locateAsk(root, input.id)
               if (found.ask.state === 'closed-by-owner' || found.ask.state === 'declined')
@@ -2811,11 +2806,6 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              if (!(yield* callerDecides))
-                return yield* new WorkstreamFailure({
-                  message: 'only the person restores a change',
-                  hint: `Ask the owner with a question; they run \`notre workstream restore --change ${input.change} --apply\`. Anyone else reads the history and does not undo it.`,
-                })
               const project = yield* projectOf(input.root)
               const change = yield* changeOf({ root: project.root, jj: project.jj, id: input.change })
               const fs = yield* FileSystem.FileSystem

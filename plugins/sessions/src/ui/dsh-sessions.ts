@@ -115,8 +115,8 @@ const styles = {
     lineHeight: 'none',
     fontSize: 0,
     '&::before': { content: 'attr(data-mark)', fontSize: 'sm' },
-    // Working is the header chip's dot: solid accent, so it reads at a glance and still pulses where motion is welcome.
-    '&[data-state="working"]': { color: 'accent', animation: 'pulse 1.4s ease-in-out infinite', '&::before': { fontSize: 'xs' } },
+    // Working is the header chip's dot: solid accent, still like every other running mark (DESIGN.md "Motion").
+    '&[data-state="working"]': { color: 'accent', '&::before': { fontSize: 'xs' } },
   }),
   empty: css.class({ marginBlock: 0.5, marginInline: 1.25, color: 'fg-subtle', fontSize: 'sm' }),
 }

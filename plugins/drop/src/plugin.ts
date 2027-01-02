@@ -1,8 +1,9 @@
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CallerGrant, CallerOwner, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CallerGrant, CallerOwner, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { Secrets, type SecretsShape } from '@notrecode/runtime-contracts/secrets'
 import { Clock, Context, Effect, Layer, Option, Redacted, Schema, Stream } from 'effect'
 import { type Aead, KeyAgreement, type Kdf, SecureRandom } from 'effect/crypto'
@@ -547,9 +548,9 @@ const makeDrop = (deps: DropPluginDeps) => {
                     'this session cannot send a secret from the installation’s secret store',
                     'Ask the installation owner to send it, or send a locally sealed secret instead.',
                   )
-                if (input.approveSecret !== true && !(yield* callerIsPerson))
+                if (input.approveSecret !== true && !(yield* PersonGate.allows(sendSecretStep)))
                   return yield* forbidden(
-                    'a stored secret sent by anyone but the person needs their explicit permission for that call',
+                    yield* PersonGate.refusal(sendSecretStep),
                     'Ask the person with a question, and pass `approveSecret: true` when they asked for this exact secret to be sent.',
                   )
                 const recipientKey = yield* recipientKeyOf(resolved.recipient, resolved.recipientKind)
@@ -895,11 +896,27 @@ const makeDrop = (deps: DropPluginDeps) => {
   return { send, list, watch, open, accept, decline, revoke, keysRegister, keysGet, targets, audit, scan, drain: outbox.drain, receive: outbox.receive }
 }
 
+/** A stored secret leaves this machine on a person's decision: the owner's own agent in full access never sends one. */
+const sendSecretStep = {
+  operation: 'drop.send',
+  step: 'send that secret from the drop inbox',
+  undo: 'revoke the drop if the recipient has not opened it yet',
+  stays: 'leaves-machine',
+} as const
+
+/** Opening a secret is a person's step, and the owner's own agent in full access does not open one either. */
+const openSecretStep = {
+  operation: 'drop.open',
+  step: 'open it in the drop inbox',
+  undo: 'nothing to undo: rotate the secret if it may have leaked',
+  stays: 'leaves-machine',
+} as const
+
 /** Only a person opens or accepts a secret unless `drop.agentSecrets` is on: the guard runs before the store is touched. */
 const secretGuardOf = (options: { readonly store: DropStore; readonly settings: ResolvedDropOptions }) => {
   const guard = (input: { readonly id: string }) =>
     Effect.gen(function* () {
-      if (options.settings.agentSecrets || (yield* callerIsPerson)) return Verdict.allow
+      if (options.settings.agentSecrets || (yield* PersonGate.allows(openSecretStep))) return Verdict.allow
       const found = yield* options.store.find(input.id).pipe(Effect.option)
 
       if (Option.isNone(found) || found.value === undefined)

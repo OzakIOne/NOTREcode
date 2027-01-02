@@ -198,6 +198,8 @@ const stopNote = <M>(h: Html.H<M>, model: ThreadViewModel) => {
 const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadViewMessage) => M) => {
   const empty = model.draft.trim() === ''
   const noRun = model.runId === ''
+  // A thread the server has not made yet knows no turn: nothing runs to stop, and the next message waits for the first one.
+  const noTurn = noRun && model.threadId === ''
   const preparing = model.preparing > 0
   // A press waits for the read it caught up with: the seat names what it is waiting for, and sends when it is ready.
   const spoken = (label: string) => (preparing ? 'Preparing your files…' : label)
@@ -297,7 +299,7 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
       }),
     ]
   }
-  if (!drawsEverySend(model)) return [seat(stop)]
+  if (!drawsEverySend(model)) return noTurn ? [seat({ ...queue, disabled: empty && model.pending.length === 0 })] : [seat(stop)]
   const steer: ButtonSpec = {
     id: queues ? 'steer' : 'send',
     label: spoken(noRun ? 'Steer now, once the turn has started' : `Steer now (${queues ? (model.modifierHeld ? '⌘/Ctrl+Enter' : 'Alt+Enter') : 'Enter'})`),
@@ -312,6 +314,8 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
   const sends = seat(queues && model.modifierHeld && !noRun ? { ...steer, id: 'send', tone: styles.send } : queues ? queue : steer)
   // A turn that is stopping takes no steer: its word has the room of the other ways to send.
   if (stopping) return [iconButton(h, stop, wrap), sends]
+  // With no turn to stop, the queue is the only other way to send: no Stop beside the draft.
+  if (noTurn) return [iconButton(h, queues ? steer : queue, wrap), sends]
   return [iconButton(h, besideDraft, wrap), iconButton(h, queues ? steer : queue, wrap), sends]
 }
 

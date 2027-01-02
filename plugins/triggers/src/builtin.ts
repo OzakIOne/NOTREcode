@@ -18,8 +18,7 @@ interface TriggerServices {
  */
 export const triggersBuiltin = {
   id: 'triggers',
-  description:
-    'Wake anything on anything: triggers (source + filter + action) over timers, runs, threads, processes, tests, events, webhooks, polls and scripts; wake.me.',
+  description: 'Triggers: wake an agent or start an action on timers, runs, threads, processes, tests, events, webhooks, polls or scripts.',
   enabledByDefault: true,
   config: TriggersConfig,
   manifest: {

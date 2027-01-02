@@ -229,7 +229,7 @@ describe('notre accounts provision', () => {
         flags: { digest: planned?.digest },
       }).pipe(Effect.flip)
       const error = Schema.decodeUnknownSync(CliFailure)(refused)
-      assert.match(error.message, /an agent may not approve a provisioning/u)
+      assert.match(error.message, /cannot call accounts.provision.approve: only a person may. Ask the person to approve it/u)
       assert.include(error.hint, `notre accounts provision approve ${planned?.receipt} --digest ${planned?.digest}`)
       const [still] = (yield* receiptsOf(kernel)).receipts
       assert.strictEqual(still?.state, 'proposed')
@@ -315,7 +315,7 @@ describe('notre accounts provision', () => {
       )
 
       assert.include(text, `planned ${scrubbed.receipt} (proposed)`)
-      assert.include(text, 'error: an agent may not approve a provisioning')
+      assert.include(text, 'cannot call accounts.provision.approve: only a person may')
       assert.include(text, `revoked ${scrubbed.receipt}`)
       assert.notInclude(text, sentinel)
       const enabled = yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS'))

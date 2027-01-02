@@ -6,18 +6,21 @@ import { Effect } from 'effect'
 import { memoryApply, memoryImport, memoryList, memoryPropose } from '../src/contracts.ts'
 import { memoryPlugin } from '../src/index.ts'
 import { addNote, alice, database } from './harness.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
-/** What a call answered, in the words of its refusal. */
-const answered = <A, E extends { readonly _tag: string }, R>(call: Effect.Effect<A, E, R>) =>
+/** What a call answered, in the words of its refusal: its hint, or the person gate's reason. */
+const answered = <A, E extends { readonly _tag: string; readonly hint?: string | undefined; readonly reason?: string | undefined }, R>(
+  call: Effect.Effect<A, E, R>,
+) =>
   call.pipe(
     Effect.as({ _tag: 'allowed', hint: '' }),
-    Effect.catch(error => Effect.succeed({ _tag: String(error._tag), hint: 'hint' in error ? String(error.hint) : '' })),
+    Effect.catch(error => Effect.succeed({ _tag: String(error._tag), hint: `${error.hint ?? ''} ${error.reason ?? ''}` })),
   )
 
 describe('applying and importing memory are a person’s', () => {
   it.live('every other caller is refused and told to ask; the person applies', () =>
     Effect.gen(function* () {
-      const kernel = yield* makeKernel([memoryPlugin()])
+      const kernel = yield* makeKernel([personOnlyPlugin, memoryPlugin()])
       const note = yield* addNote(kernel, { scope: 'project', kind: 'project', text: 'Lint with oxlint.' })
       const proposal = yield* kernel.invoke(memoryPropose, {
         title: 'Clean',
@@ -31,7 +34,7 @@ describe('applying and importing memory are a person’s', () => {
         }
         for (const [name, call] of Object.entries(calls)) {
           const refused = yield* call.pipe(withInvocation({ participant, scope: { project: 'notrecode' }, correlationId: 'not-a-person' }))
-          assert.strictEqual(refused._tag, 'MemoryApplyRefused', `${participant.id} ${name}`)
+          assert.strictEqual(refused._tag, name === 'import' ? 'OperationDenied' : 'MemoryApplyRefused', `${participant.id} ${name}`)
           assert.match(refused.hint, /ask the person/iu)
         }
       }

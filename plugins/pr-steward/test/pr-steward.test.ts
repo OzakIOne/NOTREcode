@@ -278,7 +278,7 @@ describe('pr-steward', () => {
             const refused = yield* Effect.flip(
               kernel.invoke(prStewardMerge, { id: 'acme/app#12', approved: true }).pipe(Effect.provideService(CurrentInvocation, agentCaller)),
             )
-            assert.strictEqual(refused._tag, 'MergeRefused')
+            assert.strictEqual(refused._tag, 'OperationDenied')
             assert.notInclude((yield* ghLog).join('\n'), 'pr merge')
 
             yield* setPr({ ...basePr, isDraft: true })
@@ -311,7 +311,6 @@ describe('pr-steward', () => {
               'updated-branch',
               'woke-agent',
               'merge-refused',
-              'merge-refused',
               'stopped',
               'watched',
               'merged',
@@ -322,8 +321,8 @@ describe('pr-steward', () => {
                 .invoke(prStewardMerge, { id: 'acme/app#12', approved: true })
                 .pipe(Effect.provideService(CurrentInvocation, human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
             )
-            assert.strictEqual(relayed._tag, 'MergeRefused')
-            assert.include(relayed.message, 'only a person merges')
+            assert.strictEqual(relayed._tag, 'OperationDenied')
+            assert.include(JSON.stringify(relayed), 'Ask the person to merge it')
 
             return Option.none()
           }),

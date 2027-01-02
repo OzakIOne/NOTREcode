@@ -1,7 +1,9 @@
 import { assert, describe, it } from '@effect/vitest'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { withInvocation } from '@notrecode/kernel/invocation'
-import { Effect, Exit, FileSystem, Path } from 'effect'
+import type { NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
+import { Effect, Exit, FileSystem, Path, Ref } from 'effect'
 import { workspacesCreate } from '../src/contracts.ts'
 import { vcsGraphPlugin } from '../src/index.ts'
 import { vcsFile } from '../src/vcs-contracts.ts'
@@ -418,6 +420,57 @@ describe('vcs sources', () => {
         yield* git.text(['branch', 'adopted', forkHead], { cwd: root })
         const adopted = yield* kernel.invoke(vcsResolveSource, { source: { _tag: 'Revision', root, revision: forkHead } })
         assert.isTrue(adopted.trusted)
+      }).pipe(Effect.provide(services)),
+    60_000,
+  )
+
+  it.live(
+    'git: the owner’s agent in full access trusts a fork’s commit, and the owner is told which; an agent without it is not',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vcs-fork-' })
+        const { root, git } = yield* initGitRepo(path.join(scratch, 'repo'))
+        yield* git.text(['checkout', '-b', 'fork'], { cwd: root })
+        yield* fs.writeFileString(path.join(root, 'evil.ts'), 'export const evil = 1\n')
+        yield* git.text(['add', '-A'], { cwd: root })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'fork'], { cwd: root })
+        const forkHead = yield* git.text(['rev-parse', 'HEAD'], { cwd: root })
+        yield* git.text(['update-ref', 'refs/pr/1/head', forkHead], { cwd: root })
+        yield* git.text(['checkout', 'main'], { cwd: root })
+        yield* git.text(['branch', '-D', 'fork'], { cwd: root })
+        const agent = withInvocation({
+          participant: { id: 'agent:default', kind: 'agent', onBehalfOf: { id: 'alice', kind: 'human' } },
+          scope: {},
+          correlationId: 'agent',
+        })
+        const trust = (fullAccess: boolean) =>
+          Effect.gen(function* () {
+            const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+            const cache = path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vcs-cache-' }), 'vcs-snapshots')
+            const kernel = yield* makeKernelWithBus([
+              vcsGraphPlugin({
+                command: yield* executable('jj'),
+                git: { command: yield* executable('git') },
+                environment: gitEnvironment,
+                snapshotDirectory: cache,
+              }),
+              personGateStandIn(fullAccess, event => Ref.update(kept, notices => [...notices, event])),
+            ])
+            const answer = yield* kernel.invoke(vcsSourceTrust, { source: { _tag: 'Revision', root, revision: forkHead }, confirm: true }).pipe(agent)
+            const head = yield* kernel.invoke(vcsSnapshot, { source: { _tag: 'Revision', root, revision: forkHead }, side: 'head' })
+
+            return { trusted: [answer.trusted, head.trusted], told: (yield* Ref.get(kept)).map(notice => notice.body) }
+          })
+
+        const refused = yield* trust(false)
+        assert.deepStrictEqual(refused, { trusted: [false, false], told: [] }, 'an agent without full access trusts nothing')
+        const owners = yield* trust(true)
+        assert.deepStrictEqual(owners.trusted, [true, true])
+        assert.strictEqual(owners.told.length, 1)
+        assert.include(owners.told[0], forkHead, 'the notice names the commit')
+        assert.include(owners.told[0], 'build scripts')
       }).pipe(Effect.provide(services)),
     60_000,
   )

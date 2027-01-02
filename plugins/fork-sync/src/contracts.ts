@@ -130,7 +130,12 @@ export const forkSync = defineOperation({
   id: 'fork.sync',
   kind: 'mutation',
   description:
-    'Bring the fork up to date with the fetched upstream branch: a merge for a git checkout (a fast-forward when the fork has nothing of its own), a rebase of the working copy for a jj checkout. Refuses local edits and any conflict `fork.preview` finds, with the files and the commands to sync by hand. Pushes nothing and restarts nothing. Requires confirm: true. Only a person may sync; runs only when the person asked.',
+    'Bring the fork up to date with the fetched upstream branch: a merge for a git checkout (a fast-forward when the fork has nothing of its own), a rebase of the working copy for a jj checkout. Refuses local edits and any conflict `fork.preview` finds, with the files and the commands to sync by hand. Pushes nothing and restarts nothing. Requires confirm: true. Only a person may sync, or the owner’s own agent in full access, which tells the owner; runs only when the person asked.',
+  personOnly: {
+    optIn: 'confirm',
+    step: 'sync it with `notre fork sync --yes`',
+    undo: 'reset the checkout to the revision it had before the sync',
+  },
   input: Schema.Struct({ confirm: Schema.Literal(true).annotate({ description: 'Must be true: the sync rewrites the checkout the server runs from.' }) }),
   output: SyncDone,
   error: ForkSyncFailed,

@@ -6,6 +6,7 @@ import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, Exit, FileSystem, Path } from 'effect'
 import { workstreamAsksBuilt, workstreamAsksClose, workstreamBoard, workstreamHistory, workstreamLink, workstreamRestore } from '../src/contracts.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
 /**
  * A thread whose agent had finished, with nothing committed, still read "In progress" in its Workstream banner, because no
@@ -48,7 +49,7 @@ describe('workstream.asks.built', () => {
   it.effect('an agent previews, then marks its ask built as a claim, and the history can take it back', () =>
     withScratch(({ root, file }) =>
       Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const fs = yield* FileSystem.FileSystem
         const preview = yield* kernel.invoke(workstreamAsksBuilt, { root, id: 'aaaa0001' }).pipe(withInvocation(agent))
         assert.deepStrictEqual([preview.applied, preview.ask.state], [false, 'built'])
@@ -75,7 +76,7 @@ describe('workstream.asks.built', () => {
   it.effect('refuses an undecided question, a duplicate and an ask that is declined, closed or landed, and changes no file', () =>
     withScratch(({ root, file }) =>
       Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const refusal = (id: string) =>
           Effect.exit(kernel.invoke(workstreamAsksBuilt, { root, id, apply: true }).pipe(withInvocation(agent))).pipe(
             Effect.map(exit => (Exit.isFailure(exit) ? JSON.stringify(exit) : 'accepted')),
@@ -99,7 +100,7 @@ describe('workstream.asks.built', () => {
   it.effect('a built ask is neither landed nor closed: the board counts it built, and only the person closes it', () =>
     withScratch(({ root, file }) =>
       Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const fs = yield* FileSystem.FileSystem
         yield* kernel.invoke(workstreamLink, { threadId: 't1', nodes: ['aaaa0001'], root })
         const read = kernel.invoke(workstreamBoard, { threadId: 't1' }).pipe(Effect.map(board => [board.rows.map(row => row.stage), board.counts]))

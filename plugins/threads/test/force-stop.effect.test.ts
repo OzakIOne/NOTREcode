@@ -220,6 +220,20 @@ describe('Stop becomes Force stop on a turn that runs on', () => {
     }),
   )
 
+  // Owner 2026-12-25, with `bq7sw3xh`: the thread is not made yet, so no turn runs to stop, and the next message waits
+  // in the queue behind the first one.
+  it.effect('a thread the server has not made yet knows no turn: the seat offers the queue, never Stop', () =>
+    Effect.gen(function* () {
+      const fresh: ThreadViewModel = { ...ThreadViewPart.init().model, busy: true }
+      const waiting = yield* HtmlScene.make(SeatHost(fresh), {})
+      waiting.expect(Locator.attr('aria-label', 'Stop')).toBeAbsent()
+      waiting.expect(Locator.attr('aria-label', 'Queue for the agent (Enter)')).toBeDisabled()
+      const drafted = yield* HtmlScene.make(SeatHost({ ...fresh, draft: 'the next message' }), {})
+      drafted.expect(Locator.attr('aria-label', 'Stop')).toBeAbsent()
+      drafted.expect(Locator.attr('aria-label', 'Queue for the agent (Enter)')).toBeDisabled(false)
+    }),
+  )
+
   it.effect('the pressed seat reads Stopping in words, on its own, beside a draft and beside an answer', () =>
     Effect.gen(function* () {
       const pressed = step(running, ThreadViewMessage.Interrupt()).model

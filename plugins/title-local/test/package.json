@@ -10,6 +10,7 @@
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage-test": "workspace:*",
     "@notrecode/thread-titles": "workspace:*",
     "@notrecode/threads": "workspace:*",

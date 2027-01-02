@@ -1,6 +1,7 @@
 import { type ReasoningEffort, reasoningEfforts } from '@notrecode/runtime-contracts/reasoning-effort'
-import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CurrentInvocation, type Invocation, type Participant, Participants, withInvocation } from '@notrecode/kernel/invocation'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
+import { contribute } from '@notrecode/kernel/contribution'
+import { CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -102,6 +103,20 @@ export interface ChatBridgeOptions {
 interface GuestSetting {
   readonly rights: Exclude<ChatGuestRights, 'off'>
   readonly setBy: string
+}
+
+// Stays a person's: the chat bot’s move and a chat guest’s entry are decided for other people, so the owner’s agent never takes them.
+const takeoverStep: PersonGateStep = {
+  operation: chatBridgeTakeover.id,
+  step: 'move the chat bot to another server: `notre chat-bridge takeover --confirm`',
+  undo: 'move the chat bot back the same way',
+  stays: 'another-person',
+}
+const guestsStep: PersonGateStep = {
+  operation: chatBridgeGuests.id,
+  step: 'let chat guests into the thread: `notre chat-bridge guests --thread <id> --rights queue`',
+  undo: 'set the thread’s guest rights back to off, and remove the guests it admitted',
+  stays: 'another-person',
 }
 
 /** Attempts one mirrored message makes before the bridge gives up on it. */
@@ -1541,7 +1556,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             // (the members plugin answers access at all), and `mayFlipGuests`. Not `manage` among their rights: a
             // member's role carries it through renaming, yet shares only threads they created, and would see a switch
             // that always refuses. Anything else fails closed.
-            const guestsSwitch = (yield* callerIsPerson) && (yield* mayFlipGuests(input.thread))
+            const guestsSwitch = (yield* PersonGate.allows(guestsStep)) && (yield* mayFlipGuests(input.thread))
 
             return {
               pause,
@@ -1612,12 +1627,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
 
       const takeoverPersonOnly = contribute(chatBridgeTakeover).admit({
         name: 'person-only',
-        guard: () =>
-          Effect.map(Effect.service(CurrentInvocation), invocation =>
-            Participants.actsAsPerson(invocation.participant)
-              ? Verdict.allow
-              : Verdict.deny('only a person moves the chat bot to another server; ask the person to run `notre chat-bridge takeover --confirm`'),
-          ),
+        guard: () => PersonGate.require(takeoverStep),
       })
 
       /** Nobody waits on a thread any more: their rows close, and whoever was denied may ask again later. */
@@ -1697,12 +1707,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
 
       const guestsPersonOnly = contribute(chatBridgeGuests).admit({
         name: 'person-only',
-        guard: () =>
-          Effect.map(Effect.service(CurrentInvocation), invocation =>
-            Participants.actsAsPerson(invocation.participant)
-              ? Verdict.allow
-              : Verdict.deny('only a person lets chat guests into a thread; ask the person to run `notre chat-bridge guests --thread <id> --rights queue`'),
-          ),
+        guard: () => PersonGate.require(guestsStep),
       })
 
       /**

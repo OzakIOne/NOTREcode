@@ -3,7 +3,7 @@ import { HeavyRuns, Host } from '@notrecode/host'
 import { processesLimits } from '@notrecode/processes/contracts'
 import type { ResolvedCommandLimit } from '@notrecode/processes/limits'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, CallerSession, type CallerSessionShape, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CallerGrant, CallerSession, type CallerSessionShape, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { type OperationDef, type UnaryKind } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -484,14 +484,6 @@ export const makeHostMonitorPlugin = (options: HostMonitorOptions = {}) =>
           name: 'terminate',
           run: input =>
             Effect.gen(function* () {
-              const caller = (yield* CurrentInvocation).participant
-              if (!Participants.actsAsPerson(caller))
-                return yield* refuse(
-                  input.pid,
-                  'not-a-person',
-                  `${caller.kind} ${caller.id} may not stop processes`,
-                  'Ask the person at this machine to stop it from the Machine panel or `notre machine kill`.',
-                )
               if (input.host !== undefined)
                 return yield* refuse(
                   input.pid,
@@ -580,13 +572,6 @@ export const makeHostMonitorPlugin = (options: HostMonitorOptions = {}) =>
           name: 'terminate-surplus',
           run: input =>
             Effect.gen(function* () {
-              const caller = (yield* CurrentInvocation).participant
-              if (!Participants.actsAsPerson(caller))
-                return yield* surplusRefuse(
-                  'not-a-person',
-                  `${caller.kind} ${caller.id} may not stop processes`,
-                  'Ask the person at this machine to stop them from the Machine panel or `notre machine end-surplus --yes`.',
-                )
               // Ownership is re-read from the process table alone: ending a process needs no disk, memory or network probe.
               const reading = yield* sampler.processes
               if (reading.unread !== undefined)

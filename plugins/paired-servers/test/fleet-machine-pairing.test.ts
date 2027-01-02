@@ -11,6 +11,7 @@ import { CallerGrant, type Participant, withInvocation } from '@notrecode/kernel
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { secretsRemove, secretsSet } from '@notrecode/runtime-contracts/secret-backends'
 import { ServerList } from '@notrecode/runtime-contracts/servers'
 import { SecretNotFound } from '@notrecode/runtime-contracts/secrets'
@@ -152,7 +153,7 @@ const machine = Effect.fn('host-connect machine')(function* (mode: Mode = 'works
     notrecodePortsFile: path.join(root, 'here', 'notrecode-ports.json'),
   })
   const services = yield* Layer.build(Layer.mergeAll(Workspace.layer(root), ShellJobs.layer, SqlitePlatform.node({ filename: path.join(root, 'here.db') })))
-  const others = [toolsCorePlugin(), state.plugin, fleetPlugin({ coordinator })] as const
+  const others = [personOnlyPlugin, toolsCorePlugin(), state.plugin, fleetPlugin({ coordinator })] as const
   const kernel = yield* makeKernel([...others, pairedServersPlugin({})]).pipe(Effect.provide(services))
   const apply = Effect.suspend(() => Schema.decodeUnknownEffect(ServerList)(state.settings.get(serversKey) ?? [])).pipe(
     Effect.flatMap(servers => kernel.reload([...others, pairedServersPlugin({ servers })])),
@@ -329,7 +330,12 @@ describe('choosing a machine of the fleet for a new thread', () => {
   )
 
   const refused: ReadonlyArray<readonly [string, Participant, NotrecodeCaller, ReadonlySet<string>?]> = [
-    ['someone else with a sign-in of their own', { id: 'mate', kind: 'human' }, { owner: false, kind: 'human', id: 'mate' }, new Set(['fleet.hostConnect'])],
+    [
+      'a second member, whose own sign-in holds fleet.hostConnect',
+      { id: 'mate', kind: 'human' },
+      { owner: false, kind: 'human', id: 'mate' },
+      new Set(['fleet.hostConnect']),
+    ],
     ['an agent', agent, { owner: true, kind: 'agent', id: agent.id }],
     ['an agent acting for the owner', { ...agent, onBehalfOf: person }, { owner: true, kind: 'agent', id: agent.id, onBehalfOf: person.id }],
     [
@@ -351,7 +357,11 @@ describe('choosing a machine of the fleet for a new thread', () => {
             const asked = yield* here.kernel
               .invoke(fleetHostConnect, { host: desk })
               .pipe(as(participant), Effect.provideService(CallerGrant, grant), Effect.flip)
-            assert.strictEqual(asked._tag, 'FleetFailure', who)
+            // The person gate refuses an agent that is not in full access and a guest; the owner check behind it
+            // refuses another member, whatever their sign-in holds.
+            const byGate = participant.kind === 'agent' || participant.id.includes(':') || participant.onBehalfOf !== undefined
+            assert.strictEqual(asked._tag, byGate && grant === undefined && participant.installation === undefined ? 'OperationDenied' : 'FleetFailure', who)
+            if (grant !== undefined) assert.include(asked.message, 'only the person whose machines these are', who)
             const sent = yield* here.coordinator.startNotrecode({ workerId: desk, caller }).pipe(Effect.scoped, Effect.flip)
             if (sent._tag !== 'NotrecodeRefused') return assert.fail(`${who}: expected NotrecodeRefused, got ${sent._tag}`)
             assert.include(sent.message, 'only the person whose machines these are')

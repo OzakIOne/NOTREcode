@@ -21,10 +21,14 @@ const page = (threadId: string): ShellModel => {
   // The shell reads the thread's context before anyone picks: the agent id it names is the default profile, the `''` role.
   const withContext = {
     ...panel,
-    threadView: ThreadViewPart.update(
-      panel.threadView,
-      ThreadViewMessage.ReceivedContext({ me: 'u', agentId: 'notrecode', model: '', agents: {}, profiles: ['notrecode', 'reviewer'] }),
-    ).model,
+    // The page read the thread's last run on open: it presses into a thread it knows the turn of.
+    threadView: {
+      ...ThreadViewPart.update(
+        panel.threadView,
+        ThreadViewMessage.ReceivedContext({ me: 'u', agentId: 'notrecode', model: '', agents: {}, profiles: ['notrecode', 'reviewer'] }),
+      ).model,
+      turnKnown: true,
+    },
   }
   return { ...shell, currentPanel: 'p1', threads: { p1: withContext } }
 }

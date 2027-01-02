@@ -245,13 +245,13 @@ describe('Share', () => {
       // Allow on an ask to edit gives read and edit: the row says so, never View, and shows when it ends.
       s.expect(Locator.attr('data-share-person', 'cam')).toHaveAttribute('data-role', 'editor')
       s.expect(Locator.attr('data-share-person', 'cam')).toHaveText(/Cam\s*Until 7 d from now/)
-      s.childEmit(SelectField, 'role-cam', SelectFieldEvents.Changed({ value: 'remove' }))
+      s.click(Locator.inside(Locator.attr('data-share-person', 'cam'), Locator.attr('data-share', 'revoke-access')))
       s.expectHas(AskShareChange.make({ change: { _tag: 'Unshare', thread: 't1', participant: 'cam', label: 'Cam' } }))
       s.resolve(AskShareChange, ShareMessage.Cancelled())
     }),
   )
 
-  it.effect('a role changes in place, and the last choice removes after asking', () =>
+  it.effect('a role changes in place, and the red trash button beside it removes access after asking', () =>
     Effect.gen(function* () {
       const s = yield* openSheet
       s.childEmit(SelectField, 'role-bea', SelectFieldEvents.Changed({ value: 'commenter' }))
@@ -265,10 +265,14 @@ describe('Share', () => {
       s.expectHas(RunShareChange.make({ change: { _tag: 'Role', thread: 't1', participant: 'guest:inv_lee:*', label: 'Lee', role: 'member' } }))
       s.resolve(RunShareChange, ShareMessage.Changed({ notice: 'Lee: Prompt agents.' }))
       s.resolve(LoadShare, shared)
-      s.childEmit(SelectField, 'role-inv_lee', SelectFieldEvents.Changed({ value: 'remove' }))
+      const revokeLee = Locator.inside(Locator.attr('data-share-invite', 'inv_lee'), Locator.attr('data-share', 'revoke-access'))
+      s.expect(revokeLee).toHaveAttribute('aria-label', 'Revoke Lee')
+      s.click(revokeLee)
       s.expectHas(AskShareChange.make({ change: { _tag: 'Revoke', thread: 't1', ids: ['inv_lee'], label: 'Lee' } }))
       s.resolve(AskShareChange, ShareMessage.Cancelled())
-      s.childEmit(SelectField, 'role-bea', SelectFieldEvents.Changed({ value: 'remove' }))
+      const removeBea = Locator.inside(Locator.attr('data-share-person', 'bea'), Locator.attr('data-share', 'revoke-access'))
+      s.expect(removeBea).toHaveAttribute('aria-label', 'Remove access for Bea')
+      s.click(removeBea)
       s.expectHas(AskShareChange.make({ change: { _tag: 'Unshare', thread: 't1', participant: 'bea', label: 'Bea' } }))
       s.resolve(AskShareChange, ShareMessage.Confirmed({ change: { _tag: 'Unshare', thread: 't1', participant: 'bea', label: 'Bea' } }))
       s.expectHas(RunShareChange.make({ change: { _tag: 'Unshare', thread: 't1', participant: 'bea', label: 'Bea' } }))
@@ -589,6 +593,35 @@ describe('Share', () => {
         CreateShareInvite.make({ thread: 't1', from: 'link', target: 'anyone', name: '', role: 'commenter', maxUses: 10, ttlSeconds: 86400, intent: '' }),
       )
       s.resolve(CreateShareInvite, ShareMessage.ChangeFailed({ message: 'settled' }))
+    }),
+  )
+
+  it.effect('a tailnet-only publicUrl still offers Make reachable from the internet, while a public domain hides it', () =>
+    Effect.gen(function* () {
+      const publicSheet = yield* openSheetWith(shared)
+      publicSheet.expect(Locator.attr('data-share', 'reach')).toBeAbsent()
+
+      const tailnetOnly = {
+        origin: 'https://mac.taile111.ts.net:8444',
+        running: false,
+        tunnel: true,
+        provider: 'cloudflared' as const,
+        usable: ['cloudflared' as const],
+        why: null,
+      }
+      const cloudflareOnline = { ...tailnetOnly, origin: 'https://abc.trycloudflare.com', running: true }
+      const s = yield* openSheetWith(ShareMessage.Loaded({ ...shared, invites: [], links: {}, reach: tailnetOnly }))
+      const reach = Locator.attr('data-share', 'reach')
+      s.expect(reach).toHaveAttribute('data-reach', 'off')
+      s.expect(reach).toHaveText(
+        /Make reachable from the internet\s*Tailnet only \(mac\.taile111\.ts\.net:8444\) · Cloudflare tunnel gives a public https address until notrecode stops\s*Turn on/,
+      )
+      s.click(Locator.attr('data-share', 'make-reachable'))
+      s.expectHas(SetReach.make({ on: true, provider: 'cloudflared' }))
+      s.resolve(SetReach, ShareMessage.Reached({ reach: cloudflareOnline }))
+      s.resolve(LoadShare, ShareMessage.Loaded({ ...shared, invites: [], links: {}, reach: cloudflareOnline }))
+      s.expect(reach).toHaveAttribute('data-reach', 'on')
+      s.expect(reach).toHaveText(/Reachable from the internet\s*abc\.trycloudflare\.com · Cloudflare tunnel\s*Stop/)
     }),
   )
 

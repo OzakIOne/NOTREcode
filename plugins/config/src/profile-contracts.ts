@@ -319,6 +319,7 @@ export const profilesRemove = defineOperation({
   id: 'profiles.remove',
   kind: 'mutation',
   personOnly: {
+    optIn: 'confirm',
     step: 'run `notre profiles remove <name>`',
     undo: 'import the profile again from its export: `notre profiles import <file>`',
   },

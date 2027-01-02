@@ -6,7 +6,7 @@ import { agentThreadRoute } from '@notrecode/agent-loop/contracts'
 import { todosGet } from '@notrecode/agent-plan/contracts'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { CallerGrant, callerIsPerson, callerRootedAtOwner, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerRootedAtOwner, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -66,6 +66,7 @@ import type { PlanRunInput as PlanRunInputShape } from './contracts.ts'
 import { planRun } from './run-kind.ts'
 import { makeStore, migrations } from './store.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 
 const decodeSettledRoute = Schema.decodeUnknownOption(agentThreadRoute.output)
 
@@ -90,8 +91,8 @@ const ownerOf = (participant: Participant): string => (participant.kind === 'hum
 const openStates: ReadonlyArray<RunState> = ['queued', 'running', 'waitingApproval', 'waiting', 'paused']
 
 /**
- * A step's work is done by agent turns, and `mayApprove` already refuses every non-person: the agent that did the work
- * can never sign it off. What is left is a person who did the work by hand, which a plan does not track yet, so this
+ * A step's work is done by agent turns of the plan's thread, and `mayApprove` refuses every agent there: the agent that
+ * did the work can never sign it off. What is left is a person who did the work by hand, which a plan does not track yet, so this
  * list stays empty rather than guessing an approver out of somebody's way.
  */
 const noWorkers: ReadonlyArray<string> = []
@@ -455,14 +456,15 @@ export const plansPlugin = (options: PlansOptions = {}) =>
       const resumed = (input: { readonly id?: string | undefined; readonly threadId?: string | undefined }) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          const invocation = yield* CurrentInvocation
-          if (!Participants.actsAsPerson(invocation.participant))
-            return yield* refused(
-              `only a person may resume a plan (${invocation.participant.id} is ${invocation.participant.kind})`,
-              'Tell a person why the plan stopped and ask them to resume it (notre plans resume).',
-            )
+          const resumeStep: PersonGateStep = {
+            operation: plansResume.id,
+            step: 'resume it: `notre plans resume <id>`',
+            undo: 'pause it again: `notre plans pause <id>`',
+          }
+          if (!(yield* PersonGate.allows(resumeStep))) return yield* refused(yield* PersonGate.refusal(resumeStep), 'Tell a person why the plan stopped.')
           const row = yield* resolve(input)
           yield* kernel.invoke(runsResume, { runId: row.runId })
+          yield* PersonGate.tell(resumeStep)
 
           return (yield* describe(row)).summary
         })
@@ -489,7 +491,12 @@ export const plansPlugin = (options: PlansOptions = {}) =>
               `plan ${row.id} is ${run.state} and parked on no step`,
               'Extend only a step that parked: at its round cap, on a stall, on a condition this installation cannot run, or after a person rejected its plan approval (notre plans show says which).',
             )
-          if (!(yield* callerIsPerson)) {
+          const extendStep: PersonGateStep = {
+            operation: plansExtend.id,
+            step: `continue the plan: \`notre plans extend ${row.id} --rounds 1 --justification "…"\``,
+            undo: `stop it again: \`notre plans cancel ${row.id}\``,
+          }
+          if (!(yield* PersonGate.allows(extendStep))) {
             const key = run.pendingWait.key
             if (PlanKeys.waitsForPerson(key))
               return yield* refused(
@@ -511,6 +518,7 @@ export const plansPlugin = (options: PlansOptions = {}) =>
             runId: row.runId,
             data: { rounds: input.rounds, justification: input.justification, by: invocation.participant.id },
           })
+          yield* PersonGate.tell(extendStep)
 
           return (yield* describe(row)).summary
         })
@@ -544,6 +552,8 @@ export const plansPlugin = (options: PlansOptions = {}) =>
             )
           const gate = PlanRules.mayApprove({
             participant: invocation.participant,
+            answer: yield* PersonGate.decides,
+            inPlanThread: invocation.scope.thread === row.threadId,
             owner: row.owner,
             approvers: PlanRules.approversOf({ owner: row.owner, step }),
             workers: noWorkers,

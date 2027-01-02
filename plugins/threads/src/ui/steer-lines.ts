@@ -10,8 +10,11 @@ import { Predicate, Schema } from 'effect'
  * message's row above the composer, which share these words because a person does not tell the two Send now apart.
  */
 
-/** A sent message the turn holds: when it is read, for one message or for several sent together. */
-const sentWords = (count: number, readAt: 'step-end' | 'turn-end') => {
+/**
+ * A sent message the turn holds: when it is read, for one message or for several sent together. Send all's answer and one
+ * message's own Send now say it with these words, so a person does not read two rules for one turn.
+ */
+export const sentWords = (count: number, readAt: 'step-end' | 'turn-end') => {
   if (count > 1) return `${count} messages sent. The agent reads them ${readAt === 'step-end' ? 'at its next step' : 'when this turn ends'}.`
   return readAt === 'step-end' ? 'Sent, read at the next step' : 'Sent, read when this turn ends'
 }

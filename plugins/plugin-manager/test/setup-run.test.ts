@@ -110,10 +110,10 @@ describe('Run on a setup step', () => {
               kernel.stream(onboardingRunEnd, { ...step, name: 'terminal:here:missing' }).pipe(Stream.runDrain, withInvocation(as), Effect.flip)
             const agent = caller({ id: 'claude-code', kind: 'agent' })
             const mcp = caller({ id: 'mcp:claude', kind: 'mcp', onBehalfOf: person.participant })
-            assert.include((yield* refusal(step, agent)).message, 'only a person at this installation')
-            assert.include((yield* follow(agent)).message, 'only a person at this installation')
-            const denied = yield* follow(mcp)
-            if (denied._tag !== 'OperationDenied') assert.include(denied.message, 'only a person at this installation', denied._tag)
+            for (const denied of [yield* refusal(step, agent), yield* follow(agent), yield* follow(mcp)]) {
+              assert.strictEqual(denied._tag, 'OperationDenied')
+              if (denied._tag === 'OperationDenied') assert.include(denied.reason, 'Ask the person to')
+            }
             // A person gets through to the terminal lookup. This session has no such terminal.
             assert.include((yield* follow(person)).message, 'the terminal could not be followed')
             // A step already done is not run again.

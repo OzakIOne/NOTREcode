@@ -1014,6 +1014,25 @@ describe('Workstreams panel', () => {
     }),
   )
 
+  it.effect('scene: a first open keeps room for Activity and one quiet line while its history reads', () =>
+    Effect.gen(function* () {
+      const activity = Locator.attr('data-work-activity-section')
+      // Nothing to list yet: no thread on it, no commit, and the history it asked for is still on its way.
+      const s = yield* opened({ item: '/dev/notrecode:tm000003' })
+      s.expectHas(LoadHistory.make({ root: '/dev/notrecode', item: 'tm000003', key: '/dev/notrecode:tm000003', window: '7d' }))
+      // Its head and one row tall line are drawn anyway, so the answer never shoves the sections under it down.
+      // The head names itself alone: a `0` would claim an empty list before the read has answered.
+      s.expect(activity)
+        .toExist()
+        .expect(activity)
+        .toHaveAttribute('aria-busy', 'true')
+        .expect(Locator.attr('data-work-section-toggle', 'activity'))
+        .toHaveText('Activity')
+        .expect(Locator.inside(activity, Locator.attr('data-work-activity-waiting')))
+        .toHaveText('Reading activity…')
+    }),
+  )
+
   it.effect('scene: the meta column stays on a row that keeps its own source and age', () =>
     Effect.gen(function* () {
       const bare = { ...board, rows: [row({ id: 'tm000010', text: 'Bare line', stage: 'queued' })] }

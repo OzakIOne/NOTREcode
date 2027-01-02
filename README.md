@@ -47,8 +47,8 @@ Pass `--help` to a command group to see its commands. An unknown command gets a 
    its own git worktree. Parallel agents never edit the same checkout.
 2. **See where every thread sits.** The VCS graph draws the repository's changes in lanes, with each thread's
    workspace and bookmark inline.
-3. **Land in batches.** An optional integration queue stacks queued workspaces, runs the project's checks once and
-   bisects a red batch. It is off until you enable it.
+3. **Land in batches.** An integration queue stacks queued workspaces, runs the project's checks once and
+   bisects a red batch. It is enabled by default and can be turned off like any plugin.
 
 ![The VCS graph: the thread's workspace commit selected on top of main with its three changed files, then main and a side bookmark in its own lane](docs/assets/readme-vcs-graph.png)
 
@@ -69,7 +69,7 @@ Pass `--help` to a command group to see its commands. An unknown command gets a 
 ## Discover plugins
 
 Discover is the in-app store: search, filters by area, a page per plugin with its features and screenshots, and a
-switch to turn it on. `notre plugins add` installs from a folder, git, a tarball or npm; a Claude Code plugin or
+switch to enable it. `notre plugins add` installs from a folder, git, a tarball or npm; a Claude Code plugin or
 marketplace goes through `notre packs install <dir or git URL> [--plugin <name>]`; `notre plugins publish` checks a
 plugin is ready to share on GitHub.
 

@@ -6,6 +6,7 @@ import { agent, human } from '@notrecode/kernel-test/invocation'
 import { Effect } from 'effect'
 import { forkStatus, forkSync } from '../src/contracts.ts'
 import { forkSyncPlugin } from '../src/index.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
 /**
  * Owner round 26 (item 5): syncing rewrites the checkout the server runs from, so only a person may ask for it (golden
@@ -16,14 +17,14 @@ const asAgent = withInvocation(agent('agent:builder', { scope: { thread: 'th-1' 
 describe('fork-sync through the kernel', () => {
   it.effect('refuses a sync an agent asks for, naming who may, and lets an agent read the status', () =>
     Effect.gen(function* () {
-      const kernel = yield* makeKernel([forkSyncPlugin({ checkout: '/nonexistent/notrecode' })])
+      const kernel = yield* makeKernel([personOnlyPlugin, forkSyncPlugin({ checkout: '/nonexistent/notrecode' })])
       const refused = yield* Effect.flip(kernel.invoke(forkSync, { confirm: true }).pipe(asAgent))
-      assert.include(refused.message, 'only a person can sync the NOTREcode fork')
-      assert.include(refused._tag === 'ForkSyncFailed' ? refused.hint : '', 'notre fork sync --yes')
+      assert.strictEqual(refused._tag, 'OperationDenied')
+      assert.include(JSON.stringify(refused), 'Ask the person to sync it with `notre fork sync --yes`')
       const relayed = yield* Effect.flip(
         kernel.invoke(forkSync, { confirm: true }).pipe(withInvocation(human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
       )
-      assert.include(relayed.message, 'only a person can sync the NOTREcode fork')
+      assert.include(JSON.stringify(relayed), 'Ask the person to sync it with `notre fork sync --yes`')
       // A person gets past the guard: here the checkout is missing, which the engine says.
       const missing = yield* Effect.flip(kernel.invoke(forkSync, { confirm: true }))
       assert.include(missing.message, 'does not run from a checkout')

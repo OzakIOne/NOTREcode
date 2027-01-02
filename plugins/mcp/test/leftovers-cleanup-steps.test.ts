@@ -261,10 +261,11 @@ describe('clean-up steps', () => {
       })
       const relayed = yield* kernel.invoke(leftoversRemove, { ids: [step.id], confirm: true, thread: archived }).pipe(asRelayed)
       assert.isFalse(relayed.outcomes[0]?.removed)
-      assert.strictEqual(relayed.outcomes[0]?.message, byAgent.outcomes[0]?.message, 'refused for the same reason')
+      for (const refused of [byAgent, relayed])
+        assert.include(refused.outcomes[0]?.message, 'only a person may. Ask the person to remove it', 'refused for the same reason')
       const reaped = yield* kernel.invoke(leftoversReap, { kind: 'owned', ids: [step.id], olderThanDays: 0, project: null, thread: archived }).pipe(asRelayed)
       assert.isFalse(reaped[0]?.removed)
-      assert.include(reaped[0]?.message, 'Only a person’s leftovers.remove releases', 'the owner of the step asks again')
+      assert.include(reaped[0]?.message, 'only a person may. Ask the person to remove it', 'the owner of the step asks again')
       const other = yield* kernel.invoke(leftoversUndeclare, { id: step.id }).pipe(agentOf('thread-other'), Effect.flip)
       assert.include(other.message, 'not declared by this thread')
 

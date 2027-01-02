@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@notrecode/kernel": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/thread-titles": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "effect": "catalog:"

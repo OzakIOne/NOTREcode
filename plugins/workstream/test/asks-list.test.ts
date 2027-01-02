@@ -5,6 +5,7 @@ import { withInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Deferred, Effect, Exit, Fiber, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -241,7 +242,7 @@ describe('workstream.asks.decide', () => {
     Effect.gen(function* () {
       const scratch = yield* scratchRepository
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([workstreamPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, workstreamPlugin()])
         const fs = yield* FileSystem.FileSystem
 
         const preview = yield* kernel.invoke(workstreamAsksDecide, {
@@ -278,7 +279,7 @@ describe('workstream.asks.decide', () => {
           kernel.invoke(workstreamAsksDecide, { root: scratch.root, id: 'cccc0003', words: 'do it', by: 'owner' }).pipe(withInvocation(asAgent('t1'))),
         )
         assert.isTrue(Exit.isFailure(refused), 'an agent may not decide an ask for the person')
-        assert.match(JSON.stringify(refused), /only the person decides/u)
+        assert.match(JSON.stringify(refused), /Ask the person to/u)
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

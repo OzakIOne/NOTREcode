@@ -61,7 +61,9 @@ export const hostConnect = (coordinator: Coordinator, hostList: Effect.Effect<Re
   const run = (input: typeof fleetHostConnect.input.Type) =>
     Effect.gen(function* () {
       const { participant } = yield* CurrentInvocation
-      if (!(yield* callerIsOwner))
+      // Behind the person gate: another member, or a device signed in with a grant, never starts NOTREcode on the
+      // owner's machines; the owner and their own agent in full access may.
+      if (!(yield* callerRootedAtOwner))
         return yield* new FleetFailure({
           message: 'only the person whose machines these are can start NOTREcode on one',
           hint: 'Ask them to choose that machine under “Runs on” in a new thread.',

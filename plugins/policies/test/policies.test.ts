@@ -9,6 +9,7 @@ import { agent as agentCaller, human } from '@notrecode/kernel-test/invocation'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Clock, Effect, FileSystem, Path, Schema, Tracer } from 'effect'
 import { policiesCheck, policiesList, policiesPlugin, policiesRemove, policiesSave } from '../src/index.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
 const agent = agentCaller('agent:coder', { scope: { thread: 't1' }, correlationId: 'c1' })
 
@@ -152,13 +153,13 @@ describe('policies', () => {
     Effect.gen(function* () {
       const filename = yield* databaseFile
       yield* Effect.gen(function* () {
-        const kernel = yield* makeKernel([demo, policiesPlugin()])
+        const kernel = yield* makeKernel([personOnlyPlugin, demo, policiesPlugin()])
         const refused = yield* Effect.flip(kernel.invoke(policiesSave, { name: 'x', tool: '*' }).pipe(withInvocation(agent)))
-        assert.strictEqual(refused._tag, 'PolicyChangeDenied')
+        assert.strictEqual(refused._tag, 'OperationDenied')
         const relayed = yield* Effect.flip(
           kernel.invoke(policiesSave, { name: 'x', tool: '*' }).pipe(withInvocation(human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
         )
-        assert.strictEqual(relayed._tag, 'PolicyChangeDenied', 'someone acting for a person is not that person')
+        assert.strictEqual(relayed._tag, 'OperationDenied', 'someone acting for a person is not that person')
         const invalid = yield* Effect.flip(kernel.invoke(policiesSave, { name: 'bad', tool: 'demo.run', match: '[' }))
         assert.strictEqual(invalid._tag, 'PolicyPatternInvalid')
 
@@ -169,7 +170,7 @@ describe('policies', () => {
 
         // A second kernel on the same file (another `notre` process) sees the rule and adds one the first kernel then applies.
         yield* Effect.gen(function* () {
-          const other = yield* makeKernel([demo, policiesPlugin()])
+          const other = yield* makeKernel([personOnlyPlugin, demo, policiesPlugin()])
           assert.deepStrictEqual(
             (yield* other.invoke(policiesList, {})).rules.map(rule => rule.name),
             ['no rm'],
@@ -180,7 +181,7 @@ describe('policies', () => {
         assert.strictEqual(fromOther._tag, 'OperationDenied')
 
         const agentRemove = yield* Effect.flip(kernel.invoke(policiesRemove, { name: 'no rm', confirm: true }).pipe(withInvocation(agent)))
-        assert.strictEqual(agentRemove._tag, 'PolicyChangeDenied')
+        assert.strictEqual(agentRemove._tag, 'OperationDenied')
         assert.deepStrictEqual(yield* kernel.invoke(policiesRemove, { name: 'no rm', confirm: true }), { removed: true })
         assert.deepStrictEqual(yield* kernel.invoke(policiesRemove, { name: 'no rm', confirm: true }), { removed: false })
         const asked = yield* Effect.flip(kernel.invoke(demoRun, { command: 'rm -rf /' }).pipe(withInvocation(agent)))

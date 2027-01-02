@@ -1,7 +1,7 @@
 import { EventBus } from '@notrecode/events-bus/bus'
-import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { callerIsPerson } from '@notrecode/kernel/invocation'
+import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
 import { Effect, FileSystem, Path } from 'effect'
@@ -24,13 +24,16 @@ import { makeLiveBoard } from './live.ts'
 import { makeStore, migrations } from './store.ts'
 import { arenaPanel } from './ui-metadata.ts'
 
-/** A match and a draft spend tokens: a person starts them, never an agent, a trigger or a plan acting for someone. */
-const personOnly = (command: string) => ({
+/** A match and a draft spend tokens, possibly on a model billed per use: only a person starts them, also in full access. */
+const personOnly = (operation: string, command: string) => ({
   name: 'person-only',
   guard: () =>
-    Effect.map(callerIsPerson, person =>
-      person ? Verdict.allow : Verdict.deny(`only a person may start this, since it spends tokens: ask the user to run \`notre skill-bench ${command}\``),
-    ),
+    PersonGate.require({
+      operation,
+      step: `run \`notre skill-bench ${command}\``,
+      undo: 'stop the run or delete the draft from the Skill bench panel',
+      stays: 'money',
+    }),
 })
 
 /**
@@ -53,10 +56,10 @@ export const skillBenchPlugin = () =>
 
       return [
         contribute(skillbenchLint).impl({ name: 'builtin', strength: 'default', run: bench.lint }),
-        contribute(skillbenchDraft).admit(personOnly('draft')),
+        contribute(skillbenchDraft).admit(personOnly(skillbenchDraft.id, 'draft')),
         contribute(skillbenchDraft).impl({ name: 'model', strength: 'default', run: draft }),
         contribute(skillbenchEstimate).impl({ name: 'evals', strength: 'default', run: bench.estimate }),
-        contribute(skillbenchRun).admit(personOnly('run')),
+        contribute(skillbenchRun).admit(personOnly(skillbenchRun.id, 'run')),
         contribute(skillbenchRun).impl({ name: 'evals', strength: 'default', run: bench.run }),
         contribute(skillbenchMatches).impl({ name: 'sqlite', strength: 'default', run: bench.matches }),
         contribute(skillbenchMatch).impl({ name: 'sqlite', strength: 'default', run: bench.match }),

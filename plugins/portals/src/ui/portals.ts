@@ -549,10 +549,7 @@ const auditView = PortalsDef.fragment((h, model: PortalsModel) =>
   model.auditError !== ''
     ? h.p.attrs({ 'data-portal-audit-error': '' }).attr('role', 'alert').class(panelClasses.error).children(model.auditError)
     : model.trail.length === 0
-      ? h.p
-          .attrs({ 'data-portal-audit-empty': '' })
-          .class(panelClasses.note)
-          .children('No portal event on this thread yet: opening, extending, closing or reaching one writes a row here.')
+      ? h.p.attrs({ 'data-portal-audit-empty': '' }).class(panelClasses.note).children('No portal event on this thread yet.')
       : h.ul
           .attrs({ 'data-portal-audit-list': '' })
           .class(panelClasses.list)

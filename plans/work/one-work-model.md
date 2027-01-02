@@ -187,11 +187,11 @@ Tests that fail first:
 - [x] A goal that waits, with Plans off, says to turn on Plans. ^gw41tpn5
       Proof: `plugins/goals/test/waits.test.ts`, on main as 1dd092e62ea3, 2026-12-28.
 - [x] The copied title, kind and path leave `workstream_thread_links`. ^5k3xpz2m
-- [ ] The GitHub adapter moves to `packages/outside-sync`. ^9y4859s2
+- [x] The GitHub adapter moves to `packages/outside-sync`. Proof: settled by plan 35 E1 (1a1aaf4d4ee4): the GitHub tracker runs on outside-sync and stays in backlog ^9y4859s2
 - [ ] Add shared rows to the joined list after the first slice. The plugin and its operations are tracked
       under `shwpkgn2` in `plans/work/workstream-backends.md`. ^y29ppdzb
 - [ ] Rows from elsewhere on the Board view of Workstreams, and actions on them. ^mak4temx
-- [ ] A repository the board could not read is named in the joined list. ^7pv568ve
+- [x] A repository the board could not read is named in the joined list. Proof: plugins/workstream/test/sources.test.ts, a project no read could open is named once as a failed source ^7pv568ve
       Today `workstream.rows` leaves out `projects[].error` of the board, so the source says it answered in full.
 - [ ] `workstream.board` can answer an MCP caller with more than `tools.call` reads, also when only `thread` is given, because its default carries the changelog and every row. Bound it by default (no changelog, the named thread's rows, a page limit) and say in the answer how to ask for more; a test calls it through MCP over hundreds of work files and stays under the limit (orchestrator, mail 8a406ae6). ^bq5rd2wm
 

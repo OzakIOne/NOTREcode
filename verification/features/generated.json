@@ -2807,11 +2807,11 @@
         ]
       }
     },
-    "tui/actions": {
+    "tui-mcp/actions": {
       "cli": {
         "files": [
-          "plugins/tui/artifacts/generated/tui.tools.txt",
-          "plugins/tui/artifacts/generated/tui.call.txt"
+          "plugins/tui-mcp/artifacts/generated/tui.tools.txt",
+          "plugins/tui-mcp/artifacts/generated/tui.call.txt"
         ],
         "from": [
           "op:tui.tools",

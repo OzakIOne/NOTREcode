@@ -439,9 +439,14 @@ const styles = {
    * its 44 px to the name of what the turn waits for: the call in the thread, opened, has the same button.
    */
   copy: css.class({ display: 'inline-flex', flex: 'none', alignSelf: 'center', phone: { display: 'none' } }),
-  /** The thread panel marks the card while a Send now ends the wait for its command: the row then says so before it. */
+  /** The thread panel marks the card while a Send now ends the wait for its command: the row then says where it goes, after it. */
   leaving: css.class({ display: 'none', flex: 'none', color: 'fg-muted', fontSize: 'xs', '[data-leaving] &': { display: 'inline' } }),
-  /** On a phone the words "not waiting for" take the clock's room: beside both, the command's name was cut to a few letters. */
+  /**
+   * A phone has no room for these words beside the command's name: squeezed together, the command was left 44 px, and a name
+   * cut to a few letters says nothing at all. The words take the line under it whole, for the reason the clock steps aside.
+   */
+  leavingAlone: css.class({ phone: { flexBasis: '100%' } }),
+  /** On a phone the words "goes on in the background" take the clock's room: beside both, the command's name was cut to a few letters. */
   clock: css.class({ '[data-phone] [data-leaving] &': { display: 'none' } }),
   failed: css.class({ flex: 'none', color: 'danger-ink', fontSize: 'xs', whiteSpace: 'nowrap' }),
   /** What the turn leaves goes quiet too. */
@@ -733,13 +738,14 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkMode
                 .children(current?.status === 'approval' ? 'Waiting for your approval' : 'Working'),
             ),
           h.span.class(classes(stackRow.duration, styles.clock)).attr('data-part', 'working-duration').children(duration),
-          current?.status === 'running' && h.span.class(styles.leaving).attr('data-part', 'working-leaving').children('not waiting for'),
           h.span
             .class(classes(stackRow.detail, stackText, styles.left))
             .attr('data-part', 'working-detail')
             .attr('data-tip', tip)
             .attr('data-tip-when', described === undefined ? 'cut' : undefined)
             .children(current?.command === undefined || described !== undefined ? line : CommandLines.inline(h, current.command)),
+          current?.status === 'running' &&
+            h.span.class(classes(styles.leaving, styles.leavingAlone)).attr('data-part', 'working-leaving').children('goes on in the background'),
           current?.command !== undefined && h.span.class(styles.copy).children(CommandLines.copyButton(h, current.command)),
           others > 0 && h.span.class(styles.more).attr('data-part', 'working-more').children(`+${others} running`),
           stop?.failed === true &&

@@ -1,6 +1,8 @@
 import { Verdict } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { processState } from '@notrecode/kernel/process-state'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { Array, Effect, Option, Schema } from 'effect'
 import { type ArmedCall, ArmedCalls } from './armed.ts'
 import type { Trigger } from './contracts.ts'
@@ -16,10 +18,31 @@ interface Arming {
   readonly thread: string | null
 }
 
+/**
+ * The steps a full-access agent took by arming a call nobody could check, per call, until the trigger is saved: the
+ * owner is told then, never when the guard is only judged or the save fails.
+ */
+const taken = processState({ key: 'triggers/arming-steps-taken', make: () => new WeakMap<Invocation, Map<string, PersonGateStep>>() })
+
 const verdictOf = (operation: string, input: Json) => Effect.flatMap(Effect.service(Kernel), kernel => kernel.judge(operation, input))
 
-/** Nothing can say whether the call would ask: a person is the approver, anybody else asks. */
-const unchecked = (call: ArmedCall) => Effect.map(callerIsPerson, person => (person ? Verdict.allow : Verdict.ask(`${call.operation} cannot be checked here`)))
+/**
+ * Nothing can say whether the call would ask: a person is the approver, and the owner's own agent in full access takes
+ * that step too (the owner is told); anybody else asks.
+ */
+const unchecked = Effect.fn('triggers arming unchecked')(function* (call: ArmedCall) {
+  const step: PersonGateStep = {
+    operation: call.operation,
+    step: `arm the trigger that runs ${call.operation} yourself`,
+    undo: 'disarm the trigger: it stops running the call',
+  }
+  if (!(yield* PersonGate.allows(step))) return Verdict.ask(`${call.operation} cannot be checked here`)
+  const invocation = yield* CurrentInvocation
+  const steps = taken.get(invocation) ?? new Map<string, PersonGateStep>()
+  taken.set(invocation, steps.set(call.key, step))
+
+  return Verdict.allow
+})
 
 /** What the guards of the armed call say to whoever arms it. */
 const judged = (call: ArmedCall) =>
@@ -93,7 +116,20 @@ const judge = Effect.fn('armed calls judge')(function* ({ calls, stored, id, thr
   }
 })
 
+/** Once the trigger is saved: the owner is told of each step their agent took in full access to arm it. */
+const tellSaved = Effect.fn('armed calls tell saved')(function* (calls: ReadonlyArray<ArmedCall>) {
+  const steps = taken.get(yield* CurrentInvocation)
+  if (steps === undefined) return
+  for (const call of calls) {
+    const step = steps.get(call.key)
+    if (step === undefined) continue
+    steps.delete(call.key)
+    yield* PersonGate.tell(step)
+  }
+})
+
 /** The guard of the calls that arm a trigger. */
 export class ArmingGuard {
   static readonly judge = judge
+  static readonly tellSaved = tellSaved
 }

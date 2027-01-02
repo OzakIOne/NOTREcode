@@ -329,7 +329,7 @@ const walk = Effect.fn('visual review walk')(function* (options: {
   assert.strictEqual(yield* Effect.promise(() => page.locator('[data-review-sent]').count()), 0, 'and send nothing')
   assert.match(
     yield* Effect.promise(() => page.locator('[data-review-strip-says]').innerText()),
-    viewport === desktop ? /^Goes with your answers\. (?:⌘|Ctrl) Enter sends the review\.$/u : /^Goes with your answers\.$/u,
+    viewport === desktop ? /^Goes with your answers\. (?:⌘|Ctrl) Enter sends the visual review\.$/u : /^Goes with your answers\.$/u,
     'the line under the field names a key only where there is one',
   )
   yield* shoot('06-comment')
@@ -421,7 +421,7 @@ const walk = Effect.fn('visual review walk')(function* (options: {
     status: 'answered',
     answer: {
       selected: ['Change this'],
-      custom: `${viewport === desktop ? '1. An offline machine says since when: Say the day too\n' : ''}${words}\nComment on the whole review: ${written}`,
+      custom: `${viewport === desktop ? '1. An offline machine says since when: Say the day too\n' : ''}${words}\nComment on the whole visual review: ${written}`,
     },
   })
 

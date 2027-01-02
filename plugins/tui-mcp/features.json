@@ -1,5 +1,5 @@
 {
-  "plugin": "tui",
+  "plugin": "tui-mcp",
   "features": [
     {
       "id": "pairing",

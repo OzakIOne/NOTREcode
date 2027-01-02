@@ -23,14 +23,15 @@ const occupiedRunStates = ['queued', 'running', 'waiting', 'waitingApproval', 'p
 
 /**
  * The run state in the words of the person reading it: what it is doing, and whom it waits for. The plugin's own words
- * (`waitingApproval` twice in a row, say) are what `runs.list` carries.
+ * (`waitingApproval` twice in a row, say) are what `runs.list` carries. `untrusted` is its hold's own difference, where the
+ * row carries one: nobody trusts the project yet, so trusting it is the whole wait.
  */
-const stateLine = (state: string) => {
+const stateLine = (state: string, untrusted?: boolean) => {
   switch (state) {
     case 'waitingApproval':
       return 'waiting for you'
     case 'heldForYou':
-      return 'waiting for you to run it in its project'
+      return untrusted === true ? 'waiting for you: project not trusted' : 'waiting for you to run it in its project'
     case 'held':
       return "waiting, its project's settings are checked again by itself"
     case 'paused':
@@ -80,7 +81,8 @@ const runLines = (runs: ReadonlyArray<RunRow>, now: number) => {
   return [...bySubject.values()].map(entry => {
     const [first] = [...entry.runs].sort((left, right) => priority(shownState(left)) - priority(shownState(right)))
     const more = entry.runs.length > 1 ? ` (+${entry.runs.length - 1} more)` : ''
-    const doing = first === undefined ? '' : first.place === undefined ? stateLine(shownState(first)) : SlotWords.row(first.place).toLowerCase()
+    const doing =
+      first === undefined ? '' : first.place === undefined ? stateLine(shownState(first), first.held?.untrusted) : SlotWords.row(first.place).toLowerCase()
     return `${entry.label} ${doing}${more} · ${TextKit.age({ now, at: first?.state === 'running' ? (first.lastActivityAt ?? first.updatedAt) : first?.updatedAt, style: 'detail' })} · ${entry.hint}`
   })
 }
@@ -125,7 +127,10 @@ const probeWord = (probe: ElsewhereProbe) => {
 
 type ElsewhereRow = NonNullable<ElsewhereReport['runs']>[number]
 
-/** One row per thread a check found running: its title (or its id), what it does, whose it is, and where the rest is. */
+/**
+ * One row per thread a check found running: its title (or its id), what it does, whose it is, and where the rest is. What
+ * another owner reports carries no hold, so its words stay the generic ones.
+ */
 const liveRow = (row: ElsewhereRow) => `live “${row.title ?? row.threadId}” ${stateLine(row.state ?? 'unknown')} · ${row.owner} · notre threads remote list`
 
 /**

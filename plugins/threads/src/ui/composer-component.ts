@@ -233,6 +233,8 @@ const placeholderOf = (facts: ComposerFacts, answerAs: string): string => {
   if (!facts.busy) return `${facts.threadId === '' ? 'Ask anything' : 'Reply'}   @ mention · / commands`
   if (facts.answerWait) return 'Or write a message'
   if (facts.inLine) return facts.busyEnter === 'queue' ? 'Not started: messages go after this turn' : 'Not started: messages join this turn'
+  // A thread the server has not made yet runs no turn: the words go after the first message, which nothing holds yet.
+  if (facts.threadId === '') return 'Sent after your first message'
   // Without its id there is no turn to steer yet: a press waits in the queue.
   return facts.busyEnter === 'queue' || facts.runId === '' ? 'Queue a message for after this turn' : 'Steer the turn now'
 }

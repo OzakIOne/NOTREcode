@@ -1072,6 +1072,11 @@ const runContributed = (call: ActionCall, command: PageCommand, input: JsonObjec
   const kind = registry.kind(run.kind)
   if (kind === undefined) return `${command.title} opens the ${run.kind} panel, which no plugin registers now: turn its plugin on in Settings › Plugins.`
   const params = filled(run.params ?? {}, values)
+  if (run.toggle === true) {
+    const toggle = Layouts.togglePanel(call.model.panels.layout, kind.id, params)
+    if (toggle._tag === 'Hide') return [call.m.GotPanelsMessage({ message: LayoutMessage.ToggledBottom() })]
+    if (toggle._tag === 'Show') return [call.m.GotPanelsMessage({ message: LayoutMessage.ActivatedTab({ panel: toggle.panel }) })]
+  }
   if (run.from === undefined) return openPanel(call, kind, params)
   const { layout, recent } = call.model.panels
   const panels = Layouts.panelOrder(layout).filter(panel => panel.kind === kind.id)

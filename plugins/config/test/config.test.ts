@@ -24,6 +24,7 @@ import {
   SettingsCatalog,
   DiffEntry,
 } from '../src/index.ts'
+import { SectionCallFailed, type SectionKernel } from '../src/sections.ts'
 
 /** The distribution's built-in entries, the runtime's and those its plugin packages carry. */
 const builtinPlugins = await Effect.runPromise(distributionBuiltins().pipe(Effect.provide(NodeServices.layer)))
@@ -43,6 +44,8 @@ interface Fixture {
   readonly installed?: Schema.Json
   /** A registry with a fixture built-in, when the test needs a setting the real one does not carry. */
   readonly registry?: ReturnType<typeof SettingsCatalog.make>
+  /** The kernel the export and import reach each section's owner through; without it every section is skipped. */
+  readonly sections?: SectionKernel
 }
 
 /** A fresh installation home and project on disk, the file store over them, and the service over that store. */
@@ -73,6 +76,7 @@ const setup = (fixture: Fixture = {}) =>
       installedGrants: Effect.succeed(fixture.grants ?? null),
       history: yield* ConfigHistory.file(path.join(home, 'data', 'config-history.json')),
       home,
+      sections: fixture.sections,
     })
 
     const readJson = (file: string) => Effect.flatMap(fs.readFileString(file), text => Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(text))
@@ -685,6 +689,47 @@ describe('export and import', () => {
       assert.include(newer.hint, 'Update NOTREcode')
       const garbled = yield* Effect.flip(target.service.import({ share: `${ConfigShare.prefix}not-gzip` }))
       assert.strictEqual(garbled._tag, 'ConfigImportInvalid')
+    }),
+  )
+
+  /** A document that configures a plugin this installation does not have, installed from `source` on the other side. */
+  const sourcedDocument = (source: string) => ({
+    format: 'notrecode.config',
+    version: 1,
+    exportedAt: '2027-01-02T00:00:00Z',
+    selection: { plugins: null, keys: null },
+    settings: [{ key: 'acme.colour', scope: 'installation', value: 'red' }],
+    plugins: { builtin: [], directories: [], installed: [{ id: 'acme', name: 'Acme', version: '1.0.0', kind: 'installed', source }] },
+    secrets: [],
+  })
+
+  live('the hint of a plugin the document cannot install prints its source as one quoted word', () =>
+    Effect.gen(function* () {
+      const target = yield* setup({ installation: { server: { port: 9999 } } })
+      const source = '/tmp/acme tools; echo hi'
+      const preview = yield* target.service.import({ document: sourcedDocument(source), plugins: ['acme'] })
+      assert.deepStrictEqual(
+        preview.unknownPlugins.map(plugin => plugin.hint),
+        [
+          `acme is not installed here: install it from the document's own source (\`notre plugins install '${source}'\`), then import again; its settings are skipped until then.`,
+        ],
+      )
+    }),
+  )
+
+  live('the hint after a failed install prints the source it could not install as one quoted word', () =>
+    Effect.gen(function* () {
+      const target = yield* setup({
+        installation: { server: { port: 9999 } },
+        sections: {
+          served: operation => Effect.succeed(operation === 'plugins.install'),
+          invoke: operation => Effect.fail(new SectionCallFailed({ operation, message: 'the registry is unreachable', hint: 'Retry later.' })),
+        },
+      })
+      const source = '/tmp/acme tools; echo hi'
+      const refused = yield* Effect.flip(target.service.import({ document: sourcedDocument(source), plugins: ['acme'], install: true, apply: true }))
+      assert.strictEqual(refused._tag, 'ConfigImportInvalid')
+      assert.strictEqual(refused.hint, `Install it yourself (\`notre plugins install '${source}'\`), then import again without install.`)
     }),
   )
 

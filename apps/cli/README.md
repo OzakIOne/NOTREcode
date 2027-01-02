@@ -334,7 +334,7 @@ command's path). One function decides, when the generated table is built from th
 3. Two primaries on one path: neither gets it; both stay reachable with `notre tool <id>`.
 4. A third-party plugin (installed or hot, per `plugins.list`, recorded in the manifest as each operation's `origin`:
    the plugin whose implementation wins, unless any built-in plugin implements the operation, so a plugin file that
-   replaces `threads.list` keeps `notre threads list`; `verification/acceptance/test/03`) generates commands, aliases included, only
+   replaces `threads.list` keeps `notre threads list`; `verification/acceptance/test/03-operations-everywhere.test.ts`) generates commands, aliases included, only
    under its own group, the first segment of its operation id, and that
    group may not be a built-in name: every built-in group (hand-written or generated) and `chat`, `serve`, `setup`,
    `lkg`, `tui`, `repl`, `tool`, `ops`, `guide`, `completions`, `help`, `version`, `status`, `wake`, `pair`. Its refused
@@ -351,7 +351,7 @@ and reported while `processes.list` keeps it.
 exposed operations (id, kind, description, flags, input schema) are cached in
 `$NOTRECODE_HOME/cache/cli-commands/<project hash>.json`, keyed by a stat signature (path, mtime, size) of what decides
 exposure: `config.json`, `trust.json`, `plugins.lock.json`, the plugin directories of the home and the project, the
-project's `.notrecode/config.json` and the CLI build itself. Each `notre` reads it (about 1 ms, `verification/bench/generated-table.ts`).
+project's `.notrecode/config.json` and the CLI build itself. Each `notre` reads it (about 1 ms).
 Help, completion and a path the hand-written tree does not know need it current: when the signature differs, the full
 runtime boots once, calls `tools.list` and rewrites it (about 0.4 s on this machine), then the command runs. Hand-written
 commands, `-p` and prompts use it as it is and never boot for it. `notre serve` and the REPL rewrite it on every kernel
@@ -588,7 +588,7 @@ worker process.
 
 ## Chat and permission requests
 
-`notre chat`, `notre -p` and the REPL share one turn driver (`src/turn.ts`): subscribe to `agent.events` (before starting the
+`notre chat`, `notre -p` and the REPL share one turn driver (`plugins/agent-loop/src/cli/turn.ts`): subscribe to `agent.events` (before starting the
 turn, so the first delta is not lost), post the message with `messages.send`, call `agent.run` with `wait: false` (the
 run id is known at once, so Ctrl-C can interrupt it), follow `runs.watch`, and answer waiting permission requests. Text deltas
 stream to stdout; tool and permission request notices go to stderr.
@@ -619,7 +619,7 @@ are wired; any other account provider with a `baseUrl` gets an OpenAI-compatible
 
 ## Scripted model (tests and demos)
 
-A turn may carry `match`, a regular expression tested against the thread's first user message: turns with one are taken per thread in file order, so a coordinator and its subagents each replay their own turns whatever order their calls interleave in (`test/scripted.test.ts`). `NOTRECODE_SCRIPTED_MODEL=/path/to/turns.json` registers `scriptedModels` — a real provider (same decoding, usage, cost and
+A turn may carry `match`, a regular expression tested against the thread's first user message: turns with one are taken per thread in file order, so a coordinator and its subagents each replay their own turns whatever order their calls interleave in (`plugins/models/test/scripted-*.test.ts`). `NOTRECODE_SCRIPTED_MODEL=/path/to/turns.json` registers `scriptedModels` — a real provider (same decoding, usage, cost and
 spans as the HTTP ones) that replays a script instead of calling an API. When the script is set and no default model is
 configured, the default agent uses `scripted/default`.
 
@@ -1066,7 +1066,7 @@ environment, `Stdio.layerTest` for stdin, a scripted line-mode `Terminal` for th
    thread and in `status`; `threads export | import -`, `fork`, `search`.
 2. `test/completions.test.ts`: the three scripts call `notre __complete --`; candidates for subcommands, flags, choice
    values, operation ids, chapters, live thread ids (also for `--resume`).
-3. `test/headless.test.ts` (scripted model): stream-json order `system → delta → tool_call → tool_result → result`,
+3. `plugins/cli-headless/test/headless.test.ts` (scripted model): stream-json order `system → delta → tool_call → tool_result → result`,
    strictly increasing `seq`, usage totals; `json`'s `result` equals text-mode stdout; `-c`, `--resume`, `-c` with no
    thread (4); a waiting permission request without `--yes` exits 1 with both hints and leaves the file untouched; `--yes` and
    `--permission-mode full-auto` edit it; `--json-schema` success and mismatch; `@path` attachment; a turn's shell
@@ -1096,7 +1096,7 @@ environment, `Stdio.layerTest` for stdin, a scripted line-mode `Terminal` for th
 12. `test/identity.test.ts`: `notre identity` with federation off (the key to set) and on (a stable `did:key`, the published URL, the configured participant).
 13. `test/watchtower.test.ts`: `watchtower scan --offline` over a plain-folder source configured in `plugins.builtin.watchtower.config`, an unknown `--source`, `report --write` writes what it returns, `diff` names the report, `watchtower.weekly` is a registered run kind; `diff` before any report.
 14. `test/workspace.system.test.ts` (real `jj`) adds `workspaces create --base main` (a second create fails), `path`, `snapshot -m`, `status --json` deep-equal to `ops run workspaces.status`, `remove` without `--yes` (hint), with `--yes` refused on unintegrated work, `--yes --force` deletes the folder, then `path` is exit 4.
-15. Unchanged: `test/cli.test.ts`, `test/chat.test.ts`, `test/cli.system.test.ts` (bundle).
+15. Unchanged: `test/cli.test.ts`, `plugins/cli-chat/test/chat.test.ts`, `test/cli.system.test.ts` (bundle).
 16. `plugins/config/test/config-cli.test.ts`: one recorded session over two installations (`plugins/config/artifacts/config-session.txt`, refreshed with `NOTRECODE_SCREENSHOTS=1`): `config set` at the installation and project scopes, `get` with provenance, an out-of-range value, a project-refused key and a typo with its suggestion, `diff` (the untrusted project's value listed as not loaded), `search --modified`, `export --out` with secrets as references, `export --share`, `import` preview (nothing written, missing secret named), `--apply` without `--yes` refused unattended, `--apply --yes`, the share string re-imported as all `unchanged`, the two diffs equal, and `edit` with a scripted `$EDITOR` (a valid edit written, an invalid one refused); `--json` failures are one envelope.
 
 17. `test/lkg.test.ts`: `lkg status`/`rollback` on an empty store (exit 4 with the `notre lkg list` hint), `lkg config` writes and reads back `autoFallback`/`keep`/`gateTests` and refuses `--keep 0` (exit 2), `prune` keeps the newest and always the current version, a build is older than the data only for plugins it knows.
@@ -1184,7 +1184,7 @@ $ notre threads digest <thread>
 13. **Parse errors are `CliFailure`s.** A custom `Presenter` writes help/version through `Output`; `runCli` maps
     `CliError.ShowHelp` without errors to success and with errors to `CliFailure` (`usageCodes`), so one renderer and
     one exit-code table serve both.
-14. **One turn driver** (`src/turn.ts`) for `chat`, `-p` and the REPL: `agent.run { wait: false }` (run id known at
+14. **One turn driver** (`plugins/agent-loop/src/cli/turn.ts`) for `chat`, `-p` and the REPL: `agent.run { wait: false }` (run id known at
     once), `runs.watch` until the run rests, `decide` for permission requests (`approve | reject | park`), `TurnFinished` to flush
     deltas, and a detached driver so a stop ends the run at a boundary.
 15. **stream-json is the wire form of `agent.events` + `runs.watch`**, not a new vocabulary: one line per event with
@@ -1197,7 +1197,7 @@ $ notre threads digest <thread>
     `SchemaRepresentation.fromJsonSchemaDocument`; completion uses `CommandSpec`.
 18. **`threads digest` is a read composition, derived without a model** (plan 13 open question 3): `threads.get`, every
     `messages.list` page (at most 20 × 500, then `truncated`) and the newest `runs.list` entry feed a pure function
-    (`plugins/runs/src/cli/thread-digest.ts`). Turns open at each non-agent message; files are the `path`/`file_path`/`filePath`/`paths`
+    (`plugins/threads/src/cli/thread-digest.ts`). Turns open at each non-agent message; files are the `path`/`file_path`/`filePath`/`paths`
     fields of tool inputs; attention lines are fixed heuristics (waiting, paused, failed run; calls without a result;
     failed calls or a call repeated 3× in the last turn; an unanswered message), each naming the command that acts on it.
 19. **`threads tail` polls storage as well as watching.** On a file home `messages.watch` already carries what another
@@ -1262,7 +1262,7 @@ $ notre threads digest <thread>
     (`plugins.builtin.agent-loop.config.modelRoute`, Use for new threads, or an agent's `model`):
     `notre config set agent-loop.modelRoute '{"model":"<id>","account":null,"effort":null}'`.
 18. **`threads.digest` is not an operation yet**, so agents, MCP clients and the web palette do not get it (golden rule 3).
-    The pure derivation in `plugins/runs/src/cli/thread-digest.ts` is ready to become a `threads.digest` query
+    The pure derivation in `plugins/threads/src/cli/thread-digest.ts` is ready to become a `threads.digest` query
     whose attention heuristics plugins can extend; token/context use, jj revisions and goal/todos (dshx's digest) need
     `usage.report` by thread and `workspaces.status` composed in.
 19. **`messages.watch` crosses processes only through the event bus**: a `:memory:` home or `events.backend:

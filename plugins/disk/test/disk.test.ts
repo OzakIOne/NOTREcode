@@ -15,6 +15,7 @@ import { SqlClient } from 'effect/sql'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { diskHeadroom, diskLiveness, diskPreview, diskReclaim, diskScan, diskSizes, diskUsage } from '../src/contracts.ts'
 import { makeDiskPlugin } from '../src/plugin.ts'
+import { personOnlyPlugin } from '@notrecode/runtime-contracts/person-only'
 
 const gib = 1024 ** 3
 
@@ -382,6 +383,7 @@ describe('the disk plugin', () => {
           resolved: [],
         }
         const kernel = yield* makeKernel([
+          personOnlyPlugin,
           standIns(fixtures),
           makeDiskPlugin({ liveWriteMs: 0, staleAfterMs: 60 * 60_000, scan: true, includeCaches: false, inlineScan: true }),
         ])
@@ -391,15 +393,13 @@ describe('the disk plugin', () => {
             .invoke(diskReclaim, { kind: 'store-prune', ids: ['cache:none'], expectedFreeBytes: 0, confirm: true })
             .pipe(withInvocation(agent('coder', { correlationId: 'test-disk-agent' }))),
         )
-        if (asAgent._tag !== 'DiskReclaimRefused') assert.fail(`expected a refusal, got ${asAgent._tag}`)
-        assert.strictEqual(asAgent.reason, 'not-a-person')
+        assert.strictEqual(asAgent._tag, 'OperationDenied')
         const relayed = yield* Effect.flip(
           kernel
             .invoke(diskReclaim, { kind: 'store-prune', ids: ['cache:none'], expectedFreeBytes: 0, confirm: true })
             .pipe(withInvocation(human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
         )
-        if (relayed._tag !== 'DiskReclaimRefused') assert.fail(`expected a refusal, got ${relayed._tag}`)
-        assert.strictEqual(relayed.reason, 'not-a-person')
+        assert.strictEqual(relayed._tag, 'OperationDenied')
         const wrongBytes = yield* Effect.flip(
           kernel
             .invoke(diskReclaim, { kind: 'store-prune', ids: ['cache:none'], expectedFreeBytes: 1, confirm: true })

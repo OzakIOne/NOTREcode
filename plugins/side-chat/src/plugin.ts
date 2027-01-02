@@ -10,7 +10,17 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { LiveConfig } from '@notrecode/runtime-contracts/services'
 import { type Migration, migrate } from '@notrecode/storage'
-import { type Message, messagesList, messagesSend, type Thread, threadsArchive, threadsFork, threadsGet, threadsList } from '@notrecode/threads/contracts'
+import {
+  type Message,
+  messagesList,
+  messagesSend,
+  type Thread,
+  threadsArchive,
+  threadsDelete,
+  threadsFork,
+  threadsGet,
+  threadsList,
+} from '@notrecode/threads/contracts'
 import { MessagePages } from '@notrecode/threads/message-pages'
 import { Effect, Option, Semaphore } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -194,8 +204,23 @@ export const sideChatPlugin = () =>
             ),
             Effect.catchTag('ThreadsStorageFailure', error => Effect.fail(readFailed(error))),
           )
-          // One without its settings must not be there to use: archived, nothing runs in it.
-          yield* setUp(thread.id, parent.id).pipe(Effect.tapError(() => Effect.ignore(kernel.invoke(threadsArchive, { thread: thread.id }))))
+          // One without its settings must not be there at all: archived, then deleted for good (`threads.delete` purges
+          // archived threads only), so no empty thread is left to open. The failure the caller reads stays this one.
+          yield* setUp(thread.id, parent.id).pipe(
+            Effect.tapError(() =>
+              kernel.invoke(threadsArchive, { thread: thread.id }).pipe(
+                // The plugin's own service, because opening the side chat is what the caller asked for: an agent's turn
+                // never meets the approval guard on this deletion, so nobody is asked about a thread they never wanted.
+                Effect.andThen(Participants.asPartOf('side-chat')(kernel.invoke(threadsDelete, { threads: [thread.id], confirm: true }))),
+                Effect.catchCause(cause =>
+                  Effect.logWarning('a side chat that could not be set up left its fork archived; `notre threads archive` hides it', {
+                    thread: thread.id,
+                    cause,
+                  }),
+                ),
+              ),
+            ),
+          )
 
           return { sideChat: described(thread, parent, true), leftOut: cut.leftOut }
         })

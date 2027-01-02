@@ -218,3 +218,185 @@ describe('the owner’s own agent in full access', () => {
     ),
   )
 })
+
+/** A hand-written check on one field: `force` is a person's step, refused to guests; `pay` stays a person's for money. */
+const sweep = defineOperation({
+  id: 'fixture.sweep',
+  kind: 'mutation',
+  input: Schema.Struct({ force: Schema.Boolean, pay: Schema.Boolean }),
+  output: Schema.String,
+  description: 'Fixture for an operation whose fields decide whether it is a person’s step',
+})
+const forced = { operation: sweep.id, step: 'run `fixture sweep --force`', undo: 'restore the swept files', guests: 'refused' } as const
+const paid = { operation: sweep.id, step: 'run `fixture sweep --pay`', undo: 'ask for a refund', stays: 'money' } as const
+const sweeper = definePlugin({
+  id: 'sweeper',
+  version: '1.0.0',
+  operations: [sweep],
+  setup: Effect.succeed([
+    contribute(sweep).impl({
+      name: 'impl',
+      run: ({ force, pay }) =>
+        Effect.gen(function* () {
+          const step = pay ? paid : force ? forced : undefined
+          if (step === undefined) return 'swept'
+          if (!(yield* PersonGate.allows(step))) return `refused: ${yield* PersonGate.refusal(step)}`
+          yield* PersonGate.tell(step)
+
+          return 'swept hard'
+        }),
+    }),
+  ]),
+})
+
+const guest: Invocation = { participant: { id: 'guest:visitor', kind: 'human' }, scope: { thread: 'T1' }, correlationId: 'guest' }
+const person: Invocation = { participant: { id: 'local', kind: 'human' }, scope: { thread: 'T1' }, correlationId: 'person' }
+
+describe('a hand-written check through the gate', () => {
+  const sweepAs = (invocation: Invocation, input: { readonly force: boolean; readonly pay: boolean }) =>
+    Effect.gen(function* () {
+      const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+      const kernel = yield* makeKernel([sweeper, installation('full-access', event => Ref.update(kept, notices => [...notices, event]))])
+      const answer = yield* kernel.invoke(sweep, input).pipe(withInvocation(invocation))
+
+      return { answer, notices: (yield* Ref.get(kept)).map(notice => notice.body) }
+    })
+
+  it.effect('lets the person and the owner’s agent in full access take the step, and tells the owner of the agent’s', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* sweepAs(person, { force: true, pay: false }), { answer: 'swept hard', notices: [] })
+        assert.deepStrictEqual(yield* sweepAs(ownersAgent('T1'), { force: true, pay: false }), {
+          answer: 'swept hard',
+          notices: ['It did what you would: run `fixture sweep --force`. To undo it: restore the swept files.'],
+        })
+      }),
+    ),
+  )
+
+  it.effect('refuses a guest a step that refuses guests, and the agent a step that stays, each with the step to ask for', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const byGuest = yield* sweepAs(guest, { force: true, pay: false })
+        assert.strictEqual(
+          byGuest.answer,
+          'refused: a guest cannot call fixture.sweep: only a person of this installation may. Ask the person to run `fixture sweep --force`.',
+        )
+        const paying = yield* sweepAs(ownersAgent('T1'), { force: false, pay: true })
+        assert.include(paying.answer, 'also in full access, because it spends money. Ask the person to run `fixture sweep --pay`.')
+        assert.deepStrictEqual(paying.notices, [])
+        assert.deepStrictEqual(yield* sweepAs(ownersAgent('T-mail'), { force: true, pay: false }), {
+          answer: 'refused: agent "notes-agent" cannot call fixture.sweep: only a person may. Ask the person to run `fixture sweep --force`.',
+          notices: [],
+        })
+      }),
+    ),
+  )
+})
+
+const decide = defineOperation({
+  id: 'fixture.decide',
+  kind: 'mutation',
+  personOnly: { step: 'run `fixture decide`', undo: 'decide again', guests: 'refused' },
+  input: Schema.Struct({}),
+  output: Schema.String,
+  description: 'Fixture for a decision a guest does not take for the installation',
+})
+const decider = definePlugin({
+  id: 'decider',
+  version: '1.0.0',
+  operations: [decide],
+  setup: Effect.succeed([contribute(decide).impl({ name: 'impl', run: () => Effect.succeed('decided') })]),
+})
+
+it.effect('a mark that refuses guests refuses one, and still lets the person and a guest-free mark through', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([personOnlyPlugin, owner, decider, installation('ask', () => Effect.void)])
+      const refused = yield* Effect.flip(kernel.invoke(decide, {}).pipe(withInvocation(guest)))
+      assert.include(JSON.stringify(refused), 'a guest cannot call fixture.decide')
+      assert.strictEqual(yield* kernel.invoke(decide, {}).pipe(withInvocation(person)), 'decided')
+      assert.strictEqual(yield* kernel.invoke(unlock, {}).pipe(withInvocation(guest)), 'owner')
+    }),
+  ),
+)
+
+/** A step a person approved when asked: the call runs for an agent in any mode, and its impl tells the gate. */
+const configure = defineOperation({
+  id: 'fixture.configure',
+  kind: 'mutation',
+  input: Schema.Struct({}),
+  output: Schema.String,
+  description: 'Fixture for a step an agent takes once a person said yes',
+})
+const configureStep = { operation: configure.id, step: 'run `fixture configure`', undo: 'configure it back' } as const
+/** A marked change that only previews without `confirm` or with `dryRun`, and a marked read. */
+const revoke = defineOperation({
+  id: 'fixture.revoke',
+  kind: 'mutation',
+  personOnly: { step: 'run `fixture revoke --confirm`', undo: 'grant it again', optIn: 'confirm' },
+  input: Schema.Struct({ confirm: Schema.optionalKey(Schema.Boolean), dryRun: Schema.optionalKey(Schema.Boolean) }),
+  output: Schema.String,
+  description: 'Fixture for a marked change with a preview',
+})
+const peek = defineOperation({
+  id: 'fixture.peek',
+  kind: 'query',
+  personOnly: { step: 'run `fixture peek`', undo: 'nothing to undo' },
+  input: Schema.Struct({}),
+  output: Schema.String,
+  description: 'Fixture for a marked read',
+})
+const settings = definePlugin({
+  id: 'settings',
+  version: '1.0.0',
+  operations: [configure, revoke, peek],
+  setup: Effect.succeed([
+    contribute(configure).impl({ name: 'impl', run: () => Effect.as(PersonGate.tell(configureStep), 'configured') }),
+    contribute(revoke).impl({ name: 'impl', run: ({ confirm }) => Effect.succeed(confirm === true ? 'revoked' : 'preview') }),
+    contribute(peek).impl({ name: 'impl', run: () => Effect.succeed('peeked') }),
+  ]),
+})
+
+describe('the owner is told only of what their agent did in full access', () => {
+  const noticesOf = (mode: string, calls: (kernel: Kernel['Service']) => Effect.Effect<unknown, unknown>) =>
+    Effect.gen(function* () {
+      const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+      const kernel = yield* makeKernel([personOnlyPlugin, settings, installation(mode, event => Ref.update(kept, notices => [...notices, event]))]).pipe(
+        Effect.provideService(ObserverStart, { start: (_event, observers) => observers }),
+      )
+      yield* calls(kernel).pipe(withInvocation(ownersAgent('T1')))
+
+      return (yield* Ref.get(kept)).map(notice => notice.body)
+    })
+
+  it.effect('an agent outside full access whose step a person approved tells nobody; in full access it does', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* noticesOf('ask', kernel => kernel.invoke(configure, {})), [])
+        assert.deepStrictEqual(yield* noticesOf('full-access', kernel => kernel.invoke(configure, {})), [
+          'It did what you would: run `fixture configure`. To undo it: configure it back.',
+        ])
+      }),
+    ),
+  )
+
+  it.effect('a preview, a dry run and a read tell nobody; the change itself does', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const quiet = yield* noticesOf('full-access', kernel =>
+          Effect.all([
+            kernel.invoke(revoke, {}),
+            kernel.invoke(revoke, { confirm: false }),
+            kernel.invoke(revoke, { confirm: true, dryRun: true }),
+            kernel.invoke(peek, {}),
+          ]),
+        )
+        assert.deepStrictEqual(quiet, [])
+        assert.deepStrictEqual(yield* noticesOf('full-access', kernel => kernel.invoke(revoke, { confirm: true })), [
+          'It did what you would: run `fixture revoke --confirm`. To undo it: grant it again.',
+        ])
+      }),
+    ),
+  )
+})

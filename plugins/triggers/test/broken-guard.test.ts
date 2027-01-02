@@ -5,6 +5,8 @@ import { withInvocation } from '@notrecode/kernel/invocation'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { agent, human } from '@notrecode/kernel-test/invocation'
+import type { NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
 import { Effect, Ref, Schema } from 'effect'
 import { triggersCreate, triggersList } from '../src/index.ts'
 import { boot, type Recorded, scratch } from './harness.ts'
@@ -48,6 +50,33 @@ describe('arming a call whose guard breaks', () => {
 
       yield* kernel.invoke(triggersCreate, trigger).pipe(withInvocation(human('alice')))
       assert.deepStrictEqual(yield* armed, ['nightly'])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('the owner’s agent in full access arms it, and the owner is told once it is saved, never when the call is only judged', () =>
+    Effect.gen(function* () {
+      const { db } = yield* scratch
+      const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+      const kernel = yield* boot({
+        db,
+        calls: yield* Ref.make<ReadonlyArray<Recorded>>([]),
+        plugins: [brokenGuard, personGateStandIn(true, event => Ref.update(kept, notices => [...notices, event]))],
+      })
+      const ownersAgent = withInvocation(agent('agent:builder', { onBehalfOf: human('alice').participant }))
+
+      const judged = yield* kernel.judge(triggersCreate.id, trigger).pipe(ownersAgent)
+      assert.strictEqual(judged.verdict._tag, 'Allow')
+      assert.deepStrictEqual(yield* Ref.get(kept), [], 'a judged call arms nothing, so nobody is told')
+
+      yield* kernel.invoke(triggersCreate, trigger).pipe(ownersAgent)
+      assert.deepStrictEqual(
+        Array.from(yield* kernel.invoke(triggersList, {}), each => each.name),
+        ['nightly'],
+      )
+      assert.deepStrictEqual(
+        (yield* Ref.get(kept)).map(notice => notice.body),
+        ['It did what you would: arm the trigger that runs fixture.guarded yourself. To undo it: disarm the trigger: it stops running the call.'],
+      )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

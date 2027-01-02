@@ -30,7 +30,7 @@ notre drop list                               # what arrived; `notre drop open <
 3. Store the row and, for a file, the bytes through `artifacts.put` (holder `drop:<id>`, TTL = the drop's TTL).
 4. Deliver it: a local recipient is already there, and another installation row is handed to the outbox (`outbox.ts`), which delivers
    it inline and answers what actually happened to the row.
-5. Announce one notification through `notify.ts` — the single call site a future neutral `notifications.publish` replaces.
+5. Announce one notification through `notification.ts` (`notify.publish`).
    The body is the sender's note (or an 80-character preview of a text drop when `preview` is on), never the payload and
    never a secret.
 

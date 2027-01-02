@@ -144,7 +144,7 @@ describe('a message queued before its new thread exists', () => {
     const alone = send(failed.model, ThreadViewMessage.QueuedAgain({ id }))
     assert.deepInclude(argsOf(alone.commands[0]), { id, again: true }, 'Send again works without the first one')
 
-    const retried = send({ ...failed.model, draft: 'first' }, ThreadViewMessage.Submitted({})).model
+    const retried = send({ ...failed.model, turnKnown: true, draft: 'first' }, ThreadViewMessage.Submitted({})).model
     const waits = send(retried, ThreadViewMessage.QueuedAgain({ id }))
     assert.deepStrictEqual([names(waits), states(waits.model)], [[], [['second @Image1', 'sending']]], 'it does not overtake the retry')
     const running = send(waits.model, ThreadViewMessage.StartedRun({ runId: 'run-1' }))

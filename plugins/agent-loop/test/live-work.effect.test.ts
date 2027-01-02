@@ -254,6 +254,30 @@ describe('the Working row', () => {
     }),
   )
 
+  // Owner 2026-12-25, with `bg4rnd2w`: "Working 0s not waiting for Run the test suite" read as an error. A Send now
+  // leaves the command running, so the row says where it goes, after the command's name.
+  it.effect('a command a Send now leaves says it goes on in the background, after its name', () =>
+    Effect.gen(function* () {
+      const s = yield* placed('r1')
+      s.subscription(
+        Subscription.keyOf('calls', ['t1']),
+        LiveWorkMessage.Called({
+          runId: 'r1',
+          callId: 'c1',
+          tool: 'shell.exec',
+          detail: 'Run the test suite',
+          command: 'pnpm run test:all',
+          input: { command: 'pnpm run test:all', description: 'Run the test suite' },
+          at: 1_000,
+        }),
+      )
+      s.expect(Locator.attr('data-part', 'working-detail')).toHaveText('Run the test suite')
+      s.expect(Locator.attr('data-part', 'working-leaving')).toHaveText('goes on in the background')
+      const card = Locator.textOf(s.get(Locator.attr('data-part', 'working'))) ?? ''
+      assert.isBelow(card.indexOf('Run the test suite'), card.indexOf('goes on in the background'), 'the words follow the name they are about')
+    }),
+  )
+
   it.effect('shows a tool call by its human summary and structured rows, never raw JSON', () =>
     Effect.gen(function* () {
       const s = yield* placed('r1')

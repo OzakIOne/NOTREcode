@@ -1,6 +1,7 @@
 import { CallerGrant, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { Host } from '@notrecode/host'
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
@@ -516,13 +517,22 @@ const place = Effect.fn('ai-accounts place')(function* (input: {
  */
 const personOnly = Effect.gen(function* () {
   const participant = (yield* CurrentInvocation).participant
-  if (!Participants.actsAsPerson(participant)) return yield* refusedCaller(participant)
+  // Importing creates API-key accounts, which can spend money: full access never takes this step for the owner's agent.
+  if (!(yield* PersonGate.allows(dshImportStep))) return yield* refusedCaller(participant)
   // The person at this machine (in process, or the owner's own session), or a person's credential the server granted
   // this owner-only operation by name: never a grant that only covers other operations.
   if (yield* callerRootedAtOwner) return
   if ((yield* CallerGrant)?.has(accountsImportFrom.id) === true) return
   return yield* refusedCaller(participant)
 })
+
+/** The step of `accounts.importFrom dsh` that applies the import (a preview is not a step): the owner's own decision to spend. */
+export const dshImportStep: PersonGateStep = {
+  operation: accountsImportFrom.id,
+  step: 'import them with `notre accounts import-from dsh --apply`',
+  undo: 'remove the imported accounts in AI accounts',
+  stays: 'money',
+}
 
 const refusedCaller = (participant: { readonly kind: string; readonly id: string }) =>
   failed(

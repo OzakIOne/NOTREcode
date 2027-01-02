@@ -29,7 +29,7 @@ const EmailConfig = Schema.Struct({
     }),
     security: Schema.optionalKey(Schema.Literals(['starttls', 'tls', 'none'])).annotate({
       description:
-        '`starttls` (default): update after the greeting, port 587. `tls`: TLS from the first byte, port 465. `none`: a relay on this machine only; a password is never sent in the clear to another server.',
+        '`starttls` (default): upgrade to TLS after the greeting, port 587. `tls`: TLS from the first byte, port 465. `none`: a relay on this machine only; a password is never sent in the clear to another server.',
       default: 'starttls',
     }),
     username: Schema.optionalKey(Schema.String).annotate({ description: 'The SMTP username (AUTH PLAIN); absent, nothing authenticates.' }),
@@ -67,7 +67,7 @@ export const InboxConfig = Schema.Struct({
   }),
   badge: Schema.optionalKey(InboxBadge).annotate({
     description:
-      'What the notification badges count (the bell, its Notifications panel, the phone’s menu row and the status line). `for-you` (default): only what waits on you, an unread For you or Needs action row; the agents’ finished and failed runs keep their own count inside the Agents tab. `everything`: every unread row, agents’ runs included.',
+      'What the notification badges count (the bell, the Notifications panel, the phone’s menu row and the status line). `for-you` (default): unread For you and Needs action rows; agents’ finished and failed runs keep their own count in the Agents tab. `everything`: every unread row, agents’ runs included.',
     default: 'for-you',
   }),
   categories: Schema.optionalKey(Schema.Array(NotificationCategory)).annotate({
@@ -95,11 +95,11 @@ export const InboxConfig = Schema.Struct({
   }),
   webPush: Schema.optionalKey(WebPushConfig).annotate({
     description:
-      "Web Push (VISION §6.5): browser and installed-PWA subscriptions for a participant's inbox. Off by default, because it needs a key pair and nothing can be sent until `vapidKey` resolves. `push.publicKey`, `push.subscribe`, `push.list`, `push.unsubscribe` and `push.test` exist only while it is configured.",
+      'Web Push: browser and installed-app subscriptions for a participant’s inbox. Off by default: it needs a key pair, and nothing is sent until `vapidKey` resolves. `push.publicKey`, `push.subscribe`, `push.list`, `push.unsubscribe` and `push.test` exist only while it is configured.',
   }),
   email: Schema.optionalKey(EmailConfig).annotate({
     description:
-      'Email (VISION §6.5): mail through an SMTP relay for the kinds a person routes to email in Settings › Notification rules, held through their quiet hours. Off by default; even when configured, nobody gets mail until they turn email on for a kind.',
+      'Email through an SMTP relay for the kinds a person routes to email in Settings › Notification rules, held through their quiet hours. Off by default; even when configured, nobody gets mail until they enable email for a kind.',
   }),
 })
 export type InboxConfig = typeof InboxConfig.Type

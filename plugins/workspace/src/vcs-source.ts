@@ -1,6 +1,7 @@
 import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
 import { leftoversDisown, leftoversOwn, leftoversOwnerGone } from '@notrecode/leftovers/contracts'
 import { Clock, Effect, Exit, type FileSystem, Match, Option, type Path, Schema, Semaphore } from 'effect'
@@ -736,8 +737,14 @@ export const vcsSourceContributions = ({
           const ends = yield* resolveEnds(input.source)
           const commitId = ends.head.commitId
           if (ends.trusted) return { commitId, trusted: true }
-          // Language servers run the head's build scripts on this machine: only a person decides that.
-          if (!Participants.actsAsPerson(invocation.participant)) return { commitId, trusted: false }
+          // Language servers run the head's build scripts on this machine: a person decides that, or their own agent in
+          // full access, and then the owner is told which commit it was.
+          const step: PersonGateStep = {
+            operation: vcsSourceTrust.id,
+            step: `trust commit ${commitId}, so language servers run its build scripts and plugins on this machine`,
+            undo: 'nothing undoes scripts that already ran; a new push needs trusting again',
+          }
+          if (!(yield* PersonGate.allows(step))) return { commitId, trusted: false }
           const cache = yield* cacheDirectory
           if (cache === undefined || !isCommitId(commitId)) return { commitId, trusted: false }
           const at = yield* Clock.currentTimeMillis
@@ -750,6 +757,7 @@ export const vcsSourceContributions = ({
               ),
               Effect.orDie,
             )
+          yield* PersonGate.tell(step)
 
           return { commitId, trusted: true }
         }),

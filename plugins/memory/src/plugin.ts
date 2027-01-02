@@ -62,7 +62,7 @@ import type { MemoryOptions } from './settings.ts'
 import { makeStore, migrations, prepareFullTextSearch } from './store.ts'
 import { Utf8 } from './utf8.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
-import { callerDecides } from '@notrecode/runtime-contracts/person-only'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 
 export type { MemoryOptions } from './settings.ts'
 
@@ -90,18 +90,21 @@ const decodeSnapshotOutcome = Schema.decodeUnknownEffect(SnapshotOutcome)
 /** Who called: the participant id proposals record, or `unknown` when the invocation carries none. */
 const actorOf = (invocation: Invocation): string => (invocation.participant.id.length > 0 ? invocation.participant.id : 'unknown')
 
-/**
- * Admitting rows or applying a proposal is a person's decision (MH3): a person acting for themselves passes, any
- * other caller is refused with the contract's typed gate error and a recovery hint.
- */
-const requirePerson = Effect.fn('memory person gate')(function* (
-  invocation: Invocation,
-  refusal: (caller: { readonly id: string; readonly kind: string }) => { readonly message: string; readonly hint: string },
-) {
-  if (yield* callerDecides) return
+/** Applying a proposal is a person's decision (MH3): a person takes this step, and the owner's own agent in full access too. */
+const applyStep = {
+  operation: 'memory.apply',
+  step: 'apply the suggested changes in the Memory panel’s Review tab, or run `notre memory apply <proposal> --yes`',
+  undo: 'the notes it changed are archived, not deleted: restore them by hand in the Memory panel',
+  guests: 'refused',
+} as const
 
-  return yield* Effect.fail(new MemoryApplyRefused(refusal(invocation.participant)))
-})
+/** Reviewing a suggested change counts as a person's review only when a person, or the owner's own agent in full access, makes it. */
+const reviewStep = {
+  operation: 'memory.dismiss',
+  step: 'dismiss the suggested change in the Memory panel’s Review tab, or run `notre memory dismiss <proposal>`',
+  undo: 'the person decides the item again in the Memory panel’s Review tab',
+  guests: 'refused',
+} as const
 
 /** Candidate depth: score recency and kind boosts over more rows than the caller asked for, never fewer than 50. */
 const candidateLimit = (limit: number): number => Math.max(50, limit * 5)
@@ -954,10 +957,6 @@ export const memoryPlugin = (options: MemoryOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const invocation = yield* CurrentInvocation
-              yield* requirePerson(invocation, caller => ({
-                message: `${caller.kind} ${caller.id} may not import memory notes: only a person imports notes`,
-                hint: 'Ask the person with a question; they run `notre memory import --source dsh --projects <json mapping>`.',
-              }))
               const path = input.path ?? (yield* DshImport.defaultPath)
               const rows = yield* DshImport.readNotes({ path })
               const mapped = DshImport.mapped({ rows, projects: input.projects, redactLiterals })
@@ -1048,11 +1047,14 @@ export const memoryPlugin = (options: MemoryOptions = {}) =>
               // Picked items win over `all`: the CLI's --yes sends the opt-in with every call, picks included.
               const picked = input.items
               if (picked === undefined && input.all !== true) return { proposal, preview: true, applied: 0, stale: 0 }
+              if (!(yield* PersonGate.allows(applyStep)))
+                return yield* Effect.fail(
+                  new MemoryApplyRefused({
+                    message: yield* PersonGate.refusal(applyStep),
+                    hint: 'Ask the person with a question; they review it in the Memory panel’s Review tab.',
+                  }),
+                )
               const invocation = yield* CurrentInvocation
-              yield* requirePerson(invocation, caller => ({
-                message: `${caller.kind} ${caller.id} may not apply a memory proposal: only a person applies one`,
-                hint: 'Ask the person with a question; they review it in the Memory panel’s Review tab, or run `notre memory apply <proposal> --yes`.',
-              }))
               const now = yield* Clock.currentTimeMillis
               const actor = actorOf(invocation)
               const selected = new Set(
@@ -1111,6 +1113,7 @@ export const memoryPlugin = (options: MemoryOptions = {}) =>
                 .filter(item => item.state === 'applied' && item.action !== 'distill')
                 .flatMap(item => [...item.before.map(before => before.id), ...(item.result === null ? [] : [item.result])])
               if (appliedIds.length > 0) yield* store.recordApply({ noteIds: appliedIds, proposalId: proposal.id, actor, at: now })
+              yield* PersonGate.tell(applyStep)
 
               return {
                 proposal: { ...proposal, items },
@@ -1246,7 +1249,9 @@ export const memoryPlugin = (options: MemoryOptions = {}) =>
                   : item,
               )
               yield* store.updateItems(proposal.id, items)
-              reviewed(proposal.items, items, yield* callerDecides)
+              const decides = yield* PersonGate.allows(reviewStep)
+              reviewed(proposal.items, items, decides)
+              if (decides) yield* PersonGate.tell(reviewStep)
 
               return { ...proposal, items }
             }),

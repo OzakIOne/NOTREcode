@@ -10,10 +10,12 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
-import { definePlugin } from '@notrecode/kernel/plugin'
+import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
+import type { NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
 import { skillBenchPlugin } from '@notrecode/skill-bench'
 import { skillbenchDraft, skillbenchEstimate, skillbenchMatches, skillbenchRun } from '@notrecode/skill-bench/contracts'
-import { Effect, FileSystem, Layer, Path, Schema } from 'effect'
+import { Effect, FileSystem, Layer, Path, Ref, Schema } from 'effect'
 
 /** The part of the runtime's own operation a draft reads: where task files go. */
 const runtimeInfo = defineOperation({
@@ -69,38 +71,40 @@ const account = (id: string, usedPercent: number): AccountView => ({
 })
 
 /** The skill bench and evals over real files and a real database; the accounts are made up, and a turn is only counted. */
-const installation = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: 'skill-bench-start-' })
-  const dir = path.join(root, 'demo')
-  yield* fs.makeDirectory(dir)
-  yield* fs.writeFileString(path.join(dir, 'SKILL.md'), '---\nname: demo\ndescription: Use when the user asks for a release note.\n---\nWrite NOTES.md.\n')
-  const turns: Array<string> = []
-  const accounts = definePlugin({
-    id: 'test-installation',
-    version: '0.0.0',
-    operations: [accountsList, agentRun, runtimeInfo],
-    setup: Effect.succeed([
-      contribute(accountsList).impl({ name: 'test', run: () => Effect.succeed([account('room', 20), account('spent', 100), account('private', 20)]) }),
-      contribute(runtimeInfo).impl({ name: 'test', run: () => Effect.succeed({ home: root, project: null }) }),
-      contribute(agentRun).impl({
-        name: 'test',
-        run: request =>
-          Effect.sync(() => {
-            turns.push(request.threadId)
-            return { runId: request.runId ?? '', started: true, state: 'completed' as const }
-          }),
-      }),
-    ]),
-  })
-  // Built into the test's scope: the matches are read after the kernel is made.
-  const services = yield* Layer.build(Layer.merge(SqliteClient.layer({ filename: ':memory:' }), EventBuses.layerInProcess()))
-  const evals = evalsPlugin({ scratchRoot: root, tasks: [notes, loads], accounts: ['room', 'spent'] })
-  const kernel = yield* makeKernel([accounts, evals, skillBenchPlugin()]).pipe(Effect.provideContext(services))
+const installationWith = (extra: ReadonlyArray<Plugin>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: 'skill-bench-start-' })
+    const dir = path.join(root, 'demo')
+    yield* fs.makeDirectory(dir)
+    yield* fs.writeFileString(path.join(dir, 'SKILL.md'), '---\nname: demo\ndescription: Use when the user asks for a release note.\n---\nWrite NOTES.md.\n')
+    const turns: Array<string> = []
+    const accounts = definePlugin({
+      id: 'test-installation',
+      version: '0.0.0',
+      operations: [accountsList, agentRun, runtimeInfo],
+      setup: Effect.succeed([
+        contribute(accountsList).impl({ name: 'test', run: () => Effect.succeed([account('room', 20), account('spent', 100), account('private', 20)]) }),
+        contribute(runtimeInfo).impl({ name: 'test', run: () => Effect.succeed({ home: root, project: null }) }),
+        contribute(agentRun).impl({
+          name: 'test',
+          run: request =>
+            Effect.sync(() => {
+              turns.push(request.threadId)
+              return { runId: request.runId ?? '', started: true, state: 'completed' as const }
+            }),
+        }),
+      ]),
+    })
+    // Built into the test's scope: the matches are read after the kernel is made.
+    const services = yield* Layer.build(Layer.merge(SqliteClient.layer({ filename: ':memory:' }), EventBuses.layerInProcess()))
+    const evals = evalsPlugin({ scratchRoot: root, tasks: [notes, loads], accounts: ['room', 'spent'] })
+    const kernel = yield* makeKernel([accounts, evals, skillBenchPlugin(), ...extra]).pipe(Effect.provideContext(services))
 
-  return { kernel, dir, turns }
-})
+    return { kernel, dir, turns }
+  })
+const installation = installationWith([])
 
 const as = (participant: Participant) => withInvocation({ participant, scope: {}, correlationId: 'test' })
 const owner: Participant = { id: 'owner', kind: 'human' }
@@ -123,7 +127,7 @@ describe('starting a match', () => {
       const draft = kernel.invoke(skillbenchDraft, { source: { dir }, model, account: 'private', budgetMicros: 1 })
       for (const participant of others) {
         for (const denied of [yield* run.pipe(as(participant), Effect.flip), yield* draft.pipe(as(participant), Effect.flip)])
-          assert.include(denied._tag === 'OperationDenied' ? denied.reason : denied._tag, 'only a person may start this')
+          assert.include(denied._tag === 'OperationDenied' ? denied.reason : denied._tag, 'Ask the person to run `notre skill-bench')
       }
       // The owner passes the guard and reaches the plan's own checks.
       assert.include(String(yield* run.pipe(as(owner), Effect.flip)), 'the eval names no judge')
@@ -131,6 +135,23 @@ describe('starting a match', () => {
       const estimate = yield* kernel.invoke(skillbenchEstimate, { a: { dir }, model, account: 'room', budgetMicros: 1 }).pipe(as(others[0] ?? owner))
       assert.isAbove(estimate.runs, 0)
       assert.deepStrictEqual(turns, [])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('is refused to the owner’s agent in full access as well: a match may spend beyond the plan, and nobody is told', () =>
+    Effect.gen(function* () {
+      const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+      const { kernel, dir, turns } = yield* installationWith([personGateStandIn(true, event => Ref.update(kept, notices => [...notices, event]))])
+      const ownersAgent = as({ id: 'agent', kind: 'agent', onBehalfOf: owner })
+      const run = kernel.invoke(skillbenchRun, { a: { dir }, model: 'scripted/default', dry: true, budgetMicros: 1, acceptTotalMicros: 0 })
+      const draft = kernel.invoke(skillbenchDraft, { source: { dir }, model, account: 'private', budgetMicros: 1 })
+      for (const denied of [yield* run.pipe(ownersAgent, Effect.flip), yield* draft.pipe(ownersAgent, Effect.flip)])
+        assert.include(
+          denied._tag === 'OperationDenied' ? denied.reason : denied._tag,
+          'also in full access, because it spends money. Ask the person to run `notre skill-bench',
+        )
+      assert.deepStrictEqual(turns, [])
+      assert.deepStrictEqual(yield* Ref.get(kept), [])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

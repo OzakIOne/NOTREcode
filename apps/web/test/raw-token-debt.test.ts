@@ -181,7 +181,6 @@ const sourceDirectories: ReadonlyArray<string> = [
   '../../plugins/activity/src/ui',
   '../../plugins/checkpoints/src/ui',
   '../../plugins/code-viewer/src/ui',
-  '../../plugins/draft-names/src/ui',
   '../../plugins/instructions/src/ui',
   '../../plugins/invites/src/ui',
   '../../plugins/mcp/src/ui',
@@ -382,12 +381,33 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'min(85dvh, calc(var(--app-height, 100dvh) - 24px))',
     count: 1,
   },
-  { file: '../../plugins/threads/src/ui/project-picker.ts', recipe: 'styles.popup.phone', property: 'bottom', value: 'var(--keyboard-inset, 0px)', count: 1 },
   {
-    file: '../../plugins/threads/src/ui/project-picker.ts',
-    recipe: 'styles.popup.phone',
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone',
+    property: 'bottom',
+    value: 'var(--keyboard-inset, 0px)',
+    count: 1,
+  },
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone',
     property: 'maxHeight',
     value: 'min(80dvh, calc(var(--app-height, 100dvh) - 24px))',
+    count: 1,
+  },
+  // Over the iOS soft keyboard, a phone sheet with a search input pins to the visible visual viewport so its search stays in view (`theme-boot.js`).
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone.:root[data-keyboard] &',
+    property: 'top',
+    value: 'var(--app-top, 0px)',
+    count: 1,
+  },
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.searchSheet.phone.:root[data-keyboard] &',
+    property: 'maxHeight',
+    value: 'var(--app-height, 80dvh)',
     count: 1,
   },
   // The solid strip over the status bar's band is exactly as tall as the band iOS reports.
@@ -663,15 +683,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.folding', property: 'WebkitLineClamp', value: '3', count: 1 },
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.folding', property: 'WebkitBoxOrient', value: 'vertical', count: 1 },
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.fate', property: 'lineHeight', value: '20px', count: 1 },
-  // The draft names drawer: its question and its close mark share one fixed 20 px line box.
-  { file: '../../plugins/draft-names/src/ui/draft-drawer.ts', recipe: 'styles.top', property: 'lineHeight', value: '20px', count: 1 },
-  {
-    file: '../../plugins/draft-names/src/ui/draft-drawer.ts',
-    recipe: 'styles.button.&[data-draft-name="close"]',
-    property: 'lineHeight',
-    value: '20px',
-    count: 1,
-  },
   {
     file: '../../plugins/memory/src/ui/memory.ts',
     recipe: 'styles.word.[data-line="removed"] &',

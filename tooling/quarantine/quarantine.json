@@ -129,14 +129,6 @@
       "issue": "plans/17-verification-debt.md Q46"
     },
     {
-      "file": "verification/test/web-traffic-budget.system.test.ts",
-      "name": "a 30 s cold boot and a 2 min idle with the Host panel closed stay within budgets.json",
-      "owner": "red-sweep (thread ae2be877)",
-      "since": "2026-12-31",
-      "reason": "red on main 4bcb070d in run 718a94c31a12c099 on m1: ui.contributions 154175 B against 139264 B and ui.operations 20787 B against 19456 B in the cold scenario. The budgets are not raised; the cause is not found",
-      "issue": "plans/17-verification-debt.md Q47"
-    },
-    {
       "file": "plugins/agent-runtimes/test/claude-live.system.test.ts",
       "name": "warm sessions with a process killed > a session keeper killed while a background task is pending leaves no claude running and no wake pending forever",
       "owner": "orchestrator",

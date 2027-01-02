@@ -24,7 +24,7 @@
         "usage.correctCopies",
         "usage.threadRoutes"
       ],
-      "settings": ["usage.config"],
+      "settings": ["usage.archive", "usage.cacheAlert"],
       "proof": [
         {
           "kind": "unit",

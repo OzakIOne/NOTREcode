@@ -62,7 +62,7 @@ empty environment) and read files.
 
 1. **Astro Starlight renders; the generator stays the data layer** ([plans/09-decisions.md](../plans/09-decisions.md),
    2026-11-25, replacing the earlier `marked` generator). Search (Pagefind), theming, mobile navigation and the links
-   validator come with it; Astro 7.3.1 and Starlight 0.42.0 are the versions yumcss runs. `docs/site` is not a
+   validator come with it; Astro 7.5.2 and Starlight 0.43.3 are pinned in `docs/package.json`. `docs/site` is not a
    workspace package of its own: its dependencies are `@notrecode/docs`'s, so no workspace or cycle change.
 2. **The registry comes from the real CLI, not from importing plugins**: the pages describe exactly what `notre` serves, generated commands and exposure included. One boot switches every built-in on, for the reference and the catalog alike, so an off-by-default plugin still lists its operations (`checks.run`, `questions.ask`, `runs.storage`, the layout presets); the same run reads a default boot for the switches.
 3. **Nothing generated is checked in.** The reference pages are generated Markdown of hundreds of KB
@@ -114,7 +114,7 @@ empty environment) and read files.
    page tells someone to run names a command the registry publishes (`/start/quick-start (line 65) mentions notre thread
     list, which is not a command`); a shell block's command lines count, a terminal recording does not, and the
    plugin-author guide may run the `hello` plugin it writes. A catalog page renders its plugin's description, so a
-   description that names a group instead of a command is fixed at the source (`packages/runtime/src/*-builtin.ts`)
+   description that names a group instead of a command is fixed at the source (`plugins/<id>/src/builtin.ts`)
    and the generated reference refreshed.
 9. `quick-start.system.test.ts`: every `<!-- doc-run -->` block of the two Start pages runs on one scratch installation
    with nothing configured and no account on the machine (no token, network or model), exits with the code its tag

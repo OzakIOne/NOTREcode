@@ -68,6 +68,7 @@ export const hooksApprove = defineOperation({
   id: 'hooks.approve',
   kind: 'mutation',
   personOnly: {
+    optIn: 'confirm',
     step: 'run `notre hooks approve <id>`: a hook runs a shell command on every matching call',
     undo: '`notre hooks revoke <id>`',
   },

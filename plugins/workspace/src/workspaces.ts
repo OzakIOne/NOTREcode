@@ -1,6 +1,6 @@
 import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
 import { type InvokeError } from '@notrecode/kernel/errors'
-import { callerIsPerson, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { threadsArchiveHolds, threadsGet, ThreadsStorageFailure } from '@notrecode/threads/contracts'
@@ -90,6 +90,7 @@ import { makeLandedCopies } from './landed-copies.ts'
 import type { LandedVerdicts } from './landed-verdicts.ts'
 import type { VcsFileChange } from './vcs-contracts.ts'
 import { JjState } from '@notrecode/runtime-contracts/jj-state'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 
 /**
@@ -2100,7 +2101,12 @@ export const workspaceContributions = ({
           const exists = present && (yield* checkoutExists(workspace))
           if (!exists && input.force !== true) return yield* Effect.fail(missingDirectory(workspace))
           // `force` discards work only for a person: an agent, a plan or a trigger still gets the loss named and nothing deleted.
-          const person = yield* callerIsPerson
+          const discardStep: PersonGateStep = {
+            operation: workspacesRemove.id,
+            step: 'discard it: `notre workspaces remove --thread <id> --force --confirm`',
+            undo: 'nothing brings the discarded work back: keep what you need in a landed change or a bookmark first',
+          }
+          const person = yield* PersonGate.allows(discardStep)
           const discards = input.force === true && person
           const wayOut = (forced: string) => (person ? forced : 'or ask the person to remove it: only they can discard it.')
           const refuseInUse = Effect.gen(function* () {
@@ -2179,6 +2185,7 @@ export const workspaceContributions = ({
           yield* store.remove(workspace.thread)
           // The slot goes with the workspace: the next one of this project may reuse it.
           yield* recipes.remove(workspace.thread)
+          if (discards) yield* PersonGate.tell(discardStep)
 
           return { thread: workspace.thread, name: workspace.name, path: workspace.path }
         }).pipe(RemovalLock.hold(input.thread)),

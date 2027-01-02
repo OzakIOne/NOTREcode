@@ -272,7 +272,7 @@ const ProjectionStatus = Schema.Literals(['open', 'partial', 'done', 'reverted']
 export const Projection = Schema.Struct({
   nodeId: WorkId,
   kind: Schema.Literals(['milestone', 'issue']).annotate({
-    description: 'The object the tracker holds for the node: a phase is a milestone, a plan an issue (owner decision 2).',
+    description: 'The object the tracker holds for the node: a phase is a milestone, a plan an issue.',
   }),
   title: Schema.String,
   checklist: Schema.Array(ProjectionItem),
@@ -525,8 +525,14 @@ const CaptureView = Schema.Struct({
 export const workstreamAsksClose = defineOperation({
   id: 'workstream.asks.close',
   kind: 'mutation',
+  personOnly: {
+    optIn: 'apply',
+    step: 'close or decline it: `notre workstream asks close <id> --state closed-by-owner --words "..."`',
+    undo: 'reopen the ask on the workstream board',
+    guests: 'refused',
+  },
   description:
-    "The person's close or decline of one ask: moves it to `closed-by-owner` or `declined` and records their words as `reason:`, with an optional `answer:` message reference. Requires `by: owner`, refuses an agent caller, refuses an ask that is already closed or declined, and previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing). Runs only when the person asked.",
+    "The person's close or decline of one ask: moves it to `closed-by-owner` or `declined` and records their words as `reason:`, with an optional `answer:` message reference. Requires `by: owner`, refuses an agent caller (the owner's own agent in full access may, and the owner is told), refuses an ask that is already closed or declined, and previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing). Runs only when the person asked.",
   input: Schema.Struct({
     root: Root,
     id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
@@ -931,8 +937,14 @@ export const workstreamAsksList = defineOperation({
 export const workstreamAsksDecide = defineOperation({
   id: 'workstream.asks.decide',
   kind: 'mutation',
+  personOnly: {
+    optIn: 'apply',
+    step: 'decide it: `notre workstream asks decide <id> --option A --by owner`, or --words when it carries no question',
+    undo: 'decide the ask again on the workstream board',
+    guests: 'refused',
+  },
   description:
-    "The person's decision on an ask: on one of its questions it records `decision: <option> by <who> on <date>` under the ask line and moves the ask to `decided`; an ask with no question takes their own words as `reason:` instead, so an agent knows what to build. The option must be one the question carries, and a question is chosen by its 1-based place (`question`, default 1). Requires `by: owner`, refuses an agent caller, keeps a built or landed ask's stage, and previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing). Runs only when the person asked.",
+    "The person's decision on an ask: on one of its questions it records `decision: <option> by <who> on <date>` under the ask line and moves the ask to `decided`; an ask with no question takes their own words as `reason:` instead, so an agent knows what to build. The option must be one the question carries, and a question is chosen by its 1-based place (`question`, default 1). Requires `by: owner`, refuses an agent caller (the owner's own agent in full access may, and the owner is told), keeps a built or landed ask's stage, and previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing). Runs only when the person asked.",
   input: Schema.Struct({
     root: Root,
     id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
@@ -1047,8 +1059,14 @@ export const workstreamHistory = defineOperation({
 export const workstreamRestore = defineOperation({
   id: 'workstream.restore',
   kind: 'mutation',
+  personOnly: {
+    optIn: 'apply',
+    step: 'run `notre workstream restore --change <id> --apply`',
+    undo: 'restore the change again from the workstream history, to the value it had before',
+    guests: 'refused',
+  },
   description:
-    "Revert one changed field of a work item or ask to its value before a change `workstream.history` lists (its `id`): an ask's state, words, answer, reason, subject, duplicate or revisions, or an item's status word or box. The old value is written into the work file as a new edit, never by rewriting history, and the restore is itself recorded. Previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing), refuses a field that changed again since, and refuses an agent caller. Runs only when the person asked.",
+    "Revert one changed field of a work item or ask to its value before a change `workstream.history` lists (its `id`): an ask's state, words, answer, reason, subject, duplicate or revisions, or an item's status word or box. The old value is written into the work file as a new edit, never by rewriting history, and the restore is itself recorded. Previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing), refuses a field that changed again since, and refuses an agent caller (the owner's own agent in full access may, and the owner is told). Runs only when the person asked.",
   input: Schema.Struct({
     root: Root,
     change: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({

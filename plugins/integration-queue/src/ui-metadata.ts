@@ -35,7 +35,7 @@ const dismissLandingCommand = {
   id: 'page.integrationqueue.dismiss',
   title: 'Dismiss a failed landing',
   description:
-    "Takes the thread `threadId`'s failed, refused or conflicted landings off its Landing card (`integrations.dismiss`); they stay in the Landing queue's history. Run only when the person asked.",
+    "Takes the thread `threadId`'s failed, refused or conflicted landings off its Landing card (`integrations.dismiss`); they stay in the Landing queue's history. Runs only when the person asked.",
   input: PageCommands.input(Schema.Struct({ threadId: Schema.NonEmptyString })),
   authority: 'human',
   run: { _tag: 'Operation', operation: 'integrations.dismiss', input: { thread: '{input.threadId}' } },
@@ -46,6 +46,11 @@ const dismissLandingCommand = {
  * is queued or landing, with its place in that state and how long it has been there, and one that failed, was refused
  * or conflicted until a person dismisses it or enqueues the thread again (owner 2026-12-17, follow-up a). A landed one
  * leaves at once: the Changes card then says what is left to land.
+ *
+ * `watchSnapshot: false`: `integrations.watch` opens with the entries that match its input, which is none while the
+ * thread has nothing queued, so every event it sends is a change. Taken as a snapshot the card's first event would be
+ * dropped — the very enqueue this card exists for — and the column waited for its 30 s re-read instead
+ * (`apps/web/test/view-boxes.system.test.ts` was red on that wait once).
  */
 export const landingCard = {
   _tag: 'ContextCard',
@@ -58,6 +63,7 @@ export const landingCard = {
     operation: 'integrations.list',
     input: { thread: '{threadId}', status: ['queued', 'running', 'conflicted', 'refused', 'failed'], dismissed: false },
     watch: 'integrations.watch',
+    watchSnapshot: false,
   },
   has: { field: '0' },
   summary: ['{0.status}'],

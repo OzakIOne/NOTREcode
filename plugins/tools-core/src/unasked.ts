@@ -226,6 +226,8 @@ export const unasked = {
     'comments.edit',
     'comments.resolve',
     'context.compact',
+    // A card of suggested tasks is one message in the thread: it starts nothing, and a person starts each task.
+    'delegation.suggestTasks',
     'drafts.append',
     'drafts.claim',
     'drafts.create',
@@ -271,6 +273,8 @@ export const unasked = {
     'memory.unarchive',
     'models.route.set',
     'plans.extend',
+    // A plugin suggestion card is one message in the thread: it installs nothing, and a person installs from it.
+    'plugins.suggest',
     'prSteward.check',
     'prSteward.stop',
     'processes.resize',

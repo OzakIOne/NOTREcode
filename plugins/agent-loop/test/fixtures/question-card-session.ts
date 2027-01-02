@@ -9,6 +9,200 @@ const asked = 'Ship the release?'
 /** The form that answers it, on the message box. */
 export const form = '[data-part="composer-dock"] [data-question="open"]'
 const script = JSON.stringify([
+  // Choice-only questions (no typed answer): the only way the agent loop stores `allowCustom: false` for a turn's question.
+  // The phone's has its own text, since an open question with the same text in another thread is found again, not asked.
+  {
+    match: 'Ask choice only for phone',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question: 'Which store on the phone?',
+              header: 'Store',
+              options: [{ label: 'Memory' }, { label: 'Disk' }],
+              allowCustom: false,
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask choice only for phone', text: ['Noted the phone choice.'] },
+  {
+    match: 'Ask choice only',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question: 'Which database?',
+              header: 'Database',
+              options: [{ label: 'SQLite' }, { label: 'Postgres' }],
+              allowCustom: false,
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask choice only', text: ['Noted the choice.'] },
+  // The phone's copies come first (`includes` matches the desktop's text too) and ask their own text: an open question with the
+  // same text in another thread is found again, not asked anew.
+  {
+    match: 'Ask full access for phone',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question:
+                'Full access on the phone: which actions should still wait for you, even when an agent runs in full access? Everything else will run and send you a notice with an undo.',
+              header: 'Full access',
+              multiSelect: true,
+              allowCustom: false,
+              options: [
+                { label: 'Delete files', description: 'Removes files from the project.', recommended: true },
+                { label: 'Push to a remote', description: 'Sends commits to a shared repository.' },
+                { label: 'Spend money', description: 'Starts a paid service or a purchase.' },
+                { label: 'Change permissions', description: 'Grants access to another account or tool.' },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask full access for phone', text: ['Noted the phone access choice.'] },
+  {
+    match: 'Ask typed answer for phone',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question: 'Which database should the phone app use?',
+              header: 'Database',
+              options: [
+                { label: 'SQLite', description: 'A file next to the app.' },
+                { label: 'Postgres', description: 'A server with replicas.' },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask typed answer for phone', text: ['Noted the phone database.'] },
+  // The owner's docked card (dock bottom, the question's own ask): choices with descriptions, one recommended, and the typed
+  // answer box under them, so Skip and Submit sit at the card's foot above the rows of the dock. The phone copy comes first.
+  {
+    match: 'Ask docked access for phone',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question:
+                'Docked access on the phone: which actions should still wait for you, even when an agent runs in full access? Everything else will run and send you a notice with an undo.',
+              header: 'Full access',
+              multiSelect: true,
+              options: [
+                { label: 'Delete files', description: 'Removes files from the project.', recommended: true },
+                { label: 'Push to a remote', description: 'Sends commits to a shared repository.' },
+                { label: 'Spend money', description: 'Starts a paid service or a purchase.' },
+                { label: 'Change permissions', description: 'Grants access to another account or tool.' },
+              ],
+              wait: false,
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask docked access for phone', text: ['Noted the phone docked access choice.'] },
+  { match: 'Ask docked access for phone', text: ['The question waits for you in the dock.'] },
+  {
+    match: 'Ask docked access(?! for phone)',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question:
+                'Docked access: which actions should still wait for you, even when an agent runs in full access? Everything else will run and send you a notice with an undo.',
+              header: 'Full access',
+              multiSelect: true,
+              options: [
+                { label: 'Delete files', description: 'Removes files from the project.', recommended: true },
+                { label: 'Push to a remote', description: 'Sends commits to a shared repository.' },
+                { label: 'Spend money', description: 'Starts a paid service or a purchase.' },
+                { label: 'Change permissions', description: 'Grants access to another account or tool.' },
+              ],
+              wait: false,
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask docked access(?! for phone)', text: ['Noted the docked access choice.'] },
+  { match: 'Ask docked access(?! for phone)', text: ['The question waits for you in the dock.'] },
+  // A header, a long question text, several choices with descriptions and one recommended: the question text must show under the header.
+  {
+    match: 'Ask full access',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question:
+                'Full access: which actions should still wait for you, even when an agent runs in full access? Everything else will run and send you a notice with an undo.',
+              header: 'Full access',
+              multiSelect: true,
+              allowCustom: false,
+              options: [
+                { label: 'Delete files', description: 'Removes files from the project.', recommended: true },
+                { label: 'Push to a remote', description: 'Sends commits to a shared repository.' },
+                { label: 'Spend money', description: 'Starts a paid service or a purchase.' },
+                { label: 'Change permissions', description: 'Grants access to another account or tool.' },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask full access', text: ['Noted the access choice.'] },
+  // Choices and a typed answer (the default): the answer box, its attach control and the foot row with Skip and Submit.
+  {
+    match: 'Ask typed answer',
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: {
+          questions: [
+            {
+              question: 'Which database should the app use?',
+              header: 'Database',
+              options: [
+                { label: 'SQLite', description: 'A file next to the app.' },
+                { label: 'Postgres', description: 'A server with replicas.' },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+  { match: 'Ask typed answer', text: ['Noted the database.'] },
   {
     match: 'Ask me',
     toolCalls: [

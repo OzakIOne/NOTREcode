@@ -1,6 +1,6 @@
 import { makeGithubGh } from '@notrecode/host/github-cli'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -229,10 +229,6 @@ export const prStewardPlugin = (options: PrStewardOptions = {}) =>
             Effect.andThen(
               store.record(input.id, 'merge-refused', message),
               Effect.fail(new MergeRefused({ id: input.id, message, ...(hint === undefined ? {} : { hint }) })),
-            )
-          if (!Participants.actsAsPerson(invocation.participant))
-            return yield* refuse(
-              `${invocation.participant.kind} ${invocation.participant.id} may not merge ${input.id}: only a person merges a stewarded pull request`,
             )
           const gh = ghOf(row.config)
           const view = yield* gh.view

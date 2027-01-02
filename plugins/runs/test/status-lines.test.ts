@@ -79,6 +79,22 @@ describe('runs status lines', () => {
     assert.strictEqual(StatusItems.text({ item: runsStatusItem, answer: StatusLineText.statusOf([row('thread-a', true)], now) }), '1 waiting')
   })
 
+  // Work item hw4tr8sk: the thread list row and the run card already say when only trust is missing; this line follows them.
+  it('a hold only trust asks for says so, and one for other settings keeps its own words', () => {
+    const row = (threadId: string, untrusted: boolean) =>
+      ({
+        runId: `run-${threadId}`,
+        threadId,
+        state: 'running',
+        updatedAt: now,
+        held: { needsYou: true, why: 'w', command: 'c', project: 'proj', untrusted },
+      }) as const
+    assert.deepStrictEqual(StatusLineText.runLines([row('thread-aaaaaaaa', true), row('thread-bbbbbbbb', false)], now), [
+      'thread thread-a waiting for you: project not trusted · just now · notre chat thread-a --follow',
+      'thread thread-b waiting for you to run it in its project · just now · notre chat thread-b --follow',
+    ])
+  })
+
   it('ages a running run from its last new step, not from a re-drive that touched it', () => {
     assert.deepStrictEqual(
       StatusLineText.runLines([{ runId: 'run-1', threadId: 'thread-aaaaaaaa', state: 'running', updatedAt: now, lastActivityAt: now - 3 * 3_600_000 }], now),

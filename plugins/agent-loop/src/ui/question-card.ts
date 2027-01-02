@@ -1349,8 +1349,6 @@ export const QuestionCardNoDeps = Def.make({
     }
     /** Nothing to say over the prompt: a row for the fold alone would be an empty line. */
     const untitled = (question: Question) => docked && !model.folded && question.header === undefined && origin(question).length === 0
-    // A docked question with a header: the thread line above already states its text ("<agent> asks: …"), so the form shows the header and the choices only.
-    const statedAbove = (question: Question) => docked && !model.folded && question.header !== undefined && origin(question).length === 0
     // A form of several: its line is the "To answer" row it draws above its questions (fold, Open large), and each question's Skip
     // sits in its answer composer, so a question's head holds its place ("2 of 3") and nothing else.
     const head = (question: Question, progress: string | null, inForm = false) => {
@@ -1440,7 +1438,7 @@ export const QuestionCardNoDeps = Def.make({
         .class(cardClass)
         .children(
           ...head(question, null),
-          ...(untitled(question) || statedAbove(question) ? [] : [prompt(question)]),
+          ...(untitled(question) ? [] : [prompt(question)]),
           ...(question.preview === null
             ? []
             : [QuestionAnswer.preview(h, { html: question.preview, label: 'Preview', choice: false, picture: pictureOf(question)(question.preview) })]),
@@ -1451,8 +1449,8 @@ export const QuestionCardNoDeps = Def.make({
             multiSelect: question.multiSelect,
             allowCustom: question.allowCustom,
             answerLabel: 'Submit',
-            // What the form keeps for sending: a pick made in the large view or by a number key, or the typed words (not while sending).
-            kept: model.busy ? undefined : draft.custom.trim() !== '' ? `“${draft.custom.trim()}”` : draft.selected[0],
+            // Docked, the choices scroll in their own box and Submit stays in the flow below them (`QuestionAnswer.scrollBody`).
+            scroll: docked,
             draft,
             pictureOf: pictureOf(question),
             proposal: question.proposal === undefined ? null : { messageId: question.proposal.messageId, text: QuestionAnswer.wordsOf(question.proposal) },

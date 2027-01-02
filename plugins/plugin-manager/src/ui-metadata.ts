@@ -38,6 +38,69 @@ export const discoverPanel = {
 } satisfies UiContribution
 
 /**
+ * Customize (the desktop apps' Customize): one panel whose tabs are declared as slot items on `customize.tab`, so MCP
+ * servers and Plugins sit in one place and a plugin adds a tab of its own without the shell knowing its name. Two panels
+ * keep their own tab in the URL (`params: ['tab']`).
+ */
+export const customizePanel = {
+  _tag: 'PanelKind',
+  plugin: 'plugin-manager',
+  id: 'customize',
+  title: 'Customize',
+  category: 'system',
+  description: 'MCP servers, plugins, and any other tab a plugin adds here.',
+  icon: 'settings',
+  multiple: true,
+  params: ['tab'],
+  keywords: 'customize connectors mcp servers plugins add-ons marketplace',
+  source: { _tag: 'Island', module: '@notrecode/plugin-manager/ui/customize' },
+} satisfies UiContribution
+
+/**
+ * The Plugins tab of Customize: the Discover marketplace, drawn by the same island, never a copy. Its slot item id is
+ * the value the panel's `tab` param carries, so a link opens this tab directly.
+ */
+export const customizePluginsTab = {
+  _tag: 'SlotItem',
+  plugin: 'plugin-manager',
+  slot: 'customize.tab',
+  id: 'plugin-manager.customize.plugins',
+  title: 'Plugins',
+  rank: 200,
+  when: [{ param: 'tab', equals: 'plugin-manager.customize.plugins' }],
+  source: { _tag: 'Island', module: '@notrecode/plugin-manager/ui/discover' },
+} satisfies UiContribution
+
+/**
+ * Customize as a worded place over the sidebar's list, offered hidden until `web.regions` › `shown` names it. On the base
+ * where the sidebar has no `shell.sidebar-nav` yet the declaration stays inert until that slot is drawn.
+ */
+export const customizeSidebarPlace = {
+  _tag: 'SlotItem',
+  plugin: 'plugin-manager',
+  slot: 'shell.sidebar-nav',
+  id: 'plugin-manager.customize',
+  title: 'Customize',
+  icon: 'package',
+  rank: 490,
+  hiddenByDefault: true,
+  source: { _tag: 'Command', command: 'page.panel.open', input: { kind: 'customize' } },
+} satisfies UiContribution
+
+/**
+ * A plugin suggestion card in the thread's messages (`timeline.part:plugin-manager.suggestion`): the plugin, its pitch,
+ * the agent's reason, Install and Not now. Only a person presses Install; the part was posted by plugins.suggest.
+ */
+export const suggestionCard = {
+  _tag: 'SlotItem',
+  plugin: 'plugin-manager',
+  slot: 'timeline.part:plugin-manager.suggestion',
+  id: 'plugin-manager.suggestion',
+  title: 'Plugin suggestion',
+  source: { _tag: 'Island', module: '@notrecode/plugin-manager/ui/suggestion-card' },
+} satisfies UiContribution
+
+/**
  * Settings › Plugins (DSH's and VS Code's extension manager): every plugin with its switch, filters, an info sheet with
  * its settings and versions, and install. The section belongs to the plugin that owns the operations it calls, so turning
  * plugin-manager off takes the page with it instead of leaving a section that answers nothing.
@@ -141,7 +204,7 @@ export const updatePanel = {
   category: 'system',
   icon: 'download',
   multiple: false,
-  description: 'The revisions the NOTREcode checkout is behind its remote branch, Check for updates and Update.',
+  description: 'How far the NOTREcode checkout is behind its remote branch, and updating it.',
   badge: {
     operation: 'installation.updates',
     field: 'behind',
@@ -241,7 +304,7 @@ export const shareThreadMenuItem = {
 
 /**
  * Join a team (multiplayer M39, D105): the form a teammate's invite link is pasted into, from any page. It lives here, not
- * in the team plugin, because a solo home has no team plugin yet: Join turns sharing on and loads it first.
+ * in the team plugin, because a solo home has no team plugin yet: Join enables sharing and loads it first.
  */
 export const joinTeamPanel = {
   _tag: 'PanelKind',
@@ -265,7 +328,7 @@ export const joinTeamCommand = {
   id: 'page.pluginmanager.join',
   title: 'Join with a code',
   description:
-    'Open the Join a team form, where a person pastes the invite link a teammate sent. On an installation only a person uses, Join turns sharing on and loads federation and the Team plugin first; nothing changes until a person presses Join. Run only when a person asked.',
+    'Open the Join a team form, where a person pastes the invite link a teammate sent. On an installation only a person uses, Join enables sharing and loads federation and the Team plugin first; nothing changes until a person presses Join. Runs only when the person asked.',
   input: PageCommands.input(Schema.Struct({})),
   authority: 'human',
   run: { _tag: 'OpenPanel', kind: 'join-team' },

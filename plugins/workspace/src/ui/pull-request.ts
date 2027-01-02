@@ -418,12 +418,7 @@ export const PullRequestNoDeps = PullRequestDef.make({
       .class(classes(panelClasses.pageLane, phoneTargets))
       .children(
         PanelParts.header(h, { title: 'Pull request', subtitle: 'The pull request of this thread’s workspace, its checks and its review.' }),
-        model.threadId === ''
-          ? h.p
-              .attr('data-pull-request-no-thread', '')
-              .class(panelClasses.note)
-              .children('Open a thread to see its pull request: this panel shows one thread workspace, named by its thread.')
-          : [],
+        model.threadId === '' ? h.p.attr('data-pull-request-no-thread', '').class(panelClasses.note).children('Open a thread to see its pull request.') : [],
         model.error === '' ? h.p.attr('id', 'pull-request-error') : PanelParts.error(h, { message: model.error, id: 'pull-request-error' }),
         refusal === null
           ? []
@@ -438,7 +433,7 @@ export const PullRequestNoDeps = PullRequestDef.make({
             ? h.p
                 .attr('data-pull-request-empty', '')
                 .class(panelClasses.note)
-                .children('No pull request yet: opening one needs a committed, pushed bookmark on a branch of this workspace, a title and a body.')
+                .children('No pull request yet. To open one, push a committed bookmark of this workspace, then give it a title and a body.')
             : []
           : h.ul
               .attr('data-pull-request-list', '')

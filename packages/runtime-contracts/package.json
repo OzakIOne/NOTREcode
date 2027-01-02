@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./leftovers": "./src/leftovers.ts",
+    "./person-only-testing": "./src/person-only-testing.ts",
     "./account-choice": "./src/account-choice.ts",
     "./accounts-sign-in": "./src/accounts-sign-in.ts",
     "./approval-buttons": "./src/approval-buttons.ts",

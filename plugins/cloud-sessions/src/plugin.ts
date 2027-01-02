@@ -1,11 +1,12 @@
 import { accountsList } from '@notrecode/ai-accounts/contracts'
 import { harnessVersions } from '@notrecode/ai-accounts/version-contract'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, callerIsPerson, callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { insideRoot, makeResolver } from '@notrecode/tools-core/workspace'
 import { makeGit } from '@notrecode/workspace/git'
 import { migrate } from '@notrecode/storage'
@@ -34,6 +35,21 @@ import { accountProblem, nextStep } from './next-step.ts'
 import { previewOf } from './providers.ts'
 import { makeCloudRecords, migrations } from './records.ts'
 import { chooseAccount, sendPlan, startPlan } from './send-plan.ts'
+
+/** Naming a folder outside the workspace: the owner's own step, which the owner's agent in full access takes too. */
+const readFolderStep: PersonGateStep = {
+  operation: cloudPreview.id,
+  step: 'run `notre cloud preview --path <absolute folder>`',
+  undo: 'nothing to undo: reading a folder changes nothing',
+}
+
+/** A `confirm` of what is sent to a provider: a person's step, never the owner's agent in full access. */
+const confirmStep = (operation: string, command: string): PersonGateStep => ({
+  operation,
+  step: `run \`${command}\``,
+  undo: 'what was sent stays with the provider: the session record keeps what was sent',
+  stays: 'leaves-machine',
+})
 
 const sessionLines = [
   '{id} · {provider} · {state} · account {account}[[ · {origin.host}/{origin.repository}]][[ · {branch}]]',
@@ -165,8 +181,13 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
 
       /** Only the owner, acting for themselves, names any folder; everyone else, an MCP client included, reads the workspace. */
       const readCode = Effect.fn('cloud preview code')(function* (folder: string) {
-        const trusted = (yield* callerIsPerson) && (yield* callerRootedAtOwner)
-        if (trusted && path.isAbsolute(folder)) return yield* readCodeState(git, path.normalize(folder))
+        const trusted = (yield* PersonGate.allows(readFolderStep)) && (yield* callerRootedAtOwner)
+        if (trusted && path.isAbsolute(folder)) {
+          const state = yield* readCodeState(git, path.normalize(folder))
+          yield* PersonGate.tell(readFolderStep)
+
+          return state
+        }
 
         const resolved = yield* resolveInWorkspace(folder).pipe(
           Effect.mapError(
@@ -227,12 +248,12 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
       })
 
       /** A yes given once is not a yes for the next message, so this refuses instead of asking for an approval that could be remembered. */
-      const personConfirms = (command: string) => (input: { readonly confirm?: true }) =>
-        Effect.map(Effect.all([callerIsPerson, callerRootedAtOwner]), ([person, owner]) =>
+      const personConfirms = (step: PersonGateStep) => (input: { readonly confirm?: true }) =>
+        Effect.map(Effect.all([PersonGate.allows(step), callerRootedAtOwner]), ([person, owner]) =>
           input.confirm === undefined || (person && owner)
             ? Verdict.allow
             : Verdict.deny(
-                `only the owner of this installation, acting themselves, confirms what is sent to a provider: call it without \`confirm\` to see the plan, then ask them to run \`${command}\``,
+                `only the owner of this installation, acting themselves, confirms what is sent to a provider: call it without \`confirm\` to see the plan, then ask them to ${step.step}`,
               ),
         )
 
@@ -393,9 +414,15 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
       })
 
       const contributions = [
-        contribute(cloudStart).admit({ name: 'person-confirms', guard: personConfirms('notre cloud start "<message>" --environment <id> --confirm') }),
+        contribute(cloudStart).admit({
+          name: 'person-confirms',
+          guard: personConfirms(confirmStep(cloudStart.id, 'notre cloud start "<message>" --environment <id> --confirm')),
+        }),
         contribute(cloudStart).impl({ name: 'official-cli', run: start }),
-        contribute(cloudSend).admit({ name: 'person-confirms', guard: personConfirms('notre cloud send <session> "<message>" --confirm') }),
+        contribute(cloudSend).admit({
+          name: 'person-confirms',
+          guard: personConfirms(confirmStep(cloudSend.id, 'notre cloud send <session> "<message>" --confirm')),
+        }),
         contribute(cloudSend).impl({ name: 'official-cli', run: send }),
         contribute(cloudAdd).impl({ name: 'record', run: add }),
         contribute(cloudStop).impl({

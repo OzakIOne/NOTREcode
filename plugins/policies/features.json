@@ -35,7 +35,7 @@
     {
       "id": "person-only",
       "title": "Only a person saves or removes a rule",
-      "summary": "policies.rules is read-only through the operations, so an agent cannot rewrite the rules that bind it: policies.save and policies.remove fail for an agent with `PolicyChangeDenied`, and policies.remove needs `confirm`. A saved rule persists and reaches another connection on the same installation.",
+      "summary": "policies.rules is read-only through the operations, so an agent cannot rewrite the rules that bind it: policies.save and policies.remove fail for an agent with `OperationDenied` (the owner's agent in full access may, and the owner is told), and policies.remove needs `confirm`. A saved rule persists and reaches another connection on the same installation.",
       "surfaces": ["cli", "agent"],
       "operations": ["policies.save", "policies.remove"],
       "settings": ["policies.rules"],

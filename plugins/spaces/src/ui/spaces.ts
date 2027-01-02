@@ -781,7 +781,7 @@ const mediaRowView = SpacesDef.fragment((h, model: SpacesModel, item: PageMedia)
         ? h.span
             .attr('data-media-missing', '')
             .class(styles.facts)
-            .children('The bytes this line names are gone, or the artifacts plugin is off: nothing to draw.')
+            .children('The bytes this line names are gone, or the artifacts plugin is disabled: nothing to draw.')
         : item.mediaType.startsWith('video/')
           ? // A video is drawn through the read handle, which answers `Range`: the browser seeks without the whole file.
             h.video.attr('data-media-video', '').attr('src', item.src).attr('controls', '').attr('preload', 'metadata').class(styles.video)
@@ -812,10 +812,7 @@ const mediaSheet = SpacesDef.fragment((h, model: SpacesModel) =>
           .children('Attach'),
       ),
       model.media.length === 0
-        ? h.p
-            .attr('data-media-empty', '')
-            .class(panelClasses.note)
-            .children('No media yet: Attach, or drop a file on this page, stores it as an artifact the page holds and appends the line that shows it.')
+        ? h.p.attr('data-media-empty', '').class(panelClasses.note).children('No media yet. Attach a file, or drop one on this page.')
         : h.ul
             .attr('data-media-list', '')
             .class(styles.media)
@@ -1042,7 +1039,7 @@ export const SpacesNoDeps = SpacesDef.make({
         AskSpaces.make({
           kind: 'media',
           title: `Remove ${name} from the page?`,
-          body: 'The line that shows it goes; the bytes stay held by the page until the page itself goes.',
+          body: 'The line goes; the page keeps the bytes until the page itself is removed.',
           confirmLabel: `Remove ${name}`,
         }),
       )
@@ -1068,7 +1065,7 @@ export const SpacesNoDeps = SpacesDef.make({
         busy: false,
         confirmMedia: '',
         conflict: '',
-        notice: `Removed: the line is gone and the page is at revision ${rev}. The bytes stay held by the page until the page goes.`,
+        notice: `Removed: the page is at revision ${rev}. It keeps the bytes until the page itself is removed.`,
       }),
     ToggledPreview: ($, { on }) => $.evolve({ preview: on }),
     Failed: ($, { message }) => $.evolve({ busy: false, error: message }),
@@ -1121,7 +1118,7 @@ export const SpacesNoDeps = SpacesDef.make({
                   PanelParts.empty(h, {
                     icon: panelIcons.box,
                     title: 'No space yet',
-                    text: 'Make one for a repository from a terminal with notre spaces create, and its pages appear here.',
+                    text: 'Run notre spaces create in a repository; its pages show here.',
                   }),
                 )
             : h.div

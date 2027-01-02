@@ -297,7 +297,7 @@ describe('Discord guests, the M50 follow-ups', () => {
             })
             assert.isFalse((yield* kernel.invoke(chatBridgeThread, { thread }).pipe(relayed)).guestsSwitch, 'someone acting for a person gets no switch')
             const byRelay = yield* Effect.flip(kernel.invoke(chatBridgeGuests, { thread, rights: 'comment' }).pipe(relayed))
-            assert.include(JSON.stringify(byRelay), 'only a person lets chat guests into a thread')
+            assert.include(JSON.stringify(byRelay), 'Ask the person to let chat guests into the thread')
             yield* kernel.invokeEncoded('orgs.create', { id: 'acme' }).pipe(as('local'))
             yield* kernel.invokeEncoded('members.add', { org: 'acme', participant: 'lee', role: 'viewer' }).pipe(as('local'))
             assert.isTrue((yield* kernel.invoke(chatBridgeThread, { thread }).pipe(as('local'))).guestsSwitch)

@@ -344,7 +344,7 @@ describe('web: the whole queue sent at once', () => {
           yield* seeAttached(page, '#messages [data-part="inline-image"] img')
           // The command still runs: all three wait for the next step, and none of them says it goes or was refused.
           yield* seeGone(page, '#messages :text("Sending…")')
-          assert.notInclude(yield* Effect.promise(() => page.locator('#messages').innerText()), 'It waits for the turn')
+          yield* seeCount(page, '#messages [data-part="steer-detail"][data-tone="refused"]', 0)
           // One line speaks for the three, a press that would change nothing is not offered, and nothing is counted as queued.
           yield* seeText(page, '#messages [data-part="steer-detail"]', '3 messages sent. The agent reads them at its next step.')
           yield* seeCount(page, '#messages [data-part="steer-status"]', 1)

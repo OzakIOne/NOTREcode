@@ -9,10 +9,13 @@ export const WorkspaceConfig = Schema.Struct({
     description:
       'Refuse a new workspace while the disk it goes on has less than this many GB free, so parallel threads cannot fill it. 0 never refuses. Default 6.',
   }),
+  workspacesDirectory: Schema.optionalKey(Schema.Trim.check(Schema.isNonEmpty())).annotate({
+    description: "Folder that holds each thread's workspace folder. Default: a `<project name>-threads` folder beside the project.",
+  }),
   pool: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 }))).annotate({
       description:
-        'How many spare workspaces a project keeps made ahead, by project folder (its absolute path, as `notre workspaces landing` prints it): a new thread takes one instead of waiting for a checkout and its setup, and the next is made in the background. Each takes the disk space of one workspace. None is made below 8 GB free or while a landing check runs. For a project that is one jj repository. Unset or 0 keeps none, and turning it off removes the unused ones.',
+        'How many spare workspaces a project keeps ready, by project folder (the absolute path `notre workspaces landing` prints): a new thread takes one instead of waiting for a checkout and its setup. Each costs the disk space of one workspace; none is made below 8 GB free or while a landing check runs. Only for a project that is one jj repository. Unset or 0 keeps none, and removes the unused ones.',
       default: {},
     }),
   ),
@@ -54,12 +57,14 @@ export type WorkspaceConfig = typeof WorkspaceConfig.Type
  */
 export const workspaceBuiltin = {
   id: 'workspace',
-  description: 'One workspace per thread, a jj workspace or a git worktree; file and shell tools resolve inside it. The VCS graph of each thread’s folder.',
+  description:
+    'One workspace per thread (a jj workspace or a git worktree) where its file and shell tools work, and the history graph of each thread’s folder.',
   enabledByDefault: true,
   // Every server surface turns it on (`ServerStarts`); the distribution ships it off.
   startsOnServer: 'always' as const,
   config: WorkspaceConfig,
   threadSettings: ['autoWorkspace'],
+  machineSettings: ['workspacesDirectory'],
   manifest: {
     area: 'general' as const,
     tags: ['vcs'] as const,

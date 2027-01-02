@@ -10,7 +10,7 @@ import { openThread, ThreadViewMessage, ThreadViewPart } from '@notrecode/thread
  */
 describe('composer keystroke facts', () => {
   it('marks a composer-originated draft as local and clears it on the next update', () => {
-    const opened = openThread(ThreadViewPart.init().model, 't1', 'One', undefined)
+    const opened = { ...openThread(ThreadViewPart.init().model, 't1', 'One', undefined), turnKnown: true }
     const typed = ThreadViewPart.update(opened, ThreadViewMessage.ComposerTyped({ value: 'ab' }))
     assert.strictEqual(typed.model.draft, 'ab')
     assert.isTrue(typed.model.composerTyped)
@@ -22,7 +22,7 @@ describe('composer keystroke facts', () => {
   })
 
   it('marks a send or command as replacing the draft, never the field’s own typing', () => {
-    const opened = openThread(ThreadViewPart.init().model, 't1', 'One', undefined)
+    const opened = { ...openThread(ThreadViewPart.init().model, 't1', 'One', undefined), turnKnown: true }
     const typed = ThreadViewPart.update(opened, ThreadViewMessage.ComposerTyped({ value: 'hello' }))
     assert.strictEqual(typed.model.draftReplaces, 0, 'a keystroke is not a replacement')
     const sent = ThreadViewPart.update(typed.model, ThreadViewMessage.Submitted({}))

@@ -73,7 +73,7 @@ describe('plugins publish (GitHub)', () => {
       assert.strictEqual(plan.id, 'greeter')
       assert.strictEqual(plan.repository, 'ada/greeter')
       assert.strictEqual(plan.source, 'github:ada/greeter#v1.2.0')
-      assert.strictEqual(plan.install, 'notre plugins add github:ada/greeter#v1.2.0')
+      assert.strictEqual(plan.install, "notre plugins add 'github:ada/greeter#v1.2.0'")
       assert.isTrue(checkOf(plan, 'clean')?.ok)
       assert.isFalse(checkOf(plan, 'tagged')?.ok)
       assert.isFalse(plan.pushed)
@@ -102,7 +102,7 @@ describe('plugins publish (GitHub)', () => {
       const plan = yield* planOf({ path: working, cwd: working, push: true })
       assert.isTrue(plan.pushed)
       assert.strictEqual(yield* git(bare, 'tag', '--list'), 'v1.2.0')
-      assert.include(plan.next, 'notre plugins add github:ada/greeter#v1.2.0')
+      assert.include(plan.next, "notre plugins add 'github:ada/greeter#v1.2.0'")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
@@ -172,11 +172,33 @@ describe('plugins publish (GitHub)', () => {
         path: 'plugins/greeter',
         manifest: 'https://raw.githubusercontent.com/ada/monorepo/v2.0.0/plugins/greeter/notrecode.plugin.json',
       })
-      assert.strictEqual(plan.install, 'notre plugins add github:ada/monorepo#v2.0.0 --path plugins/greeter')
+      assert.strictEqual(plan.install, "notre plugins add 'github:ada/monorepo#v2.0.0' --path plugins/greeter")
       const written = readRegistry(yield* fs.readFileString(file))
       assert.strictEqual(written.version, 2)
       // The path is in the file, which is what makes the release installable from the registry.
       assert.strictEqual(written.plugins[0]?.path, 'plugins/greeter')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  /** The install line quotes its words. */
+  it.live('the install line quotes a folder whose name needs it', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-publish-spaced-' })
+      const repositoryRoot = path.join(root, 'monorepo')
+      const plugin = path.join(repositoryRoot, 'plugins', 'my greeter; echo hi')
+      yield* writeGreeter({ directory: plugin, version: '3.0.0' })
+      yield* git(root, 'init', '--quiet', '--bare', path.join(root, 'bare.git'))
+      yield* git(repositoryRoot, 'init', '--quiet', '--initial-branch=main')
+      yield* git(repositoryRoot, 'config', 'user.name', 'notrecode')
+      yield* git(repositoryRoot, 'config', 'user.email', 'notrecode@example.invalid')
+      yield* git(repositoryRoot, 'remote', 'add', 'origin', 'git@github.com:ada/monorepo.git')
+      yield* git(repositoryRoot, 'add', '.')
+      yield* git(repositoryRoot, 'commit', '--quiet', '-m', 'greeter 3.0.0')
+
+      const plan = yield* planOf({ path: plugin, cwd: repositoryRoot, push: false })
+      assert.strictEqual(plan.install, String.raw`notre plugins add 'github:ada/monorepo#v3.0.0' --path 'plugins/my greeter; echo hi'`)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

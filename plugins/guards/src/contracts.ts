@@ -331,7 +331,7 @@ export const guardsConsult = defineOperation({
   id: 'guards.consult',
   kind: 'query',
   description:
-    "For a judge in front of a guard (plan 32 G7, G8): evaluate the guard, say whether it is trusted (written by hand, or compiled and its fixtures passed), and recall the judge's answer to the same question at the same evidence. No model.",
+    "For a judge in front of a guard: evaluate the guard, say whether it is trusted (written by hand, or compiled and its fixtures passed), and recall the judge's answer to the same question at the same evidence. No model.",
   input: Schema.Struct({ id: guardId, questionHash }),
   output: Schema.Struct({ verdict: GuardVerdict, trusted: Schema.Boolean, memo: Schema.NullOr(Memo) }),
   error: Schema.Union([GuardNotFound, GuardStorageFailure]),
@@ -341,7 +341,7 @@ export const guardsObserve = defineOperation({
   id: 'guards.observe',
   kind: 'mutation',
   description:
-    'Journal what a judge answered beside a guard verdict (plan 32 G7, G9): it becomes the memo for that evidence and question, and disagreements with a met or unmet verdict are counted. Returns the tally and a revision proposal once the guard looks wrong. Runs only when a judge has answered.',
+    'Journal what a judge answered beside a guard verdict: it becomes the memo for that evidence and question, and disagreements with a met or unmet verdict are counted. Returns the tally and a revision proposal once the guard looks wrong. Runs only when a judge has answered.',
   input: Schema.Struct({
     id: guardId,
     revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
@@ -402,7 +402,7 @@ export const guardsApprove = defineOperation({
   },
   ownerOnly: true,
   description:
-    "Approve the commands and URLs a guard revision reads, so its `Command` and `Fetch` reads count. The permission covers each exact argv, folder, URL and output form: a revision that changes any of them needs permission again, one that changes only clauses keeps it. Refused when the revision runs no command and fetches no URL. Runs only when a person asked, by that person's own call.",
+    "Approve the commands and URLs a guard revision reads, so its `Command` and `Fetch` reads count. The permission covers each exact argv, folder, URL and output form: a revision that changes any of them needs permission again, one that changes only clauses keeps it. Refused when the revision runs no command and fetches no URL. Runs only when the person asked, by that person's own call.",
   input: Schema.Struct({
     id: guardId,
     revision: Schema.Int.annotate({ description: 'The revision whose commands and URLs are approved.' }),

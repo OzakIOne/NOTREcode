@@ -237,7 +237,7 @@ const elementRules: ReadonlyArray<ElementRule> = [
  * How many class blocks still re-declare the ghost button's recipe; the cap only goes down, like
  * `tooling/knip/caps.json`. A new copy fails at once, the old ones are worked off one by one.
  */
-const ghostCap = { measured: 105, day: '2027-01-01' } as const
+const ghostCap = { measured: 104, day: '2027-01-01' } as const
 
 /** The three declarations that make a button the ghost one, each written out instead of drawn. */
 const ghostSignature: ReadonlyArray<RegExp> = [/backgroundColor: 'transparent'/u, /cursor: 'pointer'/u, /_hover: \{ backgroundColor: 'bg-hover' \}/u]

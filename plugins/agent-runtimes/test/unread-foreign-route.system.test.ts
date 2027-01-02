@@ -12,7 +12,7 @@ import { type Message, messagesSend } from '@notrecode/threads/contracts'
 import { agentExternalRoom } from '@notrecode/agent-runtime-contracts/accounts'
 import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
 import { ExternalTurnInput } from '@notrecode/agent-runtime-contracts/turn'
-import { Effect, Logger, Option, Queue, Schedule, Schema } from 'effect'
+import { Effect, FileSystem, Logger, Option, Queue, Schedule, Schema } from 'effect'
 import { detailOf, live, messagesOf, spawns, textOf, threadWith, withSession } from './harness.ts'
 
 const claudeTurnKind = 'agent.external.claude-code'
@@ -871,6 +871,38 @@ describe('unread input the thread’s present agent reads', () => {
           {},
         ).pipe(Effect.provide(layer))
       }),
+    spawns(2),
+  )
+})
+
+describe('a message another person posts while a turn is ending', () => {
+  live(
+    'starts the next turn in the name of the person who wrote it, not of the one whose turn ended',
+    () =>
+      withSession('claude', dirs =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const fileSystem = yield* FileSystem.FileSystem
+          const gate = `${dirs.workspace}/gate`
+          const threadId = yield* threadWith(`first wait-for:${gate}`)
+          yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code' })
+          // A turn that wrote `${gate}.started` has read its prompt: what a guest posts from here on joins nothing.
+          yield* fileSystem.exists(`${gate}.started`).pipe(Effect.filterOrFail(Boolean), Effect.retry(Schedule.spaced('20 millis')))
+          yield* say(threadId, 'written by a guest').pipe(withInvocation({ participant: guest, scope: { thread: threadId }, correlationId: 'guest-writes' }))
+          yield* fileSystem.writeFileString(gate, '')
+
+          const runs = yield* runsSettled(threadId, 2)
+          const users = yield* Effect.forEach(runs, run =>
+            detailOf(run.runId).pipe(Effect.map(detail => Option.getOrThrow(Schema.decodeUnknownOption(ExternalTurnInput)(detail.input)).user.id)),
+          )
+          assert.deepStrictEqual(
+            users.toSorted(),
+            ['guest:ann', 'local'],
+            'the turn that reads the guest’s message runs for the guest, not for the person whose turn ended',
+          )
+          assert.include(textOf(yield* messagesOf(threadId)), 'written by a guest', 'a turn read it')
+        }),
+      ),
     spawns(2),
   )
 })

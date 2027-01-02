@@ -1,7 +1,16 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import type { AccountView } from '@notrecode/ai-accounts/contracts'
+import { migrate } from '@notrecode/storage'
+import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from 'effect'
+import { ChildProcessSpawner } from 'effect/process'
+import { SqlClient } from 'effect/sql'
+import { TestClock } from 'effect/testing'
+import { type ClaudeCli, runClaude } from '../src/claude-send.ts'
 import { parseClaudeSession } from '../src/claude-id.ts'
 import type { CloudSession, CloudSessionState } from '../src/contracts.ts'
+import { makeCloudRecords, migrations, type CloudSessionStart } from '../src/records.ts'
 import { nextStep } from '../src/next-step.ts'
 import { type CloudSessionEvent, cloudStep } from '../src/session-machine.ts'
 
@@ -169,4 +178,78 @@ describe('the next step of a Claude Code cloud session', () => {
     assert.isFalse(missing.canSend)
     assert.include(missing.next, 'claude-1 is not on this installation')
   })
+})
+
+const start: CloudSessionStart = {
+  id: 'cloud-1',
+  provider: 'claude',
+  account: 'claude-1',
+  environment: null,
+  origin: null,
+  branch: null,
+  commit: null,
+  thread: null,
+  run: null,
+}
+
+const recordsHere = Effect.gen(function* () {
+  yield* migrate({ plugin: 'cloud-sessions', migrations })
+
+  return makeCloudRecords(yield* SqlClient.SqlClient)
+})
+
+/** Waits until the send has registered its timeout, so the next `adjust` cannot run before it exists. */
+const untilTimeoutRegistered: Effect.Effect<void> = TestClock.testClockWith(clock =>
+  clock.stateUnsafe().sleeps.length > 0 ? Effect.void : Effect.yieldNow.pipe(Effect.andThen(untilTimeoutRegistered)),
+)
+
+/**
+ * The real spawner, and a record of the process it started: the test waits on that signal instead of polling for the
+ * process, and it can ask the process itself whether it ended.
+ */
+const recordingSpawner = (started: Deferred.Deferred<ChildProcessSpawner.ChildProcessHandle>) =>
+  Layer.effect(
+    ChildProcessSpawner.ChildProcessSpawner,
+    Effect.gen(function* () {
+      const real = yield* ChildProcessSpawner.ChildProcessSpawner
+
+      return ChildProcessSpawner.make(command => real.spawn(command).pipe(Effect.tap(handle => Deferred.succeed(started, handle))))
+    }),
+  )
+
+describe('a Claude Code send that never answers', () => {
+  it.effect('is ended after its minute, and its session is recorded unsure: nothing says the message was queued', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const dir = yield* fs.makeTempDirectoryScoped()
+      const binary = path.join(dir, 'claude')
+      // A `claude` that never answers: it becomes a sleep that would outlive the test if nothing ended it.
+      yield* fs.writeFileString(binary, '#!/bin/sh\nexec sleep 3600\n')
+      yield* fs.chmod(binary, 0o755)
+      const cli: ClaudeCli = { binary, args: [], environment: {} }
+      const records = yield* recordsHere
+      yield* records.begin(start)
+      const started = yield* Deferred.make<ChildProcessSpawner.ChildProcessHandle>()
+
+      const send = yield* Effect.forkChild(
+        runClaude(records, { id: start.id, turn: 1 }, cli, remote, 'Fix the test').pipe(Effect.provide(recordingSpawner(started))),
+      )
+      const child = yield* Deferred.await(started)
+      yield* untilTimeoutRegistered
+      // Just before the minute the send is still waiting, and the record says so.
+      yield* TestClock.adjust('59 seconds')
+      assert.include((yield* records.list(10))[0], { state: 'sending', turn: 1 })
+      // At the minute the timeout fires: the process is killed and the session is recorded as lost.
+      yield* TestClock.adjust('1 second')
+      yield* Fiber.join(send)
+
+      // A process ended by a signal reports as an error from `exitCode`: waiting for that is waiting for its end.
+      yield* Effect.ignore(child.exitCode)
+      assert.isFalse(yield* child.isRunning)
+      const [session] = yield* records.list(10)
+      assert.include(session, { id: start.id, state: 'unsure', turn: 1, remote: null, url: null })
+      assert.include(session?.detail ?? '', 'did not answer within a minute')
+    }).pipe(Effect.provide(SqlitePlatform.node({ filename: ':memory:' })), Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 })

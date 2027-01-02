@@ -98,8 +98,8 @@ Another plugin is reached through `Kernel.invoke`, or through its `contracts` an
 1. One logical change per revision, described as in [AGENTS.md](AGENTS.md#baseline-rules), built on `main@origin`.
 2. **Land all ready work together.** Queue every ready line and let the greens land in the queue's batches; the land
    lock serializes lands, so never poll for "no land running". Agents may land themselves.
-3. Queue it with the lead's `qadd.sh <commit-id-12> <bookmark>`; it refuses a wip, conflicted, unknown or already
-   queued line, and a red precheck. Nobody edits the queue file.
+3. Queue it with `tooling/land-queue/landq.sh stage <commit-id-12> <bookmark>` (or `landq.sh enqueue <branch>…`); it
+   refuses a wip, conflicted, unknown or already queued line, and a red precheck. Nobody edits the queue file.
 4. The gate takes 5–10 minutes (15 at most) and never runs the whole unit suite: the selected tests plus the tree
    guards; what does not fit runs on main after the push (AGENTS.md toolchain 11).
 5. A refusal names every red step at once, with a `repro=` command: fix them all in one round, then requeue. A refused

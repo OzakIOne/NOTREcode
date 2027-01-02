@@ -59,8 +59,12 @@ An assistant recommendation is not a decision until the user accepts it. Do not 
 39. [39-shared-text.md](39-shared-text.md) — `CANDIDATE`: a text key type merged with Yjs so two people typing keep every word.
 40. [40-plugin-storage.md](40-plugin-storage.md) — `CANDIDATE`: plugin-scoped key-value storage for small plugins.
 41. [41-duplicates-refactor.md](41-duplicates-refactor.md) — `CANDIDATE`: the order of plans 35–40 and the slices that move each duplicate onto them.
-42. [Working plans](work/README.md) — the roadmap of agreed work not yet done and the working plans that still hold open chunks.
-43. [Dropped ideas](dropped/README.md) — every idea the owner or the lead dropped or rejected, one line each with why and when, so the live plans carry current intent only.
+42. [42-finish-list.md](42-finish-list.md) — consolidated list of open/deferred finish items across plans.
+43. [managed-retention.md](managed-retention.md) — managed retention policy plan.
+44. [mcp-idle-heap.md](mcp-idle-heap.md) — MCP idle heap investigation and plan.
+45. [ui-customize.md](ui-customize.md) — UI customization plan.
+46. [Working plans](work/README.md) — the roadmap of agreed work not yet done and the working plans that still hold open chunks.
+47. [Dropped ideas](dropped/README.md) — every idea the owner or the lead dropped or rejected, one line each with why and when, so the live plans carry current intent only.
 
 ## Sources
 

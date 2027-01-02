@@ -97,7 +97,7 @@ WebMCP is off on a fresh installation; `notre plugins enable webmcp` (or its swi
 
 ## Keep a setup you like
 
-1. `notre profiles list` shows the named user profiles (the built-in `minimal` and `full`, yours in the home and
+1. `notre profiles list` shows the named user profiles (the built-in `minimal`, `full` and `team`, yours in the home and
    in the project); `notre profiles diff` says what one changes against the defaults, and `notre profiles use` selects one.
 2. [Compose profiles](profiles.md) puts one profile together out of several: all of `full`, the plugins of one and the
    approvals of another, then your own values on top, and `notre profiles show` says what each document gave.

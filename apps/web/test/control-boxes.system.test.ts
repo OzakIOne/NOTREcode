@@ -159,6 +159,54 @@ describe('web: the boxes of controls checked in process', () => {
             'the where-to-run sheet': spansThePhone('#thread-start-where-popup'),
             'the where-to-run rows': areTouchTargets(page, '[data-where-option="mode:folder"]'),
           })
+          // iOS soft keyboard: the search field stays inside the visible viewport above the keyboard.
+          yield* Effect.promise(() =>
+            page.evaluate(() => {
+              const root = document.documentElement
+              root.dataset.keyboard = ''
+              root.style.setProperty('--app-top', '0px')
+              root.style.setProperty('--app-height', '460px')
+              root.style.setProperty('--keyboard-inset', '384px')
+            }),
+          )
+          const searchOverKeyboard = yield* boxOf(page, '#thread-start-where-search')
+          const sheetOverKeyboard = yield* boxOf(page, '#thread-start-where-popup')
+          assert.isAtLeast(searchOverKeyboard.y, 0, 'the where search stays below the top edge when the keyboard is up')
+          assert.isAtMost(searchOverKeyboard.y + searchOverKeyboard.height, 460, 'the where search stays above the iOS keyboard')
+          assert.isAtMost(sheetOverKeyboard.y + sheetOverKeyboard.height, 460, 'the where sheet stays above the iOS keyboard')
+          yield* Effect.promise(() =>
+            page.evaluate(() => {
+              const root = document.documentElement
+              delete root.dataset.keyboard
+              root.style.removeProperty('--app-top')
+              root.style.removeProperty('--app-height')
+              root.style.removeProperty('--keyboard-inset')
+            }),
+          )
+          // Layer discipline: tapping outside the open sheet on an underlying control only dismisses the sheet.
+          const outsideTarget = yield* Effect.promise(() =>
+            page.evaluate(() => {
+              const popup = document.querySelector('#thread-start-where-popup')?.getBoundingClientRect()
+              const candidates = [document.querySelector('#message-draft'), document.querySelector('[data-part="start-bar-row"] button[data-start-host]')]
+              for (const node of candidates) {
+                const box = node?.getBoundingClientRect()
+                if (box !== undefined && box.width > 0 && box.height > 0 && (popup === undefined || box.top + box.height / 2 < popup.top)) {
+                  return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }
+                }
+              }
+              return { x: 20, y: 20 }
+            }),
+          )
+          yield* Effect.promise(() => page.touchscreen.tap(outsideTarget.x, outsideTarget.y))
+          yield* Effect.promise(() => page.locator('#thread-start-where-popup').waitFor({ state: 'hidden', timeout: 5_000 }))
+          const leaked = yield* Effect.promise(() =>
+            page.evaluate(() => ({
+              hostOpen: document.querySelector('#thread-start-host-popup') !== null,
+              draftFocused: document.activeElement?.id === 'message-draft',
+            })),
+          )
+          assert.isFalse(leaked.hostOpen, 'tapping outside does not open the underlying host menu')
+          assert.isFalse(leaked.draftFocused, 'tapping outside does not focus the underlying message draft')
           yield* closing(page)
         }).pipe(Effect.scoped),
       30_000,

@@ -8,6 +8,6 @@ final answer into `structured_output`.
 A turn that delegated rests before its subagents do: the command follows `delegation.settled` (delegation plugin) to
 the coordinator turns their reports wake, running the trigger supervisor meanwhile, and answers with the last one.
 With the delegation plugin off it ends with the first turn. Usage comes from `usage.report` by id (zero when the
-observability plugin is off).
+usage plugin is off).
 
 `--detach` stays a core CLI flag (it hands the turn to the shared server and boots nothing here).
