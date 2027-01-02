@@ -153,6 +153,7 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@notrecode/kernel-test": "workspace:*",
+    "@playwright/test": "catalog:",
     "intl-messageformat": "13.1.0"
   }
 }

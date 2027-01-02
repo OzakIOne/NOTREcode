@@ -2006,6 +2006,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../kernel/test
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.2
       intl-messageformat:
         specifier: 13.1.0
         version: 13.1.0
