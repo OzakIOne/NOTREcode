@@ -405,9 +405,10 @@ then explain how it works & show me how anyone can locally update any plugin (wh
     - [x] `plugins.anatomy.source` answers on a release through the same lookup, and the `plugins.edit.start`
           description and the feature row say a release fetches the source,
           and only when the caller asks (red `41e1bc83ebf7bdbf`, green `174888b246d2bfaa`) waits:ps3ftc4k ^ps3nsw8m
-  - [ ] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
+  - [x] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
         `plugins.info` says so, with the next step (landing lead's review of change `lmkktstm`, 1 January 2027; starts
-        once step 3 lands) waits:ps3apl8q ^psgd5kw3
+        once step 3 lands). Proof: revision `8852d5ce41a7`, red `262d0bada0f133f1`, green
+        `f84fe048691b8968` (113), preflight `ead2789355207e5c` waits:ps3apl8q ^psgd5kw3
 - [ ] Step 4, an agent brings an update in: `plugins.edit.incoming` (inert fetch, automatic and three-way merge,
       structured conflicts) and `plugins.edit.integrate` bound to the agreed version, the reading agent with limited tools,
       built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`). Both names approved by the lead
@@ -441,8 +442,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
           leaves that thread's own turn unchanged, from a scripted parent that delegates to `plugin-reader`;
           delegation's own `Subagent result` message quotes the same answer the same way, one helper quoting both
           (change `supvyuup`, run `5e2f3c193db00a03`) ^ps4rvw2k
-    - [ ] Step 4.3 Built-in edits carried across `installation.update`: the override's base moves to the new built-in
-          through the same merge, or stays with a conflict and says so waits:ps3apl8q ^ps4cry8h
+    - [x] Step 4.3 Built-in edits carried across `installation.update`: the override's base moves to the new built-in
+          through the same merge, or stays with a conflict and says so. Proof: revision `eadb4bb80dde`, red `262d0bada0f133f1`, green
+          `f84fe048691b8968` (113), preflight `ead2789355207e5c` waits:ps3apl8q ^ps4cry8h
     - [ ] Step 4.4 The merge measured over the replay's real plugin histories: how often the kept change still works,
           the number in this plan waits:ps4ntg7b ^ps4rpl6x
 - [x] Step 5, source required on both sides: one admission operation at install, update, sync and restore
