@@ -102,7 +102,7 @@ describe("web: a turn held back for its project's own settings", () => {
             // Trust asks in place: the dialog names the folder, and Cancel leaves the turn waiting.
             yield* Effect.promise(() => page.locator('#run-held-trust').click())
             yield* seeText(page, '#page-dialog', strict)
-            yield* seeText(page, '#page-dialog', 'config, plugins and hooks')
+            yield* seeText(page, '#page-dialog', 'settings, plugins and hooks')
             yield* shoot('trust')
             yield* Effect.promise(() => page.locator('#page-dialog-cancel').click())
             yield* seeGone(page, '#page-dialog')
