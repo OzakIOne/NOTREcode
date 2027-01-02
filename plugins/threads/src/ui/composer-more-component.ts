@@ -1,9 +1,9 @@
-import { Command, Component, Mount, UiSchema } from '@effect/ui'
+import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Menu } from '@notrecode/web-plugin/menu'
 import type { ComposerCommand } from '@notrecode/runtime-contracts/ui'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
-import { Effect, Queue, Record, Schema, Stream } from 'effect'
+import { Effect, Equal, Queue, Record, Schema, Stream } from 'effect'
 import { classes, menuSheet, popupHeight } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -54,6 +54,8 @@ const MoreMessage = UiSchema.TaggedEnum({
     agent: Schema.NullOr(Schema.String),
     messages: Schema.NullOr(Schema.Number),
   },
+  /** The folder chip came into the panel, or got its name, while the menu was open. */
+  FolderArrived: { folder: FoldedFolder },
   /** Whether the page folded any control into this menu, as it was drawn. */
   Seated: { offers: Schema.Boolean },
   ToggledUsage: { meter: Schema.Boolean },
@@ -88,8 +90,8 @@ const messagesEntry = 'page:messages'
 
 /**
  * Whether the composer this menu sits in shows its folder chip, auto-retry tick and context gauge: the container
- * queries (`paneCompact`) decide on screen, and the menu reads that once as it opens, so the two never disagree. The
- * usage ⓘ is the same: a phone folds it here.
+ * queries (`paneCompact`) decide on screen, and the menu reads that as it opens, so the two never disagree. The usage ⓘ
+ * is the same: a phone folds it here. The folder chip is followed while the menu is open (`folderArrivals`).
  */
 const panelOf = (menuId: string): HTMLElement | null => {
   const menu = document.getElementById(menuId)
@@ -99,9 +101,16 @@ const panelOf = (menuId: string): HTMLElement | null => {
 const hidden = (element: HTMLElement | null | undefined): element is HTMLElement =>
   element !== null && element !== undefined && (element.hasAttribute('hidden') || !element.checkVisibility({ visibilityProperty: true }))
 
+/** The folder chip while it is out of sight, else `null`. */
+const foldedFolder = (panel: HTMLElement | null): typeof FoldedFolder.Type | null => {
+  const chip = panel?.querySelector<HTMLElement>('[data-project-chip]')
+  if (chip === null || chip === undefined || chip.checkVisibility({ visibilityProperty: true })) return null
+
+  return { name: chip.textContent.trim(), choosable: chip.tagName === 'BUTTON' }
+}
+
 /** What a panel folded into its ⋯ menu, read from its own DOM: the hidden controls and the chip in place of its picker. */
 const foldedOf = (panel: HTMLElement | null) => {
-  const chip = panel?.querySelector<HTMLElement>('[data-project-chip]')
   const toggle = panel?.querySelector<HTMLElement>('[data-meter-toggle]')
   const quotaButton = panel?.querySelector<HTMLElement>('[data-quota-toggle]')
   const contextButton = panel?.querySelector<HTMLElement>('[data-context-meter]')
@@ -109,10 +118,7 @@ const foldedOf = (panel: HTMLElement | null) => {
   const agentChip = panel?.querySelector<HTMLElement>('[data-thread-tools]')
   const meter =
     toggle === null || toggle === undefined || toggle.checkVisibility({ visibilityProperty: true }) ? null : toggle.querySelector('input')?.checked === true
-  const folder =
-    chip === null || chip === undefined || chip.checkVisibility({ visibilityProperty: true })
-      ? null
-      : { name: chip.textContent.trim(), choosable: chip.tagName === 'BUTTON' }
+  const folder = foldedFolder(panel)
   const where = hidden(whereChip) && whereChip.tagName === 'BUTTON' ? whereChip.textContent.trim() : null
   const quota = hidden(quotaButton) ? quotaButton?.getAttribute('aria-checked') === 'true' : null
   const context = hidden(contextButton) ? (contextButton?.getAttribute('data-percent') ?? '') : null
@@ -160,6 +166,33 @@ const FoldedOnMount = Mount.makeStream('ComposerMoreFolded', { args: { menuId: S
     ).pipe(Effect.andThen(Effect.never)),
   ),
 )
+
+/**
+ * The folder chip each time it comes into the panel, or changes its words, while the menu is open: moved back from the
+ * footer, it is drawn a moment after the ⋯ that stands in for it, and one read as the menu opens would leave the folder
+ * out until the next open. An entry already listed never leaves under the finger.
+ */
+const folderArrivals = (menuId: string) =>
+  Stream.callback<typeof MoreMessage.Type>(queue =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const panel = panelOf(menuId)
+        let last: typeof FoldedFolder.Type | null = null
+        const read = () => {
+          const folder = foldedFolder(panel)
+          if (folder === null || Equal.equals(folder, last)) return
+          last = folder
+          Queue.offerUnsafe(queue, MoreMessage.FolderArrived({ folder }))
+        }
+        const observer = new MutationObserver(read)
+        if (panel !== null)
+          observer.observe(panel, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] })
+        read()
+        return observer
+      }),
+      observer => Effect.sync(() => observer.disconnect()),
+    ).pipe(Effect.andThen(Effect.never)),
+  )
 
 /** The folded usage ⓘ: the same checkbox press the row's toggle took, so the meter line keeps its one state. */
 const ToggleUsage = Command.make('composer-more/ToggleUsage', { args: { menuId: Schema.String } }, ({ menuId }) =>
@@ -387,6 +420,7 @@ const ComposerMoreNoDeps = MoreDef.make({
     Loaded: ($, { entries }) => $.evolve({ entries, loaded: true }),
     Folded: ($, { folder, meter, quota, context, status, approve, messages, mode, where, agent }) =>
       $.evolve({ folder, meter, quota, context, status, approve, messages, mode, where, agent, offers: false }),
+    FolderArrived: ($, { folder }) => ($.model.open ? $.evolve({ folder }) : $),
     Seated: ($, { offers }) => $.evolve({ offers }),
     ToggledUsage: ($, { meter }) => $.evolve({ meter }),
     ToggledQuota: ($, { quota }) => $.evolve({ quota }),
@@ -423,6 +457,7 @@ const ComposerMoreNoDeps = MoreDef.make({
     },
     Ran: ($, { error }) => (error === '' ? $ : $.evolve({ error, open: true })),
   },
+  subscriptions: $ => ($.model.open ? [Subscription.make('folder', folderArrivals($.props.id))] : []),
   view: (h, model) => {
     const usable = model.entries
       .filter(entry => h.props.threadId !== '' || !entry.needsThread)
