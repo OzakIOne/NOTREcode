@@ -1086,7 +1086,10 @@ export const StartBarNoDeps = StartBarDef.make({
                           .children(
                             h.span.class(styles.lines).children(
                               h.span.class(truncate).children(row.label),
-                              h.span.class(styles.cloudLine).attr('data-cloud-detail', '').children(row.details ?? ''),
+                              h.span
+                                .class(styles.cloudLine)
+                                .attr('data-cloud-detail', '')
+                                .children(row.details ?? ''),
                             ),
                             row.disabled === true && h.span.class(styles.endWord).attr('data-cloud-word', 'unavailable').children('unavailable'),
                           )
@@ -1104,11 +1107,7 @@ export const StartBarNoDeps = StartBarDef.make({
                             h.span
                               .class(styles.fixButton)
                               .children(
-                                model.copiedFix === row.provider
-                                  ? 'Copied'
-                                  : model.fixCopyFailed === row.provider
-                                    ? 'Select it to copy'
-                                    : 'Copy command',
+                                model.copiedFix === row.provider ? 'Copied' : model.fixCopyFailed === row.provider ? 'Select it to copy' : 'Copy command',
                               ),
                             // The browser refused the copy: the command is on the row, so a person can select it (a phone has no tip).
                             model.fixCopyFailed === row.provider &&
@@ -1221,4 +1220,6 @@ export const StartBarNoDeps = StartBarDef.make({
   },
 })
 
-export const StartBar = StartBarNoDeps.pipe(Component.provide([LoadOptions.layer, LoadHosts.layer, LoadPlaces.layer, Remember.layer, CopyFixCommand.layer], { local: true }))
+export const StartBar = StartBarNoDeps.pipe(
+  Component.provide([LoadOptions.layer, LoadHosts.layer, LoadPlaces.layer, Remember.layer, CopyFixCommand.layer], { local: true }),
+)

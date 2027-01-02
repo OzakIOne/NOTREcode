@@ -747,9 +747,7 @@ describe('the new-thread start bar', () => {
       story.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: [] }))
       story.resolve(LoadPlaces, StartBarMessage.LoadedPlaces({ places: unavailable }))
       story.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(noFolder)
-      story
-        .send(StartBarMessage.Picked({ value: "cloud:codex" }))
-        .expectNone()
+      story.send(StartBarMessage.Picked({ value: 'cloud:codex' })).expectNone()
       story
         .send(StartBarMessage.Picked({ value: 'fix:codex' }))
         .expectExact(CopyFixCommand.make({ provider: 'codex', command: 'notre accounts enable --verify codex-1' }))
@@ -773,7 +771,9 @@ describe('the new-thread start bar', () => {
       story.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: [] }))
       story.resolve(LoadPlaces, StartBarMessage.LoadedPlaces({ places: [fixed] }))
       story.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(noFolder)
-      story.send(StartBarMessage.Picked({ value: 'fix:codex' })).expectExact(CopyFixCommand.make({ provider: 'codex', command: 'notre accounts enable --verify codex-1' }))
+      story
+        .send(StartBarMessage.Picked({ value: 'fix:codex' }))
+        .expectExact(CopyFixCommand.make({ provider: 'codex', command: 'notre accounts enable --verify codex-1' }))
       story.resolve(CopyFixCommand, StartBarMessage.CopiedFix({ provider: 'codex', ok: false }))
       assert.strictEqual(story.model.fixCopyFailed, 'codex', 'the refused copy is remembered for the row')
       assert.strictEqual(story.model.copiedFix, '', 'a refused copy does not read Copied')

@@ -76,8 +76,7 @@ export const placeOf = (provider: CloudProvider, facts: PlaceFacts): CloudPlace 
 
     return unavailable(noneOn, listAccounts(name))
   }
-  if (others.length > 0)
-    return unavailable(`Several ${name} accounts are turned on: turn all but the one to use off`, listAccounts(name))
+  if (others.length > 0) return unavailable(`Several ${name} accounts are turned on: turn all but the one to use off`, listAccounts(name))
 
   const account = only.account.id
   if (provider === 'codex' && (code.origin?.host !== 'github.com' || code.commit === null))
