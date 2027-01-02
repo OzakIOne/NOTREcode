@@ -6,7 +6,8 @@ import { uiContributionsId } from '@notrecode/runtime-contracts/ui'
 import { Array, Effect, Schema } from 'effect'
 import { threadsTitles } from './contracts.ts'
 import { type ThreadFacts, threadsFacts, threadsPlacementFacts } from './facts-contracts.ts'
-import { heldWords, reviewWait, reviewWaitWords } from './thread-sections.ts'
+import { heldWords } from './held-words.ts'
+import { reviewWait, reviewWaitWords } from './thread-sections.ts'
 
 /**
  * `threads.atWork`: the rows behind the status bar's "N at work". The threads are the ones `threads.counts` counts, read

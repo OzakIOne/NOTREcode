@@ -5,7 +5,7 @@ import type { Thread } from '../contracts.ts'
 import { Option } from 'effect'
 import { type CreatorRef, ListScope, type ThreadFilter } from './list-url.ts'
 import type { ThreadSort } from '../thread-sort.ts'
-import { heldWords } from '../thread-sections.ts'
+import { heldWords } from '../held-words.ts'
 import { projectName, projectNames } from './project-names.ts'
 
 /** A project group's key: the project path, or `''` for threads that carry none. */
