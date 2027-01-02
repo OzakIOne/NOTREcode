@@ -17,9 +17,36 @@ import { HintActions as lent42 } from '@notrecode/web-plugin/hint-actions'
 import { pageOperations as lent43, pageSlots as lent44, pageTurns as lent45 } from '@notrecode/web-plugin/page-sources'
 import { switchControl as lent46 } from '@notrecode/web-plugin/switch'
 import { onServerMachine as lent47, viewer as lent48 } from '@notrecode/web-plugin/viewer'
-import { Schema as lent72 } from '@notrecode/web-plugin/module-schema'
-import { Array as lent49, Cause as lent50, Clock as lent51, Context as lent52, Deferred as lent53, Duration as lent54, Effect as lent55, Equal as lent56, Exit as lent57, Fiber as lent58, FiberHandle as lent59, Latch as lent60, Layer as lent61, Match as lent62, Option as lent63, Predicate as lent64, PubSub as lent65, Queue as lent66, Record as lent67, Redacted as lent68, Ref as lent69, Result as lent70, Schedule as lent71, SchemaGetter as lent73, SchemaRepresentation as lent74, Scope as lent75, Semaphore as lent76, Stream as lent77, Struct as lent78, SubscriptionRef as lent79 } from 'effect'
-import { Base64 as lent80 } from 'effect/encoding'
+import * as Array from 'effect/Array'
+import * as Cause from 'effect/Cause'
+import * as Clock from 'effect/Clock'
+import * as Context from 'effect/Context'
+import * as Deferred from 'effect/Deferred'
+import * as Effect from 'effect/Effect'
+import * as Equal from 'effect/Equal'
+import * as Exit from 'effect/Exit'
+import * as Fiber from 'effect/Fiber'
+import * as FiberHandle from 'effect/FiberHandle'
+import * as Latch from 'effect/Latch'
+import * as Layer from 'effect/Layer'
+import * as Match from 'effect/Match'
+import * as Option from 'effect/Option'
+import * as Predicate from 'effect/Predicate'
+import * as PubSub from 'effect/PubSub'
+import * as Record from 'effect/Record'
+import * as Redacted from 'effect/Redacted'
+import * as Ref from 'effect/Ref'
+import * as Result from 'effect/Result'
+import * as Schedule from 'effect/Schedule'
+import { Schema as lent51 } from '@notrecode/web-plugin/module-schema'
+import * as SchemaGetter from 'effect/SchemaGetter'
+import * as SchemaRepresentation from 'effect/SchemaRepresentation'
+import * as Scope from 'effect/Scope'
+import * as Semaphore from 'effect/Semaphore'
+import * as Struct from 'effect/Struct'
+import * as SubscriptionRef from 'effect/SubscriptionRef'
+import { Duration as lent49, Queue as lent50, Stream as lent52 } from 'effect'
+import { Base64 as lent53 } from 'effect/encoding'
 
 export const lentMembers = {
   '@effect/ui-kit': { Button: lent0, Dialog: lent1, ListNavigation: lent2, Menu: lent3, MenuEvents: lent4, MenuProps: lent5, MenuTrigger: lent6, Popover: lent7, PreviewCard: lent8, Select: lent9 },
@@ -40,6 +67,6 @@ export const lentMembers = {
   '@notrecode/web-plugin/page-sources': { pageOperations: lent43, pageSlots: lent44, pageTurns: lent45 },
   '@notrecode/web-plugin/switch': { switchControl: lent46 },
   '@notrecode/web-plugin/viewer': { onServerMachine: lent47, viewer: lent48 },
-  'effect': { Array: lent49, Cause: lent50, Clock: lent51, Context: lent52, Deferred: lent53, Duration: { Duration: lent54.Duration, Input: lent54.Input, format: lent54.format, fromInputUnsafe: lent54.fromInputUnsafe, millis: lent54.millis, min: lent54.min, minutes: lent54.minutes, seconds: lent54.seconds, sum: lent54.sum, times: lent54.times, toMillis: lent54.toMillis, zero: lent54.zero }, Effect: lent55, Equal: lent56, Exit: lent57, Fiber: lent58, FiberHandle: lent59, Latch: lent60, Layer: lent61, Match: lent62, Option: lent63, Predicate: lent64, PubSub: lent65, Queue: { Queue: lent66.Queue, bounded: lent66.bounded, clear: lent66.clear, end: lent66.end, endUnsafe: lent66.endUnsafe, failCauseUnsafe: lent66.failCauseUnsafe, into: lent66.into, offer: lent66.offer, offerUnsafe: lent66.offerUnsafe, shutdown: lent66.shutdown, shutdownUnsafe: lent66.shutdownUnsafe, sliding: lent66.sliding, take: lent66.take, unbounded: lent66.unbounded }, Record: lent67, Redacted: lent68, Ref: lent69, Result: lent70, Schedule: lent71, Schema: lent72, SchemaGetter: lent73, SchemaRepresentation: lent74, Scope: lent75, Semaphore: lent76, Stream: { Stream: lent77.Stream, as: lent77.as, callback: lent77.callback, catch: lent77.catch, catchCause: lent77.catchCause, catchTag: lent77.catchTag, changes: lent77.changes, changesWith: lent77.changesWith, concat: lent77.concat, debounce: lent77.debounce, drain: lent77.drain, drop: lent77.drop, empty: lent77.empty, ensuring: lent77.ensuring, fail: lent77.fail, filter: lent77.filter, filterEffect: lent77.filterEffect, flatMap: lent77.flatMap, flattenIterable: lent77.flattenIterable, fromEffect: lent77.fromEffect, fromEffectDrain: lent77.fromEffectDrain, fromEffectRepeat: lent77.fromEffectRepeat, fromEventListener: lent77.fromEventListener, fromIterable: lent77.fromIterable, fromPubSub: lent77.fromPubSub, fromQueue: lent77.fromQueue, fromSubscription: lent77.fromSubscription, make: lent77.make, map: lent77.map, mapEffect: lent77.mapEffect, merge: lent77.merge, mergeAll: lent77.mergeAll, never: lent77.never, onExit: lent77.onExit, onFirst: lent77.onFirst, orElseIfEmpty: lent77.orElseIfEmpty, paginate: lent77.paginate, prepend: lent77.prepend, provideService: lent77.provideService, retry: lent77.retry, runDrain: lent77.runDrain, runForEach: lent77.runForEach, runHead: lent77.runHead, succeed: lent77.succeed, suspend: lent77.suspend, switchMap: lent77.switchMap, take: lent77.take, takeUntil: lent77.takeUntil, tap: lent77.tap, tapError: lent77.tapError, tick: lent77.tick, toQueue: lent77.toQueue, unwrap: lent77.unwrap, zipLatest: lent77.zipLatest }, Struct: lent78, SubscriptionRef: lent79 },
-  'effect/encoding': { Base64: lent80 },
+  'effect': { Array: Array, Cause: Cause, Clock: Clock, Context: Context, Deferred: Deferred, Duration: { format: lent49.format, fromInputUnsafe: lent49.fromInputUnsafe, millis: lent49.millis, min: lent49.min, minutes: lent49.minutes, seconds: lent49.seconds, sum: lent49.sum, times: lent49.times, toMillis: lent49.toMillis, zero: lent49.zero }, Effect: Effect, Equal: Equal, Exit: Exit, Fiber: Fiber, FiberHandle: FiberHandle, Latch: Latch, Layer: Layer, Match: Match, Option: Option, Predicate: Predicate, PubSub: PubSub, Queue: { bounded: lent50.bounded, clear: lent50.clear, end: lent50.end, endUnsafe: lent50.endUnsafe, failCauseUnsafe: lent50.failCauseUnsafe, into: lent50.into, offer: lent50.offer, offerUnsafe: lent50.offerUnsafe, shutdown: lent50.shutdown, shutdownUnsafe: lent50.shutdownUnsafe, sliding: lent50.sliding, take: lent50.take, unbounded: lent50.unbounded }, Record: Record, Redacted: Redacted, Ref: Ref, Result: Result, Schedule: Schedule, Schema: lent51, SchemaGetter: SchemaGetter, SchemaRepresentation: SchemaRepresentation, Scope: Scope, Semaphore: Semaphore, Stream: { as: lent52.as, callback: lent52.callback, catch: lent52.catch, catchCause: lent52.catchCause, catchTag: lent52.catchTag, changes: lent52.changes, changesWith: lent52.changesWith, concat: lent52.concat, debounce: lent52.debounce, drain: lent52.drain, drop: lent52.drop, empty: lent52.empty, ensuring: lent52.ensuring, fail: lent52.fail, filter: lent52.filter, filterEffect: lent52.filterEffect, flatMap: lent52.flatMap, flattenIterable: lent52.flattenIterable, fromEffect: lent52.fromEffect, fromEffectDrain: lent52.fromEffectDrain, fromEffectRepeat: lent52.fromEffectRepeat, fromEventListener: lent52.fromEventListener, fromIterable: lent52.fromIterable, fromPubSub: lent52.fromPubSub, fromQueue: lent52.fromQueue, fromSubscription: lent52.fromSubscription, make: lent52.make, map: lent52.map, mapEffect: lent52.mapEffect, merge: lent52.merge, mergeAll: lent52.mergeAll, never: lent52.never, onExit: lent52.onExit, onFirst: lent52.onFirst, orElseIfEmpty: lent52.orElseIfEmpty, paginate: lent52.paginate, prepend: lent52.prepend, provideService: lent52.provideService, retry: lent52.retry, runDrain: lent52.runDrain, runForEach: lent52.runForEach, runHead: lent52.runHead, succeed: lent52.succeed, suspend: lent52.suspend, switchMap: lent52.switchMap, take: lent52.take, takeUntil: lent52.takeUntil, tap: lent52.tap, tapError: lent52.tapError, tick: lent52.tick, toQueue: lent52.toQueue, unwrap: lent52.unwrap, zipLatest: lent52.zipLatest }, Struct: Struct, SubscriptionRef: SubscriptionRef },
+  'effect/encoding': { Base64: lent53 },
 }

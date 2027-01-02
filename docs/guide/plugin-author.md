@@ -344,7 +344,9 @@ ends their following. The frame posts `{ type: 'notre.place', item, offset }`; t
    `buildIslands({ root, islands: [{ entry: 'src/ui/panel.ts', name: 'panel' }], watch? })` from
    `@notrecode/web/island-build`: the page lends its own instances of what `LentModules` in
    `@notrecode/web-plugin/shared-modules` lists, so the view's `KernelClient` and `IslandParams` are the page's, and the
-   build refuses an `effect` member the page does not lend. Everything else the view imports is bundled into the one file.
+   build refuses an `effect` member the page does not lend. An `effect` namespace arrives as a copy of the page's build
+   instead — the page pays nothing for what only islands use, and a schema of one copy works in the other. Everything else
+   the view imports is bundled into the one file.
    To colour code, use the page's highlighter (`Highlight` from `@notrecode/web-plugin/highlight`) instead of bundling
    shiki: `Highlight.lines({ code, language: path })` yields lines of `{ text, tone }` tokens, or `null` for plain text.
    Draw each token as a span with `Highlight.toneClasses[tone]`; those classes are styled by the page's stylesheet.

@@ -8,15 +8,18 @@
  * A lent module keeps every export it lends in the page's first load, so a module is lent whole (`'module'`) only when
  * that costs nothing; otherwise by named export, and a costly namespace by member: the `effect` barrel doubled the vendor
  * chunk (131 kB → 286 kB gzip) and `Stream` alone is 13.6 kB, measured 2026-12-08, while `Effect` and `Option` cost
- * nothing (the Module API already hands them over) and `Schema` is lent from a copy of its own (`module-schema.ts`). `@notrecode/design/css` is never lent: the island build folds every
+ * nothing (the Module API already hands them over) and `Schema` is lent from a copy of its own (`module-schema.ts`). Every
+ * `effect` namespace is lent from a copy of its own for the same reason (`module-effect.ts`): a module the page already
+ * loads is in one chunk with every export any chunk asks for, so a namespace an island reads as a whole ships all of it
+ * in the page's first load (+25 649 B gz measured 2027-01-02). `@notrecode/design/css` is never lent: the island build folds every
 `css()` call into class names, and lending it would put the runtime `css()` back in the page. A name the page's own views
 already import is lent at no cost (it is in the page's graph); anything else grows with what a view needs and its measured
 cost;
  * `@notrecode/web/island-build` refuses an island that uses anything else.
  */
 const lent = {
-  // What a view written against the page's runtime uses, which is what the page's own views use: the files panel and the
-  // thread list are bundled into the page, so every module here is already in its graph and lending it adds none.
+  // What a view written against the page's runtime uses: each namespace comes from a copy of its own (`module-effect.ts`),
+  // so what an island borrows of it arrives with the island, whatever the page's own code keeps of that module.
   effect: {
     Array: 'all',
     Cause: 'all',
