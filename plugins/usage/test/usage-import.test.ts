@@ -30,13 +30,13 @@ const dshFixture = (filename: string) =>
     yield* sql`INSERT INTO route_rates (provider, model, band, input, output, cache_read, cache_write)
       VALUES ('claude_work', 'claude-opus-5-5', 0, 4, 20, 0.2, 5)`
     yield* sql`INSERT INTO route_rates (provider, model, band, input, output, cache_read, cache_write)
-      VALUES ('codex-alan2', 'gpt-6.3-astra', 0, 1, 5, 0.1, 1.25)`
+      VALUES ('codex-ada2', 'gpt-6.3-astra', 0, 1, 5, 0.1, 1.25)`
     // An answered agent call with cache reads and writes, an aborted subagent call, a priced failed call, and one failed
     // call with no tokens recorded. DSH's `input` is the uncached part of the prompt, except Vibe's, which DSH recorded whole.
     yield* sql`INSERT INTO requests (id, session_id, purpose, source, provider, model, started_at, ended_at, ttft_ms, input, cache_read, cache_write, output, reasoning, band, status, stop_reason, error_code, settled)
       VALUES ('req-1', 'session-1', 'agent', 'log', 'claude_work', 'claude-opus-5-5', 2000, 2600, 150, 100, 40, 10, 20, 5, 0, 'ok', 'toolUse', NULL, 1)`
     yield* sql`INSERT INTO requests (id, session_id, purpose, source, provider, model, started_at, ended_at, ttft_ms, input, cache_read, cache_write, output, reasoning, band, status, stop_reason, error_code, settled)
-      VALUES ('req-2', 'session-1', 'subagent', 'log', 'codex-alan2', 'gpt-6.3-astra', 3000, NULL, NULL, 50, 0, 0, 10, 0, 0, 'aborted', NULL, NULL, 1)`
+      VALUES ('req-2', 'session-1', 'subagent', 'log', 'codex-ada2', 'gpt-6.3-astra', 3000, NULL, NULL, 50, 0, 0, 10, 0, 0, 'aborted', NULL, NULL, 1)`
     yield* sql`INSERT INTO requests (id, session_id, purpose, source, provider, model, started_at, ended_at, ttft_ms, input, cache_read, cache_write, output, reasoning, band, status, stop_reason, error_code, settled)
       VALUES ('req-3', 'session-1', 'memory', 'live', 'vibe_work', 'deepseek-v4-1-flash-1017', 5000, 5100, 20, 10, 8, 0, 5, 0, 0, 'failed', NULL, 'overloaded', 1)`
     yield* sql`INSERT INTO requests (id, session_id, purpose, source, provider, model, started_at, ended_at, ttft_ms, input, cache_read, cache_write, output, reasoning, band, status, stop_reason, error_code, settled)
