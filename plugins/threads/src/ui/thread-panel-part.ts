@@ -9,6 +9,7 @@ import { type TurnRef, turnList } from '@notrecode/web-plugin/turn-list'
 import type { TurnSummary } from '@notrecode/threads/contracts'
 import { ThreadTitles } from '../titles.ts'
 import { turnKind } from './turn-kind.ts'
+import { DockWheel } from './dock-wheel.ts'
 import { ProjectMark } from './project-mark.ts'
 import { projectName } from './project-names.ts'
 import { Clock, Effect, Layer, Match, Option, Queue, Record, Schema, Stream } from 'effect'
@@ -2730,6 +2731,8 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                           h.div
                             .class(styles.dock)
                             .attr('data-part', 'composer-dock')
+                            // A wheel over a question card that has nothing to scroll scrolls the messages (`dock-wheel.ts`).
+                            .onMount(DockWheel({}).pipe(Mount.map(() => Component.noop)))
                             .children(inputs.region(ThreadRegions.composerDock, {}, undefined, false)),
                           h.div
                             .class(styles.statusScrim)
