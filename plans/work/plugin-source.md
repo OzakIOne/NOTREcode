@@ -371,19 +371,19 @@ then explain how it works & show me how anyone can locally update any plugin (wh
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
       builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
       `h1pwavw0`). Slices below ^pse4bt8n
-  - [ ] Step 3.1 `plugins.edit.start` takes a built-in on a source checkout: the draft is a copy of the built-in's package
+  - [x] Step 3.1 `plugins.edit.start` takes a built-in on a source checkout: the draft is a copy of the built-in's package
         folder, and `plugins.edit.apply` still refuses it with what comes next. Verifies: a draft of a small built-in view;
-        a release without source refuses with a hint (ask `h1pwavw0`) ^ps3drf7k
-  - [ ] Step 3.2 The explicit override: a record in the installation's data (built-in id, draft folder, base) that the
+        a release without source refuses with a hint (ask `h1pwavw0`) (run `caf37634b66f5b14`) ^ps3drf7k
+  - [x] Step 3.2 The explicit override: a record in the installation's data (built-in id, draft folder, base) that the
         boot reads before `resolveBuiltins` (`packages/runtime/src/builtins.ts`) composes the catalog, so the entry
         imports the edited copy with the built-in's own manifest and rights. One active copy; a copy that fails to load
         is skipped, the built-in runs and `plugins.list` says why, the plugin manager's own included. The recovery read
-        needs neither the kernel nor the plugin manager waits:ps3drf7k ^ps3ovr5m
+        needs neither the kernel nor the plugin manager (run `ea71e2dfb32d4d16`) waits:ps3drf7k ^ps3ovr5m
   - [ ] Step 3.3 `plugins.edit.apply` and `plugins.edit.undo` on a built-in: write or drop the override record, then restart
         into it where a live swap is not supported; added rights or a new dependency ask once, and unchanged rights ask
         nothing. Proof on a scratch home with a picture: a narrower built-in view, then undo waits:ps3ovr5m ^ps3apl8q
-  - [ ] Step 3.4 The views that failed to build (files, thread list) build from their source with `buildIslands`
-        (`apps/web/src/island-build.ts`); first write down why each fails today waits:ps3drf7k ^ps3isl6w
+  - [x] Step 3.4 The views that failed to build (files, thread list) build from their source with `buildIslands`
+        (`apps/web/src/island-build.ts`); first write down why each fails today (run `f8bf152f4ecde632`) waits:ps3drf7k ^ps3isl6w
   - [ ] Step 3.5 A release finds a built-in's exact source, so Step 3.1 works on a release as on a checkout: fetched on
         demand at the release's source commit, not shipped with it (orchestrator's decision, 2 January 2027, plans/09;
         the owner may veto) waits:ps3drf7k ^ps3src9t
