@@ -95,15 +95,26 @@ describe('web: a NOTREui card in two windows', () => {
           // Read from the thread's first message, so the pictures show the card's title with its whole body.
           yield* readFromStart(one)
           yield* paths.shoot(one, 'live-card-pressed-desktop.png')
-          // One word per concept on a phone too: both words are read there, on one line in the actions row.
-          const copy = small.locator(`${island} [data-notreui-action="copy-program"]`)
+          // One word per concept on a phone too: Copy program keeps both words, on the one line of Expand and Pin.
+          const chrome = small.locator(`${island} [data-notreui-actions]`).last()
+          const copy = chrome.locator('[data-notreui-action="copy-program"]')
           assert.strictEqual(yield* Effect.promise(() => copy.innerText()), 'Copy program')
-          const box = yield* Effect.promise(() => copy.boundingBox())
-          const row = yield* Effect.promise(() => small.locator(`${island} [data-notreui-actions]`).last().boundingBox())
-          if (box === null || row === null) return assert.fail('the card draws its actions at 390 px')
-          assert.isAtMost(box.x + box.width, row.x + row.width + 0.5, 'Copy program stays inside the actions row at 390 px')
+          const where = (action: string) => Effect.promise(() => chrome.locator(`[data-notreui-action="${action}"]`).boundingBox())
+          const row = yield* Effect.promise(() => chrome.boundingBox())
+          const expand = yield* where('expand')
+          const pin = yield* where('pin')
+          const both = yield* where('copy-program')
+          // The picture comes first, so a row that does not fit is seen and not only measured.
+          yield* paths.shoot(small, 'live-card-chrome-phone.png', `${island} [data-notreui-actions]`)
           yield* readFromStart(small)
           yield* paths.shoot(small, 'live-card-phone.png')
+          if (row === null || expand === null || pin === null || both === null) return assert.fail('the card draws Expand, Pin and Copy program at 390 px')
+          const tops = [expand.y, pin.y, both.y]
+          const line = Math.max(...tops) - Math.min(...tops)
+          assert.isBelow(line, 1, `Expand, Pin and Copy program sit on one line (their tops differ by ${line} px)`)
+          assert.isAtMost(row.height, Math.max(expand.height, pin.height, both.height) + 8, `the actions row wraps nothing (${row.height} px tall)`)
+          assert.isAtMost(both.x + both.width, row.x + row.width + 0.5, `Copy program stays inside the actions row (${Math.round(both.x + both.width)} of ${Math.round(row.x + row.width)} px)`)
+          assert.isAtMost(row.x + row.width, small.viewportSize()?.width ?? 390, 'the actions row stays inside the 390 px page')
           assert.deepStrictEqual([...pageErrors], [])
         }),
       // A dev server's boot and two windows on a loaded fleet host.

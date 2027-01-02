@@ -29,11 +29,12 @@ const layout = Effect.fn('web session layout')(function* (artifactsRoot?: string
     dev: path.join(root, 'src', 'dev.ts'),
     artifacts,
     // The artifacts are committed reference screenshots: a test run must not rewrite them. Refresh them on purpose with
-    // `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts`.
-    shoot: (page: Page, name: string) =>
+    // `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts`. `area` names the one element to
+    // picture, for a shot of a part of the page (a card's chrome) rather than the whole of it.
+    shoot: (page: Page, name: string, area?: string) =>
       screenshots
         ? Effect.gen(function* () {
-            const bytes = yield* takePicture(page)
+            const bytes = yield* takePicture(page, area)
             yield* writeScreenshotReported({ file: path.join(artifacts, name), bytes })
           })
         : Effect.void,

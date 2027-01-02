@@ -15,7 +15,8 @@ export interface Viewport {
 }
 
 interface Shoot {
-  (page: Page, name: string): WebEffect<void>
+  /** The full page, or the one element `area` names: a shot of a part of the page (a card's chrome) rather than all of it. */
+  (page: Page, name: string, area?: string): WebEffect<void>
 }
 
 interface SessionPaths {
