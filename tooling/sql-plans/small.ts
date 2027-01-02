@@ -117,6 +117,7 @@ export const smallTables: ReadonlyArray<{ readonly why: string; readonly tables:
     ],
   },
   { why: 'Only the steps that declared how to undo themselves: nearly no run has one.', tables: ['run_undo_steps'] },
+  { why: 'The place of the fill of the spend hours after one start, then empty for good.', tables: ['budget_spend_hours_fill'] },
   { why: 'One row per day of usage kept outside the database.', tables: ['usage_archive_segments'] },
   { why: 'The hours of stored calls still to add up after one start, then empty for good.', tables: ['usage_hours_fill'] },
   { why: 'One row while the threads of stored hours are added up after one start, then empty for good.', tables: ['usage_thread_sums_fill'] },
