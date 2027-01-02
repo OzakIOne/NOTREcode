@@ -59,6 +59,8 @@ const loaders = new Map<string, () => Promise<object>>([
   ['@notrecode/runtime-contracts/redacted-string', () => import('@notrecode/runtime-contracts/redacted-string')],
   ['@notrecode/runtime-contracts/secrets', () => import('@notrecode/runtime-contracts/secrets')],
   ['@notrecode/runtime-contracts/notifications', () => import('@notrecode/runtime-contracts/notifications')],
+  ['@notrecode/runtime-contracts/texts/define', () => import('@notrecode/runtime-contracts/texts/define')],
+  ['@notrecode/runtime-contracts/texts/text', () => import('@notrecode/runtime-contracts/texts/text')],
   ['@notrecode/runtime-contracts/services', () => import('@notrecode/runtime-contracts/services')],
   ['@notrecode/runtime-contracts/shared-panels', () => import('@notrecode/runtime-contracts/shared-panels')],
   ['@notrecode/runtime-contracts/wall-clock', () => import('@notrecode/runtime-contracts/wall-clock')],

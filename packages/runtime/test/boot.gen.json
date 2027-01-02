@@ -42,6 +42,7 @@
   "test/solo-audience.test.ts": [],
   "test/spaces-builtin.test.ts": ["drafts.create","drafts.get","spaces.create","spaces.page.create","spaces.page.read"],
   "test/stale-builtin.test.ts": [],
+  "test/texts-plugin-files.test.ts": [],
   "test/trust-file-watch.test.ts": [],
   "test/trust.test.ts": ["health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","ui.contributions"],
   "test/web-serve-guest.test.ts": ["approvals.getMode","approvals.setMode","events.watch","health.list","inbox.watch","integrations.watch","members.me","messages.find","messages.list","messages.send","runs.recover","runs.watch","secrets.used","sharedPanels.get","sharedPanels.kinds","sharedPanels.seenOf","sharedPanels.set","threads.access","threads.ancestry","threads.create","threads.get","threads.list","threads.rename","threads.share","threads.unlistedKinds","threads.watch","tools.exposed","tools.list","tools.surface","ui.contributions","web.guestSignIn","web.signIn","web.redeem"],

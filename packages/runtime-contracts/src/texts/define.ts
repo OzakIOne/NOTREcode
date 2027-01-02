@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 import { MessageFormat, MessageSyntaxError } from './format.ts'
-import { Texts, type Text, type TextParam, type TextParams } from './text.ts'
+import { Texts, type Text, type TextCatalogue, type TextParam, type TextParams } from './text.ts'
 
 /**
  * Where a plugin declares its texts, once, next to its code (`plans/work/i18n.md`, "Declaring a text"): one key and its
@@ -256,6 +256,15 @@ export interface TextsByKey {
 }
 
 /**
+ * One layer of messages over the declarations, by language and key: a plugin's own catalogue, a language pack, a
+ * distribution pack or an installation's overrides (`plans/work/i18n.md`, "Layers and overrides"). A layer says what it
+ * writes and nothing else, so the same shape carries one and several.
+ */
+export type TextLayer = {
+  readonly [language: string]: Readonly<Record<string, string>>
+}
+
+/**
  * A declaration's data, as one namespace: the keys a plugin declares with their English, hashes and notes, the plugin
  * set's texts by key, and the reading that refuses what registration exists for.
  *
@@ -304,6 +313,32 @@ export class Declarations {
       }
     }
     return merged
+  }
+
+  /**
+   * The catalogue a surface holds, from what the plugins declare and the layers over it: each key's English as its plugin
+   * wrote it, and what the layers say for it, in each language. The last layer that names a key wins; a layer naming a key
+   * nothing declares writes nothing, since it has no English for a text of that key to hash against.
+   *
+   *     const catalogue = Declarations.catalogue([Declarations.contributionOf(texts)], [{ fr: { 'keep-awake.holders': '…' } }])
+   *     Texts.render(holders({ count: 2 }), { language: 'fr', catalogue })
+   *
+   * The English comes from `merge`, so a surface building one refuses a key two declarations claim and a message the
+   * formatter does not read, as registration does.
+   */
+  static readonly catalogue = (contributions: ReadonlyArray<TextsContribution>, layers: ReadonlyArray<TextLayer> = []): TextCatalogue => {
+    const catalogue: Record<string, { en: string; messages: Record<string, string> }> = {}
+    for (const entry of Object.values(Declarations.merge(contributions))) catalogue[entry.key] = { en: entry.en, messages: {} }
+    for (const layer of layers) {
+      for (const [language, messages] of Object.entries(layer)) {
+        for (const [key, message] of Object.entries(messages)) {
+          const entry = catalogue[key]
+          if (entry === undefined) continue
+          entry.messages[language] = message
+        }
+      }
+    }
+    return catalogue
   }
 }
 

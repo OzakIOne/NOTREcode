@@ -114,3 +114,27 @@ describe('the contribution a declaration is', () => {
     assert.deepStrictEqual(Object.keys(texts), ['holders', 'noInhibitor', 'installHint', 'files', 'actor', 'mode', 'linked'])
   })
 })
+
+describe('the catalogue over a declaration', () => {
+  const french = (message: string) => ({ fr: { 'keep-awake.holders': message } })
+
+  it('keeps each key’s English as its plugin declared it, and the last layer that names a key wins', () => {
+    const catalogue = Declarations.catalogue(
+      [Declarations.contributionOf(texts)],
+      [french('{count, plural, one {# fil} other {# fils}}'), french('{count, plural, one {# fil restant} other {# fils restants}}')],
+    )
+    assert.strictEqual(catalogue['keep-awake.holders']?.en, holdersEn)
+    assert.strictEqual(Texts.render(texts.holders({ count: 2 }), { language: 'fr', catalogue }), '2 fils restants')
+    // A language no layer writes reads the English, and so does a reader with no catalogue at all.
+    assert.strictEqual(Texts.render(texts.holders({ count: 2 }), { language: 'de', catalogue }), '2 threads keep this machine awake')
+    assert.strictEqual(
+      Texts.render(texts.holders({ count: 2 }), { language: 'fr', catalogue: Declarations.catalogue([Declarations.contributionOf(texts)]) }),
+      '2 threads keep this machine awake',
+    )
+  })
+
+  it('writes nothing for a key no declaration holds: it has no English for a text of that key to match', () => {
+    const catalogue = Declarations.catalogue([Declarations.contributionOf(texts)], [{ fr: { 'other-plugin.thing': 'Chose' } }])
+    assert.isFalse('other-plugin.thing' in catalogue)
+  })
+})
