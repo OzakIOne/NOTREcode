@@ -306,7 +306,8 @@ const profileChanges = Effect.fn('profile settings changes')(function* (options:
   const settings = (over: ConfigStoreShape, name: string | undefined) => profileSettings({ store: over, project: options.project, name })
   const compared: Array<readonly [Effect.Effect<JsonObject | undefined>, Effect.Effect<JsonObject | undefined>]> = []
   if (target.scope === 'profile') {
-    const recomposed = before === undefined ? (yield* options.referred).has(target.name) : composition.some(field => !Equal.equals(before[field], after?.[field]))
+    const recomposed =
+      before === undefined ? (yield* options.referred).has(target.name) : composition.some(field => !Equal.equals(before[field], after?.[field]))
     if (recomposed) compared.push([settings(store, target.name), settings(next, target.name)])
   } else {
     const was = choices(before)
