@@ -432,8 +432,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
           the plugin, version, each permission and the undo command; in other modes an agent's call asks a person. On
           screen "the author's update". Proof: revisions `6e628a10cc25` and `13a1e10e8069`, tests `12d881e2ca0b3153` (54)
           waits:psgrdn8k ^ps4ntg7b
-    - [ ] The notice of that update and of an applied built-in change goes through the person gate's telling half, so a
-          full-access action reaches a person one way waits:ps4ntg7b,ps3apl8q ^psgm5pg8
+    - [x] The notice of that update and of an applied built-in change goes through the person gate's telling half, so a
+          full-access action reaches a person one way. Proof: revision `56143755dd79`,
+          red `61c9094d7558472f`, green `a5f35f596ae7e939` (34) waits:ps4ntg7b,ps3apl8q ^psgm5pg8
     - [x] Step 4.2 The reading agent: the preset `plugin-reader` offers `fs.read`, `fs.glob`, `fs.grep` and writes inside
           the draft folder only, and the host refuses the rest: no shell, network, secrets, mail or other thread. The
           template `plugin-reader` runs it. Test: an incoming file that tells the agent to run something runs nothing
