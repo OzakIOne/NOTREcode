@@ -4,6 +4,7 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Menu, MenuEvents } from '@effect/ui-kit'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { DragRows } from '@notrecode/web-plugin/row-drag'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
 import { Effect } from 'effect'
 import type { BoardRow, BoardView } from '../src/contracts.ts'
@@ -27,6 +28,9 @@ import {
 /** The joined list: the board's rows and other plugins', by state, each source on its own (plans/work/one-work-model.md). */
 
 const now = Date.UTC(2026, 11, 27, 12, 0, 0)
+
+/** The list's own drag (`DragRows`): every scene that draws rows mounts it, and acknowledges it to take its next step. */
+const dragRows = DragRows({ row: 'data-work-drag', grip: 'data-work-grip' })
 const minute = 60_000
 
 const own = (over: Pick<BoardRow, 'id' | 'text' | 'stage'> & Partial<BoardRow>): BoardRow => ({
@@ -121,7 +125,8 @@ const joined = (url: Partial<typeof workUrl.defaults> = {}) =>
     s
       .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
       .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: lines, now }))
-      .resolve(LoadBoard, loaded),
+      .resolve(LoadBoard, loaded)
+      .expectMount(dragRows),
   )
 
 const row = (key: string) => Locator.attr('data-work-joined-row', key)
@@ -153,6 +158,7 @@ describe('the joined Workstreams list', () => {
       s.resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: { sources: lines.sources, rows: [held], unplaced: [] }, now }))
         .resolve(LoadBoard, loaded)
+        .expectMount(dragRows)
         .expect(Locator.inside(row('task-collab:q7t2'), Locator.attr('data-work-age')))
         .toHaveText('ends in 2d')
     }),
@@ -202,6 +208,7 @@ describe('the joined Workstreams list', () => {
       s.resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: lines, now }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: behindShop, now }))
+        .expectMount(dragRows)
         .expectHas(LoadCommits.make({ window: workUrl.defaults.window, moves: 0 }))
         .expect(note('reading-commits:Shop'))
         .toHaveText('Reading new commits of Shop…')
@@ -217,6 +224,7 @@ describe('the joined Workstreams list', () => {
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: lines, now }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expectMount(dragRows)
         .expect(note('last-known-Shop'))
         .toBeAbsent()
       assert.strictEqual(s.pending.filter(entry => entry.command.name === 'work-island/LoadCommits').length, 0, 'one second read only')
@@ -230,17 +238,16 @@ describe('the joined Workstreams list', () => {
       const queued = (id: string, text: string, at: number) =>
         own({ id, text, stage: 'queued', path: 'plans/work/queue.md', line: at, writtenAt: now - (60 - at) * minute })
       const rows = { ...behindShop, rows: [...board.rows, queued('qa000001', 'First', 5), queued('qa000002', 'Second', 6)] }
-      const dragOf = (key: string) => Locator.attr('data-work-drag', key)
-      const over = { x: 10, y: 4, width: 400, height: 48 }
-      const drop = (key: string) => ({ data: { 'application/x-notrecode-work-item': key }, y: 4, height: 48 })
       const s = yield* scene([kanban, tasks])
       s.resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: lines, now }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: rows, now }))
+        .expectMount(dragRows)
         .expectHas(LoadCommits.make({ window: workUrl.defaults.window, moves: 0 }))
-        .fire(dragOf('/dev/shop:qa000002'), 'dragstart')
-        .fire(dragOf('/dev/shop:qa000001'), 'dragover', over)
-        .drop(dragOf('/dev/shop:qa000001'), drop('/dev/shop:qa000002'))
+        // A press on the second row's grip, landing before the first: the list's drag reports the index the row's own
+        // order counts without it.
+        .mounted(DragRows, { _tag: 'Over', id: '/dev/shop:qa000002', index: 0 })
+        .mounted(DragRows, { _tag: 'Drop', id: '/dev/shop:qa000002', index: 0 })
         .resolve(MoveItem, WorkMessage.Moved())
         .expectHas(LoadBoard.make({ window: workUrl.defaults.window }))
         // The answer of the read begun before the move arrives after it: it is not used, so the note keeps reading.
@@ -251,6 +258,7 @@ describe('the joined Workstreams list', () => {
         .toBeAbsent()
         // The move's own read is the one that counts: its second read answers still behind, as the last known stages.
         .resolve(LoadBoard, WorkMessage.Loaded({ board: rows, now }))
+        .expectMount(dragRows)
         .resolve(LoadCommits, WorkMessage.Loaded({ board: behindShop, now, settled: true, moves: 1 }))
         .expect(note('reading-commits:Shop'))
         .toBeAbsent()
@@ -266,18 +274,17 @@ describe('the joined Workstreams list', () => {
       const queued = (id: string, text: string, at: number) =>
         own({ id, text, stage: 'queued', path: 'plans/work/queue.md', line: at, writtenAt: now - (60 - at) * minute })
       const rows = { ...behindShop, rows: [...board.rows, queued('qa000001', 'First', 5), queued('qa000002', 'Second', 6)] }
-      const dragOf = (key: string) => Locator.attr('data-work-drag', key)
-      const over = { x: 10, y: 4, width: 400, height: 48 }
-      const drop = (key: string) => ({ data: { 'application/x-notrecode-work-item': key }, y: 4, height: 48 })
       const toDo = Locator.attr('data-work-state', 'to-do')
       const s = yield* scene([kanban, tasks])
       s.resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: lines, now }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: rows, now }))
+        .expectMount(dragRows)
         .expectHas(LoadCommits.make({ window: workUrl.defaults.window, moves: 0 }))
-        .fire(dragOf('/dev/shop:qa000002'), 'dragstart')
-        .fire(dragOf('/dev/shop:qa000001'), 'dragover', over)
-        .drop(dragOf('/dev/shop:qa000001'), drop('/dev/shop:qa000002'))
+        // A press on the second row's grip, landing before the first: the list's drag reports the index the row's own
+        // order counts without it.
+        .mounted(DragRows, { _tag: 'Over', id: '/dev/shop:qa000002', index: 0 })
+        .mounted(DragRows, { _tag: 'Drop', id: '/dev/shop:qa000002', index: 0 })
         .expectHas(MoveItem.make({ root: '/dev/shop', id: 'qa000002', target: 'qa000001', edge: 'before' }))
         .expect(toDo)
         .toHaveText(/Second.*First/su)
@@ -288,6 +295,7 @@ describe('the joined Workstreams list', () => {
         .resolve(MoveItem, WorkMessage.Moved())
         .expectHas(LoadBoard.make({ window: workUrl.defaults.window }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: rows, now }))
+        .expectMount(dragRows)
         .resolve(LoadCommits, WorkMessage.Loaded({ board: behindShop, now, settled: true, moves: 1 }))
     }),
   )
@@ -295,14 +303,21 @@ describe('the joined Workstreams list', () => {
   it.effect('with no other plugin’s source it stays the list by stage', () =>
     Effect.gen(function* () {
       const s = yield* scene([])
-      s.resolve(LoadBoard, loaded).expect(Locator.attr('data-work-joined')).toBeAbsent().expect(Locator.attr('data-work-group', 'in-progress')).toExist()
+      s.resolve(LoadBoard, loaded)
+        .expect(Locator.attr('data-work-joined'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-group', 'in-progress'))
+        .toExist()
+        .expectMount(dragRows)
     }),
   )
 
   it.effect('draws what has come: a slow board or a source that failed never holds the others back, and each says so', () =>
     Effect.gen(function* () {
       const s = yield* scene([backlog, tasks])
+      // The joined list draws as soon as its sources answer, and the board's failure never takes it away: its drag stays.
       s.resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: cards, now }))
+        .expectMount(dragRows)
         .expect(refunds)
         .toExist()
         .expect(Locator.attr('data-work-note', 'reading'))
@@ -413,9 +428,8 @@ describe('the joined Workstreams list', () => {
       s.resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'backlog', read: { ...cards, rows: [...cards.rows, waiting('b1', 1), waiting('b2', 2)] }, now }))
         .resolve(LoadRows, WorkMessage.RowsLoaded({ source: 'task-collab', read: lines, now }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: queuedBoard, now }))
+        .expectMount(dragRows)
       const dragOf = (key: string) => Locator.attr('data-work-drag', key)
-      const over = { x: 10, y: 4, width: 400, height: 48 }
-      const drop = (key: string) => ({ data: { 'application/x-notrecode-work-item': key }, y: 4, height: 48 })
       const [one, two] = ['/dev/shop:qa000001', '/dev/shop:qa000002'] as const
       // Its plan's order, though the second was written last.
       const toDo = Locator.attr('data-work-state', 'to-do')
@@ -423,24 +437,26 @@ describe('the joined Workstreams list', () => {
       // What is under way has no order to change.
       s.expect(dragOf('/dev/shop:tm000001')).toBeAbsent().expect(dragOf('backlog:k3f9')).toBeAbsent()
 
-      s.fire(dragOf(two), 'dragstart')
-        .fire(dragOf('backlog:b1'), 'dragover', over)
+      // The column's rows come first, then the plan's: landing at 0 names the backlog's item, which is another order, so
+      // no line shows; landing at 2 names the plan's first row, and the line shows above it.
+      s.mounted(DragRows, { _tag: 'Over', id: two, index: 0 })
         .expect(dragOf('backlog:b1'))
         .toHaveAttribute('data-drop-edge', false)
-        .fire(dragOf(one), 'dragover', over)
+        .mounted(DragRows, { _tag: 'Over', id: two, index: 2 })
         .expect(dragOf(one))
         .toHaveAttribute('data-drop-edge', 'before')
-        .drop(dragOf(one), drop(two))
+        .mounted(DragRows, { _tag: 'Drop', id: two, index: 2 })
         .expectExact(MoveItem.make({ root: '/dev/shop', id: 'qa000002', target: 'qa000001', edge: 'before' }))
         .expect(toDo)
         .toHaveText(/Second.*First/su)
         .resolve(MoveItem, WorkMessage.MoveFailed({ message: 'The file could not be written.' }))
         // A failed move reads the board again, so the order on screen is the one jj holds, not the unsaved one.
         .resolve(LoadBoard, WorkMessage.Loaded({ board: queuedBoard, now }))
+        .expectMount(dragRows)
         .expect(toDo)
         .toHaveText(/First.*Second/su)
 
-      s.drop(dragOf('backlog:b1'), drop('backlog:b2'))
+      s.mounted(DragRows, { _tag: 'Drop', id: 'backlog:b2', index: 0 })
         .expectExact(MoveRow.make({ source: 'backlog', operation: 'backlog.reorder', id: 'b2', after: null }))
         .expect(toDo)
         .toHaveText(/Item b2.*Item b1/su)

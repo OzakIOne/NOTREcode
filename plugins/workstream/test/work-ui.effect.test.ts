@@ -8,6 +8,7 @@ import { pageSlots, slotSource } from '@notrecode/web-plugin/page-sources'
 import { slotItemChild } from '@notrecode/web-plugin/slot-items'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { panelClasses } from '@notrecode/web-plugin/panel'
+import { DragRows } from '@notrecode/web-plugin/row-drag'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
 import { Effect, Option, Schema } from 'effect'
 import type { BoardRow, BoardView, HistoryEntry } from '../src/contracts.ts'
@@ -37,6 +38,9 @@ import workIsland, {
  */
 
 const now = Date.UTC(2026, 11, 7, 12, 0, 0)
+
+/** The list's own drag (`DragRows`): every scene that draws rows mounts it, and acknowledges it to take its next step. */
+const dragRows = DragRows({ row: 'data-work-drag', grip: 'data-work-grip' })
 const hour = 3_600_000
 
 const row = (over: Partial<Omit<BoardRow, 'title' | 'label' | 'note'>> & Pick<BoardRow, 'id' | 'text' | 'stage'>): BoardRow => ({
@@ -198,14 +202,23 @@ const workScene = () =>
     return s
   })
 
-const opened = (url: Partial<typeof workUrl.defaults> = {}, opening = WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' })) =>
+/**
+ * A scene opened on the board, one address's filters and all. `listed` says whether the scene draws the list, whose drag
+ * (`DragRows`) a scene acknowledges: the board, the changelog, a page and an address whose filters leave no row don't.
+ */
+const opened = (
+  url: Partial<typeof workUrl.defaults> = {},
+  opening = WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }),
+  listed = url.view === undefined || url.view === 'list',
+) =>
   Effect.gen(function* () {
     const s = yield* workScene()
-
-    return s
+    const scene = s
       .resolve(workUrl.reading, { ...workUrl.defaults, ...url })
       .resolve(ReadOpening, opening)
       .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+
+    return listed ? scene.expectMount(dragRows) : scene
   })
 
 describe('Workstreams panel', () => {
@@ -214,8 +227,8 @@ describe('Workstreams panel', () => {
       const scene = yield* opened()
       scene.subscription('boardChanges', WorkMessage.BoardChanged())
       scene.subscription('boardChanges', WorkMessage.BoardChanged())
-      scene.resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
-      scene.resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, checkedAt: now }, now }))
+      scene.resolve(LoadBoard, WorkMessage.Loaded({ board, now })).expectMount(dragRows)
+      scene.resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, checkedAt: now }, now })).expectMount(dragRows)
       scene.expect(Locator.attr('data-panel-header')).toHaveText(/Checked /u)
     }),
   )
@@ -241,6 +254,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '/dev/other', instance: 'p1' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expectMount(dragRows)
       scoped.expectHas(workUrl.save({ ...workUrl.defaults, project: '/dev/other' })).resolve(workUrl.writing, undefined)
       scoped.expect(Locator.attr('data-work-row', 'ak000002')).toExist()
       scoped.expect(Locator.attr('data-work-row', 'tm000002')).toBeAbsent()
@@ -303,16 +317,19 @@ describe('Workstreams panel', () => {
 
   it.effect('filters that leave nothing name the one that did it and offer the whole project', () =>
     Effect.gen(function* () {
-      const s = yield* opened({ project: '/dev/notrecode', thread: 't-5', kind: 'item' })
+      // These filters leave no row: no list draws, so nothing mounts the drag.
+      const s = yield* opened({ project: '/dev/notrecode', thread: 't-5', kind: 'item' }, undefined, false)
       s.expect(Locator.attr('data-work-filtered')).toHaveText(/No work matches the thread “Old spike”/u)
       s.expect(Locator.attr('data-work-filtered')).toHaveText(/Show all work in NOTREcode/u)
       s.click(Locator.inside(Locator.attr('data-work-filtered'), Locator.tag('button')))
         .emitted(IslandEvents.PanelMoved({ params: { thread: '' } }))
         .resolve(workUrl.writing, undefined)
+        // The filters that left nothing are gone: the list draws again, and its drag mounts anew.
+        .expectMount(dragRows)
       s.expect(Locator.attr('data-work-row', 'tm000003')).toExist()
       s.expect(Locator.attr('data-work-row', 'ak000002')).toBeAbsent()
       // Each filter alone keeps rows here; only the two together leave none, so both are named.
-      const both = yield* opened({ stage: 'queued', needs: 'yes' })
+      const both = yield* opened({ stage: 'queued', needs: 'yes' }, undefined, false)
       both.expect(Locator.attr('data-work-filtered')).toHaveText(/No work matches the stage Queued and Needs you/u)
     }),
   )
@@ -459,6 +476,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: plans }, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(Locator.attr('data-work-row', 'bt000000'), Locator.attr('data-work-source')))
         .toHaveText('Alpha')
         .expect(Locator.attr('data-work-source'))
@@ -518,6 +536,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: queued }, now }))
+        .expectMount(dragRows)
       assert.deepStrictEqual(
         WorkRows.drawnOrder(queued, { expanded: [], item: '' })
           .filter(each => each.stage === 'queued')
@@ -545,6 +564,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: queued.filter(each => each.id.startsWith('qa')) }, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-place')))
         .toHaveText('#1')
         .expect(Locator.inside(Locator.attr('data-work-row', 'qa000004'), Locator.attr('data-work-place')))
@@ -555,7 +575,8 @@ describe('Workstreams panel', () => {
   )
 
   // Owner 2026-12-19 (ask mq6g47q2): drag a queued item to reorder its plan, with the context column's grip and the AI
-  // accounts' drop edge.
+  // accounts' drop edge. The list's own drag (`DragRows`) reports where a carried row would land; the row that landing
+  // names draws the line, and a drop writes in front of it or behind it.
   it.effect('scene: a queued row drags by its grip within its plan, reorders at once, and puts the order back when the write fails', () =>
     Effect.gen(function* () {
       const plan = { id: 'pn000007', title: 'Queue' } as const
@@ -564,36 +585,38 @@ describe('Workstreams panel', () => {
         row({ id: 'qa000002', text: 'Second', stage: 'queued', plan, path: 'plans/work/queue.md', line: 8 }),
         row({ id: 'qa000003', text: 'Third', stage: 'queued', plan, path: 'plans/work/queue.md', line: 9 }),
       ]
-      const dragOf = (id: string) => Locator.attr('data-work-drag', id)
+      const dragOf = (id: string) => Locator.attr('data-work-drag', `/dev/notrecode:${id}`)
       const placeOf = (id: string) => Locator.inside(Locator.attr('data-work-row', id), Locator.attr('data-work-place'))
       const s = yield* workScene()
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: queued }, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(dragOf('qa000001'), Locator.attr('data-work-grip')))
         .toExist()
-        .fire(dragOf('qa000003'), 'dragstart')
+        // A press on the grip carries the row where it stands: it fades, and no line shows where it already is.
+        .mounted(DragRows, { _tag: 'Over', id: '/dev/notrecode:qa000003', index: 2 })
         .expect(dragOf('qa000003'))
         .toHaveAttribute('data-dragging', '')
-        .fire(dragOf('qa000001'), 'dragover', { x: 10, y: 40, width: 400, height: 48 })
-        .expect(dragOf('qa000001'))
-        .toHaveAttribute('data-drop-edge', 'after')
-        .fire(dragOf('qa000001'), 'dragover', { x: 10, y: 4, width: 400, height: 48 })
+        .expect(Locator.attr('data-drop-edge'))
+        .toBeAbsent()
+        // The landing counts the rows without the carried one: past the first row it names the second, and the line
+        // shows above the row a drop goes in front of.
+        .mounted(DragRows, { _tag: 'Over', id: '/dev/notrecode:qa000003', index: 1 })
+        .expect(dragOf('qa000002'))
+        .toHaveAttribute('data-drop-edge', 'before')
+        .mounted(DragRows, { _tag: 'Over', id: '/dev/notrecode:qa000003', index: 0 })
         .expect(dragOf('qa000001'))
         .toHaveAttribute('data-drop-edge', 'before')
-        .fire(dragOf('qa000003'), 'dragover', { x: 10, y: 4, width: 400, height: 48 })
-        .expect(dragOf('qa000003'))
-        .toHaveAttribute('data-drop-edge', false)
-        .drop(dragOf('qa000001'), { data: { 'application/x-notrecode-work-item': '/dev/notrecode:qa000003' }, y: 4, height: 48 })
+        .mounted(DragRows, { _tag: 'Drop', id: '/dev/notrecode:qa000003', index: 0 })
         .expectExact(MoveItem.make({ root: '/dev/notrecode', id: 'qa000003', target: 'qa000001', edge: 'before' }))
         .expect(placeOf('qa000003'))
         .toHaveText('#1')
         .expect(placeOf('qa000001'))
         .toHaveText('#2')
-        .expect(dragOf('qa000001'))
-        .toHaveAttribute('data-drop-edge', false)
+        .expect(Locator.attr('data-drop-edge'))
+        .toBeAbsent()
         .keepPending(MoveItem)
-        .fire(dragOf('qa000003'), 'dragend', { dropped: true })
         .expect(dragOf('qa000003'))
         .toHaveAttribute('data-dragging', false)
         .resolve(MoveItem, WorkMessage.MoveFailed({ message: 'the asks file could not be read or written' }))
@@ -603,6 +626,7 @@ describe('Workstreams panel', () => {
         .toHaveText(/could not be read or written/u)
         // The failed move reads the board again; the reason it failed stays on screen until the next drop or Refresh.
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: queued }, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-notice', ''))
         .toHaveText(/could not be read or written/u)
         // A row of another stage is no drop target: only a queued row reorders.
@@ -620,21 +644,22 @@ describe('Workstreams panel', () => {
             now,
           }),
         )
-        .fire(dragOf('qa000002'), 'dragstart')
-        .fire(dragOf('qb000001'), 'dragover', { x: 10, y: 4, width: 400, height: 48 })
+        // The other plan is drawn first in the group, and its row takes no drop from this plan's row.
+        .mounted(DragRows, { _tag: 'Over', id: '/dev/notrecode:qa000002', index: 0 })
         .expect(dragOf('qb000001'))
         .toHaveAttribute('data-drop-edge', false)
-        .drop(dragOf('qb000001'), { data: { 'application/x-notrecode-work-item': '/dev/notrecode:qa000002' }, y: 4, height: 48 })
+        .mounted(DragRows, { _tag: 'Drop', id: '/dev/notrecode:qa000002', index: 0 })
       assert.isFalse(
         other.pending.some(entry => entry.command.name === 'work-island/MoveItem'),
         'another plan’s row never takes the drop',
       )
       // A written move reads the board again: the file's lines, not the guess, number the rows.
-      s.drop(dragOf('qa000002'), { data: { 'application/x-notrecode-work-item': '/dev/notrecode:qa000001' }, y: 40, height: 48 })
+      s.mounted(DragRows, { _tag: 'Drop', id: '/dev/notrecode:qa000001', index: 1 })
         .expectExact(MoveItem.make({ root: '/dev/notrecode', id: 'qa000001', target: 'qa000002', edge: 'after' }))
         .resolve(MoveItem, WorkMessage.Moved())
         .expectExact(LoadBoard.make({ window: '7d' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: queued }, now }))
+        .expectMount(dragRows)
     }),
   )
 
@@ -665,6 +690,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/notrecode:tm000003' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: described }, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(Locator.attr('data-work-section', 'description'), Locator.attr('data-work-detail-body')))
         .toHaveCount(2)
         // A short description is whole: no fold.
@@ -684,6 +710,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/notrecode:tm000003' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: longRows }, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-detail-body'))
         .toHaveCount(4)
         .expect(Locator.attr('data-work-section-toggle', 'description'))
@@ -699,6 +726,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/notrecode:tm000002' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-detail-body', 'none'))
         .toHaveText('No description')
         // No date known: no `last changed` line, never an invented one.
@@ -709,6 +737,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/notrecode:tm000001' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-changed'))
         .toHaveText('last changed 1d ago')
     }),
@@ -758,6 +787,7 @@ describe('Workstreams panel', () => {
         .toExist()
         .click(Locator.attr('data-work-action', 'refresh'))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: moved, now: now + 60_000 }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-detail-title'))
         .toHaveText('Wrap every long line')
         .expect(details)
@@ -792,6 +822,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: ahead, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000020'), Locator.attr('data-work-age')))
         .toHaveText('now')
     }),
@@ -804,6 +835,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: same, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(Locator.attr('data-panel-header', ''), Locator.text('Highlighting')))
         .toExist()
         .expect(Locator.attr('data-work-source'))
@@ -923,6 +955,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/notrecode:tm000030' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: withWaiting, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-detail', 'tm000030'))
         .toHaveAttribute('data-work-sheet', 'true')
       // The questions come before Related: the answer is what unblocks the item, so it reads first.
@@ -995,6 +1028,7 @@ describe('Workstreams panel', () => {
       const activity = Locator.attr('data-work-activity-section')
       s.click(Locator.attr('data-work-action', 'refresh'))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now: now + 60_000 }))
+        .expectMount(dragRows)
         .expect(activity)
         .toHaveAttribute('aria-busy', 'true')
         .expect(Locator.attr('data-work-section-toggle', 'activity'))
@@ -1040,6 +1074,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: bare, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-row', 'tm000010'))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-row-meta')))
@@ -1203,6 +1238,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-row', 'nw000034'))
         .toBeAbsent()
         .expect(Locator.attr('data-work-more', 'queued'))
@@ -1221,6 +1257,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, { ...workUrl.defaults, q: 'Queued' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-results', '35'))
         .toHaveText('35 items')
         .click(Locator.attr('data-work-more', 'queued'))
@@ -1241,6 +1278,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-more', 'built'))
         .toHaveText('Show 13 more')
         .expect(Locator.attr('data-work-collapse', 'built'))
@@ -1267,6 +1305,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expectMount(dragRows)
         .focus(Locator.attr('data-work-row', 'bt000003'))
         .click(Locator.attr('data-work-collapse', 'built'))
         // The caret's row is folded away: j goes on below its group, not back to the top of the list.
@@ -1281,6 +1320,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/notrecode:bt000020' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-row', 'bt000020'))
         .toExist()
         .keydown(Locator.attr('data-work-row', 'bt000020'), 'Escape')
@@ -1298,6 +1338,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-row-meta'))
         .toHaveCount(board.rows.length)
         .expect(Locator.text('–'))
@@ -1374,6 +1415,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, { ...workUrl.defaults, item: tagged.key })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: [tagged] }, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(Locator.attr('data-work-row', 'tg000001'), Locator.attr('data-work-text')))
         .toHaveText('The composer keeps its model')
         .expect(
@@ -1401,6 +1443,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.reading, workUrl.defaults)
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: [decided] }, now }))
+        .expectMount(dragRows)
         .expect(Locator.inside(Locator.attr('data-work-row', 'ak000009'), Locator.attr('data-work-kind')))
         .toHaveAttribute('class', new RegExp(`\\b${panelClasses.chip.split(' ').at(-1) ?? ''}\\b`, 'u'))
         .expect(Locator.inside(Locator.attr('data-work-row', 'ak000009'), Locator.attr('data-work-kind')))
@@ -1524,6 +1567,7 @@ describe('Workstreams panel', () => {
         .childEmit(Menu, 'menu:work-header-more', MenuEvents.Picked({ value: 'refresh' }))
         .expectHas(LoadBoard.make({ window: '7d' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-header-menu'))
         .toBeAbsent()
     }),
@@ -1681,6 +1725,8 @@ describe('Workstreams panel', () => {
         .childEmit(Menu, 'menu:work-lane-more-built', MenuEvents.Picked({ value: 'only' }))
         .expectHas(workUrl.save({ ...workUrl.defaults, view: 'list', stage: 'built' }))
         .resolve(workUrl.writing, undefined)
+        // The lane's menu lists that stage alone: the list draws, and its drag mounts.
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-lane-menu'))
         .toBeAbsent()
       const b = measured(yield* opened({ view: 'board' }), 4)
@@ -1779,6 +1825,7 @@ describe('Workstreams panel', () => {
         .resolve(ResolveAsk, WorkMessage.Resolved({ id: 'ak000001', state: 'closed-by-owner' }))
         .expectHas(LoadBoard.make({ window: '7d' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expectMount(dragRows)
         .expect(Locator.attr('data-work-notice'))
         .toBeAbsent()
       assert.deepStrictEqual(heard, ['Closed the ask.'])
@@ -1872,7 +1919,10 @@ describe('Workstreams panel', () => {
       s.expect(Locator.attr('data-work-page', 'demo.shared')).toExist()
       s.expect(Locator.inside(Locator.attr('data-work-page', 'demo.shared'), Locator.attr('data-slot-item', 'demo.shared'))).toExist()
       s.expect(Locator.attr('data-work-row', 'tm000002')).toBeAbsent()
-      s.click(Locator.attr('data-work-page-back')).resolve(workUrl.writing, undefined)
+      s.click(Locator.attr('data-work-page-back'))
+        .resolve(workUrl.writing, undefined)
+        // Back draws the list again: its drag mounts anew, and the next step needs it acknowledged.
+        .expectMount(dragRows)
       s.expect(Locator.attr('data-work-page')).toBeAbsent()
       s.expect(Locator.attr('data-work-row', 'tm000002')).toExist()
 

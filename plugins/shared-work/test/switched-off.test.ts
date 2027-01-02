@@ -7,6 +7,7 @@ import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import type { BoardRow, BoardView } from '@notrecode/workstream/contracts'
 import { workstreamBoard } from '@notrecode/workstream/contracts'
 import { workstreamPlugin } from '@notrecode/workstream'
+import { DragRows } from '@notrecode/web-plugin/row-drag'
 import { LoadBoard, LoadHistory, LoadSources, ReadOpening, WorkMessage, WorkNoDeps, workUrl } from '@notrecode/workstream/ui/work'
 import { Effect, FileSystem, Path } from 'effect'
 import { operations, sharedPreview, SharedWorkFailure } from '../src/contracts.ts'
@@ -104,6 +105,9 @@ const board: BoardView = {
   since: now - 30 * 24 * 3_600_000,
 }
 
+/** The work list's own drag (`DragRows`): the scene acknowledges it, as any panel that draws rows does. */
+const dragRows = DragRows({ row: 'data-work-drag', grip: 'data-work-grip' })
+
 // The sheet is the page's own: nothing of this plugin registered, so the slot it would fill holds no item at all.
 // Planted fault: contribute an item that draws a box for a task it cannot share (an empty row, or a Share that refuses).
 it.effect('scene: with shared work off the item sheet opens and works, with no empty row and no dead button', () =>
@@ -113,6 +117,7 @@ it.effect('scene: with shared work off the item sheet opens and works, with no e
       .resolve(workUrl.reading, workUrl.defaults)
       .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', project: '', instance: '' }))
       .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+      .expectMount(dragRows)
       .click(Locator.attr('data-work-row', 'tm000002'))
       .resolve(workUrl.writing, undefined)
       // The sheet reads its Activity when it opens; this row is about the item slot, so its history is empty.
