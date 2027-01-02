@@ -36,7 +36,14 @@ interface TreeMerge {
   readonly conflicts: ReadonlyArray<IncomingConflict>
 }
 
-const decoder = new TextDecoder()
+/**
+ * A merged file's text, read strictly: bytes that are not UTF-8 throw instead of being replaced, and a leading byte-order
+ * mark stays a character, so a clean merge writes the file back byte for byte (Latin-1 prose is a `binary` conflict with
+ * its bytes untouched, not a text merge that quietly rewrites them).
+ */
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+/** An author's notes are read, never written back: what is not text is replaced rather than refused. */
+const reader = new TextDecoder()
 const encoder = new TextEncoder()
 /** A file with a zero byte this early is not text: it is kept or refused whole, never line by line. */
 const binarySample = 8_000
@@ -52,6 +59,15 @@ const bytesEqual = (left: Uint8Array, right: Uint8Array) => {
 }
 
 const isBinary = (bytes: Uint8Array) => bytes.subarray(0, binarySample).includes(0)
+
+/** The file as text, or `undefined` when its bytes are not UTF-8 at all. */
+const textOf = (bytes: Uint8Array): string | undefined => {
+  try {
+    return decoder.decode(bytes)
+  } catch {
+    return undefined
+  }
+}
 
 /** A tree on disk, read once: what install, sync and a change place is bounded by the source check, so this stays small. */
 const readTree = Effect.fn('plugin tree read')(function* (root: string) {
@@ -115,7 +131,12 @@ const mergeBoth = (input: {
   if (base === undefined) return conflict('add-add')
   if (isBinary(edited.bytes) || isBinary(author.bytes) || isBinary(base.bytes)) return conflict('binary')
   if (edited.executable !== author.executable) return conflict('mode')
-  const regions = diff3Merge(linesOf(decoder.decode(edited.bytes)), linesOf(decoder.decode(base.bytes)), linesOf(decoder.decode(author.bytes)))
+  const editedText = textOf(edited.bytes)
+  const baseText = textOf(base.bytes)
+  const authorText = textOf(author.bytes)
+  // No zero byte and still not UTF-8: bytes neither side wrote as text, so the merge keeps the version that runs.
+  if (editedText === undefined || baseText === undefined || authorText === undefined) return conflict('binary')
+  const regions = diff3Merge(linesOf(editedText), linesOf(baseText), linesOf(authorText))
   const written: Array<string> = []
   const found: Array<IncomingConflict> = []
   for (const region of regions) {
@@ -224,7 +245,7 @@ const bound = (text: string): string | null => {
 const notesOf = (tree: Tree): string | null => {
   const file = tree.get(notesFile)
   if (file === undefined) return null
-  const whole = decoder.decode(file.bytes)
+  const whole = reader.decode(file.bytes)
   const first = whole.indexOf('\n## ')
   if (first < 0) return bound(whole)
   const next = whole.indexOf('\n## ', first + 1)

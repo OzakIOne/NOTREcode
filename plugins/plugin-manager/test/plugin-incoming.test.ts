@@ -314,6 +314,119 @@ describe.concurrent('reading the author’s update', () => {
   )
 
   it.live(
+    'answers a file that is not UTF-8 as a binary conflict, with the bytes that run untouched',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        // Latin-1 prose: `caf\xe9` is a byte, not a character, and there is no zero byte to call it binary by.
+        const latin = Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0x0a])
+        yield* writeNote({ directory: dirs.note, answer: 'note', files: { 'notes.txt': 'cafe\n' } })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({
+              directory: dirs.draft,
+              answer: 'narrow',
+              touch: files =>
+                Effect.gen(function* () {
+                  yield* fs.writeFile(path.join(files, 'notes.txt'), latin)
+                }),
+            })
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'notes.txt': 'cafe au lait\n' } })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            // Neither side wrote text the other could read: the merge keeps the version that runs, bytes and all.
+            assert.deepStrictEqual(
+              update.conflicts.map(conflict => [conflict.kind, conflict.paths, conflict.author, conflict.edited]),
+              [['binary', ['notes.txt'], 'changed', 'changed']],
+            )
+            assert.deepStrictEqual(rowsOf(answer)['notes.txt'], 'conflict')
+            assert.deepStrictEqual(yield* fs.readFile(path.join(update.kept, 'notes.txt')), latin)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'keeps a byte-order mark through a clean merge, byte for byte',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const encoder = new TextEncoder()
+        yield* writeNote({ directory: dirs.note, answer: 'note', files: { 'notes.txt': '\uFEFFone\ntwo\nthree\nfour\nfive\n' } })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({
+              directory: dirs.draft,
+              answer: 'narrow',
+              touch: files =>
+                Effect.gen(function* () {
+                  yield* fs.writeFile(path.join(files, 'notes.txt'), encoder.encode('\uFEFFone\ntwo\nthree\nFOUR\nfive\n'))
+                }),
+            })
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'notes.txt': '\uFEFFone\nTWO\nthree\nfour\nfive\n' } })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            assert.deepStrictEqual(update.conflicts, [], 'the two changes touch different lines')
+            assert.strictEqual(rowsOf(answer)['notes.txt'], 'merged')
+            // The mark the file opened with is part of the file: a merge that dropped it would rewrite a file it only read.
+            assert.deepStrictEqual(yield* fs.readFile(path.join(update.kept, 'notes.txt')), encoder.encode('\uFEFFone\nTWO\nthree\nFOUR\nfive\n'))
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'leaves no folder of the author’s update when a write stops halfway',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note', files: { 'notes.txt': 'the author’s first line\n' } })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({
+              directory: dirs.draft,
+              answer: 'narrow',
+              touch: files =>
+                Effect.gen(function* () {
+                  yield* fs.writeFileString(path.join(files, 'notes.txt'), 'my own line\n')
+                }),
+            })
+            // The author replaces the file the person kept with a folder of the same name: no tree holds both, so writing
+            // the merge stops at the second of the two paths.
+            yield* fs.remove(path.join(dirs.note, 'notes.txt'))
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'notes.txt/inside.txt': 'from the author\n' } })
+            // The write's failure is the read's answer: nothing comes back, and no folder is left for a later step to bind.
+            assert.strictEqual((yield* Effect.exit(incoming('note')))._tag, 'Failure')
+            const incomingDir = path.join(dirs.home, 'plugin-updates', 'note', 'incoming')
+            let left: ReadonlyArray<string> = []
+            if (yield* fs.exists(incomingDir)) left = yield* fs.readDirectory(incomingDir)
+            assert.deepStrictEqual(left, [], 'no folder of an update that was not written whole is left')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
     'reads the author’s version inert: the module-level side effect it ships never runs',
     () =>
       Effect.gen(function* () {

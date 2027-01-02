@@ -25,6 +25,7 @@ import { effectiveMode } from '@notrecode/runtime-contracts/approval-mode'
 import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { fromOutside } from '@notrecode/runtime-contracts/calling-agent'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
+import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
 import { fetchBuiltinSource, releaseBuiltinSource } from '@notrecode/runtime/builtin-source'
 import { quarantinedInstalls } from '@notrecode/runtime/plugin-source'
@@ -3223,8 +3224,24 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const merged = Incoming.mergeTrees({ base, edited, author })
       // The merge nobody has agreed to yet: kept where discovery and every cleanup leave it, keyed by the exact version.
       const kept = incomingRoot(id, staged.entry.integrity)
-      yield* fs.remove(kept, { recursive: true, force: true })
-      yield* Incoming.writeTree({ tree: merged.files, root: kept })
+      // Two reads can answer the same version at once: each builds its merge in a folder of its own and renames it into
+      // place, so no reader finds half of one, and the read that finishes last leaves a whole folder. Whatever way this
+      // read leaves before the move, the folder it built is removed with it, a write that stopped halfway included.
+      const pending = `${kept}.${WallClock.randomId()}`
+      yield* Effect.gen(function* () {
+        yield* Incoming.writeTree({ tree: merged.files, root: pending })
+        // A sibling read may have renamed its own merge in between: the move is tried again rather than failing the answer.
+        let settled = false
+        for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
+          yield* fs.remove(kept, { recursive: true, force: true })
+          settled = Option.isSome(yield* fs.rename(pending, kept).pipe(Effect.option))
+        }
+        if (settled) return
+        return yield* Store.failed(
+          `another read wrote the author's update ${version} of ${id} at the same moment, so nothing was stored`,
+          `Read it again (\`notre plugins edit incoming ${id}\`), which merges the author's version with the one that runs now.`,
+        )
+      }).pipe(Effect.onError(() => fs.remove(pending, { recursive: true, force: true }).pipe(Effect.ignore)))
       const running = requiredPlugins(runningManifest)
       const dependencies = requiredPlugins(staged.manifest).filter(each => !running.some(other => other.id === each.id))
       const coming = merged.rows.filter(row => row.status !== 'kept-as-edited').length
