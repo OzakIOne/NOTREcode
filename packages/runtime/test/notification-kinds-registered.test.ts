@@ -99,7 +99,10 @@ const definedKinds = Effect.gen(function* () {
 })
 
 const isEntry = (value: unknown): value is BuiltinPlugin =>
-  Predicate.hasProperty(value, 'id') && Predicate.isString(value.id) && Predicate.hasProperty(value, 'notificationKinds') && Predicate.isFunction(value.notificationKinds)
+  Predicate.hasProperty(value, 'id') &&
+  Predicate.isString(value.id) &&
+  Predicate.hasProperty(value, 'notificationKinds') &&
+  Predicate.isFunction(value.notificationKinds)
 
 /**
  * The entries a host composes beside the distribution (the plugin manager: the CLI, the web server and the SDK each add
@@ -113,10 +116,16 @@ const hostEntries = (distribution: ReadonlyArray<BuiltinPlugin>) =>
     const root = path.resolve(yield* path.fromFileUrl(new URL('../../..', import.meta.url)))
     const shipped = new Set(distribution.map(entry => entry.id))
     const files = yield* fs.glob('plugins/*/src/builtin.ts', { root })
-    const declaring = yield* Effect.filter(files, file => Effect.map(fs.readFileString(path.join(root, file)), source => source.includes('notificationKinds:')), reads)
+    const declaring = yield* Effect.filter(
+      files,
+      file => Effect.map(fs.readFileString(path.join(root, file)), source => source.includes('notificationKinds:')),
+      reads,
+    )
     const modules = yield* Effect.forEach(declaring, file => Effect.promise((): Promise<object> => import(path.join(root, file))), reads)
 
-    return modules.flatMap(exported => Object.values(exported)).filter(isEntry)
+    return modules
+      .flatMap(exported => Object.values(exported))
+      .filter(isEntry)
       .filter(entry => !shipped.has(entry.id))
   })
 

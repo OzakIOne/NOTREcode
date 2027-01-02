@@ -55746,6 +55746,12 @@
                         "variable": "--notre-space-2-5",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "safe-bottom",
+                        "variable": "--notre-space-safe-bottom",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -55876,6 +55882,12 @@
                       {
                         "name": "base",
                         "variable": "--notre-leading-base",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "label",
+                        "variable": "--notre-leading-label",
                         "value": "",
                         "paints": []
                       }
@@ -59429,6 +59441,12 @@
                         "variable": "--notre-space-2-5",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "safe-bottom",
+                        "variable": "--notre-space-safe-bottom",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -59559,6 +59577,12 @@
                       {
                         "name": "base",
                         "variable": "--notre-leading-base",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "label",
+                        "variable": "--notre-leading-label",
                         "value": "",
                         "paints": []
                       }
@@ -64353,6 +64377,12 @@
                         "variable": "--notre-space-2-5",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "safe-bottom",
+                        "variable": "--notre-space-safe-bottom",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -64483,6 +64513,12 @@
                       {
                         "name": "base",
                         "variable": "--notre-leading-base",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "label",
+                        "variable": "--notre-leading-label",
                         "value": "",
                         "paints": []
                       }
@@ -68049,6 +68085,12 @@
                         "variable": "--notre-space-2-5",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "safe-bottom",
+                        "variable": "--notre-space-safe-bottom",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -68179,6 +68221,12 @@
                       {
                         "name": "base",
                         "variable": "--notre-leading-base",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "label",
+                        "variable": "--notre-leading-label",
                         "value": "",
                         "paints": []
                       }

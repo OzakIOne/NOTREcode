@@ -148,7 +148,12 @@ const failedTests = (output: string) =>
   output
     .split('\n')
     .filter(line => line.startsWith(' FAIL '))
-    .map(line => line.replace(/^ FAIL +/u, '').replace(/ +\[ .+ \]$/u, '').trim())
+    .map(line =>
+      line
+        .replace(/^ FAIL +/u, '')
+        .replace(/ +\[ .+ \]$/u, '')
+        .trim(),
+    )
     .filter(name => name !== '')
     .filter((name, index, all) => all.indexOf(name) === index)
 
