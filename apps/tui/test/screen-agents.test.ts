@@ -93,12 +93,12 @@ describe('the agents screen', () => {
         )
         const threadId = open.model.selected ?? ''
         assert.notStrictEqual(threadId, '', 'the first message created the thread')
-        // `/agents` opens the screen: one row per preset, the eight built-ins in id order.
+        // `/agents` opens the screen: one row per preset, the nine built-ins in id order.
         yield* term.type('/agents')
         yield* frameMatching(frames, seen => seen.text.includes('/agents') && seen.model.focus === 'composer', 'the slash row')
         yield* term.press('return')
         const shown = yield* frameMatching(frames, inScreen, 'the agents screen')
-        assert.include(shown.text, 'Agents · 8', 'the box names the screen and how many presets it lists')
+        assert.include(shown.text, 'Agents · 9', 'the box names the screen and how many presets it lists')
         assert.include(shown.text, '○ reviewer', 'a preset the thread does not run is unmarked')
         assert.include(shown.text, '● planner', 'the preset the open thread follows is marked')
         assert.include(shown.text, 'approvals ask', 'the reviewer row says it asks before every change')
@@ -116,10 +116,10 @@ describe('the agents screen', () => {
         assert.include(detail.text, 'steps 30', 'the detail carries the step cap')
         yield* snapshot('agents-show', detail)
 
-        // Esc goes back to the same list; `u` on `reviewer` uses it for the open thread.
+        // Esc goes back to the same list; `u` on `reviewer` uses it for the open thread, four rows below `planner`.
         yield* term.press('escape')
         yield* frameMatching(frames, seen => inScreen(seen) && selectedOf(seen) === 'planner', 'the list again')
-        yield* term.press('down', 'down', 'down')
+        yield* term.press('down', 'down', 'down', 'down')
         yield* frameMatching(frames, seen => inScreen(seen) && selectedOf(seen) === 'reviewer', 'the reviewer row')
         const before = (yield* Ref.get(calls)).length
         yield* term.type('u')
