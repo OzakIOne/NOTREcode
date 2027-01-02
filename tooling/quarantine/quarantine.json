@@ -271,6 +271,14 @@
       "since": "2027-01-01",
       "reason": "alone on a fleet host it failed its own 400 s limit and ended only after 1,571 s; an earlier run was cut at 600 s. It gives no verdict on the reads; why it takes so long is not known. The assertions stay",
       "issue": "plans/17-verification-debt.md Q66"
+    },
+    {
+      "file": "packages/transport/test/browser-safe-server.test.ts",
+      "name": "transport server entry > `/server` points at the browser-safe entry, and the root entry keeps the Node bindings",
+      "owner": "orchestrator",
+      "since": "2027-01-02",
+      "reason": "load only: its 10 s limit ran out under the preflight's parallel load twice (runs 87b3aadd5a0221bf and 4384d359809d5203); alone it passes on main (unit run 6d027143b468c0ab, 2 tests) and on the change (a54cfeef3c571010). No product fault is shown. The assertions stay",
+      "issue": "plans/17-verification-debt.md RED14"
     }
   ]
 }
