@@ -1,6 +1,6 @@
 # Opus seat prompt — Fleet landing queue panel, round 2 (for the lead)
 
-Run this as a read-only DSH subagent on the Claude R route (`claude_work_9388d421aedf426ba60f5967e741c56b`, model
+Run this as a read-only DSH subagent on the Claude route (`claude-work-a`, model
 `claude-opus-5-5`). Attach the images below as real pictures (they are local files, not links). The seat answers only;
 it edits nothing. Send its answer back verbatim under `council/r2/out-opus.md`.
 
