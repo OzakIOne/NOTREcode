@@ -9,24 +9,26 @@
  * that costs nothing; otherwise by named export, and a costly namespace by member: the `effect` barrel doubled the vendor
  * chunk (131 kB → 286 kB gzip) and `Stream` alone is 13.6 kB, measured 2026-12-08, while `Effect` and `Option` cost
  * nothing (the Module API already hands them over) and `Schema` is lent from a copy of its own (`module-schema.ts`). Every
- * `effect` namespace is lent from a copy of its own for the same reason (`module-effect.ts`): a module the page already
- * loads is in one chunk with every export any chunk asks for, so a namespace an island reads as a whole ships all of it
- * in the page's first load (+25 649 B gz measured 2027-01-02). `@notrecode/design/css` is never lent: the island build folds every
-`css()` call into class names, and lending it would put the runtime `css()` back in the page. A name the page's own views
-already import is lent at no cost (it is in the page's graph); anything else grows with what a view needs and its measured
-cost;
- * `@notrecode/web/island-build` refuses an island that uses anything else.
+ * `effect` namespace is lent from a copy of its own for the same reason (`pluginModuleEffect`, apps/web/src/vite-config.ts):
+ * a module the page already loads is in one chunk with every export any chunk asks for, so a namespace an island reads as a
+ * whole ships all of it in the page's first load (+25 649 B gz measured 2027-01-02). `@notrecode/design/css` is never lent:
+ * the island build folds every `css()` call into class names, and lending it would put the runtime `css()` back in the
+ * page. A name the page's own views already import is lent at no cost (it is in the page's graph); anything else grows with
+ * what a view needs and its measured cost, and the page pays it before its first draw, so a name no view reaches is not
+ * here. This table is what the two built-in views the page builds as islands reach (`src/ui/files.ts`,
+ * `src/ui/thread-list.ts`, and the workspace packages they import): measured with the first-load budget
+ * (`apps/web/test/bundle-budget.test.ts`), and `@notrecode/web/island-build` refuses an island that uses anything else.
  */
 const lent = {
-  // What a view written against the page's runtime uses: each namespace comes from a copy of its own (`module-effect.ts`),
-  // so what an island borrows of it arrives with the island, whatever the page's own code keeps of that module.
+  // What a view written against the page's runtime uses: each namespace comes from a copy of its own (`pluginModuleEffect`,
+  // apps/web/src/vite-config.ts), so what an island borrows of it arrives with the island, whatever the page's own code
+  // keeps of that module.
   effect: {
     Array: 'all',
-    Cause: 'all',
     Clock: 'all',
     Context: 'all',
     Deferred: 'all',
-    Duration: ['Duration', 'Input', 'format', 'fromInputUnsafe', 'millis', 'min', 'minutes', 'seconds', 'sum', 'times', 'toMillis', 'zero'],
+    Duration: ['Duration', 'Input', 'format', 'fromInputUnsafe', 'millis', 'min', 'minutes', 'seconds', 'sum', 'times', 'toMillis'],
     Effect: 'all',
     Equal: 'all',
     Exit: 'all',
@@ -37,23 +39,7 @@ const lent = {
     Match: 'all',
     Option: 'all',
     Predicate: 'all',
-    PubSub: 'all',
-    Queue: [
-      'Queue',
-      'bounded',
-      'clear',
-      'end',
-      'endUnsafe',
-      'failCauseUnsafe',
-      'into',
-      'offer',
-      'offerUnsafe',
-      'shutdown',
-      'shutdownUnsafe',
-      'sliding',
-      'take',
-      'unbounded',
-    ],
+    Queue: ['clear', 'end', 'endUnsafe', 'failCauseUnsafe', 'into', 'offer', 'offerUnsafe', 'shutdown', 'sliding', 'take', 'unbounded'],
     Record: 'all',
     Redacted: 'all',
     Ref: 'all',
@@ -61,7 +47,6 @@ const lent = {
     Schedule: 'all',
     Schema: 'all',
     SchemaGetter: 'all',
-    SchemaRepresentation: 'all',
     Scope: 'all',
     Semaphore: 'all',
     Stream: [
@@ -70,7 +55,6 @@ const lent = {
       'callback',
       'catch',
       'catchCause',
-      'catchTag',
       'changes',
       'changesWith',
       'concat',
@@ -79,7 +63,6 @@ const lent = {
       'drop',
       'empty',
       'ensuring',
-      'fail',
       'filter',
       'filterEffect',
       'flatMap',
@@ -89,16 +72,13 @@ const lent = {
       'fromEffectRepeat',
       'fromEventListener',
       'fromIterable',
-      'fromPubSub',
       'fromQueue',
-      'fromSubscription',
       'make',
       'map',
       'mapEffect',
       'merge',
       'mergeAll',
       'never',
-      'onExit',
       'onFirst',
       'orElseIfEmpty',
       'paginate',
@@ -114,7 +94,6 @@ const lent = {
       'take',
       'takeUntil',
       'tap',
-      'tapError',
       'tick',
       'toQueue',
       'unwrap',
@@ -136,7 +115,6 @@ const lent = {
     MenuTrigger: 'all',
     Popover: 'all',
     PreviewCard: 'all',
-    Select: 'all',
   },
   'effect/encoding': { Base64: 'all' },
   // A view's own contracts define its operations and read the page's contract helpers.
@@ -153,8 +131,10 @@ const lent = {
   '@notrecode/threads/projects': { byPlacement: 'all', projectsList: 'all', projectsMove: 'all' },
   '@notrecode/threads/thread-list-helpers': { ThreadRow: 'all' },
   // The page's own connection: a copy inside an island would hold a second socket, and the panel would talk to the
-  // server twice.
-  '@notrecode/transport/client': 'module',
+  // server twice. Of it, a bundled view reads only these two: the reference a read carries and the encoder a request's
+  // id goes through, both the page's instances. Lending the module whole would give the page a second entry for a
+  // connection it already loads.
+  '@notrecode/transport/client': { ReadsLetGo: 'all', encodedOperation: 'all' },
   // The island's own services (`IslandParams`, `KernelClient`) and the page's shared parts (panel, buttons, icons, fields).
   '@notrecode/web-plugin': 'module',
   '@notrecode/web-plugin/button-classes': 'module',

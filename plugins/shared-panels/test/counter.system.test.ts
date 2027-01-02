@@ -24,8 +24,9 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 /**
  * The counter of `test/counter`, the README's example, built and installed as anybody's plugin is (`notre plugins add`,
  * isolated by default), on the real `notre serve`: two copies side by side on a desktop and one on a phone keep one
- * number without a reload, another thread has a number of its own, and with `shared-panels` off the panel still draws and
- * says so. `NOTRECODE_SCREENSHOTS=1` writes `plugins/shared-panels/artifacts/counter-<viewport>-<scheme>.webp`.
+ * number without a reload, another thread has a number of its own, a closed copy stops reading the page's connection,
+ * and with `shared-panels` off the panel still draws and says so. `NOTRECODE_SCREENSHOTS=1` writes
+ * `plugins/shared-panels/artifacts/counter-<viewport>-<scheme>.webp`.
  */
 
 const Created = Schema.Struct({ id: Schema.String })
@@ -83,6 +84,24 @@ const press = (page: Page, copy: number, name: 'One seat less' | 'One seat more'
 
 const connected = (page: Page, step: string) =>
   waitStep({ page, step, locator: page.locator('#connection[data-status="connected"]'), state: 'attached', timeout: 60_000 })
+
+declare global {
+  // oxlint-disable-next-line no-var -- the page's window keeps the counter island's count of stopped streams (`test/counter/src/ui/panel.ts`)
+  var __notrecodeCounterStops: number | undefined
+}
+
+/** The streams the page has stopped so far: the counter's own count, kept on the window the island writes it to. */
+const stopsIn = (page: Page) => Effect.promise(() => page.evaluate(() => globalThis.__notrecodeCounterStops ?? 0))
+
+/** Waits until one more stream stopped than `before`: closing the panel interrupted the island's own fiber. */
+const seeInterrupted = (page: Page, step: string, before: number) =>
+  Effect.tryPromise({
+    try: () =>
+      page.waitForFunction(count => (globalThis.__notrecodeCounterStops ?? 0) > count, before, {
+        timeout: 15_000,
+      }),
+    catch: cause => new Error(`${step}: the closed panel's stream was not interrupted`, { cause }),
+  }).pipe(Effect.orDie)
 
 describe('web: a counter from an installed plugin, in two browsers', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
@@ -223,27 +242,36 @@ describe('web: a counter from an installed plugin, in two browsers', () => {
           yield* shows(small, 'step 4, another thread after a press', 1, 1)
           yield* shows(wide, 'step 4, the first thread', 2, 2)
 
-          // 5. Without the plugin that saves them, the panels stay and say what to do.
+          // 5. A closed copy stops reading. The island is built from the plugin's own source and reads the page's lent
+          // modules, so the number it draws comes from a Stream over the page's connection: closing the panel has to
+          // interrupt that stream, not leave it running behind a panel nobody sees.
+          const stopped = yield* stopsIn(wide)
+          // The reloads of step 3 ended the pairing `onWide` was minted with: this step pairs again, as the phone does.
+          yield* (yield* commandsOf(wide, desktop)).run('page.layout.close', { panel: panel?.id ?? '' })
+          yield* shows(wide, 'step 5, desktop after a close', 1, 2)
+          yield* seeInterrupted(wide, 'step 5, desktop', stopped)
+
+          // 6. Without the plugin that saves them, the panels stay and say what to do.
           yield* call('plugins.disable', { id: 'shared-panels' })
           for (const { page, copies, count } of [
-            { page: wide, copies: 2, count: 2 },
+            { page: wide, copies: 1, count: 2 },
             { page: small, copies: 1, count: 1 },
           ]) {
             for (let copy = 0; copy < copies; copy++) {
               const line = counters(page).nth(copy).getByRole('status').filter({ hasText: off })
-              yield* waitStep({ page, step: `step 5: copy ${String(copy + 1)} says that nothing is saved`, locator: line, timeout: 60_000 })
+              yield* waitStep({ page, step: `step 6: copy ${String(copy + 1)} says that nothing is saved`, locator: line, timeout: 60_000 })
               yield* waitStep({
                 page,
-                step: 'step 5: the command reads as one',
+                step: 'step 6: the command reads as one',
                 locator: line.locator('code', { hasText: 'notre plugins enable shared-panels' }),
               })
-              yield* waitStep({ page, step: 'step 5: the command has its button', locator: line.getByRole('button', { name: 'Enable shared-panels' }) })
+              yield* waitStep({ page, step: 'step 6: the command has its button', locator: line.getByRole('button', { name: 'Enable shared-panels' }) })
             }
-            yield* shows(page, 'step 5, still drawn', copies, count)
+            yield* shows(page, 'step 6, still drawn', copies, count)
           }
 
-          // 6.
-          assert.deepStrictEqual(errors, [], 'step 6: no console and no page had an error')
+          // 7.
+          assert.deepStrictEqual(errors, [], 'step 7: no console and no page had an error')
         }).pipe(Effect.scoped),
       // Builds a panel and the served CLI, installs the plugin and drives one server and two browsers.
       300_000,

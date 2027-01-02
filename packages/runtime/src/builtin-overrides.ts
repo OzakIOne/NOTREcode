@@ -123,7 +123,12 @@ const copyIn = Effect.fn('builtin overrides copy')(function* (override: BuiltinO
   const url = (yield* path.toFileUrl(read.value.entryPath)).href
 
   return {
-    edit: { directory, base: override.base, load: copyLoad({ plugin: override.plugin, entry: read.value.entryPath, url }) },
+    edit: {
+      directory,
+      record: path.join(home, builtinOverridesFile),
+      base: override.base,
+      load: copyLoad({ plugin: override.plugin, entry: read.value.entryPath, url }),
+    },
   } satisfies CopyOf
 })
 

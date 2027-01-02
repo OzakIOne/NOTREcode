@@ -961,19 +961,21 @@ describe.concurrent('changing an installed plugin', () => {
 /**
  * Step 3.5 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md): on a release, `plugins.edit.start`
  * fetches a built-in's own files at the commit the release was built from and checks them against the index that build
- * wrote. Real implementations only: a kernel, a home on disk, and a small repository served on a local port. The index
- * is keyed the way the build keys it, by package name (`@notrecode/inspect`), while an edit names the plugin (`inspect`).
+ * wrote, for a built-in whose package folder this checkout does not carry. Real implementations only: a kernel, a home on
+ * disk, and a small repository served on a local port. The index is keyed the way the build keys it, by package name
+ * (`@notrecode/packaged-only`), while an edit names the plugin (`packaged-only`).
  */
 
-/** The package the `inspect` built-in's entry comes from, and the commit its release was built from. */
-const packageName = '@notrecode/inspect'
+/** The package the fixture built-in's entry comes from, and the commit its release was built from. */
+const releasePackage = '@notrecode/packaged-only'
+const releasePlugin = 'packaged-only'
 const commit = 'b'.repeat(40)
 const later = 'd'.repeat(40)
 
 /** The files of the package at that commit: what the repository serves and what the index hashed. */
 const files = {
-  'package.json': '{"name":"@notrecode/inspect","version":"1.2.3"}',
-  'src/index.ts': 'export const inspect = 1\n',
+  'package.json': '{"name":"@notrecode/packaged-only","version":"1.2.3"}',
+  'src/index.ts': 'export const packaged = 1\n',
 }
 
 /**
@@ -993,7 +995,7 @@ const releaseIndex = (sourceCommit: string) =>
       format: 'notrecode.builtin-sources',
       version: 1,
       sourceCommit,
-      packages: { [packageName]: { directory: 'plugins/inspect', version: '1.2.3', ids: ['inspect'], files: listed } },
+      packages: { [releasePackage]: { directory: 'plugins/packaged-only', version: '1.2.3', ids: [releasePlugin], files: listed } },
     })
   }).pipe(Effect.provide(Digest.layerWebCrypto))
 
@@ -1006,7 +1008,7 @@ const repository = (up: Ref.Ref<boolean>, at: string = commit) =>
         const request = yield* HttpServerRequest.HttpServerRequest
         // 503 is what an address answers when nothing is behind it, as an offline machine or a mirror that is down.
         if (!(yield* Ref.get(up))) return HttpServerResponse.text('down', { status: 503 })
-        const asked = Object.entries(files).find(([file]) => decodeURIComponent(request.url) === `/${at}/plugins/inspect/${file}`)
+        const asked = Object.entries(files).find(([file]) => decodeURIComponent(request.url) === `/${at}/plugins/packaged-only/${file}`)
 
         return asked === undefined ? HttpServerResponse.text('not found', { status: 404 }) : HttpServerResponse.text(asked[1])
       }),
@@ -1027,7 +1029,8 @@ const pointAt = (home: string, url: string) =>
       ),
   )
 
-describe.concurrent('drafting a built-in from the source its release was built from', () => {
+// One at a time: the three share the process-wide `NOTRE_BUILTIN_SOURCES` the boot reads the release's index from.
+describe('drafting a built-in from the source its release was built from', () => {
   it.live(
     'drafts the plugin its own package holds the files of, fetched at the commit and checked against the index',
     () =>
@@ -1043,18 +1046,18 @@ describe.concurrent('drafting a built-in from the source its release was built f
         try {
           yield* session({
             home: dirs.home,
-            profile: { project: dirs.project },
+            profile: { project: dirs.project, builtins: () => [...managerBuiltins, packagedOnly] },
             use: Effect.gen(function* () {
               const kernel = yield* Kernel
-              const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson)
+              const started = yield* kernel.invoke(pluginsEditStart, { plugin: releasePlugin, directory: draft }).pipe(asPerson)
 
-              assert.strictEqual(started.plugin, 'inspect')
+              assert.strictEqual(started.plugin, releasePlugin)
               assert.strictEqual(started.directory, path.join(draft, 'files'))
               assert.strictEqual(started.version, '1.2.3')
               assert.strictEqual(started.base, `builtin:${commit}`, 'the draft says which commit it started from')
               assert.strictEqual(yield* fs.readFileString(path.join(started.directory, 'src', 'index.ts')), files['src/index.ts'])
               assert.deepInclude(JSON.parse(yield* fs.readFileString(path.join(draft, 'draft.json'))), {
-                plugin: 'inspect',
+                plugin: releasePlugin,
                 base: `builtin:${commit}`,
               })
             }),
@@ -1081,17 +1084,17 @@ describe.concurrent('drafting a built-in from the source its release was built f
         try {
           yield* session({
             home: dirs.home,
-            profile: { project: dirs.project },
+            profile: { project: dirs.project, builtins: () => [...managerBuiltins, packagedOnly] },
             use: Effect.gen(function* () {
               const kernel = yield* Kernel
-              const refused = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson, Effect.flip)
+              const refused = yield* kernel.invoke(pluginsEditStart, { plugin: releasePlugin, directory: draft }).pipe(asPerson, Effect.flip)
 
-              assert.include(refused.message, 'inspect')
-              assert.include(refused.hint, 'notre plugins edit start inspect', 'the hint names the command a person runs')
+              assert.include(refused.message, releasePlugin)
+              assert.include(refused.hint, `notre plugins edit start ${releasePlugin}`, 'the hint names the command a person runs')
               assert.isFalse(yield* fs.exists(draft), 'a refused fetch keeps nothing, not even an empty draft folder')
               // The same draft, once the address answers: nothing of the failed try was in the way.
               yield* Ref.set(up, true)
-              const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson)
+              const started = yield* kernel.invoke(pluginsEditStart, { plugin: releasePlugin, directory: draft }).pipe(asPerson)
               assert.strictEqual(yield* fs.readFileString(path.join(started.directory, 'src', 'index.ts')), files['src/index.ts'])
             }),
           })
@@ -1117,10 +1120,10 @@ describe.concurrent('drafting a built-in from the source its release was built f
         try {
           yield* session({
             home: dirs.home,
-            profile: { project: dirs.project },
+            profile: { project: dirs.project, builtins: () => [...managerBuiltins, packagedOnly] },
             use: Effect.gen(function* () {
               const kernel = yield* Kernel
-              const older = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson)
+              const older = yield* kernel.invoke(pluginsEditStart, { plugin: releasePlugin, directory: draft }).pipe(asPerson)
               // The person's own change in the draft, and the record that says where it started.
               const edited = `${files['src/index.ts']}// narrower\n`
               yield* fs.writeFileString(path.join(older.directory, 'src', 'index.ts'), edited)
@@ -1128,9 +1131,9 @@ describe.concurrent('drafting a built-in from the source its release was built f
               // A newer release, whose source this installation cannot read: the draft must survive the attempt.
               globalThis.NOTRE_BUILTIN_SOURCES = yield* releaseIndex(later)
               yield* Ref.set(up, false)
-              const refused = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson, Effect.flip)
+              const refused = yield* kernel.invoke(pluginsEditStart, { plugin: releasePlugin, directory: draft }).pipe(asPerson, Effect.flip)
 
-              assert.include(refused.hint, 'notre plugins edit start inspect')
+              assert.include(refused.hint, `notre plugins edit start ${releasePlugin}`)
               assert.strictEqual(yield* fs.readFileString(path.join(draft, 'draft.json')), record, 'the draft record is unchanged')
               assert.strictEqual(yield* fs.readFileString(path.join(draft, 'files', 'src', 'index.ts')), edited, 'the change is still there')
               assert.deepStrictEqual((yield* fs.readDirectory(draft)).toSorted(), ['draft.json', 'files'], 'nothing was moved beside the draft')
@@ -1143,7 +1146,6 @@ describe.concurrent('drafting a built-in from the source its release was built f
     boots,
   )
 })
-
 
 describe.concurrent('changing a built-in plugin', () => {
   it.live(

@@ -207,7 +207,7 @@ export const loadingFrom = (entry: BuiltinPlugin, edit: Omit<BuiltinEdit, 'skipp
               Effect.catch(reason => {
                 skipped = {
                   reason: `the edited copy of ${entry.id} in ${edit.directory} could not load: ${reason}`,
-                  hint: `Fix it with \`notre plugins edit start ${entry.id}\`, or delete ${edit.directory} to run the ${entry.id} that ships with notrecode; nothing else changed.`,
+                  hint: `Fix it with \`notre plugins edit start ${entry.id}\`, or remove ${entry.id} from the overrides record in ${edit.record} to run the ${entry.id} that ships with notrecode; your copy stays where it is, and nothing else changed.`,
                 }
 
                 return entry.resolve(config)

@@ -2504,8 +2504,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     Effect.flatMap(find(collected, id), known => Effect.map(installedEntry(known), entry => ({ known, entry })))
 
   /**
-   * What a draft of `id` starts from: the version of an installed plugin that runs, or the package folder of a built-in
-   * when this installation carries its source. Both refuse with what a person can do instead.
+   * What a draft of `id` starts from: the version of an installed plugin that runs, or a built-in's source — the package
+   * folder this checkout holds when this build runs from one, else the files of the release's own index. Each refuses
+   * with what a person can do instead.
    */
   const draftSource = (id: string, collected: Collected) =>
     Effect.gen(function* () {
@@ -2517,11 +2518,6 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       // A release ships a built-in's code and none of its files: what the draft starts from is the release's own index,
       // fetched at the commit this build came from, so a fetch reads that commit and never a branch that moved on.
       return { kind: 'release', entry: yield* builtinSource(id) } as const
-
-      return yield* Store.failed(
-        `${id} is a built-in plugin, and this installation carries no source of it to copy`,
-        `A release does not ship the source of a built-in plugin yet: run NOTREcode from a source checkout, one that holds ${id} under plugins/, or install the plugin to change a copy of your own (\`notre plugins install <its source>\`).`,
-      )
     })
 
   /**

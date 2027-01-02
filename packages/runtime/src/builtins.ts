@@ -183,6 +183,8 @@ export interface BuiltinPlugin {
 export interface BuiltinEdit {
   /** The draft's own `files/` folder: the copy of the package folder that runs, which an agent edits. */
   readonly directory: string
+  /** The record that selects this copy (`plugin-overrides.json`, in the installation's home): the file to change to undo it. */
+  readonly record: string
   /** What the copy started from, as the record names it: the integrity of the files it was made from. */
   readonly base: string
   /**

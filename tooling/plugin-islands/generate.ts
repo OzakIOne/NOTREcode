@@ -197,7 +197,7 @@ const barrelsOwnPath = new Set(['effect'])
  * lists them so an island's `import type` builds, and nothing is lent of them at runtime, where there is no value to hand
  * over. Emitted as values they are a type error, not a lend.
  */
-const lentTypes = new Set(['effect Duration.Duration', 'effect Duration.Input', 'effect Queue.Queue', 'effect Stream.Stream'])
+const lentTypes = new Set(['effect Duration.Duration', 'effect Duration.Input', 'effect Stream.Stream'])
 
 /**
  * The named exports the page lends (`LentModules.table`), re-exported by name so a module's other exports stay out of the

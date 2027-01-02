@@ -385,7 +385,6 @@ const pageDependencies = [
   // The namespaces an island borrows (`web/lent-members.gen.ts`), a copy of each in a build (`pluginModuleEffect`): the
   // dev server reads the table as it stands, so each is prebundled once like any other dependency.
   'effect/Array',
-  'effect/Cause',
   'effect/Clock',
   'effect/Context',
   'effect/Deferred',
@@ -400,7 +399,6 @@ const pageDependencies = [
   'effect/Match',
   'effect/Option',
   'effect/Predicate',
-  'effect/PubSub',
   'effect/Queue',
   'effect/Record',
   'effect/Redacted',
@@ -408,7 +406,6 @@ const pageDependencies = [
   'effect/Result',
   'effect/Schedule',
   'effect/SchemaGetter',
-  'effect/SchemaRepresentation',
   'effect/Scope',
   'effect/Semaphore',
   'effect/Stream',

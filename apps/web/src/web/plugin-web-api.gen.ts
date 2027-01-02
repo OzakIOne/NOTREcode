@@ -13,7 +13,7 @@ export const pluginWebApi = {
   '@notrecode/threads/project-picker': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/threads/project-picker']),
   '@notrecode/threads/projects': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/threads/projects']),
   '@notrecode/threads/thread-list-helpers': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/threads/thread-list-helpers']),
-  '@notrecode/transport/client': () => import('@notrecode/transport/client'),
+  '@notrecode/transport/client': () => import('./lent-members.gen.ts').then(module => module.lentMembers['@notrecode/transport/client']),
   '@notrecode/web-plugin': () => import('@notrecode/web-plugin'),
   '@notrecode/web-plugin/button-classes': () => import('@notrecode/web-plugin/button-classes'),
   '@notrecode/web-plugin/client': () => import('@notrecode/web-plugin/client'),

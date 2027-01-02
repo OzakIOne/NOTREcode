@@ -19,20 +19,44 @@ type Message = typeof Message.Type
 /** The counter of the thread this panel was opened from. Every copy of the panel in a page shares one connection to it. */
 const openCounter = (thread: string) => openSharedPanel({ thread, kind: 'counter', id: 'seats' })
 
-/** What to draw: the number, also after a press of one's own, and the one line to tell the person. */
-const shown = Stream.unwrap(
-  Effect.gen(function* () {
-    const thread = (yield* IslandParams)['threadId'] ?? ''
-    if (thread === '') return Stream.make(Message.NoThread()).pipe(Stream.map((message): Message => message))
-    const panel = yield* openCounter(thread)
+declare global {
+  // oxlint-disable-next-line no-var -- the page's window keeps the count of stopped streams, which the system test reads
+  var __notrecodeCounterStops: number | undefined
+}
 
-    return Stream.merge(
-      panel.values.pipe(
-        Stream.map(({ loaded, values }): Message => Message.Counted({ loaded, count: typeof values['count'] === 'number' ? values['count'] : 0 })),
-      ),
-      panel.notice.pipe(Stream.map((notice): Message => Message.Noticed({ text: notice?.text ?? '' }))),
-    )
-  }),
+/** The page's count of this panel's reading, stopped: what the system test reads to see a close reach the island's fiber. */
+const countStop = Effect.sync(() => {
+  globalThis.__notrecodeCounterStops = (globalThis.__notrecodeCounterStops ?? 0) + 1
+})
+
+/**
+ * Idle for as long as this panel reads: `Stream.callback` runs it in the subscription's own scope, so its finalizer is the
+ * interrupt the page sends when the panel closes (`test/counter.system.test.ts`).
+ */
+const stops = Stream.callback<never>(() =>
+  Effect.andThen(
+    Effect.addFinalizer(() => countStop),
+    Effect.never,
+  ),
+)
+
+/** What to draw: the number, also after a press of one's own, and the one line to tell the person. */
+const shown = Stream.merge(
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const thread = (yield* IslandParams)['threadId'] ?? ''
+      if (thread === '') return Stream.make(Message.NoThread()).pipe(Stream.map((message): Message => message))
+      const panel = yield* openCounter(thread)
+
+      return Stream.merge(
+        panel.values.pipe(
+          Stream.map(({ loaded, values }): Message => Message.Counted({ loaded, count: typeof values['count'] === 'number' ? values['count'] : 0 })),
+        ),
+        panel.notice.pipe(Stream.map((notice): Message => Message.Noticed({ text: notice?.text ?? '' }))),
+      )
+    }),
+  ),
+  stops,
 )
 
 class Save extends Command.Service<Save>()('counter/Save', { args: { count: Schema.Int }, success: Schema.Void }) {
