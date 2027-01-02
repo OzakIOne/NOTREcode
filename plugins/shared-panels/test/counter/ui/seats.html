@@ -4,32 +4,47 @@
     <meta charset="utf-8" />
     <title>Seats board</title>
     <style>
+      /* A frame is a document of its own: the kit's stylesheet never reaches it (`plugins/web-app/src/route.ts` serves
+         these bytes as they are), so everything this page shows is the author's own. */
       html,
       body {
         margin: 0;
       }
       body {
-        padding: 8px;
-        font: 14px/20px ui-monospace, monospace;
+        padding: 12px;
+        font:
+          14px/20px system-ui,
+          sans-serif;
         color: #1f2328;
         background: #ffffff;
       }
       h1 {
-        margin: 0 0 8px;
+        margin: 0 0 10px;
         font-size: 13px;
-        line-height: 24px;
+        line-height: 20px;
         font-weight: 600;
+        color: #59636e;
       }
       .row {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
       }
       button {
         min-width: 44px;
         min-height: 44px;
         font: inherit;
-        font-size: 18px;
+        font-size: 16px;
+        color: #1f2328;
+        background: #f6f8fa;
+        border: 1px solid #d0d7de;
+        border-radius: 4px;
+      }
+      button:hover:not(:disabled) {
+        background: #eef1f4;
+      }
+      button:disabled {
+        color: #8c959f;
       }
       output {
         min-width: 56px;
@@ -38,7 +53,7 @@
         font-variant-numeric: tabular-nums;
       }
       p {
-        margin: 8px 0 0;
+        margin: 10px 0 0;
         color: #59636e;
       }
     </style>

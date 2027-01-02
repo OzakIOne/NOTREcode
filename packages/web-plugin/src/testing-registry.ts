@@ -62,6 +62,8 @@ interface WebSession {
       readonly navigationTimeout?: number
       /** Listeners a test attaches before the first request of the page: a request made while it loads is seen too. */
       readonly beforeLoad?: (page: Page) => void
+      /** The browser's own zone: a test that pins a clock time names the same zone for every page it pictures. */
+      readonly timezoneId?: string
     },
   ) => WebEffect<Page>
   readonly pageErrors: ReadonlyArray<string>

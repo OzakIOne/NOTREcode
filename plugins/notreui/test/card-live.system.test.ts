@@ -18,6 +18,23 @@ const script = JSON.stringify([{ text: [`Which way should it go out?\n\n<!--notr
 
 const island = '#messages [data-notreui-card-island]'
 
+/**
+ * The zone every page of both takes is opened in, chosen when the test starts: a message's time is the real clock's read
+ * in the page's own zone, so one named zone is what makes the two pictures read one clock time. It is also a working
+ * hour whatever the run's own clock says (`plugins/threads/test/clock-times` pins its hour the same way): `Etc/GMT-n` is
+ * UTC+n, so `n` is the offset that moves the UTC hour to 09, or 08 when fewer than five minutes are left in the hour
+ * (the hour then rolls to 09 mid-test and a run never reaches 10).
+ */
+const pinnedZone = () => {
+  // oxlint-disable-next-line notrecode/no-wall-clock-in-tests -- a thread's messages are stamped with the real clock: the zone is chosen so that clock reads a pinned hour
+  const now = new Date()
+  const target = now.getUTCMinutes() >= 55 ? 8 : 9
+  const shift = (((target - now.getUTCHours()) % 24) + 24) % 24
+  const signed = shift > 11 ? shift - 24 : shift
+
+  return signed === 0 ? 'Etc/GMT' : signed > 0 ? `Etc/GMT-${signed}` : `Etc/GMT+${-signed}`
+}
+
 describe('web: a NOTREui card in two windows', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
@@ -25,10 +42,12 @@ describe('web: a NOTREui card in two windows', () => {
       () =>
         Effect.gen(function* () {
           const path = yield* Path.Path
+          const zone = pinnedZone()
           const { open, openAt, pageErrors, paths } = yield* openSession(script, {
             artifacts: path.resolve(import.meta.dirname, '..', 'artifacts'),
+            env: { TZ: zone },
           })
-          const one = yield* open(desktop)
+          const one = yield* open(desktop, { timezoneId: zone })
           const server = yield* Effect.promise(() => one.locator('meta[name="notrecode-server"]').getAttribute('content'))
           const token = yield* Effect.promise(() => one.locator('meta[name="notrecode-token"]').getAttribute('content'))
           if (server === null || token === null) return assert.fail('the page carries its transport URL and token')
@@ -41,12 +60,12 @@ describe('web: a NOTREui card in two windows', () => {
           const thread = new URL(one.url()).searchParams.get('thread') ?? ''
           assert.notStrictEqual(thread, '')
 
-          const two = yield* openAt(desktop, `/?panel=p1&view=thread&thread=${thread}`)
+          const two = yield* openAt(desktop, `/?panel=p1&view=thread&thread=${thread}`, { timezoneId: zone })
           yield* seeText(two, island, 'Deploy strategy')
           const ready = (page: typeof one) =>
             Effect.promise(() => page.locator(`${island}[aria-busy="false"][data-notreui-locked="false"]`).waitFor({ timeout: 20_000 }))
           // The same thread on a phone: a third window, which follows the press as the second one does.
-          const small = yield* openAt(phone, `/?panel=p1&view=thread&thread=${thread}`)
+          const small = yield* openAt(phone, `/?panel=p1&view=thread&thread=${thread}`, { timezoneId: zone })
           yield* seeText(small, island, 'Deploy strategy')
           yield* ready(one)
           yield* ready(two)
@@ -55,13 +74,28 @@ describe('web: a NOTREui card in two windows', () => {
 
           yield* Effect.promise(() => one.locator(island).getByRole('button', { name: 'Canary' }).click())
           const answered = (page: typeof one) => Effect.promise(() => page.locator(`${island} [data-notreui-answered="Canary"]`).waitFor({ timeout: 20_000 }))
+          /**
+           * The thread as a person reads it from its first message: the card's title and its whole body in view, and no
+           * bubble cut in half above it. The pane runs from its end (0 is its newest message), so its oldest is as far
+           * above as it is tall.
+           */
+          const readFromStart = (page: typeof one) =>
+            Effect.promise(() =>
+              page
+                .locator('[id^="thread-scroll"]')
+                .first()
+                .evaluate(pane => pane.scrollTo({ top: -pane.scrollHeight })),
+            )
           yield* answered(one)
           // The other windows were not reloaded: the answer reached them through the card's shared panel.
           yield* answered(two)
           yield* answered(small)
           assert.strictEqual(yield* Effect.promise(() => two.locator(island).getAttribute('data-notreui-locked')), 'true')
-          yield* paths.shoot(one, 'live-card-pressed-desktop.png')
           yield* paths.shoot(two, 'live-card-other-after-desktop.png')
+          // Read from the thread's first message, so the pictures show the card's title with its whole body.
+          yield* readFromStart(one)
+          yield* paths.shoot(one, 'live-card-pressed-desktop.png')
+          yield* readFromStart(small)
           yield* paths.shoot(small, 'live-card-phone.png')
           assert.deepStrictEqual([...pageErrors], [])
         }),

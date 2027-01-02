@@ -341,6 +341,8 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
    * `serviceWorkers: 'block'` keeps the app's offline worker out: a page whose documents a test rewrites through
    * `page.route` needs it, because Playwright never routes a request the worker answers (playwright#1090).
    * `navigationTimeout` raises the `goto` budget for a test that navigates a cold dev server on a loaded host.
+   * `timezoneId` is the browser's own zone (the server's `TZ` does not reach the page): a test that pins a clock time
+   * names the same zone for every page it takes a picture of.
    */
   const openAt = (
     viewport: Viewport,
@@ -350,6 +352,7 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
       readonly navigationTimeout?: number
       /** Listeners a test attaches before the first request of the page: a request made while it loads is seen too. */
       readonly beforeLoad?: (page: Page) => void
+      readonly timezoneId?: string
     } = {},
   ) =>
     Effect.promise(async () => {
@@ -360,6 +363,7 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
         hasTouch: viewport.touch ?? false,
         isMobile: viewport.touch ?? false,
         serviceWorkers: options.serviceWorkers ?? 'allow',
+        ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
       })
       await remember(page)
       page.on('pageerror', error => pageErrors.push(error.message))
