@@ -95,12 +95,6 @@
     "overflow": 0,
     "noRing": 0
   },
-  "plugin-manager-update-empty": {
-    "refused": 0,
-    "small": 1,
-    "overflow": 0,
-    "noRing": 0
-  },
   "plugin-manager-update-error": {
     "refused": 0,
     "small": 2,
@@ -110,18 +104,6 @@
   "plugin-manager-update-loading": {
     "refused": 0,
     "small": 1,
-    "overflow": 0,
-    "noRing": 0
-  },
-  "plugin-manager-update-phone": {
-    "refused": 0,
-    "small": 6,
-    "overflow": 0,
-    "noRing": 0
-  },
-  "plugin-manager-update-populated": {
-    "refused": 0,
-    "small": 6,
     "overflow": 0,
     "noRing": 0
   },
