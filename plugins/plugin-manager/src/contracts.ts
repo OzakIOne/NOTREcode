@@ -253,6 +253,27 @@ export const fillTemplate = (value: Schema.Json, answers: Record.ReadonlyRecord<
 
 export const ScopeSettings = Schema.Struct({ enabled: Schema.NullOr(Schema.Boolean), config: Schema.NullOr(Schema.Json) })
 
+/**
+ * A built-in plugin this installation runs from a copy it changed (`plugins.edit.apply`), and what the last
+ * `installation.update` did with that change: the versions it was made against and the one that ships, whether the copy
+ * holds the newer built-in, and the one command that settles it. Read off the installation's record and the note the carry
+ * left (`builtin-carry.ts`), never off a model's words.
+ */
+export const BuiltinEditDetail = Schema.Struct({
+  /** The version of the built-in your copy was made against, and the one this installation ships now; `null` where its package does not say. */
+  changed: Schema.NullOr(Schema.String),
+  ships: Schema.NullOr(Schema.String),
+  state: Schema.Literals(['carried', 'conflict', 'waiting']).annotate({
+    description:
+      '`carried`: your change is in the version that ships. `conflict`: both changed the same files, so your copy still runs what it did. `waiting`: the version that ships is newer than the one your copy was made against, and nothing has carried the change over it yet.',
+  }),
+  /** The files that disagree, relative to the plugin folder; empty unless `state` is `conflict`. */
+  conflicts: Schema.Array(Schema.String),
+  /** One sentence in a person's words: what runs, both versions, and the one command that settles it. */
+  message: Schema.String,
+})
+export type BuiltinEditDetail = typeof BuiltinEditDetail.Type
+
 export const PluginDetail = Schema.Struct({
   ...PluginSummary.fields,
   /** The configuration the plugin runs with (`null`: its defaults). */
@@ -270,6 +291,8 @@ export const PluginDetail = Schema.Struct({
   pitch: Schema.NullOr(Schema.String),
   /** Its catalog page's `## Use cases`: real situations it is for, each `**Name**: what happens` (Markdown). */
   useCases: Schema.Array(Schema.String),
+  /** A built-in this installation runs from a copy it changed; `null` when it runs as it ships. */
+  builtinEdit: Schema.NullOr(BuiltinEditDetail),
 })
 export type PluginDetail = typeof PluginDetail.Type
 
@@ -295,7 +318,7 @@ export const pluginsInfo = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'One plugin in detail: config and its JSON Schema, what each config file says, requirements, lock entry, onboarding steps, and its catalog pitch and use cases.',
+    'One plugin in detail: config and its JSON Schema, what each config file says, requirements, lock entry, onboarding steps, its catalog pitch and use cases, and what a change this installation made to a built-in plugin is made against, which version ships now and the one command that settles them.',
   input: Schema.Struct({ id: Schema.String }),
   output: PluginDetail,
   error: PluginManagerError,

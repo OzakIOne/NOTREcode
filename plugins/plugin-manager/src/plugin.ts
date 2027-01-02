@@ -1215,8 +1215,11 @@ export const makePluginManagerPlugin = (options: {
         contribute(installationUpdate).impl({ name: 'manager', run: () => applyUpdate }),
         // A checkout that moved ships newer built-ins: the copies this installation runs of them are carried over the new
         // versions through the same merge an author's update uses, and the record moves with them (`builtin-carry.ts`).
+        // Finalizers run in reverse topological order, so this one declares itself after the restart's: the carry writes
+        // what the next start reads before the step that restarts the server on it.
         contribute(installationUpdate).finalize({
           name: 'builtin-carry',
+          after: ['plugin-manager/auto-restart'],
           map: applied =>
             Effect.as(
               applied.count === 0

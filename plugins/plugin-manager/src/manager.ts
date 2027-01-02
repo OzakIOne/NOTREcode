@@ -1036,6 +1036,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         gallery: known.manifest.screenshots ?? [],
         pitch: line?.pitch ?? null,
         useCases: line?.useCases ?? [],
+        // A built-in this installation changed: which version the copy was made against, which one ships now, and the one
+        // command that settles them, so a person reads it after an update (`builtin-carry.ts`).
+        builtinEdit: known.kind === 'builtin' ? yield* BuiltinCopies.noteOf({ home: control.home, plugin: known.id }) : null,
       }
 
       return detail

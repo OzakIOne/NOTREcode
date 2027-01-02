@@ -2,6 +2,7 @@
   "test/anatomy.test.ts": ["health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","ui.contributions"],
   "test/armed-without-folder.test.ts": ["health.list","integrations.watch","runs.watch","shell.run","threads.list","triggers.check","triggers.create","workspace.root"],
   "test/asset.test.ts": [],
+  "test/builtin-carry.test.ts": [],
   "test/builtin-override.test.ts": ["note.read","plugins.list"],
   "test/builtin-requirements.test.ts": ["health.list","relay.status","runs.recover","runs.watch","threads.list","threads.unlistedKinds","ui.contributions"],
   "test/catalog-check.test.ts": [],

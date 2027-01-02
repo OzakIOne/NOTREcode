@@ -86,6 +86,7 @@ const detail: PluginDetail = {
   gallery: [],
   pitch: null,
   useCases: [],
+  builtinEdit: null,
 }
 
 const anatomy: PluginAnatomy = {

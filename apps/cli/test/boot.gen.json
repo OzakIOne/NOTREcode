@@ -112,6 +112,7 @@
   "test/plugins-enable-manager-off.test.ts": ["health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions"],
   "test/plugins-enable.test.ts": ["tools.exposed","tools.list"],
   "test/plugins-failed-install.test.ts": ["accounts.list","harness.versionTargets","harness.versions","health.list","installation.doctor","integrations.watch","models.list","models.recommend","runs.recover","runs.watch","tools.exposed","tools.list","workspaces.list"],
+  "test/plugins-info-copy.test.ts": ["tools.exposed","tools.list"],
   "test/plugins-onboarding-empty.test.ts": ["tools.exposed","tools.list"],
   "test/plugins-project-scope.test.ts": ["tools.exposed","tools.list"],
   "test/plugins-revert-id.test.ts": ["tools.exposed","tools.list"],

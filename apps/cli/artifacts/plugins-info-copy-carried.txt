@@ -1,0 +1,11 @@
+$ notre plugins info budgets
+○ budgets (budgets)
+Budgets: refuse calls before they overspend, send a notification at 80 %, pause runs at 100 % (cost, tokens, calls, wall time, subscription quota).
+kind      builtin
+status    disabled
+source    builtin
+requires  usage
+installation config: enabled default
+project config: enabled default
+config    (defaults); schema: notre plugins info budgets --json
+copy      your change was made against version 1.0.0 and is in version 1.1.0, which this installation ships; `notre plugins edit undo budgets` runs the built-in as it ships.

@@ -1,11 +1,17 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { contribute } from '@notrecode/kernel/contribution'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { builtin } from '@notrecode/runtime'
+import { registerPluginApiModules } from '@notrecode/runtime/plugin-api-registry'
 import { Effect, FileSystem, Option, Path, Ref, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { draftSourceSkip } from '../src/admission.ts'
 import { BuiltinCopies } from '../src/builtin-carry.ts'
+import { installationUpdate, pluginsInfo } from '../src/contracts.ts'
 import { Store } from '../src/store.ts'
-import { scratch } from './harness.ts'
+import { managerBuiltins, scratch, session } from './harness.ts'
 
 /**
  * Step 4.3 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md): a change an installation made to a
@@ -14,9 +20,32 @@ import { scratch } from './harness.ts'
  * (`incoming.ts`), per file: a clean merge keeps the copy that holds both, and a disagreement keeps the copy and the base
  * the record names as they are, with the conflicts recorded and the one command that settles them.
  *
- * Nothing here boots a runtime or touches a real checkout: the record, the copies it names and the newer package folder
- * are files on a scratch home, which is exactly what an update leaves behind.
+ * Step ^psgd5kw3 is the other half: after an update the copy keeps running over the newer built-in, and `plugins.info`
+ * says so, naming both versions and the one command that settles them. That half boots a runtime, so the copy it reads
+ * about is a package the boot really loads.
+ *
+ * The merge half boots nothing: the record, the copies it names and the newer package folder are files on a scratch home,
+ * which is exactly what an update leaves behind.
  */
+
+// Each test that boots a runtime imports plugin modules from disk: seconds each.
+const boots = 30_000
+
+// A copy is imported in this process, so its shims export the very modules the runtime runs: a second copy of the kernel
+// would be a different Context, and no copy would load at all.
+registerPluginApiModules(() => import('@notrecode/runtime/plugin-api-modules').then(modules => modules.pluginApiModules))
+
+/** The built-in a test boots beside the plugin manager: the one the record of edited built-ins names. */
+const noteBuiltin = builtin({
+  id: 'note',
+  description: 'A note panel.',
+  enabledByDefault: true,
+  config: Schema.Struct({}),
+  plugins: () => [],
+})
+
+/** The catalog a boot composes, with the built-in the changes in these tests are made to. */
+const catalog = [...managerBuiltins, noteBuiltin]
 
 /** The record of edited built-ins, as `plugins.edit.apply` writes it and the boot reads it. */
 const OverridesRecord = Schema.Struct({
@@ -52,11 +81,12 @@ const manifest = (version: string) =>
     2,
   )}\n`
 
-/** The version of the built-in a person edited: its entry answers `note`, its panel says `narrow`. */
+/** The version of the built-in a person edited: an entry the boot can load, and a panel that says `wide`. */
 const shipped = (version: string) => ({
   'package.json': manifest(version),
   'README.md': '# Note\n',
-  'src/builtin.ts': "export const note = 'note'\n",
+  'src/builtin.ts':
+    "import { Schema } from 'effect'\n\nexport const noteBuiltin = {\n  id: 'note',\n  description: 'A note panel.',\n  config: Schema.Struct({}),\n  load: async () => [],\n}\n",
   'src/panel.ts': "export const panel = 'wide'\n",
 })
 
@@ -85,6 +115,15 @@ const writeRecord = (options: { readonly home: string; readonly plugin: string; 
       path.join(options.home, 'plugin-overrides.json'),
       `${JSON.stringify({ overrides: [{ plugin: options.plugin, directory: options.directory, base: options.base }] }, null, 2)}\n`,
     )
+  })
+
+/** The record after `plugins.edit undo`: this installation runs that built-in as it ships again. */
+const writeNothing = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(home, { recursive: true })
+    yield* fs.writeFileString(path.join(home, 'plugin-overrides.json'), `${JSON.stringify({ overrides: [] }, null, 2)}\n`)
   })
 
 /** What the record names for one built-in now: the copy that runs and the version it was made against. */
@@ -242,11 +281,280 @@ describe.concurrent('carrying a change to a built-in across an installation upda
       const one = carried[0]
       assert.strictEqual(one?.status, 'unusable')
       assert.include(String(one?.reason), 'sha256-1a2b3c', 'the reason names the version the installation no longer keeps')
-      assert.include(one?.next, 'notre plugins edit undo note')
+      assert.include(one?.next, 'notre plugins edit start note', 'the version that ships is there to read: a draft of it is where it is settled')
       const after = yield* entryOf(dirs.home, 'note')
       assert.strictEqual(after?.base, 'sha256-1a2b3c', 'the record is untouched')
       assert.strictEqual(after?.directory, copy.target)
       assert.isTrue(yield* fs.exists(String(after?.directory)))
     }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a record that moved while the merge ran is left as the person left it, and nothing is written over it', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const { brought } = yield* installation({
+        home: dirs.home,
+        newer: { ...shipped('2.0.0'), 'src/label.ts': "export const label = 'note'\n" },
+      })
+      // A person settles the change while this update is merging, which writes the record anew: the hook that answers
+      // what the newer built-in is runs between the read of the record and the carry that would write over it.
+      const settled = yield* kept({ home: dirs.home, plugin: 'note', tree: edited('2.0.0') })
+      const carried = yield* BuiltinCopies.carry({
+        home: dirs.home,
+        authorOf: () =>
+          Effect.as(
+            Effect.orDie(writeRecord({ home: dirs.home, plugin: 'note', directory: settled.target, base: 'sha256-0a0b0c' })),
+            Option.some({ directory: brought, version: '2.0.0' }),
+          ),
+      })
+
+      assert.deepStrictEqual(carried, [], 'a carry that would write over what the person chose writes nothing')
+      const after = yield* entryOf(dirs.home, 'note')
+      assert.strictEqual(after?.directory, settled.target, 'the copy the person settled is the one that runs')
+      assert.strictEqual(after?.base, 'sha256-0a0b0c')
+      assert.isTrue(Option.isNone(yield* BuiltinCopies.carryOf({ home: dirs.home, plugin: 'note' })), 'and no note claims the update did anything')
+    }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a conflict the person settled is not what the copy that runs now is about', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const { brought } = yield* installation({
+        home: dirs.home,
+        newer: { ...shipped('2.0.0'), 'src/panel.ts': "export const panel = 'narrower and taller'\n" },
+      })
+      yield* BuiltinCopies.carry({ home: dirs.home, authorOf: () => Effect.succeed(Option.some({ directory: brought, version: '2.0.0' })) })
+      const conflicted = yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' })
+      assert.strictEqual(conflicted?.state, 'conflict', 'the update recorded what disagreed, over the version that ships')
+
+      // `plugins.edit.start` then `apply`: a draft of the version that ships, settled and kept as the copy that runs.
+      const settled = yield* kept({ home: dirs.home, plugin: 'note', tree: { ...shipped('2.0.0'), 'src/panel.ts': "export const panel = 'between'\n" } })
+      yield* writeRecord({ home: dirs.home, plugin: 'note', directory: settled.target, base: 'sha256-1f1f1f' })
+
+      assert.isNull(
+        yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' }),
+        'the page says nothing about a copy the note was not written about',
+      )
+    }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('an undo and the change a person makes after it are not what the last update did', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const { brought } = yield* installation({
+        home: dirs.home,
+        newer: { ...shipped('2.0.0'), 'src/label.ts': "export const label = 'note'\n" },
+      })
+      yield* BuiltinCopies.carry({ home: dirs.home, authorOf: () => Effect.succeed(Option.some({ directory: brought, version: '2.0.0' })) })
+      assert.strictEqual((yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' }))?.state, 'carried')
+
+      // `plugins.edit undo`: the record names no copy, so the built-in runs as it ships and the page says nothing.
+      yield* writeNothing(dirs.home)
+      assert.isNull(yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' }))
+
+      // A new change, made against what ships now: the carry of the update before it is not its news.
+      const again = yield* kept({ home: dirs.home, plugin: 'note', tree: edited('2.0.0') })
+      yield* writeRecord({ home: dirs.home, plugin: 'note', directory: again.target, base: 'sha256-2b2b2b' })
+      assert.isNull(
+        yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' }),
+        'the change after the undo reads as the version that ships, not as what an update did before it',
+      )
+    }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a change with nothing to merge it against says the copy keeps running, and how to give the change up', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const { copy } = yield* installation({ home: dirs.home, newer: shipped('2.0.0') })
+
+      // A notrecode that ships no source of the built-in: this process runs from the repository, which has no `note`.
+      const carried = yield* BuiltinCopies.carry({ home: dirs.home, authorOf: () => Effect.succeed(Option.none()) })
+
+      assert.strictEqual(carried[0]?.status, 'unusable')
+      assert.strictEqual(carried[0]?.to, null, 'no version came in to carry it over')
+      const note = yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' })
+      assert.strictEqual(note?.state, 'waiting')
+      assert.include(String(note?.message), 'the copy keeps running what it did', 'what runs is said first')
+      assert.include(String(note?.message), 'notre plugins edit undo note', 'and the one command that gives the change up')
+      assert.notInclude(String(note?.message), 'plugins edit start', 'a draft needs a source this installation does not ship')
+      // The copy that runs is where it was: nothing was written over it.
+      assert.strictEqual(yield* readFile(`${copy.target}/src/panel.ts`), "export const panel = 'narrow'\n")
+    }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+  )
+})
+
+describe.concurrent('an edited built-in and the version that ships', () => {
+  it.live(
+    'plugins.info names both versions of a change the update carried over the newer built-in, and the one command that settles it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        // The update brought a version that changed a file the change did not: the one clean case `plugins.info` reports.
+        const { brought } = yield* installation({ home: dirs.home, newer: { ...shipped('2.0.0'), 'src/label.ts': "export const label = 'note'\n" } })
+        const carried = yield* BuiltinCopies.carry({
+          home: dirs.home,
+          authorOf: () => Effect.succeed(Option.some({ directory: brought, version: '2.0.0' })),
+        })
+        assert.strictEqual(carried[0]?.status, 'carried', 'the update carried the change before the page reads it')
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: () => catalog },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const info = yield* kernel.invoke(pluginsInfo, { id: 'note' })
+            const edit = info.builtinEdit
+            assert.isNotNull(edit, 'the page says this built-in runs a copy this installation changed')
+            if (edit === null) return
+            assert.strictEqual(edit.changed, '1.0.0', 'the version the change was made against')
+            assert.strictEqual(edit.ships, '2.0.0', 'and the one this installation ships now')
+            assert.strictEqual(edit.state, 'carried', 'your change is in it, so nothing waits')
+            assert.deepStrictEqual(edit.conflicts, [])
+            assert.include(edit.message, 'version 1.0.0', 'the line names the version the change was made against')
+            assert.include(edit.message, 'version 2.0.0', 'and the one that ships')
+            assert.include(edit.message, 'notre plugins edit undo note', 'and the one command a person copies')
+            // A built-in nobody changed says nothing: the line is there for a change, not for every built-in.
+            assert.isNull((yield* kernel.invoke(pluginsInfo, { id: 'plugin-manager' })).builtinEdit)
+          }),
+        })
+      }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'plugins.info on a change the newer built-in disagreed with keeps what runs and names the file and the command that settles it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const { brought } = yield* installation({
+          home: dirs.home,
+          newer: { ...shipped('2.0.0'), 'src/panel.ts': "export const panel = 'narrower and taller'\n" },
+        })
+        const carried = yield* BuiltinCopies.carry({
+          home: dirs.home,
+          authorOf: () => Effect.succeed(Option.some({ directory: brought, version: '2.0.0' })),
+        })
+        assert.strictEqual(carried[0]?.status, 'conflict', 'the update agreed on nothing here')
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: () => catalog },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const edit = (yield* kernel.invoke(pluginsInfo, { id: 'note' })).builtinEdit
+            assert.isNotNull(edit)
+            if (edit === null) return
+            assert.strictEqual(edit.state, 'conflict')
+            assert.strictEqual(edit.changed, '1.0.0')
+            assert.strictEqual(edit.ships, '2.0.0')
+            assert.deepStrictEqual(edit.conflicts, ['src/panel.ts'], 'the file both changed is named')
+            assert.include(edit.message, 'src/panel.ts')
+            assert.include(edit.message, 'version 1.0.0')
+            assert.include(edit.message, 'version 2.0.0')
+            assert.include(edit.message, 'notre plugins edit start note', 'a draft of the version that ships is where it is settled')
+          }),
+        })
+      }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+    boots,
+  )
+})
+
+/**
+ * What `installation.update` answers, with the count the update it stands for took: the fixture plugin below replaces
+ * that operation's implementation, so no test here moves a checkout.
+ */
+const applied = (count: number) => ({
+  from: 'a1b2c3d4',
+  to: count === 0 ? 'a1b2c3d4' : 'yxvllqnt',
+  count,
+  files: ['packages/kernel/src/kernel.ts'],
+  ran: ['node apps/cli/build.ts --no-binaries'],
+  problem: null,
+  next: [],
+  status: {
+    checkout: null,
+    behind: 0,
+    ahead: 0,
+    restart: 0,
+    notRunning: [],
+    restartPlan: null,
+    incoming: [],
+    files: 0,
+    installs: false,
+    fetchedAt: null,
+    canApply: false,
+    blocked: null,
+    changed: [],
+    commands: [],
+    unavailable: null,
+  },
+})
+
+/** The plugin that answers `installation.update` for a test, with the count the update took. */
+const updateProbe = (count: Ref.Ref<number>) =>
+  definePlugin({
+    id: 'carry-probe',
+    version: '1.0.0',
+    setup: Effect.succeed([
+      contribute(installationUpdate).impl({
+        name: 'probe',
+        strength: 'default',
+        overrides: ['plugin-manager/manager'],
+        run: () => Effect.map(Ref.get(count), applied),
+      }),
+    ]),
+  })
+
+describe.concurrent('an installation update and the copies it runs', () => {
+  it.live(
+    'runs the carry before the step that restarts, and a land that took nothing carries nothing',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const { base, copy } = yield* installation({ home: dirs.home, newer: shipped('2.0.0') })
+        // Nothing restarts here: the order of the two last steps is what this test reads, and a restart would retire the
+        // generation the update runs in.
+        yield* fs.makeDirectory(dirs.home, { recursive: true })
+        yield* fs.writeFileString(
+          path.join(dirs.home, 'config.json'),
+          JSON.stringify({ plugins: { builtin: { 'plugin-manager': { config: { updates: { autoRestart: 'off' } } } } } }),
+        )
+        const count = yield* Ref.make(1)
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: () => catalog, plugins: [updateProbe(count)] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const plan = yield* kernel.explain(installationUpdate)
+            const order = plan.steps.map(step => step.contribution)
+            // The carry is the step that runs first, so the restart starts on the records it wrote. It says so itself: the
+            // order of two finalizers that touch nothing of each other's is otherwise whatever the two names sort to.
+            assert.include(
+              plan.steps.find(step => step.contribution === 'plugin-manager/builtin-carry')?.placedBy ?? [],
+              'after:plugin-manager/auto-restart',
+              'the carry declares itself after the step that restarts',
+            )
+            assert.isBelow(
+              order.indexOf('plugin-manager/builtin-carry'),
+              order.indexOf('plugin-manager/auto-restart'),
+              'and so it is the step that runs first',
+            )
+
+            const landed = yield* kernel.invoke(installationUpdate, { confirm: true })
+            assert.strictEqual(landed.count, 1, 'the probe answered for an update that took one land in')
+            const note = Option.getOrNull(yield* BuiltinCopies.carryOf({ home: dirs.home, plugin: 'note' }))
+            assert.isNotNull(note, 'the update ran the carry over the copy this installation runs')
+            assert.strictEqual(note?.directory, copy.target, 'and the note it left speaks of that copy')
+            assert.strictEqual(note?.base, base.integrity, 'against the version the change was made against')
+
+            // A land that took nothing in carries nothing: the record is not read, and no note is written.
+            yield* fs.remove(path.join(dirs.home, 'plugin-updates'), { recursive: true })
+            yield* Ref.set(count, 0)
+            assert.strictEqual((yield* kernel.invoke(installationUpdate, { confirm: true })).count, 0)
+            assert.isTrue(Option.isNone(yield* BuiltinCopies.carryOf({ home: dirs.home, plugin: 'note' })))
+          }),
+        })
+      }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
+    boots,
   )
 })

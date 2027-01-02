@@ -76,6 +76,7 @@ const detail = (configSchema: Schema.Json, config: Schema.Json | null): PluginDe
   gallery: [],
   pitch: null,
   useCases: [],
+  builtinEdit: null,
 })
 
 const loaded = (plugins: ReadonlyArray<PluginSummary>) => PluginManagerMessage.Loaded({ plugins })
