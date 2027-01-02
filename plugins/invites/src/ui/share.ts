@@ -929,6 +929,12 @@ const styles = {
     minWidth: 0,
     marginInlineStart: 'auto',
   }),
+  /** Red trash icon button beside a row's role select: removes a person's access or revokes an invitation. */
+  dangerIcon: css.class({
+    width: '28px',
+    paddingInline: 0,
+    phone: { width: 'tap' },
+  }),
   // The sheet's foot: the approval summary on the left, Copy link on the right; a phone stacks them, Copy link full width.
   foot: css.class({
     display: 'flex',
@@ -1046,7 +1052,7 @@ const initials = (name: string) => TextKit.initials(name) || '?'
 const needsReach = (model: Model): boolean =>
   model.reach.origin === null && model.reach.tunnel && typeof globalThis.location !== 'undefined' && onServerMachine(globalThis.location.hostname)
 
-/** One role select per row; its last choice removes access (Docs' Remove access, Figma's "Remove"). */
+/** One role select per row, with only the role choices (revoke sits beside it as a red trash icon button). */
 const roleSelect = (
   h: Html.H<ShareMessage>,
   options: {
@@ -1055,7 +1061,6 @@ const roleSelect = (
     readonly rights: ReadonlyArray<string>
     readonly participant: string
     readonly invite: string | null
-    readonly removeLabel: string
     readonly disabled: boolean
     readonly options?: ReadonlyArray<{ readonly value: RoleChoice; readonly label: string }>
   },
@@ -1067,14 +1072,31 @@ const roleSelect = (
       label: `Access for ${options.label}`,
       value: choiceOf(options.rights),
       disabled: options.disabled,
-      options: [
-        ...(options.options ?? roleChoicesFor(options.participant)),
-        ...(choiceOf(options.rights) === 'editor' ? [editorOption] : []),
-        { value: 'remove', label: options.removeLabel },
-      ],
+      options: [...(options.options ?? roleChoicesFor(options.participant)), ...(choiceOf(options.rights) === 'editor' ? [editorOption] : [])],
     },
     onEmit: ({ value }) => ShareMessage.PickedRole({ participant: options.participant, label: options.label, value, invite: options.invite }),
   })
+
+/** Red trash icon button beside a row's role select: asks, then removes access or revokes the invitation. */
+const revokeIconButton = (
+  h: Html.H<ShareMessage>,
+  options: {
+    readonly attr: 'revoke-access' | 'remove-guest'
+    readonly label: string
+    readonly tip: string
+    readonly disabled: boolean
+    readonly change: ShareChange
+  },
+) =>
+  h.button
+    .attr('type', 'button')
+    .class(classes(buttonClasses.dangerGhost, styles.dangerIcon, phoneTargets))
+    .attr('data-share', options.attr)
+    .attr('aria-label', options.label)
+    .attr('data-tip', options.tip)
+    .disabled(options.disabled)
+    .on('click', ShareMessage.Asked({ change: options.change }))
+    .children(h.span.class(iconMasks.trash).attr('aria-hidden', 'true'))
 
 const personRow = (
   h: Html.H<ShareMessage>,
@@ -1752,15 +1774,23 @@ const sheetView = (h: Html.H<ShareMessage>, model: Model, access: typeof ThreadA
               role: managing ? 'owner' : choiceOf(grant.rights),
               control: managing
                 ? h.span.class(styles.fixed).children('Owner')
-                : roleSelect(h, {
-                    id: grant.participant,
-                    label,
-                    rights: grant.rights,
-                    participant: grant.participant,
-                    invite: null,
-                    removeLabel: 'Remove access',
-                    disabled: model.busy,
-                  }),
+                : h.span.class(styles.controls).children(
+                    roleSelect(h, {
+                      id: grant.participant,
+                      label,
+                      rights: grant.rights,
+                      participant: grant.participant,
+                      invite: null,
+                      disabled: model.busy,
+                    }),
+                    revokeIconButton(h, {
+                      attr: 'revoke-access',
+                      label: `Remove access for ${label}`,
+                      tip: 'Remove access',
+                      disabled: model.busy,
+                      change: { _tag: 'Unshare', thread: model.threadId, participant: grant.participant, label },
+                    }),
+                  ),
             })
           }),
           ...guests.map(invite => {
@@ -1809,8 +1839,14 @@ const sheetView = (h: Html.H<ShareMessage>, model: Model, access: typeof ThreadA
                   rights: grantOf(invite),
                   participant: granteeOf(invite),
                   invite: invite.id,
-                  removeLabel: 'Revoke',
                   disabled: model.busy,
+                }),
+                revokeIconButton(h, {
+                  attr: 'revoke-access',
+                  label: `Revoke ${label}`,
+                  tip: 'Revoke',
+                  disabled: model.busy,
+                  change: { _tag: 'Revoke', thread: model.threadId, ids: [invite.id], label },
                 }),
               ),
             })
@@ -1830,17 +1866,13 @@ const sheetView = (h: Html.H<ShareMessage>, model: Model, access: typeof ThreadA
               role: choiceOf(grantOf(invite)),
               control: h.span.class(styles.controls).children(
                 h.span.class(styles.fixed).children(roleLabelOf(invite)),
-                h.button
-                  .attr('type', 'button')
-                  .class(buttonClasses.ghostSm)
-                  .attr('data-share', 'remove-guest')
-                  .attr('aria-label', `Remove ${label}`)
-                  .disabled(model.busy)
-                  .on(
-                    'click',
-                    ShareMessage.Asked({ change: { _tag: 'RemoveGuest', thread: model.threadId, invite: invite.id, guest: guest.participant, label } }),
-                  )
-                  .children('Remove'),
+                revokeIconButton(h, {
+                  attr: 'remove-guest',
+                  label: `Remove ${label}`,
+                  tip: 'Remove',
+                  disabled: model.busy,
+                  change: { _tag: 'RemoveGuest', thread: model.threadId, invite: invite.id, guest: guest.participant, label },
+                }),
               ),
             })
           }),
@@ -2163,15 +2195,6 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
     CopyLink: $ => ($.model.minted === null ? $ : $.run(CopyShareLink.make({ thread: $.model.threadId, link: $.model.minted.link, from: 'name' }))),
     Copied: ($, { copied }) => (copied ? $.evolve({ copied: true }) : $.evolve({ error: 'This browser refused the clipboard: select the link and copy it.' })),
     PickedRole: ($, { participant, label, value, invite }) => {
-      if (value === 'remove')
-        return $.evolve({ error: '' }).run(
-          AskShareChange.make({
-            change:
-              invite === null
-                ? { _tag: 'Unshare', thread: $.model.threadId, participant, label }
-                : { _tag: 'Revoke', thread: $.model.threadId, ids: [invite], label },
-          }),
-        )
       const role = decodeRole(value)
       if (role._tag === 'None') return $
       // An invitation's grant keeps the end it was made with (a phone's added thread, M71); a person's share is as before.

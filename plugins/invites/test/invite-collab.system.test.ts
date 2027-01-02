@@ -470,8 +470,7 @@ describe('web: two browsers, one invitation', () => {
           // and offers the sign-in screen.
           yield* Effect.promise(() => owner.locator('[data-share="open"]').click())
           const beaRow = owner.locator('[data-share-invite]', { hasText: 'Bea' })
-          yield* Effect.promise(() => beaRow.locator('[data-select-field^="share-role-"]').click())
-          yield* Effect.promise(() => owner.locator('[data-select-option^="share-role-"][data-value="remove"]').click())
+          yield* Effect.promise(() => beaRow.locator('[data-share="revoke-access"]').click())
           yield* waitFor(owner, '#page-dialog')
           stage = 'after the revoke,'
           yield* Effect.promise(() => owner.locator('#page-dialog-confirm').click())

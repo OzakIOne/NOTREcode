@@ -245,13 +245,13 @@ describe('Share', () => {
       // Allow on an ask to edit gives read and edit: the row says so, never View, and shows when it ends.
       s.expect(Locator.attr('data-share-person', 'cam')).toHaveAttribute('data-role', 'editor')
       s.expect(Locator.attr('data-share-person', 'cam')).toHaveText(/Cam\s*Until 7 d from now/)
-      s.childEmit(SelectField, 'role-cam', SelectFieldEvents.Changed({ value: 'remove' }))
+      s.click(Locator.inside(Locator.attr('data-share-person', 'cam'), Locator.attr('data-share', 'revoke-access')))
       s.expectHas(AskShareChange.make({ change: { _tag: 'Unshare', thread: 't1', participant: 'cam', label: 'Cam' } }))
       s.resolve(AskShareChange, ShareMessage.Cancelled())
     }),
   )
 
-  it.effect('a role changes in place, and the last choice removes after asking', () =>
+  it.effect('a role changes in place, and the red trash button beside it removes access after asking', () =>
     Effect.gen(function* () {
       const s = yield* openSheet
       s.childEmit(SelectField, 'role-bea', SelectFieldEvents.Changed({ value: 'commenter' }))
@@ -265,10 +265,14 @@ describe('Share', () => {
       s.expectHas(RunShareChange.make({ change: { _tag: 'Role', thread: 't1', participant: 'guest:inv_lee:*', label: 'Lee', role: 'member' } }))
       s.resolve(RunShareChange, ShareMessage.Changed({ notice: 'Lee: Prompt agents.' }))
       s.resolve(LoadShare, shared)
-      s.childEmit(SelectField, 'role-inv_lee', SelectFieldEvents.Changed({ value: 'remove' }))
+      const revokeLee = Locator.inside(Locator.attr('data-share-invite', 'inv_lee'), Locator.attr('data-share', 'revoke-access'))
+      s.expect(revokeLee).toHaveAttribute('aria-label', 'Revoke Lee')
+      s.click(revokeLee)
       s.expectHas(AskShareChange.make({ change: { _tag: 'Revoke', thread: 't1', ids: ['inv_lee'], label: 'Lee' } }))
       s.resolve(AskShareChange, ShareMessage.Cancelled())
-      s.childEmit(SelectField, 'role-bea', SelectFieldEvents.Changed({ value: 'remove' }))
+      const removeBea = Locator.inside(Locator.attr('data-share-person', 'bea'), Locator.attr('data-share', 'revoke-access'))
+      s.expect(removeBea).toHaveAttribute('aria-label', 'Remove access for Bea')
+      s.click(removeBea)
       s.expectHas(AskShareChange.make({ change: { _tag: 'Unshare', thread: 't1', participant: 'bea', label: 'Bea' } }))
       s.resolve(AskShareChange, ShareMessage.Confirmed({ change: { _tag: 'Unshare', thread: 't1', participant: 'bea', label: 'Bea' } }))
       s.expectHas(RunShareChange.make({ change: { _tag: 'Unshare', thread: 't1', participant: 'bea', label: 'Bea' } }))
