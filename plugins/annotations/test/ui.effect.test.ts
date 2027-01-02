@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { PluginComposer } from '@notrecode/web-plugin/composer'
-import { fileInput } from '@notrecode/threads/web/answer-files'
+import { fileInput, UploadAnswer } from '@notrecode/threads/web/answer-files'
 import { Subscription } from '@effect/ui'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
@@ -332,6 +332,60 @@ describe('the timeline layer', () => {
       s.click(Locator.attr('data-annotations', 'save'))
       s.expectHas(WriteDraft.make({ threadId: 't1', write: { _tag: 'Add', text: 'the retry loop', comment: 'why three?', messageId: 'm1' } }))
       s.resolve(WriteDraft, LayerMessage.Answered())
+    }),
+  )
+
+  // Owner 2027-01-02 (ask ns1v9gaw): "UX sucks when uploading somth in an annotation ... cant we just make it like the chat
+  // composer??" A picture showed as a small "Preparing" row under the field, "Uploading… You can send when it is done."
+  // under it, and a greyed Annotate.
+  it.effect("a picture attached to a comment shows in the composer's tray above it, and Annotate pressed during its upload saves once it is stored", () =>
+    Effect.gen(function* () {
+      const s = yield* layer()
+      s.mounted(Surface, { _tag: 'Selected', passage })
+      s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
+      s.mounted(FocusField)
+      s.fireElement(PluginComposer.Editor, Locator.attr('data-annotations', 'comment-field'), 'draft-input', { value: 'this one' })
+      const shot = new File([new Uint8Array(2048)], 'shot.png', { type: 'image/png' })
+      s.drop(Locator.attr('data-annotations', 'comment'), { files: [shot] }).expectHas(UploadAnswer.make({ files: [shot], threadId: 't1' }))
+      s.keepPending(UploadAnswer)
+      // The composer's own tray: its full-size tile, drawn from the file at once, says itself that it is not ready.
+      // The composer's own tray draws the file (apps/web/test/answer-files-tray.effect.test.ts), with no line of the box's own.
+      s.expect(HtmlLocator.role('status')).toBeAbsent()
+      s.expect(Locator.attr('data-annotations', 'comment-field')).toHaveAttribute('placeholder', 'Preparing your files…')
+      s.expect(Locator.attr('data-annotations', 'save')).toBeDisabled(false)
+      // A press waits for the file, as the composer holds a send while its files are prepared.
+      s.click(Locator.attr('data-annotations', 'save'))
+      s.expectExact(UploadAnswer.make({ files: [shot], threadId: 't1' }))
+      s.expect(Locator.attr('data-annotations', 'save')).toHaveAttribute('aria-busy', 'true')
+      const stored = { _tag: 'AttachmentRef', uri: 'artifact:shot', mediaType: 'image/png', name: 'shot.png' } as const
+      const preview = { name: 'shot.png', mediaType: 'image/png', size: 2048, dataUrl: 'data:image/png;base64,AA==' }
+      s.resolve(UploadAnswer, { stored: [{ file: shot, attachment: stored, preview }], failed: [], notice: '' })
+      s.expectHas(
+        WriteDraft.make({ threadId: 't1', write: { _tag: 'Add', text: 'the retry loop', comment: 'this one', attachments: [stored], messageId: 'm1' } }),
+      )
+      s.resolve(WriteDraft, LayerMessage.Answered())
+      s.expect(Locator.attr('data-annotations', 'comment')).toBeAbsent()
+    }),
+  )
+
+  it.effect('a held Annotate lets go when the upload fails, and the box says why with Retry', () =>
+    Effect.gen(function* () {
+      const s = yield* layer()
+      s.mounted(Surface, { _tag: 'Selected', passage })
+      s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
+      s.mounted(FocusField)
+      const shot = new File([new Uint8Array(2048)], 'shot.png', { type: 'image/png' })
+      s.drop(Locator.attr('data-annotations', 'comment'), { files: [shot] }).expectHas(UploadAnswer.make({ files: [shot], threadId: 't1' }))
+      s.keepPending(UploadAnswer)
+      s.click(Locator.attr('data-annotations', 'save'))
+      s.resolve(UploadAnswer, { stored: [], failed: [shot], notice: '' })
+      s.expectNone()
+      s.expect(Locator.attr('data-annotations', 'save')).toHaveAttribute('aria-busy', false)
+      s.expect(HtmlLocator.role('alert')).toHaveText(/^Upload failed: shot\.png\./)
+      s.expect(HtmlLocator.role('button', { name: 'Retry' })).toExist()
+      s.expect(Locator.attr('data-annotations', 'comment')).toExist()
     }),
   )
 

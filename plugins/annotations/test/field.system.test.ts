@@ -36,7 +36,7 @@ const selectPassage = (page: Page) =>
 describe('web: annotations', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
-      'an annotation holds a file pasted next to a mention and saves on Enter',
+      "an annotation holds files pasted next to a mention in the chat composer's tray, and saves on Enter",
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors, invoke } = yield* openSession(script, { artifacts })
@@ -65,30 +65,52 @@ describe('web: annotations', () => {
             yield* fill(page, '[data-annotations="comment-field"]', 'Match @file:retry.ts please')
             const field = page.locator('[data-annotations="comment-field"]')
             yield* seeVisible(page, '[data-annotations="comment-field"] [data-token="@file:retry.ts"]')
+            // A picture and a text file pasted at once, as the owner did (ask ns1v9gaw, 2027-01-02).
             yield* Effect.promise(() =>
-              field.evaluate(node => {
+              field.evaluate(async node => {
+                const canvas = document.createElement('canvas')
+                canvas.width = 320
+                canvas.height = 200
+                const paint = canvas.getContext('2d')
+                if (paint !== null) {
+                  paint.fillStyle = '#3b82f6'
+                  paint.fillRect(0, 0, 320, 200)
+                  paint.fillStyle = '#f8fafc'
+                  paint.fillRect(24, 24, 180, 28)
+                }
+                const picture = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'))
                 const data = new DataTransfer()
+                if (picture !== null) data.items.add(new File([picture], 'chart.png', { type: 'image/png' }))
                 data.items.add(new File(['retry count = 3'], 'trace.txt', { type: 'text/plain' }))
                 node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
               }),
             )
-            yield* seeVisible(page, '[data-annotations="comment"] [data-part="pending-file"]', 30_000)
-            yield* Effect.promise(() => page.locator('[data-annotations="save"]:enabled').waitFor())
             const card = page.locator('[data-annotations="comment"]')
+            yield* seeVisible(page, '[data-annotations="comment"] [data-image-number="1"]', 30_000)
+            yield* Effect.promise(() => card.locator('[data-part="pending-file"]:not([aria-busy])').nth(1).waitFor({ timeout: 30_000 }))
+            yield* shoot('files-ready')
             const attach = card.getByRole('button', { name: 'Attach files' })
             assert.strictEqual(yield* Effect.promise(() => attach.getAttribute('data-tip')), 'Attach files')
-            const row = card.locator('[data-part="pending-file"]')
-            const layout = yield* Effect.promise(() =>
-              row.evaluate(node => {
-                const bounds = node.getBoundingClientRect()
-                const remove = node.querySelector('[data-part="tray-remove"]')?.getBoundingClientRect()
-                return { border: getComputedStyle(node).borderTopWidth, left: bounds.left, target: Math.min(remove?.width ?? 0, remove?.height ?? 0) }
-              }),
-            )
-            assert.strictEqual(layout.border, '0px')
-            assert.strictEqual(layout.left, (yield* Effect.promise(() => field.boundingBox()))?.x)
-            if (viewport.touch) assert.isAtLeast(layout.target, 44)
-            yield* shoot('field-after')
+            // The chat composer's tray: its 64 px picture above the words, no line of the box's own, Annotate never greyed.
+            const picture = card.locator('[data-image-number="1"]')
+            const tile = yield* Effect.promise(() => picture.boundingBox())
+            const words = yield* Effect.promise(() => field.boundingBox())
+            assert.strictEqual(tile?.width, 64)
+            assert.isAtMost((tile?.y ?? 0) + (tile?.height ?? 0), words?.y ?? 0, 'the files sit above the words, as in the composer')
+            assert.strictEqual(yield* Effect.promise(() => card.getByRole('status').count()), 0)
+            assert.isTrue(yield* Effect.promise(() => page.locator('[data-annotations="save"]').isEnabled()))
+            if (viewport.touch) {
+              const remove = yield* Effect.promise(() =>
+                card
+                  .locator('[data-part="tray-remove"]')
+                  .first()
+                  .evaluate(node => {
+                    const area = getComputedStyle(node, '::after')
+                    return Math.min(parseFloat(area.width) || 0, parseFloat(area.height) || 0)
+                  }),
+              )
+              assert.isAtLeast(remove, 44)
+            }
             yield* press(page, '[data-annotations="comment-field"]', 'Enter')
             yield* Effect.promise(() => field.waitFor({ state: 'detached' }))
             yield* seeText(page, '[data-annotations="open"]', '1 annotation')
@@ -100,8 +122,11 @@ describe('web: annotations', () => {
             const annotation = saved.annotations[0]
             assert.strictEqual(annotation?.comment, 'Match @file:retry.ts please')
             assert.deepStrictEqual(
-              annotation?.attachments?.map(file => [file.name, file.mediaType, file.size]),
-              [['trace.txt', 'text/plain', 15]],
+              annotation?.attachments?.map(file => [file.name, file.mediaType]),
+              [
+                ['chart.png', 'image/png'],
+                ['trace.txt', 'text/plain'],
+              ],
             )
             yield* Effect.promise(() => page.close())
           }
