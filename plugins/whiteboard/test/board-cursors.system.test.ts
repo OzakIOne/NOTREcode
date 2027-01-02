@@ -46,8 +46,9 @@ const anotherPlace = (text: string) => (text.includes('"_tag":"People"') || text
 const aDrawnShape = (text: string) => text.includes('"type":"rectangle"')
 
 /**
- * Waits until this page heard, after `mark`, every frame the tests ask for, and then lets two frames of paint pass: the
- * picture is of what presence said and the canvas drew, never of a board still catching up.
+ * Waits until this page heard, after `mark`, every frame the tests ask for, then lets two frames of paint pass and the
+ * cursors come to rest: a cursor eases in over a tenth of a second, so the picture is of what presence said, where the
+ * canvas drew it, and never of a board still catching up.
  */
 const heardAfter = (options: {
   readonly page: Page
@@ -66,6 +67,7 @@ const heardAfter = (options: {
       if (Option.isNone(reached)) return yield* Effect.die(new Error(`${options.step}: the page never heard it`))
     }
     yield* Effect.promise(() => options.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))))
+    yield* Effect.promise(() => options.page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined)))))
   })
 
 /** A rectangle drawn at `across` of the board's width and `down` of its height, in the empty part a person picks. */
@@ -82,6 +84,29 @@ const drawBox = (page: Page, across: number, down: number) =>
       await page.mouse.up()
     })
   })
+
+/**
+ * How the name's pill reads on the white a board starts on: the contrast a person needs to see whose cursor it is, in the
+ * colour the board draws, not the pale one the editor painted by itself before it.
+ */
+const onWhite = (page: Page) =>
+  Effect.promise(() =>
+    page
+      .locator('[data-board-cursor] .board-cursor-name')
+      .first()
+      .evaluate(name => {
+        const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+        if (probe === null) return 0
+        probe.fillStyle = getComputedStyle(name).backgroundColor
+        probe.fillRect(0, 0, 1, 1)
+        const [red = 0, green = 0, blue = 0] = probe.getImageData(0, 0, 1, 1).data
+        const channel = (value: number) => {
+          const at = value / 255
+          return at <= 0.03928 ? at / 12.92 : ((at + 0.055) / 1.055) ** 2.4
+        }
+        return 1.05 / (0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue) + 0.05)
+      }),
+  )
 
 describe('web: the people on a shared board', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
@@ -140,6 +165,10 @@ describe('web: the people on a shared board', () => {
           // Sam's editor lists Lee among the people here: a face with the initial, the full name on the cursor.
           yield* waitFor(samDesktop, '.UserList__collaborator')
           assert.strictEqual(yield* Effect.promise(() => samDesktop.locator('.UserList .Avatar').first().innerText()), 'L')
+          // The cursor and the name beside it are the board's own, in the palette's colour, which reads on white.
+          yield* waitFor(samDesktop, '[data-board-cursor] .board-cursor-name')
+          assert.strictEqual(yield* Effect.promise(() => samDesktop.locator('[data-board-cursor] .board-cursor-name').first().innerText()), 'Lee')
+          assert.isAtLeast(yield* onWhite(samDesktop), 3, 'the name reads on white')
           yield* shoot(samDesktop, 'wb-cursors-desktop.png')
 
           // A phone's editor has no list of faces: it is shot once the server told it where Lee is and it drew that.
