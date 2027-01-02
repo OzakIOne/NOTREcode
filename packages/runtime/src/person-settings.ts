@@ -303,7 +303,9 @@ const profileChanges = Effect.fn('profile settings changes')(function* (options:
 }) {
   const { store, target, before, after } = options
   const next = readingAs(store, target, after)
-  const settings = (over: ConfigStoreShape, name: string | undefined) => profileSettings({ store: over, project: options.project, name })
+  // A profile is looked up in the project whose folder holds it: the one a `projects.<project>` choice or a project's own file names.
+  const own = 'project' in target && target.project !== null ? target.project : options.project
+  const settings = (over: ConfigStoreShape, name: string | undefined, project = own) => profileSettings({ store: over, project, name })
   const compared: Array<readonly [Effect.Effect<JsonObject | undefined>, Effect.Effect<JsonObject | undefined>]> = []
   if (target.scope === 'profile') {
     const recomposed =
@@ -312,8 +314,10 @@ const profileChanges = Effect.fn('profile settings changes')(function* (options:
   } else {
     const was = choices(before)
     const now = choices(after)
-    for (const place of new Set([...was.keys(), ...now.keys()]))
-      if (was.get(place) !== now.get(place)) compared.push([settings(store, was.get(place)), settings(store, now.get(place))])
+    for (const place of new Set([...was.keys(), ...now.keys()])) {
+      const project = place.startsWith('projects.') ? place.slice('projects.'.length) : own
+      if (was.get(place) !== now.get(place)) compared.push([settings(store, was.get(place), project), settings(store, now.get(place), project)])
+    }
   }
   const read = yield* Effect.forEach(compared, pair => Effect.all(pair))
   const changes = read.flatMap(([from, to]): ReadonlyArray<ProfileChange> => (from === undefined || to === undefined ? [] : [{ before: from, after: to }]))

@@ -125,6 +125,14 @@ describe('the owner’s agent in full access and the settings a profile brings',
     }),
   )
 
+  it.effect('choosing for another project reads the profile kept in that project’s folder', () =>
+    Effect.gen(function* () {
+      const elsewhere: ConfigTarget = { scope: 'profile', name: 'far', project: '/work/other' }
+      const kept: ReadonlyArray<readonly [ConfigTarget, JsonObject]> = [[elsewhere, profile('far', { config: budget })]]
+      yield* refusedNaming(store => store.write(installation, { profile: { projects: { '/work/other': 'far' } } }), kept, 'budgets.limits')
+    }),
+  )
+
   it.effect('a profile that cannot be read is refused even in full access', () =>
     Effect.gen(function* () {
       const { store, asAgent } = yield* world([[profileAt('broken'), profile('broken', { version: 9 })]])
