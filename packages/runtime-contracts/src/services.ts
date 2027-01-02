@@ -325,6 +325,8 @@ export interface TrustPolicy {
 export interface TrustStoreShape {
   /** `trusted | untrusted | changed` for a project path, with what would load. Read-only. */
   readonly status: (project: string) => Effect.Effect<TrustReport, TrustError>
+  /** The projects a person granted trust to, by canonical path, whatever their state now. Read-only. */
+  readonly granted: Effect.Effect<ReadonlyArray<string>, TrustError>
   /** Records a human grant pinned to the current fingerprint. */
   readonly grant: (input: { readonly project: string; readonly confirm: boolean }) => Effect.Effect<TrustReport, TrustError>
   /** Forgets the grant for a project. */

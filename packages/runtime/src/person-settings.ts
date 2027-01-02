@@ -296,6 +296,8 @@ interface ProfileChange {
 const profileChanges = Effect.fn('profile settings changes')(function* (options: {
   readonly store: ConfigStoreShape
   readonly project: string | null
+  /** The other projects whose profiles may load: a choice for the whole installation applies in each of them too. */
+  readonly projects: Effect.Effect<ReadonlyArray<string>>
   readonly target: ConfigTarget
   readonly before: JsonObject | undefined
   readonly after: JsonObject | undefined
@@ -306,17 +308,39 @@ const profileChanges = Effect.fn('profile settings changes')(function* (options:
   // A profile is looked up in the project whose folder holds it: the one a `projects.<project>` choice or a project's own file names.
   const own = 'project' in target && target.project !== null ? target.project : options.project
   const settings = (over: ConfigStoreShape, name: string | undefined, project = own) => profileSettings({ store: over, project, name })
+  /**
+   * The other projects that keep profiles of their own: there a home profile resolves with their copy of it, or of
+   * one it builds on, beneath it. `undefined` when one of them cannot be listed; a folder that is gone keeps none.
+   */
+  const keeping = Effect.fn('projects keeping profiles')(function* () {
+    const others = (yield* options.projects).filter(project => project !== own)
+    const listed = yield* Effect.forEach(others, project =>
+      Effect.option(Effect.map(store.listProfiles({ project }), found => (found.length > 0 ? [project] : []))),
+    )
+
+    return listed.every(Option.isSome) ? listed.flatMap(each => Option.getOrElse(each, () => [])) : undefined
+  })
   const compared: Array<readonly [Effect.Effect<JsonObject | undefined>, Effect.Effect<JsonObject | undefined>]> = []
+  const unlisted = (): readonly [Effect.Effect<undefined>, Effect.Effect<undefined>] => [Effect.succeed(undefined), Effect.succeed(undefined)]
   if (target.scope === 'profile') {
     const recomposed =
       before === undefined ? (yield* options.referred).has(target.name) : composition.some(field => !Equal.equals(before[field], after?.[field]))
+    const elsewhere = recomposed && target.project === null ? yield* keeping() : []
     if (recomposed) compared.push([settings(store, target.name), settings(next, target.name)])
+    if (elsewhere === undefined) compared.push(unlisted())
+    else for (const project of elsewhere) compared.push([settings(store, target.name, project), settings(next, target.name, project)])
   } else {
     const was = choices(before)
     const now = choices(after)
     for (const place of new Set([...was.keys(), ...now.keys()])) {
+      const [from, to] = [was.get(place), now.get(place)]
+      if (from === to) continue
       const project = place.startsWith('projects.') ? place.slice('projects.'.length) : own
-      if (was.get(place) !== now.get(place)) compared.push([settings(store, was.get(place), project), settings(store, now.get(place), project)])
+      compared.push([settings(store, from, project), settings(store, to, project)])
+      if (target.scope !== 'installation' || place !== 'default') continue
+      const elsewhere = yield* keeping()
+      if (elsewhere === undefined) compared.push(unlisted())
+      else for (const other of elsewhere) compared.push([settings(store, from, other), settings(store, to, other)])
     }
   }
   const read = yield* Effect.forEach(compared, pair => Effect.all(pair))
@@ -338,6 +362,8 @@ const guarded = (options: {
   readonly project: string | null
   /** The profile this process was started with (`NOTRECODE_PROFILE`). */
   readonly requested: string | undefined
+  /** The projects a person trusted, whose own profiles load there. None by default. */
+  readonly projects?: Effect.Effect<ReadonlyArray<string>>
 }): ConfigStoreShape => {
   const { store, catalog } = options
   const refuse = (target: ConfigTarget, key: string) =>
@@ -373,7 +399,15 @@ const guarded = (options: {
     const chosen =
       covered && allowed.key.startsWith('profile.')
         ? []
-        : yield* profileChanges({ store, project: options.project, target, before, after, referred: referredTo(options) })
+        : yield* profileChanges({
+            store,
+            project: options.project,
+            projects: options.projects ?? Effect.succeed([]),
+            target,
+            before,
+            after,
+            referred: referredTo(options),
+          })
     if (chosen === undefined) return { refused: yield* unreadable, passed: [] }
     const passed: Array<string> = []
     // In order: each asks only for what the ones before it did not already let through.

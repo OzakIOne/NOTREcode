@@ -607,6 +607,7 @@ export const makeProjectTrust = Effect.fn('project trust store')(function* (opti
 
   return {
     status,
+    granted: guarded(Effect.map(readStore({ fs, file: storeFile }), Record.keys)),
     grant,
     revoke,
     setReaction: (next: TrustReaction) => Ref.set(reaction, Option.some(next)),

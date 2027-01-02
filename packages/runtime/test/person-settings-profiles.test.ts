@@ -33,6 +33,16 @@ const seeded: ReadonlyArray<readonly [ConfigTarget, JsonObject]> = [
   [profileAt('mine'), profile('mine', { use: [] })],
 ]
 
+/**
+ * Projects a person trusted: this process runs in `/work/here`; `/work/other` keeps profiles when a test puts some
+ * there, `/work/gone` has no folder.
+ */
+const trusted = ['/work/here', '/work/other', '/work/gone']
+const keptIn = (name: string, rest: JsonObject): readonly [ConfigTarget, JsonObject] => [
+  { scope: 'profile', name, project: '/work/other' },
+  profile(name, rest),
+]
+
 const ownersAgent = agent('agent:default', { onBehalfOf: human('local').participant, scope: { thread: 'T1' }, correlationId: 'set' })
 const owner = human('local')
 
@@ -59,7 +69,14 @@ const world = Effect.fn('profiles world')(function* (initial: ReadonlyArray<read
   const notices = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
   const kernel = yield* makeKernel([gate(notices)])
   const plain = yield* ConfigStores.memory([...seeded, ...initial])
-  const store = PersonSettings.guarded({ store: plain, catalog, running: Effect.succeed({ plugins: { builtin: {} } }), project: null, requested: undefined })
+  const store = PersonSettings.guarded({
+    store: plain,
+    catalog,
+    running: Effect.succeed({ plugins: { builtin: {} } }),
+    project: '/work/here',
+    requested: undefined,
+    projects: Effect.succeed(trusted),
+  })
   const as =
     (who: Parameters<typeof withInvocation>[0]) =>
     <A, E>(effect: Effect.Effect<A, E>) =>
@@ -130,6 +147,35 @@ describe('the owner’s agent in full access and the settings a profile brings',
       const elsewhere: ConfigTarget = { scope: 'profile', name: 'far', project: '/work/other' }
       const kept: ReadonlyArray<readonly [ConfigTarget, JsonObject]> = [[elsewhere, profile('far', { config: budget })]]
       yield* refusedNaming(store => store.write(installation, { profile: { projects: { '/work/other': 'far' } } }), kept, 'budgets.limits')
+    }),
+  )
+
+  it.effect('a choice for the whole installation is judged as each trusted project resolves it', () =>
+    Effect.gen(function* () {
+      yield* refusedNaming(store => store.write(installation, { profile: { default: 'shared' } }), [keptIn('shared', { config: budget })], 'budgets.limits')
+    }),
+  )
+
+  it.effect('a home profile of the same name applies over the project’s copy, whose settings still count', () =>
+    Effect.gen(function* () {
+      const both = [keptIn('shared', { config: budget }), [profileAt('shared'), profile('shared', { config: harmless })] as const]
+      yield* refusedNaming(store => store.write(installation, { profile: { default: 'shared' } }), both, 'budgets.limits')
+    }),
+  )
+
+  it.effect('what a home profile builds on is judged as each trusted project resolves it', () =>
+    Effect.gen(function* () {
+      yield* refusedNaming(
+        store => store.write(profileAt('mine'), profile('mine', { use: ['base'] })),
+        [keptIn('base', { config: budget }), [{ scope: 'profile', name: 'base', project: '/work/here' }, profile('base')]],
+        'budgets.limits',
+      )
+    }),
+  )
+
+  it.effect('a trusted project whose folder is gone does not block a choice', () =>
+    Effect.gen(function* () {
+      yield* passesTellingOnce(store => store.write(installation, { profile: { default: 'plain' } }), [])
     }),
   )
 

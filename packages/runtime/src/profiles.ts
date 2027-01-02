@@ -749,6 +749,8 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             running: currentConfig,
             project: paths.project,
             requested: Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_PROFILE'))),
+            // A trust store that cannot be read trusts nobody, so no other project's profile loads.
+            projects: Effect.orElseSucceed(trust.granted, () => []),
           }),
         ),
         approvedChangesLayer(issuer),
