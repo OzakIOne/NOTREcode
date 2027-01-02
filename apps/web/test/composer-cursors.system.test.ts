@@ -64,7 +64,15 @@ const waitForField = (page: Page) =>
     ),
   )
 
-const waitForText = (page: Page, predicate: string) => Effect.promise(() => page.waitForFunction(predicate, undefined, { timeout: 30_000 }))
+/**
+ * Waits until the composer's field holds `expected`. A predicate given as a string is `eval`ed inside the page, which the
+ * served page's own security policy refuses (`script-src` carries no `unsafe-eval`): the function form is handed to the
+ * page as a function, so the policy never sees an evaluation.
+ */
+const waitForText = (page: Page, expected: string) =>
+  Effect.promise(() =>
+    page.waitForFunction((value: string) => document.querySelector<HTMLTextAreaElement>('#message-draft')?.value === value, expected, { timeout: 30_000 }),
+  )
 
 const CreatedThread = Schema.Struct({ id: Schema.String })
 const ShownThread = Schema.Struct({ thread: Schema.Struct({ panel: Schema.String }) })
@@ -109,16 +117,10 @@ describe('composer sharing through the thread view', () => {
           yield* Effect.all([waitForField(alpha), waitForField(bea)], { concurrency: 'unbounded' })
 
           yield* fill(alpha, '#message-draft', 'hello ')
-          yield* waitForText(bea, `document.querySelector('#message-draft').value === 'hello '`)
+          yield* waitForText(bea, 'hello ')
           yield* press(bea, '#message-draft', 'End')
           yield* Effect.promise(() => bea.keyboard.type('world', { delay: 20 }))
-          yield* Effect.all(
-            [
-              waitForText(alpha, `document.querySelector('#message-draft').value === 'hello world'`),
-              waitForText(bea, `document.querySelector('#message-draft').value === 'hello world'`),
-            ],
-            { concurrency: 'unbounded' },
-          )
+          yield* Effect.all([waitForText(alpha, 'hello world'), waitForText(bea, 'hello world')], { concurrency: 'unbounded' })
 
           // Each caret carries the other person's name.
           yield* Effect.all(
@@ -131,13 +133,7 @@ describe('composer sharing through the thread view', () => {
 
           // Whoever presses Send sends as themselves, and the cleared field reaches the other person.
           yield* press(alpha, '#message-draft', 'Enter')
-          yield* Effect.all(
-            [
-              waitForText(alpha, `document.querySelector('#message-draft').value === ''`),
-              waitForText(bea, `document.querySelector('#message-draft').value === ''`),
-            ],
-            { concurrency: 'unbounded' },
-          )
+          yield* Effect.all([waitForText(alpha, ''), waitForText(bea, '')], { concurrency: 'unbounded' })
           yield* seeText(alpha, '#messages', 'hello world')
           assert.deepStrictEqual(pageErrors, [])
         }).pipe(Effect.scoped),
