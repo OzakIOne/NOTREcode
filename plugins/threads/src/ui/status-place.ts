@@ -16,7 +16,7 @@ const roomVariable = '--status-room'
 /** How tall the open box is, on the buttons of the composer's edge (`thread-edge.ts`): they stand on a phone's sheet. */
 const sheetVariable = '--status-sheet'
 
-/** The gap between the box and the line under it, and under the header. */
+/** The gap between the box and the thread's header over it. Under the box there is none: its foot stands on the line. */
 const gap = 4
 
 /** Two rows a finger can press: in a window too short for the box and what is under it, it still shows and scrolls. */
@@ -27,12 +27,21 @@ interface Edges {
   readonly bottom: number
 }
 
-/** The box's distance over the column, or `null` when the line is out of sight; at most half the conversation, so the rows keep room. */
-const over = (options: { readonly line: Edges; readonly column: Edges; readonly conversation: Edges }): number | null => {
-  const { line, column, conversation } = options
+/**
+ * The box's distance over the column, or `null` when the line is out of sight; at most half the conversation, so the rows
+ * keep room. Its foot lands on the line's own top edge: the line's card is filled and stands over the messages, so any
+ * distance over it would draw a band of a message between the box and the line. A line with nothing to say takes no room
+ * at all (`timeline-component.ts`, and its element is not even drawn then): the box rides past the column's edge row and
+ * lands on the message box itself, so the strip the row's buttons float over keeps no message of its own either
+ * (plans/17 Q67).
+ */
+const over = (options: { readonly line: Edges | null; readonly composer: Edges; readonly column: Edges; readonly conversation: Edges }): number | null => {
+  const { line, composer, column, conversation } = options
+  // Nothing to say, or no line at all: no lane stands under the box, so the message box itself is the edge it ends on.
+  if (line === null || line.bottom <= line.top) return Math.round(column.top - composer.top)
   // In sight: it starts between the header and the composer's column, whose edge row it stands in at the newest message.
-  const seen = line.bottom > line.top && line.top >= conversation.top && line.top <= column.top
-  return seen ? Math.round(Math.min(column.top - line.top + gap, (conversation.bottom - conversation.top) / 2)) : null
+  const seen = line.top >= conversation.top && line.top <= column.top
+  return seen ? Math.round(Math.min(column.top - line.top, (conversation.bottom - conversation.top) / 2)) : null
 }
 
 /** The room between the header and where the box ends, for a box `over` the column (`null`: the line is out of sight). */
@@ -53,8 +62,9 @@ const styles = {
       position: 'absolute',
       // The composer's own edges (`columnBase`): the box is the rows' one frame, so its titles start where a bar's do.
       insetInline: '24px',
-      // Right on the thread's line, wherever it is (`place` below); with the line out of sight, right on the column's gutter, so no text shows between.
-      bottom: 'calc(100% + var(--status-over, 0px))',
+      // Right on the thread's line, wherever it is (`place` below); a line with nothing to say leaves the box on the
+      // message box itself, so no text shows between the two.
+      bottom: 'calc(var(--status-over, 0px) + 100%)',
       // The dock's gap to the card is not the box's: the measured distance is the whole of it.
       marginBottom: 0,
       zIndex: 3,
@@ -101,21 +111,25 @@ const follow = (status: HTMLElement): Effect.Effect<void, never, Scope.Scope> =>
       const conversation = status.closest<HTMLElement>('[data-part="conversation"]')
       if (column === null || conversation === null) return () => undefined
       const place = () => {
-        const line = conversation.querySelector(`[data-part="thread-line"][aria-controls="${CSS.escape(status.id)}"]`)
+        // The line's place, not the line: a line with nothing to say is not drawn at all, and its lane takes no room.
+        const lane = conversation.querySelector('[data-part="thread-lane"]')?.getBoundingClientRect()
         const edges = { column: column.getBoundingClientRect(), conversation: conversation.getBoundingClientRect() }
-        const above =
-          line === null
-            ? null
-            : over({
-                line: line.getBoundingClientRect(),
-                ...edges,
-              })
+        // A message box that is not drawn leaves the box in the flow, where the panel drew it.
+        const card = column.querySelector('[data-part="composer-card"]')?.getBoundingClientRect()
+        const above = over({
+          line: lane ?? null,
+          composer: card ?? { top: edges.column.top, bottom: edges.column.bottom },
+          ...edges,
+        })
         status.style.setProperty(roomVariable, `${String(room({ over: above, ...edges }))}px`)
         if (above === null) status.style.removeProperty(overVariable)
         else status.style.setProperty(overVariable, `${String(above)}px`)
-        column
-          .querySelector<HTMLElement>('[data-part="thread-edge"]')
-          ?.style.setProperty(sheetVariable, `${String(Math.ceil(status.getBoundingClientRect().height))}px`)
+        const edge = column.querySelector<HTMLElement>('[data-part="thread-edge"]')
+        if (edge === null) return
+        edge.style.setProperty(sheetVariable, `${String(Math.ceil(status.getBoundingClientRect().height))}px`)
+        // The row's buttons stand on the box's top edge while it is open (`thread-edge.ts`): the row needs the box's
+        // height and the distance its foot rides over the column, or it would sit that far too low.
+        edge.style.setProperty(overVariable, `${String(above ?? 0)}px`)
       }
       let frame = 0
       const later = () => {

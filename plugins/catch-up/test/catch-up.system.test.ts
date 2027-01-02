@@ -181,6 +181,44 @@ const endsOnTheMessageBox = (page: Page) =>
     assert.isTrue(between !== null && between >= -1 && between <= 34, `Status ends on the message box (${String(between)} px over it)`)
   })
 
+/**
+ * Nothing of a message shows between the open Status and the message box, whatever the thread's line says: the box's foot
+ * ends on the message box (a line with nothing to say takes no room, `timeline-component.ts`), and the way back stands on
+ * the box's own top edge, never in a strip under it, its right end on the column's edge. Every point of that band, across
+ * the box's width and beside its buttons, is the box or its row, never a message: the owner's picture of the far thread
+ * showed "Away 4" cut in half in the strip, beside Newest.
+ */
+const noMessageBetween = (page: Page) =>
+  Effect.gen(function* () {
+    const found = yield* Effect.promise(() =>
+      page.evaluate(() => {
+        const status = document.querySelector('[data-part="thread-status"][data-open]')?.getBoundingClientRect()
+        const card = document.querySelector('[data-part="composer-card"]')?.getBoundingClientRect()
+        const row = document.querySelector('[data-part="thread-edge"]')?.getBoundingClientRect()
+        if (status === undefined || card === undefined) return ['Status and the message box are not drawn']
+        const found: string[] = []
+        const band = Math.round(card.top - status.bottom)
+        if (band > 1) found.push(`${String(band)} px of a band over the message box`)
+        // The way back stands on the box's own top edge: its foot is at or over it, never inside the band.
+        if (row !== undefined && row.height > 0 && row.bottom > status.top + 1)
+          found.push(`the way back ends ${String(Math.round(row.bottom - status.top))} px under the box's top edge`)
+        // Its end stands on the column's own: the row's right button lines up with the messages, never past them.
+        if (row !== undefined && row.height > 0 && row.right > Math.max(status.right, card.right) + 1)
+          found.push(`the way back ends ${String(Math.round(row.right - Math.max(status.right, card.right)))} px past the column's right edge`)
+        // Every point from the box's top edge down to the message box: the box or its row answers, never a message.
+        const columns = [status.left + 8, status.left + 24, (status.left + status.right) / 2, status.right - 24, status.right - 8]
+        for (const x of columns) {
+          for (let y = Math.round(status.top); y < Math.round(card.top); y += 2) {
+            const node = document.elementFromPoint(x, y)
+            if (node !== null && node.closest('[id^="thread-scroll"]') !== null) found.push(`a message answers at ${String(Math.round(x))}×${String(y)}`)
+          }
+        }
+        return [...new Set(found)].slice(0, 6)
+      }),
+    )
+    assert.deepStrictEqual(found, [], 'no message shows between the open Status and the message box')
+  })
+
 /** The open Status holds the recap and the paused goal, and each row starts where the one before it ends. */
 const rowsAreOneStack = (page: Page) =>
   Effect.gen(function* () {
@@ -365,6 +403,7 @@ describe('web: what ran while you were away', () => {
           }
           yield* openStatus(back)
           yield* seeText(back, '[data-catch-up="recap"]', `${String(awayCount)} turns`)
+          yield* noMessageBetween(back)
           yield* seeLineOnTop(back)
           const far = yield* place(back)
           assert.strictEqual(far.line, before.seq, 'the line marks the place, not the oldest loaded message')

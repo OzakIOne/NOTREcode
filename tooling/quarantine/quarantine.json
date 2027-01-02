@@ -271,22 +271,6 @@
       "since": "2027-01-01",
       "reason": "alone on a fleet host it failed its own 400 s limit and ended only after 1,571 s; an earlier run was cut at 600 s. It gives no verdict on the reads; why it takes so long is not known. The assertions stay",
       "issue": "plans/17-verification-debt.md Q66"
-    },
-    {
-      "file": "plugins/catch-up/test/catch-up.system.test.ts",
-      "name": "web: what ran while you were away > opens a thread with three unseen turns on the \"Since you left\" line, with its row in Status, and J back to it",
-      "owner": "landing lead",
-      "since": "2027-01-02",
-      "reason": "deterministic, not a flake: with the thread's line standing over the messages (29860391, owner 2026-12-31), the open Status ends 42 px above the message box where the test allows 34, and the band under it shows a message paragraph (probe of fleet run f289af3e0bfa0463: <p>Wrote the first notes (away), line 10.</p> 2 px under Status's foot, the line's button at 6 px, its lane's 32 px after). A product fault, not a stale assertion; the assertions stay",
-      "issue": "plans/17-verification-debt.md Q67"
-    },
-    {
-      "file": "plugins/catch-up/test/catch-up.system.test.ts",
-      "name": "web: what ran while you were away > nothing new, a reply read live, replies missed while hidden, 50 turns away and a phone with a long answer",
-      "owner": "landing lead",
-      "since": "2027-01-02",
-      "reason": "the same file, and it fails behind the first case: one session holds every case and takes the model's answers in order, so a case that leaves early puts every later one an answer out of step and its first wait never sees its reply. Fixed by Q67, no fix of its own; the assertions stay",
-      "issue": "plans/17-verification-debt.md Q67"
     }
   ]
 }

@@ -2003,14 +2003,16 @@ const styles = {
   // The line's place under the last message, held whether it has something to say or not: opencode's lane, so a line
   // that comes or goes never moves the text. It sticks to the scroller's foot, the top of the stack over the message box,
   // and stands over the messages that scroll behind it (owner 2026-12-31: "collé" above the queue, over the text).
+  // It is the line's card and nothing under it: the box open over the messages ends on this lane's top edge
+  // (`status-place.ts`), so no band of a message may stand between the two (plans/17 Q67).
   lane: css.class({
     position: 'sticky',
     bottom: 0,
     zIndex: 3,
     boxSizing: 'content-box',
     height: '32px',
-    paddingBottom: 0.75,
-    // Its foot under the line is filled too: no word of the messages shows between it and the stack.
+    paddingBottom: 0,
+    // A line shorter than the lane leaves no sliver of a message under it.
     '&:has(> [data-part="thread-line"])': { backgroundColor: 'bg' },
     phone: { height: 'tap' },
     // An empty line takes no room, nor the timeline's gap above it: at rest the newest answer's actions sit on the

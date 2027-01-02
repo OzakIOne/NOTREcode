@@ -183,8 +183,23 @@ const styles = {
       translate: 'none',
     },
     // The thread's line stands in the row's place, glued to the stack over the message box: the buttons stand on it.
-    '[data-part="conversation"]:has([data-part="thread-line"]) &': { translate: '0 -38px' },
-    phone: { '[data-part="conversation"]:has([data-part="thread-line"]) &': { translate: '0 -50px' } },
+    '[data-part="conversation"]:has([data-part="thread-line"]) &': { translate: '0 -32px' },
+    phone: { '[data-part="conversation"]:has([data-part="thread-line"]) &': { translate: '0 -44px' } },
+    // The open Status is a box over the messages, its foot on the thread's line or, that line having nothing to say, on
+    // the message box itself: the buttons stand on the box's own top edge, as they do on a phone, so the box never hides
+    // the way back to the newest message (plans/17 Q67).
+    wide: {
+      ':has(> [data-part="thread-status"][data-open]):not(:has(> [data-part="thread-status"] [data-dock-approval])) &': {
+        position: 'absolute',
+        // The box's own inline edges (`status-place.ts`, the composer's `columnBase`): the row ends on the message
+        // column's edge, so its last button lines up with the messages at every width, never 24 px past them.
+        insetInline: '24px',
+        '@container (inline-size < 768px)': { insetInline: '16px' },
+        bottom: 'calc(var(--status-over, 0px) + var(--status-sheet, 0px) + 100% + 4px)',
+        zIndex: 4,
+        translate: 'none',
+      },
+    },
     '&:not(:has(button))': { display: 'none' },
     // At the newest message the thread's line says it already, except in Focus panel, which has no line, and a
     // static band button, which stands there whatever the scroll.
@@ -279,12 +294,6 @@ const styles = {
       },
     },
   }),
-  /**
-   * On a desktop the open list stands where the two newest buttons stand: they wait until it closes, and the scroll rail's arrow
-   * stays for the way down. A phone keeps its way down (`listOpenPhone`): there the open Status is the sheet they stand on.
-   */
-  listOpen: css.class({ '[data-part="conversation"]:has([data-part="thread-status"][data-open]) &': { display: 'none' } }),
-  listOpenPhone: css.class({ '[data-phone] [data-part="conversation"]:has([data-part="thread-status"][data-open]) &': { display: 'inline-flex' } }),
   /** The person's messages: on a phone a circle beside the way down. */
   list: css.class({ phoneLayout: roundButton }),
   /** The words of the way down and of the person's messages, and the way to the own last message: a phone draws none. */
@@ -572,7 +581,7 @@ export const ThreadEdge = Html.component({
             .key('own')
             .attr('type', 'button')
             .attr('data-part', 'thread-own')
-            .class(classes(styles.button, places.own, styles.offPhone, styles.listOpen))
+            .class(classes(styles.button, places.own, styles.offPhone))
             .attr('data-tip', 'Go to your last message')
             .attr('aria-label', 'Last sent: go to your last message')
             .on('click', ThreadEdgeMessage.PressedOwn())
@@ -583,7 +592,7 @@ export const ThreadEdge = Html.component({
             .key('bottom')
             .attr('type', 'button')
             .attr('id', bottomId)
-            .class(classes(styles.button, styles.newest, places.newest, styles.listOpen, styles.listOpenPhone))
+            .class(classes(styles.button, styles.newest, places.newest))
             .attr('data-new', fresh > 0 ? '' : undefined)
             .attr('aria-label', description)
             .attr('data-tip', description)
