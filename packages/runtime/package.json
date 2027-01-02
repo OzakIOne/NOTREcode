@@ -18,6 +18,7 @@
     "./hosted": "./src/hosted.ts",
     "./person-settings": "./src/person-settings.ts",
     "./plugin-api": "./src/plugin-api.ts",
+    "./plugin-source": "./src/plugin-source.ts",
     "./plugin-api-modules": "./src/plugin-api-modules.ts",
     "./plugin-api-registry": "./src/plugin-api-registry.ts",
     "./plugin-switch-contracts": "./src/plugin-switch-contracts.ts",

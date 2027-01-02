@@ -111,6 +111,13 @@ export class PluginSources {
 
   static readonly installedIds = (sources: ReadonlyArray<PluginSource>) =>
     sources.filter(isInstalledSource).map(source => source.name.slice('installed-'.length))
+
+  /**
+   * The sources a boot loads without the installed plugins it quarantines (`plugin-source.ts`): nothing of one is
+   * discovered, hashed or imported, and the tree stays on disk for a person to reinstall from source or remove.
+   */
+  static readonly withoutQuarantined = (sources: ReadonlyArray<PluginSource>, quarantined: Readonly<Record<string, unknown>>) =>
+    sources.filter(source => !isInstalledSource(source) || quarantined[source.name.slice('installed-'.length)] === undefined)
 }
 
 export const PackageExports = Schema.Union([

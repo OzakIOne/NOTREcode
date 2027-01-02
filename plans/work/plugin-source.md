@@ -430,7 +430,7 @@ then explain how it works & show me how anyone can locally update any plugin (wh
           through the same merge, or stays with a conflict and says so waits:ps3apl8q ^ps4cry8h
     - [ ] Step 4.4 The merge measured over the replay's real plugin histories: how often the kept change still works,
           the number in this plan waits:ps4ntg7b ^ps4rpl6x
-- [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
+- [x] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
       a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).
       Before it is applied, fix the lead's review (mail 9c128668, read from the code), each with a test:
@@ -443,7 +443,14 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit.
       The 8 fixes and the check at install, update, sync and restore landed (change `lmwzlrkw`, preflight
       `fad2c3239dabdf49`). The publish gate, pack members and the flagged files at update and sync landed (f2ef8eb89b76
-      in main e5b04e766ecd, preflight `921e1f919bed9cbc`). Still left: legacy entries quarantined ^pse6adm9
+      in main e5b04e766ecd, preflight `921e1f919bed9cbc`). A legacy entry is quarantined before discovery, without a
+      fetch: `plugin-source.ts` holds the one rule the manager and the boot both read, the boot drops a locked tree that is
+      built output only, and `plugins.list` names the reinstall from source or the removal. A boot with such an entry
+      still comes up, and the plugin that has its source beside the same layout loads (red `9d8ef61740da2309`, green
+      `f5126ccfbf47d1b0`) ^pse6adm9
+  - [ ] `plugins enable` refuses a disabled plugin that carries only its build output before it writes the switch: the boot
+        judges enabled plugins only, so today the switch is written and the list names the quarantine after that. Test:
+        enable a disabled one. Starts once ^pse6adm9 is on main ^psqd4sab
   - [x] The import scan reads regular expressions as the language does (the case the landing lead named in mail
         e1e2e36b and its review 58dd1c1f); red `38d9a1fefbe09127` and `4d2e6de0f519fb11`, green `3666fced76e88744`
         ^psgk7rx3

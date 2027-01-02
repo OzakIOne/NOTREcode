@@ -82,6 +82,7 @@ import {
   runtimePaths,
 } from './config.ts'
 import { makeLockAdmit } from './content-hash.ts'
+import { quarantinedInstalls } from './plugin-source.ts'
 import { type BootScope, bootScope } from './boot-scope.ts'
 import { approvedChangesLayer } from './approved-changes.ts'
 import { makeApprovalIssuer } from '@notrecode/kernel/approval'
@@ -363,9 +364,13 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       // Project sources are installation sources plus what a (trusted) project contributes; the plugin host gates the latter.
       const installationConfig = (yield* ConfigLayers.load({ project: null, installation, store, safe })).config
       const projectSources = bootTrust === null ? [] : projectSourcesOf(bootTrust)
-      const candidates = PluginSources.candidates({ merged: loaded, installation: installationConfig, projectSources })
+      const named = PluginSources.candidates({ merged: loaded, installation: installationConfig, projectSources })
+      // An installed plugin that arrived before the source rule is quarantined before discovery (plugin-source.ts): its
+      // tree is built output only, so it never becomes a source this boot loads, and nothing of it is fetched or read again.
+      const quarantined = yield* quarantinedInstalls({ home: paths.home, ids: PluginSources.installedIds(named) })
+      const candidates = PluginSources.withoutQuarantined(named, quarantined)
       const trustedNow = bootTrust === null || bootTrust.status === 'trusted'
-      const activeSources = trustedNow ? candidates : installationConfig.plugins.sources
+      const activeSources = trustedNow ? candidates : PluginSources.withoutQuarantined(installationConfig.plugins.sources, quarantined)
       // A worker serves what its coordinator pins; it never picks up plugin files on its own. Safe mode loads none.
       const load: PluginLoad = profile === 'worker' || safe ? 'off' : (options.pluginLoad ?? loaded.plugins.load)
       const withOverrides = (file: NotrecodeConfig, sources: NotrecodeConfig['plugins']['sources']): NotrecodeConfig => ({
@@ -581,6 +586,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         installed: load === 'off' ? [] : PluginSources.installedIds(activeSources),
         base: ownIds(),
         hosting: load !== 'off',
+        quarantined,
       })
       const installedSettings = yield* Ref.make(config.plugins.installed)
       const kernelRef = yield* Ref.make<Option.Option<KernelShape>>(Option.none())
@@ -859,7 +865,10 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               const installationSources = (yield* readDocuments().pipe(Effect.option)).pipe(
                 Option.match({ onNone: () => installationConfig.plugins.sources, onSome: each => each.freshInstallationOnly.plugins.sources }),
               )
-              yield* hosting.value.setSources(PluginSources.dedupe([...installationSources, ...nextProjectSources]))
+              const quarantinedNow = (yield* Ref.get(activeRef)).quarantined
+              yield* hosting.value.setSources(
+                PluginSources.withoutQuarantined(PluginSources.dedupe([...installationSources, ...nextProjectSources]), quarantinedNow),
+              )
               const outcome = yield* hosting.value.refreshSources
               if (outcome._tag === 'Kept')
                 yield* Effect.logWarning(
@@ -925,11 +934,17 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             }
             const held = LiveConfigRules.holdRestartKeys({ running: previous.config, previous: bootState.file, next: read.fresh.config })
             const report = Option.getOrNull(yield* Ref.get(trustReport))
-            const nextCandidates = PluginSources.candidates({
+            const namedNext = PluginSources.candidates({
               merged: read.fresh.config,
               installation: read.freshInstallationOnly,
               projectSources: report === null ? [] : projectSourcesOf(report),
             })
+            // A configuration change is not a reason to load a plugin that carries only its build output: the quarantine
+            // is read again from the files, as the boot read it (plugin-source.ts).
+            const nextQuarantined = yield* quarantinedInstalls({ home: paths.home, ids: PluginSources.installedIds(namedNext) }).pipe(
+              Effect.provideContext(platform),
+            )
+            const nextCandidates = PluginSources.withoutQuarantined(namedNext, nextQuarantined)
             const unshared = withOverrides(held.config, nextCandidates)
             const nextSharing = yield* sharingOf(unshared, read.freshInstallationOnly).pipe(Effect.provideContext(platform))
             const next: NotrecodeConfig = { ...unshared, sharing: nextSharing.on }
@@ -1004,6 +1019,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               definitions: resolved.definitions,
               notInstalled: [...resolved.notInstalled, ...uncarried],
               base: ownIds(),
+              quarantined: nextQuarantined,
             }))
             const previousSettings = yield* Ref.getAndSet(installedSettings, next.plugins.installed)
             const previousSharing = yield* Ref.getAndSet(sharingRef, nextSharing)

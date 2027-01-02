@@ -37,6 +37,7 @@
   "test/presets.test.ts": ["accounts.detect","accounts.importFrom","health.list","mcp.servers.config","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions"],
   "test/profile-switch.test.ts": ["health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","ui.contributions"],
   "test/provider-template.test.ts": [],
+  "test/quarantine-legacy.test.ts": [],
   "test/recommended.test.ts": ["health.list","integrations.watch","models.list","models.recommend","runs.recover","runs.watch","threads.list","threads.unlistedKinds","ui.contributions"],
   "test/registry-seed-mirror.test.ts": ["ui.module"],
   "test/requirements.test.ts": ["accounts.list","harness.versions","health.list","installation.doctor","integrations.watch","models.list","models.recommend","runs.recover","runs.watch","tools.exposed","workspaces.list"],

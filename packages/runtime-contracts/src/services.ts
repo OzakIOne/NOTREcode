@@ -177,6 +177,20 @@ export interface ActivePlugins {
   readonly importsFallback: { readonly reason: string; readonly hint: string } | null
   /** Built-in id → why its probation turned it off again and how to bring it back (`builtin-probation.ts`). */
   readonly reverted: Readonly<Record<string, string>>
+  /** Installed plugin id → why nothing of it loads and the commands that answer it (`plugin-source.ts`). */
+  readonly quarantined: Readonly<Record<string, QuarantinedInstall>>
+}
+
+/**
+ * An installed plugin the boot keeps out because it carries no source a person edits (plans/work/plugin-source.md,
+ * "Storage and recovery", item 5). Nothing of it loads, nothing is fetched and nothing on disk changes: the line names
+ * what is missing, the hint names the way back.
+ */
+export interface QuarantinedInstall {
+  /** Why nothing of it loads, as `plugins list` shows it. */
+  readonly note: string
+  /** The way back, with the commands to copy. */
+  readonly hint: string
 }
 
 /**

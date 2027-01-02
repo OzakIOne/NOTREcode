@@ -665,6 +665,27 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     (known.kind === 'builtin' ? collected.config.plugins.builtin[known.id]?.config : collected.config.plugins.installed[known.id]?.config) ?? null
 
   /**
+   * Why a plugin does not serve, in the words `plugins list` shows. A quarantined install says nothing here: its note and
+   * the two commands answer it, and the history and revert a plugin file's failure would help nobody (`plugin-source.ts`).
+   */
+  const notServingNote = (input: { readonly collected: Collected; readonly known: Known; readonly status: PluginStatus }): ReadonlyArray<string> => {
+    const { collected, known, status } = input
+    if (collected.active.quarantined[known.id] !== undefined) return []
+    if (status === 'pending') return ['this process does not load plugin files (plugins.load is off); it loads in `notre serve` and plugin commands']
+    if (status !== 'failed') return []
+
+    return [
+      known.members.length === 0
+        ? `${known.id} is enabled but serves nothing`
+        : `${known.members.join(', ')} ${known.members.length === 1 ? 'is' : 'are'} enabled but not serving`,
+      ...collected.generation.diagnostics.filter(line => known.members.some(member => line.includes(member))),
+      known.kind === 'builtin'
+        ? `run \`notre plugins info ${known.id}\` for its setup steps, or \`notre plugins disable ${known.id}\` to stop it loading`
+        : `run \`notre plugins history\` to see why its file did not load, then \`notre plugins revert\` to serve the version that did`,
+    ]
+  }
+
+  /**
    * `required`: only the steps the summary counts. An optional step never changes `onboarding`, and its check can be slow
    * (ai-accounts' `accounts.detect` runs each official CLI's status: 530–790 ms on every `notre plugins list`).
    */
@@ -686,20 +707,10 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       })
       const versions = collected.generation.plugins.filter(plugin => known.members.includes(plugin.id)).map(plugin => plugin.version)
       const placement = known.lock?.placement ?? known.manifest.placement ?? 'local'
-      const loadingDiagnostics =
-        status === 'failed'
-          ? [
-              known.members.length === 0
-                ? `${known.id} is enabled but serves nothing`
-                : `${known.members.join(', ')} ${known.members.length === 1 ? 'is' : 'are'} enabled but not serving`,
-              ...collected.generation.diagnostics.filter(line => known.members.some(member => line.includes(member))),
-              known.kind === 'builtin'
-                ? `run \`notre plugins info ${known.id}\` for its setup steps, or \`notre plugins disable ${known.id}\` to stop it loading`
-                : `run \`notre plugins history\` to see why its file did not load, then \`notre plugins revert\` to serve the version that did`,
-            ]
-          : status === 'pending'
-            ? ['this process does not load plugin files (plugins.load is off); it loads in `notre serve` and plugin commands']
-            : []
+      // An install that arrived before the source rule and carries only its build output: nothing of it loads, and the
+      // line names the way back instead of the history and revert a plugin file's failure would (`plugin-source.ts`).
+      const quarantined = collected.active.quarantined[known.id]
+      const loadingDiagnostics = notServingNote({ collected, known, status })
       // Only `local` has a loader today (plans/14 K6): a non-local declaration is shown, never refused.
       const revertedNote = collected.active.reverted[known.id]
       const placed =
@@ -708,6 +719,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           : [...loadingDiagnostics, `declares placement ${placement}; this notrecode runs it local (no ${placement} loader yet: plans/14 K6)`]
       const fallback = known.kind === 'builtin' || status !== 'enabled' ? null : collected.active.importsFallback
       const diagnostics = [
+        ...(quarantined === undefined ? [] : [`${quarantined.note} ${quarantined.hint}`]),
         ...(revertedNote === undefined ? [] : [revertedNote]),
         ...placed,
         ...(fallback === null ? [] : [`${fallback.reason}. ${fallback.hint}`]),
@@ -1218,6 +1230,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const collected = yield* collect
       const known = yield* find(collected, input.id)
       yield* toggleable(known)
+      // A quarantined install loads nothing however it is configured, so turning it on would change nothing a person sees.
+      const quarantined = collected.active.quarantined[known.id]
+      if (input.enabled && quarantined !== undefined) return yield* Store.failed(quarantined.note, quarantined.hint)
       if (!input.enabled && known.manifest.core === true)
         return yield* Store.failed(
           known.id === managerId

@@ -83,6 +83,14 @@ const entriesOf = Effect.fn('entries of')(function* (control: PluginControlShape
       note: undefined,
     }))
   const fallback = active.importsFallback
+  /** Why an installed plugin's row says nothing of it loads: a quarantined install first, then the slower import mode. */
+  const noteOf = (id: string, settings: { readonly enabled?: boolean | undefined }): string | undefined => {
+    if (settings.enabled === false) return undefined
+    const quarantined = active.quarantined[id]
+    if (quarantined !== undefined) return `${quarantined.note} ${quarantined.hint}`
+
+    return fallback === null ? undefined : `${fallback.reason}. ${fallback.hint}`
+  }
   const installed: ReadonlyArray<Entry> = Object.entries(config.plugins.installed).map(([id, settings]) => ({
     id,
     section: 'installed',
@@ -95,7 +103,7 @@ const entriesOf = Effect.fn('entries of')(function* (control: PluginControlShape
     core: false,
     hosts: [],
     declares: [],
-    note: fallback === null || settings.enabled === false ? undefined : `${fallback.reason}. ${fallback.hint}`,
+    note: noteOf(id, settings),
   }))
   return [...builtins, ...uncarried, ...installed]
 })
