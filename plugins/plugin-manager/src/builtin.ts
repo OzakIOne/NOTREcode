@@ -81,6 +81,9 @@ export const pluginManagerBuiltin: BuiltinPlugin = builtin({
     name: 'Plugin manager',
     capabilities: { operations: ['plugins.*', 'packs.*', 'onboarding.*', 'presets.*', 'sharing.*'], permissions: ['fs', 'net', 'process'] },
   },
+  // A plugin version the host reverted (its own probation, or `plugins.revert`) notifies the Inbox. Imported lazily: a
+  // boot that never notifies evaluates none of it.
+  notificationKinds: async () => (await import('./notification.ts')).pluginManagerNotificationKinds,
   load: async config => [
     (await import('./plugin.ts')).makePluginManagerPlugin({
       updates: config.updates ?? {},

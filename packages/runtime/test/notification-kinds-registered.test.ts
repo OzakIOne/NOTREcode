@@ -1,7 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, FileSystem, Option, Path, Schema } from 'effect'
-import { distributionBuiltins } from '../src/builtins.ts'
+import { Effect, FileSystem, Option, Path, Predicate, Schema } from 'effect'
+import { type BuiltinPlugin, distributionBuiltins } from '../src/builtins.ts'
 import { installedNotificationKinds, KindDeclarations } from '../src/notification-installation.ts'
 
 /**
@@ -98,12 +98,35 @@ const definedKinds = Effect.gen(function* () {
   return found.flat()
 })
 
+const isEntry = (value: unknown): value is BuiltinPlugin =>
+  Predicate.hasProperty(value, 'id') && Predicate.isString(value.id) && Predicate.hasProperty(value, 'notificationKinds') && Predicate.isFunction(value.notificationKinds)
+
+/**
+ * The entries a host composes beside the distribution (the plugin manager: the CLI, the web server and the SDK each add
+ * it) register their kinds the same way, so they count here. Read from the files that declare kinds, not from a package
+ * the runtime cannot depend on.
+ */
+const hostEntries = (distribution: ReadonlyArray<BuiltinPlugin>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = path.resolve(yield* path.fromFileUrl(new URL('../../..', import.meta.url)))
+    const shipped = new Set(distribution.map(entry => entry.id))
+    const files = yield* fs.glob('plugins/*/src/builtin.ts', { root })
+    const declaring = yield* Effect.filter(files, file => Effect.map(fs.readFileString(path.join(root, file)), source => source.includes('notificationKinds:')), reads)
+    const modules = yield* Effect.forEach(declaring, file => Effect.promise((): Promise<object> => import(path.join(root, file))), reads)
+
+    return modules.flatMap(exported => Object.values(exported)).filter(isEntry)
+      .filter(entry => !shipped.has(entry.id))
+  })
+
 describe('notification kinds', () => {
   const entries = Effect.runSync(Effect.cached(distributionBuiltins()))
   const registrations = Effect.runSync(
     Effect.cached(
       Effect.gen(function* () {
-        const catalog = yield* entries
+        const distribution = yield* entries
+        const catalog = [...distribution, ...(yield* hostEntries(distribution))]
         const kinds = yield* Effect.promise(() => installedNotificationKinds(catalog))
 
         return new Map(kinds.map(entry => [entry.kind.id, entry.owner.id]))

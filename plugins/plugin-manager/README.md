@@ -4,6 +4,8 @@ Plugin management as operations (golden rule 4): add, install, configure, enable
 
 It is a built-in (`plugin-manager`, on by default, imported lazily) and reaches the composition root only through `PluginControl` from `@notrecode/runtime-contracts/services`. Because it boots runtimes itself (conformance, packs), the runtime does not list it: hosts append `pluginManagerBuiltin` from `@notrecode/plugin-manager/builtin` (the CLI, the web app and the SDK do), and tests use `managerBuiltins` from `test/harness.ts`.
 
+A version the plugin host reverts — on its own after too many defects during probation, or through `plugins.revert` — also reaches the Inbox once per revert (`plugins.reverted`), saying what came back and how to fix the file or serve another version; `plugins.history` stays the record, and the row of one revert is the row its replayed outcome updates.
+
 ## Operations
 
 | Operation                      | Kind     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

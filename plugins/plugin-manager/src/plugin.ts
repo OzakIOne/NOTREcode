@@ -12,6 +12,8 @@ import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Context, Duration, Effect, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, Stream, SubscriptionRef } from 'effect'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { PersonGate } from '@notrecode/runtime-contracts/person-only'
+import { pluginsOutcomes } from '@notrecode/plugin-host/contracts'
+import { announcePluginOutcome } from './notification.ts'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { processState } from '@notrecode/kernel/process-state'
@@ -815,6 +817,21 @@ export const makePluginManagerPlugin = (options: {
       )
       yield* Effect.ignore(whatsNew.baseline().pipe(Effect.provideContext(services)))
       const handle = yield* KernelHandle
+      // A revert happens in the plugin host, on a person's call or on its own when a new version kept throwing defects:
+      // whoever owns the installation reads it in the Inbox once per revert, and `plugins.history` keeps every version.
+      yield* Effect.forkScoped(
+        Effect.gen(function* () {
+          const kernel = yield* handle.ready
+          // A one-shot read boots without the plugin host: nothing can be reverted there, so there is nothing to follow.
+          if (!(yield* kernel.operations).some(operation => operation.id === pluginsOutcomes.id)) return
+          yield* kernel.stream(pluginsOutcomes, {}).pipe(
+            Stream.runForEach(event => announcePluginOutcome(event).pipe(Effect.provideService(Kernel, kernel))),
+            Effect.catchCause(cause =>
+              Effect.logWarning('plugin-manager: a revert could not be announced in the inbox; plugins.history still shows it', cause),
+            ),
+          )
+        }),
+      )
       // A config edit builds a new generation, and a run still pins the retired one open (make-before-break) with this
       // setup's loops and its old `autoRestart`: only the generation that serves follows lands and restarts.
       const ownGeneration = yield* Effect.cached(Effect.flatMap(handle.ready, kernel => Effect.map(kernel.generation, info => info.id)))
