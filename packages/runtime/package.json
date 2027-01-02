@@ -9,6 +9,7 @@
     "./backup-contracts": "./src/backup-contracts.ts",
     "./boot-scope": "./src/boot-scope.ts",
     "./builtin-kit": "./src/builtin-kit.ts",
+    "./builtin-source": "./src/builtin-source.ts",
     "./config": "./src/config.ts",
     "./config-file": "./src/config-file.ts",
     "./content-hash": "./src/content-hash.ts",

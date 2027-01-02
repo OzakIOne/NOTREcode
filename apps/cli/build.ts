@@ -14,6 +14,7 @@ import * as Digest from 'effect/crypto/Digest'
 import { SecureRandom } from 'effect/crypto'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { OwnEntry } from '@notrecode/host'
+import { builtinSourcesText } from '@notrecode/runtime/builtin-source'
 import { build } from 'rolldown'
 import { bundleExternals, bunCompileExternals } from '../../tooling/build-externals.ts'
 import { distributionEntriesPlugin, readDistributionEntries, slimDistribution } from '../../tooling/composition/distribution-entries.ts'
@@ -290,11 +291,12 @@ const buildCli = Effect.fn('cli build')(function* () {
   const commands = yield* PluginIndexBuild.checkCommands({ rows: PluginIndexBuild.commandsOf(loaderTable), registered: [...contributedLoaders.keys()] }).pipe(
     Effect.mapError(indexFailed),
   )
+  const pluginPackages = yield* CompositionWorkspace.packages(repo).pipe(
+    Effect.mapError(() => indexFailed({ message: 'could not read the plugin packages under plugins/' })),
+  )
   const builtIndex = PluginIndexBuild.releaseIndex({
     root: repo,
-    plugins: yield* CompositionWorkspace.packages(repo).pipe(
-      Effect.mapError(() => indexFailed({ message: 'could not read the plugin packages under plugins/' })),
-    ),
+    plugins: pluginPackages,
     chunks: output.output.flatMap(file => (file.type === 'chunk' ? [file] : [])),
     entries: distributionEntries,
     commands,
@@ -353,6 +355,26 @@ const buildCli = Effect.fn('cli build')(function* () {
     yield* fs.writeFileString(path.join(stage, '.source-commit'), `${stamped.value}\n`)
     yield* Console.log(`dist/.source-commit\t${stamped.value.slice(0, 12)}\tsource commit`)
   } else yield* Console.log('dist/.source-commit\tskipped (no Git commit here: a launcher will run the sources)')
+
+  // A release ships a built-in plugin's code but none of its files, so it also records where each shipped package came from
+  // and what each of its files hashed to at that commit: `builtin-sources.json`, beside `.source-commit` and from the same
+  // commit, is what a later fetch of that plugin's own source reads and checks itself against.
+  if (Option.isSome(stamped)) {
+    const shipped = new Set(distributionEntries.map(entry => entry.package))
+    const packages = pluginPackages.filter(plugin => shipped.has(plugin.name)).map(plugin => ({ package: plugin.name, directory: plugin.directory }))
+    const missing = [...shipped].filter(name => !packages.some(plugin => plugin.package === name))
+    if (missing.length > 0)
+      return yield* new BuildFailed({
+        message: `no package under plugins/ is ${missing.join(', ')}, so the source of the built-in it carries cannot be indexed`,
+        hint: 'Run node --run regen, then rebuild: this index and the bundle read the same composition.',
+      })
+    const builtinSources = yield* builtinSourcesText({ root: repo, sourceCommit: stamped.value, packages }).pipe(
+      Effect.provide(Digest.layerWebCrypto),
+      Effect.mapError(error => new BuildFailed({ message: error.message, hint: error.hint })),
+    )
+    yield* fs.writeFileString(path.join(stage, 'builtin-sources.json'), builtinSources)
+    yield* Console.log(`dist/builtin-sources.json\t${packages.length} packages\t${(new TextEncoder().encode(builtinSources).length / 1024).toFixed(0)} KiB`)
+  } else yield* Console.log('dist/builtin-sources.json\tskipped (no Git commit here: a release has no source to fetch)')
   if (!binaries) return yield* publishDist({ stage, dist, build: buildId })
 
   // Bun rebundles the Rolldown output. Keep the dev-only Vite loader external there too, including for an out-of-tree dist,

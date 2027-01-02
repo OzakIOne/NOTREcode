@@ -387,8 +387,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
   - [ ] Step 3.5 A release finds a built-in's exact source, so Step 3.1 works on a release as on a checkout: fetched on
         demand at the release's source commit, not shipped with it (orchestrator's decision, 2 January 2027, plans/09;
         the owner may veto) waits:ps3drf7k ^ps3src9t
-    - [ ] The build writes a source index beside the bundle, with the source commit and each built-in package's files
-          and their hashes; a Schema, its writer and reader in `packages/runtime`, a unit test ^ps3hsh7w
+    - [x] The build writes a source index beside the bundle, with the source commit and each built-in package's files
+          and their hashes; a Schema, its writer and reader in `packages/runtime`, a unit test (run `cdfb081dcedde0ad`)
+          ^ps3hsh7w
     - [ ] `plugins.edit.start` on a release fetches the package's files at that commit from the configured source
           repository, checks each hash, refuses on a mismatch, keeps them in the installation's data folder owned by
           the draft and dropped with it, one span per fetch; offline or a failed fetch refuses with the next step. Unit
