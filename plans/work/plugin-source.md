@@ -370,10 +370,25 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         landing lead, 1 January 2027) ^psgd6mc2
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
       builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
-      `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
+      `h1pwavw0`). Slices below ^pse4bt8n
+  - [ ] Step 3.1 `plugins.edit.start` takes a built-in on a source checkout: the draft is a copy of the built-in's package
+        folder, and `plugins.edit.apply` still refuses it with what comes next. Verifies: a draft of a small built-in view;
+        a release without source refuses with a hint (ask `h1pwavw0`) ^ps3drf7k
+  - [ ] Step 3.2 The explicit override: a record in the installation's data (built-in id, draft folder, base) that the
+        boot reads before `resolveBuiltins` (`packages/runtime/src/builtins.ts`) composes the catalog, so the entry
+        imports the edited copy with the built-in's own manifest and rights. One active copy; a copy that fails to load
+        is skipped, the built-in runs and `plugins.list` says why, the plugin manager's own included. The recovery read
+        needs neither the kernel nor the plugin manager waits:ps3drf7k ^ps3ovr5m
+  - [ ] Step 3.3 `plugins.edit.apply` and `plugins.edit.undo` on a built-in: write or drop the override record, then restart
+        into it where a live swap is not supported; added rights or a new dependency ask once, and unchanged rights ask
+        nothing. Proof on a scratch home with a picture: a narrower built-in view, then undo waits:ps3ovr5m ^ps3apl8q
+  - [ ] Step 3.4 The views that failed to build (files, thread list) build from their source with `buildIslands`
+        (`apps/web/src/island-build.ts`); first write down why each fails today waits:ps3drf7k ^ps3isl6w
+  - [ ] Step 3.5 A bundled release ships the exact built-in source, indexed by release digest, so Step 3.1 works on a
+        release as on a checkout waits:ps3drf7k ^ps3src9t
   - [ ] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
         `plugins.info` says so, with the next step (landing lead's review of change `lmkktstm`, 1 January 2027; starts
-        once step 3 lands) waits:pse4bt8n ^psgd5kw3
+        once step 3 lands) waits:ps3apl8q ^psgd5kw3
 - [ ] Step 4, an agent brings an update in: `plugins.edit.incoming` (inert fetch, automatic and three-way merge,
       structured conflicts) and `plugins.edit.integrate` bound to the agreed version, the reading agent with limited tools,
       built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`). Both names approved by the lead
@@ -391,7 +406,19 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         `node-diff3` 4.0.0 (MIT, no dependencies), adopted for its regions rather than for its text ^psgrdn8k
   - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the reading agent with
         limited tools, the built-ins carried across `installation.update`, and a merge measured over the replay's real
-        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): starts now, the read it waited on is above ^psgrnxt7
+        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): in slices below ^psgrnxt7
+    - [ ] Step 4.1 `plugins.edit.integrate` (`@admin`) puts live only the stored merge the person agreed to (its hash under
+          `plugin-updates/<id>/incoming/`); another version is refused in every mode; in full access the agent takes it
+          and the person gets a notice with the plugin, version, each new right and the undo command; in other modes an
+          agent's call asks a person. A test for each refusal; on screen "the author's update" waits:psgrdn8k ^ps4ntg7b
+    - [ ] Step 4.2 The reading agent: a separate agent with read access to the original, the edited copy and the
+          incoming files and write access to the draft only, no shell, network, secrets, mail or other threads, enforced
+          by the host; its summary reaches the starting thread as outside data. Test: an incoming file that tells the
+          agent to run something runs nothing (marker file) ^ps4rdr5n
+    - [ ] Step 4.3 Built-in edits carried across `installation.update`: the override's base moves to the new built-in
+          through the same merge, or stays with a conflict and says so waits:ps3apl8q ^ps4cry8h
+    - [ ] Step 4.4 The merge measured over the replay's real plugin histories: how often the kept change still works,
+          the number in this plan waits:ps4ntg7b ^ps4rpl6x
 - [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
       a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).
@@ -423,7 +450,7 @@ then explain how it works & show me how anyone can locally update any plugin (wh
   - [x] A test for change `uxzxysln`: `plugins.edit.apply` refuses a draft whose own `test/` folder is red and leaves
         the running version (landed as 37c87f8ae683 in main e5b04e766ecd; red `cfc3d32038d5c138`, handover
         `96ea4339b13a6285`) ^psgd3tf8
-  - [ ] The refusal of a draft whose tests fail names the failing tests, whatever the test's shape: `plugins.edit.apply`
+  - [x] The refusal of a draft whose tests fail names the failing tests, whatever the test's shape: `plugins.edit.apply`
         quotes only the last 1200 characters of the run, so a failure inside `it.effect` shows stack frames instead of
         the test's name; read the failing names from the runner's summary (found while writing `psgd3tf8`) ^psgd4nm7
 

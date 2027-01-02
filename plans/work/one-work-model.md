@@ -170,7 +170,7 @@ Tests that fail first:
 - [x] A row in To do of the joined list is dragged among the rows of its own order. ^dr4gj0wn
       A work file's row in its plan, a Board item in its column. Proof: `plugins/workstream/test/work-joined.system.test.ts`,
       green on the revision that waits to land.
-- [ ] Rows of both lists drag through the shared part `packages/web-plugin/src/row-drag.ts` once it is on main. ^dr4gsh4r
+- [x] Rows of both lists drag through the shared part `packages/web-plugin/src/row-drag.ts` once it is on main. ^dr4gsh4r
       Until then `plugins/workstream/src/ui/work.ts` keeps its own wiring, one for both lists.
 - [ ] The joined list draws no rank, kind or queue chips and no group menu. ^jd7rq2xn
       The list without other sources still does. Decide which of these come back.

@@ -195,7 +195,7 @@ A plugin's view is the plugin's own code, built by the plugin's own toolchain, s
    - control sizes (added 2026-12-30): `--notre-size-control-{xs,sm,md}`, the 24, 28 and 32 px heights of desk buttons and fields; a plugin that sets them on `:root` resizes every control. `web.density: compact` sets all four size variables smaller (tap 36, controls 20, 24, 28) and marks the root `data-density="compact"`, which a recipe reads through the `densityCompact` condition
    - more colors (added 2026-11-25): `--notre-color-{bg-inverse,fg-inverse,accent-fg,accent-subtle,accent-ink,warning-subtle,warning-ink,danger-subtle}`
    - spacing also `--notre-space-{2-5,5,6}`
-   - type: `--notre-text-{3xs,2xs,xs,sm,md,base,lg,xl,code,heading}`, `--notre-weight-{normal,medium,semibold}`, `--notre-leading-{none,snug,tight,code,base}`, `--notre-tracking-{normal,open,display}`
+   - type: `--notre-text-{3xs,2xs,xs,sm,md,base,lg,xl,code,heading}`, `--notre-weight-{normal,medium,semibold}`, `--notre-leading-{none,snug,tight,code,base,label}`, `--notre-tracking-{normal,open,display}`
    - motion: `--notre-duration-{instant,fast,base,moderate,slow}`, `--notre-ease-{out,in-out,drawer,hover}`
    - elevation: `--notre-elevation-{raised,popover,palette,control}`
 
