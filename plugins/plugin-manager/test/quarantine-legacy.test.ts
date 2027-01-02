@@ -209,8 +209,7 @@ describe('an installed plugin that carries only its build output', () => {
             home: dirs.home,
             use: Effect.gen(function* () {
               const launched = yield* Kernel
-              const legacy = () =>
-                launched.invoke(pluginsList, {}).pipe(Effect.map(listed => listed.find(plugin => plugin.id === 'legacy')))
+              const legacy = () => launched.invoke(pluginsList, {}).pipe(Effect.map(listed => listed.find(plugin => plugin.id === 'legacy')))
               assert.strictEqual((yield* legacy())?.status, 'disabled', 'a switched-off plugin is listed and off')
               // What the command must not touch: the file holding the switch, read as it is once the boot has finished.
               const before = yield* fs.readFileString(installationFile)
