@@ -49,13 +49,13 @@
   },
   "comments-phone": {
     "refused": 0,
-    "small": 6,
+    "small": 0,
     "overflow": 0,
     "noRing": 1
   },
   "comments-populated": {
     "refused": 0,
-    "small": 6,
+    "small": 0,
     "overflow": 0,
     "noRing": 1
   },
