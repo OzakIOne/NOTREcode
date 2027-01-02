@@ -1,4 +1,5 @@
 import { builtin, type BuiltinPlugin } from '@notrecode/runtime'
+import { sourceRawUrlPattern } from '@notrecode/runtime-contracts/build-stamp'
 import { Schema } from 'effect'
 import { AutoRestart, AutoRestartOn } from './auto-restart.ts'
 import { CatalogSource } from './contracts.ts'
@@ -57,6 +58,16 @@ export const pluginManagerBuiltin: BuiltinPlugin = builtin({
         }),
       }),
     ).annotate({ description: 'Discover: the plugin catalogs listed next to the plugins this installation has.' }),
+    builtinSource: Schema.optionalKey(
+      Schema.Struct({
+        url: Schema.optionalKey(Schema.NonEmptyString).annotate({
+          description: `Where a release fetches a built-in plugin's own files from, when it carries no checkout: a URL with {commit} and {path}, replaced by the commit the release was built from and a file's path in it. Default: the NOTREcode repository's raw files, ${sourceRawUrlPattern}.`,
+        }),
+      }),
+    ).annotate({
+      description:
+        "Where a release reads a built-in plugin's source from, when someone edits one: the files are fetched at the commit the release was built from and checked against the index the build wrote, so a fork or a mirror names its own address here.",
+    }),
     recommended: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)).annotate({
       description:
         'The plugins the first run offers to enable and Discover marks recommended, by id. Default: the ones their catalog pages and the public catalog mark recommended.',
@@ -88,6 +99,7 @@ export const pluginManagerBuiltin: BuiltinPlugin = builtin({
     (await import('./plugin.ts')).makePluginManagerPlugin({
       updates: config.updates ?? {},
       catalog: config.catalog ?? {},
+      builtinSource: config.builtinSource ?? {},
       recommended: config.recommended,
       suggestions: config.suggestions ?? {},
     }),

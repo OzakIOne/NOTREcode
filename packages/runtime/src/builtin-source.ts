@@ -1,5 +1,6 @@
-import { Console, Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Cause, Console, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
+import { HttpClient, HttpClientError } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { listFiles } from './content-hash.ts'
 
@@ -27,6 +28,11 @@ const BuiltinSourcePackage = Schema.Struct({
   /** The package's folder in the source repository, repository-relative: `plugins/inspect`. */
   directory: Schema.String,
   version: Schema.String,
+  /**
+   * The built-in plugin ids this package's `./builtin` module carries: one package may hold several, and a person names
+   * the plugin (`inspect`) where the index holds the package (`@notrecode/inspect`).
+   */
+  ids: Schema.optionalKey(Schema.Array(Schema.String)),
   files: Schema.Array(BuiltinSourceFile),
 })
 type BuiltinSourcePackage = typeof BuiltinSourcePackage.Type
@@ -40,8 +46,8 @@ const BuiltinSourceIndex = Schema.Struct({
 })
 type BuiltinSourceIndex = typeof BuiltinSourceIndex.Type
 
-/** What the index says of one built-in package: its folder and files, and the commit they were hashed at. */
-export type BuiltinSourceEntry = { readonly sourceCommit: string } & BuiltinSourcePackage
+/** What the index says of one built-in package: its name, folder and files, and the commit they were hashed at. */
+export type BuiltinSourceEntry = { readonly sourceCommit: string; readonly package: string } & BuiltinSourcePackage
 
 export class BuiltinSourceInvalid extends Schema.TaggedError<BuiltinSourceInvalid>()('BuiltinSourceInvalid', {
   message: Schema.String,
@@ -51,10 +57,12 @@ export class BuiltinSourceInvalid extends Schema.TaggedError<BuiltinSourceInvali
 /** A package's `package.json`, as this index reads it: the version it answers with. */
 const PackageVersion = Schema.fromJsonString(Schema.Struct({ version: Schema.String }))
 
-/** One built-in package the build ships: its package name, and its folder in the source repository. */
+/** One built-in package the build ships: its package name, its folder in the source repository, and the ids it carries. */
 interface BuiltinSourcePackageSource {
   readonly package: string
   readonly directory: string
+  /** The built-in ids the package's `./builtin` module carries; absent, the index names none and an edit cannot find it. */
+  readonly ids?: ReadonlyArray<string> | undefined
 }
 
 /**
@@ -93,11 +101,7 @@ export const builtinSourcesText = Effect.fn('builtin sources text')(function* (o
   /** The commit the release is built from (`git rev-parse HEAD`); the fetch of a package's source reads it. */
   readonly sourceCommit: string
   readonly packages: ReadonlyArray<BuiltinSourcePackageSource>
-}): Effect.fn.Return<
-  Option.Option<string>,
-  BuiltinSourceInvalid,
-  FileSystem.FileSystem | Path.Path | Digest.Digest | ChildProcessSpawner.ChildProcessSpawner
-> {
+}): Effect.fn.Return<Option.Option<string>, BuiltinSourceInvalid, FileSystem.FileSystem | Path.Path | Digest.Digest | ChildProcessSpawner.ChildProcessSpawner> {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const digest = yield* Digest.Digest
@@ -148,7 +152,7 @@ export const builtinSourcesText = Effect.fn('builtin sources text')(function* (o
           { concurrency: 16 },
         )
 
-        return [packageSource.package, { directory: packageSource.directory, version, files }] as const
+        return [packageSource.package, { directory: packageSource.directory, version, ids: packageSource.ids ?? [], files }] as const
       }).pipe(
         // Every way a package can fail to be read (no `package.json`, no version in it, a file removed under the walk)
         // is one refusal with the hint that names the folder, so a build never reports a hash it could not take.
@@ -174,12 +178,9 @@ export const builtinSourcesText = Effect.fn('builtin sources text')(function* (o
 
 const decodeIndex = Schema.decodeUnknownEffect(Schema.fromJsonString(BuiltinSourceIndex))
 
-/** The entry `package` has in the index, or none when the index does not ship it. A malformed index is a typed refusal. */
-export const readBuiltinSource = Effect.fn('builtin source read')(function* (options: {
-  readonly text: string
-  readonly package: string
-}): Effect.fn.Return<Option.Option<BuiltinSourceEntry>, BuiltinSourceInvalid> {
-  const index = yield* decodeIndex(options.text).pipe(
+/** The index `text` holds; a malformed one is a typed refusal, never an empty index. */
+const readIndex = (text: string) =>
+  decodeIndex(text).pipe(
     Effect.mapError(
       () =>
         new BuiltinSourceInvalid({
@@ -189,5 +190,164 @@ export const readBuiltinSource = Effect.fn('builtin source read')(function* (opt
     ),
   )
 
-  return Option.map(Option.fromUndefinedOr(index.packages[options.package]), entry => ({ ...entry, sourceCommit: index.sourceCommit }))
+/** The entry `package` has in the index, or none when the index does not ship it. A malformed index is a typed refusal. */
+export const readBuiltinSource = Effect.fn('builtin source read')(function* (options: {
+  readonly text: string
+  readonly package: string
+}): Effect.fn.Return<Option.Option<BuiltinSourceEntry>, BuiltinSourceInvalid> {
+  const index = yield* readIndex(options.text)
+
+  return Option.map(Option.fromUndefinedOr(index.packages[options.package]), entry => ({
+    ...entry,
+    package: options.package,
+    sourceCommit: index.sourceCommit,
+  }))
+})
+
+/**
+ * The entry of the package whose `./builtin` module carries `plugin`: a person names the plugin (`inspect`) where the
+ * index is keyed by the package it comes from (`@notrecode/inspect`), and one package may carry several plugins. Read
+ * here alone: what a person reaches is a draft of the plugin they named, never the index in their hands.
+ */
+const readBuiltinSourceFor = Effect.fn('builtin source for')(function* (options: {
+  readonly text: string
+  readonly plugin: string
+}): Effect.fn.Return<Option.Option<BuiltinSourceEntry>, BuiltinSourceInvalid> {
+  const index = yield* readIndex(options.text)
+  const found = Object.entries(index.packages).find(([, entry]) => (entry.ids ?? []).includes(options.plugin))
+
+  return Option.map(Option.fromUndefinedOr(found), ([name, entry]) => ({ ...entry, package: name, sourceCommit: index.sourceCommit }))
+})
+
+/** The source a release's index names could not be read at all: offline, an address that answers nothing, no index. */
+export class BuiltinSourceUnavailable extends Schema.TaggedError<BuiltinSourceUnavailable>()('BuiltinSourceUnavailable', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+/** What answered is not what the index says the commit holds: the whole fetch is refused and nothing of it is kept. */
+export class BuiltinSourceChanged extends Schema.TaggedError<BuiltinSourceChanged>()('BuiltinSourceChanged', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+/** The index this build carries (`apps/cli/build.ts` defines it into the bundle), or `null` for a run from sources. */
+const releaseBuiltinSources = (): string | null => globalThis.NOTRE_BUILTIN_SOURCES ?? null
+
+/**
+ * What this build's own index says about `plugin`, as a draft of it starts: a release carries the index and fetches the
+ * files of the package that plugin's entry comes from, at `sourceCommit`. A build with no index (a run from sources,
+ * which holds the files itself) and a plugin no package in the index carries are refusals that name the next step,
+ * never an empty package.
+ */
+export const releaseBuiltinSource = Effect.fn('builtin source release')(function* (options: {
+  readonly plugin: string
+}): Effect.fn.Return<BuiltinSourceEntry, BuiltinSourceInvalid | BuiltinSourceUnavailable> {
+  const text = releaseBuiltinSources()
+  if (text === null)
+    return yield* new BuiltinSourceUnavailable({
+      message: `${options.plugin} is a built-in plugin, and this build carries no index of the source it came from`,
+      hint: `A release carries it and a build from sources does not: run \`notre update\` to install the release, then run \`notre plugins edit start ${options.plugin}\`, or install from a source checkout.`,
+    })
+  const entry = Option.getOrUndefined(yield* readBuiltinSourceFor({ text, plugin: options.plugin }))
+  if (entry === undefined)
+    return yield* new BuiltinSourceUnavailable({
+      message: `${options.plugin} is a built-in plugin whose package this release's index does not carry, so its files cannot be fetched`,
+      hint: `Run \`notre update\` to reinstall this release, then run \`notre plugins edit start ${options.plugin}\`, or install from a source checkout.`,
+    })
+
+  return entry
+})
+
+/**
+ * The files of one built-in package at the commit its release was built from, read over the URL pattern a setting names
+ * (`{commit}` and `{path}` are replaced), each checked against the index and written into `into`. A file whose sha256
+ * differs, a file the commit does not hold, a fetch that fails and a build with no index all refuse the whole thing and
+ * leave `into` as they found it: a draft that started from half a package would be a change nobody can apply. One span
+ * per fetch, naming the package, how many files and how many bytes, never their content.
+ */
+export const fetchBuiltinSource = Effect.fn('builtin-source fetch')(function* (options: {
+  /** The plugin a person edits (`inspect`): every message and hint names it, not the package its entry comes from. */
+  readonly plugin: string
+  readonly entry: BuiltinSourceEntry
+  /** The URL pattern: `{commit}` and `{path}` are replaced, so a fork or a mirror is one setting. */
+  readonly url: string
+  readonly into: string
+}): Effect.fn.Return<
+  { readonly files: number; readonly bytes: number },
+  BuiltinSourceInvalid | BuiltinSourceUnavailable | BuiltinSourceChanged,
+  FileSystem.FileSystem | Path.Path | Digest.Digest | HttpClient.HttpClient
+> {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const digest = yield* Digest.Digest
+  const commit = options.entry.sourceCommit
+  const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+  const hint = `Connect to the internet and retry \`notre plugins edit start ${options.plugin}\`, or install from a source checkout.`
+  if (!options.url.includes('{commit}') || !options.url.includes('{path}'))
+    return yield* new BuiltinSourceUnavailable({
+      message: `the address a built-in's source is fetched from has no {commit} or no {path}: ${options.url}`,
+      hint: `Set plugins.builtinSource.url to a URL that holds both, such as its default, then run \`notre plugins edit start ${options.plugin}\`.`,
+    })
+  // A path the index names is relative to the package's folder: one that leaves it would write outside the draft, and it
+  // is refused before a single file is asked for.
+  const leaving = options.entry.files.find(file => path.isAbsolute(file.path) || file.path.split('/').includes('..'))
+  if (leaving !== undefined)
+    return yield* new BuiltinSourceChanged({
+      message: `this release's index names ${leaving.path} inside ${options.plugin}, which is not a file of that folder`,
+      hint: `Nothing was fetched and nothing changed. Run \`notre update\` to reinstall this release, then run \`notre plugins edit start ${options.plugin}\`, or install from a source checkout.`,
+    })
+  const at = (file: string) => options.url.replaceAll('{commit}', commit).replaceAll('{path}', `${options.entry.directory}/${file}`)
+  /** Why one file did not arrive: a file the commit does not hold is a disagreement, anything else is the network. */
+  const refused = (file: string, error: HttpClientError.HttpClientError | Cause.TimeoutError) =>
+    HttpClientError.isHttpClientError(error) && error.response?.status === 404
+      ? new BuiltinSourceChanged({
+          message: `${options.entry.directory}/${file} is not in ${commit.slice(0, 12)}, though this release's index lists it`,
+          hint: `Run \`notre update\` to reinstall this release, then run \`notre plugins edit start ${options.plugin}\`, or install from a source checkout.`,
+        })
+      : new BuiltinSourceUnavailable({ message: `the source of ${options.plugin} could not be read: ${at(file)} did not answer (${error.message})`, hint })
+  const read = yield* Effect.forEach(
+    options.entry.files,
+    file =>
+      Effect.gen(function* () {
+        const bytes = new Uint8Array(
+          yield* client.get(at(file.path)).pipe(
+            Effect.flatMap(response => response.arrayBuffer),
+            Effect.timeout('30 seconds'),
+            Effect.mapError(error => refused(file.path, error)),
+          ),
+        )
+
+        return { file, bytes, actual: yield* digest.digestHex(Digest.sha256, bytes) }
+      }),
+    { concurrency: 8 },
+  )
+  const wrong = read.filter(each => each.actual !== each.file.sha256)
+  if (wrong.length > 0)
+    return yield* new BuiltinSourceChanged({
+      message: `${wrong.map(each => each.file.path).join(', ')} of ${options.plugin} ${wrong.length === 1 ? 'is' : 'are'} not what this release's index says ${commit.slice(0, 12)} holds`,
+      hint: `Nothing was fetched and nothing changed. Run \`notre update\` to reinstall this release, then run \`notre plugins edit start ${options.plugin}\`, or install from a source checkout.`,
+    })
+  const bytes = read.reduce((total, each) => total + each.bytes.length, 0)
+  yield* Effect.annotateCurrentSpan({ plugin: options.plugin, files: read.length, bytes })
+  yield* Effect.forEach(
+    read,
+    each =>
+      Effect.gen(function* () {
+        const file = path.join(options.into, each.file.path)
+        yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+        yield* fs.writeFile(file, each.bytes)
+      }).pipe(
+        Effect.mapError(
+          error =>
+            new BuiltinSourceUnavailable({
+              message: `the files of ${options.plugin} could not be kept: ${error.message}`,
+              hint: `Check that ${options.into} is writable and has room, then run \`notre plugins edit start ${options.plugin}\`.`,
+            }),
+        ),
+      ),
+    { concurrency: 8 },
+  )
+
+  return { files: read.length, bytes }
 })

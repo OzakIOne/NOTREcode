@@ -21,9 +21,12 @@ import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { fromOutside } from '@notrecode/runtime-contracts/calling-agent'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
+import { fetchBuiltinSource, releaseBuiltinSource } from '@notrecode/runtime/builtin-source'
 import { quarantinedInstalls } from '@notrecode/runtime/plugin-source'
+import { sourceRawUrlPattern } from '@notrecode/runtime-contracts/build-stamp'
 import { Clock, Config, Context, Effect, Exit, FileSystem, Option, Path, Ref, Schema, SchemaIssue, Stream } from 'effect'
 import { Base64 } from 'effect/encoding'
+import { FetchHttpClient } from 'effect/http'
 import {
   type ConfigIssue,
   type ConfigScope,
@@ -180,6 +183,12 @@ const stopHint = (holds: ReadonlyArray<SharingHold>) => {
 export interface ManagerOptions {
   /** Where relative local sources resolve (the project, else the current directory). */
   readonly cwd: string
+  /** Where a release fetches a built-in's own files from (`plugins.builtinSource`): a URL with `{commit}` and `{path}`. */
+  readonly builtinSource?:
+    | {
+        readonly url?: string | undefined
+      }
+    | undefined
 }
 
 export const makeManager = Effect.fn('manager make')(function* (options: ManagerOptions) {
@@ -2462,17 +2471,17 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   }).pipe(Effect.scoped)
 
   /**
-   * A plugin whose version a person's request may change: an installed one, with the lock entry that names what runs. A
-   * built-in is refused with what a person can do instead (step 3 of plans/work/plugin-source.md owns built-ins), and a
-   * plugin this installation does not have with the list that shows the ones it has.
+   * A plugin whose version a person's request may change, undo or bring an update in for: an installed one, with the
+   * lock entry that names what runs. A built-in is refused with what a person can do instead (its change does not go
+   * live yet), and a plugin this installation does not have with the list that shows the ones it has.
    */
   const draftable = (id: string, collected: Collected) =>
     Effect.gen(function* () {
       const known = yield* find(collected, id)
       if (known.kind === 'builtin')
         return yield* Store.failed(
-          `${id} is a built-in plugin, so a draft of it is not made yet`,
-          'A change to a built-in plugin (a panel that ships with notrecode) comes with the next step; a plugin you installed can be changed now. `notre plugins list` shows which ones you installed.',
+          `${id} is a built-in plugin, and a change to one is not applied yet`,
+          `Nothing changed. \`notre plugins edit start ${id}\` makes a draft of it you can read and change, and putting that live comes with the next step; a plugin you installed is changed and applied now (\`notre plugins list\` shows which ones you installed).`,
         )
       if (known.kind !== 'installed' || known.lock === undefined)
         return yield* Store.failed(
@@ -2482,6 +2491,13 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
 
       return { known, entry: known.lock }
     })
+
+  /**
+   * A built-in package as the draft of it starts: the files of the release's own index, fetched at the commit this build
+   * came from, because a release ships a built-in's code and none of its files. Nothing is written here; the caller
+   * fetches into the draft once it knows the draft folder, so a refused fetch keeps nothing.
+   */
+  const builtinSource = (id: string) => releaseBuiltinSource({ plugin: id }).pipe(Effect.mapError(error => Store.failed(error.message, error.hint)))
 
   /** Where a draft lives: the folder the caller named, else `<root>/.notrecode/plugin-drafts/<id>`. */
   const draftRoot = (id: string, directory: string | undefined) =>
@@ -2574,14 +2590,23 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     })
 
   /**
-   * `plugins.edit.start`: a copy of the version that runs, in a folder an agent edits with its ordinary file tools. The
-   * running files are never written: only `plugins.edit.apply` puts a draft live. The draft lies on disk with the base it
-   * started from, so it outlives the process and applies into the version it was made from.
+   * `plugins.edit.start`: a copy of the version that runs, in a folder an agent edits with its ordinary file tools; for a
+   * built-in, the files of its package at the commit this release was built from, fetched and checked against the
+   * release's own index. The running files are never written: only `plugins.edit.apply` puts a draft live. The draft lies
+   * on disk with the base it started from, so it outlives the process and applies into the version it was made from.
    */
   const editStart = (input: { readonly plugin: string; readonly directory?: string | undefined }) =>
     Effect.gen(function* () {
       const collected = yield* collect
-      const { entry } = yield* draftable(input.plugin, collected)
+      const known = yield* find(collected, input.plugin)
+      // A built-in has no version this installation installed and a release ships no files of it: what the draft starts
+      // from is the commit the release records, so a fetch reads that commit and never a branch that moved on.
+      const source =
+        known.kind === 'builtin'
+          ? ({ kind: 'builtin', entry: yield* builtinSource(input.plugin) } as const)
+          : ({ kind: 'installed', entry: (yield* draftable(input.plugin, collected)).entry } as const)
+      const base = source.kind === 'builtin' ? `builtin:${source.entry.sourceCommit}` : source.entry.integrity
+      const version = source.entry.version
       const directory = yield* startRoot(input.plugin, input.directory)
       const files = path.join(directory, 'files')
       const existing = (yield* fs.exists(directory)) ? yield* fs.readDirectory(directory) : []
@@ -2592,16 +2617,42 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           `Pass an empty \`directory\`, or remove ${directory} if it is a draft nobody needs any more.`,
         )
       // Started again on the same version: the draft is the one that survives a restart, never a second copy of it.
-      if (draft !== undefined && draft.base === entry.integrity) return yield* draftAnswer(input.plugin, directory, draft.base, entry.version)
-      // Another version runs: what was changed in the draft moves beside it, so nobody's edits are thrown away.
-      const kept = draft !== undefined && (yield* fs.exists(files)) ? yield* asideFolder(directory, draft.base) : undefined
-      if (kept !== undefined) yield* fs.rename(files, kept)
-      yield* fs.makeDirectory(files, { recursive: true })
-      yield* Store.copyTree({ from: contentRoot(input.plugin, entry), to: files })
-      yield* Store.writeJson(path.join(directory, 'draft.json'), { plugin: input.plugin, base: entry.integrity, createdAt: yield* Clock.currentTimeMillis })
+      if (draft !== undefined && draft.base === base) return yield* draftAnswer(input.plugin, directory, draft.base, version)
+      // What the draft starts from is read before the draft is touched: a fetch that fails, a file that does not match
+      // the index or an address that does not answer leaves the draft exactly as it was, and a first try leaves no
+      // folder behind at all.
+      const kept = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const from =
+            source.kind === 'installed'
+              ? contentRoot(input.plugin, source.entry)
+              : yield* Effect.gen(function* () {
+                  const staging = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-builtin-source-' })
+                  yield* fetchBuiltinSource({
+                    plugin: input.plugin,
+                    entry: source.entry,
+                    url: options.builtinSource?.url ?? sourceRawUrlPattern,
+                    into: staging,
+                  }).pipe(
+                    Effect.provide(FetchHttpClient.layer),
+                    Effect.mapError(error => Store.failed(error.message, error.hint)),
+                  )
 
-      return yield* draftAnswer(input.plugin, directory, entry.integrity, entry.version, kept)
-    }).pipe(Store.orFail('Check that the draft folder is writable, and that the plugin files under the NOTREcode home can be read.'))
+                  return staging
+                })
+          // Another version runs: what was changed in the draft moves beside it, so nobody's edits are thrown away.
+          const aside = draft !== undefined && (yield* fs.exists(files)) ? yield* asideFolder(directory, draft.base) : undefined
+          if (aside !== undefined) yield* fs.rename(files, aside)
+          yield* fs.makeDirectory(files, { recursive: true })
+          yield* Store.copyTree({ from, to: files })
+          yield* Store.writeJson(path.join(directory, 'draft.json'), { plugin: input.plugin, base, createdAt: yield* Clock.currentTimeMillis })
+
+          return aside
+        }),
+      )
+
+      return yield* draftAnswer(input.plugin, directory, base, version, kept)
+    }).pipe(Store.orFail('Check that the draft folder is writable, and that the files of the plugin can be read.'))
 
   /** The end of a test run's output, which is what says why a draft's tests are red. */
   const testTail = 1200

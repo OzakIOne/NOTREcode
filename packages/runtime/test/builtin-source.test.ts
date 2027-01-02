@@ -1,10 +1,21 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { makeNodeHttpServer } from '@notrecode/transport'
 import { Effect, FileSystem, Layer, Option, Path } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
+import { FetchHttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import * as TestConsole from 'effect/testing/TestConsole'
-import { BuiltinSourceInvalid, builtinSourcesText, readBuiltinSource, type BuiltinSourceEntry } from '../src/builtin-source.ts'
+import {
+  BuiltinSourceChanged,
+  BuiltinSourceInvalid,
+  BuiltinSourceUnavailable,
+  builtinSourcesText,
+  fetchBuiltinSource,
+  readBuiltinSource,
+  releaseBuiltinSource,
+  type BuiltinSourceEntry,
+} from '../src/builtin-source.ts'
 
 /** A real file system, a real git, and the digest the writer hashes with (`NodeServices.layer` carries no crypto). */
 const platform = Layer.mergeAll(NodeServices.layer, Digest.layerWebCrypto)
@@ -168,5 +179,159 @@ describe('the index of the built-in source a build came from', () => {
         assert.include(failure.hint, 'node apps/cli/build.ts')
       }
     }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+})
+
+describe('fetching a built-in package at the commit a release was built from', () => {
+  const commit = 'c'.repeat(40)
+  /** What the fixture repository answers: the files of the package, at the commit, under the package's folder. */
+  const repository = (files: Readonly<Record<string, string>>, options: { readonly without?: string } = {}) =>
+    Effect.gen(function* () {
+      const server = yield* makeNodeHttpServer({ port: 0, host: '127.0.0.1' })
+      const urlOf = (file: string) => `/${commit}/${inspect.directory}/${file}`
+      yield* server.serve(
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const asked = Object.keys(files).find(file => urlOf(file) === decodeURIComponent(request.url))
+          const text = asked === undefined || asked === options.without ? undefined : files[asked]
+
+          // A file the commit does not hold is a 404, as a raw-file host answers one.
+          return text === undefined ? HttpServerResponse.text('not found', { status: 404 }) : HttpServerResponse.text(text)
+        }),
+      )
+
+      return `${HttpServer.formatAddress(server.address)}/{commit}/{path}`
+    })
+
+  /** The index entry of the package whose files are `files`: the hashes a build would have written for them. */
+  const entryOf = (files: Readonly<Record<string, string>>) =>
+    Effect.gen(function* () {
+      const digest = yield* Digest.Digest
+      const listed = yield* Effect.forEach(
+        Object.entries(files),
+        ([file, text]) => Effect.map(digest.digestHex(Digest.sha256, new TextEncoder().encode(text)), sha256 => ({ path: file, sha256 })),
+        { concurrency: 8 },
+      )
+
+      return {
+        sourceCommit: commit,
+        package: inspect.package,
+        directory: inspect.directory,
+        version: '1.2.3',
+        ids: [inspect.package.replace('@notrecode/', '')],
+        files: listed,
+      } satisfies BuiltinSourceEntry
+    })
+
+  const files = {
+    'package.json': '{"name":"@notrecode/inspect","version":"1.2.3"}',
+    'src/index.ts': 'export const inspect = 1\n',
+  }
+
+  /** A folder a fetch writes into, and what it holds afterwards. */
+  const into = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-fetched-' })
+
+    return {
+      folder,
+      held: fs.readDirectoryEntries(folder).pipe(
+        Effect.map(entries => entries.length),
+        Effect.orElseSucceed(() => 0),
+      ),
+      read: (file: string) => fs.readFileString(path.join(folder, file)),
+    }
+  })
+
+  const platform = Layer.mergeAll(NodeServices.layer, Digest.layerWebCrypto, FetchHttpClient.layer)
+
+  it.live('writes the files the index lists into the draft folder, and the span counts them without their content', () =>
+    Effect.gen(function* () {
+      const url = yield* repository(files)
+      const entry = yield* entryOf(files)
+      const draft = yield* into
+      const fetched = yield* fetchBuiltinSource({ plugin: 'inspect', entry, url, into: draft.folder })
+      const bytes = Object.values(files).reduce((total, text) => total + new TextEncoder().encode(text).length, 0)
+
+      assert.deepStrictEqual(fetched, { files: 2, bytes })
+      assert.strictEqual(yield* draft.read('src/index.ts'), files['src/index.ts'])
+      assert.strictEqual(yield* draft.read('package.json'), files['package.json'])
+      assert.strictEqual(yield* draft.held, 2)
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.live('refuses a file whose hash differs, and keeps nothing', () =>
+    Effect.gen(function* () {
+      const url = yield* repository({ ...files, 'src/index.ts': 'export const inspect = 99\n' })
+      const entry = yield* entryOf(files)
+      const draft = yield* into
+      const failure = yield* Effect.flip(fetchBuiltinSource({ plugin: 'inspect', entry, url, into: draft.folder }))
+
+      assert.instanceOf(failure, BuiltinSourceChanged)
+      assert.include(failure.message, 'src/index.ts')
+      assert.strictEqual(yield* draft.held, 0)
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.live('refuses a file the commit does not hold, and keeps nothing', () =>
+    Effect.gen(function* () {
+      const url = yield* repository(files, { without: 'package.json' })
+      const entry = yield* entryOf(files)
+      const draft = yield* into
+      const failure = yield* Effect.flip(fetchBuiltinSource({ plugin: 'inspect', entry, url, into: draft.folder }))
+
+      assert.instanceOf(failure, BuiltinSourceChanged)
+      assert.include(failure.message, 'package.json')
+      assert.include(failure.message, commit.slice(0, 12))
+      assert.strictEqual(yield* draft.held, 0)
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.live('refuses with the next step when nothing answers, and keeps nothing', () =>
+    Effect.gen(function* () {
+      // A port this machine has nothing on: what an offline machine or a mirror that is down answers.
+      const entry = yield* entryOf(files)
+      const draft = yield* into
+      const failure = yield* Effect.flip(fetchBuiltinSource({ plugin: 'inspect', entry, url: 'http://127.0.0.1:1/{commit}/{path}', into: draft.folder }))
+
+      assert.instanceOf(failure, BuiltinSourceUnavailable)
+      assert.include(failure.hint, 'notre plugins edit start inspect')
+      assert.include(failure.hint, 'source checkout')
+      assert.strictEqual(yield* draft.held, 0)
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.effect('refuses a build with no index, and names how to get one', () =>
+    Effect.gen(function* () {
+      // A run from sources carries no index: it holds the files themselves, so a release must be installed instead.
+      globalThis.NOTRE_BUILTIN_SOURCES = undefined
+      const failure = yield* Effect.flip(releaseBuiltinSource({ plugin: 'inspect' }))
+
+      assert.instanceOf(failure, BuiltinSourceUnavailable)
+      assert.include(failure.hint, 'notre plugins edit start inspect')
+      assert.include(failure.hint, 'notre update')
+    }).pipe(Effect.provide(platform)),
+  )
+
+  it.effect('answers the index entry this build carries, for a package it lists and none it does not', () =>
+    Effect.gen(function* () {
+      const entry = yield* entryOf(files)
+      // What a release's bundle carries, defined by `apps/cli/build.ts`: the same text `builtin-sources.json` holds.
+      globalThis.NOTRE_BUILTIN_SOURCES = JSON.stringify({
+        format: 'notrecode.builtin-sources',
+        version: 1,
+        sourceCommit: commit,
+        packages: { [inspect.package]: entry },
+      })
+      try {
+        assert.deepStrictEqual(yield* releaseBuiltinSource({ plugin: 'inspect' }), entry)
+        const missing = yield* Effect.flip(releaseBuiltinSource({ plugin: 'goals' }))
+        assert.instanceOf(missing, BuiltinSourceUnavailable)
+        assert.include(missing.message, 'does not carry')
+      } finally {
+        globalThis.NOTRE_BUILTIN_SOURCES = undefined
+      }
+    }).pipe(Effect.provide(platform)),
   )
 })

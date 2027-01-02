@@ -5,7 +5,10 @@ import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin } from '@notrecode/runtime'
-import { Effect, Exit, FileSystem, Path, Schema } from 'effect'
+import { makeNodeHttpServer } from '@notrecode/transport'
+import { Effect, Exit, FileSystem, Path, Ref, Schema } from 'effect'
+import * as Digest from 'effect/crypto/Digest'
+import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import {
   EditRecord,
   Lockfile,
@@ -930,6 +933,192 @@ describe.concurrent('changing an installed plugin', () => {
             assert.strictEqual(named.directory, path.join(outside, 'files'))
           }),
         })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+})
+
+/**
+ * Step 3.5 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md): on a release, `plugins.edit.start`
+ * fetches a built-in's own files at the commit the release was built from and checks them against the index that build
+ * wrote. Real implementations only: a kernel, a home on disk, and a small repository served on a local port. The index
+ * is keyed the way the build keys it, by package name (`@notrecode/inspect`), while an edit names the plugin (`inspect`).
+ */
+
+/** The package the `inspect` built-in's entry comes from, and the commit its release was built from. */
+const packageName = '@notrecode/inspect'
+const commit = 'b'.repeat(40)
+const later = 'd'.repeat(40)
+
+/** The files of the package at that commit: what the repository serves and what the index hashed. */
+const files = {
+  'package.json': '{"name":"@notrecode/inspect","version":"1.2.3"}',
+  'src/index.ts': 'export const inspect = 1\n',
+}
+
+/**
+ * What a release carries: `builtin-sources.json`, keyed by package name, each package with its folder, its version and
+ * the sha256 of every file of that folder at `sourceCommit`.
+ */
+const releaseIndex = (sourceCommit: string) =>
+  Effect.gen(function* () {
+    const digest = yield* Digest.Digest
+    const listed = yield* Effect.forEach(
+      Object.entries(files),
+      ([path, text]) => Effect.map(digest.digestHex(Digest.sha256, new TextEncoder().encode(text)), sha256 => ({ path, sha256 })),
+      { concurrency: 4 },
+    )
+
+    return JSON.stringify({
+      format: 'notrecode.builtin-sources',
+      version: 1,
+      sourceCommit,
+      packages: { [packageName]: { directory: 'plugins/inspect', version: '1.2.3', ids: ['inspect'], files: listed } },
+    })
+  }).pipe(Effect.provide(Digest.layerWebCrypto))
+
+/** A small repository serving the package at both commits, with a switch that takes it offline. */
+const repository = (up: Ref.Ref<boolean>, at: string = commit) =>
+  Effect.gen(function* () {
+    const server = yield* makeNodeHttpServer({ port: 0, host: '127.0.0.1' })
+    yield* server.serve(
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        // 503 is what an address answers when nothing is behind it, as an offline machine or a mirror that is down.
+        if (!(yield* Ref.get(up))) return HttpServerResponse.text('down', { status: 503 })
+        const asked = Object.entries(files).find(([file]) => decodeURIComponent(request.url) === `/${at}/plugins/inspect/${file}`)
+
+        return asked === undefined ? HttpServerResponse.text('not found', { status: 404 }) : HttpServerResponse.text(asked[1])
+      }),
+    )
+
+    return `${HttpServer.formatAddress(server.address)}/{commit}/{path}`
+  })
+
+/** Where this installation reads a built-in's files from: the fixture repository, written before the boot reads it. */
+const pointAt = (home: string, url: string) =>
+  Effect.flatMap(FileSystem.FileSystem, fs =>
+    fs
+      .makeDirectory(home, { recursive: true })
+      .pipe(
+        Effect.andThen(
+          fs.writeFileString(`${home}/config.json`, JSON.stringify({ plugins: { builtin: { 'plugin-manager': { config: { builtinSource: { url } } } } } })),
+        ),
+      ),
+  )
+
+describe.concurrent('drafting a built-in from the source its release was built from', () => {
+  it.live(
+    'drafts the plugin its own package holds the files of, fetched at the commit and checked against the index',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const dirs = yield* scratch
+        const up = yield* Ref.make(true)
+        const url = yield* repository(up)
+        yield* pointAt(dirs.home, url)
+        globalThis.NOTRE_BUILTIN_SOURCES = yield* releaseIndex(commit)
+        const draft = path.join(dirs.root, 'draft')
+        try {
+          yield* session({
+            home: dirs.home,
+            profile: { project: dirs.project },
+            use: Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson)
+
+              assert.strictEqual(started.plugin, 'inspect')
+              assert.strictEqual(started.directory, path.join(draft, 'files'))
+              assert.strictEqual(started.version, '1.2.3')
+              assert.strictEqual(started.base, `builtin:${commit}`, 'the draft says which commit it started from')
+              assert.strictEqual(yield* fs.readFileString(path.join(started.directory, 'src', 'index.ts')), files['src/index.ts'])
+              assert.deepInclude(JSON.parse(yield* fs.readFileString(path.join(draft, 'draft.json'))), {
+                plugin: 'inspect',
+                base: `builtin:${commit}`,
+              })
+            }),
+          })
+        } finally {
+          globalThis.NOTRE_BUILTIN_SOURCES = undefined
+        }
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a fetch that fails leaves no draft folder behind, and the next try drafts it',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const dirs = yield* scratch
+        const up = yield* Ref.make(false)
+        const url = yield* repository(up)
+        yield* pointAt(dirs.home, url)
+        globalThis.NOTRE_BUILTIN_SOURCES = yield* releaseIndex(commit)
+        const draft = path.join(dirs.root, 'draft')
+        try {
+          yield* session({
+            home: dirs.home,
+            profile: { project: dirs.project },
+            use: Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const refused = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson, Effect.flip)
+
+              assert.include(refused.message, 'inspect')
+              assert.include(refused.hint, 'notre plugins edit start inspect', 'the hint names the command a person runs')
+              assert.isFalse(yield* fs.exists(draft), 'a refused fetch keeps nothing, not even an empty draft folder')
+              // The same draft, once the address answers: nothing of the failed try was in the way.
+              yield* Ref.set(up, true)
+              const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson)
+              assert.strictEqual(yield* fs.readFileString(path.join(started.directory, 'src', 'index.ts')), files['src/index.ts'])
+            }),
+          })
+        } finally {
+          globalThis.NOTRE_BUILTIN_SOURCES = undefined
+        }
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a fetch that fails leaves an older draft exactly as it was: its files, its draft record and no folder beside it',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const dirs = yield* scratch
+        const up = yield* Ref.make(true)
+        const url = yield* repository(up)
+        yield* pointAt(dirs.home, url)
+        globalThis.NOTRE_BUILTIN_SOURCES = yield* releaseIndex(commit)
+        const draft = path.join(dirs.root, 'draft')
+        try {
+          yield* session({
+            home: dirs.home,
+            profile: { project: dirs.project },
+            use: Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const older = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson)
+              // The person's own change in the draft, and the record that says where it started.
+              const edited = `${files['src/index.ts']}// narrower\n`
+              yield* fs.writeFileString(path.join(older.directory, 'src', 'index.ts'), edited)
+              const record = yield* fs.readFileString(path.join(draft, 'draft.json'))
+              // A newer release, whose source this installation cannot read: the draft must survive the attempt.
+              globalThis.NOTRE_BUILTIN_SOURCES = yield* releaseIndex(later)
+              yield* Ref.set(up, false)
+              const refused = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: draft }).pipe(asPerson, Effect.flip)
+
+              assert.include(refused.hint, 'notre plugins edit start inspect')
+              assert.strictEqual(yield* fs.readFileString(path.join(draft, 'draft.json')), record, 'the draft record is unchanged')
+              assert.strictEqual(yield* fs.readFileString(path.join(draft, 'files', 'src', 'index.ts')), edited, 'the change is still there')
+              assert.deepStrictEqual((yield* fs.readDirectory(draft)).toSorted(), ['draft.json', 'files'], 'nothing was moved beside the draft')
+            }),
+          })
+        } finally {
+          globalThis.NOTRE_BUILTIN_SOURCES = undefined
+        }
       }).pipe(Effect.provide(NodeServices.layer)),
     boots,
   )

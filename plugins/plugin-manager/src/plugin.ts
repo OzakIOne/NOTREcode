@@ -751,6 +751,8 @@ export const makePluginManagerPlugin = (options: {
     readonly sources?: ReadonlyArray<CatalogSource> | undefined
     readonly maxAgeHours?: number | undefined
   }
+  /** Where a release fetches a built-in's own files from when someone edits one (`plugins.builtinSource`). */
+  readonly builtinSource: { readonly url?: string | undefined }
   /** The ids the first run offers and Discover marks recommended; absent, the catalog pages decide. */
   readonly recommended?: ReadonlyArray<string> | undefined
   /** Whether agents may suggest a plugin in a thread. Default on: a card spends nothing and installs nothing. */
@@ -770,7 +772,7 @@ export const makePluginManagerPlugin = (options: {
         yield* Effect.context<FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | PluginControl | ConfigStore>(),
       )
       const digest = yield* Layer.build(Digest.layerWebCrypto)
-      const manager = yield* makeManager({ cwd: control.project ?? path.resolve('.') })
+      const manager = yield* makeManager({ cwd: control.project ?? path.resolve('.'), builtinSource: options.builtinSource })
       const active = yield* control.active
       const suggestionsEnabled = options.suggestions?.enabled !== false
       const run = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
