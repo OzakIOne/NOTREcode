@@ -31,7 +31,20 @@ describe('agent templates', () => {
             const byId = new Map(listed.map(entry => [entry.id, entry]))
             assert.deepStrictEqual(
               listed.map(entry => entry.id),
-              ['designer', 'ui-reviewer', 'planner', 'executor', 'cheap-executor', 'reconciler', 'reviewer', 'researcher', 'qa-tester', 'drawer', 'lead'],
+              [
+                'designer',
+                'ui-reviewer',
+                'planner',
+                'executor',
+                'cheap-executor',
+                'reconciler',
+                'reviewer',
+                'researcher',
+                'plugin-reader',
+                'qa-tester',
+                'drawer',
+                'lead',
+              ],
             )
             const models = (id: string) => byId.get(id)?.routes.map(route => route.model) ?? []
             const routes = (id: string) => byId.get(id)?.routes.map(route => `${route.model ?? ''} @ ${route.account ?? 'default'}`) ?? []
@@ -76,6 +89,7 @@ describe('agent templates', () => {
               'openai/gpt-6.1-terra @ default',
             ])
             assert.strictEqual(byId.get('qa-tester')?.preset, 'qa-tester')
+            assert.strictEqual(byId.get('plugin-reader')?.preset, 'plugin-reader', 'the reader of an author’s update runs the preset that narrows its tools')
             for (const entry of listed) {
               assert.isAbove(entry.routes.length, 0, `${entry.id} has routes`)
               assert.isTrue(entry.preset !== null || entry.id === 'lead', `${entry.id} names a preset; only the lead runs unrestricted`)

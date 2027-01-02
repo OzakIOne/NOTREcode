@@ -413,17 +413,19 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         `plugin-updates/<id>/incoming/<hash>` (change `svpotowu`, preflight `de66bdd1fc62b87b`; after the rebase
         `b1380e8cdd02a38e`, whose five reds are main's own — `5119311c86e0179a`, `e8189dec5af49e30`). The text half is
         `node-diff3` 4.0.0 (MIT, no dependencies), adopted for its regions rather than for its text ^psgrdn8k
-  - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the reading agent with
-        limited tools, the built-ins carried across `installation.update`, and a merge measured over the replay's real
-        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): in slices below ^psgrnxt7
+  - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the built-ins carried
+        across `installation.update`, and a merge measured over the replay's real plugin histories (asks `vdj2nm0v`, `h1pwavw0`): in slices below ^psgrnxt7
     - [ ] Step 4.1 `plugins.edit.integrate` (`@admin`) puts live only the stored merge the person agreed to (its hash under
           `plugin-updates/<id>/incoming/`); another version is refused in every mode; in full access the agent takes it
           and the person gets a notice with the plugin, version, each new right and the undo command; in other modes an
           agent's call asks a person. A test for each refusal; on screen "the author's update" waits:psgrdn8k ^ps4ntg7b
-    - [ ] Step 4.2 The reading agent: a separate agent with read access to the original, the edited copy and the
-          incoming files and write access to the draft only, no shell, network, secrets, mail or other threads, enforced
-          by the host; its summary reaches the starting thread as outside data. Test: an incoming file that tells the
-          agent to run something runs nothing (marker file) ^ps4rdr5n
+    - [x] Step 4.2 The reading agent: the preset `plugin-reader` offers `fs.read`, `fs.glob`, `fs.grep` and writes inside
+          the draft folder only, and the host refuses the rest: no shell, network, secrets, mail or other thread. The
+          template `plugin-reader` runs it. Test: an incoming file that tells the agent to run something runs nothing
+          (runs `cefe6529f34a4dd8` red, `a3e44ab1faad2f5f` green) ^ps4rdr5n
+    - [ ] A test that the reader's summary reaches the starting thread as outside data: a summary carrying an instruction
+          leaves that thread's own turn unchanged. Starts with a scripted parent that delegates to `plugin-reader`
+          ^ps4rvw2k
     - [ ] Step 4.3 Built-in edits carried across `installation.update`: the override's base moves to the new built-in
           through the same merge, or stays with a conflict and says so waits:ps3apl8q ^ps4cry8h
     - [ ] Step 4.4 The merge measured over the replay's real plugin histories: how often the kept change still works,

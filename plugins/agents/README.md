@@ -39,19 +39,20 @@ template" do the same): a role with a brief, a restricted [agent preset](../agen
 rest its fallbacks, so a missing account falls through to the next route instead of pinning one model; with no callable
 route it refuses and names the account or slot to set up.
 
-| Template         | Preset       | Routes, first to last                                     |
-| ---------------- | ------------ | --------------------------------------------------------- |
-| `designer`       | `designer`   | Claude Opus (claude-work), then any account               |
-| `ui-reviewer`    | `reviewer`   | Claude Opus (claude-work), then any account               |
-| `planner`        | `planner`    | Claude Opus, then GPT-6.2 Sol, then GPT-6.1 Terra         |
-| `executor`       | `executor`   | DeepSeek 4.1 Flash on every account, then GPT-6.1 Terra   |
-| `cheap-executor` | `executor`   | DeepSeek 4.1 Flash on every account, then GPT-6 Luna last |
-| `reconciler`     | `executor`   | GPT-6.1 Terra                                             |
-| `reviewer`       | `reviewer`   | Claude Opus, then GPT-6.1 Terra                           |
-| `researcher`     | `researcher` | GPT-6.1 Terra, then DeepSeek 4.1 Flash                    |
-| `qa-tester`      | `qa-tester`  | DeepSeek 4.1 Flash on every account, then GPT-6.1 Terra   |
-| `drawer`         | `drawer`     | GPT-6.1 Terra, then DeepSeek 4.1 Flash                    |
-| `lead`           | host default | Claude Opus, then GPT-6.2 Sol                             |
+| Template         | Preset          | Routes, first to last                                     |
+| ---------------- | --------------- | --------------------------------------------------------- |
+| `designer`       | `designer`      | Claude Opus (claude-work), then any account               |
+| `ui-reviewer`    | `reviewer`      | Claude Opus (claude-work), then any account               |
+| `planner`        | `planner`       | Claude Opus, then GPT-6.2 Sol, then GPT-6.1 Terra         |
+| `executor`       | `executor`      | DeepSeek 4.1 Flash on every account, then GPT-6.1 Terra   |
+| `cheap-executor` | `executor`      | DeepSeek 4.1 Flash on every account, then GPT-6 Luna last |
+| `reconciler`     | `executor`      | GPT-6.1 Terra                                             |
+| `reviewer`       | `reviewer`      | Claude Opus, then GPT-6.1 Terra                           |
+| `researcher`     | `researcher`    | GPT-6.1 Terra, then DeepSeek 4.1 Flash                    |
+| `plugin-reader`  | `plugin-reader` | Claude Opus, then GPT-6.1 Terra                           |
+| `qa-tester`      | `qa-tester`     | DeepSeek 4.1 Flash on every account, then GPT-6.1 Terra   |
+| `drawer`         | `drawer`        | GPT-6.1 Terra, then DeepSeek 4.1 Flash                    |
+| `lead`           | host default    | Claude Opus, then GPT-6.2 Sol                             |
 
 A route is `{ "model": "<provider>/<model>", "account": "<accountId>" }`, the model as `notre models list` names it and the
 account that pays; without `account` the default one does. It is ready when `models.list` offers the model and the

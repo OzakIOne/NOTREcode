@@ -33,12 +33,14 @@ neither has a tool policy that can only narrow, nor a rule that an agent cannot 
 | `budget`       | `{ maxSteps }`: the lower of this and the agent's own `maxSteps` applies.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `tags`         | Free labels; `agentPresets.list { tag }` filters by one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-Eight presets are seeded as defaults (editable and hidable, below): `reviewer` (read-only tools, `approvals: ask`), `planner` (read-only tools, 30 steps) and `coordinator` (read-only tools plus thread, run, mail, landing and workstream reads, `agent.delegate`, `agent.children`, `agent.steer`, `agent.interrupt`, `agent.timeLimit`, `workflows.run`, mail, questions and wakes), the
+Nine presets are seeded as defaults (editable and hidable, below): `reviewer` (read-only tools, `approvals: ask`), `planner` (read-only tools, 30 steps) and `coordinator` (read-only tools plus thread, run, mail, landing and workstream reads, `agent.delegate`, `agent.children`, `agent.steer`, `agent.interrupt`, `agent.timeLimit`, `workflows.run`, mail, questions and wakes), the
 roles the review steps and only reads name (plans/09); and the restricted roles the agent templates name
 ([plugins/agents](../agents/README.md)): `executor` (all tools, but call rules refuse pushing, opening pull requests,
 settings, plugin and account writes, installs, and secret reads, each naming how to grant it), `designer` (the
 executor's rules plus no history edits), `qa-tester` (the executor's rules, and file writes only under `plans/`, `.tmp/`
-or an `artifacts/` folder), `researcher` (read-only tools and the web, writes only under `plans/`) and `drawer` (the
+or an `artifacts/` folder), `researcher` (read-only tools and the web, writes only under `plans/`), `plugin-reader`
+(`fs.read|glob|grep` and writes only inside the `.notrecode/plugin-drafts/` folder `plugins.edit.start` made, no shell,
+network, secret, mail or other thread: the one role that reads what a stranger wrote) and `drawer` (the
 read-only tools plus `whiteboard.list|read|create|update|draw|export`, so it can draw and export a board but never
 remove or restore one). None of them
 sets `memory`, so every built-in role stays shared until an eval shows per-role notes pay for themselves. File
@@ -74,7 +76,7 @@ nobody wrote), and `list`/`show` report the layers it shadows:
 2. **Project**: `<project>/.notrecode/agents/<id>.json`, only while the project is trusted (`notre trust grant`). An untrusted
    project's folder is listed under `skipped` with how to load it.
 3. **Config**: `plugins.builtin.agent-presets.config.presets` (installation, profile or trusted project config).
-4. **Built-in**: `reviewer`, `planner`, `coordinator`, `designer`, `drawer`, `executor`, `qa-tester`, `researcher`.
+4. **Built-in**: `reviewer`, `planner`, `coordinator`, `designer`, `drawer`, `executor`, `qa-tester`, `researcher`, `plugin-reader`.
 
 Why this order: it is the order named profiles already use (`packages/runtime/src/user-profiles.ts`): a person's home
 comes before what a repository suggests, so a cloned repository cannot redefine a role the person relies on, and a
