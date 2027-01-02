@@ -11,22 +11,50 @@ const ben = {
   mine: false,
 }
 
+/** A view of Ana that points somewhere on the board. */
+const at = (session: string, x: number, y: number) => ({ ...ana, session, at: { point: { x, y } } })
+
 describe('the others on a board', () => {
-  it('each view gets a cursor where it points, with what it selected; somebody without a name still gets one', () => {
+  it('each person gets a cursor where their view points, with what it selected; somebody without a name still gets one', () => {
     const drawn = Lookers.collaboratorsOf([ana, ben])
-    assert.deepStrictEqual([...drawn.keys()], ['ana-laptop', 'ben-phone-1'])
-    assert.isUndefined(drawn.get('ana-laptop')?.pointer)
-    assert.strictEqual(drawn.get('ana-laptop')?.username, 'Ana')
-    assert.deepStrictEqual(drawn.get('ben-phone-1')?.pointer, { x: 40, y: -12, tool: 'pointer' })
-    assert.deepStrictEqual(drawn.get('ben-phone-1')?.selectedElementIds, { 'box-1': true, 'arrow-2': true })
-    assert.strictEqual(drawn.get('ben-phone-1')?.username, Lookers.nameless)
+    assert.deepStrictEqual([...drawn.keys()], [ana.person, ben.person])
+    assert.isUndefined(drawn.get(ana.person)?.pointer)
+    assert.strictEqual(drawn.get(ana.person)?.username, 'Ana')
+    assert.deepStrictEqual(drawn.get(ben.person)?.pointer, { x: 40, y: -12, tool: 'pointer' })
+    assert.deepStrictEqual(drawn.get(ben.person)?.selectedElementIds, { 'box-1': true, 'arrow-2': true })
+    assert.strictEqual(drawn.get(ben.person)?.username, Lookers.nameless)
   })
 
   it('a person keeps one colour on every view and every screen', () => {
-    const laptop = Lookers.collaboratorsOf([ana]).get('ana-laptop')?.color
-    const phone = Lookers.collaboratorsOf([{ ...ana, session: 'ana-phone-1' }]).get('ana-phone-1')?.color
+    const laptop = Lookers.collaboratorsOf([ana]).get(ana.person)?.color
+    const phone = Lookers.collaboratorsOf([{ ...ana, session: 'ana-phone-1' }]).get(ana.person)?.color
     assert.deepStrictEqual(laptop, phone)
     assert.deepStrictEqual(laptop, Lookers.toneOf(ana.person))
+  })
+
+  it('draws a person who looks from two views once, at the newest view that says where they point', () => {
+    const drawn = Lookers.collaboratorsOf([at('ana-laptop', 10, 10), ben, at('ana-phone-1', 20, 30)])
+    assert.lengthOf([...drawn.values()], 2, 'two people, two cursors')
+    assert.deepStrictEqual(drawn.get(ana.person)?.pointer, { x: 20, y: 30, tool: 'pointer' }, 'the newest view of the two')
+    assert.strictEqual(drawn.get(ana.person)?.socketId, 'ana-phone-1', 'following the cursor follows the view drawn at')
+    assert.strictEqual(drawn.get(ana.person)?.username, 'Ana')
+    assert.deepStrictEqual(drawn.get(ben.person)?.pointer, { x: 40, y: -12, tool: 'pointer' })
+  })
+
+  it('keeps the newest view that points when a newer one does not, and the newest of somebody who points nowhere', () => {
+    const silent = { ...ana, session: 'ana-tablet-1', at: null }
+    assert.strictEqual(Lookers.collaboratorsOf([at('ana-laptop', 10, 10), silent]).get(ana.person)?.socketId, 'ana-laptop')
+    const quiet = Lookers.collaboratorsOf([silent, { ...ana, session: 'ana-tablet-2', at: null }]).get(ana.person)
+    assert.strictEqual(quiet?.socketId, 'ana-tablet-2')
+    assert.isUndefined(quiet?.pointer, 'still a face on the list, with nowhere to draw it')
+  })
+
+  it('leaves out this page’s own other views: a phone does not draw its own desktop cursor', () => {
+    const drawn = Lookers.collaboratorsOf([{ ...at('ana-phone-1', 5, 6), mine: true }, ben])
+    assert.deepStrictEqual(
+      [...drawn.values()].map(each => each.id),
+      [ben.person],
+    )
   })
 })
 

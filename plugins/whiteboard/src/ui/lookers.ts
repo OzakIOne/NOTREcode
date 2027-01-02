@@ -49,22 +49,41 @@ export class Lookers {
   /** Somebody with no name the server could read still has a cursor. */
   static readonly nameless = 'Somebody'
 
-  static readonly collaboratorsOf = (people: ReadonlyArray<Looking>): ReadonlyMap<string, Collaborator> =>
-    new Map(
-      people.map(each => {
-        const point = each.at?.point
-        const selection = each.at?.selection
+  /**
+   * The view of `person` this board draws them at: the newest that says where they point, else their newest, which is
+   * the last one the feed listed — the same newest `viewOf` reads. `undefined` while they are not on the board.
+   */
+  static readonly drawnViewOf = (people: ReadonlyArray<Looking>, person: string): Looking | undefined => {
+    const theirs = people.filter(each => each.person === person)
+    return theirs.findLast(each => each.at?.point !== undefined) ?? theirs.at(-1)
+  }
+
+  /**
+   * One cursor and one name per person, at the view they used last: somebody looking from a laptop and a phone is drawn
+   * once, not twice. This page's own other views stay out, so a phone never draws its own desktop cursor. `socketId` is
+   * the view drawn at, which is what following somebody from the list of who is here follows (`canvas.ts`).
+   */
+  static readonly collaboratorsOf = (people: ReadonlyArray<Looking>): ReadonlyMap<string, Collaborator> => {
+    const others = people.filter(each => !each.mine)
+    const persons = [...new Set(others.map(each => each.person))]
+    return new Map(
+      persons.flatMap(person => {
+        const view = Lookers.drawnViewOf(others, person)
+        if (view === undefined) return []
+        const point = view.at?.point
+        const selection = view.at?.selection
         const collaborator: Collaborator = {
           ...(point === undefined ? {} : { pointer: { x: point.x, y: point.y, tool: 'pointer' as const } }),
           ...(selection === undefined ? {} : { selectedElementIds: Object.fromEntries(selection.map(id => [id, true as const])) }),
-          username: each.name ?? Lookers.nameless,
-          color: Lookers.toneOf(each.person),
-          id: each.person,
-          socketId: each.session,
+          username: view.name ?? Lookers.nameless,
+          color: Lookers.toneOf(person),
+          id: person,
+          socketId: view.session,
         }
-        return [each.session, collaborator] as const
+        return [[person, collaborator] as const]
       }),
     )
+  }
 
   /** Where this person is on the board, in the board's coordinates, so a phone and a desktop agree. */
   static readonly placeOf = (state: EditorView, pointer: { readonly x: number; readonly y: number } | undefined): PanelPlace => {

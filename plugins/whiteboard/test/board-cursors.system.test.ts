@@ -9,9 +9,9 @@ const rectanglesIn = (text: string) => Schema.decodeUnknownSync(Read)(text).scen
 
 /**
  * Two people of one thread open its board: what one points at and selects shows on the other's screen, with their name
- * and colour, and the shape one draws is on the other's board, on a desktop and on a phone. A real `notre serve`,
- * presence on with its default: people show where they are. Pictures under `plugins/whiteboard/artifacts/` with
- * `NOTRECODE_SCREENSHOTS=1`.
+ * and colour, and the shape one draws is on the other's board, on a desktop and on a phone. Each person is drawn once,
+ * at the view they used last, so a second device never doubles a cursor. A real `notre serve`, presence on with its
+ * default: people show where they are. Pictures under `plugins/whiteboard/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const waitFor = (page: Page, selector: string, state: 'visible' | 'attached' = 'visible') =>
@@ -158,9 +158,10 @@ describe('web: the people on a shared board', () => {
           yield* shoot(samPhone, 'wb-cursors-phone.png')
 
           // Drawing together on two desktops: Sam points at the board and Lee draws a rectangle on it, so each picture
-          // holds the other person's cursor with their name, the faces here, and the shape as it landed.
+          // holds the other person's one cursor with their name, the faces here, and the shape as it landed. Sam's point
+          // is on the board's own surface, beside the shape, not up in the empty strip under the toolbar.
           const leeMark = heardLee.length
-          yield* Effect.promise(() => samDesktop.mouse.move(640, 260, { steps: 8 }))
+          yield* Effect.promise(() => samDesktop.mouse.move(560, 620, { steps: 8 }))
           yield* heardAfter({ page: lee, heard: heardLee, mark: leeMark, step: 'wb-together-one-desktop', tests: [anotherPlace] })
           const samMark = heardSam.length
           yield* drawBox(lee, 0.45, 0.72)
@@ -169,7 +170,7 @@ describe('web: the people on a shared board', () => {
           yield* shoot(lee, 'wb-together-one-desktop.png')
           yield* shoot(samDesktop, 'wb-together-two-desktop.png')
 
-          // The same on two phones: Sam's phone points, Lee's phone draws, and each picture shows the other's cursor.
+          // The same on two phones: Sam's phone points, Lee's phone draws, and each picture shows the other person once.
           const leePhone = yield* open(phone, 'lee phone')
           const heardLeePhone = framesHeard(leePhone)
           yield* Effect.promise(() => samPhone.mouse.move(150, 420, { steps: 8 }))
