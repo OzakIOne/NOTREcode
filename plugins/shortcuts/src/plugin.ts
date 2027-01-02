@@ -30,17 +30,30 @@ const decodeProfiles = Schema.decodeUnknownOption(Schema.Struct({ active: Schema
 const ErrorFields = Schema.Struct({
   message: Schema.optionalKey(Schema.String),
   hint: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(Schema.String),
   _tag: Schema.optionalKey(Schema.String),
 })
 const decodeErrorFields = Schema.decodeUnknownOption(ErrorFields)
 
-const fieldOf = (error: unknown, name: 'message' | 'hint' | '_tag'): string | undefined => {
+const fieldOf = (error: unknown, name: 'message' | 'hint' | 'reason' | '_tag'): string | undefined => {
   const decoded = decodeErrorFields(error)
   return Option.isSome(decoded) ? decoded.value[name] : undefined
 }
 
+/**
+ * What the caller reads. A guard of the installation refused the write (`OperationDenied`, its reason naming who may set
+ * it): that is a refusal, not a failure, and it keeps the reason. Everything else is refused when the value itself was
+ * refused, and failed otherwise.
+ */
 const errorOf = (error: unknown, fallback: string, hint: string): ShortcutFailedError | ShortcutRefusedError => {
   const tag = fieldOf(error, '_tag') ?? ''
+  if (tag === 'OperationDenied') {
+    const reason = fieldOf(error, 'reason') ?? fallback
+    return new ShortcutRefusedError({
+      message: reason,
+      hint: 'The shortcuts of the installation are set by an owner or an admin of the organization: ask one of them to change it.',
+    })
+  }
   const message = fieldOf(error, 'message') ?? fallback
   const next = fieldOf(error, 'hint') ?? hint
   if (tag === 'ConfigValueInvalid' || tag === 'ConfigScopeRefused' || tag === 'ConfigKeyUnknown') return new ShortcutRefusedError({ message, hint: next })

@@ -8179,6 +8179,9 @@ importers:
       '@notrecode/participants':
         specifier: workspace:*
         version: link:../../participants
+      '@notrecode/plugin-manager':
+        specifier: workspace:*
+        version: link:../../plugin-manager
       '@notrecode/presence':
         specifier: workspace:*
         version: link:../../presence

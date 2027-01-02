@@ -19,7 +19,10 @@ export const KeyBinding = Schema.Struct({
 })
 export type KeyBinding = typeof KeyBinding.Type
 
-/** One person's shortcuts, in their order; later entries win. */
+/**
+ * The shortcuts, in their order; later entries win. One list, kept in the installation or its active profile and the
+ * same for everyone who uses it; in an installation with an organization, an owner or admin of it sets them.
+ */
 export const KeyBindingList = Schema.Array(KeyBinding).check(Schema.isMaxLength(200))
 export type KeyBindingList = typeof KeyBindingList.Type
 
@@ -77,7 +80,7 @@ export const shortcutsList = defineOperation({
   id: 'shortcuts.list',
   kind: 'query',
   description:
-    "The caller's shortcuts, each with the layer it came from, and whether they have a profile of their own. Read-only; the page's defaults join it in S1b.",
+    "The list every person of this installation shares: each binding with the layer it came from, and whether the caller keeps one in a profile of their own. Read-only; the page's defaults join it in S1b.",
   input: Schema.Struct({}),
   output: ShortcutsList,
   error: Errors,

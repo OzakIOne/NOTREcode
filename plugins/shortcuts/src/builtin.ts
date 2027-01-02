@@ -43,12 +43,14 @@ const writeProblems = (config: Schema.Json): ReadonlyArray<WriteProblem> => {
 }
 
 /**
- * The `shortcuts` built-in entry, as data: a person's shortcuts, kept in the installation or their own profile, never
- * a project document. Off by default until S1b lets the page read the list.
+ * The `shortcuts` built-in entry, as data: one list of shortcuts, kept in the installation or its active profile, the
+ * same for everyone who uses it and never a project document. In an installation with an organization an owner or admin
+ * of it sets the list. Off by default until S1b lets the page read the list.
  */
 export const shortcutsBuiltin = {
   id: 'shortcuts',
-  description: 'Keyboard shortcuts: a person’s own list of keys that run page commands (shortcuts.list, check, set, remove).',
+  description:
+    'Keyboard shortcuts: one list of keys that run page commands (shortcuts.list, check, set, remove), kept in the installation or its active profile and the same for everyone who uses it. An owner or admin of the organization sets it.',
   enabledByDefault: false,
   config: ShortcutsOptions,
   personSettings: ['enabled', 'bindings'],

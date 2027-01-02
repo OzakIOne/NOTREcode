@@ -37,10 +37,12 @@ const isOwned = (key: string) => ownedPlugins.has(headOf(key)) || key === 'profi
 
 /**
  * Settings that hold for everyone and that an admin writes: how turns run and ask, who is who and who may do what
- * (members and what it needs), and the installation itself. The rest is not decided here.
+ * (members and what it needs), the shortcuts of the installation (one list, the same for everyone who uses it), and the
+ * installation itself. The rest is not decided here.
  */
 const turnPlugin = 'agent-loop'
 const rightsPlugins: ReadonlySet<string> = new Set(['members', 'threads'])
+const sharedPlugins: ReadonlySet<string> = new Set(['shortcuts'])
 const installationKeys: ReadonlySet<string> = new Set([
   'approvals',
   'participant',
@@ -56,7 +58,7 @@ const installationKeys: ReadonlySet<string> = new Set([
   'storage',
   'plugins',
 ])
-const isGuardedPlugin = (id: string) => ownedPlugins.has(id) || id === turnPlugin || rightsPlugins.has(id)
+const isGuardedPlugin = (id: string) => ownedPlugins.has(id) || id === turnPlugin || rightsPlugins.has(id) || sharedPlugins.has(id)
 const isGuarded = (key: string) => isGuardedPlugin(headOf(key)) || installationKeys.has(headOf(key))
 
 /** Keeps the fields a check does not read, so a filtered answer is the answer it was given. */
