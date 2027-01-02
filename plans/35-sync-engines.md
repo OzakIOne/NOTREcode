@@ -21,6 +21,15 @@ concurrently on the server, so the order a client sends them cannot prove the or
 unless the pending read was sent after the band was admitted or comparable revisions prove it covers the band. S4 is
 parked (orchestrator, 2026-12-31: no fourth round); S4b and S4d stay blocked, waiting on `^s4cvrt9m`. Retries bounded by the write record (S4e `^s4ertry7`), restores against removals across
 sessions (S4f `^s4frstr9`) and persistence through S3's outbox (S4g `^s4gbxq2k`) wait on it, as do S4b and S4d.
+The design where server revisions settle a guess had two rounds on 2027-01-02 (Opus 6 then 6, Flash 6 then 7, the Astra
+seat unavailable; `.tmp/pi-roam/2027-01-02/council-s4c/`), median 6.5, so it was not built. Still short: a restored
+backup keeps the epoch and lowers the count, so every open page refuses every answer (both seats; the epoch must be made
+at boot and changed by a restore); the storage layer has no read transaction and `withTransaction` waits on the write
+lock, so a slow writer drops the questions band (Opus); bands with no revision (empty, failed, late, goals, queue) can go
+backwards once send order is gone (Opus); band revisions have no place on the wire, and inside the value they break
+`NotModified` (Opus); who may read a thread lives in tables no trigger counts, so equal revisions can hold different rows
+(Flash); `bandPatches` sees only values, with no way to read a view's or the pending read's revision (Flash). Both seats
+would give 8 with these closed.
 S5 comes after S4 in the order below, so it waits too. E1 (backlog's GitHub tracker on outside-sync) is being built
 (not verified, owner's order 416mw5f0); E2 and E3 follow it.
 
