@@ -386,8 +386,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         keeps renewing, so a start in progress and one that ended read apart. Tests: a hang, a kill and a slow start
         (ask `h1pwavw0`). Proof: revision `5c2e98b8f7e0`, red `1d1cadc0c84c99b0`, green `30eedeb5bb81337a` (16 of 16)
         waits:ps3apl8q ^psb7rn4k
-  - [ ] The picture Step 3.3 asked for, on a scratch home: a built-in view made narrower by a draft, then the shipped one
-        again after undo, desktop and phone (ask `h1pwavw0`) waits:ps3apl8q ^pspc4t8m
+  - [x] The picture Step 3.3 asked for, on a scratch home: a built-in view made narrower by a draft, then the shipped one
+        again after undo, desktop and phone (ask `h1pwavw0`). Proof: revision `320e1690936b`, system run `81ef03dbde97ecfd`, 899 px
+        wide, 449 px after the edit, 899 px after undo waits:ps3apl8q ^pspc4t8m
   - [x] Step 3.4 The views that failed to build (files, thread list) build from their source with `buildIslands`
         (`apps/web/src/island-build.ts`); first write down why each fails today (run `f8bf152f4ecde632`) waits:ps3drf7k ^ps3isl6w
   - [ ] Step 3.5 A release finds a built-in's exact source, so Step 3.1 works on a release as on a checkout: fetched on
