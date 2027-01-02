@@ -240,9 +240,7 @@ export const loadingFrom = (entry: BuiltinPlugin, edit: Omit<BuiltinEdit, 'skipp
             skipped = null
 
             return tried.mark.pipe(
-              Effect.andThen(
-                Effect.tryPromise({ try: () => edit.load(withoutLive(live, decoded as never)), catch: (cause: unknown) => messageOf(cause) }),
-              ),
+              Effect.andThen(Effect.tryPromise({ try: () => edit.load(withoutLive(live, decoded as never)), catch: (cause: unknown) => messageOf(cause) })),
               Effect.flatMap(plugins => watchSetups(plugins, tried)),
               Effect.catch(reason =>
                 // Nothing of a copy that does not load ever ran, so the mark is forgotten and the next start tries it

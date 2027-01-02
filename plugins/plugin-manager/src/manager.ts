@@ -3042,9 +3042,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         if (asked === undefined) return unreadRequest(input)
         const quoted = asked.words === null ? 'a message with no words in it' : `“${asked.words}”`
         const adds =
-          additions.length === 0
-            ? ''
-            : ` Its copy adds ${additions.join(', ')}, which ${input.plugin} does not have, and a built-in keeps its own rights.`
+          additions.length === 0 ? '' : ` Its copy adds ${additions.join(', ')}, which ${input.plugin} does not have, and a built-in keeps its own rights.`
 
         return Verdict.ask(
           `An agent applies a change to the built-in plugin ${input.plugin}, from what a person wrote in thread ${asked.thread} (#${asked.seq}): ${quoted}.${adds} If that is not what you asked for, answer no and nothing changes.`,

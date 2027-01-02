@@ -34,9 +34,7 @@ Effect.runPromise(
   starting.pipe(
     Effect.provide(
       local({ project: null, pluginLoad: 'once', builtins: distribution => [...distribution, noteBuiltin] }).pipe(
-        Layer.provideMerge(
-          Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } }))),
-        ),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))),
       ),
     ),
   ),

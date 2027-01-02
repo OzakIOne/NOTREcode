@@ -187,9 +187,7 @@ const copyLoad = (options: { readonly plugin: string; readonly entry: string; re
 }
 
 /** What the record names for one built-in: the copy that runs with its mark, else why it cannot. */
-type CopyOf =
-  | { readonly edit: Omit<BuiltinEdit, 'skipped'>; readonly tried: BuiltinEditTrying }
-  | { readonly problem: BuiltinEditProblem }
+type CopyOf = { readonly edit: Omit<BuiltinEdit, 'skipped'>; readonly tried: BuiltinEditTrying } | { readonly problem: BuiltinEditProblem }
 
 /** One built-in's edited copy, read off the folder the record names: it must be that plugin's package, with an entry. */
 const copyIn = Effect.fn('builtin overrides copy')(function* (override: BuiltinOverride, home: string) {

@@ -1437,7 +1437,12 @@ describe.concurrent('changing a built-in plugin', () => {
             const request = yield* personThread('make the inspect panel narrower')
             const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
             yield* writeBuiltinCopy({ directory: draft.directory, id: 'inspect', answer: 'narrower' })
-            const applied = yield* kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' })
+            const applied = yield* kernel.invoke(pluginsEditApply, {
+              plugin: 'inspect',
+              directory: dirs.draft,
+              request,
+              summary: 'made the inspect panel narrower',
+            })
             // A built-in keeps no numbered changes: its record holds one copy, so only a number is refused.
             const numbered = yield* Effect.flip(kernel.invoke(pluginsEditUndo, { plugin: 'inspect', to: 1 }))
             assert.strictEqual(numbered._tag, 'PluginOperationFailed')
