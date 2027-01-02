@@ -40,7 +40,7 @@ type BuiltinOptions<A, Live extends keyof A & string = never> = {
   readonly notificationKinds?: () => Promise<ReadonlyArray<ProducedNotificationKind>>
   readonly mentionWriter?: () => Promise<MentionObserver>
   readonly writeProblems?: (config: Schema.Json) => ReadonlyArray<BuiltinWriteProblem>
-  readonly offers?: () => Promise<ReadonlyArray<ContributionOffer>>
+  readonly offers?: Readonly<Record<string, () => Promise<ReadonlyArray<ContributionOffer>>>>
   /** Root service layer the entry provides (its SQL store/ring), loaded lazily through the entry's own package. */
   readonly provides?: () => Promise<Layer.Layer<never, unknown, never>>
 } & (

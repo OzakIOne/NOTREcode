@@ -135,10 +135,11 @@ export interface BuiltinPlugin {
    */
   readonly mentionWriter?: () => Promise<MentionObserver>
   /**
-   * What the entry's package hands another package's contribution point (`Contributions`): read whether or not the entry
-   * is enabled, before any setup, so the owner of the point imports no package that offers to it.
+   * What the entry's package hands other packages' contribution points (`Contributions`), by point id: read whether or not
+   * the entry is enabled, when a setup first reads that point, so the owner of the point imports no package that offers
+   * to it and a boot that leaves the owner off evaluates none of the offering modules.
    */
-  readonly offers?: () => Promise<ReadonlyArray<ContributionOffer>>
+  readonly offers?: Readonly<Record<string, () => Promise<ReadonlyArray<ContributionOffer>>>>
   /**
    * What a new value of the entry's config must also pass when `config.*` writes it, beyond its Schema: checked only for
    * a field the write changes, never at boot, so a value an older binary accepted keeps the installation booting and the

@@ -25,13 +25,21 @@ export interface ContributionsShape {
 
 export class Contributions extends Context.Service<Contributions, ContributionsShape>()('notrecode/runtime/Contributions') {}
 
-/** Reads `offers` once, on the first `offered`: a boot whose setups read no point imports no offering module. */
-export const makeContributions = (offers: () => Promise<ReadonlyArray<ContributionOffer>>): ContributionsShape => {
-  let all: Promise<ReadonlyArray<ContributionOffer>> | undefined
+/**
+ * Reads the offers to a point once, on its first `offered`, and no other point's: a boot imports only the modules that
+ * offer to a point one of its setups reads.
+ */
+export const makeContributions = (offersTo: (point: string) => Promise<ReadonlyArray<ContributionOffer>>): ContributionsShape => {
+  const read = new Map<string, Promise<ReadonlyArray<ContributionOffer>>>()
+  const once = (point: string) => {
+    const offers = read.get(point) ?? offersTo(point)
+    read.set(point, offers)
+    return offers
+  }
   return {
     offered: <A>(point: ContributionPoint<A>) =>
       Effect.map(
-        Effect.promise(() => (all ??= offers())),
+        Effect.promise(() => once(point.id)),
         // SAFETY: only `point.offer` builds an offer with this id, and it takes an `A`.
         each => each.filter(offer => offer.point === point.id).map(offer => offer.value as A),
       ),

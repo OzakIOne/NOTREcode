@@ -3,7 +3,6 @@ import { Contributions } from '@notrecode/runtime-contracts/contributions'
 import { RuntimeConfig, type RuntimeConfigShape } from '@notrecode/runtime-contracts/services'
 import { Effect, Option, Schema } from 'effect'
 import { MembersOptions } from './config.ts'
-import { ownerTargets, ownerTargetsOffered } from './owner-targets.ts'
 
 /** The `server.tokens` section the runtime's config carries beyond the fields its contract names. */
 const ServerTokens = Schema.Struct({
@@ -44,7 +43,11 @@ export const membersBuiltin = {
   // The ask-to-edit kind this package notifies the thread's managers with: the runtime reads it whether or not the entry is on.
   notificationKinds: async () => (await import('./notification.ts')).membersNotificationKinds,
   load: async (config: MembersOptions) => {
-    const [{ makeMembersPlugin }, { operations }] = await Promise.all([import('./plugin.ts'), import('./contracts.ts')])
+    const [{ makeMembersPlugin }, { operations }, { ownerTargets, ownerTargetsOffered }] = await Promise.all([
+      import('./plugin.ts'),
+      import('./contracts.ts'),
+      import('./owner-targets.ts'),
+    ])
     return [
       definePlugin({
         id: 'members',
