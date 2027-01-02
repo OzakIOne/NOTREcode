@@ -66,7 +66,9 @@ describe('a prebuilt plugin island', () => {
     assert.deepStrictEqual(unlent("import { Schema, Stream as S, type Scope } from 'effect'\nS.map(x)\nS.zip(y)\nSchema.Struct({})"), [
       'Stream.zip from effect',
     ])
-    assert.deepStrictEqual(unlent("import { Context } from 'effect'"), ['Context from effect'])
+    // A name the page lends whole is fine; a member of one it lends by member, and a module it does not lend, are not.
+    assert.deepStrictEqual(unlent("import { Context } from 'effect'"), [])
+    assert.deepStrictEqual(unlent("import { Stream as S } from 'effect'\\nS.pipe(x)"), ['Stream.pipe from effect'])
     assert.deepStrictEqual(unlent("import * as Schema from 'effect/Schema'"), ['effect/Schema'], 'a second copy of the runtime is never bundled')
     assert.deepStrictEqual(
       unlent("import { defineOperation } from '@notrecode/kernel/operation'\nimport { panelClasses } from '@notrecode/web-plugin/panel'"),
