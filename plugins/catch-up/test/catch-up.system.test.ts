@@ -133,7 +133,7 @@ const readByHand = (page: Page) =>
     }
   })
 
-/** The last 100 px of the messages, read down their middle and near their start, are messages: no bar sticks to their foot (owner, 2026-12-24). Only the floating buttons of the row above the message box may stand over the middle (owner, 2026-12-26, RM-6); near the start none does here, so a bar behind them still shows. */
+/** The last 100 px of the messages, read down their middle and near their start, are messages: no bar sticks to their foot (owner, 2026-12-24), but the thread's own line since it was asked to stand over them (owner, 2026-12-31). Only the floating buttons of the row above the message box may stand over the middle (owner, 2026-12-26, RM-6); near the start none does here, so a bar behind them still shows. */
 const nothingOverMessages = (page: Page) =>
   Effect.gen(function* () {
     const over = yield* Effect.promise(() =>
@@ -151,6 +151,9 @@ const nothingOverMessages = (page: Page) =>
           for (let up = 8; up <= 100; up += 7) {
             let node = document.elementFromPoint(column.x, box.bottom - up)
             if (column.skipsFloatingButtons && node?.closest('[data-part="thread-edge"] button') != null) continue
+            // The thread's line stands at the foot of the messages, over the text that scrolls behind it (owner 2026-12-31:
+            // "collé" above the queue, over the text), so its lane is the one bar that may be found there.
+            if (node?.closest('[data-part="thread-lane"]') != null) continue
             if (node !== null && !scroller.contains(node)) found.add(`outside at the ${column.label}: ${node.outerHTML.slice(0, 120)}`)
             for (; node !== null && node !== scroller; node = node.parentElement)
               if (['sticky', 'absolute', 'fixed'].includes(getComputedStyle(node).position))
