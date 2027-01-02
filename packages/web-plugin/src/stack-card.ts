@@ -20,9 +20,9 @@ export const stackCard = css.class({
   borderStyle: 'solid',
   borderColor: 'border',
   borderRadius: 'md',
-  // Above the composer (`thread-status`), a foldable parent stays at the foot of its card and unwraps upward so the
-  // pointer remains on the parent row and a quick second click folds it back in place.
-  '[data-part="thread-status"] &': {
+  // Above the composer (`thread-status`), when `web.stackUnwrap` is `upward`, a foldable parent stays at the foot of
+  // its card and unwraps upward so the pointer remains on the parent row and a quick second click folds it back in place.
+  ':root[data-stack-unwrap="upward"] [data-part="thread-status"] &': {
     '&:has(> [data-row-fold])': {
       display: 'flex',
       flexDirection: 'column',
@@ -274,7 +274,7 @@ export const stackRow = {
     fontSize: 'xs',
     color: 'fg-muted',
     '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { paddingInlineStart: '40px' },
-    '[data-part="thread-status"] :has(> [data-row-fold]) > &': {
+    ':root[data-stack-unwrap="upward"] [data-part="thread-status"] :has(> [data-row-fold]) > &': {
       borderTopWidth: 0,
       borderBottomWidth: '1px',
       borderBottomStyle: 'solid',
@@ -356,7 +356,7 @@ export const stackBanner = {
     display: 'flex',
     flexDirection: 'column',
     paddingBottom: 0.5,
-    '[data-part="thread-status"] :has(> [data-row-fold]) > &': { paddingTop: 0.5, paddingBottom: 0 },
+    ':root[data-stack-unwrap="upward"] [data-part="thread-status"] :has(> [data-row-fold]) > &': { paddingTop: 0.5, paddingBottom: 0 },
   }),
   row: css.class({
     display: 'flex',

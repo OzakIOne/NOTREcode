@@ -348,7 +348,7 @@ const styles = {
     padding: 0,
     paddingBottom: 0.5,
     listStyle: 'none',
-    '[data-part="thread-status"] :has(> [data-row-fold]) > &': { paddingTop: 0.5, paddingBottom: 0 },
+    ':root[data-stack-unwrap="upward"] [data-part="thread-status"] :has(> [data-row-fold]) > &': { paddingTop: 0.5, paddingBottom: 0 },
   }),
   row: css.class({
     display: 'flex',
