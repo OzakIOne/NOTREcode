@@ -445,8 +445,10 @@ then explain how it works & show me how anyone can locally update any plugin (wh
     - [x] Step 4.3 Built-in edits carried across `installation.update`: the override's base moves to the new built-in
           through the same merge, or stays with a conflict and says so. Proof: revision `eadb4bb80dde`, red `262d0bada0f133f1`, green
           `f84fe048691b8968` (113), preflight `ead2789355207e5c` waits:ps3apl8q ^ps4cry8h
-    - [ ] Step 4.4 The merge measured over the replay's real plugin histories: how often the kept change still works,
-          the number in this plan waits:ps4ntg7b ^ps4rpl6x
+    - [x] Step 4.4 The merge measured over the replay's real plugin histories: of 200 changes, 176, 135 and 112 end as
+          the history's own tree after 1, 5 and 20 later commits (main `453a7ecc13ce`); 22, 64 and 88 are skipped because
+          the author rewrote the change's own lines, which a person has to settle. Proof: revision `a8f6a3dcb19c`,
+          `verification/bench/plugin-merge`, handover `8cafe3b0301a531b` ^ps4rpl6x
 - [x] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
       a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).
