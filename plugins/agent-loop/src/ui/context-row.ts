@@ -39,9 +39,7 @@ const entriesOf = (data: string): ReadonlyArray<typeof Entry.Type> =>
     onNone: () => [],
     onSome: delta => [
       ...delta.changed.map(entry =>
-        entry.summary === undefined
-          ? { label: labelOf(entry), text: entry.text }
-          : { label: entry.summary, text: entry.text, folded: true },
+        entry.summary === undefined ? { label: labelOf(entry), text: entry.text } : { label: entry.summary, text: entry.text, folded: true },
       ),
       ...delta.removed.map(entry => ({ label: labelOf(entry), text: 'No longer supplied.' })),
     ],
@@ -80,10 +78,19 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg-muted' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     '& > [data-part="context-chevron"]': { flex: 'none', width: '14px', height: '14px', transform: 'rotate(90deg)' },
-    '&[aria-expanded="true"] > [data-part="context-chevron"]': { transform: 'rotate(-90deg)' },
+    /**
+     * Open, the words take a second line and the row grows under its own first one: the chevron keeps to that line
+     * instead of the middle of the block, its 4 px nudge centring 14 px on the 20.8 px line of an `sm` text.
+     */
+    '&[aria-expanded="true"]': { alignItems: 'flex-start' },
+    '&[aria-expanded="true"] > [data-part="context-chevron"]': { transform: 'rotate(-90deg)', marginTop: 0.5 },
     phone: { minHeight: 'tap' },
   }),
-  title: css.class({ minWidth: 0 }),
+  /**
+   * A title that takes the room it has: open, it is the one place a one-entry row's summary is written, so it wraps, and
+   * the second line is balanced rather than left with one word such as the revision number.
+   */
+  title: css.class({ minWidth: 0, overflowWrap: 'anywhere', textWrap: 'pretty' }),
   body: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -134,7 +141,12 @@ export const ContextRowNoDeps = Def.make({
         .attr('aria-label', labels === '' ? 'Context updated' : `Context updated: ${labels}`)
         .on('click', ContextRowMessage.Toggled())
         .children(
-          h.span.class(classes(styles.title, truncate)).children(labels === '' ? 'Context updated' : `Context updated · ${labels}`),
+          // Open, the header is the one place a one-entry row's summary is written, so it wraps rather than cut its end;
+          // closed, it stays the one line that ends in an ellipsis.
+          h.span
+            .class(model.open ? styles.title : classes(styles.title, truncate))
+            .attr('data-part', 'context-title')
+            .children(labels === '' ? 'Context updated' : `Context updated · ${labels}`),
           h.span.class(stackIcons.chevron).attr('data-part', 'context-chevron').attr('aria-hidden', 'true'),
         ),
       model.open

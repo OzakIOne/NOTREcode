@@ -2,6 +2,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { truncate } from '@notrecode/web-plugin/design'
 import { Effect } from 'effect'
 import { ContextReminder } from '../src/context-reminder.ts'
 import contextRowIsland, { ContextRow, ContextRowMessage, ContextRowNoDeps, ReadContext } from '../src/ui/context-row.ts'
@@ -33,6 +34,10 @@ const panel = JSON.stringify({
   changed: [{ kind: 'shared-panel', key: 'page away-day', text: reminder, summary, source: '@notrecode/shared-panels' }],
   removed: [],
 })
+
+/** A YumCSS class list carries one atom per declaration: the atom is a member of it, or is not. */
+const hasClass = (atoms: string) => new RegExp(`(?:^|\\s)${atoms}(?:\\s|$)`, 'u')
+const lacksClass = (atoms: string) => new RegExp(`^(?!.*(?:^|\\s)${atoms}(?:\\s|$))`, 'u')
 
 describe('the Context updated row', () => {
   it.effect('the part reads as each entry in a person’s words; a part it cannot read has none', () =>
@@ -111,6 +116,24 @@ describe('the Context updated row', () => {
       both.expect(Locator.text(summary)).toHaveCount(2)
       both.expect(Locator.text('src/a.ts', { exact: true })).toExist()
       both.expect(Locator.text('What the agent read', { exact: true })).toExist()
+    }),
+  )
+
+  it.effect('a long summary wraps while the row is open, so its header shows all of it, and ends in an ellipsis while it is closed', () =>
+    Effect.gen(function* () {
+      const long = 'Sam and Lee changed jackets, torch and towels · revision 3'
+      const longPanel = JSON.stringify({ ...JSON.parse(panel), changed: [{ ...JSON.parse(panel).changed[0], summary: long }] })
+      const s = yield* HtmlScene.make(ContextRowNoDeps, {})
+      s.expectHas(ReadContext.make()).resolve(ReadContext, ContextRowMessage.Loaded({ entries: ReadContext.entriesOf(longPanel) }))
+      const title = Locator.attr('data-part', 'context-title')
+      s.expect(title).toHaveText(`Context updated · ${long}`)
+      // Closed, the row is one line that ends in an ellipsis, so the timeline stays quiet.
+      s.expect(title).toHaveAttribute('class', hasClass(truncate))
+      s.click(Locator.attr('data-part', 'context-updated'))
+      // Open, the header is the one place a one-entry row's summary is written: it wraps there, so none of it is cut.
+      s.expect(title).toHaveAttribute('class', lacksClass(truncate))
+      s.expect(title).toHaveText(`Context updated · ${long}`)
+      s.expect(Locator.text('What the agent read', { exact: true })).toExist()
     }),
   )
 })
