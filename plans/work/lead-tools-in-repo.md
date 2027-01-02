@@ -208,3 +208,4 @@ owner's installation.
   - pnpm 12.31.0 (`7a9a25b06b1a3c21`) reported `$PNPM_HOME/bin` and recorded `$PNPM_HOME/bin/browse`. The first probe without the pnpm bin on PATH stopped at `pnpm bin -g`.
   - Bun 1.5.0 (passing Bun case of `a6d0138e8b279e6b`) reported `$BUN_INSTALL/bin`. Its browse link resolved to `$BUN_INSTALL/global/node_modules/@opencode/browse/dist/cli.mjs`, while Browse recorded `$HOME/.local/bin/browse`.
   - These are Browse's launch paths. Neither test paired Chrome or used a signed-in profile.
+- [ ] **NOT STARTED** `council:check` reads a seat's score from its `SCORE <n>/10` line first: today `scoreOf` (`tooling/council/round.ts`) takes a `MEDIAN`, an `overall` or the last `<n>/10` in the text, so "SCORE 6/10 ... fixing 1-4 would make it 8/10" counts as 8 (S4c round 1, 2027-01-02; the orchestrator asked for this line). A unit test with that answer reads 6. Starts with the next council tooling change ^sc7rk2vq
