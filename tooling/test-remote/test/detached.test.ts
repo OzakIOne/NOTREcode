@@ -476,28 +476,20 @@ describe('the verdict of a detached run', () => {
   })
 })
 
+// The eleven parts about the answer a client gives for a run. The ten about the lines of a whole-tree check and what a host
+// keeps or leaves behind are in `detached-host.test.ts`: a file over 90 s is left out of every landing gate.
 stubRows('the client and its verdicts', {
-  verdict: 8,
-  newer: 11,
   newest: 8,
-  'preflight-small': 5,
-  preflight: 4,
   whole: 4,
-  modules: 6,
   verbs: 7,
-  files: 5,
-  vanishes: 1,
-  'preflight-red': 3,
-  log: 6,
-  'one-tree': 4,
-  nightly: 3,
-  orphans: 1,
+  newer: 11,
   record: 5,
+  verdict: 8,
+  files: 5,
   versions: 2,
-  killed: 2,
-  edited: 1,
   changed: 1,
-  handover: 4,
+  log: 6,
+  edited: 1,
 })
 
 describe('the list of runs', () => {
