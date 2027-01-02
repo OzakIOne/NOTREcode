@@ -20,8 +20,8 @@ const burstMillis = 10 * 60_000
 const quietMillis = 30_000
 /** The notices kept to compare with, one per thread, agent and panel; past it the least recently told is forgotten. */
 const toldKept = 2_000
-/** What a failed presence answer stands for: nobody is shown. */
-const nobodySeen: typeof sharedPanelsSeenOf.output.Type = { seen: [] }
+/** What a failed presence answer stands for: nobody is shown, with presence still having the say. */
+const nobodySeen: typeof sharedPanelsSeenOf.output.Type = { seen: [], byPresence: true }
 /** The panels one step hears of, the most recently changed first. */
 const panelsTold = 10
 /** The keys one notice names; the rest is a count. */
@@ -232,14 +232,16 @@ const namesOf = Effect.fn('shared-panels writer names')(function* (writers: Read
         )
   const byId = new Map(profiles.map(profile => [profile.participant, profile]))
   // A person is named only when they show where they are, by the rule of `sharedPanels.seen`: who hides stays somebody.
+  // Without a presence service nobody is shown because it does not know who hides, so the record itself names its
+  // writer instead; an answer presence failed to give still gates, since the person it cannot vouch for may hide.
   const people = [...identities].flatMap(([writer, [id, installation]]) => (byId.get(id)?.kind === 'agent' ? [] : [{ writer, id, installation }]))
-  const { seen } =
+  const { seen, byPresence } =
     people.length === 0
-      ? { seen: [] }
+      ? { seen: [], byPresence: true }
       : yield* kernel
           .invoke(sharedPanelsSeenOf, { people: people.slice(0, 100).map(({ id, installation }) => ({ id, installation })) })
           .pipe(Effect.orElseSucceed(() => nobodySeen))
-  const shown = new Set(people.filter((_, index) => seen[index] === true).map(each => each.writer))
+  const shown = new Set(people.filter((_, index) => !byPresence || seen[index] === true).map(each => each.writer))
 
   const callerName = (writer: string) => {
     const identity = identities.get(writer)

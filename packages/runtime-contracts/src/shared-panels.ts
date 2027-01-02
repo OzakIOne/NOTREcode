@@ -220,7 +220,8 @@ export const sharedPanelsSeen = defineOperation({
 /**
  * Whether each of these people may be shown, by the rule of `sharedPanels.seen`, asked for them instead of the caller:
  * what an agent hears of a change names its writer only when they show where they are. On the server only; no page,
- * guest or agent can call it. Answers in the order asked.
+ * guest or agent can call it. Answers in the order asked, and says whether a presence service answered: without one
+ * nobody is shown because who hides is unknown, so a change names its writer from the record instead.
  */
 export const sharedPanelsSeenOf = defineOperation({
   id: 'sharedPanels.seenOf',
@@ -229,7 +230,15 @@ export const sharedPanelsSeenOf = defineOperation({
   input: Schema.Struct({
     people: Schema.Array(Schema.Struct({ id: Schema.NonEmptyString, installation: Schema.NullOr(Schema.String) })).check(Schema.isMaxLength(100)),
   }),
-  output: Schema.Struct({ seen: Schema.Array(Schema.Boolean) }),
+  output: Schema.Struct({
+    seen: Schema.Array(Schema.Boolean),
+    /**
+     * Whether a presence service answered. False only from the shared panels' own answer, when presence is not
+     * installed: who hides is then unknown, so a writer is named from the change record, or reads as somebody when the
+     * record names none. A presence answer that failed says true: whoever it cannot vouch for may be hiding.
+     */
+    byPresence: Schema.Boolean,
+  }),
 })
 
 /**

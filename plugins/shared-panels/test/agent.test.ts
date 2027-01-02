@@ -11,7 +11,7 @@ import { agent, human } from '@notrecode/kernel-test/invocation'
 import { SharedPanelRefused, sharedPanelsSet } from '@notrecode/runtime-contracts/shared-panel-feed'
 import { sharedPanelsChangeAs, sharedPanelsSeenOf, sharePanel } from '@notrecode/runtime-contracts/shared-panels'
 import { Effect, Schema } from 'effect'
-import type { SqlClient } from 'effect/sql'
+import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
 import { sharedPanelsChange, sharedPanelsGet } from '../src/contracts.ts'
 import { sharedPanelsPlugin } from '../src/index.ts'
@@ -68,6 +68,55 @@ const change = (kernel: KernelShape, changes: (typeof sharedPanelsChange.input.T
 const heard = (kernel: KernelShape) => kernel.invoke(injectedContext, { threadId: 't1', agent: 'coder', step: 1 }).pipe(withInvocation(coder))
 const valuesOf = (kernel: KernelShape) =>
   Effect.map(kernel.invoke(sharedPanelsGet, { thread: 't1' }).pipe(withInvocation(alice)), answer => answer.panels[0]?.values)
+
+/** Who each writer is, as the participants plugin answers it; a person is named only through it. */
+const names = new Map([
+  ['alice', 'Alice Martin'],
+  ['bob', 'Bob Keller'],
+])
+const resolve = defineOperation({
+  id: 'participants.resolve',
+  kind: 'query',
+  description: 'The profiles of the participants named.',
+  input: Schema.Struct({ ids: Schema.Array(Schema.String) }),
+  output: Schema.Struct({ profiles: Schema.Array(Schema.Struct({ participant: Schema.String, kind: Schema.String, name: Schema.String })) }),
+})
+const contacts = definePlugin({
+  id: 'contacts',
+  version: '1',
+  operations: [resolve],
+  setup: Effect.succeed([
+    contribute(resolve).impl({
+      name: 'contacts',
+      strength: 'default',
+      run: ({ ids }) =>
+        Effect.succeed({
+          profiles: ids.flatMap(id => {
+            const name = names.get(id)
+            return name === undefined ? [] : [{ participant: id, kind: 'person', name }]
+          }),
+        }),
+    }),
+  ]),
+})
+
+/**
+ * Stands in for presence, whose rule is the one that decides: whether each person shows where they are. Its answer says
+ * that presence gave it, which is what keeps a writer anonymous when somebody hides.
+ */
+const presenceAnswering = (shows: (id: string) => boolean) =>
+  definePlugin({
+    id: 'presence-stand-in',
+    version: '1',
+    operations: [],
+    setup: Effect.succeed([
+      contribute(sharedPanelsSeenOf).impl({
+        name: 'presence-stand-in',
+        strength: 'normal',
+        run: ({ people }) => Effect.succeed({ byPresence: true, seen: people.map(person => shows(person.id)) }),
+      }),
+    ]),
+  })
 
 const refused = <A, R>(call: Effect.Effect<A, unknown, R>) =>
   Effect.gen(function* () {
@@ -195,42 +244,8 @@ describe('the agent hears what somebody else changed', () => {
 
   it.effect('a hidden person stays anonymous and a visible person is named on direct and plugin writes', () =>
     Effect.gen(function* () {
-      const resolve = defineOperation({
-        id: 'participants.resolve',
-        kind: 'query',
-        description: 'The profiles of the participants named.',
-        input: Schema.Struct({ ids: Schema.Array(Schema.String) }),
-        output: Schema.Struct({ profiles: Schema.Array(Schema.Struct({ participant: Schema.String, kind: Schema.String, name: Schema.String })) }),
-      })
-      const names = new Map([
-        ['alice', 'Alice Martin'],
-        ['bob', 'Bob Keller'],
-      ])
-      // Bob hides in presence; the rule is presence's own, this stands in for its answer.
-      const people = definePlugin({
-        id: 'people',
-        version: '1',
-        operations: [resolve],
-        setup: Effect.succeed([
-          contribute(resolve).impl({
-            name: 'people',
-            strength: 'default',
-            run: ({ ids }) =>
-              Effect.succeed({
-                profiles: ids.flatMap(id => {
-                  const name = names.get(id)
-                  return name === undefined ? [] : [{ participant: id, kind: 'person', name }]
-                }),
-              }),
-          }),
-          contribute(sharedPanelsSeenOf).impl({
-            name: 'people',
-            strength: 'normal',
-            run: ({ people: asked }) => Effect.succeed({ seen: asked.map(person => person.id !== 'bob') }),
-          }),
-        ]),
-      })
-      const kernel = yield* start({}, [owner({ writers: 'anyone' }), people])
+      // Bob hides in presence; the rule is presence's own, `presenceAnswering` stands in for its answer.
+      const kernel = yield* start({}, [owner({ writers: 'anyone' }), contacts, presenceAnswering(id => id !== 'bob')])
       yield* set(kernel, [{ key: 'title', value: 'Plan' }], bob)
       const hiddenBy = yield* heard(kernel)
       const hidden = hiddenBy[0]?.text ?? ''
@@ -253,6 +268,41 @@ describe('the agent hears what somebody else changed', () => {
       yield* kernel.invoke(sharedPanelsChangeAs, { ...panel, changes: [{ key: 'status', value: 'ready', revision: 0 }] }).pipe(withInvocation(service))
       const notice = (yield* heard(kernel))[0]?.text ?? ''
       assert.include(notice, 'the plugin boards (for Alice Martin) changed "status"')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('with no presence plugin the line names the writer the change record carries', () =>
+    Effect.gen(function* () {
+      // Nobody knows who hides, so the record is what names the writer: presence answers when it is installed.
+      const kernel = yield* start({}, [owner({ writers: 'anyone' }), contacts])
+      yield* set(kernel, [{ key: 'title', value: 'Plan' }], bob)
+      const notice = yield* heard(kernel)
+      assert.include(notice[0]?.text ?? '', 'Bob Keller changed "title"')
+      assert.strictEqual(notice[0]?.summary, 'Bob Keller changed title · revision 1')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a presence answer that failed keeps every writer somebody, also one who shows where they are', () =>
+    Effect.gen(function* () {
+      // What presence answers when a status cannot be read (`plugins/presence/src/plugin.ts`): nobody is shown, and it
+      // is still presence that says so, so the record names nobody.
+      const kernel = yield* start({}, [owner({ writers: 'anyone' }), contacts, presenceAnswering(() => false)])
+      yield* set(kernel, [{ key: 'title', value: 'Plan' }], bob)
+      yield* set(kernel, [{ key: 'done/1', value: true }])
+      const notice = yield* heard(kernel)
+      assert.include(notice[0]?.text ?? '', 'somebody changed "done/1", "title"')
+      assert.strictEqual(notice[0]?.summary, 'somebody changed done/1 and title · revision 2')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('with no presence plugin and no writer in the record, the line says somebody', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start({}, [owner({ writers: 'anyone' }), contacts])
+      const sql = yield* SqlClient.SqlClient
+      // A row of a writer this version does not read as anybody: an older record, or one another plugin wrote.
+      yield* sql`INSERT INTO shared_panel_value (scope, owner, kind, panel, key, value, revision, client, unpressed, updated_at)
+        VALUES ('thread', 't1', 'board', 'one', 'title', ${JSON.stringify('Plan')}, 5, ${JSON.stringify(['legacy-writer'])}, 0, 0)`
+      assert.strictEqual((yield* heard(kernel))[0]?.summary, 'somebody changed title · revision 5')
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 
