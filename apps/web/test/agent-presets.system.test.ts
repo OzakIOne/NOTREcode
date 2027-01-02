@@ -80,7 +80,7 @@ describe('web: the composer agent menu', () => {
           yield* Effect.promise(() => page.locator('[data-mention="command"]', { hasText: '/plan' }).click())
           yield* seeAttached(page, '[data-context-island="plan"] [data-mode="plan"]')
           yield* paths.shoot(page, `composer-${viewport.name}-02-planning.png`)
-          yield* Effect.promise(() => page.locator('[data-context-island="plan"] button[aria-label="Leave plan mode"]').click())
+          yield* Effect.promise(() => page.locator('[data-context-island="plan"] button[aria-label="Leave only reads"]').click())
           yield* Effect.promise(() => page.locator('[data-context-island="plan"] [data-mode="plan"]').waitFor({ state: 'detached', timeout: 10_000 }))
           yield* paths.shoot(page, `presets-${viewport.name}-02-chosen.png`)
 
