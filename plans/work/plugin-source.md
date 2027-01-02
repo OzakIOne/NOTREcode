@@ -382,9 +382,10 @@ then explain how it works & show me how anyone can locally update any plugin (wh
   - [x] Step 3.3 `plugins.edit.apply` and `plugins.edit.undo` on a built-in: write or drop the override record, and the
         next restart runs the kept copy or the shipped one; added rights or a new dependency are named in the question.
         Proof: revision `67d56933a225`, tests `410cddfe4500fba0` (38 of 38), preflight `ecd0c3c881a7802b` waits:ps3ovr5m ^ps3apl8q
-  - [ ] A command that boots while a start is still running reads that start as unfinished; the start mark needs to tell
-        a start in progress from one that ended. Tests: a hang, a kill and a slow start (finish list, 2 January 2027;
-        ask `h1pwavw0`) waits:ps3apl8q ^psb7rn4k
+  - [x] A command that boots while a start is still running leaves that start alone: the start mark is a lease the start
+        keeps renewing, so a start in progress and one that ended read apart. Tests: a hang, a kill and a slow start
+        (ask `h1pwavw0`). Proof: revision `5c2e98b8f7e0`, red `1d1cadc0c84c99b0`, green `30eedeb5bb81337a` (16 of 16)
+        waits:ps3apl8q ^psb7rn4k
   - [ ] The picture Step 3.3 asked for, on a scratch home: a built-in view made narrower by a draft, then the shipped one
         again after undo, desktop and phone (ask `h1pwavw0`) waits:ps3apl8q ^pspc4t8m
   - [x] Step 3.4 The views that failed to build (files, thread list) build from their source with `buildIslands`
@@ -424,10 +425,11 @@ then explain how it works & show me how anyone can locally update any plugin (wh
   - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the built-ins carried
         across `installation.update`, a way to settle a conflict for a person, and a merge measured over the replay's real
         plugin histories (asks `vdj2nm0v`, `h1pwavw0`): in slices below ^psgrnxt7
-    - [ ] Step 4.1 `plugins.edit.integrate` (`@admin`) puts live only the stored merge the person agreed to (its hash under
-          `plugin-updates/<id>/incoming/`); another version is refused in every mode; in full access the agent takes it
-          and the person gets a notice with the plugin, version, each new right and the undo command; in other modes an
-          agent's call asks a person. A test for each refusal; on screen "the author's update" waits:psgrdn8k ^ps4ntg7b
+    - [x] Step 4.1 `plugins.edit.integrate` (`@admin`) puts live only the stored merge the person agreed to, by its hash;
+          another version is refused in every mode; in full access the agent takes it and the person gets a notice with
+          the plugin, version, each permission and the undo command; in other modes an agent's call asks a person. On
+          screen "the author's update". Proof: revisions `6e628a10cc25` and `13a1e10e8069`, tests `12d881e2ca0b3153` (54)
+          waits:psgrdn8k ^ps4ntg7b
     - [ ] The notice of that update and of an applied built-in change goes through the person gate's telling half, so a
           full-access action reaches a person one way waits:ps4ntg7b,ps3apl8q ^psgm5pg8
     - [x] Step 4.2 The reading agent: the preset `plugin-reader` offers `fs.read`, `fs.glob`, `fs.grep` and writes inside
