@@ -33,15 +33,15 @@ would give 8 with these closed.
 S5 comes after S4 in the order below, so it waits too. E1 (backlog's GitHub tracker on outside-sync) is being built
 (not verified, owner's order 416mw5f0); E2 and E3 follow it.
 
-| Slice        | State                     | Revision                  | Proof                                                              |
-| ------------ | ------------------------- | ------------------------- | ------------------------------------------------------------------ |
-| S1           | on main                   | 9eda6278b8e               | docs only                                                          |
-| S2a          | on main (server side)     | 786adf2898c               | fleet preflight babfcc9a38a464d5, unit 7d6fe2e6b5615e63            |
-| S2b          | on main (batch 5)         | 3ae81369a777              | fleet unit f6102094d10f60da (104 tests), handover f07c1570601c4388 |
-| S3           | on main (thread 784b668b) | 67587373ea4               | in that thread                                                     |
-| S4a          | on main                   | 4cc1c69415e               | fleet unit 139a6d54afaa8808 (70 tests)                             |
-| S4c, S4b     | parked, S4b waits on S4c  |                           |                                                                    |
-| S5–S7, E1–E3 | not started               |                           |                                                                    |
+| Slice        | State                     | Revision     | Proof                                                              |
+| ------------ | ------------------------- | ------------ | ------------------------------------------------------------------ |
+| S1           | on main                   | 9eda6278b8e  | docs only                                                          |
+| S2a          | on main (server side)     | 786adf2898c  | fleet preflight babfcc9a38a464d5, unit 7d6fe2e6b5615e63            |
+| S2b          | on main (batch 5)         | 3ae81369a777 | fleet unit f6102094d10f60da (104 tests), handover f07c1570601c4388 |
+| S3           | on main (thread 784b668b) | 67587373ea4  | in that thread                                                     |
+| S4a          | on main                   | 4cc1c69415e  | fleet unit 139a6d54afaa8808 (70 tests)                             |
+| S4c, S4b     | parked, S4b waits on S4c  |              |                                                                    |
+| S5–S7, E1–E3 | not started               |              |                                                                    |
 
 ## 1. The question
 
