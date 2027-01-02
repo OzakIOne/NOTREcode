@@ -10,6 +10,8 @@ export const cloudSessionsBuiltin = {
     'Preview what starting a Codex cloud or Claude Code cloud session from a folder would do and what would leave this machine, keep each session’s record and next step, and, once you confirm in person, start and follow Codex cloud turns through the official CLI.',
   enabledByDefault: false,
   personSettings: ['verifiedAccess'],
+  // Confirms that a repository's code goes to a cloud session.
+  personStays: { verifiedAccess: 'leaves-machine' } as const,
   config: Schema.Struct({
     verifiedAccess: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
       description:

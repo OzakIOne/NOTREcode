@@ -1,20 +1,25 @@
 import { CurrentApproval } from '@notrecode/kernel/approval'
 import { Verdict } from '@notrecode/kernel/contribution'
-import { callerIsPerson, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
+import { callerIsPerson, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
+import type { PersonOnlyStays } from '@notrecode/kernel/operation'
+import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
 import { runtimeSettings } from '@notrecode/runtime-contracts/settings'
 import { ConfigStoreFailure, type ConfigStoreShape, type ConfigTarget, type JsonObject } from '@notrecode/runtime-contracts/services'
-import { Effect, Equal, Option, type Schema } from 'effect'
+import { Effect, Equal, Option, Record, type Schema } from 'effect'
 import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { ApprovedSetting } from './approved-setting.ts'
 import type { BuiltinPlugin } from './builtins.ts'
+import { profileSettings } from './config.ts'
 import { UserProfiles } from './user-profiles.ts'
 
 /**
  * The settings only a person changes, because they decide what a person is asked: each is marked where it is declared
  * (`RuntimeSetting.person`, `BuiltinPlugin.personSettings`, `BuiltinPlugin.personLoosens`), and every write of a configuration document compares the
  * marked ones before and after. A new setting is covered by its mark, and a new way to write one by the store it goes through.
+ * The owner's own agent in full access changes them too, and the owner is told (`PersonGate`), unless the setting
+ * `stays` a person's (`RuntimeSetting.stays`, `BuiltinPlugin.personStays`).
  */
-type Marked = Pick<BuiltinPlugin, 'id' | 'personSettings' | 'personAsks' | 'personLoosens' | 'asksWhile'>
+type Marked = Pick<BuiltinPlugin, 'id' | 'personSettings' | 'personAsks' | 'personStays' | 'personLoosens' | 'asksWhile'>
 
 const isObject = (value: Schema.Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -50,14 +55,24 @@ const changed = (options: {
   readonly profile: boolean
   readonly before: JsonObject | undefined
   readonly after: JsonObject
+  /** Marked settings already let through: the next one that differs is asked for. */
+  readonly except?: ReadonlySet<string>
 }): string | undefined => {
   const { before, after } = options
+  const skipped = (key: string) => options.except?.has(key) === true
   const prefix = options.profile ? ['config'] : []
   const values = (path: ReadonlyArray<string>) => [at(before ?? {}, path), at(after, path)] as const
   const differs = (path: ReadonlyArray<string>) => !Equal.equals(...values(path))
-  const looser = loosened(options.catalog, path => values([...prefix, ...path]))
-  const setting = paths(options.catalog).find(({ path }) => differs([...prefix, ...path]))?.key ?? (looser && `${looser.id}.${looser.field}`)
-  if (setting !== undefined || !options.profile || before === undefined) return setting
+  const looser = loosened(
+    options.catalog.map(entry => ({
+      ...entry,
+      personLoosens: Record.filter(entry.personLoosens ?? {}, (_, field) => !skipped(`${entry.id}.${field}`)),
+    })),
+    path => values([...prefix, ...path]),
+  )
+  const setting =
+    paths(options.catalog).find(({ key, path }) => !skipped(key) && differs([...prefix, ...path]))?.key ?? (looser && `${looser.id}.${looser.field}`)
+  if (setting !== undefined || !options.profile || before === undefined || skipped('profile.default')) return setting
 
   return composition.some(field => differs([field])) ? 'profile.default' : undefined
 }
@@ -65,6 +80,23 @@ const changed = (options: {
 /** How an agent asks a person for a marked setting instead, when its plugin has a card for it. */
 const asks = (catalog: ReadonlyArray<Marked>, key: string): string | undefined =>
   catalog.find(entry => key.startsWith(`${entry.id}.`))?.personAsks?.[key.slice(key.indexOf('.') + 1)]
+
+/** Why the owner's own agent in full access may not change a marked setting either, if it may not. */
+const stays = (catalog: ReadonlyArray<Marked>, key: string): PersonOnlyStays | undefined => {
+  const runtime = runtimeSettings[key]
+  if (runtime !== undefined) return runtime.stays
+  const entry = catalog.find(({ id }) => key.startsWith(`${id}.`))
+
+  return entry?.personStays?.[key.slice(entry.id.length + 1)]
+}
+
+/** A marked setting as a person's step the gate decides, with the words of the owner's notice. */
+const settingStep = (key: string, stayed?: PersonOnlyStays): PersonGateStep => ({
+  operation: key,
+  step: `change ${key}`,
+  undo: `set ${key} back in Settings, or with \`notre config set ${key}\``,
+  ...(stayed === undefined ? {} : { stays: stayed }),
+})
 
 /** The one next step a refusal names. */
 const nextStep = (key: string, ask: string | undefined) => {
@@ -79,23 +111,57 @@ interface PersonRefusal {
   readonly hint: string
 }
 
-/** Why the caller may not change `key`, or `undefined` for a person (and the process itself). */
-const refusal = (key: string, ask?: string): Effect.Effect<PersonRefusal | undefined> =>
-  Effect.flatMap(CurrentInvocation, ({ participant }) =>
-    Participants.actsAsPerson(participant)
-      ? Effect.succeed(undefined)
-      : SettingsRehearsal.refuse({
-          message: `${participant.kind} "${participant.id}" cannot change ${key}`,
-          hint: `Only a person changes what they are asked and which profile applies. ${nextStep(key, ask)}`,
-        }),
-  )
+/**
+ * Why the caller may not change `key`, or `undefined` for a person (and the process itself) and for the owner's own agent
+ * in full access when the setting does not `stays` a person's.
+ */
+const refusal: (key: string, ask?: string, stayed?: PersonOnlyStays) => Effect.Effect<PersonRefusal | undefined> = Effect.fn('person setting check')(function* (
+  key: string,
+  ask?: string,
+  stayed?: PersonOnlyStays,
+) {
+  if (yield* PersonGate.allows(settingStep(key, stayed))) return undefined
+  const { participant } = yield* CurrentInvocation
+  const also = stayed === undefined || (yield* PersonGate.decides) !== 'full-access' ? '' : ' It stays a person’s also in full access.'
+
+  return yield* SettingsRehearsal.refuse({
+    message: `${participant.kind} "${participant.id}" cannot change ${key}`,
+    hint: `Only a person changes what they are asked and which profile applies.${also} ${nextStep(key, ask)}`,
+  })
+})
+
+/**
+ * Every marked setting a write changes, asked for one by one: the first refusal, or the settings the gate let through.
+ * `except`: settings already let through, not asked again nor returned.
+ */
+const refusalOfChanges = Effect.fn('person settings changes check')(function* (options: {
+  readonly catalog: ReadonlyArray<Marked>
+  readonly profile: boolean
+  readonly before: JsonObject | undefined
+  readonly after: JsonObject
+  readonly except?: ReadonlySet<string>
+}) {
+  const seen = new Set<string>(options.except)
+  const passed: Array<string> = []
+  for (let key = changed({ ...options, except: seen }); key !== undefined; key = changed({ ...options, except: seen })) {
+    const refused = yield* refusal(key, asks(options.catalog, key), stays(options.catalog, key))
+    if (refused !== undefined) return { refused, passed: [] }
+    seen.add(key)
+    passed.push(key)
+  }
+
+  return { refused: undefined, passed }
+})
+
+/** After the write: tells the owner their agent in full access changed these settings. A person's write tells nobody. */
+const tellChanged = (keys: ReadonlyArray<string>) => Effect.forEach(keys, key => PersonGate.tell(settingStep(key)), { discard: true })
 
 /**
  * `refusal` for a writer that saves through the guarded store: the one write a person's yes covers passes here, because
  * the store holds it to the value they were shown.
  */
-const refusalBeforeStore = (key: string, ask?: string): Effect.Effect<PersonRefusal | undefined> =>
-  Effect.flatMap(ApprovedSetting.current, allowed => (allowed !== undefined && allowed.key === key ? Effect.succeed(undefined) : refusal(key, ask)))
+const refusalBeforeStore = (key: string, ask?: string, stayed?: PersonOnlyStays): Effect.Effect<PersonRefusal | undefined> =>
+  Effect.flatMap(ApprovedSetting.current, allowed => (allowed !== undefined && allowed.key === key ? Effect.succeed(undefined) : refusal(key, ask, stayed)))
 
 /** Where a setting an entry relies on sits in a configuration document. */
 const reliedPath = (catalog: ReadonlyArray<Marked>, key: string): ReadonlyArray<string> => {
@@ -107,7 +173,7 @@ const reliedPath = (catalog: ReadonlyArray<Marked>, key: string): ReadonlyArray<
 
 /** What is read of the running configuration: each entry's own config. */
 interface Running {
-  readonly plugins: { readonly builtin: Readonly<Record<string, { readonly config?: Schema.Json }>> }
+  readonly plugins: { readonly builtin: { readonly [id: string]: { readonly config?: Schema.Json } } }
 }
 
 interface Relied {
@@ -202,6 +268,58 @@ const referredTo = Effect.fn('profile references')(function* (options: {
   return names
 })
 
+/** A store that reads `document` at `target`: the configuration as a write, or a removal (`undefined`), would leave it. */
+const readingAs = (store: ConfigStoreShape, target: ConfigTarget, document: JsonObject | undefined): ConfigStoreShape => ({
+  ...store,
+  read: each => (store.location(each) === store.location(target) ? Effect.succeed(Option.fromNullishOr(document)) : store.read(each)),
+})
+
+/** The profile each place of a configuration document chooses: `default`, and `projects.<project>` in the installation. */
+const choices = (document: JsonObject | undefined): ReadonlyMap<string, string> => {
+  const profile = at(document ?? {}, ['profile'])
+  if (!isObject(profile)) return new Map()
+  const projects = isObject(profile['projects']) ? Object.entries(profile['projects']).map(([project, name]) => [`projects.${project}`, name] as const) : []
+
+  return new Map([['default', profile['default']] as const, ...projects].flatMap(([place, name]) => (typeof name === 'string' ? [[place, name] as const] : [])))
+}
+
+interface ProfileChange {
+  readonly before: JsonObject
+  readonly after: JsonObject
+}
+
+/**
+ * What a write or a removal changes of the settings chosen profiles bring: one change per choice it makes differently,
+ * and one for a profile whose composition it changes (a new profile counts once something refers to it). `undefined`
+ * when a profile involved cannot be read.
+ */
+const profileChanges = Effect.fn('profile settings changes')(function* (options: {
+  readonly store: ConfigStoreShape
+  readonly project: string | null
+  readonly target: ConfigTarget
+  readonly before: JsonObject | undefined
+  readonly after: JsonObject | undefined
+  readonly referred: Effect.Effect<ReadonlySet<string>, ConfigStoreFailure>
+}) {
+  const { store, target, before, after } = options
+  const next = readingAs(store, target, after)
+  const settings = (over: ConfigStoreShape, name: string | undefined) => profileSettings({ store: over, project: options.project, name })
+  const compared: Array<readonly [Effect.Effect<JsonObject | undefined>, Effect.Effect<JsonObject | undefined>]> = []
+  if (target.scope === 'profile') {
+    const recomposed = before === undefined ? (yield* options.referred).has(target.name) : composition.some(field => !Equal.equals(before[field], after?.[field]))
+    if (recomposed) compared.push([settings(store, target.name), settings(next, target.name)])
+  } else {
+    const was = choices(before)
+    const now = choices(after)
+    for (const place of new Set([...was.keys(), ...now.keys()]))
+      if (was.get(place) !== now.get(place)) compared.push([settings(store, was.get(place)), settings(store, now.get(place))])
+  }
+  const read = yield* Effect.forEach(compared, pair => Effect.all(pair))
+  const changes = read.flatMap(([from, to]): ReadonlyArray<ProfileChange> => (from === undefined || to === undefined ? [] : [{ before: from, after: to }]))
+
+  return changes.length === read.length ? changes : undefined
+})
+
 const catalogWithout = (catalog: ReadonlyArray<Marked>, key: string): ReadonlyArray<Marked> =>
   catalog.map(entry =>
     entry.personSettings === undefined ? entry : { ...entry, personSettings: entry.personSettings.filter(field => `${entry.id}.${field}` !== key) },
@@ -217,31 +335,64 @@ const guarded = (options: {
   readonly requested: string | undefined
 }): ConfigStoreShape => {
   const { store, catalog } = options
-  const refuse = (target: ConfigTarget, key: string) => Effect.flatMap(refusal(key, asks(catalog, key)), refused => failed(target, refused))
+  const refuse = (target: ConfigTarget, key: string) =>
+    Effect.flatMap(refusal(key, asks(catalog, key), stays(catalog, key)), refused => Effect.as(failed(target, refused), [key]))
   const failed = (target: ConfigTarget, refused: PersonRefusal | undefined) =>
     refused === undefined ? Effect.void : Effect.fail(new ConfigStoreFailure({ location: store.location(target), ...refused }))
   /** The refusal itself comes first, so a person's write reads nothing more than before. */
-  const unlessPerson = <E>(check: Effect.Effect<void, E>) => Effect.flatMap(callerIsPerson, person => (person ? Effect.void : check))
+  const unlessPerson = <A, E>(check: Effect.Effect<A, E>) =>
+    Effect.flatMap(callerIsPerson, (person): Effect.Effect<A | undefined, E> => (person ? Effect.succeed(undefined) : check))
+  /** A profile the change composes cannot be read: what it would bring is unknown, so only a person makes it. */
+  const unreadable = Effect.flatMap(CurrentInvocation, ({ participant }) =>
+    SettingsRehearsal.refuse<PersonRefusal>({
+      message: `${participant.kind} "${participant.id}" cannot change which profile applies: a profile it brings in cannot be read`,
+      hint: `${nextStep('profile.default', undefined)} \`notre doctor\` names the file that cannot be read.`,
+    }),
+  )
+
+  /**
+   * Each marked setting a write, or a removal (`after` undefined), changes, asked for: first those the profiles it
+   * chooses or recomposes would change, then its own. The owner's agent in full access passes those that do not stay.
+   */
+  const judge = Effect.fn('person settings write check')(function* (target: ConfigTarget, before: JsonObject | undefined, after: JsonObject | undefined) {
+    const profile = target.scope === 'profile'
+    const allowed = yield* ApprovedSetting.current
+    const prefix = profile ? ['config'] : []
+    const path = allowed === undefined ? undefined : paths(catalog).find(marked => marked.key === allowed.key)?.path
+    const covered =
+      allowed !== undefined &&
+      path !== undefined &&
+      ApprovedSetting.covers(allowed, at(before ?? {}, [...prefix, ...path]), at(after ?? {}, [...prefix, ...path]))
+    // The yes covers its own setting; every other marked one still needs a person. A yes to a profile covers what it brings.
+    const rest = covered ? catalogWithout(catalog, allowed.key) : catalog
+    const chosen =
+      covered && allowed.key.startsWith('profile.')
+        ? []
+        : yield* profileChanges({ store, project: options.project, target, before, after, referred: referredTo(options) })
+    if (chosen === undefined) return { refused: yield* unreadable, passed: [] }
+    const passed: Array<string> = []
+    // In order: each asks only for what the ones before it did not already let through.
+    // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop
+    for (const change of [...chosen.map(each => ({ ...each, profile: false })), { before, after: after ?? {}, profile }]) {
+      const result = yield* refusalOfChanges({ catalog: rest, ...change, except: new Set(passed) })
+      if (result.refused !== undefined) return result
+      passed.push(...result.passed)
+    }
+
+    return { refused: undefined, passed }
+  })
 
   return SettingsRehearsal.kept({
     ...store,
     write: (target, document) =>
-      Effect.andThen(
+      Effect.flatMap(
         unlessPerson(
           Effect.gen(function* () {
             const profile = target.scope === 'profile'
             const before = Option.getOrUndefined(yield* store.read(target))
-            const allowed = yield* ApprovedSetting.current
-            const prefix = profile ? ['config'] : []
-            const path = allowed === undefined ? undefined : paths(catalog).find(marked => marked.key === allowed.key)?.path
-            const covered =
-              allowed !== undefined &&
-              path !== undefined &&
-              ApprovedSetting.covers(allowed, at(before ?? {}, [...prefix, ...path]), at(document, [...prefix, ...path]))
-            // The yes covers its own setting; every other marked one still needs a person.
-            const rest = covered ? catalogWithout(catalog, allowed.key) : catalog
-            const key = changed({ catalog: rest, profile, before, after: document })
-            if (key !== undefined) return yield* refuse(target, key)
+            const { refused, passed } = yield* judge(target, before, document)
+            yield* failed(target, refused)
+            if (passed.length > 0) return passed
             if (profile && before === undefined && (yield* referredTo(options)).has(target.name)) return yield* refuse(target, 'profile.default')
             // A profile nothing refers to yet changes nothing that runs.
             if (profile && before === undefined) return
@@ -249,12 +400,21 @@ const guarded = (options: {
             yield* failed(target, yield* questionBeforeStore(changedRelied({ catalog, running, profile, before, after: document })))
           }),
         ),
-        SettingsRehearsal.write(store.location(target), store.write(target, document)),
+        // Only the marked settings the gate let through come back: the owner is told once they are written.
+        keys => Effect.tap(SettingsRehearsal.write(store.location(target), store.write(target, document)), () => tellChanged(keys ?? [])),
       ),
+    // A removal clears every setting the document holds: each marked one is asked for, else the document itself.
     remove: target =>
-      Effect.andThen(
-        refuse(target, target.scope === 'profile' ? 'profile.default' : 'approvals.mode'),
-        SettingsRehearsal.write(store.location(target), store.remove(target)),
+      Effect.flatMap(
+        unlessPerson(
+          Effect.gen(function* () {
+            const { refused, passed } = yield* judge(target, Option.getOrUndefined(yield* store.read(target)), undefined)
+            yield* failed(target, refused)
+
+            return passed.length > 0 ? passed : yield* refuse(target, target.scope === 'profile' ? 'profile.default' : 'approvals.mode')
+          }),
+        ),
+        keys => Effect.tap(SettingsRehearsal.write(store.location(target), store.remove(target)), () => tellChanged(keys ?? [])),
       ),
   })
 }
@@ -272,6 +432,9 @@ export class PersonSettings {
   static readonly refusal = refusal
   static readonly refusalBeforeStore = refusalBeforeStore
   static readonly asks = asks
+  static readonly stays = stays
+  static readonly refusalOfChanges = refusalOfChanges
+  static readonly tellChanged = tellChanged
   static readonly guarded = guarded
   static readonly relied = relied
   static readonly changedRelied = changedRelied

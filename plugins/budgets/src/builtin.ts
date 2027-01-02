@@ -15,6 +15,7 @@ export const budgetsBuiltin = {
   enabledWhen: (config: Schema.Json) => hasBudgets(config),
   config: BudgetsConfig,
   personSettings: ['enabled', 'budgets', 'operations', 'askUpTo'],
+  personStays: { enabled: 'money', budgets: 'money', operations: 'money', askUpTo: 'money' } as const,
   manifest: { tags: ['agents', 'observability'] as const, area: 'advanced' as const, requires: { plugins: ['usage'] } },
   // Imported lazily: a boot with budgets off never evaluates the plugin.
   notificationKinds: async () => (await import('./notification.ts')).budgetsNotificationKinds,

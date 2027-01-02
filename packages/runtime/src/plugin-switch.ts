@@ -171,8 +171,7 @@ const setEnabled = (control: PluginControlShape, input: { readonly id: string; r
     const previous = yield* ConfigFile.snapshot(file)
     const current = Option.getOrElse(yield* ConfigFile.readJsonObject(file), () => ({}))
     const next = ConfigFile.withPluginSetting({ config: current, section: entry.section, id: entry.id, key: 'enabled', value: input.enabled })
-    const key = PersonSettings.changed({ catalog: control.catalog, profile: false, before: current, after: next })
-    const refused = key === undefined ? undefined : yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key))
+    const { refused, passed } = yield* PersonSettings.refusalOfChanges({ catalog: control.catalog, profile: false, before: current, after: next })
     if (refused !== undefined) return yield* ConfigFile.failed(refused.message, refused.hint)
     const running = yield* control.running
     const unasked = yield* PersonSettings.questionBeforeStore(
@@ -184,6 +183,7 @@ const setEnabled = (control: PluginControlShape, input: { readonly id: string; r
       Effect.mapError(error => ConfigFile.failed(error.message, error.hint)),
       Effect.tapError(() => ConfigFile.restore(file, previous)),
     )
+    yield* PersonSettings.tellChanged(passed)
 
     return {
       id: entry.id,
@@ -205,7 +205,7 @@ const mayToggle = Effect.fn('plugin switch check')(function* (control: PluginCon
   const config = yield* Effect.option(control.read)
   if (Option.isSome(config) && isBuiltinEnabled(entry, config.value) === enabled) return Verdict.allow
 
-  return PersonSettings.verdict(yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key)))
+  return PersonSettings.verdict(yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key), PersonSettings.stays(control.catalog, key)))
 })
 
 export const pluginSwitch = Effect.gen(function* () {

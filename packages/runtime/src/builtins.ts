@@ -1,7 +1,7 @@
 import type { ConfigStore, FederationMount, LiveConfig, PluginControl, RuntimeConfig, TrustStore, WebAppMount } from '@notrecode/runtime-contracts/services'
 import type { EventBus } from '@notrecode/events-bus'
 import { BootTrace } from '@notrecode/kernel/boot-trace'
-import type { AnyOperation } from '@notrecode/kernel/operation'
+import type { AnyOperation, PersonOnlyStays } from '@notrecode/kernel/operation'
 import type { Plugin } from '@notrecode/kernel/plugin'
 import type { MentionObserver, NotificationInstallation, ProducedNotificationKind } from '@notrecode/runtime-contracts/notifications'
 import type { ContributionOffer, Contributions } from '@notrecode/runtime-contracts/contributions'
@@ -95,6 +95,11 @@ export interface BuiltinPlugin {
   readonly personSettings?: ReadonlyArray<string>
   /** For a field of `personSettings` an agent can ask a person to change: the sentence that tells it how. */
   readonly personAsks?: Readonly<Record<string, string>>
+  /**
+   * For a field of `personSettings` the owner's own agent in full access may not change either, the reason: one of the
+   * three steps that stay a person's. Every other field opens to it, and the owner is told.
+   */
+  readonly personStays?: Readonly<Record<string, PersonOnlyStays>>
   /**
    * Top-level config fields anyone may set, but only a person may loosen, each with what counts as looser between two
    * values of one configuration document (`undefined`: the field is not set there).

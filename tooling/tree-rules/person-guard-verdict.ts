@@ -12,7 +12,7 @@ const frozen: ReadonlyMap<string, number> = new Map([
   ['packages/runtime-contracts/src/mcp-server-asks.ts', 2],
   ['packages/runtime-contracts/src/settings-rehearsal.ts', 1],
   ['packages/runtime/src/approved-changes.ts', 1],
-  ['packages/runtime/src/person-settings.ts', 2],
+  ['packages/runtime/src/person-settings.ts', 1],
   ['packages/runtime/src/restart-asks.ts', 1],
   ['packages/storage/src/plugin-kv.ts', 1],
   ['plugins/agent-browser/src/plugin.ts', 2],

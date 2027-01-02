@@ -46,6 +46,15 @@ export const browserUseBuiltin = {
   enabledByDefault: false,
   config: BrowserUseConfig,
   personSettings: ['enabled', 'sites', 'onlyListedSites', 'askFirst', 'tailnetAsPublic', 'ownPage', 'command'],
+  // Where an agent may reach the person's signed-in Chrome: what it reads there goes to its model. Which program it runs does not.
+  personStays: {
+    enabled: 'leaves-machine',
+    sites: 'leaves-machine',
+    onlyListedSites: 'leaves-machine',
+    askFirst: 'leaves-machine',
+    tailnetAsPublic: 'leaves-machine',
+    ownPage: 'leaves-machine',
+  } as const,
   manifest: {
     name: 'Browser use',
     tags: ['agents'] as const,

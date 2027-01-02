@@ -1,4 +1,5 @@
 import type { Plugin } from '@notrecode/kernel/plugin'
+import type { PersonOnlyStays } from '@notrecode/kernel/operation'
 import { Effect, Option, Schema, Struct, type Layer, type Types } from 'effect'
 import type {
   AsksWhile,
@@ -31,6 +32,7 @@ type BuiltinOptions<A, Live extends keyof A & string = never> = {
   readonly pageSettings?: ReadonlyArray<string>
   readonly personSettings?: ReadonlyArray<string>
   readonly personAsks?: Readonly<Record<string, string>>
+  readonly personStays?: Readonly<Record<string, PersonOnlyStays>>
   readonly personLoosens?: Readonly<Record<string, Loosens>>
   readonly asksWhile?: AsksWhile
   readonly profiles?: ReadonlyArray<BuiltinProfile>
@@ -136,6 +138,7 @@ export const builtin = <A extends object, const Live extends keyof A & string = 
   if (options.pageSettings !== undefined) entry.pageSettings = options.pageSettings
   if (options.personSettings !== undefined) entry.personSettings = options.personSettings
   if (options.personAsks !== undefined) entry.personAsks = options.personAsks
+  if (options.personStays !== undefined) entry.personStays = options.personStays
   if (options.personLoosens !== undefined) entry.personLoosens = options.personLoosens
   if (options.asksWhile !== undefined) entry.asksWhile = options.asksWhile
   if (options.profiles !== undefined) entry.profiles = options.profiles

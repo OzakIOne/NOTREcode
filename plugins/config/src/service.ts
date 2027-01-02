@@ -1,3 +1,4 @@
+import type { PersonOnlyStays } from '@notrecode/kernel/operation'
 import { principalOf } from '@notrecode/kernel/delegation'
 import { following } from '@notrecode/kernel/following'
 import { Verdict } from '@notrecode/kernel/contribution'
@@ -183,8 +184,8 @@ const changedBy = Effect.map(CurrentInvocation, ({ participant }) => {
 })
 
 /** Refuses a caller that is not a person: `key` is marked where it is declared (`PersonSettings`), or a profile's write touches it. */
-const ensurePerson = Effect.fn('person ensure')(function* (key: string, scope: ConfigScope | 'profile', ask?: string) {
-  const refused = yield* PersonSettings.refusalBeforeStore(key, ask)
+const ensurePerson = Effect.fn('person ensure')(function* (key: string, scope: ConfigScope | 'profile', ask?: string, stays?: PersonOnlyStays) {
+  const refused = yield* PersonSettings.refusalBeforeStore(key, ask, stays)
   if (refused === undefined) return
 
   return yield* new ConfigScopeRefused({ key, scope: scope === 'profile' ? 'installation' : scope, ...refused })
@@ -852,7 +853,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
         hint: 'A profile carries what a project may carry; set it for the installation (drop --scope).',
       })
     const target = scope === 'profile' ? yield* profileTarget(definition.info.key, input) : yield* targetOf(definition, scope, input)
-    if (definition.person) yield* ensurePerson(definition.info.key, scope, definition.personAsk)
+    if (definition.person) yield* ensurePerson(definition.info.key, scope, definition.personAsk, definition.personStays)
     const path = pathIn(target, definition.info.path)
     const writeThroughApply = Effect.gen(function* () {
       const { previous, value } = yield* store.exclusive(
@@ -1451,7 +1452,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     if (input.apply === true)
       yield* Effect.forEach(
         changesList.filter(item => item.action !== 'unchanged' && registry.find(item.key)?.person === true),
-        item => ensurePerson(item.key, item.scope, registry.find(item.key)?.personAsk),
+        item => ensurePerson(item.key, item.scope, registry.find(item.key)?.personAsk, registry.find(item.key)?.personStays),
         { discard: true },
       )
 
@@ -1632,7 +1633,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
                 definition.person &&
                 !ConfigDocument.sameJson(ConfigDocument.getAt(before, definition.info.path), ConfigDocument.getAt(after, definition.info.path)),
             ),
-            definition => ensurePerson(definition.info.key, scope, definition.personAsk),
+            definition => ensurePerson(definition.info.key, scope, definition.personAsk, definition.personStays),
             { discard: true },
           )
           const changed: Array<ImportChange> = registry.settings.flatMap(definition => {

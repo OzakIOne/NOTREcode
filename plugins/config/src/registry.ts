@@ -1,3 +1,4 @@
+import type { PersonOnlyStays } from '@notrecode/kernel/operation'
 import { type BuiltinPlugin, InstallationConfigFile, runtimeSettings } from '@notrecode/runtime'
 import { settingFallbackKey, settingKindKey, settingRequiresKey, settingSourceKey, settingUnitKey } from '@notrecode/runtime/schemas'
 import { Schema } from 'effect'
@@ -22,6 +23,8 @@ export interface SettingDefinition {
   readonly person: boolean
   /** How an agent asks a person for the change instead, when there is a card for it. */
   readonly personAsk?: string | undefined
+  /** Why the owner's own agent in full access may not change it either, if it may not (`PersonGate`). */
+  readonly personStays?: PersonOnlyStays | undefined
   /** Reads the environment variable named in `info.env` into a value; `undefined` leaves the files in charge. */
   readonly fromEnv?: (raw: string) => Schema.Json | undefined
 }
@@ -278,6 +281,7 @@ const coreDefinition =
       },
       merge: setting.merge ?? 'override',
       person: runtime?.person === true,
+      ...(runtime?.stays === undefined ? {} : { personStays: runtime.stays }),
       ...(setting.env === undefined ? {} : { fromEnv: setting.env.read }),
     }
   }
@@ -396,6 +400,7 @@ const builtinDefinitions = (entry: BuiltinPlugin): ReadonlyArray<SettingDefiniti
     },
     merge: 'override',
     person: person('enabled'),
+    personStays: entry.personStays?.['enabled'],
   }
   if (entry.configSchema === undefined) return [enabled]
   const schema = jsonSchemaOf(entry.configSchema)
@@ -451,6 +456,7 @@ const builtinDefinitions = (entry: BuiltinPlugin): ReadonlyArray<SettingDefiniti
         ...((entry.pageSettings ?? []).includes(field) ? { page: true } : {}),
         person: person(field),
         personAsk: entry.personAsks?.[field],
+        personStays: entry.personStays?.[field],
       }
     }),
   ]

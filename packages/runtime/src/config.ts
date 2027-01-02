@@ -988,6 +988,33 @@ const loadProfile = Effect.fn('runtime profile load')(function* (options: {
   )
 })
 
+const JsonRecord = Schema.Record(Schema.String, Schema.Json)
+
+/**
+ * The settings a profile brings once its composition applies, read through `store`: what choosing it changes. `{}` for
+ * no profile and for a name nobody has; `undefined` when a profile of its composition cannot be read.
+ */
+export const profileSettings = Effect.fn('profile settings')(function* (options: {
+  readonly store: ConfigStoreShape
+  readonly project: string | null
+  readonly name: string | undefined
+}) {
+  const { store, project, name } = options
+  if (name === undefined) return {}
+  const resolved = yield* Effect.option(
+    UserProfiles.resolve({
+      name,
+      selectedBy: 'installation',
+      read: (where, each) => readProfile({ store, where, project, name: each }),
+      available: Effect.succeed([]),
+      distributionFile: distributionProfile.file,
+      strict: false,
+    }),
+  )
+
+  return Option.getOrUndefined(Option.flatMap(resolved, ({ config }) => Schema.decodeUnknownOption(JsonRecord)(config)))
+})
+
 /** The effective configuration plus the raw documents it came from (what `config.resolve` names as the source). */
 export interface LoadedConfig {
   readonly config: NotrecodeConfig

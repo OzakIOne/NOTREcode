@@ -1063,9 +1063,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   /** These edits write the files themselves, so the settings only a person changes are compared here as the config store does. */
   const personRefusal = (file: string, before: JsonObject, after: JsonObject) => {
     const profile = file !== control.files.installation && file !== control.files.project
-    const key = PersonSettings.changed({ catalog: control.catalog, profile, before, after })
 
-    return key === undefined ? Effect.succeed(undefined) : PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key))
+    return PersonSettings.refusalOfChanges({ catalog: control.catalog, profile, before, after })
   }
 
   /** The setting another plugin relies on that this edit changes: a person is asked about it first. */
@@ -1075,9 +1074,13 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       return PersonSettings.changedRelied({ catalog: control.catalog, running, profile, before, after })
     })
 
+  /** Refuses the edit, or answers the marked settings the owner's agent in full access was let change, for the notice. */
   const admitPerson = Effect.fn('plugin edit admit')(function* (file: string, before: JsonObject, after: JsonObject) {
-    const refused = (yield* personRefusal(file, before, after)) ?? (yield* PersonSettings.questionBeforeStore(yield* reliedChange(file, before, after)))
-    if (refused !== undefined) return yield* Store.failed(refused.message, refused.hint)
+    const { refused, passed } = yield* personRefusal(file, before, after)
+    const stopped = refused ?? (yield* PersonSettings.questionBeforeStore(yield* reliedChange(file, before, after)))
+    if (stopped !== undefined) return yield* Store.failed(stopped.message, stopped.hint)
+
+    return passed
   })
 
   /**
@@ -1096,17 +1099,16 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
             Effect.map(Store.snapshot(file), text => ({ file, previous: text })),
           )
           const write = yield* Effect.exit(
-            Effect.forEach(
-              options.edits,
-              edit =>
-                Effect.gen(function* () {
-                  const current = Option.getOrElse(yield* Store.readJsonObject(edit.file), (): JsonObject => ({}))
-                  const next = edit.update(current)
-                  yield* admitPerson(edit.file, current, next)
-                  if (edit.removeWhenEmpty === true && Object.keys(next).length === 0) yield* Store.restore(edit.file, Option.none())
-                  else yield* Store.writeJson(edit.file, next)
-                }),
-              { discard: true },
+            Effect.forEach(options.edits, edit =>
+              Effect.gen(function* () {
+                const current = Option.getOrElse(yield* Store.readJsonObject(edit.file), (): JsonObject => ({}))
+                const next = edit.update(current)
+                const passed = yield* admitPerson(edit.file, current, next)
+                if (edit.removeWhenEmpty === true && Object.keys(next).length === 0) yield* Store.restore(edit.file, Option.none())
+                else yield* Store.writeJson(edit.file, next)
+
+                return passed
+              }),
             ),
           )
 
@@ -1119,6 +1121,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const applied = Effect.andThen(write, control.apply.pipe(Effect.mapError(error => Store.failed(error.message, error.hint))))
       const info = yield* withRollback(applied, rollback)
       yield* Ref.set(exposures, Option.none())
+      // Once the generation serves the edit, the owner hears of each setting of theirs their agent changed in full access.
+      if (write._tag === 'Success') yield* PersonSettings.tellChanged(write.value.flat())
 
       const files: Array<FileChange> = options.edits.map(edit => Store.describeChange(edit.file, edit.change))
       return { info, files }
@@ -1399,7 +1403,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const current = yield* readFile(file)
       const next = settingEdit({ file, known, key: 'config', value: input.config ?? undefined }).update(current)
 
-      const refused = yield* personRefusal(file, current, next)
+      const { refused } = yield* personRefusal(file, current, next)
       if (refused !== undefined) return PersonSettings.verdict(refused)
       const question = yield* PersonSettings.question(yield* reliedChange(file, current, next))
 

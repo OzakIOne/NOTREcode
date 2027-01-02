@@ -78,4 +78,10 @@ describe('the set-up of Browser use', () => {
       }
     }),
   )
+
+  it('lets the owner’s agent in full access change the command alone: every other setting reaches the signed-in Chrome', () => {
+    const stays = (field: string) => PersonSettings.stays([browserUseBuiltin], `browser-use.${field}`)
+    assert.isUndefined(stays('command'))
+    for (const field of browserUseBuiltin.personSettings.filter(each => each !== 'command')) assert.strictEqual(stays(field), 'leaves-machine', field)
+  })
 })
