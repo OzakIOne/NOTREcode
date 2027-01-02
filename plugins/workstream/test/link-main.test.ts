@@ -10,8 +10,8 @@ import { workstreamPlugin } from '../src/plugin.ts'
 import { makeScratchRepository } from './work-fixture.ts'
 
 /**
- * A served project's checkout can be days behind main, so an item written since was refused as unknown: 149 of 464 link
- * calls in seven days (2026-12-26).
+ * A served project's checkout can be days behind main, so an item written since was refused as unknown: about
+ * a third of the link calls of one week (2026-12-26).
  */
 describe('linking an item the checkout does not hold', () => {
   it.effect('finds it on main, says so, and starts no jj process while the repository stands still', () =>
