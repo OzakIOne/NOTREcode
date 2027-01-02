@@ -287,14 +287,6 @@
       "since": "2027-01-02",
       "reason": "the same file, and it fails behind the first case: one session holds every case and takes the model's answers in order, so a case that leaves early puts every later one an answer out of step and its first wait never sees its reply. Fixed by Q67, no fix of its own; the assertions stay",
       "issue": "plans/17-verification-debt.md Q67"
-    },
-    {
-      "file": "apps/web/test/page-errors-people.system.test.ts",
-      "name": "web: a failing page's card, seen by people who may not post > stays for a reader whose report is refused, with the count the others reported",
-      "owner": "landing lead",
-      "since": "2027-01-02",
-      "reason": "deterministic, not a flake, and a product fault: a probe of fleet run 028c1c5fe2776fb9 read reports=1 gets=1 refused=[presence.changed, artifacts.pageErrors.report, workspaces.changes, workspaces.status, budgets.list, budgets.status], counts=0, figures=1 — the owner's own page report is refused, so the card never draws a count and the reader's half of the case is never reached. The guard 518d2b016422 added (storedIn in plugins/artifacts/src/page-errors.ts) asks the catalog's thread column, which a page an agent stores with artifacts.put without thread does not carry; the page's thread lives in artifact_page, which pageOf already reads. The fix is the product's, not the test's; the assertions stay",
-      "issue": "plans/17-verification-debt.md Q68"
     }
   ]
 }
