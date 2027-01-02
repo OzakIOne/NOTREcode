@@ -38,6 +38,35 @@ const packingList = (list: ReadonlyArray<Thing>, continues: boolean) =>
 for(const box of boxes)box.addEventListener('change',()=>notre.state.set(box.dataset.key,box.checked))
 notre.state.on(values=>{for(const box of boxes){box.disabled=false;box.checked=values[box.dataset.key]===true}})</script></body></html>`
 
+const where = ['Lisbon', 'Porto'] as const
+/**
+ * A page that says "your vote": each person saves their own value as `me/vote`, which the page reads back as `me/vote`
+ * and sees the others' as `person/<id>/vote`, so it counts every vote. Its buttons answer only once the page has its
+ * values, as a page may not save before the first `notre.state.on`. Fictional places only.
+ */
+const votePage =
+  `<!doctype html><html><head><title>Away day</title><meta name="notre-page" content="away-day-vote">` +
+  `<style>html,body{margin:0;font:14px/20px system-ui,sans-serif}main{padding:8px}h1{margin:0 0 8px;font-size:16px;line-height:32px}` +
+  `.choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}button{min-height:44px;font:inherit}` +
+  `button[aria-pressed="true"]{outline:2px solid #4c6ef5;background:#edf2ff}p{margin:8px 0 0;color:#495057}</style></head>` +
+  `<body><main><h1>Where for the away day?</h1><div class="choices" id="choices" aria-busy="true">` +
+  where.map(place => `<button type="button" data-vote="${place}" disabled>${place}</button>`).join('') +
+  `</div><p id="yours">You have not voted yet.</p><p id="tally">No votes yet.</p></main>` +
+  `<script>\n` +
+  `const buttons=[...document.querySelectorAll('[data-vote]')]\n` +
+  `for(const button of buttons)button.addEventListener('click',()=>notre.state.set('me/vote',button.dataset.vote))\n` +
+  `notre.state.on(values=>{\n` +
+  `  const mine=values['me/vote']\n` +
+  `  document.getElementById('choices').setAttribute('aria-busy','false')\n` +
+  `  for(const button of buttons){button.disabled=false;button.setAttribute('aria-pressed',String(button.dataset.vote===mine))}\n` +
+  `  document.getElementById('yours').textContent=mine===undefined?'You have not voted yet.':'Your vote: '+mine\n` +
+  `  const counts={}\n` +
+  `  for(const [key,value] of Object.entries(values))if(key==='me/vote'||key.startsWith('person/'))counts[value]=(counts[value]||0)+1\n` +
+  `  const order=Object.keys(counts)\n` +
+  `  document.getElementById('tally').textContent=order.length===0?'No votes yet.':order.map(place=>place+': '+counts[place]).join(' · ')\n` +
+  `})\n` +
+  `</script></body></html>`
+
 const outside = 'https://outside.example'
 /** The value the leaving page keeps; an address that holds it carried it out, whichever server it names. */
 const kept = 'cabinnumberseven'
@@ -62,7 +91,7 @@ notre.state.on(values=>{
 })</script></body></html>`
 
 const put = (name: string, text: string) => ({ name: 'artifacts_put', params: { text, mediaType: 'text/html', name } })
-const asks = { pack: 'Make us a packing list for the lake', change: 'Add sunscreen and batteries', leave: 'Show the leaving page' }
+const asks = { pack: 'Make us a packing list for the lake', change: 'Add sunscreen and batteries', leave: 'Show the leaving page', vote: 'Let us vote on the away day' }
 /** Threads that start with the same words share one line of turns: the last two are for the thread with the plugin off. */
 const script = JSON.stringify([
   { match: asks.pack, toolCalls: [put('packing.html', packingList(things, false))] },
@@ -73,6 +102,8 @@ const script = JSON.stringify([
   { match: asks.pack, text: ['Tick what is packed.'] },
   { match: asks.leave, toolCalls: [put('leaving.html', leavingPage)] },
   { match: asks.leave, text: ['There it is.'] },
+  { match: asks.vote, toolCalls: [put('vote.html', votePage)] },
+  { match: asks.vote, text: ['Vote whenever you like.'] },
 ])
 
 const Created = Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
@@ -281,6 +312,21 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* inBothSchemes(page, viewport, 'changed', changed)
           }
 
+          // The agent's next step heard what the people changed on the page it wrote: one quiet row, opened, that says what
+          // it read. Both people read it on their own screen, and nobody had to ask the agent anything.
+          for (const { page, viewport } of people) {
+            const row = page.locator('[data-part="context-updated"]', { hasText: 'shared panel' }).last()
+            yield* waitStep({ page, step: `${viewport.name}: the agent's notice is drawn`, locator: row, timeout: 30_000 })
+            yield* Effect.promise(() => row.scrollIntoViewIfNeeded())
+            yield* Effect.promise(() => row.click())
+            yield* waitStep({
+              page,
+              step: `${viewport.name}: the agent's notice is open`,
+              locator: page.locator('[data-part="context-updated-body"]', { hasText: 'Somebody else changed the shared panel page' }).last(),
+            })
+            yield* shootTo(page, `shared-page-${viewport.name}-light-notice.png`)
+          }
+
           // Somebody who may only read sees the ticks and is told that theirs are not saved: once, by the thread's View only
           // line, never by each card (owner, 30 Dec); full screen hides that line, so there the card says it.
           for (const viewport of bothViewports) {
@@ -316,6 +362,46 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* fullScreen(reader, false)
           }
           for (const { page } of people) yield* showsTicks(page, cardFrame, 'after the reader', ['towels', 'torch', 'jackets'])
+
+          // A page that says "your vote": each person's own value, kept under `me/`, and everybody's votes counted. The two
+          // people already looking come to it, so the picture is of a page two people are voting on.
+          const away = yield* threadOf('The away day', asks.vote)
+          yield* call('owner', 'threads.share', { thread: away, with: 'lee', rights: ['read', 'queue', 'approve'] })
+          const onDesktop = { page: wide, viewport: desktop, mine: 'Lisbon' }
+          const onPhone = { page: small, viewport: phone, mine: 'Porto' }
+          const voters = [onDesktop, onPhone]
+          const choose = (page: Page, place: string) => pageIn(page, cardFrame).getByRole('button', { name: place, exact: true })
+          const voted = (voter: typeof onDesktop, tally: string) =>
+            Effect.gen(function* () {
+              const drawn = pageIn(voter.page, cardFrame)
+              yield* waitStep({
+                page: voter.page,
+                step: `${voter.viewport.name} reads its own vote`,
+                locator: drawn.locator('#yours', { hasText: `Your vote: ${voter.mine}` }),
+                timeout: 30_000,
+              })
+              yield* waitStep({ page: voter.page, step: `${voter.viewport.name} counts every vote`, locator: drawn.locator('#tally', { hasText: tally }) })
+            })
+          for (const voter of voters) {
+            listen(voter.page, `vote ${voter.viewport.name}`)
+            yield* visit(voter.page, away)
+            // The buttons answer only once the page has its values, so a press is never lost before them.
+            yield* waitStep({
+              page: voter.page,
+              step: `${voter.viewport.name}: the vote page is drawn`,
+              locator: pageIn(voter.page, cardFrame).locator('#choices[aria-busy="false"]'),
+              timeout: 30_000,
+            })
+          }
+          yield* Effect.promise(() => choose(onDesktop.page, 'Lisbon').click())
+          yield* voted(onDesktop, 'Lisbon: 1')
+          yield* Effect.promise(() => choose(onPhone.page, 'Porto').click())
+          yield* voted(onPhone, 'Lisbon: 1 · Porto: 1')
+          yield* voted(onDesktop, 'Lisbon: 1 · Porto: 1')
+          yield* shootTo(onDesktop.page, 'shared-page-desktop-light-vote.png')
+          yield* shootTo(onPhone.page, 'shared-page-phone-light-vote.png')
+          for (const { page } of voters) yield* visit(page, trip)
+
           assert.deepStrictEqual(errors, [], 'no console had an error')
 
           // A page that tries to leave with its values. The browser context counts, not the page.

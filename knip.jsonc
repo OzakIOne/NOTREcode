@@ -233,7 +233,9 @@
       // and so are the ones in a folder of their own; `<name>/src/ui/panel.ts` is the island of a plugin a test builds and
       // installs (`buildIslands` takes its path), and `<name>/src/plugin.ts` is what its `notrecode.plugin.json` names as
       // the entry of a plugin a test installs, so the `contracts` it exports are read by the isolation runner, not imported.
-      "entry": ["smoke.ts", "fixtures/*.{ts,mjs}", "fixtures/*/*.mjs", "*/src/ui/panel.ts", "*/src/plugin.ts"],
+      // `<name>/ui/*.js` is a sandboxed frame's own script, which its HTML loads from the host by path
+      // (`/ui/frame/<plugin>/<file>`): a plugin frame runs only scripts served from there, so nothing imports it.
+      "entry": ["smoke.ts", "fixtures/*.{ts,mjs}", "fixtures/*/*.mjs", "*/src/ui/panel.ts", "*/src/plugin.ts", "*/ui/*.js"],
     },
     "plugins/integration-queue": {
       // `node plugins/integration-queue/src/landing-ledger-main.ts --dir <state> <command>` is landq.sh's intake and status

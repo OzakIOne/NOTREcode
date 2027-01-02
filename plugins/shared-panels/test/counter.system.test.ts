@@ -19,7 +19,7 @@ import {
   webmcpBrowser,
 } from '@notrecode/web-testing'
 import type { Page } from '@playwright/test'
-import { Effect, FileSystem, Path, Schema } from 'effect'
+import { Cause, Effect, FileSystem, Path, Schema } from 'effect'
 
 /**
  * The counter of `test/counter`, the README's example, built and installed as anybody's plugin is (`notre plugins add`,
@@ -46,24 +46,46 @@ const counters = (page: Page) =>
     .filter({ visible: true })
 
 /**
- * Waits until the server holds the page's layout with `copies` counters. A page saves its layout 400 ms after the last
- * change and keeps its own copy once the server took it (`drawn-layout.ts`); this test arranges and reloads within a
+ * Waits until the server holds the page's layout with `copies` panels of `kind`. A page saves its layout 400 ms after the
+ * last change and keeps its own copy once the server took it (`drawn-layout.ts`); this test arranges and reloads within a
  * second, so a reload before that save would draw the older layout (ctrcpy7m).
  */
-const savedWith = (page: Page, step: string, copies: number) =>
+const savedWith = (page: Page, step: string, copies: number, kind = 'counter') =>
   Effect.tryPromise({
     try: () =>
       page.waitForFunction(
-        wanted =>
+        wanted => {
           // Each panel of the kept copy names its kind once.
-          Object.entries(localStorage).some(
-            ([key, value]) => key.startsWith('notrecode.layout.drawn.') && (value.match(/"kind":"counter"/gu) ?? []).length === wanted,
-          ),
-        copies,
+          const named = new RegExp(`"kind":"${wanted.kind}"`, 'gu')
+          return Object.entries(localStorage).some(([key, value]) => key.startsWith('notrecode.layout.drawn.') && (value.match(named) ?? []).length === wanted.copies)
+        },
+        { kind, copies },
         { timeout: 45_000 },
       ),
-    catch: cause => new Error(`${step}: the layout with ${String(copies)} counters is not saved`, { cause }),
+    catch: cause => new Error(`${step}: the layout with ${String(copies)} ${kind} panels is not saved`, { cause }),
   }).pipe(Effect.orDie)
+
+/** The panel of a plugin's own sandboxed frame: the iframe it draws, and what it shows of the panel it keeps its values in. */
+const board = (page: Page) => page.frameLocator('[data-wb-frame="Seats board"]')
+const seats = (page: Page) => board(page).locator('output[aria-busy="false"]')
+
+/** Waits until the frame says `count`, which only the panel of its thread can tell it. A failure quotes the frame. */
+const boardSays = (page: Page, step: string, count: number) =>
+  waitStep({ page, step, locator: seats(page).filter({ hasText: new RegExp(`^${String(count)}$`, 'u') }), timeout: 60_000 }).pipe(
+    Effect.catchCause(cause =>
+      Effect.promise(async () => {
+        const shown = await board(page)
+          .locator('body')
+          .innerText()
+          .catch(() => 'no body')
+        const lines = await page.locator('[data-wb-frame-notice]').allInnerTexts()
+        throw new Error(`${step}: the frame shows ${JSON.stringify(shown)}, under the line ${JSON.stringify(lines)}`, { cause: Cause.squash(cause) })
+      }),
+    ),
+  )
+
+const pressBoard = (page: Page, name: 'One seat less' | 'One seat more') =>
+  Effect.promise(() => board(page).getByRole('button', { name, exact: true }).click())
 
 /** Waits until the page shows exactly `copies` counters and each of them says `count`. */
 const shows = Effect.fn('counter shows')(function* (page: Page, step: string, copies: number, count: number) {
@@ -270,8 +292,50 @@ describe('web: a counter from an installed plugin, in two browsers', () => {
             yield* shows(page, 'step 6, still drawn', copies, count)
           }
 
-          // 7.
-          assert.deepStrictEqual(errors, [], 'step 7: no console and no page had an error')
+          // 7. A plugin's own sandboxed panel that declares `shared`: the frame keeps its values in the thread's panel of
+          // the kind, not on the page, so the phone and a reload read what the desktop set. The fixture seeds it
+          // (`test/counter/ui/`): no shipped plugin declares a shared frame yet (plans/work/pages-that-remember.md, ^pgshp6vw).
+          // Two pages of their own: turning the plugin back on spends the pairing of the ones above.
+          yield* call('plugins.enable', { id: 'shared-panels' })
+          const boardWide = yield* signIn(desktop)
+          const boardSmall = yield* signIn(phone)
+          yield* (yield* commandsOf(boardWide, desktop)).run('page.panel.open', { kind: 'counter.board' })
+          const boardDrawn = (page: Page, step: string) =>
+            waitStep({
+              page,
+              step,
+              locator: page.locator('[data-wb-frame="Seats board"][data-wb-frame-ready]'),
+              timeout: 60_000,
+            })
+          yield* boardDrawn(boardWide, 'step 7: the board frame is drawn')
+          yield* boardSays(boardWide, 'step 7: the board reads the panel of the thread', 0)
+          yield* pressBoard(boardWide, 'One seat more')
+          yield* boardSays(boardWide, 'step 7: the board after the desktop press', 1)
+
+          // The phone opens the same panel of the same thread and shows the number the desktop set, without a reload.
+          yield* (yield* commandsOf(boardSmall, phone)).run('page.panel.open', { kind: 'counter.board' })
+          yield* boardDrawn(boardSmall, 'step 7: the board frame is drawn on the phone')
+          yield* boardSays(boardSmall, 'step 7: the phone reads the same panel', 1)
+          yield* pressBoard(boardSmall, 'One seat more')
+          yield* boardSays(boardSmall, 'step 7: the phone after its own press', 2)
+          yield* boardSays(boardWide, 'step 7: the desktop follows the phone', 2)
+
+          // No reload here: a shared frame drawn before its panel opens loses its one ask (^pgfrask2).
+          // The strip this test's own pairing leaves, hidden as a person hides it: the pictures are of the panel.
+          for (const page of [boardWide, boardSmall]) {
+            yield* Effect.promise(() =>
+              page
+                .locator('[data-webmcp-pairing]')
+                .getByRole('button', { name: 'Hide' })
+                .click({ timeout: 2_000 })
+                .catch(() => undefined),
+            )
+          }
+          yield* shootTo(boardWide, 'sandboxed-panel-desktop.png')
+          yield* shootTo(boardSmall, 'sandboxed-panel-phone.png')
+
+          // 8.
+          assert.deepStrictEqual(errors, [], 'step 8: no console and no page had an error')
         }).pipe(Effect.scoped),
       // Builds a panel and the served CLI, installs the plugin and drives one server and two browsers.
       300_000,

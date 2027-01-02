@@ -1,13 +1,14 @@
 import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import { Effect, Path, type Schema } from 'effect'
-import { fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-plugin/testing'
+import { fill, openSession, phone, platform, press, seeText, type Viewport } from '@notrecode/web-plugin/testing'
 
 /**
  * A NOTREui card is one shared panel for everybody in its thread: two windows show the same card, a press in one
- * answers and locks it, and the other shows the answer at once, without a reload. Pictures under
- * `plugins/notreui/artifacts/` with `NOTRECODE_SCREENSHOTS=1`. Two windows at once need a dev session: a live session
- * holds one page at a time. It lives with its plugin, which proves itself here and not in the app's tests.
+ * answers and locks it, and the other shows the answer at once, without a reload. A phone reading the thread follows
+ * the same press. Pictures under `plugins/notreui/artifacts/` with `NOTRECODE_SCREENSHOTS=1`. Two windows at once need
+ * a dev session: a live session holds one page at a time. It lives with its plugin, which proves itself here and not in
+ * the app's tests.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -44,18 +45,24 @@ describe('web: a NOTREui card in two windows', () => {
           yield* seeText(two, island, 'Deploy strategy')
           const ready = (page: typeof one) =>
             Effect.promise(() => page.locator(`${island}[aria-busy="false"][data-notreui-locked="false"]`).waitFor({ timeout: 20_000 }))
+          // The same thread on a phone: a third window, which follows the press as the second one does.
+          const small = yield* openAt(phone, `/?panel=p1&view=thread&thread=${thread}`)
+          yield* seeText(small, island, 'Deploy strategy')
           yield* ready(one)
           yield* ready(two)
+          yield* ready(small)
           yield* paths.shoot(two, 'live-card-other-before-desktop.png')
 
           yield* Effect.promise(() => one.locator(island).getByRole('button', { name: 'Canary' }).click())
           const answered = (page: typeof one) => Effect.promise(() => page.locator(`${island} [data-notreui-answered="Canary"]`).waitFor({ timeout: 20_000 }))
           yield* answered(one)
-          // The other window was not reloaded: the answer reached it through the card's shared panel.
+          // The other windows were not reloaded: the answer reached them through the card's shared panel.
           yield* answered(two)
+          yield* answered(small)
           assert.strictEqual(yield* Effect.promise(() => two.locator(island).getAttribute('data-notreui-locked')), 'true')
           yield* paths.shoot(one, 'live-card-pressed-desktop.png')
           yield* paths.shoot(two, 'live-card-other-after-desktop.png')
+          yield* paths.shoot(small, 'live-card-phone.png')
           assert.deepStrictEqual([...pageErrors], [])
         }),
       // A dev server's boot and two windows on a loaded fleet host.

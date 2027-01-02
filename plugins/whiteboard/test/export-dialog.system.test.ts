@@ -121,6 +121,19 @@ describe('web: a whiteboard in the Excalidraw editor', () => {
           yield* stored(saved => rectangles(saved).length === 4)
           yield* paths.shoot(one, 'wb-together-one-desktop.png')
           yield* paths.shoot(two, 'wb-together-two-desktop.png')
+
+          // The same board on two phones: what one draws shows on the other before it is finished.
+          const [smallOne, smallTwo] = [yield* openAt(phone, '/?view=whiteboard'), yield* openAt(phone, '/?view=whiteboard')]
+          for (const page of [smallOne, smallTwo]) {
+            yield* click(page, '[data-board-action="open"]')
+            yield* seeVisible(page, '[data-board-canvas] canvas.interactive', 60_000)
+            yield* seeText(page, '[data-board-status]', 'Saved')
+          }
+          yield* drawBox(smallOne, 0.55)
+          yield* stored(saved => rectangles(saved).length === 5)
+          yield* paths.shoot(smallOne, 'wb-together-one-phone.png')
+          yield* paths.shoot(smallTwo, 'wb-together-two-phone.png')
+
           // The second removes everything it shows: the new shape goes too only when it was drawn there.
           yield* Effect.promise(async () => {
             await two.locator('[data-board-canvas] [data-testid="toolbar-selection"]').first().click()
@@ -129,7 +142,7 @@ describe('web: a whiteboard in the Excalidraw editor', () => {
             await two.keyboard.press('Delete')
           })
           const after = yield* stored(saved => rectangles(saved).every(shape => shape.isDeleted === true))
-          assert.lengthOf(rectangles(after), 4)
+          assert.lengthOf(rectangles(after), 5)
           assert.deepStrictEqual([...pageErrors], [])
         }),
       liveTimeout,
