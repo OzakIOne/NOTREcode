@@ -5,15 +5,17 @@ import { agentRun } from '@notrecode/agent-loop'
 import { Host } from '@notrecode/host'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { definePlugin } from '@notrecode/kernel/plugin'
+import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { runsGet, runsRecover, runsResume, runsRetry } from '@notrecode/runs'
 import { messagesSend, threadsCreate, ThreadsStorageFailure } from '@notrecode/threads/contracts'
 import { ChildProcess } from 'effect/process'
 import { Effect, Fiber, FileSystem, Option, Path, Ref, Schedule, type Scope } from 'effect'
 import { KeeperClient } from '../src/keeper/client.ts'
-import { encodeKeeperRecord } from '../src/keeper/wire.ts'
+import { keeperLeftovers } from '../src/keeper-leftovers.ts'
+import { encodeKeeperRecord, encodeSpoolEntry, type SpoolEntry } from '../src/keeper/wire.ts'
 import { KeeperTurns } from '../src/keeper/turns.ts'
 import { gone, keeperOf, leasedAs, messagesOf, scratch, session, textOf, type Scratch } from './harness.ts'
+import { leftoversReap, leftoversScan } from '@notrecode/runtime-contracts/leftovers'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
@@ -54,7 +56,7 @@ const dieAfterAnswerPost = (fired: Ref.Ref<boolean>) =>
 const lifetime = <A, E>(
   dirs: Scratch,
   mode: 'claude' | 'hang',
-  plugins: ReadonlyArray<ReturnType<typeof dieAfterAnswerPost>>,
+  plugins: ReadonlyArray<Plugin>,
   use: Effect.Effect<A, E, Kernel | NodeServices.NodeServices | Scope.Scope>,
 ) => session({ ...dirs, mode, keepers: true, plugins }, Effect.scoped(use))
 
@@ -69,6 +71,19 @@ const startFailedTurn = (threadTitle: string) =>
   })
 
 const countOf = (text: string, needle: string) => text.split(needle).length - 1
+
+/**
+ * The keeper's own Leftovers rows (`keeperLeftovers`), mounted where a session would otherwise have none: the entry plugin
+ * of the distribution registers them and this file boots the runtimes, not that entry. A settled turn's spool is only a
+ * leftover where this contribution is loaded.
+ */
+const keeperSpoolLeftovers = (dirs: Scratch, fs: FileSystem.FileSystem, path: Path.Path) =>
+  definePlugin({
+    id: 'fixture-keeper-spool-leftovers',
+    version: '1.0.0',
+    operations: [],
+    setup: Effect.succeed(keeperLeftovers({ home: dirs.home, fs, path, gone: undefined, kind: 'fixture.turn' })),
+  })
 
 describe('turn-end delivery under a keeper', () => {
   live('a server that dies after posting a line, before acknowledging it, does not post it twice when the turn is retried', () =>
@@ -230,7 +245,7 @@ describe('turn-end delivery under a keeper', () => {
     }),
   )
 
-  live('the boot sweep removes the spool of a run that already settled', () =>
+  live('a run that already settled leaves a Leftover, and Leftovers removes its spool', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
       const fs = yield* FileSystem.FileSystem
@@ -247,20 +262,37 @@ describe('turn-end delivery under a keeper', () => {
         }),
       )
       assert.strictEqual(done.state, 'completed')
-      // A crash between the receipt and `finish` left this spool behind.
+      // A crash between the receipt and `finish` left this spool behind: the turn's own lines as its keeper wrote them,
+      // each printed line acknowledged and the CLI's clean exit on top. A stream holding a line nobody acknowledged stays
+      // for recovery (bcf3e80a), so the leftover this test plants is a closed one — the settled run is what makes it
+      // surplus.
       const spool = KeeperClient.spoolOf({ path, home: dirs.home, runId: done.runId })
-      yield* fs.writeFileString(spool, '{"_tag":"Line","seq":1,"text":"left over"}\n')
-      yield* lifetime(
+      const left: ReadonlyArray<SpoolEntry> = [
+        { _tag: 'Opened', token: 'left-over' },
+        { _tag: 'Line', seq: 1, text: 'left over' },
+        { _tag: 'Ack', seq: 1 },
+        { _tag: 'Exit', exitCode: 0, signal: null, stderr: [] },
+      ]
+      yield* fs.writeFileString(spool, left.map(entry => encodeSpoolEntry(entry) + '\n').join(''))
+      const removed = yield* lifetime(
         dirs,
         'claude',
-        [],
+        [keeperSpoolLeftovers(dirs, fs, path)],
         Effect.gen(function* () {
           const kernel = yield* Kernel
           yield* kernel.invoke(runsRecover, {})
-          // The sweep observes runs.recover: it runs beside the answer, so the spool goes shortly after.
-          return yield* fs.exists(spool).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), while: exists => exists }), Effect.timeout('10 seconds'))
+          // Since 3bec9d53 ("contribute keeper cleanup to Leftovers") a start no longer deletes a settled run's spool:
+          // it is a leftover, listed behind the grace period and removed only when a person asks for it.
+          const criteria = { kind: 'keeper-spool', project: null, olderThanDays: 0 }
+          const rows = yield* kernel.invoke(leftoversScan, criteria)
+          const row = rows.find(item => item.id.startsWith(`keeper-spool:${done.runId}:`))
+          if (row === undefined) return yield* Effect.die(new Error('a settled run’s spool is not listed as a leftover'))
+          assert.isTrue(yield* fs.exists(spool), 'the start listed it and removed nothing')
+
+          return (yield* kernel.invoke(leftoversReap, { ...criteria, ids: [row.id] })).map(outcome => outcome.removed)
         }),
       )
+      assert.deepStrictEqual(removed, [true], 'Leftovers removed the settled run’s spool')
       assert.isFalse(yield* fs.exists(spool))
     }),
   )
