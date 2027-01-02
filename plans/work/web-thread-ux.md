@@ -1089,3 +1089,7 @@ These were there before the pull request (probe on main `234f285d`, run `6ef9d76
 ## Left by the lead's review of the launcher strip's kept width (2027-01-01)
 
 - [ ] The launcher strip's kept width stays a floor for the page's life: a launcher that goes away during the session (its plugin disabled) leaves its room empty until the next load. Drop the floor once the strip has drawn its own icons (lead review, mail 43563df3) ^kptw3n8d
+
+## Left by the narrowed built-in view's proof (2027-01-02)
+
+- [ ] `page.panel.open` with `to: 'left'` or `to: 'right'` leaves the panel in the main area and draws no sidebar group, while `beside` and `bottom` land where asked; its description promises the left or right sidebar. Seen once by an executor on a scratch server at 1280 px (^pspc4t8m), not reproduced yet. Starts with a failing unit test of the shell's layout for both sides, then the repair (orchestrator, mail e0445731) ^pnsdbr4k
