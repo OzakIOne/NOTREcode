@@ -1168,7 +1168,7 @@
       "title": "Change a plugin you installed, and undo it",
       "summary": "plugins.edit.start copies the version of an installed plugin that runs into a draft an agent edits with its file tools, under the folder its thread works in (a folder an agent names must be inside that one), and changes nothing that runs: starting again after another version runs keeps the files it changed beside the draft instead of deleting them; a built-in is a draft too, and a release ships its code and none of its files, so starting one fetches its own files at the commit the release records and checks every sha256 against the index its build wrote (one file that differs or does not answer refuses the whole fetch and keeps nothing, and offline it refuses with the next step); plugins.edit.apply checks that the request is a message a person wrote, that the draft started from the version that runs, that its permissions hold and that its own tests pass, puts an agent's call to that person on a card naming the plugin and quoting their words (a request it cannot read is put to them too, saying so, never allowed), refuses a wider grant from anyone who is not a person, then puts the draft live make before break and records the person's words; plugins.edit.undo puts back the version the change that runs was made from, the author's own version or a numbered change, moving no other plugin, and a change made while the author's version runs records that version as its original. plugins.update and plugins.sync leave an edited plugin as it is and say so, and removing one keeps the edited copy and its record under plugin-edits.",
       "surfaces": ["agent", "mcp"],
-      "operations": ["plugins.edit.start", "plugins.edit.apply", "plugins.edit.undo"],
+      "operations": ["plugins.edit.start", "plugins.edit.apply", "plugins.edit.undo", "installation.update"],
       "settings": [],
       "proof": [
         {
@@ -1241,9 +1241,9 @@
     {
       "id": "change-a-built-in-plugin",
       "title": "Change a built-in plugin from a source checkout",
-      "summary": "plugins.edit.start copies the package folder of a built-in plugin (its sources, its manifest and its guide) into a draft when the installation runs from a source checkout, leaving out the installed dependencies and the folders a build wrote into, and answers the same draft when it is called again on that folder; a built-in whose source this installation neither carries nor can look up is refused with what to do instead. plugins.edit.apply copies the files that passed its checks into the installation's own folder for edited built-ins, named by their hash, and records that copy, which the next boot reads before it composes the catalog, so the copy runs in place of the built-in's package with the built-in's own manifest and rights; the draft stays free to edit, so neither a later edit of it nor a draft started again on another base changes what runs. A built-in cannot be swapped while it serves, so the answer names the restart that runs the copy, and an agent's call is put to the person as an installed plugin's is, naming a right or a plugin dependency the copy adds when it adds one. A start of that copy is marked while it runs and the mark clears once every one of its plugins set up, so a copy that loads and then fails to set up, or never answers, is skipped by the next start, which runs the built-in that ships and says why with plugins.edit.undo as the next step. plugins.edit.undo drops that entry, so the built-in runs the version notrecode ships again from the next start, and one active copy per built-in is what the record holds. A draft whose own test is red records nothing.",
+      "summary": "plugins.edit.start copies the package folder of a built-in plugin (its sources, its manifest and its guide) into a draft when the installation runs from a source checkout, leaving out the installed dependencies and the folders a build wrote into, and answers the same draft when it is called again on that folder; a built-in whose source this installation neither carries nor can look up is refused with what to do instead. plugins.edit.apply copies the files that passed its checks into the installation's own folder for edited built-ins, named by their hash, and records that copy, which the next boot reads before it composes the catalog, so the copy runs in place of the built-in's package with the built-in's own manifest and rights; the draft stays free to edit, so neither a later edit of it nor a draft started again on another base changes what runs. A built-in cannot be swapped while it serves, so the answer names the restart that runs the copy, and an agent's call is put to the person as an installed plugin's is, naming a right or a plugin dependency the copy adds when it adds one. A start of that copy is marked while it runs and the mark clears once every one of its plugins set up, so a copy that loads and then fails to set up, or never answers, is skipped by the next start, which runs the built-in that ships and says why with plugins.edit.undo as the next step. plugins.edit.undo drops that entry, so the built-in runs the version notrecode ships again from the next start, and one active copy per built-in is what the record holds. A draft whose own test is red records nothing. When NOTREcode itself updates, the copy keeps the change: the version a change was made against is kept beside it, and each update merges that version, the copy and the package folder the moved checkout now holds through the same per-file three-way merge a plugin's author's update uses, so one copy holds both the newer built-in and the change and the record moves onto that version; a disagreement keeps the copy and its base as they were, records the files that disagree and the one command that settles them, and nothing of a merged copy runs until the next start.",
       "surfaces": ["agent", "mcp"],
-      "operations": ["plugins.edit.start", "plugins.edit.apply", "plugins.edit.undo"],
+      "operations": ["plugins.edit.start", "plugins.edit.apply", "plugins.edit.undo", "installation.update"],
       "settings": [],
       "proof": [
         {
@@ -1315,6 +1315,26 @@
           "kind": "unit",
           "file": "plugins/plugin-manager/test/builtin-override.test.ts",
           "test": "one whose second plugin never answers is skipped after the process was stopped, and the next start runs the built-in"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/builtin-carry.test.ts",
+          "test": "a change the newer built-in does not touch comes through the same merge, and the base moves with it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/builtin-carry.test.ts",
+          "test": "a change the newer built-in makes differently keeps the copy and the base, records the conflicts and names the next step"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/builtin-carry.test.ts",
+          "test": "a built-in this installation does not edit is not looked at, and its files stay what the update brought"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/builtin-carry.test.ts",
+          "test": "a copy whose version the installation no longer keeps is left as it runs, with what to do instead"
         }
       ]
     },

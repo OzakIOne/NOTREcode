@@ -1491,6 +1491,15 @@ describe.concurrent('changing a built-in plugin', () => {
             // Nothing reloaded in the process that wrote it: the copy is the next start's.
             assert.strictEqual((yield* Effect.exit(kernel.invokeEncoded('inspect.read', {})))._tag, 'Failure', 'the copy does not run inside the call')
             assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'inspect')), 'no installed copy of a built-in is written')
+            // The version the change started from is kept beside the copy: an installation update merges the two, and it
+            // has the version the change was made against only from here (`builtin-carry.ts`).
+            const madeAgainst = path.join(dirs.home, 'plugin-builtins', 'inspect', Store.contentDirectory(draft.base))
+            assert.isTrue(yield* fs.exists(madeAgainst), 'the version the change was made against is kept')
+            assert.strictEqual(
+              yield* Store.contentHash(madeAgainst, draftSourceSkip).pipe(Effect.provide(Digest.layerWebCrypto)),
+              draft.base,
+              'and it is that version, by its own hash',
+            )
           }),
         })
         // Its next boot: the catalog is composed with the copy, which serves in place of the built-in's package.

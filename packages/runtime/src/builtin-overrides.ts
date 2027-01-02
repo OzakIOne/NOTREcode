@@ -119,7 +119,7 @@ const lastStart = Effect.fn('builtin overrides last start')(function* (options: 
 })
 
 /** What the record says, and whether it could be read at all. */
-interface ReadBuiltinOverrides {
+export interface ReadBuiltinOverrides {
   /** The entries it names, in its order: the first entry for an id is the one that runs. */
   readonly overrides: ReadonlyArray<BuiltinOverride>
   /** Why nothing is selected because the file itself could not be read; `null` when it could, or when there is none. */
@@ -135,8 +135,11 @@ const unreadableRecord = (file: string, problem: string): BuiltinEditProblem => 
 /**
  * The entries an installation's record names. A missing file is an installation that edits nothing; a file that is not
  * this record is ignored whole, with the reason, so a hand edit that broke the JSON never stops the boot or a command.
+ *
+ * An update reads it to carry those copies over the built-ins a newer release ships, and a plugin's page reads it back to
+ * say which version a copy was made against: both read the same file the boot composes from.
  */
-const readBuiltinOverrides = Effect.fn('builtin overrides read')(function* (home: string) {
+export const readBuiltinOverrides = Effect.fn('builtin overrides read')(function* (home: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const file = path.join(home, builtinOverridesFile)

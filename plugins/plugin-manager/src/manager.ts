@@ -77,6 +77,7 @@ import {
   terminalOpenId,
 } from './contracts.ts'
 import { admitSource, type AdmissionNote, type AdmissionReport, draftSourceSkip } from './admission.ts'
+import { BuiltinCopies } from './builtin-carry.ts'
 import { Anatomy } from './anatomy.ts'
 import { personRequest } from './edit-request.ts'
 import { appendEdit, readEdits } from './edits.ts'
@@ -2800,15 +2801,6 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     `${id} ${what} from the next start: restart NOTREcode (\`notre serve --restart\`, or Restart server in Update NOTREcode).`
 
   /**
-   * The copy of a built-in's draft that runs, kept in the installation's own data beside `plugin-edits/`: every file of
-   * the draft is written into a temporary folder, whose own hash must be the one the apply checked before that folder is
-   * renamed to the name that hash gives, so a start reads a whole copy and exactly the tree that was tested. The draft
-   * itself is left alone — it is what a person goes on editing — and a later edit of it changes nothing this installation
-   * runs until an apply records another copy. A folder of that name that already holds exactly this content is that same
-   * copy, and is not written again. Nothing is renamed over the copy that runs now until this one is proven to be it, and
-   * the temporary folder goes away however this ends.
-   */
-  /**
    * The tree a copy holds has to be the one it was named by — the tree an apply hashed and tested, or the merge a person
    * read — so a folder that changed while it was copied is refused before anything is recorded or put live.
    */
@@ -2821,37 +2813,6 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       if (input.copied === input.expected) return
       const { message, hint } = input.problem(input.copied)
       return yield* Store.failed(message, hint)
-    })
-
-  const keepBuiltinCopy = (options: { readonly id: string; readonly files: string; readonly integrity: string }) =>
-    Effect.gen(function* () {
-      const target = path.join(control.home, 'plugin-builtins', options.id, Store.contentDirectory(options.integrity))
-      if (yield* matches(target, options.integrity)) return target
-      const directory = path.dirname(target)
-      yield* fs.makeDirectory(directory, { recursive: true })
-      const staged = yield* fs.makeTempDirectory({ directory })
-      const kept = Effect.gen(function* () {
-        yield* Store.copyTree({ from: options.files, to: staged, skip: draftSourceSkip })
-        // What the copy holds is what runs, so it has to be the tree the apply hashed and tested: a draft that changed
-        // while it was being copied records nothing, and the folder the record names now is left as it is.
-        yield* sameTree({
-          copied: yield* Store.contentHash(staged, draftSourceSkip),
-          expected: options.integrity,
-          problem: () => ({
-            message: `the files of the draft of ${options.id} changed while they were being copied, so nothing was recorded and ${options.id} runs what it did`,
-            hint: `Apply the change again once ${options.files} stops changing: an apply keeps the tree it hashed and tested, and the draft stays yours to edit.`,
-          }),
-        })
-        // A folder of that name that is not this content cannot be what a record should name: this copy replaces it whole.
-        yield* fs.remove(target, { recursive: true, force: true })
-        yield* fs.rename(staged, target)
-
-        return target
-      })
-
-      return yield* kept.pipe(
-        Effect.onExit(exit => (Exit.isSuccess(exit) ? Effect.void : fs.remove(staged, { recursive: true, force: true }).pipe(Effect.ignore))),
-      )
     })
 
   /**
@@ -2917,7 +2878,10 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           `the files of the draft of ${id} changed while its tests ran, so nothing was recorded and ${id} runs what it did`,
           `Apply it again once ${files} stops changing: \`notre plugins edit apply ${id}\` keeps a copy of the files it checked, and the draft stays yours to edit.`,
         )
-      const kept = yield* keepBuiltinCopy({ id, files, integrity: applied })
+      const kept = yield* BuiltinCopies.keep({ home: control.home, plugin: id, files, integrity: applied })
+      // The version the change was made against is kept beside the copy, so an installation update has the B a three-way
+      // merge needs, offline, however many versions went by (`builtin-carry.ts`).
+      if (source !== undefined) yield* BuiltinCopies.keep({ home: control.home, plugin: id, files: source.directory, integrity: base })
       const written = yield* writeBuiltinEdit({ home: control.home, plugin: id, directory: kept, base: draft.base })
       if (written.problem !== null) return yield* Store.failed(written.problem.reason, written.problem.hint)
 

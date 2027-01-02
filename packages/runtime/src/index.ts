@@ -14,7 +14,7 @@ export {
   type RuntimeServices,
 } from './builtins.ts'
 export { builtinPackage, type BuiltinPackage } from './distribution-entries.ts'
-export { dropBuiltinEdit, writeBuiltinEdit } from './builtin-overrides.ts'
+export { dropBuiltinEdit, readBuiltinOverrides, type ReadBuiltinOverrides, writeBuiltinEdit } from './builtin-overrides.ts'
 export { PluginSources } from './plugin-index.ts'
 export { LeftoverBuiltins, type BuiltinSource, type UnknownBuiltin } from './builtin-leftovers.ts'
 export { forSurface, ServerStarts, SurfaceConfig, type SurfaceOverlay } from './surfaces.ts'

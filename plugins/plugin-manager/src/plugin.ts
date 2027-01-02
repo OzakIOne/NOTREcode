@@ -117,6 +117,7 @@ import {
   sharingStop,
   SharingStopRefused,
 } from './contracts.ts'
+import { BuiltinCopies } from './builtin-carry.ts'
 import { CheckoutUpdate } from './checkout-update.ts'
 import { CommandBundle } from './command-bundle.ts'
 import { makeManager, managerId } from './manager.ts'
@@ -1212,6 +1213,18 @@ export const makePluginManagerPlugin = (options: {
         contribute(installationVersion).impl({ name: 'manager', run: () => checkoutUpdate.version() }),
         contribute(installationFetchUpdates).impl({ name: 'manager', run: () => run(checkoutUpdate.fetch()) }),
         contribute(installationUpdate).impl({ name: 'manager', run: () => applyUpdate }),
+        // A checkout that moved ships newer built-ins: the copies this installation runs of them are carried over the new
+        // versions through the same merge an author's update uses, and the record moves with them (`builtin-carry.ts`).
+        contribute(installationUpdate).finalize({
+          name: 'builtin-carry',
+          map: applied =>
+            Effect.as(
+              applied.count === 0
+                ? Effect.void
+                : Effect.ignore(BuiltinCopies.carry({ home: control.home }).pipe(Effect.provideContext(digest), Effect.provideContext(services))),
+              applied,
+            ),
+        }),
         contribute(installationUpdate).finalize({ name: 'auto-restart', map: applied => Effect.as(scheduleRestart(applied), applied) }),
         contribute(installationKeepLocalChanges).impl({ name: 'manager', run: () => run(checkoutUpdate.keep()) }),
         contribute(installationDropLocalChanges).impl({ name: 'manager', run: input => run(checkoutUpdate.drop(input)) }),
