@@ -61,7 +61,7 @@ Choose one and say why:
 2. **Port** when an existing project does the hard part: `~/dev/dshfiles` (the user's DSH plugins), the DSH/Cordis checkout, `~/.references/opencode`, `~/.references/t3code`, `~/.references/codex`. Keep license and provenance; reimplement against notrecode contracts.
 3. **Build** when a port carries more debt than the feature is worth.
 
-Verify against the installed version, not a README: read `node_modules/<pkg>` types and the matching reference checkout (`~/.references/effect-4.1.0` for Effect).
+Verify against the installed version, not a README: read `node_modules/<pkg>` types and the matching reference checkout (e.g. `~/.references/effect-*` for Effect).
 
 ## Golden rules (user `MUST`s)
 

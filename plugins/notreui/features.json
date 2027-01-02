@@ -121,7 +121,7 @@
       "summary": "Under every card, Expand, Pin / Unpin and Copy program (as a <!--notreui … --> comment). The Saved cards panel lists pinned and imported cards across threads, searches them, opens one read-only, copies its program, deletes after asking, and imports a pasted program, refusing one that draws nothing.",
       "surfaces": ["web"],
       "operations": ["notreui.saved.list", "notreui.saved.save", "notreui.saved.remove"],
-      "settings": ["plugins.builtin.notreui.config"],
+      "settings": ["notreui.maxSaved"],
       "proof": [
         {
           "kind": "unit",
@@ -163,7 +163,7 @@
       "summary": "notreui.check parses and evaluates a program and answers the components it draws, names outside the catalog, every line left out with why, and values that would draw wrong (text where a chart needs a number, data in no shape the component reads); the notreui skill teaches the language on demand and one paragraph in each thread's instructions says when a card helps (instructions: false turns it off). With componentAdvice: decide, an agent that hesitates can ask the installation's judge (Jev or a cheap model) which components suit its data with notreui.suggest; nothing is asked when a person sends a message.",
       "surfaces": ["cli", "mcp"],
       "operations": ["notreui.check", "notreui.suggest"],
-      "settings": ["plugins.builtin.notreui.config"],
+      "settings": ["notreui.instructions", "notreui.componentAdvice"],
       "proof": [
         {
           "kind": "unit",

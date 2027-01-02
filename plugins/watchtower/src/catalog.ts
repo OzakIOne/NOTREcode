@@ -1306,7 +1306,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
     patterns: [/\bself-host/i, /\bcloudflare (workers|durable objects)\b/i, /\bexec-server\b/i, /\bdeploy (to|on) /i, /\bhelm\b/i],
     operations: ['hosting.'],
     curated: {
-      notrecode: partial('Cloudflare DO + VPS Alchemy stacks ⚠ never deployed'),
+      notrecode: partial('Cloudflare Workers/DO proof profile deployed and checked periodically (`deploy/wrangler.proof.jsonc`); VPS Alchemy stack unverified'),
       t3code: partial('infra/, background service'),
       opencode: yes('`serve`, console'),
       'claude-code': partial('self-hosted `--environment`'),

@@ -152,7 +152,7 @@ mine applies from now on; `notre profiles use --clear` returns to the defaults.
 2. `notre profile use <name> --this-project` records the choice for this project only, in the installation file, never in
    the repository. `notre profile use --clear` goes back to the defaults.
 3. `notre --profile <name> <command>` or `NOTRECODE_PROFILE=<name>` uses one for that invocation without changing anything;
-   the flag is read only before the command, so `notre dsh import --profile` keeps meaning a DSH profile.
+   the flag is read only before the command, so a subcommand's own `--profile` flag keeps its meaning.
 4. A profile that changes the approval mode is switched only by a person: an agent can list and read profiles, and
    selecting one is your click or your command.
 

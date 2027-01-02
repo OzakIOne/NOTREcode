@@ -93,7 +93,7 @@ for a terminal.
 
 ## Design decisions
 
-1. **The typed context-injection path, not `notifications.publish`.** The notice has to wake an agent turn; the neutral
+1. **The typed context-injection path, not `notify.publish`.** The notice has to wake an agent turn; the neutral
    notification contract (`NotificationKinds.publish`, [`@notrecode/runtime-contracts`](../../packages/runtime-contracts/src/notifications.ts))
    targets a person's inbox and the receiver a UI renders, and it never enters a thread's prompt. The notice is therefore
    a thread message the agent loop already reads (a `Text` part) carrying a typed `Extension` part for anything that
