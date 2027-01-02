@@ -114,6 +114,7 @@
     "./status-rows": "./src/status-rows.ts",
     "./text": "./src/text.ts",
     "./texts/format": "./src/texts/format.ts",
+    "./texts/text": "./src/texts/text.ts",
     "./thread-bands": "./src/thread-bands.ts",
     "./thread-feed": "./src/thread-feed.ts",
     "./thread-purge": "./src/thread-purge.ts",
