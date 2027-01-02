@@ -77,7 +77,7 @@ const correctionThemes: ReadonlyArray<{ readonly theme: string; readonly pattern
     theme: 'process-complaint',
     patterns: [
       /\btoo slow\b/i,
-      /\bwast(e|ing)\b/i,
+      /\b(wasted|wasting|waste of)\b/i,
       /\bkeep (looping|retrying|polling)\b/i,
       /\bwhy are you\b/i,
       /\b(i told you|(we|i already) said)\b/i,

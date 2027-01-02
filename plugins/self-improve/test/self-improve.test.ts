@@ -1,3 +1,4 @@
+import { QuestionAnswers } from '@notrecode/agent-loop/question-answers'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
@@ -132,6 +133,40 @@ describe('collectors', () => {
       assert.deepStrictEqual(
         result.signals.map(signal => [signal.key, signal.hits]),
         [['correction:messages.send:incomplete-or-unfixed', 1]],
+      )
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('reads only what the person wrote in an answer, not the question or the option they picked', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, selfImprovePlugin])
+      const thread = yield* kernel.invoke(threadsCreate, { title: 'fix the build' })
+      const answer = (selected: string, custom: string | null) => {
+        const answers = [
+          { questionId: 'q1', question: 'The old export was unusable. Does the new one work?', selected: [selected], custom, how: 'answered' },
+        ] as const
+        return Effect.gen(function* () {
+          yield* kernel
+            .invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'The export is ready.' }] })
+            .pipe(withInvocation(inThread(thread.id, 'agent')))
+          yield* kernel
+            .invoke(messagesSend, {
+              thread: thread.id,
+              parts: [
+                { _tag: 'Text', text: QuestionAnswers.text(answers) },
+                { _tag: 'Extension', kind: QuestionAnswers.partKind, data: { answers } },
+              ],
+            })
+            .pipe(withInvocation(inThread(thread.id, 'human')))
+        })
+      }
+      yield* answer('Good', null)
+      yield* answer('Undo the change', null)
+      assert.deepStrictEqual((yield* kernel.invoke(improveSignals, { kind: 'correction' })).signals, [])
+      yield* answer('Change this', 'the menu is still open')
+      assert.deepStrictEqual(
+        (yield* kernel.invoke(improveSignals, { kind: 'correction' })).signals.map(signal => [signal.key, signal.hits, signal.samples]),
+        [['correction:messages.send:incomplete-or-unfixed', 1, ['the menu is still open']]],
       )
     }).pipe(Effect.provide(database)),
   )
@@ -792,9 +827,16 @@ describe('contracts and pure rules', () => {
       ['opening a file takes forever', 'poor-result'],
       ['that is not ok', 'poor-result'],
       ['we said one report per day', 'process-complaint'],
+      ['that run was a waste of time', 'process-complaint'],
     ] as const)
       assert.include(Friction.correctionThemesOf(text), theme, text)
-    for (const text of ['please run the export again tomorrow', 'does the export still support csv?', 'show the totals in a table', 'is the slow query fixed?'])
+    for (const text of [
+      'please run the export again tomorrow',
+      'run it on the small host so we do not waste disk space',
+      'does the export still support csv?',
+      'show the totals in a table',
+      'is the slow query fixed?',
+    ])
       assert.deepStrictEqual(Friction.correctionThemesOf(text), [], text)
   })
 
