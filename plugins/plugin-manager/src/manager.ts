@@ -74,6 +74,7 @@ import { personRequest } from './edit-request.ts'
 import { appendEdit, readEdits } from './edits.ts'
 import { runTests, type TestRun } from './create.ts'
 import { Grants } from './grants.ts'
+import { releaseSourceOf } from './release-source.ts'
 import { Incoming } from './incoming.ts'
 import { Marketplace } from './marketplace.ts'
 import { CheckingOnboarding, harnessSteps, Onboarding, RunFacts, type RunContext } from './onboarding.ts'
@@ -816,10 +817,12 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
 
   /**
    * The folder a person edits for `known` (plans/work/plugin-source.md, step 2): the content folder of the version that
-   * runs, the folder of this repository a built-in comes from, or an explicit unknown with the reason. Never an empty
-   * string: an agent asked to change the plugin cannot tell an empty answer from a broken one.
+   * runs, the folder of this repository a built-in comes from, the folder a release fetched a built-in's files into
+   * (`release-source.ts`), or an explicit unknown with the reason. Never an empty string: an agent asked to change the
+   * plugin cannot tell an empty answer from a broken one. `fetch` is the caller's: a read that a page or a list makes
+   * downloads nothing and writes no folder.
    */
-  const editableSourceOf = (known: Known, root: Option.Option<string>) =>
+  const editableSourceOf = (known: Known, root: Option.Option<string>, fetch: boolean) =>
     Effect.gen(function* () {
       if (known.kind === 'installed') {
         if (known.lock === undefined)
@@ -849,6 +852,11 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           note: null,
         } satisfies PluginEditableSource
       }
+      // A release carries no checkout, and carries the index of the commit it was built from: its built-ins' files are
+      // fetched and checked from there, the same lookup `plugins.edit.start` drafts from (`release-source.ts`). Only a
+      // caller that asked to fetch pays for it; anyone else reads the folder if it is there.
+      const released = yield* releaseSourceOf({ home: control.home, id: known.id, url: options.builtinSource?.url, fetch })
+      if (Option.isSome(released)) return released.value
 
       return {
         kind: 'unknown',
@@ -860,7 +868,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       } satisfies PluginEditableSource
     })
 
-  const anatomy = (input: { readonly id: string }) =>
+  const anatomy = (input: { readonly id: string; readonly fetchSource?: boolean | undefined }) =>
     Effect.gen(function* () {
       const collected = yield* collectShared
       const known = yield* find(collected, input.id)
@@ -896,7 +904,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         }),
         calls: summary.calls,
         dependents: reach.dependents,
-        source: yield* editableSourceOf(known, checkout),
+        source: yield* editableSourceOf(known, checkout, input.fetchSource === true),
         // Absolute in a checkout, so an agent opens the file it edits without a lookup; the repository path otherwise.
         guide: Option.match(checkout, {
           onNone: () => 'docs/guide/plugin-author.md',

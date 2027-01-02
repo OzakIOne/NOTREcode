@@ -235,6 +235,13 @@ export class BuiltinSourceChanged extends Schema.TaggedError<BuiltinSourceChange
 const releaseBuiltinSources = (): string | null => globalThis.NOTRE_BUILTIN_SOURCES ?? null
 
 /**
+ * Whether this build carries that index: `true` for a release, `false` for a run from sources, which holds the files of
+ * its built-ins itself. A reader that has another way to the source (`plugins.anatomy` names the checkout's folder) asks
+ * this first, so a build from sources keeps its own answer instead of one about a release it is not.
+ */
+export const carriesBuiltinSources = (): boolean => releaseBuiltinSources() !== null
+
+/**
  * What this build's own index says about `plugin`, as a draft of it starts: a release carries the index and fetches the
  * files of the package that plugin's entry comes from, at `sourceCommit`. A build with no index (a run from sources,
  * which holds the files itself) and a plugin no package in the index carries are refusals that name the next step,

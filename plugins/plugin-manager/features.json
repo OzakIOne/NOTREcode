@@ -541,7 +541,7 @@
     {
       "id": "anatomy-and-impact",
       "title": "See what a plugin is made of and what turning it off does",
-      "summary": "plugins.anatomy lists the operations a plugin serves, its contributions to other plugins' operations by phase, the UI it adds, its CLI commands, TUI screens and settings, what it requires and who depends on it, and where the source a person edits is (the content folder of the version that runs, or the folder of this repository a built-in comes from) with the plugin author guide, so an agent asked to change a plugin starts in the right folder. plugins.impact previews turning it off: the plugins that go off with it, the ones that lose a feature and the UI that disappears. The web opens each plugin as a panel whose tabs (Overview, Settings, Contributions, Dependencies, Permissions) are generated from the same two reads. Turning off a plugin others need asks first and, on yes, turns them off together (withDependents), shows other plugins' follow-ups and offers Undo for exactly that set.",
+      "summary": "plugins.anatomy lists the operations a plugin serves, its contributions to other plugins' operations by phase, the UI it adds, its CLI commands, TUI screens and settings, what it requires and who depends on it, and where the source a person edits is (the content folder of the version that runs, the folder of this repository a built-in comes from, or on a release — which ships a built-in's code and none of its files — the folder its own files were fetched into at the commit that release records, every sha256 checked against the index its build wrote) with the plugin author guide, so an agent asked to change a plugin starts in the right folder. Reading it downloads nothing and writes no folder: a release answers the folder its files are already in, and an agent asks for the source with fetchSource (notre plugins anatomy <id> --fetch-source), which fetches and checks them once, into a folder written whole or not at all. plugins.impact previews turning it off: the plugins that go off with it, the ones that lose a feature and the UI that disappears. The web opens each plugin as a panel whose tabs (Overview, Settings, Contributions, Dependencies, Permissions) are generated from the same two reads. Turning off a plugin others need asks first and, on yes, turns them off together (withDependents), shows other plugins' follow-ups and offers Undo for exactly that set.",
       "surfaces": ["web", "cli", "agent", "mcp"],
       "operations": ["plugins.anatomy", "plugins.disable", "plugins.impact"],
       "settings": [],
@@ -560,6 +560,41 @@
           "kind": "unit",
           "file": "plugins/plugin-manager/test/anatomy.test.ts",
           "test": "names the content folder of the version that runs for an installed plugin, with its entry file"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "a read does not download: without `fetchSource` it answers where the files would go and asks the address nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "fetches a built-in’s own files at the commit the release records when `fetchSource` asks it to, and names the folder"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "a second read answers the folder that is already there without asking the address again"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "refuses a file whose hash differs, keeps nothing, and says what to do instead"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "refuses offline, keeps nothing, and names the next step"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "a half-written folder a killed fetch left beside the target is never answered as the source"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/anatomy.test.ts",
+          "test": "two fetches at once both end with the whole folder, and neither is answered half written"
         },
         {
           "kind": "unit",
@@ -1131,7 +1166,7 @@
     {
       "id": "change-an-installed-plugin",
       "title": "Change a plugin you installed, and undo it",
-      "summary": "plugins.edit.start copies the version of an installed plugin that runs into a draft an agent edits with its file tools, under the folder its thread works in (a folder an agent names must be inside that one), and changes nothing that runs: starting again after another version runs keeps the files it changed beside the draft instead of deleting them; plugins.edit.apply checks that the request is a message a person wrote, that the draft started from the version that runs, that its permissions hold and that its own tests pass, puts an agent's call to that person on a card naming the plugin and quoting their words (a request it cannot read is put to them too, saying so, never allowed), refuses a wider grant from anyone who is not a person, then puts the draft live make before break and records the person's words; plugins.edit.undo puts back the version the change that runs was made from, the author's own version or a numbered change, moving no other plugin, and a change made while the author's version runs records that version as its original. plugins.update and plugins.sync leave an edited plugin as it is and say so, and removing one keeps the edited copy and its record under plugin-edits.",
+      "summary": "plugins.edit.start copies the version of an installed plugin that runs into a draft an agent edits with its file tools, under the folder its thread works in (a folder an agent names must be inside that one), and changes nothing that runs: starting again after another version runs keeps the files it changed beside the draft instead of deleting them; a built-in is a draft too, and a release ships its code and none of its files, so starting one fetches its own files at the commit the release records and checks every sha256 against the index its build wrote (one file that differs or does not answer refuses the whole fetch and keeps nothing, and offline it refuses with the next step); plugins.edit.apply checks that the request is a message a person wrote, that the draft started from the version that runs, that its permissions hold and that its own tests pass, puts an agent's call to that person on a card naming the plugin and quoting their words (a request it cannot read is put to them too, saying so, never allowed), refuses a wider grant from anyone who is not a person, then puts the draft live make before break and records the person's words; plugins.edit.undo puts back the version the change that runs was made from, the author's own version or a numbered change, moving no other plugin, and a change made while the author's version runs records that version as its original. plugins.update and plugins.sync leave an edited plugin as it is and say so, and removing one keeps the edited copy and its record under plugin-edits.",
       "surfaces": ["agent", "mcp"],
       "operations": ["plugins.edit.start", "plugins.edit.apply", "plugins.edit.undo"],
       "settings": [],

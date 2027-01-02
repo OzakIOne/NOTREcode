@@ -395,8 +395,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
           the draft and dropped with it, one span per fetch; offline or a failed fetch refuses with the next step. Unit
           tests serve a fixture repository locally, no real network
           (red `9c48f56570166316`, green `53dadca3636f8252`) waits:ps3hsh7w ^ps3ftc4k
-    - [ ] `plugins.anatomy.source` answers on a release through the same lookup, and the `plugins.edit.start`
-          description and the feature row say a release fetches the source waits:ps3ftc4k ^ps3nsw8m
+    - [x] `plugins.anatomy.source` answers on a release through the same lookup, and the `plugins.edit.start`
+          description and the feature row say a release fetches the source,
+          and only when the caller asks (red `41e1bc83ebf7bdbf`, green `174888b246d2bfaa`) waits:ps3ftc4k ^ps3nsw8m
   - [ ] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
         `plugins.info` says so, with the next step (landing lead's review of change `lmkktstm`, 1 January 2027; starts
         once step 3 lands) waits:ps3apl8q ^psgd5kw3

@@ -425,7 +425,7 @@ export const pluginsEditStart = defineOperation({
   // A draft changes nothing that runs, so it is served like a read: an agent, the page and the CLI take it without asking.
   exposure: ['default'],
   description:
-    'Copy the version of an installed plugin that runs into a draft folder an agent may edit (`files/`), and say where it is and which version it started from. It changes nothing that runs and asks no one: only `plugins.edit.apply` puts a draft live. Calling it again on the same folder returns that draft; when another version runs since, the files you changed are moved beside it (`<draft>.<old base>`, named in `kept`) and the draft is copied from the version that runs now — nothing is deleted. The default folder is `<root>/.notrecode/plugin-drafts/<id>`, where `root` is the folder the calling thread works in (`workspace.root`, a per-thread workspace where one exists) and the server’s own folder only when the thread names none; a caller that is not a person may name the default folder or one inside that root, and any other folder is refused. A built-in plugin (a panel that ships with notrecode) is a draft too: its own files at the commit this release was built from are fetched and checked against the index that build wrote, one file whose hash differs or one that does not answer refusing the whole fetch and keeping nothing (offline, a build with no index or a failed fetch refuses with the next step). A plugin this installation does not have is refused with what to do instead. Runs only when a person asked.',
+    'Copy the version of an installed plugin that runs into a draft folder an agent may edit (`files/`), and say where it is and which version it started from. It changes nothing that runs and asks no one: only `plugins.edit.apply` puts a draft live. Calling it again on the same folder returns that draft; when another version runs since, the files you changed are moved beside it (`<draft>.<old base>`, named in `kept`) and the draft is copied from the version that runs now — nothing is deleted. The default folder is `<root>/.notrecode/plugin-drafts/<id>`, where `root` is the folder the calling thread works in (`workspace.root`, a per-thread workspace where one exists) and the server’s own folder only when the thread names none; a caller that is not a person may name the default folder or one inside that root, and any other folder is refused. A built-in plugin (a panel that ships with notrecode) is a draft too: a release ships its code and none of its files, so its own files at the commit this release was built from are fetched and checked against the index that build wrote — the same lookup `plugins.anatomy` answers its `source` folder from — one file whose hash differs or one that does not answer refusing the whole fetch and keeping nothing (offline, a build with no index or a failed fetch refuses with the next step). A plugin this installation does not have is refused with what to do instead. Runs only when a person asked.',
   input: Schema.Struct({
     plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin to change.' }),
     directory: Schema.optionalKey(
@@ -646,23 +646,26 @@ export type PluginUiReach = typeof PluginUiReach.Type
 /**
  * Where the source a person edits lives, so an agent asked to change a plugin starts in the right folder instead of
  * guessing (plans/work/plugin-source.md, step 2). `installed`: the content folder of the version that runs; `builtin`:
- * the folder of this repository the built-in comes from; `unknown`: this build cannot say, and `note` says why.
+ * the folder of this repository the built-in comes from, or on a release (which carries no checkout) the folder its own
+ * files are fetched into at the commit that release records; `unknown`: this build cannot say, and `note` says why.
  */
 export const PluginEditableSource = Schema.Struct({
   kind: Schema.Literals(['installed', 'builtin', 'unknown']).annotate({
     description:
-      '`installed` (a content folder of this installation), `builtin` (a folder of this repository) or `unknown` (this build cannot say where its source is).',
+      '`installed` (a content folder of this installation), `builtin` (a folder of this repository, or the folder a release fetched its built-in’s files into) or `unknown` (this build cannot say where its source is).',
   }),
   directory: Schema.NullOr(Schema.String).annotate({
-    description: 'The absolute folder holding the source, the one to edit; `null` when this build cannot say, never an empty string.',
+    description:
+      'The absolute folder holding the source, the one to read; on a release, the folder a built-in’s own files were fetched into, which `plugins.edit.start` copies into the draft you change. `null` when this build cannot say, never an empty string.',
   }),
   entry: Schema.NullOr(Schema.String).annotate({
     description:
       'The module that starts the plugin, relative to `directory` as its manifest writes it (`src/greeter.ts`); `null` when unknown or when the plugin declares none.',
   }),
-  /** Why the folder is unknown, or what to read before editing it; `null` when the folder is known. */
+  /** Why the folder is unknown, or what to read before editing it; `null` when the folder needs neither. */
   note: Schema.NullOr(Schema.String).annotate({
-    description: 'One sentence for the unknown case (a plugin file, a release without a checkout) or what to read first; `null` when the folder is known.',
+    description:
+      'For the unknown case, why (a plugin file, a release whose files could not be fetched) and the next step to take; when the folder is known, what to read before changing it; `null` when it needs neither.',
   }),
 })
 export type PluginEditableSource = typeof PluginEditableSource.Type
@@ -694,7 +697,7 @@ export const PluginAnatomy = Schema.Struct({
   }),
   source: Schema.optionalKey(PluginEditableSource).annotate({
     description:
-      'Where the source a person edits is: the content folder of the version that runs, or the folder of this repository a built-in comes from. Read it before changing a plugin.',
+      'Where the source a person edits is: the content folder of the version that runs, the folder of this repository a built-in comes from, or on a release (which carries none) the folder its own files were fetched into. Read it before changing a plugin.',
   }),
   guide: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -708,8 +711,16 @@ export const pluginsAnatomy = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    "What one plugin is made of and what it reaches: the operations it serves, its contributions to other plugins' operations by phase, the UI it adds (panels, slot items, Settings pages, page commands), its CLI commands and TUI screens, its setting keys, the plugins it requires and the ones that depend on it. It also says where the source a person edits is (`source`: the content folder of the version that runs, or the folder of this repository a built-in comes from) and where the author guide is (`guide`): an agent asked to change a plugin starts there.",
-  input: Schema.Struct({ id: Schema.String.annotate({ description: 'The plugin id, as `plugins.list` shows it.' }) }),
+    "What one plugin is made of and what it reaches: the operations it serves, its contributions to other plugins' operations by phase, the UI it adds (panels, slot items, Settings pages, page commands), its CLI commands and TUI screens, its setting keys, the plugins it requires and the ones that depend on it. It also says where the source a person edits is (`source`: the content folder of the version that runs, the folder of this repository a built-in comes from, or on a release — which ships a built-in's code and none of its files — the folder its files are fetched into at the commit that release records, every sha256 checked against the index its build wrote) and where the author guide is (`guide`): an agent asked to change a plugin starts there. Reading it downloads nothing and writes no folder: a release answers the folder its files are already in, and an agent asks for the source with `fetchSource: true` (`notre plugins anatomy <id> --fetch-source`), which fetches and checks them once. A file whose hash differs, a file the commit does not hold and an address that answers nothing are answered as `unknown` with the next step, and nothing of them is kept.",
+  input: Schema.Struct({
+    id: Schema.String.annotate({ description: 'The plugin id, as `plugins.list` shows it.' }),
+    fetchSource: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Fetch a built-in plugin's own files on a release that carries none, and check every sha256 against the index its build wrote; the folder is answered from where they are kept, and a second read uses it. Off by default: reading a plugin's anatomy for a page or a list downloads nothing and writes no folder.",
+      }),
+    ),
+  }),
   output: PluginAnatomy,
   error: PluginManagerError,
 })
