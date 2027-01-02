@@ -143,6 +143,21 @@ describe('the image links a thread names', () => {
     assert.deepStrictEqual(NamedImages.embedded([{ text: '![](shots/{tmp}/x.png)', skip: [] }]), [])
   })
 
+  // Owner 2027-01-02: a refused path (`/etc/a.png`) opened the gallery on "Reading the image…", which never ended.
+  it('open the gallery on a refused path without asking for a read that would never answer', () => {
+    const opened = snapshot([said('t1', { seq: 1, kind: 'human', text: 'see /etc/a.png' })])
+    const named = ThreadViewPart.update(opened.model, ThreadViewMessage.ReceivedNamedImages({ images: [{ uri: '/etc/a.png', name: 'a.png' }], open: '' })).model
+    const refused = ThreadViewPart.update(named, ThreadViewMessage.UnreadableImage({ uri: '/etc/a.png', reason: 'It is outside what this thread may read.' })).model
+    const step = ThreadViewPart.update(refused, ThreadViewMessage.OpenedImage({ uri: '/etc/a.png' }))
+    assert.strictEqual(step.model.gallery, '/etc/a.png', 'the gallery opens on the refused picture')
+    // The gallery has its reason to draw at once: nothing is asked of a path the server already refused.
+    assert.deepStrictEqual(
+      step.commands.filter(command => command.name === 'LoadThumb' || command.name === 'LoadFull').map(command => argsOf(command)),
+      [],
+    )
+    assert.strictEqual(step.model.unreadable['/etc/a.png'], 'It is outside what this thread may read.')
+  })
+
   it('open the copy their message carries', () => {
     const copy = { _tag: 'AttachmentRef', uri: 'artifact:sha256:aa', mediaType: 'image/png', name: 'all.png', named: 'red/all.png' }
     const opened = snapshot([said('t1', { text: 'red/all.png', also: [copy] })])

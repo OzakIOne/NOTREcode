@@ -7176,6 +7176,8 @@ const imagesOf = (model: ThreadViewModel) => {
       src: httpImage.test(image.uri) ? image.uri : model.full[image.uri] || (model.thumbs[image.uri] ?? ''),
       thumb: httpImage.test(image.uri) ? image.uri : (model.thumbs[image.uri] ?? ''),
       number: null,
+      // A refused path is never read again by itself: the gallery says why it is not there, in its link's own words.
+      problem: model.unreadable[image.uri] ?? '',
     }))
   const drafted = model.pending.flatMap((file, index) => (Attachments.isImage(file.mediaType) ? [{ file, index }] : []))
   // What tools answered with (a screenshot, a picture a tool read), once each, in the order the thread holds them.

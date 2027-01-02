@@ -35,6 +35,11 @@ const Image = Schema.Struct({
    * the strip says it. `null` for an image a message only names.
    */
   number: Schema.NullOr(Schema.Number),
+  /**
+   * Why the server will not read it (`''` while a read is on its way): no read is asked for such a path, so the gallery
+   * says why at once rather than waiting for a picture that never comes.
+   */
+  problem: Schema.optionalKey(Schema.String),
 })
 
 const numbered = (image: typeof Image.Type) => (image.number === null ? image.name : `Image ${image.number}, ${image.name}`)
@@ -164,6 +169,21 @@ const styles = {
     color: 'fg-muted',
     fontSize: 'sm',
   }),
+  // A path nothing reads, in the box a read in flight takes: words in it, and nothing else to wait for.
+  problem: css.class({
+    display: 'grid',
+    placeItems: 'center',
+    width: 'min(480px, 80vw)',
+    height: '300px',
+    maxHeight: pictureRoom.many,
+    paddingInline: 1.5,
+    borderRadius: 'lg',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
+    fontSize: 'sm',
+    textAlign: 'center',
+    overflowWrap: 'anywhere',
+  }),
   strip: css.class({
     position: 'fixed',
     bottom: '16px',
@@ -243,6 +263,9 @@ const GalleryDef = Html.component({
 /** The picture the gallery shows now: the only one the stored zoom was made on. */
 const shownUri = (props: typeof GalleryProps.Type) => props.images[props.index]?.uri ?? ''
 
+/** Why the open picture is not there: what its read answered with, `''` while that read is on its way. */
+const shownProblem = (props: typeof GalleryProps.Type) => props.images[props.index]?.problem ?? ''
+
 /** The component's message for a gesture the picture reported. */
 const fromGesture = (gesture: ZoomGesture): GalleryMessage =>
   Match.valueTags(gesture, {
@@ -274,6 +297,7 @@ export const ImageGallery = GalleryDef.make({
     const many = images.length > 1
     const menu = h.props.menu
     const notice = h.props.notice ?? ''
+    const problem = shownProblem(h.props)
     // The stored zoom is drawn only on the picture it was made on: any other one opens fitted.
     const zoom = ImageZoom.of(model.zoom, current?.uri ?? '')
     return Dialog(h, {
@@ -298,10 +322,18 @@ export const ImageGallery = GalleryDef.make({
                   current === undefined
                     ? []
                     : current.src === ''
-                      ? PanelParts.loading(h, { label: 'Reading the image…', rows: 4 })
-                          // The picture's own box, so the popup keeps its size until the image is drawn.
-                          .class(styles.pending)
-                          .attr('data-gallery-image', current.uri)
+                      ? problem === ''
+                        ? PanelParts.loading(h, { label: 'Reading the image…', rows: 4 })
+                            // The picture's own box, so the popup keeps its size until the image is drawn.
+                            .class(styles.pending)
+                            .attr('data-gallery-image', current.uri)
+                        : h.div
+                            // A path nothing will read: its box, with the words its broken link already says.
+                            .class(styles.problem)
+                            .attr('role', 'alert')
+                            .attr('data-part', 'gallery-problem')
+                            .attr('data-gallery-image', current.uri)
+                            .children(problem)
                       : h.div
                           // A stage per picture: the one before is never left on screen under the next one's name.
                           .key(`stage:${current.uri}`)
