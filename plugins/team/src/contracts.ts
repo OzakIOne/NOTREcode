@@ -396,8 +396,12 @@ export const TeamFeedRow = Schema.Struct({
   owner: Schema.String,
   level: Schema.Literals(['team', 'steerable']),
   updatedAt: Schema.Int,
-  /** The run going on right now, if any: id and state, never its input or output. */
-  run: Schema.NullOr(Schema.Struct({ id: Schema.String, status: Schema.String })),
+  /**
+   * The run going on right now, if any: id and state, never its input or output. `heldUntrusted` says the hold that run
+   * only waits for — its project is not trusted on the installation hosting it — and is optional, so a row an installation
+   * on an older version served still decodes.
+   */
+  run: Schema.NullOr(Schema.Struct({ id: Schema.String, status: Schema.String, heldUntrusted: Schema.optionalKey(Schema.Boolean) })),
   /**
    * People watching the thread right now, counted on the installation that hosts it: a count, never who they are. A
    * member still on an older version answers no count, which decodes as nobody rather than breaking the row.

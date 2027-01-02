@@ -95,6 +95,31 @@ describe('runs status lines', () => {
     ])
   })
 
+  // Work item eh5trvqk: a peer's thread waits for the same trust a local one does, so it says the same words.
+  it('a thread on another machine that only waits for its project to be trusted says what the local row says', () => {
+    const mine = {
+      runId: 'run-1',
+      threadId: 'thread-aaaaaaaa',
+      state: 'queued',
+      updatedAt: now,
+      held: { needsYou: true, why: 'w', command: 'c', project: 'proj', untrusted: true },
+    } as const
+    assert.deepStrictEqual(StatusLineText.runLines([mine], now), [
+      'thread thread-a waiting for you: project not trusted · just now · notre chat thread-a --follow',
+    ])
+    const peer: ElsewhereReport = {
+      ...empty,
+      shared: [{ owner: 'did:key:z6dpeer', threadId: 'thread-cccccccc', title: 'their turn', state: 'queued', updatedAt: now, heldUntrusted: true }],
+      team: [{ owner: 'did:key:z6dteam', threadId: 'thread-dddddddd', title: 'their other turn', state: 'queued', updatedAt: now }],
+    }
+    assert.deepStrictEqual(StatusLineText.elsewhereLines(peer, false), [
+      'shared “their turn” waiting for you: project not trusted · did:key:z6dpeer · notre threads remote list',
+      // A row whose owner reported no hold keeps its run's own words.
+      'team “their other turn” in line · did:key:z6dteam · notre team feed',
+      'not probed: cached places only · notre status --probe',
+    ])
+  })
+
   it('ages a running run from its last new step, not from a re-drive that touched it', () => {
     assert.deepStrictEqual(
       StatusLineText.runLines([{ runId: 'run-1', threadId: 'thread-aaaaaaaa', state: 'running', updatedAt: now, lastActivityAt: now - 3 * 3_600_000 }], now),

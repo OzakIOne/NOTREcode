@@ -128,10 +128,16 @@ const probeWord = (probe: ElsewhereProbe) => {
 type ElsewhereRow = NonNullable<ElsewhereReport['runs']>[number]
 
 /**
- * One row per thread a check found running: its title (or its id), what it does, whose it is, and where the rest is. What
- * another owner reports carries no hold, so its words stay the generic ones.
+ * One of another owner's thread rows in the words a person reads here: the hold it reported comes before its run's state,
+ * as a local row's does, so a turn another machine only waits to trust says the same words this installation's own row
+ * says. A row of no reported hold keeps its run's own words.
  */
-const liveRow = (row: ElsewhereRow) => `live “${row.title ?? row.threadId}” ${stateLine(row.state ?? 'unknown')} · ${row.owner} · notre threads remote list`
+const elsewhereWord = (row: ElsewhereRow): string => stateLine(row.heldUntrusted === true ? 'heldForYou' : (row.state ?? 'unknown'), row.heldUntrusted)
+
+/**
+ * One row per thread a check found running: its title (or its id), what it does, whose it is, and where the rest is.
+ */
+const liveRow = (row: ElsewhereRow) => `live “${row.title ?? row.threadId}” ${elsewhereWord(row)} · ${row.owner} · notre threads remote list`
 
 /**
  * How the live check ended, when the rows do not already say it: a `runs.elsewhere` that takes `probe` and answers from
@@ -162,8 +168,8 @@ const elsewhereLines = (report: ElsewhereReport, probed: boolean): ReadonlyArray
     const answer = answerOf(id)
     return answer === null ? '' : ` ${answer}`
   }
-  /** The thread row's own state, unless a check answered for it: a fresh answer beats the cache's last one. */
-  const threadWord = (id: string, state: string | null) => answerOf(id) ?? stateLine(state ?? 'unknown')
+  /** The thread row's own words, unless a check answered for it: a fresh answer beats the cache's last one. */
+  const threadWord = (id: string, row: ElsewhereRow) => answerOf(id) ?? elsewhereWord(row)
   const machines = report.machines ?? []
   const places = [
     ...(report.servers ?? []).map(server => `server ${server.name}${word(`server:${server.name}`)} · notre servers list`),
@@ -177,10 +183,10 @@ const elsewhereLines = (report: ElsewhereReport, probed: boolean): ReadonlyArray
       .filter(peer => !machines.some(machine => machine.peerId === peer.name))
       .map(peer => `unreachable ${peer.name}: ${peer.reason} · notre harness peers`),
     ...(report.shared ?? []).map(
-      row => `shared “${row.title ?? row.threadId}” ${threadWord(`shared:${row.owner}:${row.threadId}`, row.state)} · ${row.owner} · notre threads remote list`,
+      row => `shared “${row.title ?? row.threadId}” ${threadWord(`shared:${row.owner}:${row.threadId}`, row)} · ${row.owner} · notre threads remote list`,
     ),
     ...(report.team ?? []).map(
-      row => `team “${row.title ?? row.threadId}” ${threadWord(`team:${row.owner}:${row.threadId}`, row.state)} · ${row.owner} · notre team feed`,
+      row => `team “${row.title ?? row.threadId}” ${threadWord(`team:${row.owner}:${row.threadId}`, row)} · ${row.owner} · notre team feed`,
     ),
     ...(report.runs ?? []).map(liveRow),
   ]

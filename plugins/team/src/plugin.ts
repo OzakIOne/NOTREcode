@@ -1003,14 +1003,20 @@ export const teamPlugin = definePlugin({
 
     /**
      * The runs going on in these threads, when the runs plugin is loaded: one `runs.list` for the whole feed, filtered to
-     * the states that occupy a machine and grouped by thread here. A run's id and state, never its input or output.
+     * the states that occupy a machine and grouped by thread here. A run's id and state, never its input or output, plus
+     * the one hold a row may name: its project not trusted on this installation.
      */
     const runsOf = (threads: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const kernel = yield* Kernel
         const found = new Map<string, FeedRun>()
         if (threads.length === 0 || Option.isNone(yield* Effect.option(kernel.operation('runs.list')))) return found
-        const RunRow = Schema.Struct({ runId: Schema.String, threadId: Schema.NullOr(Schema.String), state: Schema.String })
+        const RunRow = Schema.Struct({
+          runId: Schema.String,
+          threadId: Schema.NullOr(Schema.String),
+          state: Schema.String,
+          held: Schema.optionalKey(Schema.Struct({ untrusted: Schema.optionalKey(Schema.Boolean) })),
+        })
         const answer = yield* Effect.option(kernel.invokeEncoded('runs.list', { states: [...occupiedRunStates], limit: 1_000 }))
 
         if (Option.isNone(answer)) return found
@@ -1019,7 +1025,7 @@ export const teamPlugin = definePlugin({
         // `runs.list` answers most recently updated first: the first row of a thread is the run to show for it.
         for (const row of rows) {
           if (row.threadId === null || !wanted.has(row.threadId) || found.has(row.threadId)) continue
-          found.set(row.threadId, { id: row.runId, status: row.state })
+          found.set(row.threadId, Feed.runOf(row))
         }
         return found
       })
