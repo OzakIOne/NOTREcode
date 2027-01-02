@@ -376,10 +376,7 @@ export const ModelsNoDeps = ModelsDef.make({
             .class(buttonClasses.secondarySm)
             .children('Refresh catalog'),
         ),
-        h.p
-          .attr('data-models-hint', '')
-          .class(settingsNote)
-          .children('A thread runs on the model picked in its composer.'),
+        h.p.attr('data-models-hint', '').class(settingsNote).children('A thread runs on the model picked in its composer.'),
       ),
 })
 

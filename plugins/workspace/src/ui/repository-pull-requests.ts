@@ -393,10 +393,7 @@ export const RepositoryPullRequestsNoDeps = RepositoryPullRequestsDef.make({
             .children('Refresh'),
         ),
         model.root === '' && !model.loading && model.problem === null
-          ? h.p
-              .attr('data-pr-no-project', '')
-              .class(classes(panelClasses.note, styles.notice))
-              .children('Open a project to see its pull requests.')
+          ? h.p.attr('data-pr-no-project', '').class(classes(panelClasses.note, styles.notice)).children('Open a project to see its pull requests.')
           : [],
         model.problem === null
           ? []

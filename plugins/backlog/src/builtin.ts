@@ -12,7 +12,8 @@ const hasSources = Schema.is(Schema.Struct({ sources: Schema.Json }))
  */
 export const backlogBuiltin = {
   id: 'backlog',
-  description: 'Backlog and kanban: an item becomes a thread with its workspace and agent run, then a review, then done; b:<id> references and GitHub or Linear sync.',
+  description:
+    'Backlog and kanban: an item becomes a thread with its workspace and agent run, then a review, then done; b:<id> references and GitHub or Linear sync.',
   enabledByDefault: false,
   enabledWhen: (config: Schema.Json) => hasSources(config),
   config: BacklogSettings,

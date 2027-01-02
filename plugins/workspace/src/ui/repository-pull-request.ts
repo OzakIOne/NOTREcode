@@ -1104,12 +1104,7 @@ export const RepositoryPullRequestNoDeps = RepositoryPullRequestDef.make({
           ? PanelParts.loading(h, { label: 'Reading the pull request…', marker: 'data-pull-request-loading' })
           : [],
         model.opened && !valid
-          ? h.p
-              .attr('data-pull-request-no-params', '')
-              .class(panelClasses.note)
-              .children(
-                'Open a pull request from a project’s pull request list.',
-              )
+          ? h.p.attr('data-pull-request-no-params', '').class(panelClasses.note).children('Open a pull request from a project’s pull request list.')
           : [],
         problem === null
           ? []

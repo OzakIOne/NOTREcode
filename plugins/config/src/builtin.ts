@@ -28,8 +28,7 @@ export const withConfigBuiltin = (
 ): ReadonlyArray<BuiltinPlugin> => {
   const entry: BuiltinPlugin = builtin({
     id: 'config',
-    description:
-      'Settings: read, change, compare, search, export and import them, and keep named profiles.',
+    description: 'Settings: read, change, compare, search, export and import them, and keep named profiles.',
     enabledByDefault: options.enabledByDefault ?? true,
     config: ConfigPluginSettings,
     manifest: {

@@ -39,8 +39,7 @@ type AgentMailConfig = typeof AgentMailConfig.Type
  */
 export const agentMailBuiltin = {
   id: 'agent-mail',
-  description:
-    'Agents send mail to another agent, a thread, a run, a person or another installation’s shared agent, and follow it from queued to answered.',
+  description: 'Agents send mail to another agent, a thread, a run, a person or another installation’s shared agent, and follow it from queued to answered.',
   enabledByDefault: true,
   config: AgentMailConfig,
   manifest: {

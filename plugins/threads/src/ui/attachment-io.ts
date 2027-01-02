@@ -209,9 +209,7 @@ export const loadImage = Effect.fn('image load')(function* (
 })
 
 const notAPicture = (id: string, artifact: { readonly mediaType: string; readonly name: string | null }) =>
-  Effect.fail(
-    new NotAPicture({ id, mediaType: artifact.mediaType, name: artifact.name ?? id.slice(0, 12), hint: 'Open it in File preview.' }),
-  )
+  Effect.fail(new NotAPicture({ id, mediaType: artifact.mediaType, name: artifact.name ?? id.slice(0, 12), hint: 'Open it in File preview.' }))
 
 class ImageNotSent extends Schema.TaggedError<ImageNotSent>()('ImageNotSent', { message: Schema.String, hint: Schema.String }) {}
 

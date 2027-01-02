@@ -157,7 +157,7 @@ export const AiAccountsOptions = Schema.Struct({
    */
   quotaRing: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Show a small quota ring at the end of the thread list’s toolbar: the next turn’s account and how much of its reading window is used, from recorded readings only (no CLI start). A press opens the Quota panel. Off by default.",
+      'Show a small quota ring at the end of the thread list’s toolbar: the next turn’s account and how much of its reading window is used, from recorded readings only (no CLI start). A press opens the Quota panel. Off by default.',
     default: false,
   }),
   /**
@@ -201,7 +201,7 @@ export const AiAccountsOptions = Schema.Struct({
   }),
   quotaReadTimeoutMs: Schema.optionalKey(Millis).annotate({
     description:
-      "How long a CLI’s quota read may take. No turn waits on it, so it is longer than probeTimeoutMs: `claude`’s usage request took 9.5–15 s under load, and a 5 s bound left every reading unknown. Default 30 s.",
+      'How long a CLI’s quota read may take. No turn waits on it, so it is longer than probeTimeoutMs: `claude`’s usage request took 9.5–15 s under load, and a 5 s bound left every reading unknown. Default 30 s.',
   }),
   /** Per CLI call that is not a probe (a sign-in, a turn's own helper). Default 20 s. */
   cliTimeoutMs: Schema.optionalKey(Millis).annotate({ description: "Per CLI call that is not a probe (a sign-in, a turn's own helper). Default 20 s." }),

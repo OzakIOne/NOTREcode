@@ -6,8 +6,7 @@ import { PromptStashOptions } from './contracts.ts'
  */
 export const promptStashBuiltin = {
   id: 'prompt-stash',
-  description:
-    'The prompt library: saved prompts to reuse, and the prompts you sent before.',
+  description: 'The prompt library: saved prompts to reuse, and the prompts you sent before.',
   enabledByDefault: false,
   config: PromptStashOptions,
   manifest: { tags: ['agents'] as const, area: 'general' as const, name: 'Prompt library', capabilities: { operations: ['prompts.*'] } },

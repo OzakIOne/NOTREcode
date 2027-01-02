@@ -812,10 +812,7 @@ const mediaSheet = SpacesDef.fragment((h, model: SpacesModel) =>
           .children('Attach'),
       ),
       model.media.length === 0
-        ? h.p
-            .attr('data-media-empty', '')
-            .class(panelClasses.note)
-            .children('No media yet. Attach a file, or drop one on this page.')
+        ? h.p.attr('data-media-empty', '').class(panelClasses.note).children('No media yet. Attach a file, or drop one on this page.')
         : h.ul
             .attr('data-media-list', '')
             .class(styles.media)

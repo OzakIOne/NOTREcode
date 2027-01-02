@@ -38,7 +38,7 @@ export const AgentRuntimesConfig = Schema.Struct({
   }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   claudePruneTools: Schema.Boolean.annotate({
     description:
-      "Remove the Claude Code tools that cannot work in a headless notrecode turn (ScheduleWakeup, CronCreate, CronDelete, CronList, ReportFindings), saving about 1,900 prompt tokens per request. Default true.",
+      'Remove the Claude Code tools that cannot work in a headless notrecode turn (ScheduleWakeup, CronCreate, CronDelete, CronList, ReportFindings), saving about 1,900 prompt tokens per request. Default true.',
     default: true,
   }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   claudeNonessentialTraffic: Schema.Boolean.annotate({

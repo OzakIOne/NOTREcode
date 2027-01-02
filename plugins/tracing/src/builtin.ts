@@ -27,8 +27,7 @@ const withCatalogRows = <R>(name: string, rows: ReadonlyArray<Exposure>, plugin:
  */
 export const tracingBuiltin = {
   id: 'tracing',
-  description:
-    'Traces of every call, kept on this machine and optionally sent to an OpenTelemetry collector.',
+  description: 'Traces of every call, kept on this machine and optionally sent to an OpenTelemetry collector.',
   enabledByDefault: false,
   config: TracingSettings,
   manifest: {

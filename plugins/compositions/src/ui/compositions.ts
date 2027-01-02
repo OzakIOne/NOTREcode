@@ -455,9 +455,7 @@ export const CompositionsNoDeps = CompositionsDef.make({
           .class(panelClasses.section)
           .children(
             h.h2.class(panelClasses.sectionTitle).children('Proposals'),
-            h.p
-              .class(panelClasses.sectionNote)
-              .children('An agent proposes a change; you decide. Proposals from a terminal show here too.'),
+            h.p.class(panelClasses.sectionNote).children('An agent proposes a change; you decide. Proposals from a terminal show here too.'),
             !model.proposalsReady
               ? model.error === ''
                 ? PanelParts.loading(h, { label: 'Reading proposals', marker: 'data-compositions-loading' })

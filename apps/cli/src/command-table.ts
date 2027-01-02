@@ -442,7 +442,7 @@ const coreCommandTable: ReadonlyArray<CommandEntry> = [
   {
     path: 'update',
     summary:
-      'How this notre was installed (source checkout, npm, Bun binary, nix) and the command that updates it. From a checkout or --from <dist>: preview the new build\'s migrations, refuse a downgrade and promote it through the LKG gate. --check changes nothing; --run prints the update command (npm, pnpm, nix, binary rebuild) and --run --yes runs it.',
+      "How this notre was installed (source checkout, npm, Bun binary, nix) and the command that updates it. From a checkout or --from <dist>: preview the new build's migrations, refuse a downgrade and promote it through the LKG gate. --check changes nothing; --run prints the update command (npm, pnpm, nix, binary rebuild) and --run --yes runs it.",
     target: local('Install-kind detection, a build of the checkout and the LKG gate (CLI-local: it acts on the running binary, not on installation state)'),
     json: '--check: {installation: {kind, evidence, update, builds}, current, candidate: {version, dist, pending, unknown}|null, downgrade, applied}; --run: {installation, current, command, ran, exitCode, output}; otherwise the `lkg promote` result',
     repl: false,

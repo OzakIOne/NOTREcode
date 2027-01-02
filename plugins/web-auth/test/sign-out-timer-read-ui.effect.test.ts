@@ -14,8 +14,7 @@ import { LoadSession, SessionMessage, SessionNoDeps } from '../src/ui/sign-out-t
 
 const button = (name: string) => HtmlLocator.role('button', { name })
 
-const note =
-  'Keeps this browser signed in. Past the Sign-out timer setting, a person on the server approves it first; an ended session cannot be extended.'
+const note = 'Keeps this browser signed in. Past the Sign-out timer setting, a person on the server approves it first; an ended session cannot be extended.'
 
 describe('Session on Effect UI while its read is pending', () => {
   it.effect('scene: while the stored session is read, no sign-in instructions show', () =>

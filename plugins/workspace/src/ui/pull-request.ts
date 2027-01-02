@@ -418,12 +418,7 @@ export const PullRequestNoDeps = PullRequestDef.make({
       .class(classes(panelClasses.pageLane, phoneTargets))
       .children(
         PanelParts.header(h, { title: 'Pull request', subtitle: 'The pull request of this thread’s workspace, its checks and its review.' }),
-        model.threadId === ''
-          ? h.p
-              .attr('data-pull-request-no-thread', '')
-              .class(panelClasses.note)
-              .children('Open a thread to see its pull request.')
-          : [],
+        model.threadId === '' ? h.p.attr('data-pull-request-no-thread', '').class(panelClasses.note).children('Open a thread to see its pull request.') : [],
         model.error === '' ? h.p.attr('id', 'pull-request-error') : PanelParts.error(h, { message: model.error, id: 'pull-request-error' }),
         refusal === null
           ? []

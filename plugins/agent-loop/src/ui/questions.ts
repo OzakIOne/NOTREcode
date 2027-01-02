@@ -1610,10 +1610,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
         return h.div
           .class(styles.frame)
           .children(
-            h.div
-              .class(styles.empty)
-              .attr('data-questions-empty', '')
-              .children("Nothing asked yet. An agent's questions wait here for your answer."),
+            h.div.class(styles.empty).attr('data-questions-empty', '').children("Nothing asked yet. An agent's questions wait here for your answer."),
             tally,
           )
       if (shown.length === 0)

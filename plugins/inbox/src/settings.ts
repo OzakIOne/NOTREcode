@@ -95,7 +95,7 @@ export const InboxConfig = Schema.Struct({
   }),
   webPush: Schema.optionalKey(WebPushConfig).annotate({
     description:
-      "Web Push: browser and installed-app subscriptions for a participant’s inbox. Off by default: it needs a key pair, and nothing is sent until `vapidKey` resolves. `push.publicKey`, `push.subscribe`, `push.list`, `push.unsubscribe` and `push.test` exist only while it is configured.",
+      'Web Push: browser and installed-app subscriptions for a participant’s inbox. Off by default: it needs a key pair, and nothing is sent until `vapidKey` resolves. `push.publicKey`, `push.subscribe`, `push.list`, `push.unsubscribe` and `push.test` exist only while it is configured.',
   }),
   email: Schema.optionalKey(EmailConfig).annotate({
     description:
