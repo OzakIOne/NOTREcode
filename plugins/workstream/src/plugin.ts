@@ -17,7 +17,7 @@ import { HostLifetime } from '@notrecode/runtime-contracts/services'
 import { settled } from '@notrecode/runtime-contracts/settled'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
-import { Array, Clock, Deferred, Duration, Effect, FileSystem, Option, Path, PubSub, Result, Schedule, Schema, Scope, Semaphore, Stream } from 'effect'
+import { Array, Clock, Context, Deferred, Duration, Effect, FileSystem, Option, Path, PubSub, Result, Schedule, Schema, Scope, Semaphore, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { SqlClient } from 'effect/sql'
 import { StageAdvice } from './stage-advice.ts'
@@ -464,7 +464,7 @@ const rootOf = Effect.fn('workstream root resolve')(function* (named: string | u
   if (named !== undefined) return named
   const kernel = yield* Kernel
   if (Option.isNone(yield* Effect.option(kernel.operation('runtime.info')))) return yield* noRoot
-  const info = yield* Effect.option(kernel.invokeEncoded('runtime.info', {}))
+  const info = yield* Effect.option(kernel.invokeEncoded('runtime.info', {})).pipe(Effect.withSpan('workstream runtime info read'))
   const project = Option.flatMap(info, decodeRuntimeInfo)
   if (Option.isNone(project) || project.value.project === null) return yield* noRoot
 
@@ -734,6 +734,16 @@ const workFiles = (sources: ReadonlyArray<{ readonly path: string; readonly text
     return file === undefined ? [] : [file]
   })
 
+/** `workFiles` with the step it spends its time in named: parsing what the reads answered, one file after another. */
+const parsedWorkFiles = (sources: ReadonlyArray<{ readonly path: string; readonly text: string }>) =>
+  Effect.sync(() => workFiles(sources)).pipe(Effect.withSpan('workstream work files parse', { attributes: { files: sources.length } }))
+
+/** What one read of the ask files answers: the work files parsed, and why the captured asks file does not read back. */
+interface AskFiles {
+  readonly files: ReadonlyArray<WorkFile>
+  readonly issue: string | null
+}
+
 /** An ask with one field the history keeps set back to `value`; undefined for a field it cannot write. */
 const askWith = (ask: AskLine, field: string, value: string | null): AskLine | undefined => {
   if (field === 'state') return Option.getOrUndefined(Option.map(Schema.decodeUnknownOption(AskState)(value), state => ({ ...ask, state })))
@@ -776,7 +786,13 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
       const historyScope = yield* Effect.scope
       const boardHistory = makeBoardHistory<HeldCommits, unknown, never>({ scope: historyScope, atMost: keptBoardReads })
       const bookmarksHistory = makeBoardHistory<ReadonlyMap<string, string | null>, unknown, never>({ scope: historyScope, atMost: keptBoardReads })
-      const services = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path>()
+      // The platform services the repository reads need, and only those: a whole captured context also holds the parent span of the
+      // boot that captured it, so every step of a read would hang under that boot instead of under the read that ran it.
+      const services = Context.make(ChildProcessSpawner.ChildProcessSpawner, yield* ChildProcessSpawner.ChildProcessSpawner).pipe(
+        Context.add(FileSystem.FileSystem, yield* FileSystem.FileSystem),
+        Context.add(Path.Path, yield* Path.Path),
+      )
+
       const locations = Option.getOrNull(Option.flatMap(yield* Effect.serviceOption(RuntimeLocations), Option.fromNullishOr))
 
       /**
@@ -798,18 +814,24 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
         ['---', 'work: workstream', `id: ${ContentHash.long(`captured asks ${root}`).slice(0, 8)}`, '---', '# Captured asks', ''].join('\n')
 
       /** The captured asks file, when it exists: asks kept outside the checkout, so no revision holds them. */
-      const capturedSources = (root: string) =>
-        Effect.gen(function* () {
-          const captured = yield* capturedPath(root)
-          const fs = yield* FileSystem.FileSystem
-          if (captured === null || !(yield* fs.exists(captured).pipe(Effect.mapError(asksFileFailure)))) return []
+      const capturedSources = Effect.fn('workstream captured asks read')(function* (root: string) {
+        const captured = yield* capturedPath(root)
+        const fs = yield* FileSystem.FileSystem
+        if (captured === null || !(yield* fs.exists(captured).pipe(Effect.mapError(asksFileFailure)))) return []
+        const text = yield* fs.readFileString(captured).pipe(Effect.mapError(asksFileFailure))
+        yield* Effect.annotateCurrentSpan({ bytes: text.length })
 
-          return [{ path: captured, text: yield* fs.readFileString(captured).pipe(Effect.mapError(asksFileFailure)) }]
-        })
+        return [{ path: captured, text }]
+      })
 
       /** Why the captured asks file cannot be read, naming its line; null when it reads, or does not exist. */
-      const capturedIssue = (root: string) =>
-        Effect.map(capturedSources(root), sources => sources.map(source => WorkstreamMarkdown.unreadable(source)).find(issue => issue !== null) ?? null)
+      const capturedIssue = Effect.fn('workstream captured asks check')(function* (root: string) {
+        const sources = yield* capturedSources(root)
+        const issue = sources.map(source => WorkstreamMarkdown.unreadable(source)).find(each => each !== null) ?? null
+        yield* Effect.annotateCurrentSpan({ files: sources.length })
+
+        return issue
+      })
 
       /** Refuses an edit that starts from a captured file nobody can read: taking it for missing would write over it. */
       const readableCaptures = (root: string) =>
@@ -823,7 +845,21 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           return [...files, ...(yield* capturedSources(root))]
         })
 
-      const askFiles = yield* makeSharedReads<ReadonlyArray<WorkFile>, WorkstreamFailure>()
+      const askFiles = yield* makeSharedReads<AskFiles, WorkstreamFailure>()
+
+      /**
+       * One read of the ask files: what the work files and the captured asks file hold, parsed, and why the captured file
+       * does not read back (null when it does, or is not there). The captured file is opened once: checking it afterwards
+       * with a read of its own opened and parsed a large one twice, 50 ms of 149 on 3,000 asks (2027-01-02).
+       */
+      const readAskFiles = (root: string) =>
+        Effect.gen(function* () {
+          const planned = yield* WorkstreamRepo.workingFiles({ root, roots })
+          const captured = yield* capturedSources(root)
+          const files = yield* parsedWorkFiles([...planned, ...captured])
+
+          return { files, issue: captured.map(source => WorkstreamMarkdown.unreadable(source)).find(each => each !== null) ?? null }
+        })
 
       /**
        * The held key of a project's commits: the repository, its roots and whether the changelog is on. The window's `since`
@@ -1411,12 +1447,14 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
       /** Reads and writes share the same snapshot. Only the single-id read can fall back to a checklist item. */
       const findAsk = (root: string, id: string) =>
         Effect.gen(function* () {
-          const files = yield* askFiles.same(root, Effect.map(askSources(root), workFiles))
+          // A caller that finds another one's read running waits for the next one: the step a slow read hides in.
+          const { files, issue } = yield* askFiles.same(root, readAskFiles(root), 'workstream ask files wait')
           for (const file of files) {
             const ask = file.asks.find(each => each.id === id)
             if (ask !== undefined) return { files, found: { ask, path: file.path } }
           }
-          yield* readableCaptures(root)
+          // A captured file nobody can read would take its asks for missing: an edit over it would lose them.
+          if (issue !== null) return yield* unreadableAsks(issue)
 
           return { files, found: undefined }
         }).pipe(Effect.provideContext(services))
@@ -1464,8 +1502,8 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             )
             // The first read waits for the watchers, so no ask is saved between the two unseen.
             const watching = Stream.fromEffect(Effect.forEach(folders, ({ ready }) => Deferred.await(ready), { discard: true }))
-            const asks = askFiles.same(root, Effect.map(askSources(root), workFiles)).pipe(
-              Effect.map(files => files.flatMap(file => file.asks).toSorted((a, b) => a.id.localeCompare(b.id))),
+            const asks = askFiles.same(root, readAskFiles(root)).pipe(
+              Effect.map(({ files }) => files.flatMap(file => file.asks).toSorted((a, b) => a.id.localeCompare(b.id))),
               Effect.map(rows => ({ ids: rows.map(row => row.id), states: rows.map(row => row.state + String(row.answer !== null)) })),
             )
 
