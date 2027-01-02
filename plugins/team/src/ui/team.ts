@@ -703,7 +703,7 @@ const commentsView = TeamDef.fragment((h, model: TeamModel, row: TeamRow) =>
     .children(
       model.commentsOf === row.thread &&
         model.comments.length === 0 &&
-        h.p.class(settingsNote).children('No comment yet: a comment stays here, and the agent never reads it.'),
+        h.p.class(settingsNote).children('No comment yet. The agent never reads comments.'),
       ...(model.commentsOf === row.thread ? model.comments : []).map(comment =>
         h.div
           .key(comment.id)
@@ -995,7 +995,7 @@ export const TeamNoDeps = TeamDef.make({
                       PanelParts.empty(h, {
                         icon: panelIcons.users,
                         title: 'No team yet',
-                        text: 'Make one for a repository with a remote from a terminal with notre team create, then its invite code adds your teammates — or join one with the link a teammate sent.',
+                        text: 'Run notre team create in a repository with a remote and share its invite code, or join one with the link a teammate sent.',
                       }),
                     )
                   : null,

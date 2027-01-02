@@ -39,7 +39,7 @@ export const SelfImproveOptions = Schema.Struct({
        */
       queries: Schema.optionalKey(Schema.Boolean).annotate({
         description:
-          "Time and record queries too. Default off: a failing query is mostly a probe (`workspaces.get` asking whether a thread has a workspace, the top signal of the first dogfooding pass), and unwrapped queries keep the kernel's direct path for reads, the hot path.",
+          "Time and record queries too. Default off: a failing query is mostly a probe (`workspaces.get` asking whether a thread has a workspace), and queries left unrecorded keep the fast path for reads.",
         default: false,
       }),
       /** Rejected approvals (`runs.reject`) and retried runs (`runs.retry`). Default on. */
@@ -106,7 +106,7 @@ export const SelfImproveOptions = Schema.Struct({
    */
   signalAdvice: Schema.optionalKey(SignalAdviceMode).annotate({
     description:
-      "Whether a judge may second-guess the session-pattern classifier: 'off' (the default) keeps the heuristic final and spends nothing; 'decide' asks a cheap model once per classification that runs, and it can only demote a pattern to a near miss, never promote one.",
+      "Let a judge check the session-pattern classifier: `off` (the default) keeps the heuristic’s answer and spends nothing; `decide` asks a cheap model once per classification, and it can only demote a pattern to a near miss, never promote one.",
     default: 'off',
   }),
   /** The model review that turns recorded friction into proposals: off until it is enabled. */

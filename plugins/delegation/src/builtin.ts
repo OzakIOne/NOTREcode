@@ -5,7 +5,7 @@ const DelegationConfig = Schema.Struct({
   /** Draw the turn footer's subagent list and the results notice among the messages. Off: Status and the Subagents card keep every child. */
   inMessages: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      'Draw a turn’s subagent list under it and the subagent results block among the messages. Off: neither is drawn among the messages, while Status and the Subagents context card keep every subagent, failed ones included. Stored messages do not change. Default true.',
+      'Draw a turn’s subagent list under it and the subagent results block among the messages. Off: neither shows among the messages, and Status and the Subagents context card still list every subagent, failed ones included. Stored messages do not change. Default true.',
     default: true,
   }),
   /** How deep delegation may nest: a coordinator's children are depth 1, their children depth 2. Default 2. */
@@ -66,7 +66,7 @@ const DelegationConfig = Schema.Struct({
   /** What a CLI child goes on with once its CLI has no account with room. Empty by default: it waits, and its coordinator is told. */
   goesOnWith: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isPattern(/^[^/\s]+\/\S+$/u))).check(Schema.isMaxLength(10))).annotate({
     description:
-      'What a subagent of an agent CLI goes on with when no account of its CLI has room left: `<program>/<model>` in order, such as `claude-code/claude-opus-5-6`. The first with room inside its plan takes the thread over in a new session, and the thread that delegated it is told. An account or model a person picked stays, and a reset less than 15 minutes away is waited for. Empty by default: the subagent waits for the reset, and the message says the command that moves it.',
+      'What a subagent of an agent CLI moves to when no account of its CLI has room: `<program>/<model>` in order, such as `claude-code/claude-opus-5-6`. The first with room in its plan takes the thread over in a new session, and the thread that delegated it is told. An account or model a person picked stays, and a reset less than 15 minutes away is waited for. Empty by default: the subagent waits for the reset, and its message names the command that moves it.',
   }),
 })
 type DelegationConfig = typeof DelegationConfig.Type
@@ -77,7 +77,7 @@ const liveSettings = ['maxChildren', 'maxUncollected'] as const
 /** Coordinator and subagents (`agent.delegate`). On by default: nothing runs until an agent delegates. */
 export const delegationBuiltin = {
   id: 'delegation',
-  description: 'Coordinator and subagents: agent.delegate starts subagent threads and turns; a run trigger wakes the coordinator with their results.',
+  description: 'Subagents: an agent starts subagent threads, and their results wake it.',
   enabledByDefault: true,
   config: DelegationConfig,
   liveSettings,

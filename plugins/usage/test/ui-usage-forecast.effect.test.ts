@@ -65,7 +65,7 @@ describe('the quota forecast', () => {
         .expect(Locator.attr('data-forecast-account', 'codex-main'))
         .toHaveText(/37% used.*On its own55% by its reset/)
         .expect(Locator.attr('id', 'usage-quota-forecast'))
-        .toHaveText(/No quota reported by its CLI, so not forecast: OpenCode Go/)
+        .toHaveText(/No quota reported by its CLI, so no forecast: OpenCode Go/)
     }),
   )
 
@@ -111,7 +111,7 @@ describe('the quota forecast', () => {
   it.effect('without the accounts plugin it says so, instead of showing no accounts', () =>
     Effect.gen(function* () {
       const s = yield* opened('&p.usage.quotaView=forecast', { ...severalAccounts, accounts: null, services: [] })
-      s.expect(Locator.text('The AI accounts plugin does not answer; turn it on in Settings › Plugins to see a forecast.')).toExist()
+      s.expect(Locator.text('The AI accounts plugin does not answer; enable it in Settings › Plugins to see a forecast.')).toExist()
     }),
   )
 

@@ -142,13 +142,13 @@ export const AiAccountsOptions = Schema.Struct({
   /** Whether the status bar draws a chip for an account that is disabled: `hide` (the default) or `show` ("off"). */
   statusBarOff: Schema.optionalKey(Schema.Literals(['hide', 'show'])).annotate({
     description:
-      'Whether the status bar draws a chip for an account that is disabled: `hide` (the default) leaves it out, `show` draws it as "off". The account cards list it either way, with its switch.',
+      'The status bar chip of a disabled account: `hide` (the default) leaves it out, `show` draws it as "off". The account cards list it either way.',
     default: 'hide',
   }),
   /** Whether the AI accounts page lists the accounts that are disabled: `show` (the default) or `hide`. */
   listOff: Schema.optionalKey(Schema.Literals(['show', 'hide'])).annotate({
     description:
-      'Whether the AI accounts page lists the accounts that are disabled: `show` (the default) lists them with the others, `hide` leaves them out and says under the list how many are hidden, with Show beside it.',
+      'Disabled accounts on the Accounts page: `show` (the default) lists them, `hide` leaves them out and counts them under the list, with Show beside it.',
     default: 'show',
   }),
   /**
@@ -157,7 +157,7 @@ export const AiAccountsOptions = Schema.Struct({
    */
   quotaRing: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Show a small quota ring at the end of the thread list's toolbar: the account the next turn would use and the share of its reading window already used, from recorded readings only (no CLI start). A press opens the Quota panel. Off by default: the toolbar is unchanged.",
+      "Show a small quota ring at the end of the thread list’s toolbar: the next turn’s account and how much of its reading window is used, from recorded readings only (no CLI start). A press opens the Quota panel. Off by default.",
     default: false,
   }),
   /**
@@ -166,7 +166,7 @@ export const AiAccountsOptions = Schema.Struct({
    */
   limitCard: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      'Show a card above the composer when a message is held by a usage limit: which account has no quota left, when it resets, the other account with its room left, and one press to continue there or wait. Off by default: the queue keeps its one-line limit note.',
+      'Show a card above the composer when a usage limit holds a message: the spent account, when it resets, another account with room, and one press to continue there or wait. Off by default: the queue keeps its one-line limit note.',
     default: false,
   }),
   /**
@@ -175,7 +175,7 @@ export const AiAccountsOptions = Schema.Struct({
    */
   usageHidden: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
     description:
-      'The accounts left out of the usage popover, by id. Hiding one there changes only that list: the account stays on, keeps its place in routing and its chip in the status bar. The popover says how many are hidden and shows them again.',
+      'The accounts left out of the usage popover, by id. Hiding one changes only that list: the account stays enabled with its routing place and status-bar chip, and the popover can show it again.',
     default: [],
   }),
   /**
@@ -201,7 +201,7 @@ export const AiAccountsOptions = Schema.Struct({
   }),
   quotaReadTimeoutMs: Schema.optionalKey(Millis).annotate({
     description:
-      "How long a CLI's quota read may take. No turn waits on it (a turn decides on the recorded reading), so it is longer than probeTimeoutMs: `claude`'s usage request took 9.5–15 s at load 35–49, and a 5 s bound left every reading unknown. Default 30 s.",
+      "How long a CLI’s quota read may take. No turn waits on it, so it is longer than probeTimeoutMs: `claude`’s usage request took 9.5–15 s under load, and a 5 s bound left every reading unknown. Default 30 s.",
   }),
   /** Per CLI call that is not a probe (a sign-in, a turn's own helper). Default 20 s. */
   cliTimeoutMs: Schema.optionalKey(Millis).annotate({ description: "Per CLI call that is not a probe (a sign-in, a turn's own helper). Default 20 s." }),
@@ -237,7 +237,7 @@ export const AiAccountsOptions = Schema.Struct({
    */
   updateCheckIntervalMs: Schema.optionalKey(Millis).annotate({
     description:
-      'Look for agent CLI releases in the background every this many milliseconds and notify the installation owner of each new one, with an Update action that plans and runs only after the person confirms. Off by default, and off in tests: no interval, no schedule. Registry metadata is untrusted and cached for `versionCacheTtlMs`.',
+      'How often, in milliseconds, to look for new agent CLI releases and notify the installation owner, with an Update action that runs only after the person confirms. Off by default, and in tests. Registry data is untrusted and cached for `versionCacheTtlMs`.',
   }),
   signInEndNotice: Schema.optionalKey(Schema.Boolean).annotate({
     description:
