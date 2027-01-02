@@ -77,7 +77,9 @@ describe('web: an expanded turn folds back in one press', () => {
                 .getByText('Building the formatter.')
                 .evaluate(element => element.scrollIntoView({ block: 'center' })),
             )
-            const header = '[data-part="fold-group"] [data-part="fold"]'
+            // The sticky bar is the turn's header row (`fold-head`): the fold's own header and the thread's Collapse all
+            // beside it. The button inside it is as wide as its words, so the bar that covers the rows is the row.
+            const header = '[data-part="fold-group"] [data-part="fold-head"]'
             assert.isAtMost(Math.abs(yield* offsetInThread(page, header)), 1, 'the open turn header sticks to the top of the thread')
             // The rows pass under it, never through or beside it: an opaque bar as wide as the turn's work.
             const bar = yield* Effect.promise(() =>
