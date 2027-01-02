@@ -19,7 +19,7 @@ import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Clock, Effect, Ref, Schedule, type Scope, Stream } from 'effect'
 import { messagesOf, scratch, type Scratch, session, textOf } from './harness.ts'
 import { configSet, threadSettings } from './thread-settings.ts'
-import { countOf, eventually, threadSaying, turnHome, turnsOf } from './turn-home.ts'
+import { countOf, eventually, serverProcess, shortLease, threadSaying, turnHome, turnsOf } from './turn-home.ts'
 
 /** Two fake CLI starts and up to two SQLite boots per test. */
 const timeout = 30_000
@@ -126,7 +126,10 @@ const stoppedTurn = (input: Pick<typeof agentRun.input.Type, 'model' | 'route'> 
     return { threadId: thread.id, runId: started.runId, reason: run.reason ?? '' }
   })
 
-const followUpId = (runId: string) => `quota-resume-1-${runId}`
+/** What the follow-up of every stopped turn is called: its run id is this and the stopped one's. */
+const followUpPrefix = 'quota-resume-1-'
+
+const followUpId = (runId: string) => `${followUpPrefix}${runId}`
 
 const settled = (runId: string) =>
   Effect.flatMap(Effect.service(Kernel), kernel =>
@@ -358,6 +361,59 @@ describe.concurrent('a turn stopped after it began, because its plan is spent', 
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // A real CLI under a real keeper, started twice: as in session-between-turns.system.test.ts.
+    90_000,
+  )
+
+  // 47ac770bdc9e judged the end of a turn a drive follows instead of launching, and its case is the wake turn's. An
+  // ordinary turn attached again after a server restart ends through that same judgement, and no case covered it.
+  it.live(
+    'goes on by itself when the turn another server left is attached again and its account stops it',
+    () =>
+      Effect.gen(function* () {
+        const home = yield* turnHome
+        const plans = yield* plansOf(home.dirs, { order: ['first', 'ok'], resetAfter: 600_000 })
+        // Spent while the first server drives the turn: the server that finds the turn again is the one that reads it.
+        yield* Ref.update(plans.spent, spent => new Set([...spent, 'first']))
+        yield* session(
+          { ...home.options, runs: shortLease, runtimeOptions: { claudeSessions: true, quotaResume: true }, plugins: [threadSettings(), planAccounts(plans)] },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            // LATE: the CLI reads the message and holds its result, so the turn still runs when its server is killed.
+            const threadId = yield* threadSaying('hold LATE while the plan is spent')
+            const first = yield* serverProcess({
+              ...home.dirs,
+              runs: shortLease,
+              plugins: [new URL('./fixtures/plan-account.ts', import.meta.url).href],
+            })
+            yield* first.tell({ _tag: 'ask', threadId, wait: false })
+            yield* eventually('the CLI read the message', home.read, read => read.length === 1)
+            yield* first.kill
+            // This server takes the turn over, finds the keeper the other one left and follows its session: the plan
+            // check stops it, so the turn ends on its account's limit as the turn a launched CLI answers does.
+            const own = (run: { readonly runId: string }) => !run.runId.startsWith(followUpPrefix)
+            const runs = yield* eventually('the turn ended', turnsOf(threadId), all => all.some(run => own(run) && RunStates.isTerminal(run.state)))
+            const failed = yield* kernel.invoke(runsGet, { runId: runs.find(own)?.runId ?? '' })
+            assert.strictEqual(failed.state, 'failed')
+            assert.match(failed.reason ?? '', /plan spent/u)
+            assert.match(failed.reason ?? '', /goes on by itself/u)
+            // The result the killed CLI held goes out only now, so the stopped turn stays stopped: the follow-up prints it,
+            // in the session the turn ran in.
+            yield* home.answerLate
+            const done = yield* settled((yield* followUpOf(failed.runId)).runId)
+            assert.strictEqual(done.state, 'completed', done.reason ?? '')
+            assert.deepInclude(done.output, { account: 'ok' })
+            // It went on in the session the turn already ran in, never beside it: the second CLI resumes that one.
+            const starts = yield* home.starts
+            assert.lengthOf(starts, 2, 'one CLI for the turn, one for the follow-up')
+            assert.include(starts[1] ?? '', '--resume warm-1')
+            // What the person asked is in the thread once, whichever drive read it.
+            const asked = (yield* messagesOf(threadId)).filter(message => message.author.kind === 'human')
+            assert.lengthOf(asked, 1, "the person's message is in the thread once")
+            assert.include(textOf(asked), 'hold LATE while the plan is spent')
+          }).pipe(Effect.scoped),
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Two boots of one home and a real CLI under a real keeper, killed mid-turn: as in reattach.system.test.ts.
     90_000,
   )
 })

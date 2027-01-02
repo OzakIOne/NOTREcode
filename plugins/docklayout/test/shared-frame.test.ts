@@ -133,6 +133,27 @@ describe('a plugin panel that shares its values', () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
+  it.effect('hears a frame that asked for its values before its panel was open', () =>
+    Effect.gen(function* () {
+      const state = recordingState(null)
+      const opening = yield* Deferred.make<void>()
+      const asked = yield* Deferred.make<void>()
+      const board = yield* mountBoard({
+        shared: { kind: 'board' },
+        params: { threadId: 't1' },
+        frameState: at => Deferred.succeed(asked, undefined).pipe(Effect.andThen(Deferred.await(opening)), Effect.andThen(state.frameState(at))),
+      })
+      yield* Deferred.await(asked)
+      // The page script asks once, when it loads: another origin's message is still nobody's ask.
+      board.send({ type: 'notre.state-on' }, 'https://elsewhere.example')
+      board.send({ type: 'notre.state-on' })
+      expect(state.received).toEqual([])
+      yield* board.next('notre.init', () => Deferred.doneUnsafe(opening, Effect.void))
+      expect(state.received).toEqual([{ type: 'notre.state-on' }])
+      expect(state.posts).toHaveLength(1)
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
   it.effect('never calls the shared panels itself, even when the plugin was granted them', () =>
     Effect.gen(function* () {
       const state = recordingState(null)

@@ -11,6 +11,8 @@ export const browserCdpBuiltin = {
   enabledByDefault: false,
   config: BrowserCdpSettings,
   personSettings: ['enabled', 'endpoint', 'profile'],
+  // A signed-in browser profile: what an agent reads there goes to its model.
+  personStays: { enabled: 'leaves-machine', endpoint: 'leaves-machine', profile: 'leaves-machine' } as const,
   manifest: {
     name: 'Browser over CDP',
     tags: ['agents'] as const,

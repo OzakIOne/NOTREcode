@@ -69,7 +69,7 @@ describe('accounts list --brief', () => {
         left: { session: { percent: 79, resetsAt: now + 2 * 3_600_000 }, week: { percent: 40.5, resetsAt: now + 3 * 86_400_000 } },
       },
       {
-        account: { ...account, id: 'codex-alan2', enabled: false },
+        account: { ...account, id: 'codex-ada2', enabled: false },
         auth: null,
         quota: { ...quota, exhausted: true, exhaustedUntil: now + 3_600_000, checkedAt: now - 5 * 60_000 },
         left: { session: { percent: 0, resetsAt: null }, week: null },
@@ -77,7 +77,7 @@ describe('accounts list --brief', () => {
       { account: { ...account, id: 'mistral-1' }, auth: null, quota: null },
     ])
     assert.strictEqual(read, 'claude-lm          on  session 79% in 2h · week 40.5% in 3d · read 5m ago')
-    assert.strictEqual(held, 'codex-alan2        off session 0% · week - · exhausted · back in 1h · read 5m ago')
+    assert.strictEqual(held, 'codex-ada2         off session 0% · week - · exhausted · back in 1h · read 5m ago')
     assert.strictEqual(unread, 'mistral-1          on  session - · week - · never read')
   })
 })

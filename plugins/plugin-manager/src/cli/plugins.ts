@@ -239,6 +239,7 @@ export const info = defineCliCommand({
               `config    ${detail.config === null ? '(defaults)' : JSON.stringify(detail.config)}; schema: notre plugins info ${detail.id} --json`,
             )
           for (const step of detail.steps) yield* out.line(stepLine(step))
+          if (detail.builtinEdit !== null) yield* out.line(`copy      ${detail.builtinEdit.message}`)
           for (const line of detail.diagnostics) yield* out.line(`! ${line}`)
         }),
       )

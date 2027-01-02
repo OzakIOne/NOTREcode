@@ -22,7 +22,27 @@ export const migrations: ReadonlyArray<Migration> = [
       yield* sql`CREATE INDEX cloud_sessions_created ON cloud_sessions (created_at DESC, id)`
     }),
   },
+  {
+    id: '002-cloud-setup',
+    run: Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      // One Codex setup per repository and account: the environment that decides the repository and the clone it was checked from.
+      yield* sql`CREATE TABLE cloud_setups (
+        origin TEXT NOT NULL,
+        account TEXT NOT NULL,
+        environment TEXT NOT NULL,
+        clone TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (origin, account)
+      )`
+    }),
+  },
 ]
+
+/** What a person set once for a Codex start: the environment id and the clone path it was checked from. */
+export const CloudSetup = Schema.Struct({ environment: Schema.String, clone: Schema.String })
+export type CloudSetup = typeof CloudSetup.Type
+const setupRows = Schema.decodeUnknownEffect(Schema.Array(CloudSetup))
 
 /** How long a session counts as followed after its follower last said so, and how often a follower says so. */
 const lease = Duration.toMillis('60 seconds')
@@ -266,7 +286,26 @@ export const makeCloudRecords = (sql: SqlClient.SqlClient) => {
       yield* sql`UPDATE cloud_sessions SET followed_until = ${now + lease} WHERE id = ${id} AND json_extract(record, '$.turn') = ${turn}`
     })
 
-  return { list, get, add, begin, claimNext, learn, saw, askStop, stopAsked, renew }
+  /** The setup last remembered for this repository (`host/owner/repository`) and account, or null when none was. */
+  const setupFor = (origin: string, account: string) =>
+    sql`SELECT environment, clone FROM cloud_setups WHERE origin = ${origin} AND account = ${account}`.pipe(
+      Effect.flatMap(setupRows),
+      Effect.mapError(storageFailure),
+      Effect.map(rows => rows[0] ?? null),
+    )
+
+  /** Remembers the setup a confirmed start used, so the next start of this repository and account is prefilled with it. */
+  const rememberSetup = (origin: string, account: string, setup: CloudSetup) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      yield* sql`INSERT INTO cloud_setups (origin, account, environment, clone, updated_at) VALUES (${origin}, ${account}, ${setup.environment}, ${setup.clone}, ${now})
+        ON CONFLICT (origin, account) DO UPDATE SET environment = excluded.environment, clone = excluded.clone, updated_at = excluded.updated_at`.pipe(
+        Effect.mapError(storageFailure),
+        Effect.asVoid,
+      )
+    })
+
+  return { list, get, add, begin, claimNext, learn, saw, askStop, stopAsked, renew, setupFor, rememberSetup }
 }
 
 export type CloudRecords = ReturnType<typeof makeCloudRecords>

@@ -328,7 +328,7 @@ const withKernel = <A, E>(
     if (options.brokenClaudeJson === true) yield* writeBrokenClaudeJson({ home })
     // One layer, alive for the kernel's setup and every call: closing the connection after setup would break the policies.
     return yield* Effect.gen(function* () {
-      const config = yield* loadConfig({ project: null })
+      const config = yield* loadConfig({ project: null, homeSettings: new Map() })
       const trust = yield* makeProjectTrust({ home, policy: { default: 'ask', reaskOnChange: true } }).pipe(Effect.provide(Digest.layerWebCrypto))
       const services = Layer.mergeAll(
         SqlitePlatform.node({ filename: path.join(root, 'notre.db') }),

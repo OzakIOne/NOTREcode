@@ -12,6 +12,8 @@ import { KeyIdentities } from '@notrecode/runtime-contracts/key-identity'
 import { Context, Duration, Effect, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore, Stream, SubscriptionRef } from 'effect'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { PersonGate } from '@notrecode/runtime-contracts/person-only'
+import { pluginsOutcomes } from '@notrecode/plugin-host/contracts'
+import { announcePluginOutcome } from './notification.ts'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { processState } from '@notrecode/kernel/process-state'
@@ -104,6 +106,7 @@ import {
   pluginsFollowRevert,
   pluginsEditApply,
   pluginsEditIncoming,
+  pluginsEditIntegrate,
   pluginsEditStart,
   pluginsEditUndo,
   pluginsUpdate,
@@ -114,6 +117,7 @@ import {
   sharingStop,
   SharingStopRefused,
 } from './contracts.ts'
+import { BuiltinCopies } from './builtin-carry.ts'
 import { CheckoutUpdate } from './checkout-update.ts'
 import { CommandBundle } from './command-bundle.ts'
 import { makeManager, managerId } from './manager.ts'
@@ -338,7 +342,14 @@ const exposures = exposeTools({
       cli: { positional: ['plugin'] },
       render: {
         _tag: 'Text' as const,
-        lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…', '{summary}'],
+        lines: [
+          {
+            when: '{next|present:x}',
+            lines: ['{plugin} keeps the copy at {to|head:19}… (it ran {from|head:19}…), and {next}'],
+          },
+          { when: '{next|missing:x}', lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'] },
+          '{summary}',
+        ],
       },
     },
     {
@@ -347,7 +358,10 @@ const exposures = exposeTools({
       cli: { positional: ['plugin'] },
       render: {
         _tag: 'Text' as const,
-        lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'],
+        lines: [
+          { when: '{next|present:x}', lines: ['{plugin} runs what notrecode ships again from {to|head:19}…, and {next}'] },
+          { when: '{next|missing:x}', lines: ['{plugin} runs change {version}: {from|head:19}… → {to|head:19}…'] },
+        ],
       },
     },
     {
@@ -372,6 +386,15 @@ const exposures = exposeTools({
             ],
           },
         ],
+      },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: pluginsEditIntegrate.id,
+      cli: { positional: ['plugin'] },
+      render: {
+        _tag: 'Text' as const,
+        lines: ["{plugin} brings the author's update in: version {version}, change {change} ({from|head:19}… → {to|head:19}…)"],
       },
     },
     {
@@ -748,6 +771,8 @@ export const makePluginManagerPlugin = (options: {
     readonly sources?: ReadonlyArray<CatalogSource> | undefined
     readonly maxAgeHours?: number | undefined
   }
+  /** Where a release fetches a built-in's own files from when someone edits one (`plugins.builtinSource`). */
+  readonly builtinSource: { readonly url?: string | undefined }
   /** The ids the first run offers and Discover marks recommended; absent, the catalog pages decide. */
   readonly recommended?: ReadonlyArray<string> | undefined
   /** Whether agents may suggest a plugin in a thread. Default on: a card spends nothing and installs nothing. */
@@ -767,7 +792,7 @@ export const makePluginManagerPlugin = (options: {
         yield* Effect.context<FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | PluginControl | ConfigStore>(),
       )
       const digest = yield* Layer.build(Digest.layerWebCrypto)
-      const manager = yield* makeManager({ cwd: control.project ?? path.resolve('.') })
+      const manager = yield* makeManager({ cwd: control.project ?? path.resolve('.'), builtinSource: options.builtinSource })
       const active = yield* control.active
       const suggestionsEnabled = options.suggestions?.enabled !== false
       const run = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
@@ -814,6 +839,21 @@ export const makePluginManagerPlugin = (options: {
       )
       yield* Effect.ignore(whatsNew.baseline().pipe(Effect.provideContext(services)))
       const handle = yield* KernelHandle
+      // A revert happens in the plugin host, on a person's call or on its own when a new version kept throwing defects:
+      // whoever owns the installation reads it in the Inbox once per revert, and `plugins.history` keeps every version.
+      yield* Effect.forkScoped(
+        Effect.gen(function* () {
+          const kernel = yield* handle.ready
+          // A one-shot read boots without the plugin host: nothing can be reverted there, so there is nothing to follow.
+          if (!(yield* kernel.operations).some(operation => operation.id === pluginsOutcomes.id)) return
+          yield* kernel.stream(pluginsOutcomes, {}).pipe(
+            Stream.runForEach(event => announcePluginOutcome(event).pipe(Effect.provideService(Kernel, kernel))),
+            Effect.catchCause(cause =>
+              Effect.logWarning('plugin-manager: a revert could not be announced in the inbox; plugins.history still shows it', cause),
+            ),
+          )
+        }),
+      )
       // A config edit builds a new generation, and a run still pins the retired one open (make-before-break) with this
       // setup's loops and its old `autoRestart`: only the generation that serves follows lands and restarts.
       const ownGeneration = yield* Effect.cached(Effect.flatMap(handle.ready, kernel => Effect.map(kernel.generation, info => info.id)))
@@ -1108,6 +1148,11 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsEditApply).impl({ name: 'manager', run: input => run(manager.editApply(input)) }),
         contribute(pluginsEditUndo).impl({ name: 'manager', run: input => run(manager.editUndo(input)) }),
         contribute(pluginsEditIncoming).impl({ name: 'manager', run: input => run(manager.editIncoming(input)) }),
+        contribute(pluginsEditIntegrate).admit({
+          name: 'a-person-answers',
+          guard: input => Effect.provideContext(manager.mayIntegrate(input), services),
+        }),
+        contribute(pluginsEditIntegrate).impl({ name: 'manager', run: input => run(manager.editIntegrate(input)) }),
         contribute(pluginsFollowRevert).impl({ name: 'manager', run: input => run(manager.followRevert(input)) }),
         contribute(pluginsRemove).admit({
           name: 'delete-storage',
@@ -1167,6 +1212,21 @@ export const makePluginManagerPlugin = (options: {
         contribute(installationVersion).impl({ name: 'manager', run: () => checkoutUpdate.version() }),
         contribute(installationFetchUpdates).impl({ name: 'manager', run: () => run(checkoutUpdate.fetch()) }),
         contribute(installationUpdate).impl({ name: 'manager', run: () => applyUpdate }),
+        // A checkout that moved ships newer built-ins: the copies this installation runs of them are carried over the new
+        // versions through the same merge an author's update uses, and the record moves with them (`builtin-carry.ts`).
+        // Finalizers run in reverse topological order, so this one declares itself after the restart's: the carry writes
+        // what the next start reads before the step that restarts the server on it.
+        contribute(installationUpdate).finalize({
+          name: 'builtin-carry',
+          after: ['plugin-manager/auto-restart'],
+          map: applied =>
+            Effect.as(
+              applied.count === 0
+                ? Effect.void
+                : Effect.ignore(BuiltinCopies.carry({ home: control.home }).pipe(Effect.provideContext(digest), Effect.provideContext(services))),
+              applied,
+            ),
+        }),
         contribute(installationUpdate).finalize({ name: 'auto-restart', map: applied => Effect.as(scheduleRestart(applied), applied) }),
         contribute(installationKeepLocalChanges).impl({ name: 'manager', run: () => run(checkoutUpdate.keep()) }),
         contribute(installationDropLocalChanges).impl({ name: 'manager', run: input => run(checkoutUpdate.drop(input)) }),
@@ -1420,7 +1480,16 @@ export const makePluginManagerPlugin = (options: {
       })
       const catalog = whenLoaded(exposeTools({ name: 'plugin-manager-catalog', defaults: true, entries: catalogRows }))
       const suggestTool = suggestionsEnabled
-        ? exposeTools({ name: 'plugin-manager-suggest', entries: [{ _tag: 'Tool', operation: pluginsSuggest.id }] })
+        ? exposeTools({
+            name: 'plugin-manager-suggest',
+            entries: [
+              {
+                _tag: 'Tool',
+                operation: pluginsSuggest.id,
+                render: { _tag: 'Text', lines: ['posted a card suggesting {plugin} in thread {thread}: a person installs it from there'] },
+              },
+            ],
+          })
         : undefined
       return active.builtin.includes('mcp')
         ? [...contributions, exposures, ...(suggestTool === undefined ? [] : [suggestTool]), catalog, ui]

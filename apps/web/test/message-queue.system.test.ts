@@ -189,7 +189,13 @@ describe('web: the composer stack and its queue', () => {
               }
             yield* shoot('03-steered')
 
+            // The way down stands where the open list stands, so it waits until the list is gone (`listOpen` in
+            // thread-edge.ts, since aba21f3dc4a7): a desktop closes Status with its own chip, a phone with the sheet's button.
             if (viewport === phone) yield* closeStatus(page)
+            else
+              yield* Effect.promise(() => page.locator('[data-ui-item="core:status"] button').first().click()).pipe(
+                Effect.andThen(seeGone(page, '[data-part="thread-status"][data-open]')),
+              )
             // Up the timeline, the round ↓ appears; it brings the reader back to the newest message.
             yield* Effect.promise(() => page.locator('#thread-scroll').evaluate(element => element.scrollTo({ top: -2000 })))
             yield* seeVisible(page, '#to-bottom', 10_000)

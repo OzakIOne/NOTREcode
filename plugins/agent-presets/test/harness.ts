@@ -60,8 +60,6 @@ export interface SessionOptions {
   /** Overrides where the file layers are (a project and its trust); default: `runtime.info`. */
   readonly locations?: PresetLocations
   readonly plugins?: ReadonlyArray<Plugin<RuntimeServices>>
-  /** Boot only these built-ins and what they require; default: every built-in, whose modules a first boot loads. */
-  readonly onlyBuiltins?: ReadonlyArray<string>
 }
 
 /** One process on `home`: the local runtime with models (scripted), tools-core, instructions, the agent loop, config and presets. */
@@ -117,7 +115,6 @@ export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, 
   const runtime = local({
     project: options.workspace,
     pluginLoad: 'off',
-    ...(options.onlyBuiltins === undefined ? {} : { onlyBuiltins: options.onlyBuiltins }),
     // NOTREui and the workstream each add their own paragraph to every thread's instructions; these tests read a prompt
     // that holds only what they put in it.
     builtins: distribution => withConfigBuiltin([...distribution.filter(entry => !['agent-presets', 'notreui', 'workstream'].includes(entry.id)), ...extra]),

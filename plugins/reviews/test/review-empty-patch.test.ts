@@ -21,8 +21,7 @@ import {
   frameMatching,
   settledFrame,
   bootedConnection,
-  loadedBuiltins,
-  threadScreenBuiltins,
+  loadedBoot,
   type Seen,
 } from '@notrecode/cli-plugin/testing/tui'
 
@@ -37,8 +36,7 @@ import {
  * (`plugins/workspace/src/workspaces.ts`) drops it whole and answers `patch: ''` with `truncated: true`.
  */
 
-/** The thread screen, the review it opens, and the two plugins whose context rows the recorded frames hold. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'reviews', 'branch-map', 'host-open'])
+await loadedBoot()
 
 const jjEnvironment = { JJ_USER: 'Notrecode Test', JJ_EMAIL: 'test@notrecode.local' }
 
@@ -89,16 +87,18 @@ const toolsIn = (root: string) => {
 
 /**
  * The home's one switch: the landing queue ships on and requires `workspace`, which requires `tools`. This suite mounts
- * both by hand (a real tools-core and workspace plugin on a scratch root), so the built-in entries stay off here.
+ * both by hand (a real tools-core and workspace plugin on a scratch root), so the two built-in entries are switched off
+ * here and their own copies serve the calls.
  */
-const homeConfig = { plugins: { builtin: { inbox: { enabled: false }, 'integration-queue': { enabled: false } } } }
+const homeConfig = {
+  plugins: { builtin: { inbox: { enabled: false }, 'integration-queue': { enabled: false }, tools: { enabled: false }, workspace: { enabled: false } } },
+}
 
 /** The connection a thread with a real JJ workspace needs: tools-core, workspace, and the real reviews plugin. */
 const connect = (options: { readonly home: string; readonly root: string }) =>
   bootedConnection({
     home: options.home,
     project: null,
-    onlyBuiltins: builtins,
     capabilities: ['models', 'agent-loop'],
     scripted: [{ text: ['Ready.'] }],
     plugins: [toolsIn(options.root), workspacePlugin({ environment: jjEnvironment })],

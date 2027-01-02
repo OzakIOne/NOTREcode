@@ -1,5 +1,5 @@
-import type { ConfigStoreShape, CopySettings, JsonObject } from '@notrecode/runtime-contracts/services'
-import { Effect, Option, Schema } from 'effect'
+import { ConfigStoreFailure, type ConfigStoreShape, type CopySettings, type JsonObject } from '@notrecode/runtime-contracts/services'
+import { Effect, Option, Record, Schema } from 'effect'
 import { isBuiltinEnabled } from './builtin-enabled.ts'
 import type { BuiltinPlugin } from './builtins.ts'
 import type { NotrecodeConfig } from './config.ts'
@@ -33,9 +33,13 @@ interface KeyInfo {
   readonly path: ReadonlyArray<string>
   readonly apply: SettingApply
   readonly thread: boolean
+  /** A home-only field: the project layer never supplies it. */
+  readonly home: boolean
   /** The value the running configuration holds for this key, as the JSON a caller can see. */
   readonly effective: (config: NotrecodeConfig) => Schema.Json | undefined
 }
+
+const isHomeField = (entry: BuiltinPlugin, field: ReadonlyArray<string>) => field.length === 1 && (entry.homeSettings ?? []).some(name => name === field[0])
 
 /**
  * Where a key lives: a runtime key keeps its file path (`approvals.mode`), a built-in's `<id>.enabled` and `<id>.<field>`
@@ -45,7 +49,8 @@ const keyInfoOf = (key: string, catalog: ReadonlyArray<BuiltinPlugin>): KeyInfo 
   const segments = key.split('.')
   const runtimeKey = runtimeSettingOf(segments)
   const setting = runtimeKey === undefined ? undefined : runtimeSettings[runtimeKey]
-  if (setting !== undefined) return { path: segments, apply: setting.apply, thread: setting.thread === true, effective: config => getAt(config, segments) }
+  if (setting !== undefined)
+    return { path: segments, apply: setting.apply, thread: setting.thread === true, home: false, effective: config => getAt(config, segments) }
   const [id, ...field] = segments
   const entry = catalog.find(candidate => candidate.id === id)
   if (entry === undefined || id === undefined || field.length === 0) return undefined
@@ -54,19 +59,22 @@ const keyInfoOf = (key: string, catalog: ReadonlyArray<BuiltinPlugin>): KeyInfo 
       path: ['plugins', 'builtin', id, 'enabled'],
       apply: 'live',
       thread: false,
+      home: false,
       effective: config => isBuiltinEnabled(entry, config),
     }
+  const home = isHomeField(entry, field)
   return {
     path: ['plugins', 'builtin', id, 'config', ...field],
     apply: 'live',
-    thread: field.length === 1 && (entry.threadSettings ?? []).some(name => name === field[0]),
+    thread: !home && field.length === 1 && (entry.threadSettings ?? []).some(name => name === field[0]),
+    home,
     effective: config => getAt(config.plugins.builtin[id]?.config, field),
   }
 }
 
 /** Which layer a resolved value came from, strongest first: the thread, the project, the profile, the installation, the default. */
 const liveSource = (options: { readonly info: KeyInfo; readonly effective: Schema.Json | undefined; readonly state: LiveState }): ResolvedSource => {
-  const projectValue = options.state.project === null ? undefined : getAt(options.state.project, options.info.path)
+  const projectValue = options.state.project === null || options.info.home ? undefined : getAt(options.state.project, options.info.path)
   const profileValue = options.state.profile === null ? undefined : getAt(options.state.profile, options.info.path)
   const installationValue = getAt(options.state.installation, options.info.path)
   const sets = <A>(value: A) => value !== undefined && sameJson(value, options.effective)
@@ -143,6 +151,37 @@ const setAt = (root: JsonObject, path: ReadonlyArray<string>, value: Schema.Json
   return Object.keys(next).length === 0 ? others : { ...others, [head]: next }
 }
 
+/** A thread document without the home-only fields of its built-ins, so a copy never carries one. */
+const stripHomeSettings = (document: JsonObject, catalog: ReadonlyArray<BuiltinPlugin>): JsonObject => {
+  const plugins = document['plugins']
+  if (!isRecord(plugins)) return document
+  const builtin = plugins['builtin']
+  if (!isRecord(builtin)) return document
+  let changed = false
+  const nextBuiltin: { [id: string]: Schema.Json } = {}
+  for (const [id, entry] of Object.entries(builtin)) {
+    if (!isRecord(entry)) {
+      nextBuiltin[id] = entry
+      continue
+    }
+    const fields = catalog.find(candidate => candidate.id === id)?.homeSettings ?? []
+    const config = fields.length > 0 && isRecord(entry['config']) ? entry['config'] : undefined
+    if (config === undefined) {
+      nextBuiltin[id] = entry
+      continue
+    }
+    const kept = Object.entries(config).filter(([field]) => !fields.includes(field))
+    if (kept.length === Object.entries(config).length) {
+      nextBuiltin[id] = entry
+      continue
+    }
+    changed = true
+    const { config: _removed, ...rest } = entry
+    nextBuiltin[id] = kept.length === 0 ? rest : { ...rest, config: Object.fromEntries(kept) }
+  }
+  return changed ? { ...document, plugins: { ...plugins, builtin: nextBuiltin } } : document
+}
+
 /**
  * Writes what thread `from` holds itself into thread `to`. A key no loaded plugin has is left out. The copy only reads
  * when asked, when `from` is set to, or when `to` already is; else nothing is written about it, never `false`: that is a
@@ -151,11 +190,21 @@ const setAt = (root: JsonObject, path: ReadonlyArray<string>, value: Schema.Json
 const copySettings = (options: CopySettings & { readonly store: ConfigStoreShape; readonly catalog: ReadonlyArray<BuiltinPlugin> }) =>
   options.store.exclusive(
     Effect.gen(function* () {
-      const source = Option.getOrElse(yield* options.store.read({ scope: 'thread', thread: options.from }), (): JsonObject => ({}))
+      const source = stripHomeSettings(
+        Option.getOrElse(yield* options.store.read({ scope: 'thread', thread: options.from }), (): JsonObject => ({})),
+        options.catalog,
+      )
       const target = { scope: 'thread' as const, thread: options.to }
       const before = Option.getOrElse(yield* options.store.read(target), (): JsonObject => ({}))
       const onlyReads = ['approvals', 'onlyReads']
       const held = options.onlyReads === true || getAt(source, onlyReads) === true || getAt(before, onlyReads) === true
+      const homeKey = Object.keys(options.settings ?? {}).find(key => keyInfoOf(key, options.catalog)?.home === true)
+      if (homeKey !== undefined)
+        return yield* new ConfigStoreFailure({
+          location: options.store.location(target),
+          message: `${homeKey} cannot be copied into a thread: it belongs to the installation or a person's own profile`,
+          hint: `Set it with \`notre config set ${homeKey} <value>\` for the installation, or in your own profile (\`notre profiles create <name>\`, then \`notre profiles use <name>\`).`,
+        })
       const changed = Object.entries(options.settings ?? {}).reduce((document, [key, value]) => {
         const info = keyInfoOf(key, options.catalog)
         return info === undefined ? document : setAt(document, info.path, value)
@@ -194,7 +243,13 @@ const withoutLiveSettings = <A>(document: A, catalog: ReadonlyArray<BuiltinPlugi
     return Object.keys(next).length === 0 ? [] : [[id, next] as const]
   })
   const nextPlugins = rest.length === 0 ? otherPlugins : { ...otherPlugins, builtin: Object.fromEntries(rest) }
-  return Object.keys(nextPlugins).length === 0 ? outside : { ...outside, plugins: nextPlugins }
+  const result = Object.keys(nextPlugins).length === 0 ? outside : { ...outside, plugins: nextPlugins }
+  // The active profile's `builtinIds` mirrors which built-ins its config names; a live-only field does not rebuild.
+  const candidate = result['profile']
+  const profile = isRecord(candidate) ? candidate : undefined
+  if (profile === undefined || !('builtinIds' in profile)) return result
+  const restProfile = Record.filter(profile, (_value, field) => field !== 'builtinIds')
+  return { ...result, profile: restProfile }
 }
 
 /** Whether two config documents differ in nothing a running generation could hold a copy of. */

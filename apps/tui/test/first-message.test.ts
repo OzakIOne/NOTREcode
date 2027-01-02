@@ -4,10 +4,10 @@ import { runsGet } from '@notrecode/runs/contracts'
 import { Effect } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 /**
  * A fresh installation has no model account, and the offline demo is a test model that never loads there: the first
@@ -20,7 +20,7 @@ describe('a first message on a fresh install', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({})
-          const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], onlyBuiltins: builtins })
+          const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'] })
           yield* Effect.addFinalizer(() => connection.close)
           const term = yield* makeTestTerminal({ columns: 100, rows: 30 })
           const frames = yield* makeFrames
@@ -60,7 +60,6 @@ describe('the agent picked before the first message', () => {
             home,
             project: null,
             capabilities: ['models', 'agent-loop'],
-            onlyBuiltins: builtins,
             offlineModel: true,
           })
           yield* Effect.addFinalizer(() => connection.close)

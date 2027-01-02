@@ -1,7 +1,8 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Message, ReplayMarker, ThreadReplay } from '@notrecode/threads/contracts'
 import { ScrubberEvents } from '@notrecode/threads/web/scrub'
-import { ThreadReplayEvent, ThreadReplays, type ThreadReplayState } from '@notrecode/threads/web/thread-replay'
+import { replayTranscript, ThreadReplayEvent, type ThreadReplayState } from '@notrecode/threads/web/thread-replay'
+import { step } from '../src/ui/thread-replay-steps.ts'
 
 const marker = (id: string, seq: number, fields: Partial<ReplayMarker> = {}): ReplayMarker => ({
   id,
@@ -37,22 +38,22 @@ const replay: ThreadReplay = {
 }
 
 const ready = (at: string): ThreadReplayState => {
-  const opened = ThreadReplays.step(null, ThreadReplayEvent.Opened({ at }))
-  const loaded = ThreadReplays.step(opened.state, ThreadReplayEvent.Loaded({ replay, messages: [message(1), message(2), message(3)] }))
+  const opened = step(null, ThreadReplayEvent.Opened({ at }))
+  const loaded = step(opened.state, ThreadReplayEvent.Loaded({ replay, messages: [message(1), message(2), message(3)] }))
   if (loaded.state === null) throw new Error('the replay closed while loading')
   return loaded.state
 }
 
-const scrub = (state: ThreadReplayState, event: typeof ScrubberEvents.Type) => ThreadReplays.step(state, ThreadReplayEvent.Scrubbed({ event }))
+const scrub = (state: ThreadReplayState, event: typeof ScrubberEvents.Type) => step(state, ThreadReplayEvent.Scrubbed({ event }))
 
-describe('ThreadReplays', () => {
+describe('a thread replay', () => {
   it('opens on the marker a link names, or the end when it names none it can show', () => {
-    const opened = ThreadReplays.step(null, ThreadReplayEvent.Opened({ at: 'ask' }))
+    const opened = step(null, ThreadReplayEvent.Opened({ at: 'ask' }))
     assert.deepStrictEqual(opened.effects, [{ _tag: 'Load', at: 'ask' }])
     assert.strictEqual(ready('ask').at, 'ask')
     assert.strictEqual(ready('gone').at, 'done')
     assert.deepStrictEqual(
-      ThreadReplays.transcript(ready('ask')).map(each => each.seq),
+      replayTranscript(ready('ask')).map(each => each.seq),
       [1],
       'nothing posted after the playhead is drawn',
     )
@@ -65,7 +66,7 @@ describe('ThreadReplays', () => {
       { _tag: 'Url', at: 'edit' },
       { _tag: 'Reveal', callId: 'call-1' },
     ])
-    assert.deepStrictEqual(ThreadReplays.step(ready('ask'), ThreadReplayEvent.Opened({ at: 'done' })).state?.at, 'done', 'a URL change seeks an open replay')
+    assert.deepStrictEqual(step(ready('ask'), ThreadReplayEvent.Opened({ at: 'done' })).state?.at, 'done', 'a URL change seeks an open replay')
     const closed = scrub(ready('ask'), ScrubberEvents.Closed())
     assert.isNull(closed.state)
     assert.deepStrictEqual(closed.effects, [{ _tag: 'Url', at: null }])
@@ -81,15 +82,14 @@ describe('ThreadReplays', () => {
 
   it('plays marker to marker and stops at the end', () => {
     const playing = scrub(ready('edit'), ScrubberEvents.Played({ playing: true })).state
-    const ticked = ThreadReplays.step(playing, ThreadReplayEvent.Ticked())
+    const ticked = step(playing, ThreadReplayEvent.Ticked())
     assert.strictEqual(ticked.state?.at, 'done')
     assert.isTrue(ticked.state?.playing)
-    assert.isFalse(ThreadReplays.step(ticked.state, ThreadReplayEvent.Ticked()).state?.playing)
+    assert.isFalse(step(ticked.state, ThreadReplayEvent.Ticked()).state?.playing)
   })
 
   it('follows a presenter, detaches on a local seek, and rejoins where the presenter is now', () => {
-    const presented = (state: ThreadReplayState | null, at: string) =>
-      ThreadReplays.step(state, ThreadReplayEvent.Presented({ participant: 'bob', name: 'Bob', at }))
+    const presented = (state: ThreadReplayState | null, at: string) => step(state, ThreadReplayEvent.Presented({ participant: 'bob', name: 'Bob', at }))
     const first = presented(null, 'ask')
     assert.deepStrictEqual(first.effects, [{ _tag: 'Load', at: 'ask' }], 'a follower opens the replay where the presenter is')
     const following = { ...ready('ask'), follow: first.state?.follow ?? null }

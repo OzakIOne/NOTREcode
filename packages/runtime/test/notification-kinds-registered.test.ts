@@ -1,7 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, FileSystem, Option, Path, Schema } from 'effect'
-import { distributionBuiltins } from '../src/builtins.ts'
+import { Effect, FileSystem, Option, Path, Predicate, Schema } from 'effect'
+import { type BuiltinPlugin, distributionBuiltins } from '../src/builtins.ts'
 import { installedNotificationKinds, KindDeclarations } from '../src/notification-installation.ts'
 
 /**
@@ -98,25 +98,57 @@ const definedKinds = Effect.gen(function* () {
   return found.flat()
 })
 
+const isEntry = (value: unknown): value is BuiltinPlugin =>
+  Predicate.hasProperty(value, 'id') &&
+  Predicate.isString(value.id) &&
+  Predicate.hasProperty(value, 'notificationKinds') &&
+  Predicate.isFunction(value.notificationKinds)
+
+/**
+ * The entries a host composes beside the distribution (the plugin manager: the CLI, the web server and the SDK each add
+ * it) register their kinds the same way, so they count here. Read from the files that declare kinds, not from a package
+ * the runtime cannot depend on.
+ */
+const hostEntries = (distribution: ReadonlyArray<BuiltinPlugin>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = path.resolve(yield* path.fromFileUrl(new URL('../../..', import.meta.url)))
+    const shipped = new Set(distribution.map(entry => entry.id))
+    const files = yield* fs.glob('plugins/*/src/builtin.ts', { root })
+    const declaring = yield* Effect.filter(
+      files,
+      file => Effect.map(fs.readFileString(path.join(root, file)), source => source.includes('notificationKinds:')),
+      reads,
+    )
+    const modules = yield* Effect.forEach(declaring, file => Effect.promise((): Promise<object> => import(path.join(root, file))), reads)
+
+    return modules
+      .flatMap(exported => Object.values(exported))
+      .filter(isEntry)
+      .filter(entry => !shipped.has(entry.id))
+  })
+
+/**
+ * Loaded before any case: the first load of every plugin entry takes seconds on a busy host, and a file's imports are
+ * outside its tests' time limits where a load inside the first case would spend that case's own.
+ */
+const { distribution, registered } = await Effect.runPromise(
+  Effect.gen(function* () {
+    const distribution = yield* distributionBuiltins()
+    const catalog = [...distribution, ...(yield* hostEntries(distribution))]
+    const kinds = yield* Effect.promise(() => installedNotificationKinds(catalog))
+
+    return { distribution, registered: new Map(kinds.map(entry => [entry.kind.id, entry.owner.id])) }
+  }).pipe(Effect.provide(NodeServices.layer)),
+)
+
 describe('notification kinds', () => {
-  const entries = Effect.runSync(Effect.cached(distributionBuiltins()))
-  const registrations = Effect.runSync(
-    Effect.cached(
-      Effect.gen(function* () {
-        const catalog = yield* entries
-        const kinds = yield* Effect.promise(() => installedNotificationKinds(catalog))
-
-        return new Map(kinds.map(entry => [entry.kind.id, entry.owner.id]))
-      }),
-    ),
-  )
-
   it.layer(NodeServices.layer)(it => {
     it.effect('every kind a package declares is registered with the center under its own producer', () =>
       Effect.gen(function* () {
         const declared = yield* declaredKinds
         assert.isAbove(declared.length, 10, 'the scan found the declared kinds')
-        const registered = yield* registrations
         const unregistered = declared
           .filter(kind => registered.get(kind.id) !== kind.producer)
           .map(kind => `${kind.file}: ${kind.id} (producer ${kind.producer})`)
@@ -128,7 +160,6 @@ describe('notification kinds', () => {
       Effect.gen(function* () {
         const defined = yield* definedKinds
         assert.isAbove(defined.length, 15, 'the scan found the defined kinds')
-        const registered = yield* registrations
         const unregistered = defined
           .filter(kind => registered.get(kind.id) !== kind.producer)
           .map(kind => `${kind.file}: ${kind.id} (producer ${kind.producer})`)
@@ -144,7 +175,6 @@ describe('notification kinds', () => {
 
     it.effect('an entry the host drops or replaces to compose its plugin its own way still declares its kinds', () =>
       Effect.gen(function* () {
-        const distribution = yield* entries
         const goals = distribution.find(entry => entry.id === 'goals')
         assert.isDefined(goals)
         const hosted = distribution.filter(entry => entry.id !== 'goals')

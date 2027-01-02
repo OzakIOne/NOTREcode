@@ -17,11 +17,11 @@ const arranged: ReadonlyArray<readonly [slot: string, title: string]> = [
   ['thread.body', 'Thread body'],
   ['thread.composer', 'Composer'],
   ['thread.composer.attachments', 'Composer · attachments'],
-  ['thread.composer.start', 'In the message box'],
+  ['thread.composer.start', 'In the composer'],
   ['thread.composer.end', 'Composer · end'],
   ['thread.composer.dock', 'Composer · dock'],
   ['thread.composer.working', 'Composer · working'],
-  ['thread.composer.meter', 'Under the message box'],
+  ['thread.composer.meter', 'Under the composer'],
   ['shell.phone-bar', 'Phone bottom bar'],
   ['shell.rail-threads', 'Folded sidebar'],
 ]

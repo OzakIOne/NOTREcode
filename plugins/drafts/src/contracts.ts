@@ -375,7 +375,7 @@ export const draftsKept = defineOperation({
   },
   confidential: true,
   description:
-    "Read the caller's own unsent text in one thread's composer, as it is kept for all their devices: the text, how many times it changed (`seq`) and, when it is empty, why (`sent`, `deleted` or `moved` into the thread's shared draft). Only a person may, and only for their own: no agent, not even one acting for them. Read-only.",
+    "Read the caller's own unsent text in one thread's composer, as it is kept for all their devices: the text, how many times it changed (`seq`) and, when it is empty, why (`sent`, `deleted` or `moved` into the thread's shared draft). Only a person may, and only for their own, also in full access: the owner’s own agent may read it too, and no other agent, not even one acting for them. Read-only.",
   input: Schema.Struct({ thread: KeptThread }),
   output: KeptDraft,
   error: DraftStorageFailure,
@@ -425,7 +425,7 @@ export const draftsKeptWatch = defineOperation({
   },
   confidential: true,
   description:
-    "Follow the caller's own unsent text in one thread's composer: the draft as it is kept now, then again each time another device of theirs, or a send, changes it. Only a person may, and only for their own.",
+    "Follow the caller's own unsent text in one thread's composer: the draft as it is kept now, then again each time another device of theirs, or a send, changes it. A person may, and only for their own; the owner’s own agent in full access may too, and no other agent.",
   input: Schema.Struct({ thread: KeptThread }),
   output: KeptDraft,
   error: DraftStorageFailure,

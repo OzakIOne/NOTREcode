@@ -4,7 +4,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import type { ChildProcessSpawner } from 'effect/process'
 import { Clock, Effect, FileSystem, Option, Path, Stream } from 'effect'
-import { type Leftover, leftoverFailure, type LeftoverOwner, type Outcome, type OwnedRecord, type OwnerState } from './contracts.ts'
+import { type Leftover, leftoverFailure, type LeftoverOwner, NotDueReports, type Outcome, type OwnedRecord, type OwnerState } from './contracts.ts'
 import { leftoverStep } from './actions.ts'
 import { isReleasedThroughOwner, leftoversOwnerGone, leftoversRelease, leftoversReleaseCheck, releasedByOwnerKinds } from './contracts.ts'
 import type { Owners } from './owners.ts'
@@ -237,6 +237,8 @@ export const ownedScan = (deps: { readonly owners: Owners }) => (criteria: Crite
     const owned = yield* Effect.forEach(records, record => Effect.map(ownerStateOf(record.owner), state => ({ record, state })), { concurrency: 8 })
     // A thread's cleanup lists every row it owns at any age; a row whose owner is not gone is listed blocked, never removed.
     const listed = owned.filter(({ record, state }) => (thread === null ? state.state === 'gone' && record.startedAt <= cutoff : true))
+    // The rest of a gone owner's records wait out the grace period, and the sweep can say how many and until when.
+    const waiting = thread === null ? owned.filter(({ record, state }) => state.state === 'gone' && record.startedAt > cutoff) : []
     const judged = yield* Effect.forEach(
       listed,
       ({ record, state }) =>
@@ -252,30 +254,36 @@ export const ownedScan = (deps: { readonly owners: Owners }) => (criteria: Crite
       { concurrency: 4 },
     )
 
-    return judged.map(({ record, state, judgement, facts }): Leftover => {
-      const gone = state.state === 'gone'
-      const blocker = gone
-        ? judgement.blocker
-        : `Thread ${thread} is not gone (${state.reason}): archive it first; nothing of an open or unreadable thread is released.`
-      return {
-        id: record.id,
-        kind: 'owned',
-        title: record.title,
-        detail: !gone
-          ? `${record.detail} — started by ${ownerLabel(record.owner)}${whereOf(record)}${record.kind === 'step' ? `; ${judgement.action}` : ''}`
-          : `${record.detail} — started by ${ownerLabel(record.owner)}${whereOf(record)}, which is gone (${state.reason}); ${judgement.action}`,
-        owner: record.owner,
-        ownerGone: gone,
-        since: record.startedAt,
-        path: record.path,
-        removable: blocker === null,
-        blocker,
-        action: judgement.action,
-        ...(judgement.brief === undefined ? {} : { brief: judgement.brief }),
-        ...facts,
-        ...(gone ? {} : { keptAfter: judgement.blocker }),
-      }
-    })
+    return {
+      items: judged.map(({ record, state, judgement, facts }): Leftover => {
+        const gone = state.state === 'gone'
+        const blocker = gone
+          ? judgement.blocker
+          : `Thread ${thread} is not gone (${state.reason}): archive it first; nothing of an open or unreadable thread is released.`
+        return {
+          id: record.id,
+          kind: 'owned',
+          title: record.title,
+          detail: !gone
+            ? `${record.detail} — started by ${ownerLabel(record.owner)}${whereOf(record)}${record.kind === 'step' ? `; ${judgement.action}` : ''}`
+            : `${record.detail} — started by ${ownerLabel(record.owner)}${whereOf(record)}, which is gone (${state.reason}); ${judgement.action}`,
+          owner: record.owner,
+          ownerGone: gone,
+          since: record.startedAt,
+          path: record.path,
+          removable: blocker === null,
+          blocker,
+          action: judgement.action,
+          ...(judgement.brief === undefined ? {} : { brief: judgement.brief }),
+          ...facts,
+          ...(gone ? {} : { keptAfter: judgement.blocker }),
+        }
+      }),
+      notDue: NotDueReports.from(
+        waiting.map(({ record }) => record.startedAt),
+        criteria.olderThanDays,
+      ),
+    }
   }).pipe(Effect.withSpan('leftovers scan owned'), Effect.mapError(leftoverFailure))
 
 /** The command line the operating system reports for `pid`, or `None` when it no longer runs (or cannot be read). */
@@ -428,7 +436,7 @@ const removeRecord = (deps: OwnedDeps, record: OwnedRecord) => {
  */
 export const ownedReap = (deps: OwnedDeps) => (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
   Effect.gen(function* () {
-    const fresh = yield* ownedScan(deps)(input)
+    const fresh = (yield* ownedScan(deps)(input)).items
     const listed = new Set(fresh.filter(item => item.removable).map(item => item.id))
     const blockers = new Map(fresh.flatMap(item => ((item.pictures ?? 0) === 0 || item.blocker === null ? [] : [[item.id, item.blocker] as const])))
     const ledger = new Map((yield* deps.owners.list).map(record => [record.id, record]))

@@ -7,9 +7,15 @@ import { Effect, FileSystem, Path } from 'effect'
  * also serves. An inline `<script>` would need a hash or nonce in that route's policy; none is issued, so it would be
  * refused exactly as the page CSP refused the old `srcdoc` frames. No plugin ships such a page today (the last ones
  * became Effect UI islands, 0146676781dc), but `ui-host` still serves `.html` there: the scan runs over the real tree and
- * a fixture page proves it still flags an inline script and a `src` that names no file.
+ * a fixture page proves it still flags an inline script and a `src` that names no file. A page may name its script by that
+ * route (`/ui/frame/<plugin>/<file>`), which is the same folder, or load the host's own page-state script.
  */
 const roots = ['plugins', 'packages'] as const
+
+/** `frameStatePath` of `@notrecode/runtime-contracts/page-state-script`: served by the host, so no plugin folder holds it. */
+const hostScript = '/ui/frame/notre/state.js'
+
+const routed = /^\/ui\/frame\/[^/]+\/(.+)$/u
 
 const inlineScript = /<script\b([^>]*)>/giu
 
@@ -39,10 +45,12 @@ const guardFindings = Effect.fn('plugin ui/ HTML guard')(function* (root: string
           const src = srcOf(match[1] ?? '')
           return src === undefined ? [] : [src]
         }),
-        src =>
-          fs
-            .exists(path.join(root, path.dirname(file), src))
-            .pipe(Effect.map(exists => (exists ? [] : [`${file}: <script src="${src}"> is not a file beside it`]))),
+        src => {
+          if (src === hostScript) return Effect.succeed([])
+          const served = routed.exec(src)?.[1]
+          const target = served === undefined ? path.join(path.dirname(file), src) : path.join(file.slice(0, file.lastIndexOf('/ui/') + 4), served)
+          return fs.exists(path.join(root, target)).pipe(Effect.map(exists => (exists ? [] : [`${file}: <script src="${src}"> is not a file beside it`])))
+        },
       )
 
       return [...inline.map(entry => `${entry}: inline <script> (move it to a served .js file)`), ...scripts.flat()]
@@ -71,6 +79,8 @@ describe('plugin ui/ HTML', () => {
           'plugins/sample/package.json': JSON.stringify({ name: '@fixture/sample', private: true, type: 'module' }),
           'plugins/sample/ui/good.html': '<script src="./good.js"></script>\n',
           'plugins/sample/ui/good.js': 'export const good = 1\n',
+          'plugins/sample/ui/routed.html':
+            '<script src="/ui/frame/notre/state.js"></script>\n<script src="/ui/frame/sample/good.js"></script>\n<script src="/ui/frame/sample/gone.js"></script>\n',
           'plugins/sample/ui/page.html': '<script>inline()</script>\n<script src="./missing.js"></script>\n',
         }
         for (const [file, content] of Object.entries(files)) {
@@ -82,6 +92,7 @@ describe('plugin ui/ HTML', () => {
         assert.deepStrictEqual(yield* guardFindings(root), [
           'plugins/sample/ui/page.html: inline <script> (move it to a served .js file)',
           'plugins/sample/ui/page.html: <script src="./missing.js"> is not a file beside it',
+          'plugins/sample/ui/routed.html: <script src="/ui/frame/sample/gone.js"> is not a file beside it',
         ])
       }).pipe(Effect.scoped),
     )

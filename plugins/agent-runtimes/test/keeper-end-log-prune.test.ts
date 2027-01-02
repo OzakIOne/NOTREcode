@@ -31,7 +31,7 @@ describe('keeper end logs', () => {
       ])
       const criteria = { kind: 'keeper-log', project: null, olderThanDays: 7 }
       const prune = Effect.gen(function* () {
-        const ids = (yield* kernel.invoke(leftoversScan, criteria)).map(item => item.id)
+        const ids = (yield* kernel.invoke(leftoversScan, criteria)).items.map(item => item.id)
         yield* kernel.invoke(leftoversReap, { ...criteria, ids })
       })
       yield* fs.utimes(path.join(directory, 'session-old.end.jsonl'), 1000, 1000)

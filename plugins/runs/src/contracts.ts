@@ -630,6 +630,12 @@ const ElsewhereThread = Schema.Struct({
   title: Schema.NullOr(Schema.String),
   state: Schema.NullOr(RunState),
   updatedAt: Schema.Number,
+  /**
+   * The hold the owner reported in the words this installation's own rows use: nobody trusts that project yet, so trusting
+   * it is the whole wait (`runs.list`'s `held.untrusted`). Absent for a row whose owner said nothing of a hold, and for one
+   * an older owner answered.
+   */
+  heldUntrusted: Schema.optionalKey(Schema.Boolean),
 })
 
 /**
@@ -696,7 +702,14 @@ export const ElsewhereCacheRow = Schema.Struct({
   owner: Schema.String,
   title: Schema.String,
   fetchedAt: Schema.Number,
-  run: Schema.NullOr(Schema.Struct({ id: Schema.String, status: Schema.String })),
+  run: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      status: Schema.String,
+      /** Whether the owner reported that only its project's trust holds that turn back; absent when it said nothing. */
+      heldUntrusted: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
   team: Schema.NullOr(Schema.String),
   /**
    * The installation a signed host record names for this target, when this installation holds one: a did, never a url.

@@ -8,7 +8,8 @@ import { human } from '@notrecode/kernel-test/invocation'
 import { local } from '@notrecode/runtime'
 import { agentRedactionPlugin } from '@notrecode/threads'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Ref, type Schema, Stream } from 'effect'
+import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Ref, Schema, Stream, Tracer } from 'effect'
+import { CliSubagentCheck } from '../src/cli-subagent-check.ts'
 import { delegationPageTurnChildren, delegationSubagentsWatch, delegationThreadBackgroundJobs, delegationThreadSubagents } from '../src/contracts.ts'
 import { delegationPlugin } from '../src/plugin.ts'
 
@@ -24,6 +25,58 @@ const counting = (read: Ref.Ref<number>) =>
       }),
     ]),
   })
+
+/** A span attribute as the check and its ledger write them: a name, a count, a yes or a no. */
+type Attribute = string | number | boolean | null
+
+/** What a span of the check holds, parsed rather than assumed. */
+const Attributes = Schema.Record(Schema.String, Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])))
+const decodeAttributes = Schema.decodeUnknownOption(Attributes)
+
+/** One span a call left: its name, its parent's name, and the attributes it ended with. */
+interface Recorded {
+  readonly name: string
+  readonly parent: string | null
+  readonly attributes: Readonly<Record<string, Attribute>>
+}
+
+/** The name of the span a child sits under, `null` at the root and for one another process made. */
+const parentName = (parent: Option.Option<Tracer.AnySpan>): string | null =>
+  Option.getOrNull(Option.map(parent, span => (span._tag === 'Span' ? span.name : null)))
+
+/** Keeps every span made under it, and what a test asked to read of them. */
+const recording = () => {
+  const made: Array<Tracer.NativeSpan> = []
+  const tracer = Tracer.make({
+    span: options => {
+      const span = new Tracer.NativeSpan(options)
+      made.push(span)
+
+      return span
+    },
+  })
+
+  return {
+    tracer,
+    /** What the check left, each statement `effect/sql` names `sqlite` beside it. */
+    spans: (): ReadonlyArray<Recorded> =>
+      made
+        .filter(span => span.name !== 'sqlite')
+        .map(span => ({
+          name: span.name,
+          parent: parentName(span.parent),
+          attributes: Option.getOrElse(decodeAttributes(Object.fromEntries(span.attributes)), () => ({})),
+        })),
+  }
+}
+
+/** The attributes a test asked for alone: the ledger puts its own timings beside them, and those change every run. */
+const picked = (spans: ReadonlyArray<Recorded>, keys: ReadonlyArray<string>) =>
+  spans.map(span => ({
+    name: span.name,
+    parent: span.parent,
+    attributes: Object.fromEntries(keys.filter(key => key in span.attributes).map(key => [key, span.attributes[key]] as const)),
+  }))
 
 /** An address this installation hides from agents alone: no secret by its shape, so a person reads it. */
 const address = 'db-7.example'
@@ -218,6 +271,73 @@ describe("a thread's background jobs", () => {
           const agentFirst = yield* started
           assert.strictEqual(yield* commandFor(agentFirst).pipe(asAgent), forAgent)
           assert.strictEqual(yield* commandFor(agentFirst), forPerson)
+        }),
+      ),
+    // Boots the local runtime.
+    15_000,
+  )
+})
+
+describe('the span a CLI subagent check leaves', () => {
+  // 2027-01-02: a server stop named the check in this file and could not tell its read from a busy machine.
+  it.live(
+    'names the check and each read under it, with the thread and what it read',
+    () =>
+      withDelegation(() =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'started one' })
+          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'before' }] })
+          // The marker a CLI subagent leaves in its parent's transcript, as the runtime posts it.
+          yield* kernel.invokeEncoded(messagesSend.id, {
+            thread: thread.id,
+            parts: [
+              { _tag: 'Extension', kind: 'agent.step', data: { runId: 'run-1', step: 0 } },
+              { _tag: 'ToolCall', callId: 'call-1', tool: 'Agent', input: { description: 'Count the apples' } },
+              {
+                _tag: 'Extension',
+                kind: 'agent.subagent',
+                data: { parent: 'call-1', activity: { _tag: 'Started', background: false, name: 'Count the apples', task: null, model: null } },
+              },
+            ],
+          })
+          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'after' }] })
+          const { tracer, spans } = recording()
+          const startedAt = yield* CliSubagentCheck.make().last(thread.id).pipe(Effect.provideService(Tracer.Tracer, tracer))
+          assert.isAbove(startedAt, 0, 'the check found the start of a CLI subagent')
+
+          assert.deepStrictEqual(picked(spans(), ['thread', 'rows', 'found', 'read']), [
+            { name: 'cli subagents check', parent: null, attributes: { thread: thread.id, rows: 2, found: true } },
+            { name: 'cli subagents read', parent: 'cli subagents check', attributes: { thread: thread.id, read: 'newest' } },
+            { name: 'cli subagents read', parent: 'cli subagents check', attributes: { thread: thread.id, read: 'since' } },
+          ])
+        }),
+      ),
+    // Boots the local runtime.
+    15_000,
+  )
+
+  it.live(
+    'answers none for a thread that started none, one span per check, and reads its newest message alone once known',
+    () =>
+      withDelegation(() =>
+        Effect.gen(function* () {
+          const threadId = yield* plainThread(2)
+          const { tracer, spans } = recording()
+          const check = CliSubagentCheck.make()
+          const none = check.none(threadId).pipe(Effect.provideService(Tracer.Tracer, tracer))
+          const keys = ['thread', 'rows', 'found', 'read']
+          assert.isTrue(yield* none, 'a thread that started none answers true')
+          assert.deepStrictEqual(picked(spans(), keys), [
+            { name: 'cli subagents check', parent: null, attributes: { thread: threadId, rows: 1, found: false } },
+            { name: 'cli subagents read', parent: 'cli subagents check', attributes: { thread: threadId, read: 'newest' } },
+            { name: 'cli subagents read', parent: 'cli subagents check', attributes: { thread: threadId, read: 'since' } },
+          ])
+          assert.isTrue(yield* none, 'and the second look answers the same')
+          assert.deepStrictEqual(picked(spans(), keys).slice(3), [
+            { name: 'cli subagents check', parent: null, attributes: { thread: threadId, rows: 1, found: false } },
+            { name: 'cli subagents read', parent: 'cli subagents check', attributes: { thread: threadId, read: 'newest' } },
+          ])
         }),
       ),
     // Boots the local runtime.

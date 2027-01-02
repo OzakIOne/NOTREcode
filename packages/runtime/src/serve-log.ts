@@ -1,6 +1,6 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversScan, leftoversReap, type Leftover } from '@notrecode/runtime-contracts/leftovers'
+import { leftoverFailure, leftoversScan, leftoversReap, NotDueReports, type Leftover } from '@notrecode/runtime-contracts/leftovers'
 import { Clock, Effect, FileSystem, Option, Path } from 'effect'
 
 const identity = (stat: FileSystem.File.Info) =>
@@ -38,11 +38,15 @@ export const serveLogLeftovers = (home: string, fs: FileSystem.FileSystem, path:
   const request = log + '.rotate'
   const scan = Effect.fn('serve log preview')(function* (input: typeof leftoversScan.input.Type) {
     const rows: Leftover[] = []
-    if (input.project !== null || input.thread != null || !path.isAbsolute(home) || !(yield* fs.exists(log)) || (yield* fs.exists(request))) return rows
-    if ((yield* fs.lstat(directory)).type !== 'Directory') return rows
+    const nothing = { items: rows, notDue: NotDueReports.at([]) }
+    if (input.project !== null || input.thread != null || !path.isAbsolute(home) || !(yield* fs.exists(log)) || (yield* fs.exists(request))) return nothing
+    if ((yield* fs.lstat(directory)).type !== 'Directory') return nothing
     const stat = yield* fs.lstat(log)
     const current = identity(stat)
-    if (!current || !stat.size || current.time <= 0 || current.time > (yield* Clock.currentTimeMillis) - input.olderThanDays * 86400000) return rows
+    if (!current || !stat.size || current.time <= 0) return nothing
+    // A log nothing has written to for less than the grace period waits for it: the server may write again any minute.
+    const dueAt = current.time + input.olderThanDays * 86400000
+    if (dueAt > (yield* Clock.currentTimeMillis)) return { items: rows, notDue: NotDueReports.at([dueAt]) }
     rows.push({
       id: 'serve-log:' + current.key,
       kind: 'serve-log',
@@ -56,7 +60,7 @@ export const serveLogLeftovers = (home: string, fs: FileSystem.FileSystem, path:
       sizeBytes: 0,
     })
 
-    return rows
+    return { items: rows, notDue: NotDueReports.at([]) }
   })
   const match = { keys: ['serve-log'] }
   return [
@@ -68,7 +72,7 @@ export const serveLogLeftovers = (home: string, fs: FileSystem.FileSystem, path:
         run: input =>
           Effect.forEach(input.ids, id =>
             Effect.gen(function* () {
-              const fresh = yield* scan(input)
+              const fresh = (yield* scan(input)).items
               if (!fresh.some(row => row.id === id)) return { id, removed: false, message: 'Log changed or rotation already requested. Refresh Leftovers.' }
               yield* fs.writeFileString(request, id.slice('serve-log:'.length), { flag: 'wx', mode: 0o600 })
 

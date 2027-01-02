@@ -3,7 +3,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversOwnerGone, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversOwnerGone, leftoversReap, leftoversScan, NotDueReports } from '@notrecode/leftovers/contracts'
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { Pictures } from '@notrecode/leftovers/pictures'
 import { TextKit } from '@notrecode/runtime-contracts/text'
@@ -103,11 +103,20 @@ const scanWith = (deps: ArtifactLeftoversDeps) => (criteria: Criteria) =>
       const departure = departureOf(artifact)
       return departure !== undefined && departure.since <= cutoff
     })
+    // What the grace period still keeps: the artifact of a thread gone too recently, and a picture reviewed too recently.
+    const waiting = unpinned.flatMap(artifact => {
+      if (isExpired(artifact)) return []
+      const departure = departureOf(artifact)
+      // No thread left it, so no grace period runs: it waits for something other than a date.
+      if (departure === undefined) return []
+
+      return departure.since > cutoff ? [departure.since + criteria.olderThanDays * dayMillis] : []
+    })
     const held = yield* deps.heldAmong(candidates.map(artifact => artifact.id))
     const free = candidates.filter(artifact => !held.has(artifact.id))
     const reviewedAt = yield* reviewedAtOf(free.filter(Pictures.isKept).map(artifact => artifact.id))
 
-    return free.map((artifact): Leftover => {
+    const rows = free.map((artifact): Leftover => {
       const departure = isExpired(artifact) ? undefined : departureOf(artifact)
       const reviewed = reviewedAt.get(artifact.id)
       const picture = Pictures.isKept(artifact) && (reviewed === undefined || reviewed > cutoff)
@@ -133,12 +142,19 @@ const scanWith = (deps: ArtifactLeftoversDeps) => (criteria: Criteria) =>
         sizeBytes: artifact.size,
       }
     })
+    const reviewed = free.flatMap(artifact => {
+      const at = reviewedAt.get(artifact.id)
+
+      return Pictures.isKept(artifact) && at !== undefined && at > cutoff ? [at + criteria.olderThanDays * dayMillis] : []
+    })
+
+    return { items: rows, notDue: NotDueReports.at([...waiting, ...reviewed]) }
   }).pipe(Effect.withSpan('leftovers scan artifacts'), Effect.mapError(leftoverFailure))
 
 const reapWith = (scan: ReturnType<typeof scanWith>) => (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
-    const fresh = yield* scan(input)
+    const fresh = (yield* scan(input)).items
     const byId = new Map(fresh.map(item => [item.id, item]))
     return yield* Effect.forEach(
       input.ids,

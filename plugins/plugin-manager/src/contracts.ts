@@ -253,6 +253,27 @@ export const fillTemplate = (value: Schema.Json, answers: Record.ReadonlyRecord<
 
 export const ScopeSettings = Schema.Struct({ enabled: Schema.NullOr(Schema.Boolean), config: Schema.NullOr(Schema.Json) })
 
+/**
+ * A built-in plugin this installation runs from a copy it changed (`plugins.edit.apply`), and what the last
+ * `installation.update` did with that change: the versions it was made against and the one that ships, whether the copy
+ * holds the newer built-in, and the one command that settles it. Read off the installation's record and the note the carry
+ * left (`builtin-carry.ts`), never off a model's words.
+ */
+export const BuiltinEditDetail = Schema.Struct({
+  /** The version of the built-in your copy was made against, and the one this installation ships now; `null` where its package does not say. */
+  changed: Schema.NullOr(Schema.String),
+  ships: Schema.NullOr(Schema.String),
+  state: Schema.Literals(['carried', 'conflict', 'waiting']).annotate({
+    description:
+      '`carried`: your change is in the version that ships. `conflict`: both changed the same files, so your copy still runs what it did. `waiting`: the version that ships is newer than the one your copy was made against, and nothing has carried the change over it yet.',
+  }),
+  /** The files that disagree, relative to the plugin folder; empty unless `state` is `conflict`. */
+  conflicts: Schema.Array(Schema.String),
+  /** One sentence in a person's words: what runs, both versions, and the one command that settles it. */
+  message: Schema.String,
+})
+export type BuiltinEditDetail = typeof BuiltinEditDetail.Type
+
 export const PluginDetail = Schema.Struct({
   ...PluginSummary.fields,
   /** The configuration the plugin runs with (`null`: its defaults). */
@@ -270,6 +291,8 @@ export const PluginDetail = Schema.Struct({
   pitch: Schema.NullOr(Schema.String),
   /** Its catalog page's `## Use cases`: real situations it is for, each `**Name**: what happens` (Markdown). */
   useCases: Schema.Array(Schema.String),
+  /** A built-in this installation runs from a copy it changed; `null` when it runs as it ships. */
+  builtinEdit: Schema.NullOr(BuiltinEditDetail),
 })
 export type PluginDetail = typeof PluginDetail.Type
 
@@ -295,7 +318,7 @@ export const pluginsInfo = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'One plugin in detail: config and its JSON Schema, what each config file says, requirements, lock entry, onboarding steps, and its catalog pitch and use cases.',
+    'One plugin in detail: config and its JSON Schema, what each config file says, requirements, lock entry, onboarding steps, its catalog pitch and use cases, and what a change this installation made to a built-in plugin is made against, which version ships now and the one command that settles them.',
   input: Schema.Struct({ id: Schema.String }),
   output: PluginDetail,
   error: PluginManagerError,
@@ -401,7 +424,10 @@ export const EditDraft = Schema.Struct({
   plugin: Schema.String,
   /** The folder to edit: it holds `files/`, a copy of the tree that runs, and `draft.json`. */
   directory: Schema.String,
-  /** The integrity of the version that runs, which the draft started from. */
+  /**
+   * What the draft started from: the integrity of the version that runs, or the hash of the files a built-in's package
+   * folder holds.
+   */
   base: Schema.String,
   /** The version of the plugin the draft holds. */
   version: Schema.String,
@@ -425,9 +451,9 @@ export const pluginsEditStart = defineOperation({
   // A draft changes nothing that runs, so it is served like a read: an agent, the page and the CLI take it without asking.
   exposure: ['default'],
   description:
-    'Copy the version of an installed plugin that runs into a draft folder an agent may edit (`files/`), and say where it is and which version it started from. It changes nothing that runs and asks no one: only `plugins.edit.apply` puts a draft live. Calling it again on the same folder returns that draft; when another version runs since, the files you changed are moved beside it (`<draft>.<old base>`, named in `kept`) and the draft is copied from the version that runs now — nothing is deleted. The default folder is `<root>/.notrecode/plugin-drafts/<id>`, where `root` is the folder the calling thread works in (`workspace.root`, a per-thread workspace where one exists) and the server’s own folder only when the thread names none; a caller that is not a person may name the default folder or one inside that root, and any other folder is refused. A built-in plugin and a plugin this installation does not have are refused with what to do instead. Runs only when a person asked.',
+    'Copy what a change to a plugin starts from into a draft folder an agent may edit (`files/`): the version of an installed plugin that runs, or the source of a built-in plugin — the package folder this checkout holds when this build runs from one, without the dependencies or the folders a build wrote into, else its own files at the commit this release was built from, fetched and checked against the index that build wrote, the same lookup `plugins.anatomy` answers its `source` folder from, one file whose hash differs or one that does not answer refusing the whole fetch and keeping nothing (offline, a build with no index or a failed fetch refuses with the next step). It says where the draft is and which version it started from; `base` is what it started from: the integrity of the version that runs, the hash of the files a built-in’s package folder held when it was copied, or the commit the release records. It changes nothing that runs and asks no one: only `plugins.edit.apply` puts a draft live. Calling it again on the same folder returns that draft; when the version that runs, or a built-in’s source, changed since, the files you changed are moved beside it (`<draft>.<old base>`, named in `kept`) and the draft is copied again — nothing is deleted. The default folder is `<root>/.notrecode/plugin-drafts/<id>`, where `root` is the folder the calling thread works in (`workspace.root`, a per-thread workspace where one exists) and the server’s own folder only when the thread names none; a caller that is not a person may name the default folder or one inside that root, and any other folder is refused. A plugin this installation does not have is refused with what to do instead. Runs only when a person asked.',
   input: Schema.Struct({
-    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin to change.' }),
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed or built-in plugin to change.' }),
     directory: Schema.optionalKey(
       Schema.String.annotate({
         description:
@@ -443,12 +469,12 @@ export const pluginsEditApply = defineOperation({
   id: 'plugins.edit.apply',
   kind: 'mutation',
   // Its own admit guard asks (`mayEditApply`): the card quotes the person's words and names the plugin, which a fixed
-  // `asksAs` sentence cannot.
+  // `asksAs` sentence cannot. In full access the owner's own agent takes the step, and `PersonGate.tell` tells them.
   exposure: ['admin'],
   description:
-    "Check a draft and make it the version that runs: the request must be a message a person wrote in that thread, the draft must start from the version that runs, its manifest and permissions must hold (an added permission fails with PluginPermissionsMissing) and its own tests under `test/` must pass; then the draft goes live, make before break, and the change is recorded with the person's words. An agent's call puts it to a person first, every time: the card names the plugin and quotes what they wrote, so a message that asked for something else is answered no and nothing changes; the installation's approval mode decides, as it does for every other write, so full access asks nobody. `grant` is a person's to give: a caller that is not a person and adds a right is refused with PluginPermissionsMissing, naming the page and the command the person runs. A failed load leaves the previous version running. Runs only when a person asked.",
+    "Check a draft and make it the version that runs: the request must be a message a person wrote in that thread, the draft must start from the version that runs, its manifest and permissions must hold (an added permission fails with PluginPermissionsMissing) and its own tests under `test/` must pass; then the draft goes live, make before break, and the change is recorded with the person's words. Outside full access an agent's call puts it to a person first: the card names the plugin and quotes what they wrote, so a message that asked for something else is answered no and nothing changes. In full access the owner's own agent may take this step, and the owner gets a notice naming the plugin, each permission the change adds and the command that undoes it. `grant` is a person's to give: a caller that is not a person and adds a right is refused with PluginPermissionsMissing, naming the page and the command the person runs. A failed load leaves the previous version running. A built-in plugin's draft is copied into this installation's own folder for edited built-ins, named by the hash of the files that passed those checks, and written into its record: nothing reloads, that copy runs from the next start, and `next` names that restart. The draft stays yours to edit, and neither a later edit of it nor a draft started again on another base changes what runs until an apply records another copy. Its copy keeps the built-in's own manifest and rights, so a right or a dependency it adds changes nothing, and the card names them: the agent's call is put to the person as an installed plugin's is, and a `grant` is refused since there is no right to give. Runs only when a person asked.",
   input: Schema.Struct({
-    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin whose draft to apply.' }),
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed or built-in plugin whose draft to apply.' }),
     directory: Schema.optionalKey(Schema.String.annotate({ description: 'The draft folder `plugins.edit.start` answered; default the one it uses.' })),
     request: EditRequest,
     summary: Schema.NonEmptyString.annotate({ description: 'One line saying what the change does, in the words the person reads back.' }),
@@ -461,14 +487,17 @@ export const pluginsEditApply = defineOperation({
   }),
   output: Schema.Struct({
     plugin: Schema.String,
-    /** The integrity that ran before. */
+    /** The files that ran before: the integrity that ran, or the hash of a built-in's files. */
     from: Schema.String,
-    /** The integrity that runs now. */
+    /** The files that run now: the integrity of the version that runs, or the hash of the copy a built-in starts next. */
     to: Schema.String,
-    /** The number of this change: 1 is the first one this installation made to the plugin. */
-    version: Schema.Int,
-    generation: GenerationChange,
+    /** The number of this change: 1 is the first one this installation made to the plugin. Absent for a built-in, whose record holds one copy and numbers none. */
+    version: Schema.optionalKey(Schema.Int),
+    /** The generation a running plugin moved to. Absent for a built-in: nothing reloads, and its copy starts with the next server. */
+    generation: Schema.optionalKey(GenerationChange),
     summary: Schema.String,
+    /** The one step that starts a built-in's copy, since a built-in cannot be swapped while it serves: a restart, and how. */
+    next: Schema.optionalKey(Schema.String),
   }),
   error: PluginManagerError,
 })
@@ -479,7 +508,7 @@ export const pluginsEditUndo = defineOperation({
   asksAs: 'puts a plugin version back',
   exposure: ['admin'],
   description:
-    "Put back a version of an installed plugin this installation changed, from the copy it keeps: the one before this change (default), the author's original, or the numbered change `plugins.edit.apply` answered. It writes that version's lock entry and its shim as one generation and moves no other plugin. An undo is recorded too, so it can be undone. An agent's call asks a person first, every time, unless the installation runs in full access. Runs only when a person asked.",
+    "Put back a version of an installed plugin this installation changed, from the copy it keeps: the one before this change (default), the author's original, or the numbered change `plugins.edit.apply` answered. It writes that version's lock entry and its shim as one generation and moves no other plugin. An undo is recorded too, so it can be undone. An agent's call asks a person first, every time, unless the installation runs in full access. A built-in plugin keeps one copy and numbers nothing, so its undo drops that entry from the installation's record of edited built-ins: the built-in runs the version notrecode ships from the next start, nothing reloads, `next` names that restart, and a change number is refused. Runs only when a person asked.",
   input: Schema.Struct({
     plugin: Schema.NonEmptyString.annotate({ description: 'The id of the edited plugin.' }),
     to: Schema.optionalKey(
@@ -492,11 +521,16 @@ export const pluginsEditUndo = defineOperation({
   }),
   output: Schema.Struct({
     plugin: Schema.String,
+    /** The files that ran before: the integrity that ran, or the hash of the copy a built-in ran. */
     from: Schema.String,
+    /** The files that run now: the integrity put back, or the hash of a built-in's own files from its next start. */
     to: Schema.String,
-    /** The number of this change: undoing is a change of its own, with the version it put back. */
-    version: Schema.Int,
-    generation: GenerationChange,
+    /** The number of this change: undoing is a change of its own, with the version it put back. Absent for a built-in, whose undo drops the one copy its record holds. */
+    version: Schema.optionalKey(Schema.Int),
+    /** The generation a running plugin moved to. Absent for a built-in: nothing reloads, and the built-in serves again from the next server. */
+    generation: Schema.optionalKey(GenerationChange),
+    /** The one step that runs the built-in again: a restart, since a built-in cannot be swapped while it serves. */
+    next: Schema.optionalKey(Schema.String),
   }),
   error: PluginManagerError,
 })
@@ -586,6 +620,28 @@ export const PluginIncoming = Schema.Struct({
 })
 export type PluginIncoming = typeof PluginIncoming.Type
 
+/**
+ * What the read keeps beside the merge it stored (`plugin-updates/<id>/incoming/<hash>.json`, never in the tree that would
+ * go live): the version it read, the author's version this installation's change started from, the hash of the merged tree
+ * as it was written, the author's own lock entry so a later read knows where the version it built on came from, and each
+ * disagreement the merge left. `plugins.edit.integrate` binds to exactly this and to nothing it would fetch again.
+ */
+export const StoredUpdate = Schema.Struct({
+  plugin: Schema.String,
+  /** The version the author published, as its manifest names it. */
+  version: Schema.String,
+  /** The author's version this installation's change started from: what the merge carried that change across. */
+  base: Schema.String,
+  /** The tree that ran when this merge was read: anything else running now is another change, which this no longer fits. */
+  edit: Schema.String,
+  /** `sha256-…` over the merged tree as it was stored: a file changed since the read no longer matches it. */
+  merged: Schema.String,
+  /** The author's lock entry, so a later read fetches the version this merge was built on. */
+  original: LockEntry,
+  conflicts: Schema.Array(IncomingConflict),
+})
+export type StoredUpdate = typeof StoredUpdate.Type
+
 export const pluginsEditIncoming = defineOperation({
   id: 'plugins.edit.incoming',
   kind: 'query',
@@ -597,6 +653,35 @@ export const pluginsEditIncoming = defineOperation({
     "Read the author's update for a plugin this installation changed: fetch the author's newest version from the source plugins.lock.json records for it (never an address a caller gives), check it, and merge it with the version that runs — file by file against the author's version your change started from: take theirs where you changed nothing, yours where they did, either where both changed it the same way, and a text merge where both changed different lines. Answers the version, its hash, the author's notes when it ships a `CHANGELOG.md`, the permissions it asks for beyond what you grant, the plugins it requires and the running version does not, the size of the author's change, every file's outcome, each conflict's kind with the lines it touches, and what the source check only flagged. A text conflict is data, never markers written into a file. Nothing from that version runs, its tests included: it is read as inert files in a private folder, and the merge is kept under the plugin manager's storage keyed by its hash, so a later step can bind to exactly this version. It changes nothing that runs. A plugin you did not change, and an author who published nothing new, are answers, not errors.",
   input: Schema.Struct({ plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin you changed.' }) }),
   output: PluginIncoming,
+  error: PluginManagerError,
+})
+
+export const pluginsEditIntegrate = defineOperation({
+  id: 'plugins.edit.integrate',
+  kind: 'mutation',
+  // Its own admit guard asks (`mayIntegrate`): the card names the plugin and the version that comes in, which a fixed
+  // `asksAs` sentence cannot. In full access the owner's own agent takes the step, and `PersonGate.tell` tells them.
+  exposure: ['admin'],
+  description:
+    "Put the author's update a person agreed to live: exactly the version `plugins.edit.incoming` read, named by the hash it answered, merged with the change this installation made. Nothing is fetched here and no other version can go live. Refused, each with the step that follows: a hash no read of this plugin stored (the author published another version since, or this one was never read), a merge a file changed in since that read, an author's update the change that runs no longer sits on (another version went live in between), and a merge that leaves the two sides disagreeing on a file. The merge already carries your change across the author's version, so the permissions it asks for beyond what you grant are granted as part of this step, and its manifest is checked before anything moves. It goes live make before break through the same path a draft does, one plugin and one generation, and a failed load leaves the version that runs. It is recorded as a change of the plugin, so `plugins.edit.undo` puts back the version the update came in over. In full access the owner's own agent may take this step, and the owner gets a notice naming the plugin, the version, each new permission and the command that undoes it; in every other mode an agent's call asks a person first. Runs only when a person asked.",
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin you changed.' }),
+    integrity: Schema.NonEmptyString.annotate({
+      description: "The hash `plugins.edit.incoming` answered for the author's update (`update.integrity`): exactly that version goes live, never another one.",
+    }),
+  }),
+  output: Schema.Struct({
+    plugin: Schema.String,
+    /** The version that ran before. */
+    from: Schema.String,
+    /** The version that runs now: the author's version with your change carried across it. */
+    to: Schema.String,
+    /** The version the author published, as its manifest names it. */
+    version: Schema.String,
+    /** The number of this change in the plugin's record: `plugins.edit.undo` takes it, and `previous` undoes it. */
+    change: Schema.Int,
+    generation: GenerationChange,
+  }),
   error: PluginManagerError,
 })
 
@@ -646,23 +731,26 @@ export type PluginUiReach = typeof PluginUiReach.Type
 /**
  * Where the source a person edits lives, so an agent asked to change a plugin starts in the right folder instead of
  * guessing (plans/work/plugin-source.md, step 2). `installed`: the content folder of the version that runs; `builtin`:
- * the folder of this repository the built-in comes from; `unknown`: this build cannot say, and `note` says why.
+ * the folder of this repository the built-in comes from, or on a release (which carries no checkout) the folder its own
+ * files are fetched into at the commit that release records; `unknown`: this build cannot say, and `note` says why.
  */
 export const PluginEditableSource = Schema.Struct({
   kind: Schema.Literals(['installed', 'builtin', 'unknown']).annotate({
     description:
-      '`installed` (a content folder of this installation), `builtin` (a folder of this repository) or `unknown` (this build cannot say where its source is).',
+      '`installed` (a content folder of this installation), `builtin` (a folder of this repository, or the folder a release fetched its built-in’s files into) or `unknown` (this build cannot say where its source is).',
   }),
   directory: Schema.NullOr(Schema.String).annotate({
-    description: 'The absolute folder holding the source, the one to edit; `null` when this build cannot say, never an empty string.',
+    description:
+      'The absolute folder holding the source, the one to read; on a release, the folder a built-in’s own files were fetched into, which `plugins.edit.start` copies into the draft you change. `null` when this build cannot say, never an empty string.',
   }),
   entry: Schema.NullOr(Schema.String).annotate({
     description:
       'The module that starts the plugin, relative to `directory` as its manifest writes it (`src/greeter.ts`); `null` when unknown or when the plugin declares none.',
   }),
-  /** Why the folder is unknown, or what to read before editing it; `null` when the folder is known. */
+  /** Why the folder is unknown, or what to read before editing it; `null` when the folder needs neither. */
   note: Schema.NullOr(Schema.String).annotate({
-    description: 'One sentence for the unknown case (a plugin file, a release without a checkout) or what to read first; `null` when the folder is known.',
+    description:
+      'For the unknown case, why (a plugin file, a release whose files could not be fetched) and the next step to take; when the folder is known, what to read before changing it; `null` when it needs neither.',
   }),
 })
 export type PluginEditableSource = typeof PluginEditableSource.Type
@@ -694,7 +782,7 @@ export const PluginAnatomy = Schema.Struct({
   }),
   source: Schema.optionalKey(PluginEditableSource).annotate({
     description:
-      'Where the source a person edits is: the content folder of the version that runs, or the folder of this repository a built-in comes from. Read it before changing a plugin.',
+      'Where the source a person edits is: the content folder of the version that runs, the folder of this repository a built-in comes from, or on a release (which carries none) the folder its own files were fetched into. Read it before changing a plugin.',
   }),
   guide: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -708,8 +796,16 @@ export const pluginsAnatomy = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    "What one plugin is made of and what it reaches: the operations it serves, its contributions to other plugins' operations by phase, the UI it adds (panels, slot items, Settings pages, page commands), its CLI commands and TUI screens, its setting keys, the plugins it requires and the ones that depend on it. It also says where the source a person edits is (`source`: the content folder of the version that runs, or the folder of this repository a built-in comes from) and where the author guide is (`guide`): an agent asked to change a plugin starts there.",
-  input: Schema.Struct({ id: Schema.String.annotate({ description: 'The plugin id, as `plugins.list` shows it.' }) }),
+    "What one plugin is made of and what it reaches: the operations it serves, its contributions to other plugins' operations by phase, the UI it adds (panels, slot items, Settings pages, page commands), its CLI commands and TUI screens, its setting keys, the plugins it requires and the ones that depend on it. It also says where the source a person edits is (`source`: the content folder of the version that runs, the folder of this repository a built-in comes from, or on a release — which ships a built-in's code and none of its files — the folder its files are fetched into at the commit that release records, every sha256 checked against the index its build wrote) and where the author guide is (`guide`): an agent asked to change a plugin starts there. Reading it downloads nothing and writes no folder: a release answers the folder its files are already in, and an agent asks for the source with `fetchSource: true` (`notre plugins anatomy <id> --fetch-source`), which fetches and checks them once. A file whose hash differs, a file the commit does not hold and an address that answers nothing are answered as `unknown` with the next step, and nothing of them is kept.",
+  input: Schema.Struct({
+    id: Schema.String.annotate({ description: 'The plugin id, as `plugins.list` shows it.' }),
+    fetchSource: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Fetch a built-in plugin's own files on a release that carries none, and check every sha256 against the index its build wrote; the folder is answered from where they are kept, and a second read uses it. Off by default: reading a plugin's anatomy for a page or a list downloads nothing and writes no folder.",
+      }),
+    ),
+  }),
   output: PluginAnatomy,
   error: PluginManagerError,
 })
@@ -2448,6 +2544,7 @@ export const operations = [
   pluginsEditApply,
   pluginsEditUndo,
   pluginsEditIncoming,
+  pluginsEditIntegrate,
   pluginsRemove,
   pluginsEnable,
   pluginsDisable,

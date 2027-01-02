@@ -1,7 +1,8 @@
 import { Host } from '@notrecode/host'
 import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { PersonGate } from '@notrecode/runtime-contracts/person-only'
+import { type PersonGateStep, PersonGate } from '@notrecode/runtime-contracts/person-only'
+import { onSubscription, tellOnceSpent } from './subscription.ts'
 import { Secrets } from '@notrecode/runtime-contracts/secrets'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
@@ -34,13 +35,16 @@ import { evalsPanel } from './ui-metadata.ts'
  * cost, tokens and time stored per run. Inspect AI's task / solver / scorer split on NOTREcode's own CLI
  * (plans/work/agent-profiles-and-evals.md §5).
  */
-/** An eval spends an account or a paid model: only a person starts it, also in full access. */
-const askStep = {
+/**
+ * A judge call billed per use is a person's step, also in full access. One on a subscription account spends quota, so the
+ * owner's own agent in full access may start it, and the owner is told once it spent something, also when it failed.
+ */
+const askStep = (subscription: boolean): PersonGateStep => ({
   operation: evalsAsk.id,
   step: 'run it with `notre evals ask`',
-  undo: 'stop the run from the Evals panel and delete its results',
-  stays: 'money',
-} as const
+  undo: subscription ? 'nothing takes back a turn already spent on the subscription account' : 'stop the run from the Evals panel and delete its results',
+  ...(subscription ? {} : { stays: 'money' as const }),
+})
 
 export const evalsPlugin = (options: EvalsOptions = {}) =>
   definePlugin({
@@ -70,9 +74,14 @@ export const evalsPlugin = (options: EvalsOptions = {}) =>
         contribute(evalsResults).impl({ name: 'sqlite', strength: 'default', run: runner.read }),
         contribute(evalsAsk).admit({
           name: 'person-only',
-          guard: () => PersonGate.require(askStep),
+          guard: input => Effect.flatMap(onSubscription([input.judge]), subscription => PersonGate.require(askStep(subscription))),
         }),
-        contribute(evalsAsk).impl({ name: 'judge', strength: 'default', run: runner.ask }),
+        contribute(evalsAsk).impl({
+          name: 'judge',
+          strength: 'default',
+          run: input =>
+            Effect.flatMap(onSubscription([input.judge]), subscription => runner.ask(input).pipe(tellOnceSpent({ subscription, step: askStep(true) }))),
+        }),
         contribute(evalsRoutes).impl({ name: 'accounts', strength: 'default', run: () => runner.routes }),
         contribute(evalsProgress).impl({ name: 'memory', strength: 'default', run: runner.progress }),
         exposures,

@@ -29,11 +29,12 @@ const layout = Effect.fn('web session layout')(function* (artifactsRoot?: string
     dev: path.join(root, 'src', 'dev.ts'),
     artifacts,
     // The artifacts are committed reference screenshots: a test run must not rewrite them. Refresh them on purpose with
-    // `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts`.
-    shoot: (page: Page, name: string) =>
+    // `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts`. `area` names the one element to
+    // picture, for a shot of a part of the page (a card's chrome) rather than the whole of it.
+    shoot: (page: Page, name: string, area?: string) =>
       screenshots
         ? Effect.gen(function* () {
-            const bytes = yield* takePicture(page)
+            const bytes = yield* takePicture(page, area)
             yield* writeScreenshotReported({ file: path.join(artifacts, name), bytes })
           })
         : Effect.void,
@@ -341,6 +342,8 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
    * `serviceWorkers: 'block'` keeps the app's offline worker out: a page whose documents a test rewrites through
    * `page.route` needs it, because Playwright never routes a request the worker answers (playwright#1090).
    * `navigationTimeout` raises the `goto` budget for a test that navigates a cold dev server on a loaded host.
+   * `timezoneId` is the browser's own zone (the server's `TZ` does not reach the page): a test that pins a clock time
+   * names the same zone for every page it takes a picture of.
    */
   const openAt = (
     viewport: Viewport,
@@ -350,6 +353,7 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
       readonly navigationTimeout?: number
       /** Listeners a test attaches before the first request of the page: a request made while it loads is seen too. */
       readonly beforeLoad?: (page: Page) => void
+      readonly timezoneId?: string
     } = {},
   ) =>
     Effect.promise(async () => {
@@ -360,6 +364,7 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
         hasTouch: viewport.touch ?? false,
         isMobile: viewport.touch ?? false,
         serviceWorkers: options.serviceWorkers ?? 'allow',
+        ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
       })
       await remember(page)
       page.on('pageerror', error => pageErrors.push(error.message))

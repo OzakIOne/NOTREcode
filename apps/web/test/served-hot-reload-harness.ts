@@ -38,7 +38,7 @@ const cliEntry = `${repoRoot}/apps/cli/src/main.ts`
 const webBuild = `${repoRoot}/apps/web/src/build.ts`
 export const launcherMetadata = `${repoRoot}/plugins/launcher/src/ui-metadata.ts`
 export const launcherPlugin = `${repoRoot}/plugins/launcher/src/plugin.ts`
-export const launcherDescription = 'Choose a view to open here.'
+export const launcherDescription = 'Choose a panel to open here.'
 export const threadListView = `${repoRoot}/plugins/threads/src/ui/thread-list.ts`
 export const kernelEntry = `${repoRoot}/packages/kernel/src/kernel.ts`
 /** The `--hot` watcher: core code a server imports only once its kernel booted, after every built-in. */

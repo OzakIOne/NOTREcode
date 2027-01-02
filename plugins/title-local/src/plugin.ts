@@ -5,25 +5,25 @@ import { ThreadTitleUnavailable, type ThreadTitleSuggestion, threadsSuggestTitle
 import { firstExchangeMessages, firstExchangeOf, textOf } from '@notrecode/thread-titles/exchange'
 import { openHealth, reportHealth } from '@notrecode/runtime-contracts/health'
 import { messagesList } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Option, Path, Schema, Semaphore } from 'effect'
+import { Duration, Effect, FileSystem, Path, RcRef, Schema, type Scope, Semaphore } from 'effect'
 import { type TitleSession, titleCandidates } from './beam.ts'
-import { defaultSize, defaultThreads, type TitleLocalConfig, type TitleModelSize } from './config.ts'
+import { defaultKeepMinutes, defaultSize, defaultThreads, type TitleLocalConfig, type TitleModelSize } from './config.ts'
 import { openOnnxTitleSession, TitleModelUnavailable } from './onnx-session.ts'
 import { pickTitle } from './picker.ts'
 import { SentencePiece, type Tokenizer } from './tokenizer.ts'
 
 /** What answers titles: a session over the model and the tokenizer of the same folder. */
-export interface TitleModel {
+interface TitleModel {
   readonly session: TitleSession<TitleModelUnavailable>
   readonly tokenizer: Tokenizer
 }
 
-/** Opens the model `size` from its subfolder of the model folder. */
+/** Opens the model `size` from its subfolder of the model folder; closing the scope frees its memory. */
 export type OpenTitleModel = (
   folder: string,
   size: TitleModelSize,
   threads: number,
-) => Effect.Effect<TitleModel, TitleModelUnavailable, FileSystem.FileSystem | Path.Path>
+) => Effect.Effect<TitleModel, TitleModelUnavailable, FileSystem.FileSystem | Path.Path | Scope.Scope>
 
 const ModelShape = Schema.Struct({ num_heads: Schema.Int, d_kv: Schema.Int, vocab_size: Schema.Int })
 
@@ -83,7 +83,7 @@ const reportLoaded = openHealth(source => source === healthSource).pipe(
   ),
 )
 
-const noFolder = new ThreadTitleUnavailable({
+const noFolder = new TitleModelUnavailable({
   message: 'no folder holds the local title models',
   hint: 'Set Settings › Plugins › Local titles › Folder (`notre config set plugins.builtin.title-local.config.folder <folder>`), or turn Local titles off.',
 })
@@ -91,7 +91,8 @@ const noFolder = new ThreadTitleUnavailable({
 /**
  * Local titles: replaces the title source of `thread-titles` with a small T5 model run on this machine, its beam titles
  * checked by the picker. It names a thread from the first message a person wrote, the text it was trained on, for an
- * automatic title and for one asked for alike. Off by default; the model loads on the first title and stays loaded.
+ * automatic title and for one asked for alike. Off by default; the model loads on the first title and is freed once no title
+ * was asked for during `keepMinutes`.
  */
 export const titleLocalPlugin = (config: TitleLocalConfig = {}, open: OpenTitleModel = openFolderModel) =>
   definePlugin({
@@ -99,26 +100,20 @@ export const titleLocalPlugin = (config: TitleLocalConfig = {}, open: OpenTitleM
     version: '0.1.0',
     setup: Effect.gen(function* () {
       const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>()
-      const loading = yield* Semaphore.make(1)
-      /** Kept once it loaded; a failed load is not kept, so installing the runtime or fixing the folder needs no restart. */
-      let loaded = Option.none<TitleModel>()
-      const model = (folder: string) =>
-        loading.withPermit(
-          Effect.suspend(() =>
-            Option.isSome(loaded)
-              ? Effect.succeed(loaded.value)
-              : open(folder, config.size ?? defaultSize, config.threads ?? defaultThreads).pipe(
-                  Effect.tap(opened => Effect.sync(() => (loaded = Option.some(opened)))),
-                  Effect.tap(() => reportLoaded),
-                  Effect.tapError(reportUnloaded),
-                ),
-          ),
-        )
+      const folder = config.folder
+      /** One title at a time: each one under way needs its own working memory. */
+      const writing = yield* Semaphore.make(1)
+      /** A failed load is not kept, so installing the runtime or fixing the folder needs no restart. */
+      const model = yield* RcRef.make({
+        acquire:
+          folder === undefined
+            ? Effect.fail(noFolder)
+            : open(folder, config.size ?? defaultSize, config.threads ?? defaultThreads).pipe(Effect.tap(() => reportLoaded)),
+        idleTimeToLive: Duration.minutes(config.keepMinutes ?? defaultKeepMinutes),
+      })
 
       const suggest = (input: typeof threadsSuggestTitle.input.Type) =>
         Effect.gen(function* () {
-          const folder = config.folder
-          if (folder === undefined) return yield* reportUnloaded(noFolder).pipe(Effect.andThen(Effect.fail(noFolder)))
           const kernel = yield* Kernel
           const page = yield* kernel.invoke(messagesList, { thread: input.thread, order: 'asc', limit: firstExchangeMessages })
           const exchange = firstExchangeOf(page.messages)
@@ -128,8 +123,12 @@ export const titleLocalPlugin = (config: TitleLocalConfig = {}, open: OpenTitleM
               hint: 'Send the thread its first message, then ask for a title again.',
             })
           const message = textOf(exchange.prompt)
-          const { session, tokenizer } = yield* model(folder)
-          const candidates = yield* titleCandidates(session, tokenizer, message)
+          const candidates = yield* RcRef.get(model).pipe(
+            Effect.tapError(reportUnloaded),
+            Effect.flatMap(({ session, tokenizer }) => titleCandidates(session, tokenizer, message)),
+            Effect.scoped,
+            writing.withPermit,
+          )
           const picked = pickTitle(candidates, message)
           yield* Effect.annotateCurrentSpan({ 'title.candidates': candidates.length, 'title.passed': picked.passed })
           if (picked.title === '')

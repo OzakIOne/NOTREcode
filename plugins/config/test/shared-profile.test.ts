@@ -56,7 +56,7 @@ const setup = (fixture: Fixture = {}) =>
     const profiles = makeProfileService({ ...options, config, packs: Effect.succeed(null) })
     /** The runtime's own boot merge for this home and project (what `local` loads). */
     const boot = (env: Readonly<Record<string, string>> = {}) =>
-      ConfigLayers.load({ project, includeProject: fixture.trusted ?? true, store }).pipe(
+      ConfigLayers.load({ project, includeProject: fixture.trusted ?? true, store, homeSettings: registry.homeSettings }).pipe(
         Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, ...fixture.env, ...env } })),
       )
     return { config, profiles, boot, home, project, store }
@@ -145,7 +145,7 @@ describe('a shared profile never chooses a model or names a machine path', () =>
         },
       },
     })
-    assert.deepStrictEqual(UserProfiles.sharedProblem({ document, project: '/repo' }), {
+    assert.deepStrictEqual(UserProfiles.sharedProblem({ document, project: '/repo', homeSettings: new Map() }), {
       kind: 'secret',
       path: 'config.plugins.builtin.models.config.accounts.0.key',
       value: null,

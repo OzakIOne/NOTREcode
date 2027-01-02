@@ -98,7 +98,8 @@ const slow = new Set([
  * A file's parts, two at a time: two concurrent rows, each with its parts in turn, so list them in the order that keeps the rows
  * about as long. More at once made parts outlast their limit on a loaded host. Concurrent blocks of two parts do not do it: vitest
  * runs neighbouring concurrent blocks together (its `maxConcurrency`). A file over 90 s is left out of every landing gate, so the
- * parts are in three: `detached`, `detached-queue` and `detached-gate`; those about processes are in `detached.system.test.ts`.
+ * parts are in four: `detached`, `detached-host`, `detached-queue` and `detached-gate`; those about processes are in
+ * `detached.system.test.ts`.
  */
 export const stubRows = (title: string, parts: Readonly<Record<string, number>>) => {
   for (const row of [0, 1])

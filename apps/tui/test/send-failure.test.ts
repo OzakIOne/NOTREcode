@@ -11,10 +11,10 @@ import { TuiModel, type Model, type Msg } from '../src/app/model.ts'
 import { PromptHistory } from '../src/app/prompt-history.ts'
 import { Text } from '../src/render/text.ts'
 import { makeInputDecoder } from '../src/input/keys.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { charInput, keyInput, makeRawDriver, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['threads', 'runs'])
+await loadedBoot()
 
 /**
  * A send the kernel refuses gives the draft back: the composer cleared when the prompt went out holds exactly what it
@@ -104,7 +104,7 @@ interface Scene {
 const scene = <A, E>(titles: ReadonlyArray<string>, use: (scene: Scene) => Effect.Effect<A, E>) =>
   Effect.gen(function* () {
     const home = yield* scratchHome({})
-    const connection = yield* bootedConnection({ home, project: null, capabilities: [], onlyBuiltins: builtins, plugins: [refusingSend] })
+    const connection = yield* bootedConnection({ home, project: null, capabilities: [], plugins: [refusingSend] })
     yield* Effect.addFinalizer(() => connection.close)
     const threads: Array<Thread> = []
     for (const title of titles) threads.push(yield* connection.invoke(threadsCreate, { title }))

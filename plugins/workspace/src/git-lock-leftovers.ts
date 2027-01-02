@@ -2,7 +2,7 @@ import { ParsedCommand } from '@notrecode/host'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversReap, leftoversScan, NotDueReports } from '@notrecode/leftovers/contracts'
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { type DoctorFinding, type DoctorReport, installationDoctor } from '@notrecode/runtime-contracts/doctor'
 import { Clock, Effect, type FileSystem, Option, type Path, Result } from 'effect'
@@ -138,9 +138,10 @@ export const withFinding = (report: DoctorReport, finding: DoctorFinding): Docto
  * (`lsof`). Reap re-reads it and deletes only that file, only while it is still stale and unheld.
  */
 export const gitLockLeftovers = (deps: Deps) => {
+  // A lock younger than two minutes or held by a live writer is not stale, which is another reason than the grace period.
   const scan = (criteria: Criteria) =>
     scanLocks(deps, criteria).pipe(
-      Effect.map(entries => entries.map(entry => entry.leftover)),
+      Effect.map(entries => ({ items: entries.map(entry => entry.leftover), notDue: NotDueReports.none })),
       Effect.mapError(leftoverFailure),
     )
 

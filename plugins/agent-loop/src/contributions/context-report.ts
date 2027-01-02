@@ -26,8 +26,7 @@ export const contextReportDomain: ContributionDomain = {
             // The prompt this thread's next turn would send: its own agent, model, mode and compaction settings.
             const overrides = yield* ThreadSettings.overrides(input.threadId, ['agent', 'model', 'route', 'deferred', 'compaction', 'mode'])
             const named = ThreadSettings.agentFor(yield* settings.agent(input.agent ?? Option.getOrUndefined(overrides.agent)), overrides)
-            const preset = yield* AgentPresets.presetFor(input.threadId, named.presetId)
-            const agent = AgentPresets.withPreset(named, preset)
+            const { agent, preset } = yield* AgentPresets.threadAgent({ agent: named, threadId: input.threadId })
             // The route a turn would take too: the thread's own, else a person's start (the installation's route, else its
             // model) for an agent with no model of its own.
             const chosen = input.model ?? Option.getOrUndefined(overrides.model) ?? Option.getOrUndefined(overrides.route)?.model ?? preset?.model ?? undefined

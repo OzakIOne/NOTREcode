@@ -4,10 +4,13 @@
 # <gates>/host-times.json` (this host's own times over the shared record), the verdict names what was deferred and the files over the per-file cap; an
 # older tree, or LAND_TEST_BUDGET=off, gets the plain call. Runs the real `unit_tests` against a fake checkout, a fake
 # selector and a fake cache. Pass a path to check an older lander: against the pre-budget script the first cases fail.
+# One process answers the gate's lander calls, as in the stubs beside this one (warm-lander.sh), and it drops what a gate
+# exports for its own run first: this stub judges its fake gate, not the host.
 set -u
 LG=${1:-$(cd "$(dirname "$0")/.." && pwd)/land-git.sh}
 SETUPDIR=$(cd "$(dirname "$0")/.." && pwd)
-REAL_NODE=$(command -v node)
+export REAL_NODE; REAL_NODE=$(command -v node)
+. "$SETUPDIR/test/warm-lander.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 pass=0 fail=0
 check() { if eval "$2"; then echo "ok   $1"; pass=$((pass + 1)); else echo "FAIL $1"; fail=$((fail + 1)); fi; }
@@ -19,9 +22,10 @@ mkdir -p tooling/test-select tooling/cache
 printf "if (arg === '--budget') {}\n" >tooling/test-select/main.ts
 mkdir -p docs/test && echo slow >docs/test/catalog-projection.test.ts && echo a >a.test.ts
 git add -A && git commit -qm base && git remote add origin "$T/origin.git" && git push -q origin main
-node "$SETUPDIR/setup-lander.ts" --config "$T/conf/lander.conf" --clone "$W" --wt "$T/x/wt" --main-wt "$T/x/main" \
+warm_lander_start "$T/lander" || exit 1
+(warm_lander "$SETUPDIR/setup-lander.ts" --config "$T/conf/lander.conf" --clone "$W" --wt "$T/x/wt" --main-wt "$T/x/main" \
   --gates "$G" --gate-logs "$T/x/logs" --test-map "$T/x/map" --known-reds "$T/x/known-reds.txt" --flakes "$T/x/flakes.txt" \
-  --gates-file "$T/x/gates.jsonl" --shard-hosts "$T/x/hosts.tsv" >/dev/null
+  --gates-file "$T/x/gates.jsonl" --shard-hosts "$T/x/hosts.tsv") >/dev/null
 export LANDER_CONFIG=$T/conf/lander.conf
 mkdir -p "$G" "$T/x/map" "$T/bin" && : >"$T/x/known-reds.txt"
 printf '{"projects":{"unit":{"files":{"docs/test/catalog-projection.test.ts":{"duration":296000},"a.test.ts":{"duration":2000}}}}}\n' >"$T/x/map/results.json"
@@ -57,11 +61,11 @@ chmod +x "$T/bin/node" "$T/bin/pnpm"
 run_gate() { # run_gate → GATERV, GATENOTE, SELECTARGS
   rm -rf "$G"/* "$T/select-args" "$T/unit-args"
   PATH="$T/bin:$PATH" LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$G bash -c '
-    . "$1"
+    . "$1"; . "$2"; lander_quick
     MEMBERS=(one); TESTS=""; REGEN=0; BUDGETS=0; BTOUCH=0; NO_SHARD=1; MAX_WORKERS=2
     planned() { if [ $# -gt 0 ]; then printf "%s\n" "$@"; else printf "%s\n" a.test.ts docs/test/catalog-projection.test.ts; fi; }  # no cache: every file needs a run
     unit_tests; echo "RC=$?" >"'"$T"'/rc"
-    cat "$G/select.note" >"'"$T"'/note"' _ "$LG" >"$T/out" 2>&1
+    cat "$G/select.note" >"'"$T"'/note"' _ "$LG" "$WARM_LANDER_TEST/warm-lander.sh" >"$T/out" 2>&1 9>&-
   GATERV=$(sed -n 's/^RC=//p' "$T/rc" | tail -1); GATENOTE=$(cat "$T/note" 2>/dev/null); SELECTARGS=$(cat "$T/select-args" 2>/dev/null)
 }
 run_gate

@@ -932,6 +932,16 @@
         ]
       }
     },
+    "cli-repl/prompt-first": {
+      "cli": {
+        "files": [
+          "plugins/cli-chat/artifacts/generated/threads.create.txt"
+        ],
+        "from": [
+          "op:threads.create"
+        ]
+      }
+    },
     "cli-repl/resume-picker": {
       "cli": {
         "files": [
@@ -1187,6 +1197,16 @@
         ]
       }
     },
+    "delegation/suggested-tasks": {
+      "cli": {
+        "files": [
+          "plugins/delegation/artifacts/generated/delegation.suggestTasks.txt"
+        ],
+        "from": [
+          "op:delegation.suggestTasks"
+        ]
+      }
+    },
     "delegation/turn-rows": {
       "cli": {
         "files": [
@@ -1399,6 +1419,32 @@
         ],
         "from": [
           "panel:notification-inbox"
+        ]
+      }
+    },
+    "integration-queue/one-at-a-time": {
+      "cli": {
+        "files": [
+          "plugins/integration-queue/artifacts/generated/integrations.enqueue.txt",
+          "plugins/integration-queue/artifacts/generated/integrations.list.txt"
+        ],
+        "from": [
+          "op:integrations.enqueue",
+          "op:integrations.list"
+        ]
+      }
+    },
+    "integration-queue/queue-control": {
+      "cli": {
+        "files": [
+          "plugins/integration-queue/artifacts/generated/integrations.cancel.txt",
+          "plugins/integration-queue/artifacts/generated/integrations.list.txt",
+          "plugins/integration-queue/artifacts/generated/landing.main.txt"
+        ],
+        "from": [
+          "op:integrations.cancel",
+          "op:integrations.list",
+          "op:landing.main"
         ]
       }
     },
@@ -1763,6 +1809,22 @@
         ]
       }
     },
+    "paired-servers/add-machine": {
+      "cli": {
+        "files": [
+          "plugins/paired-servers/artifacts/generated/servers.check.txt",
+          "plugins/paired-servers/artifacts/generated/servers.add.txt",
+          "plugins/paired-servers/artifacts/generated/servers.remove.txt",
+          "plugins/paired-servers/artifacts/generated/servers.suggest.txt"
+        ],
+        "from": [
+          "op:servers.check",
+          "op:servers.add",
+          "op:servers.remove",
+          "op:servers.suggest"
+        ]
+      }
+    },
     "participants/avatars": {
       "cli": {
         "files": [
@@ -2119,6 +2181,16 @@
           "panel:whats-new",
           "settings:plugins",
           "settings:setup"
+        ]
+      }
+    },
+    "plugin-manager/suggest-plugin": {
+      "cli": {
+        "files": [
+          "plugins/plugin-manager/artifacts/generated/plugins.suggest.txt"
+        ],
+        "from": [
+          "op:plugins.suggest"
         ]
       }
     },
@@ -2633,6 +2705,26 @@
         ]
       }
     },
+    "threads/folders": {
+      "cli": {
+        "files": [
+          "plugins/threads/artifacts/generated/threads.folders.list.txt",
+          "plugins/threads/artifacts/generated/threads.folders.create.txt",
+          "plugins/threads/artifacts/generated/threads.folders.rename.txt",
+          "plugins/threads/artifacts/generated/threads.folders.move.txt",
+          "plugins/threads/artifacts/generated/threads.folders.delete.txt",
+          "plugins/threads/artifacts/generated/threads.folders.place.txt"
+        ],
+        "from": [
+          "op:threads.folders.list",
+          "op:threads.folders.create",
+          "op:threads.folders.rename",
+          "op:threads.folders.move",
+          "op:threads.folders.delete",
+          "op:threads.folders.place"
+        ]
+      }
+    },
     "threads/long-threads": {
       "web": {
         "files": [
@@ -2819,6 +2911,40 @@
         ]
       }
     },
+    "usage/usage": {
+      "cli": {
+        "files": [
+          "plugins/usage/artifacts/generated/usage.report.txt",
+          "plugins/usage/artifacts/generated/usage.requests.txt",
+          "plugins/usage/artifacts/generated/usage.runStats.txt",
+          "plugins/usage/artifacts/generated/usage.dashboard.txt",
+          "plugins/usage/artifacts/generated/usage.import.txt",
+          "plugins/usage/artifacts/generated/usage.archive.txt",
+          "plugins/usage/artifacts/generated/usage.quotaForecast.txt",
+          "plugins/usage/artifacts/generated/usage.quotaRises.txt",
+          "plugins/usage/artifacts/generated/usage.restore.txt",
+          "plugins/usage/artifacts/generated/usage.putBack.txt",
+          "plugins/usage/artifacts/generated/usage.check.txt",
+          "plugins/usage/artifacts/generated/usage.correct.txt",
+          "plugins/usage/artifacts/generated/usage.threadRoutes.txt"
+        ],
+        "from": [
+          "op:usage.report",
+          "op:usage.requests",
+          "op:usage.runStats",
+          "op:usage.dashboard",
+          "op:usage.import",
+          "op:usage.archive",
+          "op:usage.quotaForecast",
+          "op:usage.quotaRises",
+          "op:usage.restore",
+          "op:usage.putBack",
+          "op:usage.check",
+          "op:usage.correct",
+          "op:usage.threadRoutes"
+        ]
+      }
+    },
     "watchtower/scan": {
       "cli": {
         "files": [
@@ -2940,6 +3066,16 @@
           "panel:pair-phone",
           "settings:session",
           "settings:sessions"
+        ]
+      }
+    },
+    "web-auth/phone-lock": {
+      "cli": {
+        "files": [
+          "plugins/web-auth/artifacts/generated/web.pinRemove.txt"
+        ],
+        "from": [
+          "op:web.pinRemove"
         ]
       }
     },

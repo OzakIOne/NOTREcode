@@ -158,13 +158,21 @@ export const pageErrorContributions = (
 ) => {
   const pageName = (input: { readonly thread: string; readonly artifact: string }) => Effect.map(pageOf(input), found => found?.page ?? input.artifact)
 
-  /** A report names a page stored in its own thread; an unknown id and another thread's page are refused the same way. */
+  /**
+   * A report names a page stored in its own thread; an unknown id and another thread's page are refused the same way.
+   * A page an agent stored without naming a thread keeps no thread in the catalog, so it is judged by the binding that
+   * `pageOf` reads, which is how every other part of the store finds its page.
+   */
   const storedIn = (input: { readonly thread: string; readonly artifact: string }) =>
-    Effect.flatMap(artifactOf(input.artifact), found =>
-      found?.thread === input.thread
+    Effect.flatMap(pageOf(input), found =>
+      found !== undefined
         ? Effect.void
-        : Effect.fail(
-            new ArtifactNotFound({ id: input.artifact, hint: 'send the report from a page stored in this thread; artifacts.list shows what it holds' }),
+        : Effect.flatMap(artifactOf(input.artifact), held =>
+            held?.thread === input.thread
+              ? Effect.void
+              : Effect.fail(
+                  new ArtifactNotFound({ id: input.artifact, hint: 'send the report from a page stored in this thread; artifacts.list shows what it holds' }),
+                ),
           ),
     )
 

@@ -171,8 +171,10 @@ export const filesView = <M>(
   /**
    * `standard`: the tray and an "Attach files" text button. `compact`: a list of files beside each other, with the button.
    * `inside`: the tray and the notices only, for a composer that draws its own attach control (the composer's box).
+   * `tray`: the chat composer's own tray, its 64 px pictures and file cards, each saying itself that it is not ready yet,
+   * for a box that draws its own attach control and holds its send until the files are stored (the annotation box).
    */
-  layout: 'standard' | 'compact' | 'inside' = 'standard',
+  layout: 'standard' | 'compact' | 'inside' | 'tray' = 'standard',
 ) => {
   const failed = draft.failed ?? []
   const arriving = draft.arriving ?? []
@@ -186,7 +188,7 @@ export const filesView = <M>(
           key: `answer-files:${scope}`,
           props: {
             scope,
-            compact: layout !== 'standard',
+            compact: layout === 'compact' || layout === 'inside',
             chips: layout === 'inside',
             pending: draft.previews ?? [],
             arriving: arriving.map(file => ({ read: 0, file })),
@@ -210,7 +212,8 @@ export const filesView = <M>(
         .disabled(busy)
         .on('click', send({ _tag: 'Pick' }))
         .children('Attach files'),
-    arriving.length > 0 && h.span.attr('role', 'status').children('Uploading… You can send when it is done.'),
+    // The composer's tray says it on each file's tile: no second line for the whole box.
+    arriving.length > 0 && layout !== 'tray' && h.span.attr('role', 'status').children('Uploading… You can send when it is done.'),
     draft.notice && h.span.attr('role', 'alert').children(draft.notice),
     failed.length > 0 &&
       h.span.attr('role', 'alert').children(

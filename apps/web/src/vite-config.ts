@@ -240,19 +240,49 @@ const pluginModuleCopy = '?plugin-module'
 const pluginModuleBarrel = '\0notrecode:plugin-module-effect'
 
 /**
+ * The namespaces a prebuilt plugin island borrows of `effect` (`web/lent-members.gen.ts`) get a copy of their own, the way
+ * `Schema` does, and so does everything under `effect` that a copy reads: a module sits in one chunk with every export any
+ * chunk asks for, and the page's own `effect` modules are in `vendor`, so a borrowed namespace read from them keeps every
+ * one of its exports — and of its internals — in the first load (424 306 → 449 946 B gz on 2027-01-02 for what islands use;
+ * 424 306 → 428 149 once only the namespaces were copies). Read from copies, they arrive with the island.
+ */
+const islandModuleCopy = '?island-module'
+const islandLentMembers = '/apps/web/src/web/lent-members.gen.ts'
+const pluginModuleEffect = (): Plugin => ({
+  name: 'notrecode:plugin-module-effect',
+  apply: 'build',
+  enforce: 'pre',
+  resolveId: {
+    filter: { id: /^(?:\.{1,2}\/|effect(?:\/|$))/u },
+    async handler(source, importer) {
+      if (importer === undefined) return null
+      const cascade = importer.endsWith(islandModuleCopy)
+      if (!cascade && (importer.endsWith(islandLentMembers) !== true || !/^effect\/[A-Z][A-Za-z]*$/u.test(source))) return null
+      const found = await this.resolve(source, importer, { skipSelf: true })
+      if (found === null || !found.id.includes('/node_modules/effect/dist/')) return null
+      // One `Schema` for every plugin, the copy a plugin module reads (`module-schema.ts`): an island's `Schema` is that one.
+      if (/\/effect\/dist\/(?:Schema|internal\/schema\/standardSchema)\.js$/u.test(found.id)) return `${found.id}${pluginModuleCopy}`
+      return `${found.id}${islandModuleCopy}`
+    },
+  },
+})
+
+/**
  * A module sits in one chunk with every export any chunk asks for. Plugin modules are handed the whole `Schema`
  * (`module-schema.ts`), so the page's first load held all of it, with the crypto, network and JSON Schema code behind it.
- * Their file gets its own copy, built from the same source; everything under it stays shared.
+ * Their file gets its own copy, built from the same source; everything under it stays shared — bar `Schema` itself, the
+ * one module a copy of `SchemaRepresentation` or `SchemaGetter` (`pluginModuleEffect`) reads back, which would otherwise
+ * keep the page's whole `Schema` in the first load again (+27 418 rendered bytes).
  */
 const pluginModuleSchema = (): Plugin => ({
   name: 'notrecode:plugin-module-schema',
   apply: 'build',
   enforce: 'pre',
   resolveId: {
-    filter: { id: /^(?:effect(?:\/Schema)?|\.\/internal\/schema\/standardSchema\.js)$/u },
+    filter: { id: /^(?:effect(?:\/Schema)?|\.\/(?:Schema|internal\/schema\/standardSchema)\.js)$/u },
     async handler(source, importer) {
       if (source === 'effect' && importer?.endsWith('/web-plugin/src/module-schema.ts') === true) return pluginModuleBarrel
-      const copied = importer?.endsWith(`/Schema.js${pluginModuleCopy}`) === true
+      const copied = importer !== undefined && importer.endsWith(pluginModuleCopy)
       if (!copied && (source !== 'effect/Schema' || importer !== pluginModuleBarrel)) return null
       const from = copied ? importer.slice(0, -pluginModuleCopy.length) : `${repositoryRoot}apps/web/index.html`
       const found = await this.resolve(source, from, { skipSelf: true })
@@ -284,8 +314,9 @@ const lazyEffect = [
   /\/effect\/dist\/crypto\/(?!(?:SecureRandom|WebCrypto)\.js$)/u,
   // Reading a JSON Schema back into a schema: only a plugin's page command does, in the lazy action table.
   /\/effect\/dist\/(?:SchemaRepresentation|internal\/schema\/fromJsonSchemaDocument)\.js$/u,
-  // The whole `Schema` a plugin module is handed (`pluginModuleSchema`).
-  /\/effect\/dist\/(?:Schema|internal\/schema\/standardSchema)\.js\?plugin-module$/u,
+  // The whole `Schema` a plugin module is handed (`pluginModuleSchema`), and every module a prebuilt island borrows of
+  // `effect` with what it reads (`pluginModuleEffect`): a copy of its own, in the chunk that fetches it.
+  /\/effect\/dist\/[^?]*\.js\?[a-z-]*module$/u,
   // The terminal panel's emulator (`plugins/terminal`, xterm.js and its addons): fetched when a terminal mounts.
   /\/@xterm\//u,
 ]
@@ -351,6 +382,35 @@ const pageDependencies = [
   '@notrecode/web-plugin > @codemirror/search',
   '@notrecode/web-plugin > @codemirror/state',
   '@notrecode/web-plugin > @codemirror/view',
+  // The namespaces an island borrows (`web/lent-members.gen.ts`), a copy of each in a build (`pluginModuleEffect`): the
+  // dev server reads the table as it stands, so each is prebundled once like any other dependency.
+  'effect/Array',
+  'effect/Clock',
+  'effect/Context',
+  'effect/Deferred',
+  'effect/Duration',
+  'effect/Effect',
+  'effect/Equal',
+  'effect/Exit',
+  'effect/Fiber',
+  'effect/FiberHandle',
+  'effect/Latch',
+  'effect/Layer',
+  'effect/Match',
+  'effect/Option',
+  'effect/Predicate',
+  'effect/Queue',
+  'effect/Record',
+  'effect/Redacted',
+  'effect/Ref',
+  'effect/Result',
+  'effect/Schedule',
+  'effect/SchemaGetter',
+  'effect/Scope',
+  'effect/Semaphore',
+  'effect/Stream',
+  'effect/Struct',
+  'effect/SubscriptionRef',
   // The one syntax highlighter (`highlight.ts`): shiki's core, its engine and each grammar, all loaded on first use.
   '@notrecode/web-plugin > shiki/core',
   '@notrecode/web-plugin > shiki/engine/javascript',
@@ -463,6 +523,7 @@ export const webViteConfig = (options: {
       narrowEffectUiBarrels(),
       pureContractCalls(),
       pluginModuleSchema(),
+      pluginModuleEffect(),
       ...(env[uiSourcesEnv] === '0' ? [] : [UiSourceStamp.plugin({ root: repositoryRoot })]),
       viteHot(),
       StylesheetSources.plugin(extractor),

@@ -38,6 +38,17 @@ export default definePlugin({
             opensIn: 'beside',
             source: { _tag: 'Island', module: 'counter/ui/panel', path: 'ui/panel.js', style: 'ui/panel.css' },
           },
+          {
+            _tag: 'PanelKind',
+            plugin: 'counter',
+            id: 'counter.board',
+            title: 'Seats board',
+            icon: 'panel',
+            // A sandboxed frame of its own, which declares the shared panel it keeps its values in (`notre.state` in the HTML).
+            params: ['threadId'],
+            opensIn: 'main',
+            source: { _tag: 'Frame', path: 'ui/seats.html', shared: { kind: 'counter' } },
+          },
         ],
       }),
     ]

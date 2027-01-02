@@ -232,8 +232,11 @@ A local CLI turn on an installation with a home (the built-in entry gives it one
    the unacknowledged lines. A dead session's spool may serve several turns (the one it was answering, and the wakes
    of its background tasks): the last of them to settle removes it. A turn whose keeper dies under it notifications within
    `keeperLostMs` (default 5 s), also while it waits on a person, stops what is left of the CLI and withdraws the ask.
-   A spool without the CLI's end settles the turn as "delivery uncertain". After `runs.recover`, a boot sweep removes
-   the spools of runs that already settled.
+   A spool without the CLI's end settles the turn as "delivery uncertain". A run's spool that already settled is listed in
+   Leftovers. A warm session's output file outlives its session until nothing can need it: a start counts the files and what
+   they take from the folder's names and sizes alone, never opening one, and a pass forked once the kernel serves reads them
+   through — what could go, and how many answers the kept ones never posted (`ended-session-sweep.ts`), removing the ones
+   whose session is over for good only with `claudeRemoveEndedSessionSpools` on (off by default).
    The keeper holds only the newest lines in memory (5,000, or 8 MB); a server further behind gets the older ones from
    the spool, a piece at a time. A line leaves memory only once it is written: while the disk refuses (full, or the
    folder is gone), lines stay in memory without a limit and still reach the server, writing is tried again every 5
@@ -570,11 +573,13 @@ replay after a restart keeps the mode the turn was claimed in.
 The admission is a journaled activity, `quota-check:<n>`, that commits only `{ _tag: 'ready', account, host }`,
 `{ _tag: 'held', until }` or a fixed `{ _tag: 'refused', reason, message, hint }`: the lease's environment selects a
 profile and is deliberately absent from the journal. A spent plan is a durable wait —
-`RunScope.wait('quota-reset:<n>', { kind: 'timer', until })` parks the run in `waiting` with the deadline in its journal,
-and the runs plugin's timer wakes it here or in the next process. Nothing is spawned while it waits, so no seat and no
-process is spent. One turn waits through at most eight distinct resets, never more than 35 days from its first check (a
-monthly window fits, a yearly one does not), and a reset that comes back already due — or one this turn already waited
-through — is a refusal, so a reading nobody refreshed cannot spin. Immediately before the launch the turn re-leases the
+`RunScope.wait('quota-reset:<n>', { kind: 'event', until, event: 'accounts.signed-in' })` parks the run in `waiting` with
+the deadline in its journal, and the runs plugin's timer wakes it here or in the next process. A sign-in of an account of
+the turn's agent wakes it too, at once: the same event a turn parked on a sign-in waits for, so one signal ends both
+waits, and a wake that frees no account with room parks on the same reset again. Nothing is spawned while it waits, so no
+seat and no process is spent. One turn waits through at most eight distinct resets, never more than 35 days from its first
+check (a monthly window fits, a yearly one does not), and a reset that comes back already due — or one this turn already
+waited out to its deadline — is a refusal, so a reading nobody refreshed cannot spin. Immediately before the launch the turn re-leases the
 account it proved, by id (`requiredAccount`), verifies the same machine and fails closed if the account moved, went stale or
 the account plugin is gone. The profile environment it never journaled is read from that launch lease. A quota refusal
 the CLI reports live is recorded as always (`agent.external.accountFailed`), but a strict turn keeps its pin: it starts no
@@ -589,8 +594,8 @@ the run `failed`, the runtime starts one follow-up `agent.run` on the same threa
 strict quota mode whatever `NOTRECODE_EXTERNAL_QUOTA_HOLDS` says. It sends the latest input again and goes on at once on the
 first account, in the accounts' own order, whose reading proves room; extra usage is never used. With no such account it
 parks on `quota-reset:<n>` until the earliest reset the account plugin names (an exhausted account's `exhaustedUntil`, else
-its cooldown), also across a restart. Without a known reset the strict admission refuses, so nothing spins. A thread whose
-route names an account waits for that account.
+its cooldown), also across a restart, or until a sign-in of an account of its agent frees one sooner. Without a known reset
+the strict admission refuses, so nothing spins. A thread whose route names an account waits for that account.
 
 A thread whose own account refills within 15 minutes waits for it, says until when, and keeps its session, even while another
 account has room: moving would read the whole thread again for a few minutes gained. This covers a refusal before the

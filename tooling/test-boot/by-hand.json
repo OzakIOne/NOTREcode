@@ -1,0 +1,9 @@
+{
+  "apps/cli/test/command-boot.test.ts": "each case compares one command's full boot with the narrow one its own row names, so the list is the second boot it measures",
+  "apps/cli/test/narrow-boot.test.ts": "its cases compare a narrowed one-shot query's boot with the full one: the list is the narrowing they vary",
+  "packages/runtime/test/builtins.test.ts": "its cases prove which entries a boot composes when one is off, on, or named: the list is what they vary",
+  "packages/runtime/test/plugin-files-tracing.test.ts": "a case reproduces the boot set a bundled generated query records (threads, runs, tracing), which no row of the file's own operations can name",
+  "packages/sdk/test/local.test.ts": "its subject is the `onlyBuiltins` option of `connectLocal`: what it boots, what it refuses, and how the settings plugin joins it",
+  "plugins/backup/test/plugin.test.ts": "a case proves that a boot of the backup plugin alone serves its five operations, and reads that exact set back from `runtime.info`",
+  "plugins/doctor/test/toolchain-builtin.test.ts": "a case proves the toolchain entry boots alone and reads its set back from `runtime.info`; the others name the toolchain they check"
+}

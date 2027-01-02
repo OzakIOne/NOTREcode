@@ -127,7 +127,7 @@ export const secretsGrantsApprove = defineOperation({
     guests: 'refused',
   },
   description:
-    'Approve a proposed secret grant, so that machine may resolve that secret for runs of that kind. Human-only: the installation owner decides, and an agent is refused with the command the person runs. Runs only when the person asked.',
+    'Approve a proposed secret grant, so that machine may resolve that secret for runs of that kind. Only a person decides it, also in full access, because it lets a secret leave this machine: an agent is refused with the command the person runs. Runs only when the person asked.',
   input: Schema.Struct({ id: Id }),
   output: Schema.Struct({ grant: Grant }),
   error: SharingFailure,
@@ -144,7 +144,7 @@ export const secretsGrantsRevoke = defineOperation({
     guests: 'refused',
   },
   description:
-    'Revoke a secret grant: the machine can no longer resolve the secret, and the leases its running processes hold end, so those processes stop at their next lease check. Without `confirm: true` it answers what it would revoke and changes nothing. Human-only. Runs only when the person asked.',
+    'Revoke a secret grant: the machine can no longer resolve the secret, and the leases its running processes hold end, so those processes stop at their next lease check. Without `confirm: true` it answers what it would revoke and changes nothing. A person revokes it, or the owner’s own agent in full access, which tells the owner. Runs only when the person asked.',
   input: Schema.Struct({
     id: Id,
     confirm: Schema.optionalKey(

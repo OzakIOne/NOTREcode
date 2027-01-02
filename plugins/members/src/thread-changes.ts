@@ -37,10 +37,12 @@ const isOwned = (key: string) => ownedPlugins.has(headOf(key)) || key === 'profi
 
 /**
  * Settings that hold for everyone and that an admin writes: how turns run and ask, who is who and who may do what
- * (members and what it needs), and the installation itself. The rest is not decided here.
+ * (members and what it needs), the shortcuts of the installation (one list, the same for everyone who uses it), and the
+ * installation itself. The rest is not decided here.
  */
 const turnPlugin = 'agent-loop'
 const rightsPlugins: ReadonlySet<string> = new Set(['members', 'threads'])
+const sharedPlugins: ReadonlySet<string> = new Set(['shortcuts'])
 const installationKeys: ReadonlySet<string> = new Set([
   'approvals',
   'participant',
@@ -56,7 +58,7 @@ const installationKeys: ReadonlySet<string> = new Set([
   'storage',
   'plugins',
 ])
-const isGuardedPlugin = (id: string) => ownedPlugins.has(id) || id === turnPlugin || rightsPlugins.has(id)
+const isGuardedPlugin = (id: string) => ownedPlugins.has(id) || id === turnPlugin || rightsPlugins.has(id) || sharedPlugins.has(id)
 const isGuarded = (key: string) => isGuardedPlugin(headOf(key)) || installationKeys.has(headOf(key))
 
 /** Keeps the fields a check does not read, so a filtered answer is the answer it was given. */
@@ -439,7 +441,7 @@ export const makeThreadChanges = (options: ThreadChangesOptions): ReadonlyArray<
     ),
     // A person's request changes an installed plugin: reading, drafting, putting live and taking back name the same plugin,
     // and a draft of the plugin that decides who may do what is a change beyond one thread, as `plugins.update` is.
-    ...['plugins.edit.start', 'plugins.edit.apply', 'plugins.edit.undo'].map(operation =>
+    ...['plugins.edit.start', 'plugins.edit.apply', 'plugins.edit.integrate', 'plugins.edit.undo'].map(operation =>
       guarded(operation, PluginToChange, ({ plugin }, who) =>
         plugin === undefined || isGuardedPlugin(plugin) ? judge(who, 'beyond') : Effect.succeed(Verdict.allow),
       ),

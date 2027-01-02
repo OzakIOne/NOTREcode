@@ -329,6 +329,14 @@ describe('@notrecode/design preset', () => {
     expect(sheet).toMatch(/margin-block-end:auto/u)
   })
 
+  // A phone's home indicator is the one spacing step that is not a length: a sheet names `safe-bottom` instead of
+  // escaping to `$raw`, and the sheet still hands the browser exactly `env(safe-area-inset-bottom)`.
+  it('the bottom safe area is a spacing token that emits the browser’s env()', () => {
+    const sheet = createStylesheet(notrecodePreset, { tokenVariableNames: 'authored' }).generate([css.raw({ paddingBottom: 'safe-bottom' })])
+    expect(sheet).toMatch(/padding-bottom:var\(--notre-space-safe-bottom\)/u)
+    expect(sheet).toMatch(/--notre-space-safe-bottom:\s*env\(safe-area-inset-bottom\)/u)
+  })
+
   it('individual corner border-radius longhands resolve radii tokens', () => {
     const sheet = createStylesheet(notrecodePreset, { tokenVariableNames: 'authored' }).generate([
       css.raw({ borderTopLeftRadius: 'lg', borderTopRightRadius: 'sm', borderBottomLeftRadius: 'md', borderBottomRightRadius: 'xs' }),

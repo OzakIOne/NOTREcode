@@ -2,15 +2,16 @@ import { assert, describe, it } from '@effect/vitest'
 import { LimitResume } from '../src/limit-resume.ts'
 
 /**
- * The reasons below are the ones the live installation recorded for failed turns on 2026-12-20, copied verbatim: a spent
- * weekly plan that names its reset, one only an hour of, a provider quota with no reset at all, a step that asked to wait
- * longer than the retry budget, a context-length failure and a plain stall. Only the limit ones are resumable, and the
- * failures the 14-day audit found went untreated were exactly these.
+ * The reasons below are the ones the live installation recorded for failed turns on 2026-12-20, copied verbatim apart
+ * from the account ids, which are invented: a spent weekly plan that names its reset, one only an hour of, a provider
+ * quota with no reset at all, a step that asked to wait longer than the retry budget, a context-length failure and a
+ * plain stall. Only the limit ones are resumable, and the failures the 14-day audit found went untreated were exactly
+ * these.
  */
 const weekly =
-  'ModelError: account opencode-go-alan-1 is spent: plan spent: Weekly limit, until 2026-12-21T00:00:00.000Z — Wait for the plan window to reset, pin another account, or check notre accounts list. A pinned account is never retried as another.'
+  'ModelError: account opencode-go-ada-1 is spent: plan spent: Weekly limit, until 2026-12-21T00:00:00.000Z — Wait for the plan window to reset, pin another account, or check notre accounts list. A pinned account is never retried as another.'
 const hourly =
-  'ModelError: no account can pay for opencode-go/deepseek-v4.1-flash now: opencode-go-maxwell (spent); opencode-go-alan-1 (quota exhausted until 2026-12-21T00) — Sign an account in or turn one on (notre accounts list), wait for a spent one to reset, or add a route another account pays for.'
+  'ModelError: no account can pay for opencode-go/deepseek-v4.1-flash now: opencode-go-lena (spent); opencode-go-ada-1 (quota exhausted until 2026-12-21T00) — Sign an account in or turn one on (notre accounts list), wait for a spent one to reset, or add a route another account pays for.'
 const mistral =
   'ModelError: mistral quota is exhausted — Add credits, switch the account, or configure a fallback chain starting with mistral/deepseek-v4-1-flash-1017 in models.fallbacks.'
 const waitedTooLong =
@@ -40,7 +41,7 @@ describe('which failed turns are started again after a limit resets', () => {
     assert.deepStrictEqual(plan({ reason: weekly }), {
       _tag: 'resume',
       resumeAt: Date.parse('2026-12-21T00:00:00.000Z'),
-      account: 'opencode-go-alan-1',
+      account: 'opencode-go-ada-1',
     })
   })
 
@@ -83,7 +84,7 @@ describe('which failed turns are started again after a limit resets', () => {
     assert.deepStrictEqual(plan({ reason: weekly, answeredRun: 'run-1' }), { _tag: 'skip', why: 'already-resumed' })
     // A resumed turn that hit a limit again is not resumed again: one attempt, then the coordinator's report carries it.
     assert.deepStrictEqual(plan({ reason: weekly, answeredRun: 'run-9' }), { _tag: 'skip', why: 'already-resumed' })
-    assert.deepStrictEqual(plan({ reason: weekly, accounts: [{ id: 'opencode-go-alan-1', enabled: false, exhaustedUntil: null }] }), {
+    assert.deepStrictEqual(plan({ reason: weekly, accounts: [{ id: 'opencode-go-ada-1', enabled: false, exhaustedUntil: null }] }), {
       _tag: 'skip',
       why: 'account-disabled',
     })

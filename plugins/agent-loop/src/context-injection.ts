@@ -1,12 +1,12 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { escapeHarnessTags } from '@notrecode/runtime-contracts/harness-tags'
 import type { Message } from '@notrecode/threads/contracts'
 import { Context, Effect } from 'effect'
 import { agentContextInject, ContextInjection } from './context-injection-contracts.ts'
 import { authorId, deltaOf, Identity, partKind } from './context-injection-delta.ts'
 import { postOnce } from './post-once.ts'
-import { escapeHarnessTags } from './harness-tags.ts'
 
 const SnapshotRequest = Context.Reference<
   | {

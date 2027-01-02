@@ -1,11 +1,10 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversReap, leftoversScan, type Leftover } from '@notrecode/runtime-contracts/leftovers'
+import { leftoverFailure, leftoversReap, leftoversScan, NotDueReports, type Leftover } from '@notrecode/runtime-contracts/leftovers'
 import { runsGet } from '@notrecode/runs/contracts'
 import { Clock, Effect, FileSystem, Path, Random } from 'effect'
-import { ClaudeSessions } from './claude-session.ts'
-import { inspectEnded, inspectTurn, overForGood, removeUnchanged, sweepAllowance } from './ended-session.ts'
+import { inspectTurn, removableSessionSpool, removeUnchanged, sweepAllowance } from './ended-session.ts'
 import { KeeperClient } from './keeper/client.ts'
 
 interface Source {
@@ -21,7 +20,10 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
   const directory = path.dirname(KeeperClient.recordOf({ home, path, runId: 'any' }))
   const visit = Effect.fn('keeper leftovers inspect')(function* (input: typeof leftoversScan.input.Type, selected?: ReadonlySet<string>) {
     const rows: Leftover[] = []
-    if (input.project !== null || input.thread != null || !(yield* fs.exists(directory))) return rows
+    // The files the grace period still keeps, each with the moment it becomes due.
+    const waiting: Array<number> = []
+    const nothing = { items: rows, notDue: NotDueReports.none }
+    if (input.project !== null || input.thread != null || !(yield* fs.exists(directory))) return nothing
     const kernel = yield* Kernel
     const cutoff = (yield* Clock.currentTimeMillis) - input.olderThanDays * 86400000
     const names = yield* fs.readDirectory(directory)
@@ -47,7 +49,11 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
           spent += allowance
           if (diagnostic) {
             const time = stat.mtime._tag === 'Some' ? stat.mtime.value.getTime() : undefined
-            if (time === undefined || time > cutoff) return
+            if (time === undefined) return
+            if (time > cutoff) {
+              waiting.push(time + input.olderThanDays * 86400000)
+              return
+            }
             const id = 'keeper-log:' + key + ':' + time + ':' + size
             if (selected) {
               if (!selected.has(id)) return
@@ -68,17 +74,15 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
             return
           }
           const shared = key.startsWith('session-')
-          const seen = yield* shared ? inspectEnded(file) : inspectTurn(file)
-          if (!seen || seen.time > cutoff) return
+          const seen = yield* shared ? removableSessionSpool({ file, keeperId: key, kind, gone }) : inspectTurn(file)
+          if (!seen) return
+          if (seen.time > cutoff) {
+            waiting.push(seen.time + input.olderThanDays * 86400000)
+            return
+          }
           const id = 'keeper-spool:' + key + ':' + seen.digest
           if (selected && !selected.has(id)) return
-          if (shared) {
-            const proof = seen.proof
-            if (!gone || !proof || proof.keeperId !== key || !proof.threadId || proof.pid <= 0 || !(yield* gone(proof.pid))) return
-            const lock = yield* ClaudeSessions.startLock(proof.threadId)
-            yield* lock.take
-            if (!(yield* overForGood({ threadId: proof.threadId, kind, keeperId: key }))) return
-          } else {
+          if (!shared) {
             const run = yield* kernel.invoke(runsGet, { runId: key })
             if (run.state !== 'completed' || !run.kind.startsWith('agent.external.')) return
           }
@@ -99,7 +103,7 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
       { discard: true },
     )
 
-    return rows
+    return { items: rows, notDue: NotDueReports.at(waiting) }
   })
   const match = { keys: ['keeper-spool', 'keeper-log'] }
   return [
@@ -111,7 +115,7 @@ export const keeperLeftovers = ({ home, fs, path, gone, kind }: Source) => {
         run: input =>
           Effect.gen(function* () {
             const selected = new Set(input.ids)
-            const removed = new Set((yield* visit(input, selected)).map(row => row.id))
+            const removed = new Set((yield* visit(input, selected)).items.map(row => row.id))
 
             return input.ids.map(id => ({
               id,

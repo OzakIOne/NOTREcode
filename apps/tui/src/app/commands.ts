@@ -106,18 +106,20 @@ const driftedScreen = (command: Extract<Command, { _tag: 'LoadScreen' }>, output
   }
 }
 
-/** Per connection: how many screen reads began, and the latest of them that answered. */
-const screenReads = new WeakMap<Connection, { begun: number; answered: number }>()
+/** Per connection: how many reads of one kind began, and the latest of them that answered. */
+type ReadOrder = WeakMap<Connection, { begun: number; answered: number }>
+const screenReads: ReadOrder = new WeakMap()
+const statusReads: ReadOrder = new WeakMap()
 
 /**
- * `emit` for one screen read that begins now. Opening a screen, an action's reload and a plugin change each start a
- * read, and the answers arrive in whatever order they take: one that began before a read already answered is dropped,
- * or it would put back what the person just changed. A read still on its way holds nothing up, so a screen whose
- * plugins keep changing still draws.
+ * `emit` for one read that begins now. Opening a screen, an action's reload and a plugin change each start a screen's
+ * read; a run that starts, parks or ends starts the status line's. The answers arrive in whatever order they take: one
+ * that began before a read already answered is dropped, or it would put back what the person just changed, or a run that
+ * already ended. A read still on its way holds nothing up, so a screen whose plugins keep changing still draws.
  */
-const newestRead = (connection: Connection, emit: Emit): Emit => {
-  const reads = screenReads.get(connection) ?? { begun: 0, answered: 0 }
-  screenReads.set(connection, reads)
+const newestRead = (order: ReadOrder, connection: Connection, emit: Emit): Emit => {
+  const reads = order.get(connection) ?? { begun: 0, answered: 0 }
+  order.set(connection, reads)
   const read = ++reads.begun
   return message =>
     Effect.suspend(() => {
@@ -392,13 +394,14 @@ const body = (connection: Connection, command: Command, emit: Emit, settings: Co
     // (`hiddenByDefault`) stays off the line, as on the web bar, unless `tui.statusItems` names it; only then are the
     // hidden ones read at all, so a terminal that asked for none pays nothing for them.
     LoadStatusItems: (command): Effect.Effect<void, unknown> => {
+      const answer = newestRead(statusReads, connection, emit)
       const shown = settings.statusItems ?? []
       const input = { ...(command.thread === null ? {} : { threadId: command.thread }), ...(shown.length === 0 ? {} : { includeHidden: true }) }
       return connection.invokeEncoded('ui.statusItems', input).pipe(
         Effect.flatMap(decodeStatusItems),
         Effect.map(items => items.filter(item => item.hidden !== true || shown.includes(item.id))),
         Effect.orElseSucceed(() => []),
-        Effect.flatMap(items => emit({ _tag: 'StatusItemsLoaded', thread: command.thread, items })),
+        Effect.flatMap(items => answer({ _tag: 'StatusItemsLoaded', thread: command.thread, items })),
       )
     },
     // Solo, shared or team: a solo home offers the first Share. A server that does not say (no plugin manager, an older
@@ -493,7 +496,7 @@ const body = (connection: Connection, command: Command, emit: Emit, settings: Co
       }),
     LoadScreen: (command): Effect.Effect<void, unknown> =>
       Effect.gen(function* () {
-        const answer = newestRead(connection, emit)
+        const answer = newestRead(screenReads, connection, emit)
         const result = yield* connection.invokeEncoded(command.operation, command.input).pipe(Effect.result)
         if (result._tag === 'Failure') return yield* answer({ _tag: 'ScreenFailed', id: command.id, query: command.query, message: describe(result.failure) })
         const at = yield* Clock.currentTimeMillis

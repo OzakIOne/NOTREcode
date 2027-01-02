@@ -1,6 +1,7 @@
 import type { Command } from '@effect/ui'
 import { assert, describe, it } from '@effect/vitest'
 import { Message } from '@notrecode/threads/contracts'
+import { NamedImages } from '@notrecode/threads/web/named-images'
 import { openThread, ThreadViewMessage, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { Schema } from 'effect'
 
@@ -132,6 +133,32 @@ describe('the image links a thread names', () => {
     assert.deepStrictEqual(again.model.unreadable, { 'red/all.png': 'Trying again…' })
     const loaded = ThreadViewPart.update(again.model, ThreadViewMessage.LoadedThumb({ uri: 'red/all.png', dataUrl: 'data:image/png;base64,AA' })).model
     assert.deepStrictEqual(loaded.unreadable, {})
+  })
+
+  // Owner ask00005: a path that holds a brace names candidates, never the piece cut out of it (`/x.png`), which no read
+  // can draw: the page marked that piece broken, and the gallery opened on it waited on "Reading the image…" forever.
+  it('take no image out of a path that holds a brace', () => {
+    assert.deepStrictEqual(NamedImages.of(['the shots: .tmp/{a,b}/x.png']), [])
+    assert.deepStrictEqual(NamedImages.of(['![shot](.tmp/{a,b}/x.png)']), [])
+    assert.deepStrictEqual(NamedImages.embedded([{ text: '![](shots/{tmp}/x.png)', skip: [] }]), [])
+  })
+
+  // Owner 2027-01-02: a refused path (`/etc/a.png`) opened the gallery on "Reading the image…", which never ended.
+  it('open the gallery on a refused path without asking for a read that would never answer', () => {
+    const opened = snapshot([said('t1', { seq: 1, kind: 'human', text: 'see /etc/a.png' })])
+    const named = ThreadViewPart.update(opened.model, ThreadViewMessage.ReceivedNamedImages({ images: [{ uri: '/etc/a.png', name: 'a.png' }], open: '' })).model
+    const refused = ThreadViewPart.update(
+      named,
+      ThreadViewMessage.UnreadableImage({ uri: '/etc/a.png', reason: 'It is outside what this thread may read.' }),
+    ).model
+    const step = ThreadViewPart.update(refused, ThreadViewMessage.OpenedImage({ uri: '/etc/a.png' }))
+    assert.strictEqual(step.model.gallery, '/etc/a.png', 'the gallery opens on the refused picture')
+    // The gallery has its reason to draw at once: nothing is asked of a path the server already refused.
+    assert.deepStrictEqual(
+      step.commands.filter(command => command.name === 'LoadThumb' || command.name === 'LoadFull').map(command => argsOf(command)),
+      [],
+    )
+    assert.strictEqual(step.model.unreadable['/etc/a.png'], 'It is outside what this thread may read.')
   })
 
   it('open the copy their message carries', () => {

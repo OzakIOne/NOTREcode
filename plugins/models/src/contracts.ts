@@ -19,10 +19,10 @@ export const providerOf = (model: string): string => model.slice(0, Math.max(0, 
 /** The provider's own model name: everything after the first `/`. */
 export const modelNameOf = (model: string): string => model.slice(model.indexOf('/') + 1)
 
-export const TextContent = Schema.TaggedStruct('Text', { text: Schema.String })
-export const ReasoningContent = Schema.TaggedStruct('Reasoning', { text: Schema.String })
-export const ToolCallContent = Schema.TaggedStruct('ToolCall', { id: Schema.String, name: Schema.String, params: Schema.Json })
-export const ToolResultContent = Schema.TaggedStruct('ToolResult', {
+const TextContent = Schema.TaggedStruct('Text', { text: Schema.String })
+const ReasoningContent = Schema.TaggedStruct('Reasoning', { text: Schema.String })
+const ToolCallContent = Schema.TaggedStruct('ToolCall', { id: Schema.String, name: Schema.String, params: Schema.Json })
+const ToolResultContent = Schema.TaggedStruct('ToolResult', {
   id: Schema.String,
   name: Schema.String,
   result: Schema.Json,
@@ -30,14 +30,14 @@ export const ToolResultContent = Schema.TaggedStruct('ToolResult', {
 })
 
 /** File bytes for the model, base64 without a `data:` prefix. Images (and PDFs) reach vision models; others get a description. */
-export const FileAttachment = Schema.TaggedStruct('File', {
+const FileAttachment = Schema.TaggedStruct('File', {
   mediaType: Schema.String,
   data: Schema.String,
   name: Schema.optionalKey(Schema.String),
   imageRef: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^@Image[1-9]\d*$/u))),
 })
 /** A stored file by URI (`artifact:sha256:…`), resolved before the call by the plugin that owns the scheme; a provider describes an unresolved one. */
-export const RefAttachment = Schema.TaggedStruct('Ref', {
+const RefAttachment = Schema.TaggedStruct('Ref', {
   uri: Schema.String,
   mediaType: Schema.String,
   name: Schema.optionalKey(Schema.String),
@@ -48,16 +48,16 @@ export const UserAttachment = Schema.Union([FileAttachment, RefAttachment])
 export type UserAttachment = typeof UserAttachment.Type
 
 /** `content` is the text; `attachments` (optional) follow it in the same user turn. */
-export const UserMessage = Schema.Struct({
+const UserMessage = Schema.Struct({
   role: Schema.Literal('user'),
   content: Schema.String,
   attachments: Schema.optionalKey(Schema.Array(UserAttachment)),
 })
-export const AssistantMessage = Schema.Struct({
+const AssistantMessage = Schema.Struct({
   role: Schema.Literal('assistant'),
   content: Schema.Array(Schema.Union([TextContent, ReasoningContent, ToolCallContent])),
 })
-export const ToolMessage = Schema.Struct({ role: Schema.Literal('tool'), content: Schema.Array(ToolResultContent) })
+const ToolMessage = Schema.Struct({ role: Schema.Literal('tool'), content: Schema.Array(ToolResultContent) })
 
 export const ModelMessage = Schema.Union([UserMessage, AssistantMessage, ToolMessage])
 export type ModelMessage = typeof ModelMessage.Type
@@ -144,9 +144,9 @@ export type TokenUsage = typeof TokenUsage.Type
 export const FinishReason = /* @__PURE__ */ Schema.Literals(['stop', 'length', 'tool-calls', 'content-filter', 'error', 'other'])
 export type FinishReason = typeof FinishReason.Type
 
-export const TextDelta = /* @__PURE__ */ Schema.TaggedStruct('TextDelta', { delta: Schema.String })
-export const ReasoningDelta = /* @__PURE__ */ Schema.TaggedStruct('ReasoningDelta', { delta: Schema.String })
-export const ToolCall = /* @__PURE__ */ Schema.TaggedStruct('ToolCall', { id: Schema.String, name: Schema.String, params: Schema.Json })
+const TextDelta = /* @__PURE__ */ Schema.TaggedStruct('TextDelta', { delta: Schema.String })
+const ReasoningDelta = /* @__PURE__ */ Schema.TaggedStruct('ReasoningDelta', { delta: Schema.String })
+const ToolCall = /* @__PURE__ */ Schema.TaggedStruct('ToolCall', { id: Schema.String, name: Schema.String, params: Schema.Json })
 export const Finish = /* @__PURE__ */ Schema.TaggedStruct('Finish', {
   reason: FinishReason,
   /** The model that answered, which differs from the requested one after a fallback. */

@@ -2,17 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, expect, it } from '@effect/vitest'
 import { Effect, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
-import {
-  runTui,
-  makeFrames,
-  makeTestTerminal,
-  scratchHome,
-  type Seen,
-  frameMatching,
-  bootedConnection,
-  loadedBuiltins,
-  threadScreenBuiltins,
-} from '@notrecode/cli-plugin/testing/tui'
+import { runTui, makeFrames, makeTestTerminal, scratchHome, type Seen, frameMatching, bootedConnection, loadedBoot } from '@notrecode/cli-plugin/testing/tui'
 
 /**
  * The `/sharing` screen (`plugins/plugin-manager/src/tui/sharing.ts`) over the real plugin manager on a scratch home that
@@ -21,8 +11,7 @@ import {
  * (M55), what solo leaves off and what team enables, as Settings › Sharing does.
  */
 
-/** The thread screen and the people plugins the two sets name. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'members', 'share-links', 'team', 'presence', 'multiplayer'])
+await loadedBoot()
 
 /** The rows the offers come before: the sets, which follow them on every home. */
 const offersOf = (seen: Seen) => keysOf(seen).filter(key => !key.startsWith('set:'))
@@ -47,7 +36,6 @@ const drive = (size: { readonly columns: number; readonly rows: number }) =>
       home,
       project: null,
       capabilities: ['models', 'agent-loop'],
-      onlyBuiltins: builtins,
       scripted: [{ text: ['Ready.'] }],
     })
     yield* Effect.addFinalizer(() => connection.close)

@@ -13,6 +13,7 @@ import {
   annotationsWatch,
 } from '@notrecode/annotations/contracts'
 import { commentsPlugin } from '@notrecode/comments'
+import { commentOwnerTarget } from '@notrecode/comments/owner-targets'
 import { commentsList } from '@notrecode/comments/contracts'
 import { CallerGrant, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { threadsPlugin } from '@notrecode/threads'
@@ -190,7 +191,7 @@ const withProject = Effect.gen(function* () {
     threadsPlugin,
     annotationsPlugin(),
     commentsPlugin(),
-    makeMembersPlugin({ owners: ['root'] }),
+    makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] }),
     toolsCoreFsPlugin({ root: folder }),
   ])
   yield* kernel.invoke(orgsCreate, { id: 'acme' }).pipe(withInvocation(root))

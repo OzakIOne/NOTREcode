@@ -6,7 +6,7 @@ import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { temporaryDatabase } from '@notrecode/storage-test/database'
 import { human } from '@notrecode/kernel-test/invocation'
 import { makeThreadsPlugin, threadsPlugin } from '@notrecode/threads'
-import { type MessagePart, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
+import { type MessagePart, messagesSend, threadsCreate, threadsTurns } from '@notrecode/threads/contracts'
 import { Effect, Fiber, FileSystem, Path } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
@@ -24,6 +24,13 @@ const agent: Invocation = {
   participant: { id: 'claude', kind: 'agent', onBehalfOf: { id: 'alice', kind: 'human' } },
   scope: {},
   correlationId: 'corr-run',
+}
+/** Works out one of the team's tasks: unless it runs another agent, this order opens a subagent's thread and posts its brief. */
+const brief = 'Read plans/30 and say what you would build first'
+const coordinator: Invocation = {
+  participant: { id: 'delegation:lead', kind: 'automation', onBehalfOf: { id: 'claude', kind: 'agent' } },
+  scope: {},
+  correlationId: 'corr-lead',
 }
 const asks = ['---', 'work: workstream', 'id: ws102030', '---', '# Asks', ''].join('\n')
 const said = (text: string): MessagePart => ({ _tag: 'Text', text })
@@ -280,6 +287,44 @@ describe('workstream.asks.capture from a thread', () => {
       const unknown = yield* Effect.flip(kernel.invoke(workstreamAsksCapture, { root, thread: 'missing' }).pipe(withInvocation(alice)))
       assert.include(String(unknown.message), 'no thread is named missing')
       assert.include(JSON.stringify(unknown), 'notre threads list')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(database)),
+  )
+})
+
+/**
+ * `agent.delegate` opens a subagent's thread with the coordinator's brief: the message it posts carries an agent's author
+ * (`automation`, on the coordinator's behalf, or the coordinator's own `agent`), never a person's, so the turns of the
+ * thread open none on it and no ask can come of it. What an agent alone wrote there leaves a capture with nothing to read,
+ * and it says so rather than answering an empty capture.
+ */
+describe('a thread only an agent wrote in', () => {
+  it.effect('captures nothing from the brief that opened it, and says that a capture takes a person’s words', () =>
+    Effect.gen(function* () {
+      const { kernel, root, file, thread, post } = yield* setup
+      yield* post([said(brief)], coordinator)
+      yield* post([said('I read it: the export reads every file twice.')], agent)
+
+      const turns = yield* kernel.invoke(threadsTurns, { thread })
+      assert.deepStrictEqual(
+        turns.turns.map(turn => turn.label),
+        [],
+        'the brief of a subagent opens no turn',
+      )
+      const refused = yield* Effect.flip(kernel.invoke(workstreamAsksCapture, { root, thread, apply: true }).pipe(withInvocation(agent)))
+      assert.include(String(refused.message), thread)
+      assert.include(String(refused.hint), 'messages')
+      const untouched = yield* (yield* FileSystem.FileSystem).readFileString(file)
+      assert.notInclude(untouched, 'every file twice')
+      assert.notInclude(untouched, 'say what you would build')
+
+      // The person's own words that came later are the only ones a capture takes.
+      yield* post([said('Rename the save button to Keep')], alice)
+      const view = yield* kernel.invoke(workstreamAsksCapture, { root, thread, apply: true }).pipe(withInvocation(agent))
+      assert.deepStrictEqual(
+        view.proposed.map(proposal => proposal.text),
+        ['Rename the save button to Keep'],
+      )
+      assert.strictEqual(view.read?.messages.length, 1)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(database)),
   )
 })

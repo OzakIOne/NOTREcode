@@ -718,7 +718,7 @@ describe('a change that is not saved', () => {
         yield* Deferred.fail(watch, stormy)
         const text = yield* a.told
         assert.include(text, 'the storage did not answer')
-        assert.include(text, 'tried again by itself')
+        assert.include(text, 'retries on its own')
         assert.notInclude(text, 'Not connected')
         yield* one.cut
         assert.include(yield* a.says('offline'), 'Not connected.')

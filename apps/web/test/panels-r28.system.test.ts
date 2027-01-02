@@ -8,9 +8,9 @@ import { openLiveSession } from './fixtures/live-app.ts'
 /**
  * The panels the round-28 audit redesigned, on the real dev app at 1280 and
  * 390 px: Operations as an API reference (a namespace unfolded, one plan open inline, the frame filling its pane),
- * Running elsewhere grouped by place with a server that does not answer, and Problems bound to a thread or saying there
- * is none in view. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/panels-r28/<view>-<viewport>.png`, the pictures
- * the audit compares with its references.
+ * Running elsewhere grouped by place in the section Host holds, with a server that does not answer, and Problems bound
+ * to a thread or saying there is none in view. `NOTRECODE_SCREENSHOTS=1` writes
+ * `apps/web/artifacts/panels-r28/<view>-<viewport>.png`, the pictures the audit compares with its references.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -78,8 +78,10 @@ describe('web: the round-28 panels', () => {
             yield* paths.shoot(page, `panels-r28/operations-${viewport.name}.png`)
             yield* close(operations)
 
-            // Running elsewhere: the local read, then a check that finds the server unreachable.
-            const elsewhere = yield* openKind('elsewhere', {})
+            // Running elsewhere, the section the Host panel holds (`runs.elsewhere` in `host.sections`): the local read,
+            // then a check that finds the server unreachable.
+            const host = yield* openKind('host', {})
+            yield* seeAttached(page, '#host-panel [data-elsewhere-panel]')
             yield* seeAttached(page, '[data-elsewhere-empty], [data-elsewhere-list]')
             yield* paths.shoot(page, `panels-r28/elsewhere-before-check-${viewport.name}.png`)
             yield* Effect.promise(() => page.locator('[data-elsewhere-probe]').click())
@@ -87,7 +89,7 @@ describe('web: the round-28 panels', () => {
               page.waitForFunction(() => document.querySelector('[data-elsewhere-panel]')?.getAttribute('aria-busy') === 'false', { timeout: 30_000 }),
             )
             yield* paths.shoot(page, `panels-r28/elsewhere-${viewport.name}.png`)
-            yield* close(elsewhere)
+            yield* close(host)
 
             // Problems with no thread in view, then bound to the thread (which wrote no file yet).
             const unbound = yield* openKind('problems', {})

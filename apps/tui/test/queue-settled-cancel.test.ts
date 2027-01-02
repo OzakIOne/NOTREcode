@@ -9,7 +9,7 @@ import { darkTheme } from '../src/app/theme.ts'
 import { view } from '../src/app/view.ts'
 import { Paint } from '../src/render/paint.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { callsUntil, frameMatching } from './screen-frames.ts'
 
@@ -23,8 +23,7 @@ import { callsUntil, frameMatching } from './screen-frames.ts'
  * real store against real jj repositories); what this test pins is the screen's own answer and the calls its key makes.
  */
 
-/** The thread screen; this file's fixture answers for the queue. */
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 interface Call {
   readonly operation: string
@@ -167,7 +166,6 @@ describe('the landing queue screen’s cancel key', () => {
           capabilities: ['models', 'agent-loop'],
           scripted: [{ text: ['noted'] }],
           plugins: [queueFixture(calls, store)],
-          onlyBuiltins: builtins,
         })
         yield* Effect.addFinalizer(() => connection.close)
 
@@ -257,7 +255,6 @@ describe('the landing queue screen’s cancel key', () => {
           capabilities: ['models', 'agent-loop'],
           scripted: [{ text: ['noted'] }],
           plugins: [queueFixture(calls, store)],
-          onlyBuiltins: builtins,
         })
         yield* Effect.addFinalizer(() => connection.close)
 

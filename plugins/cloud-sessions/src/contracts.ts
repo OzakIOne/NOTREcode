@@ -236,6 +236,8 @@ export const cloudCheck = defineOperation({
 /** What one message to a provider does, said before it goes out. */
 const SendPlan = Schema.Struct({
   account: Schema.String,
+  /** What the session works on, as a person reads it: the repository and the commit's short id. */
+  works: Schema.String,
   environment: Schema.NullOr(Schema.String),
   /** What leaves this machine. */
   leaves: Schema.Array(Schema.String),
@@ -306,4 +308,37 @@ export const cloudStop = defineOperation({
   input: Schema.Struct({ session: Schema.NonEmptyString.annotate({ description: 'The id `cloud.sessions` shows.' }) }),
   output: CloudSessionView,
   error: CloudSessionRefused,
+})
+
+/**
+ * One place a new thread can run a provider's cloud session, as the "Runs on" menu lists it. `ready`: a start can be
+ * confirmed in its sheet. `needs-setup`: the sheet asks once for the Codex environment and clone. `unavailable`: `reason`
+ * says why, and `fix` is the one thing to do next: the "Runs on" row shows it under the reason, and its button copies the command.
+ */
+export const CloudPlace = Schema.Struct({
+  provider: CloudProvider,
+  label: Schema.String,
+  consequence: Schema.String,
+  account: Schema.NullOr(Schema.String),
+  state: Schema.Literals(['ready', 'needs-setup', 'unavailable']),
+  reason: Schema.String,
+  fix: Schema.NullOr(Schema.Struct({ label: Schema.String, command: Schema.String })),
+  /** Codex only: the environment and clone remembered for this repository and account; null when none was. */
+  setup: Schema.NullOr(Schema.Struct({ environment: Schema.String, clone: Schema.String })),
+})
+export type CloudPlace = typeof CloudPlace.Type
+
+export const cloudPlaces = defineOperation({
+  id: 'cloud.places',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    'The places a new thread can run a Codex cloud or Claude Code cloud session, for the "Runs on" menu: whether each one is ready, needs its one-time setup or is unavailable with the reason and the one fix. It reads this installation and the folder only: no provider is asked and nothing is sent.',
+  input: Schema.Struct({
+    path: Schema.optionalKey(Schema.NonEmptyString).annotate({
+      description: 'A folder of the repository. Default: the workspace of the calling thread.',
+    }),
+  }),
+  output: Schema.Struct({ places: Schema.Array(CloudPlace) }),
+  error: CloudPreviewFailed,
 })

@@ -68,8 +68,8 @@ const changedTopic = EventTopic.make({
 /** The owner of a kind asks open views to ask it again. */
 const refreshedTopic = EventTopic.make({ name: 'sharedPanels.refreshed', schema: sharedPanelsRefresh.input })
 
-/** What a failed presence answer stands for: nobody else is shown. */
-const nobodySeen: typeof sharedPanelsSeenOf.output.Type = { seen: [] }
+/** What a failed presence answer stands for: nobody else is shown, and presence still has the say, so no writer is named from the record. */
+const nobodySeen: typeof sharedPanelsSeenOf.output.Type = { seen: [], byPresence: true }
 const defaultCeiling: PanelLimits = { keys: 5_000, valueBytes: 64_000, totalBytes: 8_000_000 }
 
 /** How long the owner of a kind may take to say which panel an id stands for. */
@@ -984,9 +984,14 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         }),
         contribute(sharedPanelsLook).impl({ name: 'rooms', strength: 'default', run: look }),
         contribute(sharedPanelsShow).impl({ name: 'rooms', strength: 'default', run: show }),
-        // Only presence knows who chose to hide, so without it nobody is shown.
+        // Only presence knows who chose to hide, so without it nobody is shown; it says that it answers, so a change
+        // names its writer from the record instead of leaving every writer somebody.
         contribute(sharedPanelsSeen).impl({ name: 'nobody', strength: 'default', run: () => Effect.succeed({ seen: false, name: null }) }),
-        contribute(sharedPanelsSeenOf).impl({ name: 'nobody', strength: 'default', run: ({ people }) => Effect.succeed({ seen: people.map(() => false) }) }),
+        contribute(sharedPanelsSeenOf).impl({
+          name: 'nobody',
+          strength: 'default',
+          run: ({ people }) => Effect.succeed({ seen: people.map(() => false), byPresence: false }),
+        }),
         contribute(sharedPanelsSeenChanged).impl({ name: 'rooms', strength: 'default', run: seenChanged }),
         contribute(sharedPanelsSet).impl({ name: 'sqlite', strength: 'default', run: set }),
         contribute(sharedPanelsChange).impl({ name: 'sqlite', strength: 'default', run: change }),

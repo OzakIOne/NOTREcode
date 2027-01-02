@@ -624,7 +624,7 @@ export const webGuestDecide = defineOperation({
     stays: 'another-person',
   },
   description:
-    "Approve or deny one browser waiting on an invitation link, by its id or match code: only a pending, unexpired join changes. It answers only a person who may share the invitation's thread; the invites plugin calls it. Runs only when the person asked.",
+    "Approve or deny one browser waiting on an invitation link, by its id or match code: only a pending, unexpired join changes. Only a person decides it, also in full access, because it lets a guest in; it answers only a person who may share the invitation's thread. The invites plugin calls it. Runs only when the person asked.",
   input: Schema.Struct({ prefix: GuestPrefix, id: Bounded(100), decision: Schema.Literals(['approve', 'deny']) }),
   output: Schema.Struct({ request: GuestJoin, decision: Schema.Literals(['approve', 'deny']) }),
   error: WebFailure,
@@ -643,7 +643,7 @@ export const webGuestCode = defineOperation({
     stays: 'another-person',
   },
   description:
-    "Mint a six-character in-person code for one invitation's unused link: single use, fifteen minutes, stored only as a hash, replacing any earlier code. It answers only a caller who may share the invitation's thread; the invites plugin calls it. Runs only when the person asked.",
+    "Mint a six-character in-person code for one invitation's unused link: single use, fifteen minutes, stored only as a hash, replacing any earlier code. Only a person mints it, also in full access, because the code lets a browser in; it answers only a caller who may share the invitation's thread. The invites plugin calls it. Runs only when the person asked.",
   input: Schema.Struct({ prefix: GuestPrefix }),
   output: Schema.Struct({ code: Schema.String, expiresAt: Millis }),
   error: WebFailure,
@@ -697,8 +697,13 @@ export const webMemberRequests = defineOperation({
 export const webMemberDecide = defineOperation({
   id: 'web.memberDecide',
   kind: 'mutation',
+  personOnly: {
+    step: 'approve or deny the browser in Members, after comparing the two match words, or with `notre members join-decide <words> --decision approve`',
+    undo: 'remove the new member with `notre members remove`',
+    stays: 'another-person',
+  },
   description:
-    'Approve or deny one browser waiting to join through a members invitation link, by its id or match words: only a pending, unexpired request changes. It answers only a person who owns the installation; members.joinDecide calls it. Runs only when the person asked.',
+    'Approve or deny one browser waiting to join through a members invitation link, by its id or match words: only a pending, unexpired request changes. Only a person decides it, also in full access, because it lets someone join; it answers only the installation owner. members.joinDecide calls it. Runs only when the person asked.',
   input: Schema.Struct({ id: Bounded(100), decision: Schema.Literals(['approve', 'deny']) }),
   output: Schema.Struct({ request: GuestJoin, decision: Schema.Literals(['approve', 'deny']) }),
   error: WebFailure,

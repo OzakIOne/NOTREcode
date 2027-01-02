@@ -17,15 +17,17 @@ export const chatSlackBuiltin = {
     area: 'general' as const,
     name: 'Slack',
   },
-  offers: async () => [
-    chatPlatforms.offer({
-      platform: 'slack',
-      make: input =>
-        Effect.flatMap(
-          Effect.promise(() => Promise.all([import('./adapter.ts'), import('effect/http/FetchHttpClient')])),
-          ([adapter, fetchClient]) => adapter.slackAdapter(input).pipe(Effect.provide(fetchClient.layer)),
-        ),
-    }),
-  ],
+  offers: {
+    [chatPlatforms.id]: async () => [
+      chatPlatforms.offer({
+        platform: 'slack',
+        make: input =>
+          Effect.flatMap(
+            Effect.promise(() => Promise.all([import('./adapter.ts'), import('effect/http/FetchHttpClient')])),
+            ([adapter, fetchClient]) => adapter.slackAdapter(input).pipe(Effect.provide(fetchClient.layer)),
+          ),
+      }),
+    ],
+  },
   load: async () => [],
 }

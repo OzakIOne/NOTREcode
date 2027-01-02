@@ -11,15 +11,30 @@ const agent: Participant = { id: 'claude-code', kind: 'agent' }
 // SAFETY: the reads under test name only `runId`, `createdAt` and `state`-free fields; the rest of a run is not read here.
 const run = (runId: string, createdAt: number, kind = 'agent.external.claude-code'): RunSummary => ({ runId, createdAt, kind }) as RunSummary
 
-// SAFETY: the reads under test name only `seq`, `author`, `onBehalfOf` and `correlationId`; the rest of a message is not read here.
+// SAFETY: the reads under test name only `id`, `seq`, `at`, `author`, `onBehalfOf` and `correlationId`; the rest of a message is not read here.
 const message = (seq: number, author: { id: string; kind: string }, correlationId: string): Message =>
-  ({ seq, author, onBehalfOf: null, correlationId }) as Message
+  ({ id: `m${seq}`, seq, at: seq * 10, author, onBehalfOf: null, correlationId }) as Message
 
 /** Newest first, the order `messages.list` returns them in. */
 const reading = (
   messages: ReadonlyArray<Message>,
-  options: { readonly runs: ReadonlyArray<RunSummary>; readonly turn: RunSummary; readonly complete?: boolean },
-) => onlyPersonWrote({ messages, complete: options.complete ?? true, runs: options.runs, turn: options.turn, person: owner })
+  options: {
+    readonly runs: ReadonlyArray<RunSummary>
+    readonly turn: RunSummary
+    readonly complete?: boolean
+    readonly vouched?: (message: Message) => boolean
+    readonly until?: number
+  },
+) =>
+  onlyPersonWrote({
+    messages,
+    complete: options.complete ?? true,
+    runs: options.runs,
+    turn: options.turn,
+    person: owner,
+    vouched: options.vouched ?? (() => false),
+    until: options.until,
+  })
 
 describe('the messages a run posted', () => {
   it('belong to the run by its id, or a key that starts with the id and a separator', () => {
@@ -35,6 +50,30 @@ describe('whose words a turn reads', () => {
   const earlier = run('run-0', 100)
   const turn = run('run-1', 200)
   const runs = [earlier, turn]
+
+  it('takes a helper’s brief for the person’s words only when that very message is vouched for', () => {
+    const brief = message(1, { id: 'delegation:parent', kind: 'automation' }, 'delegate-1')
+    const later = message(5, { id: 'delegation:parent', kind: 'automation' }, 'delegate-2')
+    const messages = [message(4, agent, 'run-1'), brief]
+    const vouchedBrief = (read: Message) => read.id === brief.id
+
+    assert.isFalse(reading(messages, { runs, turn }))
+    assert.isTrue(reading(messages, { runs, turn, vouched: vouchedBrief }))
+    assert.isFalse(reading([later, ...messages], { runs, turn, vouched: vouchedBrief }), 'a later brief of the same writer is asked for itself')
+    assert.isFalse(reading([message(5, { id: 'mail', kind: 'automation' }, 'mail-1'), ...messages], { runs, turn, vouched: vouchedBrief }))
+  })
+
+  it('reads only what was written by `until`: a run judged as it stood when it posted a brief', () => {
+    const messages = [
+      message(6, { id: 'mail', kind: 'automation' }, 'mail-1'),
+      message(4, agent, 'run-1'),
+      message(3, owner, 'send-b'),
+      message(2, agent, 'run-0'),
+    ]
+
+    assert.isFalse(reading(messages, { runs, turn }))
+    assert.isTrue(reading(messages, { runs, turn, until: 45 }))
+  })
 
   it('is only the person when the turn reads nothing but its own messages', () => {
     const messages = [

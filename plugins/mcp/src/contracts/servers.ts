@@ -323,7 +323,7 @@ export const mcpApprovalsGrant = defineOperation({
     undo: '`notre mcp approvals revoke <id>`',
   },
   description:
-    'Let one MCP client run the mutations matching a pattern without asking each time, until revoked. Destructive operations still ask. Only a person may grant it; runs only when a person asked; mcp.approvals.revoke reverses it.',
+    'Let one MCP client run the mutations matching a pattern without asking each time, until revoked. Destructive operations still ask. A person grants it, or the owner’s own agent in full access, which tells the owner; runs only when a person asked; mcp.approvals.revoke reverses it.',
   input: Schema.Struct({
     client: Schema.String.annotate({
       description:

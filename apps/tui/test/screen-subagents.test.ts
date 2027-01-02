@@ -4,7 +4,7 @@ import type { Connection } from '@notrecode/sdk/client'
 import { Effect, Fiber, Schema, type Scope, Stream } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 import { RunStates } from '@notrecode/runs/contracts'
@@ -20,8 +20,7 @@ import { RunStates } from '@notrecode/runs/contracts'
  * the coordinator, which is what a settled child's row shows.
  */
 
-/** The thread screen and the delegation it lists. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'delegation'])
+await loadedBoot()
 
 /** Thread ids are minted per run: the snapshots keep the frame's shape, with ids folded to `<id>`. */
 const clean = (text: string) =>
@@ -118,7 +117,6 @@ describe('the subagents screen', () => {
           capabilities: ['models', 'agent-loop'],
           // The coordinator's turn, the child's answer, then the turn the report wakes.
           scripted: [{ text: ['Ready.'] }, { text: ['apples: 3'] }, { text: ['Both answered.'] }],
-          onlyBuiltins: builtins,
         })
         yield* Effect.addFinalizer(() => connection.close)
 

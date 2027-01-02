@@ -134,6 +134,10 @@ operation the test file reaches (`packages/runtime/src/test-boot.ts`). Two gener
   `tooling/test-boot/also.json` names the plugins a test needs without calling them, such as one that acts on its own.
   Both lists can only shrink. A live web page (`openLiveSession`) boots every plugin and needs no row: a plugin left out
   would only be missing from the page, and no call would say so. A `notre` program a test starts is never narrowed.
+  `tooling/test-boot/by-hand.json` names the files of `*/test/**` that still hand a boot its plugins by hand (the
+  `onlyBuiltins` option), each with the reason its case needs that list: the option skips the row and its check, so a
+  test in `tooling/test-boot/test/whole-set.test.ts` walks those folders and fails for a file that names it without a row
+  there, or for a row whose file no longer does.
   `tooling/test-boot/later.json` names the operations another one calls by id only when the timing asks for them, or
   without its contract saying so, such as the record of a shell command that outlives its call: every file that reaches the first boots for the others too. A
   plugin's id in its place names what every boot with that plugin starts by itself, such as the recovery of runs.

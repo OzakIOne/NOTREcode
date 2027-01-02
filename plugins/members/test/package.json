@@ -21,6 +21,7 @@
     "@notrecode/members": "workspace:*",
     "@notrecode/models": "workspace:*",
     "@notrecode/participants": "workspace:*",
+    "@notrecode/plugin-manager": "workspace:*",
     "@notrecode/presence": "workspace:*",
     "@notrecode/runtime": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",

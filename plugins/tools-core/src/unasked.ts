@@ -67,6 +67,8 @@ export const unasked = {
   'it asks a person by a rule of its own': [
     // A change of an installed plugin quotes the person's words and names the plugin on the card, so its guard asks.
     'plugins.edit.apply',
+    // Bringing the author's update in puts the version and each permission it asks for on the card, so its guard asks.
+    'plugins.edit.integrate',
     'accounts.models.allow',
     'agentPresets.set',
     'approvedCommand.restart',

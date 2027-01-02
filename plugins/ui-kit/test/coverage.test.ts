@@ -151,6 +151,8 @@ const notComponents = new Map<string, string>(
     '@notrecode/web-plugin/fleet-link': 'the state of a link to a machine',
     '@notrecode/web-plugin/add-machine-draft': 'a draft, as data',
     '@notrecode/web-plugin/add-flow': "a seam; each plugin's own dialog draws",
+    '@notrecode/web-plugin/cloud-draft': 'a draft, as data',
+    '@notrecode/web-plugin/cloud-send-lock': 'the send rule of the cloud sheet, as data; the sheet draws it',
     '@notrecode/web-plugin/thread-views': 'a seam; the plugins that own the two views draw them',
     '@notrecode/web-plugin/presence-reads': 'a seam for reads',
     '@notrecode/web-plugin/agent-reads': 'a seam for reads',

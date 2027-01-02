@@ -7,6 +7,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { PersonGate, type PersonGateStep } from '@notrecode/runtime-contracts/person-only'
+import { orNoFolder } from '@notrecode/tools-core/contracts'
 import { insideRoot, makeResolver } from '@notrecode/tools-core/workspace'
 import { makeGit } from '@notrecode/workspace/git'
 import { migrate } from '@notrecode/storage'
@@ -22,6 +23,7 @@ import {
   cloudAdd,
   cloudCheck,
   CloudPreviewFailed,
+  cloudPlaces,
   cloudPreview,
   type CloudProvider,
   cloudSend,
@@ -32,6 +34,7 @@ import {
   cloudStop,
 } from './contracts.ts'
 import { accountProblem, nextStep } from './next-step.ts'
+import { placeOf } from './places.ts'
 import { previewOf } from './providers.ts'
 import { makeCloudRecords, migrations } from './records.ts'
 import { chooseAccount, sendPlan, startPlan } from './send-plan.ts'
@@ -62,6 +65,7 @@ const sessionLines = [
 
 const sentLines = [
   '{sent|yes:Sent|no:Nothing was sent yet} · account {plan.account}[[ · environment {plan.environment}]]',
+  '  works on {plan.works}',
   { each: 'plan.leaves', lines: ['leaves this machine: {.}'] },
   { each: 'plan.warnings', lines: ['! {.}'] },
   '[[{session.id} · {session.state}]][[ · session {session.remote}]]',
@@ -110,6 +114,23 @@ const exposures = exposeTools({
               { each: 'unknown', lines: ['? {.}'] },
               { each: 'actions', lines: [{ status: '{action} ({how}): {detail}' }] },
             ],
+          },
+        ],
+      },
+    },
+    {
+      _tag: 'Tool',
+      operation: cloudPlaces.id,
+      title: 'Where a cloud session runs',
+      readOnly: true,
+      cli: { path: ['cloud', 'places'], capabilities: ['ai-accounts'] },
+      render: {
+        _tag: 'Text',
+        lines: [
+          {
+            each: 'places',
+            lines: ['{label} · {consequence} · {state}[[ · account {account}]]', { status: '  {reason}' }, { status: '  fix: {fix.label} ({fix.command})' }],
+            empty: 'No place to run a cloud session is listed here.',
           },
         ],
       },
@@ -167,7 +188,7 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
   definePlugin({
     id: 'cloud-sessions',
     version: '0.1.0',
-    operations: [cloudPreview, cloudSessions, cloudAdd, cloudCheck, cloudStart, cloudSend, cloudStop],
+    operations: [cloudPreview, cloudPlaces, cloudSessions, cloudAdd, cloudCheck, cloudStart, cloudSend, cloudStop],
     setup: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       yield* migrate({ plugin: 'cloud-sessions', migrations })
@@ -327,7 +348,21 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
           thread: caller.thread ?? null,
           run: null,
         })
-        yield* follow(runCodex(records, session, cli, codexCommand.start(input.environment), input.message), input.wait !== false)
+        // The setup is remembered once the start was not refused by the provider, so the next start prefills it.
+        const remember =
+          input.path === undefined || code?.origin == null ? null : { origin: `${code.origin.host}/${code.origin.repository}`, clone: input.path }
+        const started = runCodex(records, session, cli, codexCommand.start(input.environment), input.message).pipe(
+          Effect.tap(() =>
+            remember === null
+              ? Effect.void
+              : Effect.gen(function* () {
+                  const done = yield* records.get(id)
+                  if (done.state === 'failed' || done.state === 'not-sent') return
+                  yield* records.rememberSetup(remember.origin, account, { environment: input.environment, clone: remember.clone })
+                }),
+          ),
+        )
+        yield* follow(started, input.wait !== false)
         const view = (yield* viewer)(yield* records.get(id))
 
         return { sent: true, plan: { ...plan, next: view.next }, session: view }
@@ -439,6 +474,33 @@ export const cloudSessionsPlugin = (options: { readonly expose?: boolean } = {})
               const view = yield* viewer
 
               return view(yield* records.askStop(input.session))
+            }),
+        }),
+        contribute(cloudPlaces).impl({
+          name: 'local-reads',
+          run: input =>
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              // A thread with no folder dies with WorkspaceRootMissing, which `catch` does not see: it is no folder of a repository.
+              const code = yield* readCode(input.path ?? '.').pipe(
+                Effect.catch(() => Effect.succeed(null)),
+                orNoFolder(() => Effect.succeed(null)),
+                Effect.provideContext(files),
+              )
+              const accounts = (yield* optional(accountsList.id, kernel.invoke(accountsList, {}))).value
+              const places = yield* Effect.forEach(['codex', 'claude'] as const, provider =>
+                Effect.gen(function* () {
+                  const before = placeOf(provider, { code, accounts, setup: null })
+                  if (provider !== 'codex' || before.account === null || code?.origin == null) return before
+                  const setup = yield* records
+                    .setupFor(`${code.origin.host}/${code.origin.repository}`, before.account)
+                    .pipe(Effect.catch(() => Effect.succeed(null)))
+
+                  return placeOf(provider, { code, accounts, setup })
+                }),
+              )
+
+              return { places }
             }),
         }),
         contribute(cloudSessions).impl({

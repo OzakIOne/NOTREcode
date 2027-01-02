@@ -33,6 +33,7 @@ import { type Judge, makeScorers } from './scorers.ts'
 import type { makeStore } from './store.ts'
 import { loadTaskFiles, scaffoldOf } from './task-files.ts'
 import { skillsLoadedOf } from './skills-loaded.ts'
+import { markSpent } from './subscription.ts'
 import { builtinTasks } from './tasks.ts'
 import { promptMicros, recordedCost, type TurnPrice, type TurnStop, watchTurn } from './turn-guard.ts'
 
@@ -599,6 +600,7 @@ export const makeRunner = (services: RunnerServices) => {
       const payer = judgePayerOf({ judge: input.judge, known: yield* knownAccounts, providerOf: model => model.split('/')[0] ?? model })
       if (typeof payer === 'string')
         return yield* new EvalRefused({ message: payer, hint: '`notre evals routes` lists the accounts and models a judge can use.' })
+      yield* markSpent
       return yield* judgeCallOf(
         input.judge,
         kernel,
@@ -1145,6 +1147,7 @@ export const makeRunner = (services: RunnerServices) => {
         message: `the eval is estimated at ${planned.totalMicros} µ$, above the ${input.acceptTotalMicros} µ$ accepted`,
         hint: `Accept the estimate with acceptTotalMicros: ${planned.totalMicros} (\`--accept-total-micros ${planned.totalMicros}\`), or drop tasks or configurations.`,
       })
+    if (input.dry !== true) yield* markSpent
     const evalId = `${(yield* Clock.currentTimeMillis).toString(36)}-${(yield* Random.nextIntBetween(0, 36 ** 4)).toString(36)}`
     yield* Effect.annotateCurrentSpan({ evalId, runs: planned.cells.length })
     const kernel = yield* Kernel

@@ -41,6 +41,7 @@
     "./generated-paths": "./src/generated-paths.ts",
     "./git-remote": "./src/git-remote.ts",
     "./guests": "./src/guests.ts",
+    "./harness-tags": "./src/harness-tags.ts",
     "./heard": "./src/heard.ts",
     "./image-size": "./src/image-size.ts",
     "./health": "./src/health.ts",
@@ -90,6 +91,7 @@
     "./secret-backends": "./src/secret-backends.ts",
     "./secret-reference": "./src/secret-reference.ts",
     "./secrets": "./src/secrets.ts",
+    "./shortcuts": "./src/shortcuts.ts",
     "./installation-reads": "./src/installation-reads.ts",
     "./serve-restart": "./src/serve-restart.ts",
     "./server-connections": "./src/server-connections.ts",
@@ -113,6 +115,10 @@
     "./status-items": "./src/status-items.ts",
     "./status-rows": "./src/status-rows.ts",
     "./text": "./src/text.ts",
+    "./texts/declarations": "./src/texts/declarations.ts",
+    "./texts/define": "./src/texts/define.ts",
+    "./texts/format": "./src/texts/format.ts",
+    "./texts/text": "./src/texts/text.ts",
     "./thread-bands": "./src/thread-bands.ts",
     "./thread-feed": "./src/thread-feed.ts",
     "./thread-purge": "./src/thread-purge.ts",
@@ -150,6 +156,8 @@
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
-    "@notrecode/kernel-test": "workspace:*"
+    "@notrecode/kernel-test": "workspace:*",
+    "@playwright/test": "catalog:",
+    "intl-messageformat": "13.1.0"
   }
 }

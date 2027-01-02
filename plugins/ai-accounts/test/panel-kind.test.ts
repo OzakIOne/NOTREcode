@@ -44,7 +44,7 @@ describe('AI accounts panel kind', () => {
         return decoded._tag === 'Some' && decoded.value.plugin === 'ai-accounts' ? [decoded.value] : []
       })
       assert.deepStrictEqual(
-        panels.map(panel => [panel.id, panel.multiple, panel.params, panel.source.module]),
+        panels.map(panel => [panel.id, panel.multiple ?? true, panel.params, panel.source.module]),
         [
           ['ai-accounts', true, ['account'], '@notrecode/ai-accounts/ui/panel'],
           ['ai-accounts-quota', true, undefined, '@notrecode/ai-accounts/ui/quota-view'],

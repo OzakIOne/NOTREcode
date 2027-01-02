@@ -10,8 +10,10 @@ import type { TurnSummary } from '@notrecode/threads/contracts'
 import { ModelChanges } from '../model-changes.ts'
 import { ThreadTitles } from '../titles.ts'
 import { turnKind } from './turn-kind.ts'
+import { DockWheel } from './dock-wheel.ts'
 import { ProjectMark } from './project-mark.ts'
 import { projectName } from './project-names.ts'
+import { startBarKey } from './start-bar-key.ts'
 import { Clock, Effect, Layer, Match, Option, Queue, Record, Schema, Stream } from 'effect'
 import { ClockStyle, TextKit } from '@notrecode/runtime-contracts/text'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
@@ -72,6 +74,7 @@ const ColumnHandle = pagePart('ColumnHandle', () => import('@notrecode/web-plugi
 const ProjectPicker = pagePart('ProjectPicker', () => import('@notrecode/threads/project-picker').then(module => module.ProjectPicker))
 const StartLine = pagePart('StartLine', () => import('./start-line.ts').then(module => module.StartLine))
 const StartBar = pagePart('StartBar', () => import('@notrecode/threads/web/start-bar-component').then(module => module.StartBar))
+const CloudAdd = pagePart('CloudAdd', () => import('./cloud-add-part.ts').then(module => module.CloudAdd))
 // The add flows load with their first open: the page's own chunk stays the picker and the start bar.
 const SlotWait = pagePart('SlotWait', () => import('@notrecode/runs/web/slot-wait-component').then(module => module.SlotWait))
 const TurnRail = pagePart('TurnRail', () => import('@notrecode/threads/web/turn-rail-component').then(module => module.TurnRail))
@@ -2748,6 +2751,8 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                           h.div
                             .class(styles.dock)
                             .attr('data-part', 'composer-dock')
+                            // A wheel over a question card that has nothing to scroll scrolls the messages (`dock-wheel.ts`).
+                            .onMount(DockWheel({}).pipe(Mount.map(() => Component.noop)))
                             .children(inputs.region(ThreadRegions.composerDock, {}, undefined, false)),
                           h.div
                             .class(styles.statusScrim)
@@ -3226,7 +3231,7 @@ const folderChip = <M>(
 const startBar = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThreadView: (message: ThreadViewMessage) => M, newPage: boolean) => {
   const start = model.threadView.start
   // Back from Add a machine… draws the bar again with Runs on open (`hostMenuOpened`).
-  const key = `start:${panel}:${start.host}:${model.threadView.project}:${model.threadView.hostMenuOpened}`
+  const key = startBarKey(panel, start.host, model.threadView.project, model.threadView.hostMenuOpened)
   const { connecting, starting } = model.threadView
   const pairing = connecting === null ? null : { name: connecting.name, failed: connecting.failed, starts: false }
   return h.span
@@ -3239,6 +3244,7 @@ const startBar = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThr
           id: scopedId('thread-start'),
           project: model.threadView.project,
           host: start.host,
+          cloud: model.threadView.cloudRun,
           mode: start.mode,
           base: start.base,
           pending: starting === null ? pairing : { name: starting.name, failed: starting.error !== '', starts: true },
@@ -3254,6 +3260,7 @@ const startBar = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThr
             ChoseHost: event => toThreadView(ThreadViewMessage.ChoseHost({ host: event.host })),
             StartedHost: event => toThreadView(ThreadViewMessage.StartedHost({ host: event.host, name: event.name })),
             RequestedAddMachine: ({ name }) => toThreadView(ThreadViewMessage.OpenedAdd({ flow: 'machine', source: '', parent: '', name })),
+            RequestedCloud: ({ provider }) => toThreadView(ThreadViewMessage.OpenedAdd({ flow: 'cloud', source: '', parent: '', provider })),
             AnsweredHost: () => toThreadView(ThreadViewMessage.AnsweredHostMenu()),
           })(event),
       }),
@@ -3266,6 +3273,20 @@ const addFlow = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThre
   const adding = model.threadView.adding
   if (adding === null) return null
   const addDialogs = pageAddFlow.of()
+  // A provider's cloud sheet is lazy (`cloud-add-part.ts`) and sends the composer's text: nothing is remembered as the default.
+  if (adding.flow === 'cloud')
+    return CloudAdd(h, {
+      key: `cloud:${panel}`,
+      props: {
+        id: scopedId('thread-cloud'),
+        anchor: `${scopedId('thread-start')}-host`,
+        provider: adding.provider ?? 'codex',
+        path: model.threadView.project,
+        message: model.threadView.draft,
+        draft: model.threadView.cloudDraft,
+      },
+      onEmit: toThreadView,
+    })
   return adding.flow === 'clone'
     ? addDialogs.clone(h, {
         key: `clone:${panel}`,

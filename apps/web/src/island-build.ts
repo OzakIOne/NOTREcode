@@ -117,6 +117,31 @@ const unlent = (code: string): ReadonlyArray<string> =>
     )
   })
 
+/** A specifier a package name resolves (`three`, `@notrecode/web-plugin/panel`), not a path and not a URL. */
+const bareSpecifier = (source: string) => !source.startsWith('.') && !source.startsWith('/') && !source.includes(':')
+
+/**
+ * Resolves a bare import the way the package folder the view was copied from resolves it. `plugins.edit.start` copies a
+ * built-in's sources, never its installed dependencies, so a draft folder has no `node_modules` above it: without this the
+ * files panel cannot find `@notrecode/web-plugin/column-handle` and the thread list cannot find
+ * `@notrecode/web-plugin/page-part`. The folder's own dependencies are what that source ran against, so a draft builds
+ * against exactly those rather than against whatever sits above the folder it was copied into.
+ */
+const resolveAsPackage = (folder: string): Plugin => {
+  // The folder's own file: the resolver starts from its directory, and an import from it is never this plugin's.
+  const from = `${folder}/package.json`
+  return {
+    name: 'notrecode-island-resolve',
+    enforce: 'pre',
+    async resolveId(source, importer) {
+      // What the page lends stays out of the bundle (`lendFromPage`), a relative path is the draft's own file, and the
+      // resolver's own question about the package folder is Vite's to answer.
+      if (importer === undefined || importer === from || LentModules.isLent(source) || !bareSpecifier(source)) return null
+      return (await this.resolve(source, from, { skipSelf: true })) ?? null
+    },
+  }
+}
+
 /** Keeps the lent modules out of the bundle, then reads them from the page in the rendered island. */
 const lendFromPage = (): Plugin => ({
   name: 'notrecode-island-lend',
@@ -160,7 +185,13 @@ const islandEntry = (island: IslandEntry & { readonly file: string }): Plugin =>
 })
 
 /** Builds one island; `watch` keeps rebuilding it until the scope closes. */
-const buildIsland = (options: { readonly root: string; readonly outDir: string; readonly island: IslandEntry; readonly watch: boolean }) =>
+const buildIsland = (options: {
+  readonly root: string
+  readonly outDir: string
+  readonly island: IslandEntry
+  readonly watch: boolean
+  readonly resolveFrom: string | undefined
+}) =>
   Effect.gen(function* () {
     const file = `${options.root}/${options.island.entry}`
     const config = {
@@ -170,6 +201,7 @@ const buildIsland = (options: { readonly root: string; readonly outDir: string; 
       mode: 'production',
       plugins: [
         lendFromPage(),
+        ...(options.resolveFrom === undefined ? [] : [resolveAsPackage(options.resolveFrom)]),
         islandEntry({ ...options.island, file }),
         // The island's own atoms: scanned from the plugin's sources, emitted as the stylesheet beside the module.
         yumcssExtractVite(css, { root: options.root, include: [/\/src\//] }),
@@ -209,17 +241,23 @@ const buildIsland = (options: { readonly root: string; readonly outDir: string; 
 
 /**
  * Builds every island of a plugin into `<root>/ui/`. `watch: true` keeps rebuilding them on save until the scope closes.
+ * `resolveFrom` names the package folder a view was copied from, when `root` is a copy that holds no `node_modules` (the
+ * draft of a built-in, `plugins.edit.start`): its bare imports then resolve as that folder's do, and undefined everywhere
+ * else, so a plugin built in its own folder resolves its installed dependencies as before.
  */
 export const buildIslands = Effect.fn('islands build')(function* (options: {
   readonly root: string
   readonly islands: ReadonlyArray<IslandEntry>
   readonly outDir?: string | undefined
   readonly watch?: boolean | undefined
+  readonly resolveFrom?: string | undefined
 }) {
   const outDir = options.outDir ?? `${options.root}/ui`
-  return yield* Effect.forEach(options.islands, island => buildIsland({ root: options.root, outDir, island, watch: options.watch === true }), {
-    concurrency: 1,
-  })
+  return yield* Effect.forEach(
+    options.islands,
+    island => buildIsland({ root: options.root, outDir, island, watch: options.watch === true, resolveFrom: options.resolveFrom }),
+    { concurrency: 1 },
+  )
 })
 
 /** The build's pure steps, for tests and for a plugin's own build script. */

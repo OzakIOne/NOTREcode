@@ -4,6 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { commentAnchor } from '@notrecode/comments/anchors'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { commentsPlugin } from '@notrecode/comments'
+import { commentOwnerTarget } from '@notrecode/comments/owner-targets'
 import { commentsAdd, commentsEdit, commentsList, commentsResolve, commentsWatch } from '@notrecode/comments/contracts'
 import { CallerGrant, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { threadsPlugin } from '@notrecode/threads'
@@ -22,7 +23,7 @@ const commenter = as('guest:inv_c:1')
 const viewer = as('guest:inv_v:1')
 
 const setUp = Effect.gen(function* () {
-  const kernel = yield* makeKernelWithBus([threadsPlugin, commentsPlugin(), makeMembersPlugin({ owners: ['root'] })])
+  const kernel = yield* makeKernelWithBus([threadsPlugin, commentsPlugin(), makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] })])
   const thread = yield* createThread(kernel, root, 'Review')
   const message = yield* send(kernel, thread.id, root, 'Use a queue for the retries')
   yield* kernel.invoke(threadsShare, { thread: thread.id, with: 'guest:inv_c:*', rights: ['read', 'comment'] }).pipe(withInvocation(root))
@@ -104,7 +105,12 @@ const withProject = Effect.gen(function* () {
   const path = yield* Path.Path
   const folder = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-members-comments-' })
   yield* fs.writeFileString(path.join(folder, 'notes.txt'), `token=${planted}\n`)
-  const kernel = yield* makeKernelWithBus([threadsPlugin, commentsPlugin(), makeMembersPlugin({ owners: ['root'] }), toolsCoreFsPlugin({ root: folder })])
+  const kernel = yield* makeKernelWithBus([
+    threadsPlugin,
+    commentsPlugin(),
+    makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] }),
+    toolsCoreFsPlugin({ root: folder }),
+  ])
   const thread = yield* createThread(kernel, root, 'Review')
   yield* kernel.invoke(threadsShare, { thread: thread.id, with: 'guest:inv_c:*', rights: ['read', 'comment'] }).pipe(withInvocation(root))
   yield* kernel.invoke(threadsShare, { thread: thread.id, with: 'guest:inv_v:*', rights: ['read'] }).pipe(withInvocation(root))
@@ -168,7 +174,12 @@ describe('comment owners', () => {
           }),
         ),
       })
-      const kernel = yield* makeKernelWithBus([threadsPlugin, commentsPlugin(), board, makeMembersPlugin({ owners: ['root'] })])
+      const kernel = yield* makeKernelWithBus([
+        threadsPlugin,
+        commentsPlugin(),
+        board,
+        makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] }),
+      ])
       const member = as('designer')
       const project = 'design'
       const membership = { org: 'studio', participant: member.participant.id, project }

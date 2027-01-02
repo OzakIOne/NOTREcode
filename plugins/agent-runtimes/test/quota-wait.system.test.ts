@@ -16,6 +16,7 @@ import {
 import { vibeProtocol } from '../src/index.ts'
 import { messagesOf, type Scratch, scratch, session, textOf } from './harness.ts'
 import { RunStates } from '@notrecode/runs/contracts'
+import { accountsSignedInEvent } from '@notrecode/runtime-contracts/accounts-sign-in'
 
 /**
  * A kernel boot, a real SQLite database and one fake CLI process per case; the restart case boots two sessions on one
@@ -215,7 +216,8 @@ describe.concurrent('a strict external turn waits for quota before it starts a C
           // Nothing is started while every account is spent: the run parks on the reset it was given.
           assert.strictEqual(run.state, 'waiting', (yield* detailOf(run.runId)).reason ?? '')
           const parked = yield* detailOf(run.runId)
-          assert.deepInclude(parked.pendingWait, { key: 'quota-reset:1', kind: 'timer', until, event: null })
+          // The reset it waits for, and the event a turn parked on a sign-in waits for: a sign-in ends this wait too.
+          assert.deepInclude(parked.pendingWait, { key: 'quota-reset:1', kind: 'event', until, event: accountsSignedInEvent })
           assert.strictEqual(parked.pendingWait?.reason?.label, 'Quota spent', 'every surface explains the wait')
           // The strict bit is frozen on the journaled turn at claim, so a replay reads the same one.
           assert.deepInclude(parked.input, { agent: 'claude-code', strictQuota: true })

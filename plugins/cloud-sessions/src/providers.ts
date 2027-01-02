@@ -1,5 +1,6 @@
 import type { AccountView } from '@notrecode/ai-accounts/contracts'
 import type { CloudProvider, CodeState, ProviderPreview } from './contracts.ts'
+import { planListed } from './plan-listed.ts'
 
 /** What this machine already knows about one provider; `null` is a fact nobody could read, with its reason beside it. */
 export interface ProviderFacts {
@@ -37,14 +38,6 @@ const cliOf = (provider: CloudProvider, facts: ProviderFacts): ProviderPreview['
   return atLeast(version, claudeCloudSeen)
     ? { version, supports: 'yes', detail: 'This version has `claude --cloud`.' }
     : { version, supports: 'unknown', detail: `\`claude --cloud\` was checked on ${claudeCloudSeen}; look for it in \`claude --help\`.` }
-}
-
-/** Plans the provider's own page lists or excludes. Anything else, a new plan name included, stays unknown. */
-const planListed = (provider: CloudProvider, plan: string | null): 'yes' | 'no' | 'unknown' => {
-  const name = plan?.toLowerCase() ?? ''
-  if (provider === 'codex') return /^(?:free|go)$/u.test(name) ? 'no' : /^(?:plus|pro|business|enterprise|edu)/u.test(name) ? 'yes' : 'unknown'
-  // Claude Enterprise depends on the person's seat, which nothing here can read.
-  return name === 'free' ? 'no' : /^(?:pro|max|ultra|team)/u.test(name) ? 'yes' : 'unknown'
 }
 
 const accountOf = (provider: CloudProvider, view: AccountView): ProviderPreview['accounts'][number] => {

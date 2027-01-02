@@ -111,6 +111,22 @@ export class PluginSources {
 
   static readonly installedIds = (sources: ReadonlyArray<PluginSource>) =>
     sources.filter(isInstalledSource).map(source => source.name.slice('installed-'.length))
+
+  /**
+   * The sources a boot loads without the installed plugins it quarantines (`plugin-source.ts`): nothing of one is
+   * discovered, hashed or imported, and the tree stays on disk for a person to reinstall from source or remove.
+   */
+  static readonly withoutQuarantined = (sources: ReadonlyArray<PluginSource>, quarantined: Readonly<Record<string, unknown>>) =>
+    sources.filter(source => !isInstalledSource(source) || quarantined[source.name.slice('installed-'.length)] === undefined)
+
+  /**
+   * One package folder read on its own, without a profile or a source list: the manifest, the version and the file its
+   * `entries.builtin` resolves to. `none` when the folder holds no package at all; an answer with a `problem` when it
+   * holds one whose manifest or entry cannot be read.
+   */
+  static packageDirectory(directory: string) {
+    return readPackage({ kind: 'directory', directory })
+  }
 }
 
 export const PackageExports = Schema.Union([

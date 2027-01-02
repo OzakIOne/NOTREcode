@@ -1063,4 +1063,27 @@ describe('run control: agent-loop page commands under their old ids', () => {
       for (const remove of removes) remove()
     }
   })
+
+  it("lists a plugin's themes on the quick pick's page from a read that asks for the themes alone", () => {
+    const picker = pageActions().find(action => action.name === 'theme.choose')
+    const themed = { ...everything, query: 'theme' }
+    // A page load leaves the themes out (`themes: 'without'`): this read is where they come from, and it asks for them only.
+    assert.deepStrictEqual(picker?.rows?.read(themed), { operation: 'ui.contributions', input: { themes: 'only' } })
+    assert.isUndefined(picker?.rows?.read(everything), 'the resting palette reads no theme')
+    const rows = picker?.rows?.listed(themed, [
+      {
+        _tag: 'Theme',
+        plugin: 'themes',
+        id: 'neutral',
+        title: 'Neutral',
+        light: { decoration: { module: '@notrecode/themes/theme/scene', name: 'neutral', animation: { fps: 30, continuous: true } } },
+      },
+      { _tag: 'PanelKind', plugin: 'themes', id: 'themes.gallery', title: 'Themes' },
+    ])
+    assert.deepStrictEqual(
+      rows?.map(row => [row.label, row.description, row.input]),
+      [['Theme: Neutral', 'Animated', { name: 'neutral' }]],
+      'a contributed theme keeps its row, and the kinds beside it are none of its business',
+    )
+  })
 })

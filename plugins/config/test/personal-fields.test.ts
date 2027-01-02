@@ -86,7 +86,7 @@ const withConfig = <A, E>(use: (kernel: Effect.Success<ReturnType<typeof makeKer
     const path = yield* Path.Path
     const home = yield* fs.makeTempDirectoryScoped({ prefix: 'config-personal-' })
     return yield* Effect.gen(function* () {
-      const config = yield* loadConfig({ project: null })
+      const config = yield* loadConfig({ project: null, homeSettings: new Map() })
       const trust = yield* makeProjectTrust({ home, policy: { default: 'ask', reaskOnChange: true } }).pipe(Effect.provide(Digest.layerWebCrypto))
       const services = Layer.mergeAll(NodeServices.layer, layerEnvSecrets(), Layer.succeed(RuntimeConfig, config), Layer.succeed(TrustStore, trust))
       return yield* Effect.gen(function* () {

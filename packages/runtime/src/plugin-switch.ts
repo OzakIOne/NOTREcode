@@ -83,6 +83,14 @@ const entriesOf = Effect.fn('entries of')(function* (control: PluginControlShape
       note: undefined,
     }))
   const fallback = active.importsFallback
+  /** Why an installed plugin's row says nothing of it loads: a quarantined install first, then the slower import mode. */
+  const noteOf = (id: string, settings: { readonly enabled?: boolean | undefined }): string | undefined => {
+    if (settings.enabled === false) return undefined
+    const quarantined = active.quarantined[id]
+    if (quarantined !== undefined) return `${quarantined.note} ${quarantined.hint}`
+
+    return fallback === null ? undefined : `${fallback.reason}. ${fallback.hint}`
+  }
   const installed: ReadonlyArray<Entry> = Object.entries(config.plugins.installed).map(([id, settings]) => ({
     id,
     section: 'installed',
@@ -95,7 +103,7 @@ const entriesOf = Effect.fn('entries of')(function* (control: PluginControlShape
     core: false,
     hosts: [],
     declares: [],
-    note: fallback === null || settings.enabled === false ? undefined : `${fallback.reason}. ${fallback.hint}`,
+    note: noteOf(id, settings),
   }))
   return [...builtins, ...uncarried, ...installed]
 })
@@ -163,8 +171,7 @@ const setEnabled = (control: PluginControlShape, input: { readonly id: string; r
     const previous = yield* ConfigFile.snapshot(file)
     const current = Option.getOrElse(yield* ConfigFile.readJsonObject(file), () => ({}))
     const next = ConfigFile.withPluginSetting({ config: current, section: entry.section, id: entry.id, key: 'enabled', value: input.enabled })
-    const key = PersonSettings.changed({ catalog: control.catalog, profile: false, before: current, after: next })
-    const refused = key === undefined ? undefined : yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key))
+    const { refused, passed } = yield* PersonSettings.refusalOfChanges({ catalog: control.catalog, profile: false, before: current, after: next })
     if (refused !== undefined) return yield* ConfigFile.failed(refused.message, refused.hint)
     const running = yield* control.running
     const unasked = yield* PersonSettings.questionBeforeStore(
@@ -176,6 +183,7 @@ const setEnabled = (control: PluginControlShape, input: { readonly id: string; r
       Effect.mapError(error => ConfigFile.failed(error.message, error.hint)),
       Effect.tapError(() => ConfigFile.restore(file, previous)),
     )
+    yield* PersonSettings.tellChanged(passed)
 
     return {
       id: entry.id,
@@ -197,7 +205,7 @@ const mayToggle = Effect.fn('plugin switch check')(function* (control: PluginCon
   const config = yield* Effect.option(control.read)
   if (Option.isSome(config) && isBuiltinEnabled(entry, config.value) === enabled) return Verdict.allow
 
-  return PersonSettings.verdict(yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key)))
+  return PersonSettings.verdict(yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key), PersonSettings.stays(control.catalog, key)))
 })
 
 export const pluginSwitch = Effect.gen(function* () {

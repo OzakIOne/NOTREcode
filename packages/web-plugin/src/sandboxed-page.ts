@@ -11,7 +11,9 @@ import { PageBridge } from './page-bridge.ts'
  * user's cookies, and whose content policy allows no network at all. It loads `PageFrame.path`, a small document with a
  * policy of its own, because the served app refuses inline scripts and a `srcdoc` frame takes that policy over. The frame
  * is its own document, so the page's `--notre-*` tokens are copied in as values, with system colours standing in when the
- * page cannot be read; under `:where(body)` the stored page's own CSS still wins.
+ * page cannot be read; under `:where(body)` the stored page's own CSS still wins. The app repaints its theme without a
+ * reload (a person's pick, the system's scheme), so the frame is told the new tokens and scheme and paints them where it
+ * is: a page never stays in the colours the app had when its frame was built.
  */
 
 const themeFallbacks = {
@@ -31,18 +33,52 @@ const themeFallbacks = {
   '--notre-font-mono': 'ui-monospace, monospace',
 }
 
-const themeStyle = (): string => {
+/** The theme a frame is drawn with: the tokens of the app as they resolve now, and the scheme it paints. */
+interface FrameTheme {
+  /** The `:root` declarations of the tokens, as one `name: value` list. */
+  readonly tokens: string
+  readonly scheme: string
+}
+
+/** What a frame is drawn with when the app cannot be read (a test, a frame built before the app painted). */
+const themeMissing: FrameTheme = {
+  tokens: Object.entries(themeFallbacks)
+    .map(([name, fallback]) => `${name}: ${fallback}`)
+    .join(';'),
+  scheme: 'light dark',
+}
+
+/** The app's theme as it is painted now: its tokens and the scheme on `<html>`. */
+const paintedTheme = (): FrameTheme => {
   const root = globalThis.document?.documentElement
   const style = root === undefined ? undefined : globalThis.getComputedStyle(root)
-  const declarations = Object.entries(themeFallbacks)
-    .map(([name, fallback]) => `${name}: ${style?.getPropertyValue(name).trim() || fallback}`)
-    .join(';')
-  const scheme = root?.dataset['scheme'] ?? 'light dark'
-  return (
-    `<style>:root{${declarations}}html{color-scheme:${scheme}}` +
-    `:where(body){margin:0;background:var(--notre-color-bg);color:var(--notre-color-fg);font:14px var(--notre-font-sans)}</style>`
-  )
+  return {
+    tokens: Object.entries(themeFallbacks)
+      .map(([name, fallback]) => `${name}: ${style?.getPropertyValue(name).trim() || fallback}`)
+      .join(';'),
+    scheme: root?.dataset['scheme'] ?? themeMissing.scheme,
+  }
 }
+
+const themeStyleId = 'notre-page-theme'
+
+/** The rules a frame draws the app's theme with: its tokens under `:root`, and the page's own CSS still winning. */
+const themeCss = (theme: FrameTheme): string =>
+  `:root{${theme.tokens}}html{color-scheme:${theme.scheme}}` +
+  `:where(body){margin:0;background:var(--notre-color-bg);color:var(--notre-color-fg);font:14px var(--notre-font-sans)}`
+
+const themeStyle = (theme: FrameTheme = paintedTheme()): string => `<style id="${themeStyleId}">${themeCss(theme)}</style>`
+
+/**
+ * The app repaints its theme while a page is open (a person's pick, the system's scheme): the frame takes the new rules
+ * where it is, so a page never stays in the colours the app had when its frame was built.
+ */
+const themeScript =
+  `<script>addEventListener('message',event=>{` +
+  `if(event.source!==parent||event.data?.type!=='${PageFrame.themeType}')return;` +
+  `const theme=event.data.theme;if(typeof theme?.css!=='string'||typeof theme.scheme!=='string')return;` +
+  `document.documentElement.dataset.scheme=theme.scheme;` +
+  `const style=document.getElementById('${themeStyleId}');if(style!==null)style.textContent=theme.css})</script>`
 
 // The page's own height, each time it changes: the root box, not the viewport, so a short page lets its frame shrink.
 const heightReporter =
@@ -183,7 +219,7 @@ const policyHead = `<!doctype html><meta charset="utf-8"><meta http-equiv="Conte
 
 /** A stored page as the frame's document: the no-network policy, the page's theme, its height reporter, the error reporter and the state bridge when a port is given, then the page. */
 const documentOf = (source: string, state: PageStatePort | undefined = undefined): string =>
-  `${policyHead}${themeStyle()}${heightReporter}${state === undefined ? '' : `<script>${errorScript}</script><script>${pageStateScript}</script>`}${source}`
+  `${policyHead}${themeStyle()}${themeScript}${heightReporter}${state === undefined ? '' : `<script>${errorScript}</script><script>${pageStateScript}</script>`}${source}`
 
 const decodeFrameReady = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.Literal(PageFrame.readyType) }))
 const decodeFrameHeight = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.Literal('notre.frame-height'), height: Schema.Finite }))
@@ -240,6 +276,24 @@ const pageLoader = Effect.fn('page-frame load')(function* (
   let source = ''
   let ready = yield* Deferred.make<void>()
   let loaded = yield* Deferred.make<void>()
+  // The app repaints its theme without a reload: the frame takes the new rules, so a page follows a pick or the system.
+  const themeNow = () => {
+    const theme = paintedTheme()
+    frame.contentWindow?.postMessage({ type: PageFrame.themeType, theme: { css: themeCss(theme), scheme: theme.scheme } }, '*')
+  }
+  const systemDark = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
+  const repainted = new MutationObserver(() => themeNow())
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      repainted.observe(globalThis.document.documentElement, { attributes: true, attributeFilter: ['data-scheme', 'data-theme'] })
+      systemDark?.addEventListener('change', themeNow)
+    }),
+    () =>
+      Effect.sync(() => {
+        repainted.disconnect()
+        systemDark?.removeEventListener('change', themeNow)
+      }),
+  )
   yield* listening(frame, 'load', () => Deferred.doneUnsafe(loaded, Effect.void))
   yield* listening(globalThis, 'message', event => {
     // The frame's origin is opaque, so its window is what names it, and `*` is the only address it has.
@@ -247,6 +301,8 @@ const pageLoader = Effect.fn('page-frame load')(function* (
     if (Option.isSome(decodeFrameReady(event.data))) {
       Deferred.doneUnsafe(ready, Effect.void)
       frame.contentWindow?.postMessage({ type: PageFrame.messageType, source }, '*')
+      // The frame wrote the page and heard its first theme before this second message arrives, so it paints it now.
+      themeNow()
       on.opened?.()
       return
     }
@@ -386,7 +442,7 @@ const DrawLivePage = Mount.makeStream(
               Effect.suspend(() => {
                 drawn = next.html
 
-                return load(`${policyHead}${themeStyle()}${PageBridge.script(next.state)}${next.html}`)
+                return load(`${policyHead}${themeStyle()}${themeScript}${PageBridge.script(next.state)}${next.html}`)
               }),
             ),
           ),

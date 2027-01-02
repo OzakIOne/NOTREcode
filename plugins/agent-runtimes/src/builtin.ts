@@ -116,6 +116,11 @@ export const AgentRuntimesConfig = Schema.Struct({
     description:
       'With claudeSessions: how long a Claude Code that waits for an answer (a permission, a question) is kept with no server connected to give it, for example with this plugin off. It is then stopped, and the next turn resumes its session. A Claude Code that still works is left to finish. Default 15 min.',
   }),
+  claudeRemoveEndedSessionSpools: Schema.Boolean.annotate({
+    default: false,
+    description:
+      'With claudeSessions: remove the output file of a warm session that ended, once every line in it reached its thread, its keeper is gone and every turn of that thread is over. A start logs how many such files there are and what they take without opening one, and a pass once the server serves logs the ones nothing needs with the answers the kept files never posted; with this off it removes none of them, and Leftovers lists them either way. Default false.',
+  }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   backgroundOutputNotice: Schema.optionalKey(Schema.Boolean).annotate({
     default: true,
     description:

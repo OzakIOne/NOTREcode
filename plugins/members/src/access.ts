@@ -51,6 +51,7 @@ const changeWords = (operation: AnyOperation, given: CallGiven): string => {
   return 'runs a command'
 }
 import { type ApprovalPolicy, MembersFailure, type Right, type Visibility } from './contracts.ts'
+import type { OwnerTargets } from './owner-targets.ts'
 import { type Decision, Policy, type Snapshot, type ThreadFacts } from './policy.ts'
 import type { MembersStore } from './store.ts'
 import { makeThreadChanges } from './thread-changes.ts'
@@ -412,10 +413,11 @@ const remember = <V>(map: Map<string, V>, key: string, value: V) => {
 const threadResource = /^notre:\/\/z[1-9A-HJ-NP-Za-km-z]+\/thread\/([^/]+)$/
 const localThreadOf = (thread: string) => threadResource.exec(thread)?.[1] ?? thread
 
-// Only the owner fields the comments store uses may influence its guard.
+// Only the owner fields a declared owner target uses may influence its guard.
 const CommentControls = Schema.Struct({ canComment: Schema.Boolean, editable: Schema.Array(Schema.String) })
 const hasCommentControls = Schema.is(CommentControls)
-const decodeCommentOwner = Schema.decodeUnknownOption(
+/** What a call on an operation a plugin declared carries an owner reads as: the thread or the project that owner is. */
+const decodeOwnerTarget = Schema.decodeUnknownOption(
   Schema.Struct({
     thread: Schema.optionalKey(Schema.NonEmptyString),
     project: Schema.optionalKey(Schema.NonEmptyString),
@@ -565,7 +567,7 @@ const AuthorsPage = Schema.Struct({
   next: Schema.NullOr(Schema.Number),
 })
 const decodeAuthorsPage = Schema.decodeUnknownOption(AuthorsPage)
-/** The people a thread's comments name (`comments.list`): each author and whoever resolved a discussion, by id alone. */
+/** The people a thread's discussion names, as a declared list answers them (`comments.list`): each author and whoever resolved one, by id alone. */
 const CommentPeople = Schema.Struct({ comments: Schema.Array(Schema.Struct({ author: PersonRef, resolvedBy: Schema.NullOr(PersonRef) })) })
 const decodeCommentPeople = Schema.decodeUnknownOption(CommentPeople)
 /** Who is on a thread now (`presence.list`): a heartbeat lease, an open view or a run, by participant id alone. */
@@ -627,6 +629,8 @@ export interface AccessOptions {
   readonly cacheMillis: number
   /** Operation id → the right it needs on the thread it names. */
   readonly operationRights: Readonly<Record<string, Right>>
+  /** What other plugins declared about their operations that carry an owner instead of a thread (`./owner-targets.ts`). */
+  readonly ownerTargets: OwnerTargets
 }
 
 /** The guards, filters and revocation watches that enforce membership on thread, message, agent and run operations. */
@@ -992,9 +996,9 @@ export const makeAccess = (options: AccessOptions) => {
       // A server job that acts for nobody reads any thread, as in `readsAll`: where a side chat works, what a person refused.
       const jobMay = right === 'read' || outlivesThread.has(operation) || endsWithThread.has(operation)
       if (exempt(snapshot, invocation) || (jobMay && (yield* actsForNobody(invocation)))) return Verdict.allow
-      // Installation discussions belong to installation owners. Never inherit a project from the active thread.
-      if (operation.startsWith('comments.') && decoded?.thread === undefined && decoded?.project === undefined)
-        return Verdict.deny('Ask an installation owner for access to installation comments.')
+      // What a plugin declared belongs to the installation as well belongs to its owners. Never inherit a project from the active thread.
+      if (options.ownerTargets.of(operation) !== undefined && decoded?.thread === undefined && decoded?.project === undefined)
+        return Verdict.deny('Ask an installation owner for access to what belongs to the installation.')
       const target = yield* targetOf(decoded, invocation)
       const subject = subjectOf(invocation)
       const guest = Policy.isGuest(subject)
@@ -1190,13 +1194,16 @@ export const makeAccess = (options: AccessOptions) => {
         )
       for (const thread of readable) {
         if (unfound().length === 0) break
-        const comments = yield* people('comments.list', thread, decodeCommentPeople)
-        for (const comment of comments?.comments ?? [])
-          for (const person of [comment.author, comment.resolvedBy]) {
-            if (person === null) continue
-            remember(authored, `${thread} ${person.id}`, true)
-            if (wanted.has(person.id)) seen.add(person.id)
-          }
+        for (const list of options.ownerTargets.lists) {
+          if (unfound().length === 0) break
+          const comments = yield* people(list, thread, decodeCommentPeople)
+          for (const comment of comments?.comments ?? [])
+            for (const person of [comment.author, comment.resolvedBy]) {
+              if (person === null) continue
+              remember(authored, `${thread} ${person.id}`, true)
+              if (wanted.has(person.id)) seen.add(person.id)
+            }
+        }
         if (unfound().length === 0) break
         // Who is there now is not remembered: a lease ends, and the person with it.
         const present = yield* people('presence.list', thread, decodePresentPeople)
@@ -1632,9 +1639,9 @@ export const makeAccess = (options: AccessOptions) => {
     options_.next.pipe(Stream.filterEffect(element => visible({ element, invocation: options_.invocation, operation: options_.operation })))
 
   // Thread snapshots already use threads.access. For other owners, narrow the controls with the same guard as a write.
-  const commentControls = (output: typeof CommentControls.Type, owner: Target | undefined) => {
+  const commentControls = (output: typeof CommentControls.Type, owner: Target | undefined, add: string) => {
     if (owner?.thread !== undefined) return Effect.succeed(output)
-    return Effect.map(admit('comments.add', rightOf('comments.add'))(owner, undefined), verdict =>
+    return Effect.map(admit(add, rightOf(add))(owner, undefined), verdict =>
       verdict._tag === 'Allow' ? output : { ...output, canComment: false, editable: [] },
     )
   }
@@ -1645,20 +1652,22 @@ export const makeAccess = (options: AccessOptions) => {
       phase: 'around',
       name: `watch-${operation}`,
       band: 'policy',
-      wrap: next => input =>
-        Stream.unwrap(
+      wrap: next => input => {
+        // A watched owner that is not a thread: an installation's or a project's own, filtered element by element.
+        const declared = options.ownerTargets.of(operation)
+        return Stream.unwrap(
           Effect.gen(function* () {
             // Selected for streaming operations only, so the erased `next` always returns a stream.
             const opened = next(input)
             const inner = Stream.isStream(opened) ? opened : Stream.fromEffect(opened)
             const invocation = yield* CurrentInvocation
             if (invocation.participant === lookup) return inner
-            if (operation === 'comments.watch') {
-              const owner = Option.getOrUndefined(decodeCommentOwner(input))
+            if (declared !== undefined && declared.watch === operation) {
+              const owner = Option.getOrUndefined(decodeOwnerTarget(input))
               if (owner?.thread === undefined)
                 return inner.pipe(
                   Stream.filterEffect(() => Effect.map(admit(operation, right)(owner, undefined), verdict => verdict._tag === 'Allow')),
-                  Stream.mapEffect(output => (hasCommentControls(output) ? commentControls(output, owner) : Effect.succeed(output))),
+                  Stream.mapEffect(output => (hasCommentControls(output) ? commentControls(output, owner, declared.add) : Effect.succeed(output))),
                 )
             }
             const target = yield* targetOf(Option.getOrUndefined(decodeTarget(input)), invocation).pipe(
@@ -1668,7 +1677,8 @@ export const makeAccess = (options: AccessOptions) => {
 
             return filteredFeed({ next: inner, invocation, operation })
           }),
-        ),
+        )
+      },
     })
 
   const isChangingTool = UndeclaredTools.reader()
@@ -1845,14 +1855,21 @@ export const makeAccess = (options: AccessOptions) => {
       }),
     }),
     contributeEach({
-      select: operation => operation.id === 'comments.list' && isGuarded(operation.id),
-      build: () => ({
-        phase: 'finalize',
-        name: 'comment-controls',
-        band: 'policy',
-        map: (output, input) =>
-          hasCommentControls(output) ? commentControls(output, Option.getOrUndefined(decodeCommentOwner(input))) : Effect.succeed(output),
-      }),
+      // A list a plugin declared names an owner that need not be a thread: narrow the controls it answers with the right
+      // of the operation that adds to it.
+      select: operation => isGuarded(operation.id) && options.ownerTargets.of(operation.id)?.list === operation.id,
+      build: operation => {
+        const declared = options.ownerTargets.of(operation.id)
+        return {
+          phase: 'finalize',
+          name: 'comment-controls',
+          band: 'policy',
+          map: (output, input) =>
+            declared !== undefined && hasCommentControls(output)
+              ? commentControls(output, Option.getOrUndefined(decodeOwnerTarget(input)), declared.add)
+              : Effect.succeed(output),
+        }
+      },
     }),
     contributeEach({
       select: operation => isGuarded(operation.id),
@@ -1860,7 +1877,9 @@ export const makeAccess = (options: AccessOptions) => {
         phase: 'admit',
         name: `admit-${operation.id}`,
         guard: input => {
-          const decoded = operation.id.startsWith('comments.') ? Option.getOrUndefined(decodeCommentOwner(input)) : Option.getOrUndefined(decodeTarget(input))
+          // What a plugin declared carries an owner, read for that owner; every other call is read for the thread it names.
+          const decoded =
+            options.ownerTargets.of(operation.id) !== undefined ? Option.getOrUndefined(decodeOwnerTarget(input)) : Option.getOrUndefined(decodeTarget(input))
           const drafts = movesDraftsTo.has(operation.id) ? Option.getOrUndefined(decodeDraftsDestination(input)) : undefined
           return admit(operation.id, rightOf(operation.id))(decoded, destinationOf(decoded, drafts))
         },

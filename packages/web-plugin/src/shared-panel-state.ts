@@ -184,8 +184,8 @@ const dropPassed = (state: PanelState): PanelState => ({
   local: new Map([...state.local].filter(([key, change]) => revisionOf(state.server, key) <= change.base)),
 })
 
-/** Changes the server does not have, and that a closed tab would lose: the connection is gone, or this tab keeps no copy. */
-export const isUnsaved = (state: PanelState) => isPending(state) && (!state.connected || !state.kept)
+/** Changes the server does not have, and that closing the tab would lose: this browser keeps no copy of them (^pgrcvr4t). */
+export const isUnsaved = (state: PanelState) => isPending(state) && !state.kept
 
 /** Whether a change made now may go out as a new one. */
 export const isLive = (state: PanelState) => state.connected && state.fresh && !state.paused
@@ -534,7 +534,7 @@ export const noticeOf = (state: PanelState): PanelNotice | null => {
       return { kind: 'failed', text: `Changes here are not saved now: ${sentence(state.unread)} It retries on its own; keep this open.` }
     }
     return state.kept
-      ? { kind: 'offline', text: 'Not connected. Your changes are kept in this tab and saved when the connection is back.' }
+      ? { kind: 'offline', text: 'Not connected. Your changes are kept in this browser and saved when the connection is back.' }
       : { kind: 'offline', text: 'Not connected. Keep this open: your changes are saved when the connection is back.' }
   }
   return state.gaveWay.size > 0 ? { kind: 'gave-way', text: givenWayText(state.gaveWay, state.labels) } : null

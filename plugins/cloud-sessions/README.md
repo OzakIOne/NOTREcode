@@ -6,15 +6,16 @@ An experiment, **off by default**: `notre plugins enable cloud-sessions`. It als
 
 ## Operations
 
-| Operation        | Kind     | Exposed                     | Notes                                                                                                                                             |
-| ---------------- | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cloud.preview`  | query    | tool, MCP, `notre`, palette | `path` (default: the thread's workspace), `provider` (`codex` or `claude`, default both) → `{ code, providers }`; fails with `CloudPreviewFailed` |
-| `cloud.sessions` | query    | tool, MCP, `notre`, palette | `limit` → the recorded sessions, newest first, each with `canSend` and one next step; for the owner of the installation; asks no provider         |
-| `cloud.add`      | mutation | owner, from the UI and CLI  | `session` (`session_…`, `cse_…` or its `claude.ai/code` link), `account`, `path` → records a Claude Code session a person started; sends nothing  |
-| `cloud.check`    | mutation | the same, a person only     | `session`, `found` (`running`, `ended`, `not-there`): what a person saw at the provider. It sends nothing                                         |
-| `cloud.start`    | mutation | person confirms             | Preview a Codex turn and follow it with `--confirm`                                                                                               |
-| `cloud.send`     | mutation | person confirms             | Follow up on the same account and remote thread (Codex), or queue a message to a Claude Code session with `--confirm`                             |
-| `cloud.stop`     | mutation | owner                       | Request a stop and wait for evidence of the outcome (Codex); a Claude Code session is stopped on its page                                         |
+| Operation        | Kind     | Exposed                     | Notes                                                                                                                                                                   |
+| ---------------- | -------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cloud.preview`  | query    | tool, MCP, `notre`, palette | `path` (default: the thread's workspace), `provider` (`codex` or `claude`, default both) → `{ code, providers }`; fails with `CloudPreviewFailed`                       |
+| `cloud.sessions` | query    | tool, MCP, `notre`, palette | `limit` → the recorded sessions, newest first, each with `canSend` and one next step; for the owner of the installation; asks no provider                               |
+| `cloud.add`      | mutation | owner, from the UI and CLI  | `session` (`session_…`, `cse_…` or its `claude.ai/code` link), `account`, `path` → records a Claude Code session a person started; sends nothing                        |
+| `cloud.places`   | query    | UI                          | `path` (the thread's folder) → each provider's places (`ready`, `needs-setup`, `unavailable`) and the Codex setup remembered for that folder; asks no provider anything |
+| `cloud.check`    | mutation | the same, a person only     | `session`, `found` (`running`, `ended`, `not-there`): what a person saw at the provider. It sends nothing                                                               |
+| `cloud.start`    | mutation | person confirms             | Preview a Codex turn and follow it with `--confirm`                                                                                                                     |
+| `cloud.send`     | mutation | person confirms             | Follow up on the same account and remote thread (Codex), or queue a message to a Claude Code session with `--confirm`                                                   |
+| `cloud.stop`     | mutation | owner                       | Request a stop and wait for evidence of the outcome (Codex); a Claude Code session is stopped on its page                                                               |
 
 ## Starting Codex
 
@@ -33,6 +34,17 @@ Start the session on claude.ai/code yourself, then record it here: `notre cloud 
 `notre cloud send <id> "<message>"` previews the message; add `--confirm` to queue it with `claude -p --cloud <session>`. The message goes in on stdin, from an empty disposable folder, under the account's own sign-in only. Claude Code answers when the message is queued, not when it is done, so the session shows **queued** and nothing says what the session does with it. The session's page shows that. A message whose answer never came within a minute is **unsure**, and nothing sends it again by itself.
 
 Claude Code cannot be stopped from here: `notre cloud stop` names the session's page. To bring a session back to a local checkout, the next step says to run `claude --teleport <session>` in a clean checkout of the same repository, signed in as the same account, once the session has pushed its branch.
+
+## Runs on a provider cloud
+
+In a new thread, **Runs on** lists **Codex cloud** and **Claude Code cloud** under "Provider clouds", each with its reason while it cannot start. Picking a ready one opens a sheet that shows, before anything is sent: the exact message, the folder that leaves this machine, the repository and commit, and who pays (the account). Send stays disabled until the plan for the fields shown has arrived; editing the environment, the clone, the message or the account drops that plan and asks again.
+
+A provider whose place is not ready stays listed, disabled, with its reason (a thread with no folder of a git repository, no account turned on, a plan the provider does not list, and so on). Its row opens no sheet. The system test (`where-runs.system.test.ts`) covers this state for a thread with no folder, and a ready Claude Code cloud with its sheet for a scratch repository; a ready Codex cloud (a github.com origin and an account) and the rules of its sheet are covered by the unit tests (`places.test.ts`, `cloud-send-lock.test.ts`).
+
+- **Codex cloud**: Send confirms the start. An unsure start (the answer never came) locks Send with **Unsure: check on OpenAI**; a link opens the session and three buttons record what the person saw: **Still running**, **Ended**, **Not there** (`cloud.check`). Only **Not there** reopens Send.
+- **Claude Code cloud**: the person starts the session on claude.ai/code, pastes its link, and the sheet records it with `cloud.add`.
+
+A confirmed start chooses that cloud for the thread's chip only. The saved default (Remember) is not written from the sheet.
 
 ## What it reads
 

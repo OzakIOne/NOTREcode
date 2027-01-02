@@ -156,6 +156,7 @@ const placementsOf = Effect.gen(function* () {
     people: entry.people === true,
     operations: entry.manifest?.capabilities?.operations ?? [],
     requires: runtime.requiredPlugins(entry.manifest ?? {}).map(required => required.id),
+    ...(entry.homeSettings === undefined || entry.homeSettings.length === 0 ? {} : { homeSettings: entry.homeSettings }),
   }))
 })
 

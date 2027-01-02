@@ -391,10 +391,15 @@ export const membersJoins = defineOperation({
 export const membersJoinDecide = defineOperation({
   id: 'members.joinDecide',
   kind: 'mutation',
+  personOnly: {
+    step: 'approve or deny the browser in Members, after comparing the two match words, or with `notre members join-decide <words> --decision approve`',
+    undo: 'remove the new member with `notre members remove`',
+    stays: 'another-person',
+  },
   asksAs: 'lets a person join',
   exposure: ['default'],
   description:
-    'Lets one browser waiting on an invitation link join (approve), or turns it away (deny), by the match words it shows or its id: check the words with the person first. An approved browser joins as a new person with the invitation role. Installation owner only. Runs only when the person asked.',
+    'Lets one browser waiting on an invitation link join (approve), or turns it away (deny), by the match words it shows or its id: check the words with the person first. An approved browser joins as a new person with the invitation role. Only a person decides it, also in full access, because it lets someone join. Installation owner only. Runs only when the person asked.',
   input: Schema.Struct({
     code: Schema.NonEmptyString.annotate({ description: 'The two match words the waiting page shows (or its request id).' }),
     decision: Schema.Literals(['approve', 'deny']),

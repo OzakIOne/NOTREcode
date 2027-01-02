@@ -1,4 +1,5 @@
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { Contributions } from '@notrecode/runtime-contracts/contributions'
 import { RuntimeConfig, type RuntimeConfigShape } from '@notrecode/runtime-contracts/services'
 import { Effect, Option, Schema } from 'effect'
 import { MembersOptions } from './config.ts'
@@ -29,6 +30,8 @@ export const membersBuiltin = {
   // Only a second person makes an organization: a solo installation leaves it off until the first Share (M34).
   people: true as const,
   personSettings: ['enabled'],
+  // Whether other people may join at all.
+  personStays: { enabled: 'another-person' } as const,
   config: MembersOptions,
   manifest: {
     tags: ['collaboration', 'security'] as const,
@@ -42,7 +45,11 @@ export const membersBuiltin = {
   // The ask-to-edit kind this package notifies the thread's managers with: the runtime reads it whether or not the entry is on.
   notificationKinds: async () => (await import('./notification.ts')).membersNotificationKinds,
   load: async (config: MembersOptions) => {
-    const [{ makeMembersPlugin }, { operations }] = await Promise.all([import('./plugin.ts'), import('./contracts.ts')])
+    const [{ makeMembersPlugin }, { operations }, { ownerTargets, ownerTargetsOffered }] = await Promise.all([
+      import('./plugin.ts'),
+      import('./contracts.ts'),
+      import('./owner-targets.ts'),
+    ])
     return [
       definePlugin({
         id: 'members',
@@ -50,8 +57,15 @@ export const membersBuiltin = {
         operations,
         setup: Effect.gen(function* () {
           const runtime = yield* RuntimeConfig
+          // What the packages carried beside this one declared about their own operations that carry an owner (plan 37
+          // C7): comments offers its `comments.*` ones here, so no guard names an operation this plugin does not own. A
+          // composition that collects no offers (a bare kernel, a test harness) declares nothing, and every guarded call
+          // is read for the thread it names.
+          const contributions = yield* Effect.serviceOption(Contributions)
+          const offered = Option.isNone(contributions) ? [] : ownerTargetsOffered(yield* contributions.value.offered(ownerTargets))
           return yield* makeMembersPlugin({
             ...config,
+            ownerTargets: offered,
             owners: [...new Set(['local', runtime.participant.id, ...(config.owners ?? [])])],
             knownParticipants: [
               { participant: runtime.participant.id, source: 'local', name: null },

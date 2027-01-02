@@ -44,6 +44,8 @@ import {
   leftoversUndeclare,
   isReleasedThroughOwner,
   leftoverKinds,
+  type NotDue,
+  NotDueReports,
   type Outcome,
   type OverBudget,
   type OwnerState,
@@ -97,8 +99,15 @@ export interface LeftoversOptions {
   readonly stepTimeout?: Duration.Input
 }
 
-/** One kind's scan result: its report plus what it listed. */
-type KindBucket = KindReport & { readonly items: ReadonlyArray<Leftover> }
+/** One kind's scan result: its report, what it listed, and what its grace period kept back. */
+type KindBucket = KindReport & { readonly items: ReadonlyArray<Leftover>; readonly notDue: NotDue }
+
+/** Every kind's answer gathered: how many leftovers the grace period kept back, and the earliest date among them. */
+const notDueOf = (reports: ReadonlyArray<NotDue>): NotDue => {
+  const dates = reports.flatMap(report => (report.nextAt === null ? [] : [report.nextAt]))
+
+  return { count: reports.reduce((sum, report) => sum + report.count, 0), nextAt: dates.length === 0 ? null : Math.min(...dates) }
+}
 
 /** What every scan narrows by: the grace period, a project, and the thread whose cleanup is being planned. */
 type Criteria = { readonly olderThanDays: number; readonly project: string | null; readonly thread: string | null }
@@ -280,7 +289,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           return yield* kernel.invoke(leftoversScan, { kind, ...criteria }).pipe(
-            Effect.map((items): KindBucket => ({ kind, state: 'ok', count: items.length, message: null, items })),
+            Effect.map((scan): KindBucket => ({ kind, state: 'ok', count: scan.items.length, message: null, items: scan.items, notDue: scan.notDue })),
             Effect.catchTag('ResolutionError', (error): Effect.Effect<KindBucket> =>
               Effect.succeed({
                 kind,
@@ -288,6 +297,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
                 count: 0,
                 message: error.kind === 'MissingImpl' ? `Enable the plugin that owns ${kind} leftovers, or drop it from leftovers.kinds.` : error.message,
                 items: [],
+                notDue: NotDueReports.none,
               }),
             ),
             Effect.catch((error): Effect.Effect<KindBucket> =>
@@ -297,6 +307,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
                 count: 0,
                 message: `Reading ${kind} leftovers failed: ${leftoverFailure(error).message}`,
                 items: [],
+                notDue: NotDueReports.none,
               }),
             ),
           )
@@ -431,7 +442,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
       const lastScan = yield* Ref.make<{
         readonly at: number
         readonly key: string
-        readonly answer: { items: Array<Leftover>; kinds: Array<KindReport>; overBudget: Array<OverBudget> }
+        readonly answer: { items: Array<Leftover>; kinds: Array<KindReport>; overBudget: Array<OverBudget>; notDue: NotDue }
       } | null>(null)
       const looks = makeKnownLooks()
       const autoScanMs = options.autoScan === true ? (options.autoScanIntervalMinutes ?? 60) * 60_000 : 0
@@ -459,6 +470,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
           const sizes = yield* sizesOf(judged)
           const read = yield* Effect.forEach(judged, item => enriched(item, sizes), { concurrency: 6 })
           const reports = buckets.map(({ kind, state, count, message }) => ({ kind, state, count, message }))
+          const notDue = notDueOf(buckets.map(bucket => bucket.notDue))
           const planned = criteria.thread === null ? null : CleanupPlan.rowsOf(read, { userHome })
           const title = criteria.thread === null ? null : yield* titleOf(criteria.thread)
           const items = planned === null ? read : [...planned]
@@ -471,7 +483,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
               )
             : []
           const plan = planned === null ? null : CleanupPlan.threadPlanOf({ items: planned, kinds: reports, automatic: options.autoReap === true, title })
-          const answer = { items, kinds: reports, overBudget, ...(plan === null ? {} : { plan }) }
+          const answer = { items, kinds: reports, overBudget, notDue, ...(plan === null ? {} : { plan }) }
           // Only a whole look is the thread's clean-up: one narrowed to some kinds or a project would hide the rest.
           if (criteria.thread !== null && planned !== null && plan !== null && input.kinds === undefined && criteria.project === null)
             keep(criteria.thread, { at: now, items: planned, plan })
@@ -497,6 +509,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         return {
           listed: scan.items.length,
           kinds: scan.kinds,
+          notDue: scan.notDue,
           items: ready({ ...scan, items: scan.items.filter(item => item.ownerGone || managedKinds.includes(item.kind)) }),
         }
       })
@@ -516,7 +529,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         const cutoff = (yield* Clock.currentTimeMillis) - graceDays * dayMillis
         const due = yield* Effect.filter(scan.items, archivedBefore(cutoff), { concurrency: 8 })
 
-        return { listed: scan.items.length, due: due.length, kinds: scan.kinds, items: ready({ items: due, kinds: scan.kinds }) }
+        return { listed: scan.items.length, due: due.length, kinds: scan.kinds, notDue: scan.notDue, items: ready({ items: due, kinds: scan.kinds }) }
       })
 
       /** What the unattended sweep would remove if it ran now, whether it is on or not. Removes nothing. */
@@ -530,6 +543,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
           items,
           kinds: [...workspaces.kinds, ...bound.kinds],
           overBudget: [],
+          notDue: notDueOf([workspaces.notDue, bound.notDue]),
           automatic: { count: items.length, bytes: sizes.reduce((sum, size) => sum + size, 0), unmeasured: items.length - sizes.length },
           asOf: yield* Clock.currentTimeMillis,
           cached: false,
@@ -889,11 +903,14 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
             },
             { concurrency: 4 },
           )
+          const waiting = notDueOf([workspaces.notDue, bound.notDue])
           const last = {
             finishedAt: yield* Clock.currentTimeMillis,
             listed: workspaces.listed + bound.listed,
             removed: named,
             refused,
+            notDue: waiting.count,
+            nextDueAt: waiting.nextAt,
             freedBytes: sizes.reduce((sum, size) => sum + size, 0),
             unmeasured: removed.length - sizes.length,
           }

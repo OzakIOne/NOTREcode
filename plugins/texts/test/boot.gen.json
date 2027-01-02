@@ -1,0 +1,3 @@
+{
+  "test/texts.test.ts": ["approvals.fullAccessAgent","approvals.getMode","health.list","runs.recover","runs.watch","texts.check","texts.declarations","texts.list","texts.set","texts.setForModels"]
+}

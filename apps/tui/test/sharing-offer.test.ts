@@ -9,10 +9,10 @@ import { type Command, type Model, type Msg, TuiModel } from '../src/app/model.t
 import { darkTheme } from '../src/app/theme.ts'
 import { view } from '../src/app/view.ts'
 import { Canvas } from '../src/render/screen.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeRawDriver, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['plugin-manager', 'ui-host'])
+await loadedBoot()
 
 /**
  * Solo, shared or team from a terminal (multiplayer M44). The status line draws the mode as a chip only when the person
@@ -57,7 +57,7 @@ describe('the solo, shared or team chip', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({ tui: { statusItems: [chip] } })
-          const connection = yield* bootedConnection({ home, project: null, capabilities: [], onlyBuiltins: builtins })
+          const connection = yield* bootedConnection({ home, project: null, capabilities: [] })
           yield* Effect.addFinalizer(() => connection.close)
           const loaded = (statusItems: ReadonlyArray<string>) =>
             Effect.gen(function* () {
@@ -135,7 +135,7 @@ describe('the first Share from a thread', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({})
-          const connection = yield* bootedConnection({ home, project: null, capabilities: [], onlyBuiltins: builtins })
+          const connection = yield* bootedConnection({ home, project: null, capabilities: [] })
           yield* Effect.addFinalizer(() => connection.close)
           const messages: Array<Msg> = []
           yield* runCommand(connection, { _tag: 'LoadSharing' }, msg => Effect.sync(() => void messages.push(msg)))

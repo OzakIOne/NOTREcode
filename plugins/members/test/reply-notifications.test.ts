@@ -1,6 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { commentsPlugin } from '@notrecode/comments'
+import { commentOwnerTarget } from '@notrecode/comments/owner-targets'
 import { commentsAdd, commentsList, commentsWatch } from '@notrecode/comments/contracts'
 import { commentMentions } from '@notrecode/comments/mentions'
 import { makeInboxPlugin } from '@notrecode/inbox'
@@ -39,7 +40,7 @@ describe('reply notifications under membership (M27)', () => {
         threadsPlugin,
         runsPlugin(),
         commentsPlugin(),
-        makeMembersPlugin({ owners: ['root'] }),
+        makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] }),
         // Carol is in the directory, so `@carol` resolves although she never wrote a message.
         makeInboxPlugin({ mentionObservers: [commentMentions], directory: [{ id: 'carol', kind: 'human' }] }),
         capture,

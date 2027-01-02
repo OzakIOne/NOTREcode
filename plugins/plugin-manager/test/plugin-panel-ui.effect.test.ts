@@ -39,6 +39,7 @@ const detail = (id: string, extra: Partial<PluginDetail> = {}): PluginDetail => 
   gallery: [],
   pitch: null,
   useCases: [],
+  builtinEdit: null,
   ...extra,
 })
 

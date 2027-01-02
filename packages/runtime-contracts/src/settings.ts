@@ -1,3 +1,4 @@
+import type { PersonOnlyStays } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
 import type { SettingApply } from './config-resolve.ts'
 
@@ -17,6 +18,8 @@ export interface RuntimeSetting {
   readonly thread?: boolean
   /** It decides what a person is asked, so only a person changes it, at any scope (`packages/runtime/src/person-settings.ts`). */
   readonly person?: true
+  /** Set only when the owner's own agent in full access may not change it either, with the reason (`PersonGate`). */
+  readonly stays?: PersonOnlyStays
 }
 
 const live: RuntimeSetting = { apply: 'live' }
@@ -114,7 +117,8 @@ export const runtimeSettings: RuntimeSettingTable = {
     apply: 'restart',
     restart: { reason: '`notre serve` chooses the address it binds when it starts', hint: 'Run `notre serve --restart`.' },
   },
-  'server.tokens': livePerson,
+  // A token lets a client on another machine in.
+  'server.tokens': { ...livePerson, stays: 'leaves-machine' },
   // The first Share writes it: the next generation loads the people built-ins, and nobody reconnects.
   sharing: live,
   'server.expose': live,

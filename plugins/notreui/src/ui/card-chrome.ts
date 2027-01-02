@@ -33,7 +33,6 @@ const chromeClasses = {
   // status that comes later changes neither, in any font.
   buttons: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, flex: '0 1 auto', minWidth: 0 }),
   after: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.5, flex: '1 1 0', minWidth: '44px' }),
-  wide: css.class({ phone: { display: 'none' } }),
   status: css.class({ fontSize: 'xs', color: 'fg-muted' }),
   strip: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, fontSize: 'sm', color: 'fg-muted' }),
   answered: css.class({ color: 'fg', fontWeight: 'medium', overflowWrap: 'anywhere' }),
@@ -118,24 +117,24 @@ type Content<M> = View.Content<M>
 const icon = <M>(h: Html.H<M>, mask: string) => h.span.class(mask, chromeClasses.glyph).attr('aria-hidden', 'true')
 
 /**
- * A quiet small action under the card: an icon and its word, 44 px tall on a phone (the ghost button's own sizing). `more`:
- * the rest of its name, which a phone's row has no room for and only says.
+ * A quiet small action under the card: an icon and its word, 44 px tall on a phone (the ghost button's own sizing). Its
+ * word is its name on every width, so a phone says Copy program as a desktop does and nothing has to be read out twice.
  */
 const action = <M>(
   h: Html.H<M>,
-  input: { readonly id: string; readonly label: string; readonly more?: string; readonly icon: string; readonly onPress: M; readonly pressed?: boolean },
+  input: { readonly id: string; readonly label: string; readonly icon: string; readonly onPress: M; readonly pressed?: boolean },
 ) =>
   Button(h, { props: { type: 'button' }, onPress: input.onPress })
     .attr('data-notreui-action', input.id)
     .attr('aria-pressed', input.pressed === undefined ? undefined : String(input.pressed))
-    .attr('aria-label', input.more === undefined ? undefined : `${input.label}${input.more}`)
     .class(buttonClasses.ghostSm)
-    .children(icon(h, input.icon), input.more === undefined ? input.label : h.span.children(input.label, h.span.class(chromeClasses.wide).children(input.more)))
+    .children(icon(h, input.icon), input.label)
 
 /**
  * Expand, Pin / Unpin and Copy program, `Closed` on a card the person wrote past, and what the last press did (`Program
  * copied`), announced politely. A card learns that it is closed after its first draw, so the word takes no line of its own:
- * the card would grow and move everything read below it. A phone's row has room for it because Copy is one word there.
+ * the card would grow and move everything read below it. On a phone the buttons wrap among themselves rather than lose a
+ * word.
  */
 const actionsRow = <M>(
   h: Html.H<M>,
@@ -161,7 +160,7 @@ const actionsRow = <M>(
             onPress: input.pin.onPress,
             pressed: input.pin.pinned,
           }),
-        action(h, { id: 'copy-program', label: 'Copy', more: ' program', icon: iconMasks.copy, onPress: input.copy }),
+        action(h, { id: 'copy-program', label: 'Copy program', icon: iconMasks.copy, onPress: input.copy }),
       ),
       h.div
         .class(chromeClasses.after)

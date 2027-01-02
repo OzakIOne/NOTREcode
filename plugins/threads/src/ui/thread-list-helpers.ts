@@ -5,6 +5,7 @@ import type { Thread } from '../contracts.ts'
 import { Option } from 'effect'
 import { type CreatorRef, ListScope, type ThreadFilter } from './list-url.ts'
 import type { ThreadSort } from '../thread-sort.ts'
+import { heldWords } from '../held-words.ts'
 import { projectName, projectNames } from './project-names.ts'
 
 /** A project group's key: the project path, or `''` for threads that carry none. */
@@ -338,9 +339,6 @@ const backgroundWords = (wait: { readonly backgroundJobs: number; readonly waitR
 /** A row whose thread sleeps until an armed wake: when a timer rings, else what it waits for. */
 const wakeWords = (wake: { readonly on: string; readonly at: number | null; readonly detail?: string | undefined }, now: number): string =>
   wake.at === null ? waitingWords(wake) : `Waiting · wakes ${TextKit.until({ now, at: wake.at })}`
-
-/** A row whose run only a person can go on with, in its own project (`waitingOn: 'held'`): its settings are not applied here. */
-const heldWords = (untrusted: boolean | undefined): string => (untrusted ? 'Waits for you: project not trusted' : 'Waits for you: run it in its project')
 
 export class ThreadRow {
   static readonly heldWords = heldWords

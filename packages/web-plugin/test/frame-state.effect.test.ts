@@ -16,6 +16,7 @@ const board = {
   startsFrom: null,
   whenThreadGoes: 'removed',
   personal: false,
+  reads: null,
   secret: false,
 }
 

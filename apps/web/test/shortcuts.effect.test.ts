@@ -28,9 +28,9 @@ const search = () => Locator.attr('id', 'shortcuts-search')
 const handlers: ReadonlyArray<{ readonly file: string; readonly binding: string; readonly source: string }> = [
   { file: 'shell/shell-subscriptions.ts', binding: 'Mod+K', source: "plainMod && (event.key.toLowerCase() === 'k'" },
   { file: 'shell/shell-subscriptions.ts', binding: 'Mod+F', source: 'such as Mod+F for' },
-  { file: 'ui-control/key-bindings.ts', binding: 'Mod+Alt+I', source: "keys: 'Mod+Alt+I'" },
-  { file: 'ui-control/key-bindings.ts', binding: 'Mod+Alt+S', source: "keys: 'Mod+Alt+S'" },
-  { file: 'ui-control/key-bindings.ts', binding: 'Mod+Alt+Shift+S', source: "keys: 'Mod+Alt+Shift+S'" },
+  { file: '../../../../packages/runtime-contracts/src/shortcuts.ts', binding: 'Mod+Alt+I', source: "keys: 'Mod+Alt+I'" },
+  { file: '../../../../packages/runtime-contracts/src/shortcuts.ts', binding: 'Mod+Alt+S', source: "keys: 'Mod+Alt+S'" },
+  { file: '../../../../packages/runtime-contracts/src/shortcuts.ts', binding: 'Mod+Alt+Shift+S', source: "keys: 'Mod+Alt+Shift+S'" },
   { file: 'shell/shell-subscriptions.ts', binding: 'Mod+.', source: "event.key === '.' && !open.palette" },
   { file: 'shell/shell-subscriptions.ts', binding: 'Escape', source: "event.key === 'Escape'" },
   { file: 'shell/chrome-parts.ts', binding: '?', source: "event.key === '?'" },

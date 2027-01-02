@@ -422,6 +422,16 @@ const runsControl = (sources: RuntimeSources): ReadonlyArray<Contribution | Each
     name: `${sources.definition.id}-keeper-wakes-after-recovery`,
     tap: event => (event._tag === 'Succeeded' ? sources.rearmWakes : Effect.void),
   }),
+  // The output files of warm sessions that ended: a start counts them from the folder alone as its recovery pass ends, and
+  // the files themselves are read off that path, once the kernel serves, for the ones nothing can need any more.
+  contribute(runsRecover).observe({
+    name: `${sources.definition.id}-ended-session-spools`,
+    tap: event => (event._tag === 'Succeeded' ? sources.countEndedSpools : Effect.void),
+  }),
+  contribute(runsRecover).observe({
+    name: `${sources.definition.id}-ended-session-spools-sweep`,
+    tap: event => (event._tag === 'Succeeded' ? sources.sweepEndedSpools : Effect.void),
+  }),
   // The successor's pass after the server it replaced exited (serve-handoff `recoverUnclaimed`) is the first moment
   // nothing refuses a start any more; it opens the pass rather than ending it, because a pass rides adopted turns for hours.
   // A wake that server's drain gate refused is re-armed here too, with the pid that armed it gone.

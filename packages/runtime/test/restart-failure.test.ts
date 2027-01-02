@@ -77,7 +77,7 @@ it.live('Leftovers requests rotation and the next writer starts from offset zero
     })
     const kernel = yield* makeKernel([plugin])
     const criteria = { kind: 'serve-log', project: null, olderThanDays: 0 }
-    const ids = (yield* kernel.invoke(leftoversScan, criteria)).map(item => item.id)
+    const ids = (yield* kernel.invoke(leftoversScan, criteria)).items.map(item => item.id)
     assert.lengthOf(ids, 1)
     assert.isTrue((yield* kernel.invoke(leftoversReap, { ...criteria, ids }))[0]?.removed)
     assert.strictEqual(yield* fs.readFileString(log), 'previous\n')

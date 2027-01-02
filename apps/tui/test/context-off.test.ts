@@ -6,10 +6,10 @@ import { Deferred, Effect } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { FeatureRegistry } from '../src/app/features/index.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['threads', 'runs', 'models', 'agent-loop'])
+await loadedBoot()
 
 /**
  * The mode chip and its context read belong to the plugin that owns the agent loop, so the terminal has to boot without
@@ -29,8 +29,6 @@ describe('the terminal with no context plugin', () => {
             project: null,
             pluginLoad: 'off',
             capabilities: ['models', 'agent-loop'],
-            // The agent loop is among them: only the setting above keeps it off.
-            onlyBuiltins: builtins,
             offlineModel: true,
           })
           yield* Effect.addFinalizer(() => connection.close)

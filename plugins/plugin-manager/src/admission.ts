@@ -1,4 +1,6 @@
 import type { PluginManifest } from '@notrecode/runtime'
+import { contentSkip } from '@notrecode/runtime/content-hash'
+import { SourceRule } from '@notrecode/runtime/plugin-source'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import type { PluginOperationFailed } from './contracts.ts'
 import { Store } from './store.ts'
@@ -40,27 +42,13 @@ export const AdmissionReport = Schema.Struct({
 })
 export type AdmissionReport = typeof AdmissionReport.Type
 
-/** Never part of a plugin's source: version control metadata and installed dependencies, as `contentHash` skips them. */
-const skipped = new Set(['.git', 'node_modules', '.DS_Store'])
-
-/** Folders a build writes into, read to name the file an entry came from: `dist/main.js` reads as `src/main.ts`. */
-const buildFolders = new Set(['dist', 'build', 'out', 'lib'])
-
 /**
- * The folders whose name is itself evidence of a build. `lib` is not one: a hand-written `lib/main.js` is ordinary
- * source. A file's own text saying it is a bundle, a source map comment or a minified line is the other evidence.
+ * What a draft of a built-in copies from its package folder: the source a person edits, without the dependencies, the
+ * version control metadata or the folders a build wrote into.
  */
-const outputFolders = new Set(['dist', 'build', 'out'])
+export const draftSourceSkip: ReadonlySet<string> = new Set([...contentSkip, ...SourceRule.outputFolders])
 
-const builtFile = /\.(?:js|mjs|cjs)$/u
-/**
- * What a person edits: TypeScript, TSX and JSX. A `.d.ts` is generated from the code beside it and a `vite.config.ts`
- * configures a build, so neither is the source of an entry.
- */
-const editableFile = /(?<!\.d)\.(?:ts|tsx|mts|cts|jsx)$/u
-const configFile = /(?:^|\/)[^/]*\.config\.[a-z]+$/u
 const scriptFile = /\.(?:ts|tsx|mts|cts|jsx|js|mjs|cjs)$/u
-const plainScript = /\.(?:js|mjs|cjs)$/u
 
 /** What a relative import may name, in the order a reader looks: the file as written, then its extensions, then its index. */
 const extensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx', '.json', '.d.ts']
@@ -79,15 +67,7 @@ const typescriptNames = new Map<string, ReadonlyArray<string>>([
 /** Every form a relative import takes: `from './x'`, `import './x'`, `import('./x')`, `require('./x')`, matched on code with comments and string contents taken out. */
 const relativeImport = /(?:^|[^\w$.])(?:from|import|require)\s*\(?\s*['"]/gu
 
-/** Patterns a bundle leaves behind, by bundler: a match flags the file for inspection and refuses nothing. */
-const wrappers: ReadonlyArray<{ readonly pattern: RegExp; readonly reason: string }> = [
-  { pattern: /__webpack_require__|webpackBootstrap|webpackChunk/u, reason: 'looks like a webpack bundle' },
-  { pattern: /__esm\(|__commonJS\(|__toESM\(/u, reason: 'looks like an esbuild bundle' },
-  { pattern: /createCommonjsModule|__rollup/u, reason: 'looks like a rollup bundle' },
-]
-
 const maxUnresolved = 10
-const longLine = 1_000
 
 const describeBytes = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} bytes`
@@ -122,56 +102,6 @@ const firstExisting = (target: string, files: ReadonlySet<string>): string | und
   const named = typescriptNames.get(extension.toLowerCase())
   const candidates = named !== undefined ? named.map(name => `${stem}${name}`) : extension === '' ? extensions.map(name => `${target}${name}`) : []
   return [...candidates, ...extensions.map(name => `${target}/index${name}`)].find(candidate => files.has(candidate))
-}
-
-/** The file a person would edit beside a build folder: `dist/main.js` needs `src/main.ts`. */
-const editablePath = (built: string): string => {
-  const segments = built.split('/')
-  const folder = Math.max(
-    segments.findIndex(segment => buildFolders.has(segment)),
-    0,
-  )
-  const base = (segments[segments.length - 1] ?? 'main.js').replace(builtFile, '')
-  return [...segments.slice(0, folder), 'src', `${base}.ts`].join('/')
-}
-
-/** Whether what imports may point at is source a person edits: not a declaration, not a config file. */
-const isEditable = (file: string): boolean => editableFile.test(file) && !configFile.test(file)
-
-/** A file in a `src` folder that is not itself inside a build folder: output written under `dist/src/` is not source. */
-const inSourceFolder = (file: string): boolean => {
-  const segments = file.split('/').slice(0, -1)
-  const source = segments.lastIndexOf('src')
-  return source !== -1 && !segments.slice(0, source).some(segment => buildFolders.has(segment))
-}
-
-/** The names a built entry came from: the same file under the `src` folder beside its build folder. */
-const mirroredSource = (built: string): ReadonlyArray<string> => {
-  const segments = built.split('/')
-  const folder = segments.findIndex(segment => buildFolders.has(segment))
-  const prefix = folder <= 0 ? [] : segments.slice(0, folder)
-  const base = (segments[segments.length - 1] ?? 'main.js').replace(builtFile, '')
-  return ['.ts', '.tsx', '.mts', '.cts', '.jsx'].map(extension => [...prefix, 'src', `${base}${extension}`].join('/'))
-}
-
-/** The source a built entry came from: its own name under the `src` folder, or else an editable file in a source folder. */
-const sourceOf = (built: string, files: ReadonlySet<string>): string | undefined => {
-  const mirrored = mirroredSource(built).find(candidate => files.has(candidate))
-  if (mirrored !== undefined) return mirrored
-  return [...files].sort((left, right) => left.localeCompare(right)).find(file => isEditable(file) && inSourceFolder(file))
-}
-
-/** What one file's text looks like enough of a build to be worth a look, in plain words. */
-const flagsOf = (text: string): ReadonlyArray<string> => {
-  const reasons: Array<string> = []
-  if (text.split('\n').some(line => line.length > longLine)) reasons.push('has a line over 1 000 characters, as a minified file does')
-  if (/\/\/# sourceMappingURL=/u.test(text)) reasons.push('ends with a //# sourceMappingURL comment, as built output does')
-  for (const wrapper of wrappers) {
-    if (!wrapper.pattern.test(text)) continue
-    reasons.push(wrapper.reason)
-    break
-  }
-  return reasons
 }
 
 /** Words whose bracketed condition a regular expression may follow: `if (x) /re/`. */
@@ -409,7 +339,7 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
           problems.push({ path: child, reason: 'is a symbolic link', hint: `Replace ${child} with the file it points at.` })
           continue
         }
-        if (skipped.has(entry.name)) continue
+        if (contentSkip.has(entry.name)) continue
         if (entry.type === 'Directory') {
           folders.push(child)
           yield* walk(child)
@@ -484,7 +414,7 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
   }
 
   const opened = yield* Effect.forEach(
-    files.filter(file => plainScript.test(file)),
+    files.filter(file => SourceRule.builtFile.test(file)),
     file =>
       fs.readFileString(path.join(root, file)).pipe(
         readFailure,
@@ -492,7 +422,7 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
       ),
     { concurrency: 8 },
   )
-  const reasons = new Map(opened.map(file => [file.path, flagsOf(file.text)] as const))
+  const reasons = new Map(opened.map(file => [file.path, SourceRule.outputSigns(file.text)] as const))
   for (const file of opened) {
     const found = reasons.get(file.path) ?? []
     if (found.length > 0) flagged.push({ path: file.path, reason: found.join(' and ') })
@@ -530,15 +460,15 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
   }
 
   /** The entry when the manifest runs a JavaScript file: it may be source a person edits, or what a build wrote. */
-  const outputEntry = entryPath !== null && known.has(entryPath) && plainScript.test(entryPath) ? entryPath : null
-  const sourceEntry = outputEntry === null ? undefined : sourceOf(outputEntry, known)
+  const outputEntry = entryPath !== null && known.has(entryPath) && SourceRule.builtFile.test(entryPath) ? entryPath : null
+  const sourceEntry = outputEntry === null ? undefined : SourceRule.sourceOf(outputEntry, known)
   // Built output is a claim about one file, and only evidence makes it: its own text, or a build folder with no source beside it.
   const built =
     outputEntry !== null &&
     sourceEntry === undefined &&
-    ((reasons.get(outputEntry)?.length ?? 0) > 0 || outputEntry.split('/').some(segment => outputFolders.has(segment)))
+    ((reasons.get(outputEntry)?.length ?? 0) > 0 || outputEntry.split('/').some(segment => SourceRule.outputFolders.has(segment)))
   if (built && outputEntry !== null) {
-    const editable = editablePath(outputEntry)
+    const editable = SourceRule.editablePath(outputEntry)
     problems.push({
       path: outputEntry,
       reason: 'is built output, and the source it was built from is not in the plugin',
@@ -603,7 +533,7 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
   }
   if (built && outputEntry !== null) {
     message = `Only ${outputEntry} was supplied.`
-    hint = `Include the editable entry such as ${editablePath(outputEntry)}, its imports and view sources, then point the manifest at that entry.`
+    hint = `Include the editable entry such as ${SourceRule.editablePath(outputEntry)}, its imports and view sources, then point the manifest at that entry.`
   }
 
   const report: AdmissionReport = {

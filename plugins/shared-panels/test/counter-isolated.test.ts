@@ -76,7 +76,7 @@ describe('a counter installed from its own folder', () => {
         }).pipe(
           withInvocation(human('local')),
           Effect.provide(
-            local({ pluginLoad: 'once', onlyBuiltins: ['threads', 'runs', 'members', 'shared-panels'], project }).pipe(
+            local({ pluginLoad: 'once', project }).pipe(
               Layer.provideMerge(
                 Layer.mergeAll(
                   NodeServices.layer,

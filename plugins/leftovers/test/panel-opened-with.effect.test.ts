@@ -67,7 +67,7 @@ describe('the Leftovers panel opened with a thread', () => {
             run: input =>
               Effect.sync(() => {
                 read.push(input.thread ?? null)
-                return { items: [], kinds: [], overBudget: [], asOf: 1, cached: false }
+                return { items: [], kinds: [], overBudget: [], notDue: { count: 0, nextAt: null }, asOf: 1, cached: false }
               }),
           }),
         ]),

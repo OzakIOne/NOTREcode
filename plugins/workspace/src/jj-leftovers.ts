@@ -1,7 +1,7 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversReap, leftoversScan, NotDueReports } from '@notrecode/leftovers/contracts'
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Clock, Effect, type FileSystem, type Path, Result } from 'effect'
@@ -320,9 +320,10 @@ const deleteFolder = Effect.fn('folder delete')(function* (
  */
 export const jjWorkspaceLeftovers = (deps: ScanDeps & { readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service'] }) => {
   // These copies belong to a repository, not to a recorded thread: a thread's own list has none.
+  // A workspace within the grace period is listed and blocked, never dropped: this kind passes nothing over for its age.
   const scan = (criteria: Criteria) =>
     ((criteria.thread ?? null) === null ? scanStale(deps, criteria, 'list') : Effect.succeed([])).pipe(
-      Effect.map(stale => stale.map(entry => entry.leftover)),
+      Effect.map(stale => ({ items: stale.map(entry => entry.leftover), notDue: NotDueReports.none })),
       Effect.mapError(leftoverFailure),
     )
 

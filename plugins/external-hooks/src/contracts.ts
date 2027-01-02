@@ -74,7 +74,7 @@ export const hooksApprove = defineOperation({
   },
   approval: true,
   description:
-    'Approves hook handlers by id so their commands run (a hook runs a shell command on every matching call). The permission is pinned to the handler’s content: an edited command needs allowing again. Only a person may approve; requires confirm: true. Runs only when the person asked.',
+    'Approves hook handlers by id so their commands run (a hook runs a shell command on every matching call). The permission is pinned to the handler’s content: an edited command needs allowing again. A person approves them, or the owner’s own agent in full access, which tells the owner; requires confirm: true. Runs only when the person asked.',
   input: Schema.Struct({ ids: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)), confirm: Schema.Literal(true) }),
   output: Schema.Struct({ approved: Schema.Array(Schema.String), generation: Schema.NullOr(Schema.Int) }),
   error: HooksFailure,

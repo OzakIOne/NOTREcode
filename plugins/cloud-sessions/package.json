@@ -20,6 +20,9 @@
     "effect": "catalog:",
     "xstate": "catalog:"
   },
+  "devDependencies": {
+    "@notrecode/ui-scenes": "workspace:*"
+  },
   "notrecode": {
     "id": "cloud-sessions",
     "name": "Cloud sessions",

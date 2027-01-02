@@ -6,6 +6,8 @@ import {
   FederationMount,
   FederationPeerClient,
   type JsonObject,
+  KnownProjects,
+  type KnownProjectsReader,
   LiveConfig,
   type LiveConfigShape,
   type PendingRestart,
@@ -51,6 +53,7 @@ import {
   Option,
   Path,
   PubSub,
+  Record,
   Redacted,
   Ref,
   Scope,
@@ -63,6 +66,7 @@ import * as Digest from 'effect/crypto/Digest'
 import { HttpClient } from 'effect/http'
 import { isBuiltinAsked } from './builtin-enabled.ts'
 import { type BuiltinPlugin, distributionBuiltins, enabledBuiltinIds, resolveBuiltins, type RuntimeServices } from './builtins.ts'
+import { selectedBuiltinEdits } from './builtin-overrides.ts'
 import { LeftoverBuiltins } from './builtin-leftovers.ts'
 import { distributedBuiltinIds, distributionPeerClient } from './distribution-entries.ts'
 import { makePeerClient } from './peer-client.ts'
@@ -73,6 +77,7 @@ import {
   type InstallationDocument,
   type InvalidConfig,
   ConfigLayers,
+  HomeSettingsRules,
   loadInstallation,
   type NotrecodeConfig,
   type PluginLoad,
@@ -82,6 +87,7 @@ import {
   runtimePaths,
 } from './config.ts'
 import { makeLockAdmit } from './content-hash.ts'
+import { quarantinedInstalls } from './plugin-source.ts'
 import { type BootScope, bootScope } from './boot-scope.ts'
 import { approvedChangesLayer } from './approved-changes.ts'
 import { makeApprovalIssuer } from '@notrecode/kernel/approval'
@@ -284,6 +290,10 @@ const decodeJsonRecord = Schema.decodeUnknownOption(Schema.Record(Schema.String,
 /** A profile's resolved settings as the JSON document `config.resolve` reads a path from. */
 const profileJson = (config: ProfileConfig): JsonObject => Option.getOrElse(decodeJsonRecord(config), () => ({}))
 
+/** The folders this installation knows; `undefined` without the built-in that reads them, or when it cannot. */
+const knownProjects = (reader: Effect.Effect<Option.Option<KnownProjectsReader>>): Effect.Effect<ReadonlyArray<string> | undefined> =>
+  Effect.flatMap(reader, found => Option.getOrElse(found, () => Effect.succeed(undefined)))
+
 /**
  * Gives a plugin's setup the configuration of the generation it is built for, so a rebuilt built-in reads the new
  * `RuntimeConfig` (the kernel captured the boot one), and the host's lifetime, its locations and its server address.
@@ -358,14 +368,31 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       }).pipe(Effect.provide(Digest.layerWebCrypto))
       const bootTrust = paths.project === null ? null : yield* trust.status(paths.project)
       const includeProject = bootTrust === null || bootTrust.status === 'trusted'
-      const layers = yield* BootTrace.phase('config decode', ConfigLayers.load({ project: options.project, installation, includeProject, store, safe }))
+      // One entry per id: a host that lists the distribution's entries and then its own for an id replaces that entry.
+      const distribution = yield* BootTrace.phase('distribution entries', distributionBuiltins({ home: paths.home }))
+      // Built-in ids an installation runs from an edited copy of their source, read from its record before the catalog is
+      // composed: the entry of each one imports the copy, with its own manifest and rights (`builtin-overrides.ts`).
+      const composed = yield* BootTrace.phase(
+        'builtin edits',
+        selectedBuiltinEdits({ home: paths.home, builtins: lastEntryPerId(options.builtins === undefined ? distribution : options.builtins(distribution)) }),
+      )
+      const catalog = composed.builtins
+      const homeSettings = HomeSettingsRules.of(catalog)
+      const layers = yield* BootTrace.phase(
+        'config decode',
+        ConfigLayers.load({ project: options.project, installation, includeProject, store, safe, homeSettings }),
+      )
       const loaded = layers.config
       // Project sources are installation sources plus what a (trusted) project contributes; the plugin host gates the latter.
-      const installationConfig = (yield* ConfigLayers.load({ project: null, installation, store, safe })).config
+      const installationConfig = (yield* ConfigLayers.load({ project: null, installation, store, safe, homeSettings })).config
       const projectSources = bootTrust === null ? [] : projectSourcesOf(bootTrust)
-      const candidates = PluginSources.candidates({ merged: loaded, installation: installationConfig, projectSources })
+      const named = PluginSources.candidates({ merged: loaded, installation: installationConfig, projectSources })
+      // An installed plugin that arrived before the source rule is quarantined before discovery (plugin-source.ts): its
+      // tree is built output only, so it never becomes a source this boot loads, and nothing of it is fetched or read again.
+      const quarantined = yield* quarantinedInstalls({ home: paths.home, ids: PluginSources.installedIds(named) })
+      const candidates = PluginSources.withoutQuarantined(named, quarantined)
       const trustedNow = bootTrust === null || bootTrust.status === 'trusted'
-      const activeSources = trustedNow ? candidates : installationConfig.plugins.sources
+      const activeSources = trustedNow ? candidates : PluginSources.withoutQuarantined(installationConfig.plugins.sources, quarantined)
       // A worker serves what its coordinator pins; it never picks up plugin files on its own. Safe mode loads none.
       const load: PluginLoad = profile === 'worker' || safe ? 'off' : (options.pluginLoad ?? loaded.plugins.load)
       const withOverrides = (file: NotrecodeConfig, sources: NotrecodeConfig['plugins']['sources']): NotrecodeConfig => ({
@@ -387,9 +414,6 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         handedOver: (yield* HostLifetime).handedOver,
         hostHeld: (yield* HostLifetime).hostHeld,
       }
-      // One entry per id: a host that lists the distribution's entries and then its own for an id replaces that entry.
-      const distribution = yield* BootTrace.phase('distribution entries', distributionBuiltins({ home: paths.home }))
-      const catalog = lastEntryPerId(options.builtins === undefined ? distribution : options.builtins(distribution))
       // Whether the people built-ins load (`sharing.ts`): decided before resolution, from the files, the answer kept in
       // `sharing-recognised.json` and, when neither says, one read-only look at the database whose answer the boot keeps.
       // Opened apart from the runtime's connection, which opens later.
@@ -481,6 +505,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       }
       const federationMount = yield* makeFederationMount
       const webAppMount = yield* makeWebAppMount
+      const knownProjectsReader = yield* Ref.make<Option.Option<KnownProjectsReader>>(Option.none())
       const hotOn = options.hot === true && profile !== 'worker'
       const info = yield* Ref.make<RuntimeInfo>({
         profile,
@@ -535,7 +560,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         current: Ref.get(live),
         trust: trust.status,
         // Every file is read again: the comparison is with what the project says now.
-        load: project => Effect.map(ConfigLayers.load({ project, store, safe }), read => read.config).pipe(Effect.provideContext(configFiles)),
+        load: project => Effect.map(ConfigLayers.load({ project, store, safe, homeSettings }), read => read.config).pipe(Effect.provideContext(configFiles)),
       })
       const servicesOf = <R>(plugin: Plugin<R>) => withRuntimeServices({ plugin, config: currentConfig, profile: currentProfile, lifetime, driving })
       // audit-justified unbounded-queue: one event per applied config change, at human speed
@@ -573,7 +598,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       // The plugin manager's view of this composition root; `apply` is bound once the kernel (and host) exist.
       const platform = yield* Effect.context<FileSystem.FileSystem | Path.Path>()
       const ownIds = () => [ownPlugin.id, ...extraPlugins.map(plugin => plugin.id)]
-      const activeRef = yield* Ref.make<Omit<ActivePlugins, 'reverted' | 'importsFallback'>>({
+      const activeRef = yield* Ref.make<Omit<ActivePlugins, 'reverted' | 'importsFallback' | 'edits' | 'editsUnreadable'>>({
         builtin: builtins.ids,
         members: builtins.members,
         definitions: builtins.definitions,
@@ -581,6 +606,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         installed: load === 'off' ? [] : PluginSources.installedIds(activeSources),
         base: ownIds(),
         hosting: load !== 'off',
+        quarantined,
       })
       const installedSettings = yield* Ref.make(config.plugins.installed)
       const kernelRef = yield* Ref.make<Option.Option<KernelShape>>(Option.none())
@@ -596,8 +622,9 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             includeProject: trusted && !safe,
             store,
             safe,
+            homeSettings,
           })
-          const freshInstallationOnly = (yield* ConfigLayers.load({ project: null, installation: freshInstallation, store, safe })).config
+          const freshInstallationOnly = (yield* ConfigLayers.load({ project: null, installation: freshInstallation, store, safe, homeSettings })).config
 
           return { fresh, freshInstallation, freshInstallationOnly }
         }).pipe(Effect.provideContext(platform), Effect.mapError(applyFailed))
@@ -639,6 +666,20 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             ...active,
             reverted: Option.isSome(probation) ? yield* probation.value.reverted : {},
             importsFallback: Option.isSome(hosting) ? yield* hosting.value.importsFallback : null,
+            // An edited copy the boot selected but could not load is why the built-in runs: read off the catalog, so a later
+            // apply's answer counts too. A copy the record names but nothing selects, and a record nothing could read, are
+            // named here as well: `plugins.list` shows the first per plugin, and no copy runs in either case.
+            edits: {
+              ...Record.map(composed.skipped, problem => `${problem.reason}. ${problem.hint}`),
+              ...Object.fromEntries(
+                catalog.flatMap(entry => {
+                  const problem = entry.edit?.skipped() ?? null
+
+                  return problem === null ? [] : [[entry.id, `${problem.reason}. ${problem.hint}`] as const]
+                }),
+              ),
+            },
+            editsUnreadable: composed.unreadable === null ? null : `${composed.unreadable.reason}. ${composed.unreadable.hint}`,
           }
         }),
         settingsOf: id => Effect.map(Ref.get(installedSettings), settings => settings[id]?.config),
@@ -722,6 +763,8 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         Layer.succeed(FederationPeerClient, makePeerClient(Effect.provideContext(distributionPeerClient({ home: paths.home }), configFiles))),
         // Empty until the `web-app` built-in registers its page and session resolver; the server profile reads both.
         Layer.succeed(WebAppMount, webAppMount),
+        // Empty until the threads built-in registers its read of this installation's projects.
+        Layer.succeed(KnownProjects, { reader: knownProjectsReader }),
         // Paired installations reach the same peer app through the relay (`relay.pair`); empty until federation registers it.
         Layer.succeed(RelayPeerApp, {
           app: kernel =>
@@ -743,16 +786,22 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             running: currentConfig,
             project: paths.project,
             requested: Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_PROFILE'))),
+            projects: PersonSettings.trustedProjects({
+              // A trust store that cannot be read grants nobody, so no other project's profile loads by a grant.
+              granted: Effect.orElseSucceed(trust.granted, () => []),
+              everyProject: trust.everyProject,
+              known: knownProjects(Ref.get(knownProjectsReader)),
+            }),
           }),
         ),
         approvedChangesLayer(issuer),
         Layer.succeed(LiveConfig, liveConfig),
         // The notification kinds this build's producers declare, the channels installed now, and the mention writers.
         notificationInstallationLayer({ currentConfig, catalog, distribution, pluginFiles: pluginFileKinds.kinds }),
-        // What the carried entries offer each other's contribution points, read once by the first setup that asks.
+        // What the carried entries offer each other's contribution points, each point read once by the first setup that asks.
         Layer.succeed(
           Contributions,
-          makeContributions(() => Promise.all(catalog.map(entry => entry.offers?.() ?? Promise.resolve([]))).then(offers => offers.flat())),
+          makeContributions(point => Promise.all(catalog.flatMap(entry => entry.offers?.[point]?.() ?? [])).then(offers => offers.flat())),
         ),
         // Built once per runtime, so watchers keep their feeds across generations; `events.backend: sqlite` reaches
         // every process on this home (a CLI sees what `notre serve` publishes).
@@ -859,7 +908,10 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               const installationSources = (yield* readDocuments().pipe(Effect.option)).pipe(
                 Option.match({ onNone: () => installationConfig.plugins.sources, onSome: each => each.freshInstallationOnly.plugins.sources }),
               )
-              yield* hosting.value.setSources(PluginSources.dedupe([...installationSources, ...nextProjectSources]))
+              const quarantinedNow = (yield* Ref.get(activeRef)).quarantined
+              yield* hosting.value.setSources(
+                PluginSources.withoutQuarantined(PluginSources.dedupe([...installationSources, ...nextProjectSources]), quarantinedNow),
+              )
               const outcome = yield* hosting.value.refreshSources
               if (outcome._tag === 'Kept')
                 yield* Effect.logWarning(
@@ -925,11 +977,17 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             }
             const held = LiveConfigRules.holdRestartKeys({ running: previous.config, previous: bootState.file, next: read.fresh.config })
             const report = Option.getOrNull(yield* Ref.get(trustReport))
-            const nextCandidates = PluginSources.candidates({
+            const namedNext = PluginSources.candidates({
               merged: read.fresh.config,
               installation: read.freshInstallationOnly,
               projectSources: report === null ? [] : projectSourcesOf(report),
             })
+            // A configuration change is not a reason to load a plugin that carries only its build output: the quarantine
+            // is read again from the files, as the boot read it (plugin-source.ts).
+            const nextQuarantined = yield* quarantinedInstalls({ home: paths.home, ids: PluginSources.installedIds(namedNext) }).pipe(
+              Effect.provideContext(platform),
+            )
+            const nextCandidates = PluginSources.withoutQuarantined(namedNext, nextQuarantined)
             const unshared = withOverrides(held.config, nextCandidates)
             const nextSharing = yield* sharingOf(unshared, read.freshInstallationOnly).pipe(Effect.provideContext(platform))
             const next: NotrecodeConfig = { ...unshared, sharing: nextSharing.on }
@@ -1004,6 +1062,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               definitions: resolved.definitions,
               notInstalled: [...resolved.notInstalled, ...uncarried],
               base: ownIds(),
+              quarantined: nextQuarantined,
             }))
             const previousSettings = yield* Ref.getAndSet(installedSettings, next.plugins.installed)
             const previousSharing = yield* Ref.getAndSet(sharingRef, nextSharing)
@@ -1018,9 +1077,9 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               pendingRestart,
             }))
             const previousMount = yield* Ref.getAndSet(federationMount, Option.none())
-            // The page and the session resolver belong to a generation: cleared here, so a built-in switched off stops serving
-            // instead of leaving the last generation's route mounted, and re-registered by the next generation's setup.
-            const previousWebApp = yield* Ref.getAndSet(webAppMount.app, Option.none())
+            // The page and the session resolver belong to a generation, which registers its own in its setup. The last page
+            // stays until the swap is done: an open page asks for its files meanwhile, and a 404 there is a broken page.
+            const previousWebApp = yield* Ref.get(webAppMount.app)
             const previousWebCredentials = yield* Ref.getAndSet(webAppMount.credentials, Option.none())
             const settle = <A, E>(swap: Effect.Effect<A, E>) =>
               swap.pipe(
@@ -1063,6 +1122,8 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
                 ),
               )
             }
+            // Nobody registered a new page: the built-in was switched off, so its last one stops being served.
+            yield* Ref.update(webAppMount.app, current => (current === previousWebApp ? Option.none() : current))
             yield* Ref.set(trustUnsettled, false)
             const sources = Option.isSome(hosting) ? yield* hosting.value.sources : []
             yield* Ref.update(activeRef, current => ({ ...current, installed: PluginSources.installedIds(sources) }))

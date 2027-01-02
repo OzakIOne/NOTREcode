@@ -10,7 +10,8 @@ import { ComposerMore } from '../src/ui/composer-more-component.ts'
 
 /**
  * The agent chip of a new thread is another plugin's and can be drawn after the composer's ⋯ menu. The menu must look
- * again until an entry is offered, or the button stays away on a phone, the one way there to choose the agent.
+ * again until an entry is offered, or the button stays away on a phone, the one way there to choose the agent. An open
+ * menu follows the folder chip the same way: moved back from the footer, it is drawn after the menu opened.
  */
 if (typeof HTMLElement.prototype.showPopover !== 'function') {
   Object.defineProperty(HTMLElement.prototype, 'showPopover', { configurable: true, value: () => undefined })
@@ -55,6 +56,47 @@ const settled = (element: Element, predicate: () => boolean) =>
     observer.observe(element, { subtree: true, childList: true, attributes: true, characterData: true })
     return Effect.sync(() => observer.disconnect())
   })
+
+const openThread = () =>
+  Html.component({ name: 'LateFolderMenu', model: Schema.Null, message: HostMessage }).make({
+    init: () => null,
+    update: { Emitted: $ => $ },
+    view: h =>
+      h.section
+        .attr('data-thread-panel', 'p1')
+        .children(ComposerMore(h, { key: 'more-p1', props: { id: 'composer-more-p1', threadId: 'th-1', folderId: 'folder-p1' } })),
+  })
+
+describe('the composer ⋯ menu while it is open', () => {
+  it.live('lists the folder once its chip comes back into the panel, and follows its name', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([])
+      const element = yield* Effect.acquireRelease(
+        Effect.sync(() => document.body.appendChild(document.createElement('div'))),
+        created => Effect.sync(() => created.remove()),
+      )
+      yield* BrowserHost.mountEffect(openThread(), {}, element, { head: false }).pipe(Effect.provideService(KernelClient, connection(kernel)))
+      const trigger = () => element.querySelector<HTMLButtonElement>('#composer-more-p1')
+      const entry = () => element.querySelector('[data-more-entry="page:folder"]')?.textContent ?? ''
+      yield* settled(element, () => trigger() !== null).pipe(Effect.timeout('2 seconds'))
+      trigger()?.click()
+      yield* settled(element, () => trigger()?.getAttribute('aria-expanded') === 'true').pipe(Effect.timeout('2 seconds'))
+      assert.strictEqual(entry(), '', 'the chip is still on its way back')
+
+      const chip = document.createElement('button')
+      chip.setAttribute('data-project-chip', '')
+      chip.style.display = 'none'
+      chip.textContent = 'notes'
+      element.querySelector('[data-thread-panel="p1"]')?.append(chip)
+      yield* settled(element, () => entry() === 'Folder: notes').pipe(Effect.timeoutOption('2 seconds'))
+      assert.strictEqual(entry(), 'Folder: notes')
+
+      chip.textContent = 'drafts'
+      yield* settled(element, () => entry() === 'Folder: drafts').pipe(Effect.timeoutOption('2 seconds'))
+      assert.strictEqual(entry(), 'Folder: drafts')
+    }).pipe(Effect.scoped),
+  )
+})
 
 describe('the composer ⋯ menu of a new thread', () => {
   it.live('draws its ⋯ once a folded agent chip arrives after the menu was drawn', () =>

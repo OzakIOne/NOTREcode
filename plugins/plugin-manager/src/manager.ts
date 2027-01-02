@@ -1,11 +1,15 @@
-import { callerIsPerson, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson } from '@notrecode/kernel/invocation'
 import { ConfigStore, PluginControl, type PluginControlShape } from '@notrecode/runtime-contracts/services'
 import { Host, resolveNetworkWrapper } from '@notrecode/host'
 import type { ConformanceReport } from '@notrecode/conformance/report'
 import { type GenerationInfo, Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import {
   type BuiltinPlugin,
+  builtinPackage,
+  dropBuiltinEdit,
+  HomeSettingsRules,
   isBuiltinEnabled,
+  PluginSources,
   requestedBuiltinIds,
   joinBuiltins,
   type OnboardingStep,
@@ -14,15 +18,19 @@ import {
   pluginApiVersion,
   requiredPlugins,
   satisfiesRange,
+  writeBuiltinEdit,
 } from '@notrecode/runtime'
 import { Verdict } from '@notrecode/kernel/contribution'
-import { effectiveMode } from '@notrecode/runtime-contracts/approval-mode'
-import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
-import { fromOutside } from '@notrecode/runtime-contracts/calling-agent'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
+import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
+import { fetchBuiltinSource, releaseBuiltinSource } from '@notrecode/runtime/builtin-source'
+import { quarantinedInstalls } from '@notrecode/runtime/plugin-source'
+import { sourceRawUrlPattern } from '@notrecode/runtime-contracts/build-stamp'
 import { Clock, Config, Context, Effect, Exit, FileSystem, Option, Path, Ref, Schema, SchemaIssue, Stream } from 'effect'
 import { Base64 } from 'effect/encoding'
+import { FetchHttpClient } from 'effect/http'
 import {
   type ConfigIssue,
   type ConfigScope,
@@ -58,18 +66,21 @@ import {
   type SharingSet,
   type SharingStatus,
   SharingStopRefused,
+  StoredUpdate,
   packageManagersQuery,
   SetupManager,
   SharingWords,
   terminalFollowId,
   terminalOpenId,
 } from './contracts.ts'
-import { admitSource, type AdmissionNote, type AdmissionReport } from './admission.ts'
+import { admitSource, type AdmissionNote, type AdmissionReport, draftSourceSkip } from './admission.ts'
+import { BuiltinCopies } from './builtin-carry.ts'
 import { Anatomy } from './anatomy.ts'
 import { personRequest } from './edit-request.ts'
 import { appendEdit, readEdits } from './edits.ts'
-import { runTests } from './create.ts'
+import { runTests, type TestRun } from './create.ts'
 import { Grants } from './grants.ts'
+import { releaseSourceOf } from './release-source.ts'
 import { Incoming } from './incoming.ts'
 import { Marketplace } from './marketplace.ts'
 import { CheckingOnboarding, harnessSteps, Onboarding, RunFacts, type RunContext } from './onboarding.ts'
@@ -179,6 +190,12 @@ const stopHint = (holds: ReadonlyArray<SharingHold>) => {
 export interface ManagerOptions {
   /** Where relative local sources resolve (the project, else the current directory). */
   readonly cwd: string
+  /** Where a release fetches a built-in's own files from (`plugins.builtinSource`): a URL with `{commit}` and `{path}`. */
+  readonly builtinSource?:
+    | {
+        readonly url?: string | undefined
+      }
+    | undefined
 }
 
 export const makeManager = Effect.fn('manager make')(function* (options: ManagerOptions) {
@@ -665,6 +682,27 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     (known.kind === 'builtin' ? collected.config.plugins.builtin[known.id]?.config : collected.config.plugins.installed[known.id]?.config) ?? null
 
   /**
+   * Why a plugin does not serve, in the words `plugins list` shows. A quarantined install says nothing here: its note and
+   * the two commands answer it, and the history and revert a plugin file's failure would help nobody (`plugin-source.ts`).
+   */
+  const notServingNote = (input: { readonly collected: Collected; readonly known: Known; readonly status: PluginStatus }): ReadonlyArray<string> => {
+    const { collected, known, status } = input
+    if (collected.active.quarantined[known.id] !== undefined) return []
+    if (status === 'pending') return ['this process does not load plugin files (plugins.load is off); it loads in `notre serve` and plugin commands']
+    if (status !== 'failed') return []
+
+    return [
+      known.members.length === 0
+        ? `${known.id} is enabled but serves nothing`
+        : `${known.members.join(', ')} ${known.members.length === 1 ? 'is' : 'are'} enabled but not serving`,
+      ...collected.generation.diagnostics.filter(line => known.members.some(member => line.includes(member))),
+      known.kind === 'builtin'
+        ? `run \`notre plugins info ${known.id}\` for its setup steps, or \`notre plugins disable ${known.id}\` to stop it loading`
+        : `run \`notre plugins history\` to see why its file did not load, then \`notre plugins revert\` to serve the version that did`,
+    ]
+  }
+
+  /**
    * `required`: only the steps the summary counts. An optional step never changes `onboarding`, and its check can be slow
    * (ai-accounts' `accounts.detect` runs each official CLI's status: 530–790 ms on every `notre plugins list`).
    */
@@ -686,29 +724,24 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       })
       const versions = collected.generation.plugins.filter(plugin => known.members.includes(plugin.id)).map(plugin => plugin.version)
       const placement = known.lock?.placement ?? known.manifest.placement ?? 'local'
-      const loadingDiagnostics =
-        status === 'failed'
-          ? [
-              known.members.length === 0
-                ? `${known.id} is enabled but serves nothing`
-                : `${known.members.join(', ')} ${known.members.length === 1 ? 'is' : 'are'} enabled but not serving`,
-              ...collected.generation.diagnostics.filter(line => known.members.some(member => line.includes(member))),
-              known.kind === 'builtin'
-                ? `run \`notre plugins info ${known.id}\` for its setup steps, or \`notre plugins disable ${known.id}\` to stop it loading`
-                : `run \`notre plugins history\` to see why its file did not load, then \`notre plugins revert\` to serve the version that did`,
-            ]
-          : status === 'pending'
-            ? ['this process does not load plugin files (plugins.load is off); it loads in `notre serve` and plugin commands']
-            : []
+      // An install that arrived before the source rule and carries only its build output: nothing of it loads, and the
+      // line names the way back instead of the history and revert a plugin file's failure would (`plugin-source.ts`).
+      const quarantined = collected.active.quarantined[known.id]
+      const loadingDiagnostics = notServingNote({ collected, known, status })
       // Only `local` has a loader today (plans/14 K6): a non-local declaration is shown, never refused.
       const revertedNote = collected.active.reverted[known.id]
+      // The edited copy of a built-in's source that did not load, when the installation selected one: the built-in serves,
+      // and the person reads why their change is not the one on their screen (`builtin-overrides.ts`).
+      const editNote = collected.active.edits[known.id]
       const placed =
         placement === 'local' || status !== 'enabled'
           ? loadingDiagnostics
           : [...loadingDiagnostics, `declares placement ${placement}; this notrecode runs it local (no ${placement} loader yet: plans/14 K6)`]
       const fallback = known.kind === 'builtin' || status !== 'enabled' ? null : collected.active.importsFallback
       const diagnostics = [
+        ...(quarantined === undefined ? [] : [`${quarantined.note} ${quarantined.hint}`]),
         ...(revertedNote === undefined ? [] : [revertedNote]),
+        ...(editNote === undefined ? [] : [editNote]),
         ...placed,
         ...(fallback === null ? [] : [`${fallback.reason}. ${fallback.hint}`]),
       ]
@@ -794,10 +827,12 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
 
   /**
    * The folder a person edits for `known` (plans/work/plugin-source.md, step 2): the content folder of the version that
-   * runs, the folder of this repository a built-in comes from, or an explicit unknown with the reason. Never an empty
-   * string: an agent asked to change the plugin cannot tell an empty answer from a broken one.
+   * runs, the folder of this repository a built-in comes from, the folder a release fetched a built-in's files into
+   * (`release-source.ts`), or an explicit unknown with the reason. Never an empty string: an agent asked to change the
+   * plugin cannot tell an empty answer from a broken one. `fetch` is the caller's: a read that a page or a list makes
+   * downloads nothing and writes no folder.
    */
-  const editableSourceOf = (known: Known, root: Option.Option<string>) =>
+  const editableSourceOf = (known: Known, root: Option.Option<string>, fetch: boolean) =>
     Effect.gen(function* () {
       if (known.kind === 'installed') {
         if (known.lock === undefined)
@@ -827,6 +862,11 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           note: null,
         } satisfies PluginEditableSource
       }
+      // A release carries no checkout, and carries the index of the commit it was built from: its built-ins' files are
+      // fetched and checked from there, the same lookup `plugins.edit.start` drafts from (`release-source.ts`). Only a
+      // caller that asked to fetch pays for it; anyone else reads the folder if it is there.
+      const released = yield* releaseSourceOf({ home: control.home, id: known.id, url: options.builtinSource?.url, fetch })
+      if (Option.isSome(released)) return released.value
 
       return {
         kind: 'unknown',
@@ -838,7 +878,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       } satisfies PluginEditableSource
     })
 
-  const anatomy = (input: { readonly id: string }) =>
+  const anatomy = (input: { readonly id: string; readonly fetchSource?: boolean | undefined }) =>
     Effect.gen(function* () {
       const collected = yield* collectShared
       const known = yield* find(collected, input.id)
@@ -874,7 +914,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         }),
         calls: summary.calls,
         dependents: reach.dependents,
-        source: yield* editableSourceOf(known, checkout),
+        source: yield* editableSourceOf(known, checkout, input.fetchSource === true),
         // Absolute in a checkout, so an agent opens the file it edits without a lookup; the repository path otherwise.
         guide: Option.match(checkout, {
           onNone: () => 'docs/guide/plugin-author.md',
@@ -993,6 +1033,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         gallery: known.manifest.screenshots ?? [],
         pitch: line?.pitch ?? null,
         useCases: line?.useCases ?? [],
+        // A built-in this installation changed: which version the copy was made against, which one ships now, and the one
+        // command that settles them, so a person reads it after an update (`builtin-carry.ts`).
+        builtinEdit: known.kind === 'builtin' ? yield* BuiltinCopies.noteOf({ home: control.home, plugin: known.id }) : null,
       }
 
       return detail
@@ -1048,12 +1091,30 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       }
     })
 
+  /**
+   * A home-only field (`BuiltinPlugin.homeSettings`) belongs to the installation or a person's own profile: an edit this
+   * manager writes to the project file never adds or changes one. A field already there and left as it was (or
+   * removed) is allowed, as `config.*` writes do.
+   */
+  const admitHomeSettings = (file: string, before: JsonObject, after: JsonObject) =>
+    Effect.gen(function* () {
+      if (control.files.project === null || file !== control.files.project) return
+      const change = HomeSettingsRules.change({ before, after, homeSettings: HomeSettingsRules.of(control.catalog) })
+      if (change === undefined) return
+      const id = change.key.slice(0, Math.max(change.key.lastIndexOf('.'), 0))
+      return yield* new PluginConfigInvalid({
+        id,
+        issues: [{ path: change.path.split('.').at(-1) ?? change.key, message: `belongs to the installation or a person's own profile` }],
+        message: `${change.key} cannot be set in the project: it belongs to the installation or a person's own profile`,
+        hint: `Set it for the installation (drop --scope), or create and use your own profile (\`notre profiles create <name>\`, then \`notre profiles use <name>\`); a project document, a committed profile or a thread never carries it.`,
+      })
+    })
+
   /** These edits write the files themselves, so the settings only a person changes are compared here as the config store does. */
   const personRefusal = (file: string, before: JsonObject, after: JsonObject) => {
     const profile = file !== control.files.installation && file !== control.files.project
-    const key = PersonSettings.changed({ catalog: control.catalog, profile, before, after })
 
-    return key === undefined ? Effect.succeed(undefined) : PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key))
+    return PersonSettings.refusalOfChanges({ catalog: control.catalog, profile, before, after })
   }
 
   /** The setting another plugin relies on that this edit changes: a person is asked about it first. */
@@ -1063,9 +1124,13 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       return PersonSettings.changedRelied({ catalog: control.catalog, running, profile, before, after })
     })
 
+  /** Refuses the edit, or answers the marked settings the owner's agent in full access was let change, for the notice. */
   const admitPerson = Effect.fn('plugin edit admit')(function* (file: string, before: JsonObject, after: JsonObject) {
-    const refused = (yield* personRefusal(file, before, after)) ?? (yield* PersonSettings.questionBeforeStore(yield* reliedChange(file, before, after)))
-    if (refused !== undefined) return yield* Store.failed(refused.message, refused.hint)
+    const { refused, passed } = yield* personRefusal(file, before, after)
+    const stopped = refused ?? (yield* PersonSettings.questionBeforeStore(yield* reliedChange(file, before, after)))
+    if (stopped !== undefined) return yield* Store.failed(stopped.message, stopped.hint)
+
+    return passed
   })
 
   /**
@@ -1084,17 +1149,17 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
             Effect.map(Store.snapshot(file), text => ({ file, previous: text })),
           )
           const write = yield* Effect.exit(
-            Effect.forEach(
-              options.edits,
-              edit =>
-                Effect.gen(function* () {
-                  const current = Option.getOrElse(yield* Store.readJsonObject(edit.file), (): JsonObject => ({}))
-                  const next = edit.update(current)
-                  yield* admitPerson(edit.file, current, next)
-                  if (edit.removeWhenEmpty === true && Object.keys(next).length === 0) yield* Store.restore(edit.file, Option.none())
-                  else yield* Store.writeJson(edit.file, next)
-                }),
-              { discard: true },
+            Effect.forEach(options.edits, edit =>
+              Effect.gen(function* () {
+                const current = Option.getOrElse(yield* Store.readJsonObject(edit.file), (): JsonObject => ({}))
+                const next = edit.update(current)
+                yield* admitHomeSettings(edit.file, current, next)
+                const passed = yield* admitPerson(edit.file, current, next)
+                if (edit.removeWhenEmpty === true && Object.keys(next).length === 0) yield* Store.restore(edit.file, Option.none())
+                else yield* Store.writeJson(edit.file, next)
+
+                return passed
+              }),
             ),
           )
 
@@ -1107,6 +1172,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const applied = Effect.andThen(write, control.apply.pipe(Effect.mapError(error => Store.failed(error.message, error.hint))))
       const info = yield* withRollback(applied, rollback)
       yield* Ref.set(exposures, Option.none())
+      // Once the generation serves the edit, the owner hears of each setting of theirs their agent changed in full access.
+      if (write._tag === 'Success') yield* PersonSettings.tellChanged(write.value.flat())
 
       const files: Array<FileChange> = options.edits.map(edit => Store.describeChange(edit.file, edit.change))
       return { info, files }
@@ -1218,6 +1285,15 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const collected = yield* collect
       const known = yield* find(collected, input.id)
       yield* toggleable(known)
+      // A quarantined install loads nothing however it is configured, so turning it on would change nothing a person
+      // sees. The boot judges what it loads, so a plugin switched off is judged here, before its switch is written: the
+      // same rule and the same words `plugins list` shows (`plugin-source.ts`).
+      if (input.enabled) {
+        const quarantined =
+          collected.active.quarantined[known.id] ??
+          (known.kind === 'installed' ? (yield* quarantinedInstalls({ home: control.home, ids: [known.id] }))[known.id] : undefined)
+        if (quarantined !== undefined) return yield* Store.failed(quarantined.note, quarantined.hint)
+      }
       if (!input.enabled && known.manifest.core === true)
         return yield* Store.failed(
           known.id === managerId
@@ -1384,7 +1460,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const current = yield* readFile(file)
       const next = settingEdit({ file, known, key: 'config', value: input.config ?? undefined }).update(current)
 
-      const refused = yield* personRefusal(file, current, next)
+      const { refused } = yield* personRefusal(file, current, next)
       if (refused !== undefined) return PersonSettings.verdict(refused)
       const question = yield* PersonSettings.question(yield* reliedChange(file, current, next))
 
@@ -2436,26 +2512,48 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   }).pipe(Effect.scoped)
 
   /**
-   * A plugin whose version a person's request may change: an installed one, with the lock entry that names what runs. A
-   * built-in is refused with what a person can do instead (step 3 of plans/work/plugin-source.md owns built-ins), and a
-   * plugin this installation does not have with the list that shows the ones it has.
+   * A plugin whose version a person's request may change, undo or bring an update in for: an installed one, with the
+   * lock entry that names what runs. A built-in is refused with what a person can do instead (its change does not go
+   * live yet), and a plugin this installation does not have with the list that shows the ones it has.
    */
-  const draftable = (id: string, collected: Collected) =>
+  const installedEntry = (known: Known) =>
     Effect.gen(function* () {
-      const known = yield* find(collected, id)
-      if (known.kind === 'builtin')
-        return yield* Store.failed(
-          `${id} is a built-in plugin, so a draft of it is not made yet`,
-          'A change to a built-in plugin (a panel that ships with notrecode) comes with the next step; a plugin you installed can be changed now. `notre plugins list` shows which ones you installed.',
-        )
       if (known.kind !== 'installed' || known.lock === undefined)
         return yield* Store.failed(
-          `${id} is not an installed plugin, so it has no version to change`,
+          `${known.id} is not an installed plugin, so it has no version to change`,
           '`notre plugins list` shows the plugins you installed; install one with `notre plugins install <directory | git URL | npm:package>`.',
         )
 
-      return { known, entry: known.lock }
+      return known.lock
     })
+
+  /** `installedEntry` for a plugin named by id. */
+  const draftable = (id: string, collected: Collected) =>
+    Effect.flatMap(find(collected, id), known => Effect.map(installedEntry(known), entry => ({ known, entry })))
+
+  /**
+   * What a draft of `id` starts from: the version of an installed plugin that runs, or a built-in's source — the package
+   * folder this checkout holds when this build runs from one, else the files of the release's own index. Each refuses
+   * with what a person can do instead.
+   */
+  const draftSource = (id: string, collected: Collected) =>
+    Effect.gen(function* () {
+      const known = yield* find(collected, id)
+      if (known.kind !== 'builtin') return { kind: 'installed', entry: yield* installedEntry(known) } as const
+      const source = Option.getOrUndefined(yield* builtinPackage(id))
+      if (source !== undefined) return { kind: 'folder', folder: source.directory, version: source.version ?? '0.0.0' } as const
+
+      // A release ships a built-in's code and none of its files: what the draft starts from is the release's own index,
+      // fetched at the commit this build came from, so a fetch reads that commit and never a branch that moved on.
+      return { kind: 'release', entry: yield* builtinSource(id) } as const
+    })
+
+  /**
+   * A built-in package as the draft of it starts: the files of the release's own index, fetched at the commit this build
+   * came from, because a release ships a built-in's code and none of its files. Nothing is written here; the caller
+   * fetches into the draft once it knows the draft folder, so a refused fetch keeps nothing.
+   */
+  const builtinSource = (id: string) => releaseBuiltinSource({ plugin: id }).pipe(Effect.mapError(error => Store.failed(error.message, error.hint)))
 
   /** Where a draft lives: the folder the caller named, else `<root>/.notrecode/plugin-drafts/<id>`. */
   const draftRoot = (id: string, directory: string | undefined) =>
@@ -2548,14 +2646,26 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     })
 
   /**
-   * `plugins.edit.start`: a copy of the version that runs, in a folder an agent edits with its ordinary file tools. The
-   * running files are never written: only `plugins.edit.apply` puts a draft live. The draft lies on disk with the base it
-   * started from, so it outlives the process and applies into the version it was made from.
+   * `plugins.edit.start`: a copy of the version that runs, in a folder an agent edits with its ordinary file tools;
+   * for a built-in, the package folder this checkout holds when this build runs from one, else the files of its package
+   * at the commit this release was built from, fetched and checked against the release's own index. The running files
+   * are never written: only `plugins.edit.apply` puts a draft live. The draft lies on disk with the base it started
+   * from, so it outlives the process and applies into the version it was made from.
    */
   const editStart = (input: { readonly plugin: string; readonly directory?: string | undefined }) =>
     Effect.gen(function* () {
       const collected = yield* collect
-      const { entry } = yield* draftable(input.plugin, collected)
+      const source = yield* draftSource(input.plugin, collected)
+      // What the draft starts from: the integrity of the version that runs, the hash of the files a built-in's package
+      // folder holds now — the same number before and after the copy, so a start that changes nothing copies nothing —
+      // or the commit the release records.
+      const base =
+        source.kind === 'installed'
+          ? source.entry.integrity
+          : source.kind === 'folder'
+            ? yield* Store.contentHash(source.folder, draftSourceSkip)
+            : `builtin:${source.entry.sourceCommit}`
+      const version = source.kind === 'release' ? source.entry.version : source.kind === 'folder' ? source.version : source.entry.version
       const directory = yield* startRoot(input.plugin, input.directory)
       const files = path.join(directory, 'files')
       const existing = (yield* fs.exists(directory)) ? yield* fs.readDirectory(directory) : []
@@ -2566,25 +2676,269 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           `Pass an empty \`directory\`, or remove ${directory} if it is a draft nobody needs any more.`,
         )
       // Started again on the same version: the draft is the one that survives a restart, never a second copy of it.
-      if (draft !== undefined && draft.base === entry.integrity) return yield* draftAnswer(input.plugin, directory, draft.base, entry.version)
-      // Another version runs: what was changed in the draft moves beside it, so nobody's edits are thrown away.
-      const kept = draft !== undefined && (yield* fs.exists(files)) ? yield* asideFolder(directory, draft.base) : undefined
-      if (kept !== undefined) yield* fs.rename(files, kept)
-      yield* fs.makeDirectory(files, { recursive: true })
-      yield* Store.copyTree({ from: contentRoot(input.plugin, entry), to: files })
-      yield* Store.writeJson(path.join(directory, 'draft.json'), { plugin: input.plugin, base: entry.integrity, createdAt: yield* Clock.currentTimeMillis })
+      if (draft !== undefined && draft.base === base) return yield* draftAnswer(input.plugin, directory, draft.base, version)
+      // What the draft starts from is read before the draft is touched: a fetch that fails, a file that does not match
+      // the index or an address that does not answer leaves the draft exactly as it was, and a first try leaves no
+      // folder behind at all.
+      const kept = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const from =
+            source.kind === 'installed'
+              ? contentRoot(input.plugin, source.entry)
+              : source.kind === 'folder'
+                ? source.folder
+                : yield* Effect.gen(function* () {
+                    const staging = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-builtin-source-' })
+                    yield* fetchBuiltinSource({
+                      plugin: input.plugin,
+                      entry: source.entry,
+                      url: options.builtinSource?.url ?? sourceRawUrlPattern,
+                      into: staging,
+                    }).pipe(
+                      Effect.provide(FetchHttpClient.layer),
+                      Effect.mapError(error => Store.failed(error.message, error.hint)),
+                    )
 
-      return yield* draftAnswer(input.plugin, directory, entry.integrity, entry.version, kept)
-    }).pipe(Store.orFail('Check that the draft folder is writable, and that the plugin files under the NOTREcode home can be read.'))
+                    return staging
+                  })
+          // Another version runs: what was changed in the draft moves beside it, so nobody's edits are thrown away.
+          const aside = draft !== undefined && (yield* fs.exists(files)) ? yield* asideFolder(directory, draft.base) : undefined
+          if (aside !== undefined) yield* fs.rename(files, aside)
+          yield* fs.makeDirectory(files, { recursive: true })
+          yield* Store.copyTree({
+            from,
+            to: files,
+            // A built-in's folder holds a build and its dependencies: a draft starts from the source a person edits.
+            skip: source.kind === 'folder' ? draftSourceSkip : undefined,
+          })
+          yield* Store.writeJson(path.join(directory, 'draft.json'), { plugin: input.plugin, base, createdAt: yield* Clock.currentTimeMillis })
+
+          return aside
+        }),
+      )
+
+      return yield* draftAnswer(input.plugin, directory, base, version, kept)
+    }).pipe(Store.orFail('Check that the draft folder is writable, and that the files of the plugin can be read.'))
 
   /** The end of a test run's output, which is what says why a draft's tests are red. */
   const testTail = 1200
 
   /**
+   * Why a draft's tests are red: each test vitest says failed, by name, and then the end of the run. The names come first
+   * because a test that fails inside an effect prints a stack longer than any tail, so its name would otherwise be the
+   * part the refusal leaves out.
+   */
+  const testFailure = (run: TestRun) => {
+    const named = run.failed.map(name => `failed: ${name}\n`).join('')
+    const tail = run.result.output.length > testTail ? `…${run.result.output.slice(-testTail)}` : run.result.output
+
+    return `${named}${tail}`
+  }
+
+  /**
+   * The package a built-in's draft holds, read the way the boot reads the copy its record names (`builtin-overrides.ts`
+   * `copyIn`): the manifest it declares, which says what its rights and its dependencies add to the built-in's own, and
+   * the entry file the boot imports in place of the built-in's package. A folder that is not that built-in's package is
+   * answered with the refusal the apply gives, so a draft nobody can run never becomes the copy that runs.
+   */
+  const builtinDraftPackage = (id: string, files: string) =>
+    Effect.gen(function* () {
+      const read = yield* PluginSources.packageDirectory(files)
+      if (Option.isNone(read))
+        return {
+          problem: {
+            reason: `the draft of ${id} in ${files} holds no plugin package (no package.json, no notrecode.plugin.json), so nothing changed`,
+            hint: `Start the draft again (\`notre plugins edit start ${id}\`) and leave its package.json in place: the boot reads the copy's package to find the entry it loads.`,
+          },
+        }
+      if ('problem' in read.value)
+        return { problem: { reason: `the draft of ${id} in ${files} could not be read: ${read.value.problem}`, hint: read.value.hint } }
+      if (read.value.id !== id)
+        return {
+          problem: {
+            reason: `the draft is ${read.value.id}, not ${id}`,
+            hint: `Set the copy's package back to ${id} (its package.json's "notrecode.id"), or start a draft of the plugin you meant to change.`,
+          },
+        }
+      if (read.value.entryPath === undefined)
+        return {
+          problem: {
+            reason: `the draft of ${id} in ${files} declares no builtin entry for its package.json exports to name, so the boot could not load it`,
+            hint: `Keep the "exports" of ${id}'s package.json (it names the ./builtin entry), or start the draft again (\`notre plugins edit start ${id}\`).`,
+          },
+        }
+
+      return { package: read.value }
+    })
+
+  /**
+   * What a draft of a built-in asks for that the built-in itself does not have: the rights its manifest declares and the
+   * plugin dependencies it adds, in the words a person reads on the card. Empty when it adds nothing, and when the folder
+   * holds no copy of that built-in's package (the apply refuses that, in its own words).
+   */
+  const builtinDraftAdditions = (known: Known, files: string) =>
+    Effect.gen(function* () {
+      const copy = yield* builtinDraftPackage(known.id, files)
+      if ('problem' in copy) return []
+      const rights = Grants.missingOf(Grants.requestedOf(copy.package.manifest), Grants.merge(Grants.requestedOf(known.manifest)))
+      const carried = new Set(requiredPlugins(known.manifest).map(each => each.id))
+
+      return [
+        ...rights,
+        ...requiredPlugins(copy.package.manifest)
+          .map(each => each.id)
+          .filter(id => !carried.has(id))
+          .map(id => `the plugin ${id}`),
+      ]
+    })
+
+  /**
+   * What a person does to run what an apply or an undo of a built-in left: a built-in cannot be swapped while it serves
+   * (the boot composes the catalog once), so the record is read by the next start. `notre serve --restart` takes the port
+   * over, and the Update NOTREcode panel's Restart server does the same from a page.
+   */
+  const restartFor = (id: string, what: string) =>
+    `${id} ${what} from the next start: restart NOTREcode (\`notre serve --restart\`, or Restart server in Update NOTREcode).`
+
+  /**
+   * The tree a copy holds has to be the one it was named by — the tree an apply hashed and tested, or the merge a person
+   * read — so a folder that changed while it was copied is refused before anything is recorded or put live.
+   */
+  const sameTree = (input: {
+    readonly copied: string
+    readonly expected: string
+    readonly problem: (copied: string) => { readonly message: string; readonly hint: string }
+  }) =>
+    Effect.gen(function* () {
+      if (input.copied === input.expected) return
+      const { message, hint } = input.problem(input.copied)
+      return yield* Store.failed(message, hint)
+    })
+
+  /**
+   * `plugins.edit.apply` for a built-in plugin: a copy of the draft becomes the one this installation runs from its next
+   * start, kept under `<home>/plugin-builtins/<id>/` and written into the record the boot reads (`writeBuiltinEdit`). A
+   * person must have asked, the draft must be that built-in's own package and start from the files this installation
+   * carries now, and its own tests must pass. The files are hashed before those tests run and again when the copy is
+   * kept, so a draft that changed meanwhile records nothing. What the copy adds in rights or dependencies is what the
+   * person was asked about (`mayEditApply`): the entry keeps the built-in's own manifest, so a change to one grants no
+   * right the built-in does not have.
+   */
+  const applyBuiltinEdit = (input: {
+    readonly known: Known
+    readonly request: EditRequest
+    readonly directory?: string | undefined
+    readonly summary: string
+    readonly grant?: ReadonlyArray<string> | undefined
+  }) =>
+    Effect.gen(function* () {
+      const id = input.known.id
+      const directory = draftRoot(id, input.directory)
+      const files = path.join(directory, 'files')
+      // A built-in runs with its own manifest and rights, so nothing a caller names is granted: saying so beats a grant
+      // that quietly adds nothing, and nobody is asked for a right this installation cannot give.
+      const granted = Grants.merge(input.grant)
+      if (granted.length > 0)
+        return yield* Store.failed(
+          `${id} is a built-in: its copy runs with the built-in's own rights, so a grant adds nothing`,
+          `Leave \`grant\` out. Rights of its own need a plugin of your own: \`notre plugins install <its source>\`, and change that instead.`,
+        )
+      // A person asked: an agent's word for it is not enough, so the request is read from the thread itself.
+      yield* personRequest(input.request)
+      const draft = Option.getOrUndefined(yield* draftIn(directory))
+      if (draft === undefined || draft.plugin !== id)
+        return yield* Store.failed(
+          `${directory} holds no draft of ${id}`,
+          `Start one first: \`notre plugins edit start ${id}\`, then edit the files under ${files}.`,
+        )
+      // The copy would run over files nobody looked at: the draft starts again from what this installation carries now.
+      const source = Option.getOrUndefined(yield* builtinPackage(id))
+      const base = source === undefined ? draft.base : yield* Store.contentHash(source.directory, draftSourceSkip)
+      if (base !== draft.base)
+        return yield* Store.failed(
+          `the files this installation carries of ${id} changed since this draft started: run plugins.edit.start again`,
+          `\`notre plugins edit start ${id}\` copies them into ${directory} and moves the files you changed beside it (named in \`kept\`), so nothing is lost: apply the change again against what it carries now.`,
+        )
+      const copy = yield* builtinDraftPackage(id, files)
+      if ('problem' in copy) return yield* Store.failed(copy.problem.reason, copy.problem.hint)
+      // What the draft held when its tests started: the copy this installation keeps is exactly the tree that passed.
+      const tested = yield* Store.contentHash(files, draftSourceSkip)
+      if (yield* fs.exists(path.join(files, 'test'))) {
+        // A draft's own tests decide, as they do for an installed plugin: red never goes live.
+        const tests = Option.getOrNull(yield* runTests({ directory: files, timeout: '4 minutes' }))
+        if (tests !== null && !tests.result.passed)
+          return yield* Store.failed(
+            `the draft of ${id} fails its own tests (exit ${tests.result.exitCode}), so nothing changed and ${id} runs what it did`,
+            `${testFailure(tests)}\nFix the draft under ${files} and apply it again.`,
+          )
+      }
+      const applied = yield* Store.contentHash(files, draftSourceSkip)
+      if (applied !== tested)
+        return yield* Store.failed(
+          `the files of the draft of ${id} changed while its tests ran, so nothing was recorded and ${id} runs what it did`,
+          `Apply it again once ${files} stops changing: \`notre plugins edit apply ${id}\` keeps a copy of the files it checked, and the draft stays yours to edit.`,
+        )
+      const kept = yield* BuiltinCopies.keep({ home: control.home, plugin: id, files, integrity: applied })
+      // The version the change was made against is kept beside the copy, so an installation update has the B a three-way
+      // merge needs, offline, however many versions went by (`builtin-carry.ts`).
+      if (source !== undefined) yield* BuiltinCopies.keep({ home: control.home, plugin: id, files: source.directory, integrity: base })
+      const written = yield* writeBuiltinEdit({ home: control.home, plugin: id, directory: kept, base: draft.base })
+      if (written.problem !== null) return yield* Store.failed(written.problem.reason, written.problem.hint)
+      // The owner's own agent took the step the person would have: they are told what it did and how to undo it.
+      yield* PersonGate.tell(applyBuiltinStep(id))
+
+      return {
+        plugin: id,
+        from: base,
+        to: applied,
+        summary: input.summary,
+        next: restartFor(id, 'runs the copy'),
+      }
+    })
+
+  /**
+   * The step's version still runs: read again right before the write, because a change another call made while this one
+   * ran is not this step's to overwrite. A plugin whose entry is gone counts as moved, and nothing is written back.
+   */
+  const stillRunning = (input: { readonly plugin: string; readonly entry: LockEntry; readonly message: string; readonly hint: string }) =>
+    Effect.gen(function* () {
+      const now = (yield* Store.readLock(lockFile)).plugins[input.plugin]
+      if (now !== undefined && Store.entryText(now) === Store.entryText(input.entry)) return
+      return yield* Store.failed(input.message, input.hint)
+    })
+
+  /**
+   * Each permission, in the words the card and the notice both use: one place, so the two never disagree about what a yes
+   * covers.
+   */
+  const askingWords = (rights: ReadonlyArray<string>) => (rights.length === 0 ? 'no permission beyond what this installation grants' : rights.join(', '))
+
+  /**
+   * One step belongs to a person: a change to a plugin goes live, with each permission it adds beyond what this
+   * installation grants. The card that asks and the notice an agent's own step sends the owner both quote this.
+   */
+  const applyStep = (input: { readonly plugin: string; readonly rights: ReadonlyArray<string> }) => ({
+    operation: 'plugins.edit.apply',
+    step: `apply your change to ${input.plugin}, which asks for ${askingWords(input.rights)}`,
+    undo: `notre plugins edit undo ${input.plugin}`,
+  })
+
+  /**
+   * The same step for a built-in: its copy runs with the built-in's own manifest, so a right or a dependency the draft
+   * adds changes nothing and there is none to name.
+   */
+  const applyBuiltinStep = (plugin: string) => ({
+    operation: 'plugins.edit.apply',
+    step: `apply your change to the built-in ${plugin}, which keeps its own rights`,
+    undo: `notre plugins edit undo ${plugin}`,
+  })
+
+  /**
    * `plugins.edit.apply`: the draft becomes the version that runs. The request must be a message a person wrote in that
    * thread, the draft must start from the version that runs, its manifest must be the same plugin, its permissions and its
    * own tests must hold; then it goes live make before break, so a failed load leaves the previous version serving. The
-   * change is recorded with the person's words, which an update reads to know what they wanted.
+   * change is recorded with the person's words, which an update reads to know what they wanted. A built-in plugin's draft
+   * is written into the installation's record instead: it runs from the next start, and the answer names that restart.
    */
   const editApply = (input: {
     readonly plugin: string
@@ -2595,9 +2949,12 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   }) =>
     Effect.gen(function* () {
       const collected = yield* collect
-      const { entry } = yield* draftable(input.plugin, collected)
+      const known = yield* find(collected, input.plugin)
+      if (known.kind === 'builtin')
+        return yield* applyBuiltinEdit({ known, request: input.request, directory: input.directory, summary: input.summary, grant: input.grant })
       const directory = draftRoot(input.plugin, input.directory)
       const files = path.join(directory, 'files')
+      const entry = yield* installedEntry(known)
       // A person asked: an agent's word for it is not enough, so the request is read from the thread itself.
       const request = yield* personRequest(input.request)
       // Wider rights are a person's to give, never a field an agent fills in: a call that adds one is refused whatever
@@ -2611,11 +2968,11 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           `Start one first: \`notre plugins edit start ${input.plugin}\`, then edit the files under ${files}.`,
         )
       // The draft would go live over a version nobody looked at: it starts again from what runs now.
-      if (draft.base !== entry.integrity)
-        return yield* Store.failed(
-          'another change went live since this draft started: run plugins.edit.start again',
-          `\`notre plugins edit start ${input.plugin}\` copies the version that runs into ${directory} and moves the files you changed beside it (\`${path.basename(directory)}.<old base>\`, named in \`kept\`), so nothing is lost: apply the change again against what runs now.`,
-        )
+      const stale = {
+        message: 'another change went live since this draft started: run plugins.edit.start again',
+        hint: `\`notre plugins edit start ${input.plugin}\` copies the version that runs into ${directory} and moves the files you changed beside it (\`${path.basename(directory)}.<old base>\`, named in \`kept\`), so nothing is lost: apply the change again against what runs now.`,
+      }
+      if (draft.base !== entry.integrity) return yield* Store.failed(stale.message, stale.hint)
       const record = yield* readEdits(editsFile(input.plugin))
       const staged = yield* stage({ source: { _tag: 'Local', path: files }, retry: `notre plugins edit apply ${input.plugin}` })
       if (staged.manifest.id !== input.plugin)
@@ -2626,15 +2983,19 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       // The person asked once: a permission the draft adds is shown here, and nothing is loaded until they grant it.
       const granted = Grants.merge(entry.grant, input.grant)
       yield* checkGrant({ id: input.plugin, manifest: staged.manifest, granted, retry: `notre plugins edit apply ${input.plugin}` })
+      // Each permission this change asks for beyond what this installation granted before it: what the notice names.
+      const rights = Grants.missingOf(Grants.requestedOf(staged.manifest), Grants.merge(entry.grant))
       if (yield* fs.exists(path.join(files, 'test'))) {
         // A draft's own tests decide, as `plugins.create` runs them: red never goes live.
         const tests = Option.getOrNull(yield* runTests({ directory: files, timeout: '4 minutes' }))
-        if (tests !== null && !tests.passed)
+        if (tests !== null && !tests.result.passed)
           return yield* Store.failed(
-            `the draft of ${input.plugin} fails its own tests (exit ${tests.exitCode}), so nothing changed and the version that runs is untouched`,
-            `${tests.output.length > testTail ? `…${tests.output.slice(-testTail)}` : tests.output}\nFix the draft under ${files} and apply it again.`,
+            `the draft of ${input.plugin} fails its own tests (exit ${tests.result.exitCode}), so nothing changed and the version that runs is untouched`,
+            `${testFailure(tests)}\nFix the draft under ${files} and apply it again.`,
           )
       }
+      // Nothing else went live while this step ran: the entry it writes must not be built from one that no longer runs.
+      yield* stillRunning({ plugin: input.plugin, entry, ...stale })
       const next: LockEntry = {
         ...entry,
         integrity: staged.entry.integrity,
@@ -2654,6 +3015,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         original: entry.edited === undefined ? author : (record?.original ?? { ...author, integrity: entry.edited.original }),
         version: { integrity: next.integrity, words: request.words, summary: input.summary, previous: entry.integrity },
       })
+      // The owner's own agent took the step the person would have: they are told what it did and how to undo it.
+      yield* PersonGate.tell(applyStep({ plugin: input.plugin, rights }))
 
       return {
         plugin: input.plugin,
@@ -2676,21 +3039,50 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
 
   /**
    * What `plugins.edit.apply` would ask a person for, before it is asked: an agent's change is that person's to allow, so
-   * the card quotes what they wrote and names the plugin, and their no leaves everything as it was. A person's own call
-   * runs; a wider `grant` is refused by the apply itself (nobody is asked a yes for a change that cannot happen); and an
-   * installation in full access asks nobody, as it asks nobody for any other write.
+   * the card quotes what they wrote and names the plugin, and their no leaves everything as it was. Who decides is
+   * `PersonGate`'s: a person's own call runs, and the owner's own agent takes the step in full access, which puts live
+   * only the change the person asked for and tells them afterwards (`applyStep`). A wider `grant` is refused by the apply
+   * itself, whoever calls, so nobody is asked a yes for a change that cannot happen.
+   *
+   * A built-in plugin takes the same order as an installed one: the person's own call runs, the owner's own agent takes
+   * it in full access, and anything else is put to them, the card quoting their words and naming what the copy adds when
+   * it adds a right or a plugin dependency the built-in does not have. A grant is refused by the apply itself, whoever
+   * calls, so it reaches that refusal instead of a question.
    *
    * A request that cannot be read is put to the person all the same (`unreadRequest`), and so is a read that fails before
    * it: the apply reads the thread again a moment later, so a read that failed once — older messages still being added,
    * the person's message arriving in between — would otherwise run the change with nobody asked.
    */
-  const mayEditApply = (input: { readonly plugin: string; readonly request: EditRequest; readonly grant?: ReadonlyArray<string> | undefined }) =>
+  const mayEditApply = (input: {
+    readonly plugin: string
+    readonly directory?: string | undefined
+    readonly request: EditRequest
+    readonly grant?: ReadonlyArray<string> | undefined
+  }) =>
     Effect.gen(function* () {
-      if (yield* callerIsPerson) return Verdict.allow
-      const { participant } = yield* CurrentInvocation
-      const { entry } = yield* draftable(input.plugin, yield* collect)
+      // Who decides, asked once: a person's own call runs, the owner's own agent takes it in full access, and everyone
+      // else is asked.
+      const answer = yield* PersonGate.decides
+      if (answer === 'person') return Verdict.allow
+      const known = yield* find(yield* collect, input.plugin)
+      if (known.kind === 'builtin') {
+        // A grant is no right to hand over: it is refused by the apply itself, whoever calls, so nothing is asked about it.
+        if (Grants.merge(input.grant).length > 0) return Verdict.allow
+        if (answer === 'full-access') return Verdict.allow
+        const additions = yield* builtinDraftAdditions(known, path.join(draftRoot(input.plugin, input.directory), 'files'))
+        const asked = Option.getOrUndefined(yield* personRequest(input.request).pipe(Effect.option))
+        if (asked === undefined) return unreadRequest(input)
+        const quoted = asked.words === null ? 'a message with no words in it' : `“${asked.words}”`
+        const adds =
+          additions.length === 0 ? '' : ` Its copy adds ${additions.join(', ')}, which ${input.plugin} does not have, and a built-in keeps its own rights.`
+
+        return Verdict.ask(
+          `An agent applies a change to the built-in plugin ${input.plugin}, from what a person wrote in thread ${asked.thread} (#${asked.seq}): ${quoted}.${adds} If that is not what you asked for, answer no and nothing changes.`,
+        )
+      }
+      const entry = yield* installedEntry(known)
       if (Grants.missingOf(Grants.merge(input.grant), Grants.merge(entry.grant)).length > 0) return Verdict.allow
-      if (!fromOutside(participant) && ApprovalModes.isFullAccess(yield* effectiveMode('approvals.getMode'))) return Verdict.allow
+      if (answer === 'full-access') return Verdict.allow
       // The words are the person's, read from the thread: a request that cannot be read is put to them, never allowed.
       const asked = Option.getOrUndefined(yield* personRequest(input.request).pipe(Effect.option))
       if (asked === undefined) return unreadRequest(input)
@@ -2719,10 +3111,38 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    * `plugins.edit.undo`: put back a version this installation changed, from the copy the manager keeps, without a fetch.
    * One plugin moves: the lock entry and the shim it writes are that plugin's, one generation, so a second plugin changed
    * in between keeps its change. The undo is recorded as a change of its own, so it can be undone too.
+   *
+   * A built-in plugin's record holds one copy and numbers nothing, so an undo drops that entry: the built-in runs the
+   * version this build ships from the next start, and the answer names that restart.
    */
   const editUndo = (input: { readonly plugin: string; readonly to?: 'previous' | 'original' | number | undefined }) =>
     Effect.gen(function* () {
       const collected = yield* collect
+      const known = yield* find(collected, input.plugin)
+      if (known.kind === 'builtin') {
+        if (typeof input.to === 'number')
+          return yield* Store.failed(
+            `${input.plugin} keeps no numbered changes to go back to: a built-in's record holds one copy`,
+            `Undo drops it: \`notre plugins edit undo ${input.plugin}\`, and ${input.plugin} runs the version notrecode ships from the next start.`,
+          )
+        const dropped = yield* dropBuiltinEdit({ home: control.home, plugin: input.plugin })
+        if (dropped.problem !== null) return yield* Store.failed(dropped.problem.reason, dropped.problem.hint)
+        const copy = dropped.entry
+        if (copy === null)
+          return yield* Store.failed(
+            `${input.plugin} runs the version notrecode ships: nothing to undo`,
+            `A built-in's copy is dropped after it went live: \`notre plugins edit apply ${input.plugin}\` records the draft's copy, and this undo drops it.`,
+          )
+        const source = Option.getOrUndefined(yield* builtinPackage(input.plugin))
+
+        return {
+          plugin: input.plugin,
+          from: yield* Store.contentHash(copy.directory, draftSourceSkip).pipe(Effect.orElseSucceed(() => copy.base)),
+          // What the built-in itself holds now, else the files the copy started from: its package may not be on this machine.
+          to: source === undefined ? copy.base : yield* Store.contentHash(source.directory, draftSourceSkip),
+          next: restartFor(input.plugin, 'runs the version notrecode ships'),
+        }
+      }
       const { entry } = yield* draftable(input.plugin, collected)
       const record = yield* readEdits(editsFile(input.plugin))
       if (record === undefined || record.versions.length === 0)
@@ -2785,7 +3205,76 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    * Where a merge of one author's version is kept, keyed by that version's hash: beside the versions `plugins.sync`
    * offers, never inside `plugins/<id>/`, and outside discovery and every cleanup.
    */
-  const incomingRoot = (id: string, integrity: string) => path.join(control.home, 'plugin-updates', id, 'incoming', integrity)
+  const incomingFolder = (id: string) => path.join(control.home, 'plugin-updates', id, 'incoming')
+
+  /**
+   * What the read recorded about the merge it stored: beside the tree, never in it, because that folder is what goes live
+   * and a file nobody wrote has no business among the plugin's own.
+   */
+  const storedUpdateFile = (id: string, integrity: string) => path.join(incomingFolder(id), `${integrity}.json`)
+
+  /** The record as this installation writes it: one line, beside the merge, never inside it. */
+  const storedUpdateText = Schema.encodeSync(Schema.fromJsonString(StoredUpdate))
+
+  /** Writes one merge's record, creating the folder that holds it (`plugin-updates/<id>/incoming/`). */
+  const writeStoredUpdate = (input: { readonly file: string; readonly record: StoredUpdate }) =>
+    Effect.gen(function* () {
+      yield* fs.makeDirectory(path.dirname(input.file), { recursive: true })
+      yield* fs.writeFileString(input.file, `${storedUpdateText(input.record)}\n`)
+    })
+
+  /** The record of one stored merge, when this installation read that version: `undefined` when it did not. */
+  const readStoredUpdate = (file: string) =>
+    Effect.gen(function* () {
+      if (!(yield* fs.exists(file))) return undefined
+
+      return Option.getOrUndefined(Option.flatMap(yield* Store.readJsonObject(file), read => Schema.decodeUnknownOption(StoredUpdate)(read)))
+    })
+
+  /**
+   * One folder or record file moved from the name it was built under to the one it is read by. A sibling read may have
+   * moved its own in between, so the move is tried again rather than failing the answer.
+   */
+  const moveIntoPlace = (input: { readonly from: string; readonly to: string }) =>
+    Effect.gen(function* () {
+      let settled = false
+      for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
+        yield* fs.remove(input.to, { recursive: true, force: true })
+        settled = Option.isSome(yield* fs.rename(input.from, input.to).pipe(Effect.option))
+      }
+
+      return settled
+    })
+
+  /**
+   * A merge this installation stored, with the folder its tree is in: what a later step binds to, and the record of what
+   * the read agreed to.
+   */
+  interface StoredMerge {
+    readonly root: string
+    readonly stored: StoredUpdate
+  }
+
+  /**
+   * The merge one hash names, when this installation stored it for that plugin: the name is looked up in the listing of
+   * what is kept under `plugin-updates/<id>/incoming/`, so the tree and its record are always the ones written there, and
+   * the record has to be this plugin's for this version. A hash that names a path, a version nothing was kept under, the
+   * record of another plugin, or the record of a version other than the one its folder is named by has no answer here.
+   */
+  const storedMerge = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const folder = incomingFolder(input.plugin)
+      const listed = yield* fs.readDirectory(folder).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+      // The record sits beside its tree, both named by the version's hash: only a name that is there answers.
+      const record = listed.find(name => name === `${input.integrity}.json`)
+      if (record === undefined) return Option.none<StoredMerge>()
+      const stored = yield* readStoredUpdate(path.join(folder, record))
+      if (stored === undefined || stored.plugin !== input.plugin || stored.original.integrity !== input.integrity) return Option.none<StoredMerge>()
+      const root = path.join(folder, record.slice(0, -'.json'.length))
+      if (!(yield* fs.exists(root))) return Option.none<StoredMerge>()
+
+      return Option.some<StoredMerge>({ root, stored })
+    })
 
   /**
    * `plugins.edit.incoming`: the author's update for a plugin this installation changed, read without running any of it.
@@ -2834,9 +3323,42 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const author = yield* Incoming.readTree(staged.ready)
       const merged = Incoming.mergeTrees({ base, edited, author })
       // The merge nobody has agreed to yet: kept where discovery and every cleanup leave it, keyed by the exact version.
-      const kept = incomingRoot(id, staged.entry.integrity)
-      yield* fs.remove(kept, { recursive: true, force: true })
-      yield* Incoming.writeTree({ tree: merged.files, root: kept })
+      const kept = path.join(incomingFolder(id), staged.entry.integrity)
+      const record = storedUpdateFile(id, staged.entry.integrity)
+      // Two reads can answer the same version at once: each builds its merge and its record under names of its own and
+      // moves them into place, so no reader finds half of one, and the read that finishes last leaves a whole pair.
+      // Whatever way this read leaves before the move, what it built is removed with it, a write that stopped halfway
+      // included.
+      const pending = `${kept}.${WallClock.randomId()}`
+      const pendingRecord = `${record}.${WallClock.randomId()}`
+      yield* Effect.gen(function* () {
+        yield* Incoming.writeTree({ tree: merged.files, root: pending })
+        // What a later step binds to, recorded beside the tree: the version, the author's own entry, the author's version
+        // the change started from, the hash of what was written, and each disagreement left. The hash is what tells a
+        // merge whose files changed since it was read from the one a person agreed to.
+        yield* writeStoredUpdate({
+          file: pendingRecord,
+          record: {
+            plugin: id,
+            version,
+            base: original.integrity,
+            edit: entry.integrity,
+            merged: yield* Store.contentHash(pending),
+            original: staged.entry,
+            conflicts: merged.conflicts,
+          },
+        })
+        const settled = (yield* moveIntoPlace({ from: pending, to: kept })) && (yield* moveIntoPlace({ from: pendingRecord, to: record }))
+        if (settled) return
+        return yield* Store.failed(
+          `another read wrote the author's update ${version} of ${id} at the same moment, so nothing was stored`,
+          `Read it again (\`notre plugins edit incoming ${id}\`), which merges the author's version with the one that runs now.`,
+        )
+      }).pipe(
+        Effect.onError(() =>
+          fs.remove(pending, { recursive: true, force: true }).pipe(Effect.andThen(fs.remove(pendingRecord, { recursive: true, force: true })), Effect.ignore),
+        ),
+      )
       const running = requiredPlugins(runningManifest)
       const dependencies = requiredPlugins(staged.manifest).filter(each => !running.some(other => other.id === each.id))
       const coming = merged.rows.filter(row => row.status !== 'kept-as-edited').length
@@ -2863,6 +3385,196 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           kept,
         },
       } satisfies PluginIncoming
+    }).pipe(Effect.scoped)
+
+  /**
+   * The version and each permission, in the words the card and the notice both use: one place, so the two never disagree
+   * about what a yes covers.
+   */
+  const integrateWords = (input: { readonly plugin: string; readonly version: string | null; readonly rights: ReadonlyArray<string> }) => ({
+    named: input.version === null ? `the author's update for ${input.plugin}` : `version ${input.version} of ${input.plugin}`,
+    asking: askingWords(input.rights),
+  })
+
+  /**
+   * One step belongs to a person: the author's update goes live, with the permissions it asks for. A fixed sentence cannot
+   * name the version or those permissions, so the card that asks and the notice an agent's own step sends the owner both
+   * quote this.
+   */
+  const integrateStep = (input: { readonly plugin: string; readonly version: string | null; readonly rights: ReadonlyArray<string> }) => {
+    const { named, asking } = integrateWords(input)
+
+    return {
+      operation: 'plugins.edit.integrate',
+      step: `bring ${named} in, which asks for ${asking}`,
+      undo: `notre plugins edit undo ${input.plugin}`,
+    }
+  }
+
+  /**
+   * The merge a hash names, as a card and a notice word it: the step, the version and each permission it asks for beyond
+   * what this installation grants, and the hash of the tree that would go live. None when no read of this plugin stored
+   * that merge, or when the manifest it holds cannot be read: a card that cannot name what it covers asks nobody.
+   */
+  interface StoredStep {
+    readonly step: ReturnType<typeof integrateStep>
+    readonly version: string | null
+    readonly rights: ReadonlyArray<string>
+    readonly merged: string
+  }
+
+  const storedStep = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const { entry } = yield* draftable(input.plugin, yield* collect)
+      const found = yield* storedMerge(input)
+      if (Option.isNone(found)) return Option.none<StoredStep>()
+      const manifest = yield* Sources.readManifest(found.value.root).pipe(Effect.option)
+      if (Option.isNone(manifest)) return Option.none<StoredStep>()
+      // The permissions are read off the manifest the merge holds, the same tokens `checkGrant` refuses when it goes live.
+      const rights = Grants.missingOf(Grants.requestedOf(manifest.value), Grants.merge(entry.grant))
+      const version = found.value.stored.version
+
+      return Option.some({ step: integrateStep({ plugin: input.plugin, version, rights }), version, rights, merged: found.value.stored.merged })
+    })
+
+  /** What a take with nothing stored is answered with: the read that stores the merge a yes could cover. */
+  const readTheUpdate = (plugin: string) =>
+    `Read the author's update first (\`notre plugins edit incoming ${plugin}\`), then take the hash it answers: a take puts live only a merge that read stored, and nothing was changed.`
+
+  /**
+   * What `plugins.edit.integrate` puts to a person, before it is asked: an agent may bring the author's update in only
+   * when it is the owner's own agent in full access, which `PersonGate` decides. Everyone else's call is that person's to
+   * answer, on a card naming the version and each permission the update asks for; a person's own call runs.
+   *
+   * The card carries the merge, its version and its permissions as the change, so a yes covers exactly those: another
+   * merge, or another set of permissions, is another question. With nothing stored to take — no merge for that hash, or a
+   * manifest that cannot be read — nobody is asked, because the guard cannot name what a yes would cover: the answer is
+   * the read to run instead.
+   */
+  const mayIntegrate = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const stored = yield* Effect.orElseSucceed(storedStep(input), () => Option.none<StoredStep>())
+      // Nothing stored, so a card could not name what a yes covers: a person's own call runs (the take refuses a hash
+      // nobody read in its own words) and an agent's call is answered with the read instead of a card.
+      if (Option.isNone(stored)) return (yield* PersonGate.decides) === 'person' ? Verdict.allow : Verdict.deny(readTheUpdate(input.plugin))
+      if (yield* PersonGate.allows(stored.value.step)) return Verdict.allow
+      const { version, rights, merged } = stored.value
+      const { named, asking } = integrateWords({ plugin: input.plugin, version, rights })
+
+      return Verdict.ask(`An agent wants to ${stored.value.step.step}. If that is not what you asked for, answer no and nothing changes.`, {
+        title: `Bring ${named} in`,
+        target: `plugins:${input.plugin}:author-update`,
+        // What the yes covers: this merge, its version and its permissions. Anything else is asked again.
+        stamp: JSON.stringify([merged, version, rights]),
+        rows: [
+          { label: 'version', now: 'the version you changed', after: version ?? 'the author’s update' },
+          { label: 'permissions', now: 'what this installation grants', after: asking },
+        ],
+        notes: [`It keeps your change, and one command puts the version before it back: \`notre plugins edit undo ${input.plugin}\`.`],
+      })
+    }).pipe(Effect.catch(() => Effect.succeed(Verdict.deny(readTheUpdate(input.plugin)))))
+
+  /**
+   * `plugins.edit.integrate`: the author's update a person agreed to, live. The merge `plugins.edit.incoming` stored is the
+   * only version that goes live here — nothing is fetched, and no other version can be named — and every condition that
+   * would put something nobody agreed to live is refused with the one step that follows.
+   */
+  const editIntegrate = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const id = input.plugin
+      const collected = yield* collect
+      const { entry } = yield* draftable(id, collected)
+      if (entry.edited === undefined)
+        return yield* Store.failed(
+          `${id} runs the version you installed, so there is no author's update of yours to bring in`,
+          `An update of a plugin nobody changed is \`notre plugins update ${id}\`.`,
+        )
+      const found = yield* storedMerge({ plugin: id, integrity: input.integrity })
+      if (Option.isNone(found))
+        return yield* Store.failed(
+          `no read of ${id} kept an author's update with the hash ${input.integrity}`,
+          `Read it again (\`notre plugins edit incoming ${id}\`) and pass the hash it answers: a version the author published since that read has another one, and nothing is put live from a hash nobody read.`,
+        )
+      const kept = found.value.root
+      const stored = found.value.stored
+      // The files a person agreed to, not the ones that happen to be in that folder now.
+      yield* sameTree({
+        copied: yield* Store.contentHash(kept),
+        expected: stored.merged,
+        problem: written => ({
+          message: `the merge of the author's update read for ${id} changed since that read (${stored.merged}, now ${written}), so it is not what you read and nothing went live`,
+          hint: `Read the author's update again (\`notre plugins edit incoming ${id}\`), then pass the hash it answers.`,
+        }),
+      })
+      const record = yield* readEdits(editsFile(id))
+      if (record === undefined)
+        return yield* Store.failed(
+          `${id} runs a version you changed, and the record of its changes is not here`,
+          `Go back to the author's version (\`notre plugins edit undo ${id} --to original\`) and change it again, or install it again from its source.`,
+        )
+      const answered = { plugin: id, from: entry.integrity, to: entry.integrity, version: stored.version, change: record.versions.length }
+      // The same hash again: the merge already runs, so the answer is the same and nothing is written a second time.
+      if (entry.integrity === stored.merged) {
+        const kernel = yield* Kernel
+
+        return { ...answered, generation: changeOf(yield* kernel.generation) }
+      }
+      // Another change went live since the read: this merge carries that change across the author's version, not this one.
+      const stale = {
+        message: `another change to ${id} went live since its author's update was read, so that merge carries a version nobody runs now`,
+        hint: `Read the author's update again (\`notre plugins edit incoming ${id}\`), then pass the hash it answers.`,
+      }
+      if (stored.edit !== entry.integrity) return yield* Store.failed(stale.message, stale.hint)
+      if (stored.conflicts.length > 0) {
+        const files = [...new Set(stored.conflicts.flatMap(conflict => conflict.paths))]
+        return yield* Store.failed(
+          `the author's update for ${id} leaves ${stored.conflicts.length === 1 ? 'a disagreement' : `${stored.conflicts.length} disagreements`} (${files.join(', ')}), so nothing went live`,
+          `Decide them yourself: \`notre plugins edit start ${id}\` copies the version that runs, put the author's change for ${files.join(', ')} in that draft, then \`notre plugins edit apply ${id}\`. Taking the author's version whole is \`notre plugins edit undo ${id} --to original\`.`,
+        )
+      }
+      const staged = yield* stage({ source: { _tag: 'Local', path: kept }, retry: `notre plugins edit integrate ${id} ${input.integrity}` })
+      if (staged.manifest.id !== id)
+        return yield* Store.failed(
+          `the author's update read for ${id} holds ${staged.manifest.id} instead`,
+          `Set the "id" in ${path.join(kept, 'notrecode.plugin.json')} back to ${id}, or read the author's update again (\`notre plugins edit incoming ${id}\`).`,
+        )
+      // What is copied has to be the merge that was agreed: a folder that changed between the read above and this copy is
+      // not the version the person read, whatever the folder holds by the time it is put live.
+      yield* sameTree({
+        copied: staged.entry.integrity,
+        expected: stored.merged,
+        problem: copied => ({
+          message: `the merge of the author's update read for ${id} changed while it was copied (${stored.merged}, now ${copied}), so it is not what you read and nothing went live`,
+          hint: stale.hint,
+        }),
+      })
+      const version = staged.manifest.version ?? stored.version
+      // The permissions the update asks for are the step's: a person answering this takes them, and nothing else changes.
+      const rights = Grants.missingOf(Grants.requestedOf(staged.manifest), Grants.merge(entry.grant))
+      const granted = Grants.merge(entry.grant, rights)
+      yield* checkGrant({ id, manifest: staged.manifest, granted, retry: `notre plugins edit integrate ${id} ${input.integrity}` })
+      // Nothing else went live while this step ran: the entry it writes must not be built from one that no longer runs.
+      yield* stillRunning({ plugin: id, entry, ...stale })
+      const next: LockEntry = {
+        ...entry,
+        integrity: staged.entry.integrity,
+        version,
+        grant: granted,
+        // The author's version this merge was built on is what the change now sits on, so a later read starts there.
+        edited: { original: stored.original.integrity },
+      }
+      // Recorded before it runs: a read after this one fetches the version this change sits on, not the one before it.
+      yield* Store.rememberEntry({ file: entriesFile(id), entry: stored.original })
+      const result = yield* applyContent([{ id, entry: next, ready: staged.ready }], [])
+      const after = yield* appendEdit({
+        file: editsFile(id),
+        id,
+        original: record.original,
+        version: { integrity: next.integrity, words: null, summary: `the author's update: version ${version}`, previous: entry.integrity },
+      })
+      yield* PersonGate.tell(integrateStep({ plugin: id, version, rights }))
+
+      return { ...answered, to: next.integrity, version, change: after.versions.length, generation: changeOf(result.info) }
     }).pipe(Effect.scoped)
 
   const remove = (input: { readonly id: string }) =>
@@ -3209,6 +3921,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     editApply,
     editUndo,
     editIncoming,
+    editIntegrate,
     remove,
     permissions,
     enable: (input: { readonly id: string; readonly scope?: SwitchScope | undefined; readonly grant?: ReadonlyArray<string> | undefined }) =>
@@ -3218,6 +3931,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     configure,
     mayConfigure,
     mayEditApply,
+    mayIntegrate,
     sharingStatus,
     sharingStart,
     sharingStop,

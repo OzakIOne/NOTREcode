@@ -133,6 +133,33 @@ const takesHeight = (page: Page, selector: string, height: number) =>
   )
 
 /**
+ * The frame's own box is the page it holds, kept in the frame's bounds: the docked question narrows the same page, so its
+ * text wraps and its drawn height is not the one the page was written at. Read as the content box, since the frame's own
+ * 1 px border is no part of its page (`question-answer.ts`, `styles.preview`).
+ */
+const fitsItsPage = (page: Page, selector: string, bounds: { readonly min: number; readonly max: number }) =>
+  Effect.gen(function* () {
+    const frame = page.locator(selector).first()
+    const drawn = yield* Effect.promise(() =>
+      frame
+        .contentFrame()
+        .locator('html')
+        .evaluate(root => root.scrollHeight),
+    )
+    const box = yield* Effect.promise(() =>
+      frame.evaluate(element => {
+        const style = getComputedStyle(element)
+        return Number.parseFloat(style.height) - Number.parseFloat(style.borderTopWidth) - Number.parseFloat(style.borderBottomWidth)
+      }),
+    )
+    assert.isAtMost(
+      Math.abs(box - Math.min(bounds.max, Math.max(bounds.min, drawn))),
+      1,
+      `the frame is its page's height: ${String(box)} px for ${String(drawn)} px of page`,
+    )
+  })
+
+/**
  * The wheel at the pointer. A phone in WebKit has none, so there the pane, or the page in the frame `within`, is scrolled
  * itself. An opened thread holds its place until its reader acts, and is told of a written scroll at once: both are said here.
  */
@@ -356,7 +383,7 @@ describe('web: scripts of a page an agent wrote, on the built app', () => {
             yield* visit(asked)
             yield* Effect.promise(() => page.locator(questionFrame).first().waitFor({ timeout: 30_000 }))
             yield* says(page, questionFrame, drawnLine)
-            yield* takesHeight(page, questionFrame, planHeight)
+            yield* fitsItsPage(page, questionFrame, { min: 48, max: 200 })
             yield* shoot('question')
             assert.deepStrictEqual(refused, [], 'the browser refused nothing of a page that asks for nothing')
 

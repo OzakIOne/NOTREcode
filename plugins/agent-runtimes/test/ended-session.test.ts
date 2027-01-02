@@ -187,7 +187,7 @@ it.live('Leftovers keeps changed keeper output and reaps only the exact settled 
     const write = (text: string) => fs.writeFileString(file, [opened, { ...line, text }, ack, exit].map(entry => JSON.stringify(entry) + '\n').join(''))
     yield* write('first')
     const criteria = { kind: 'keeper-spool', project: null, olderThanDays: 0 }
-    const scan = () => kernel.invoke(leftoversScan, criteria)
+    const scan = () => Effect.map(kernel.invoke(leftoversScan, criteria), result => result.items)
     const ids = (yield* scan()).map(row => row.id)
     assert.lengthOf(ids, 1)
     yield* write('other')

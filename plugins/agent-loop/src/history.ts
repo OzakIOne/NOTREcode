@@ -1,10 +1,10 @@
 import type { ModelMessage, ToolSpec, UserAttachment } from '@notrecode/models/contracts'
+import { escapeHarnessTags } from '@notrecode/runtime-contracts/harness-tags'
 import { type Message, type MessagePart, ModelRef, Quotes } from '@notrecode/threads/contracts'
 import { compactedSummaryPartKind, SummarySections } from '@notrecode/threads/contracts/compacted-summary'
 import { Option, Schema } from 'effect'
 import { CacheBreakSection } from './cache-break-section.ts'
 import { contextInjectionRecipient, deltaOf } from './context-injection-delta.ts'
-import { escapeHarnessTags } from './harness-tags.ts'
 import { toolNameOf } from './tool-name.ts'
 
 /** Extension part kinds the loop writes into its own messages. */

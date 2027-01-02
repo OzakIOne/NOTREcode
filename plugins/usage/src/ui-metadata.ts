@@ -75,7 +75,7 @@ export const threadMeter = {
   plugin: 'usage',
   slot: 'thread.composer.meter',
   id: 'usage.meter',
-  destinations: [{ slot: 'thread.composer.start', title: 'message box' }],
+  destinations: [{ slot: 'thread.composer.start', title: 'composer' }],
   viewModes: [{ id: 'compact', title: 'Compact' }],
   title: 'Thread statistics and token usage',
   // After the thread's settings the line holds on a wide page (its folder, approval mode and auto-retry).

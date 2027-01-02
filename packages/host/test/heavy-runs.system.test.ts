@@ -95,7 +95,10 @@ const holderOf = (pid: number) =>
     const child = yield* spawner.spawn(ParsedCommand.make('ps', ['-o', 'lstart=', '-p', String(pid)], { stdout: 'pipe', stdin: 'ignore' }))
     const [text] = yield* Effect.all([child.stdout.pipe(Stream.decodeText, Stream.mkString), child.exitCode], { concurrency: 'unbounded' })
 
-    return text.trim()
+    // What the queue reads back (`holdersOf`): one `ps -o pid=,lstart=` line whose fields it splits on whitespace and joins
+    // with one space each. `ps` pads the day itself, so the raw text of days 1 to 9 carries two spaces there and a slot
+    // written with it is one the queue reads as another process's pid.
+    return text.trim().split(/\s+/u).join(' ')
   })
 
 /** Two slots held by two runs that really live, and their pids. */

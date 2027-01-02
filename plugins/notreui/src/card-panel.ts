@@ -71,6 +71,17 @@ const cardPanel = sharePanel({
   kind: cardKind,
   plugin: 'notreui',
   value: CardValue,
+  // A person reads a card's change in the card's own words: the label it was answered with, and the values that were
+  // set, never the keys the card keeps for itself.
+  reads: {
+    words: [
+      { start: answeredKey, words: 'answered' },
+      { start: varPrefix, words: 'changed' },
+    ],
+    hidden: [lockedKey, closedKey],
+    picked: answeredKey,
+    noun: 'card',
+  },
   // A card stands for itself in its own thread only.
   resolve: ({ thread, id }) => Effect.succeed(thread === undefined ? undefined : { panel: id }),
   admit: ({ thread, id, changes }) =>

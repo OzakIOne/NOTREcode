@@ -3,6 +3,7 @@ import { Reveal } from '@notrecode/host/reveal'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Effect } from 'effect'
 import { fsReveal } from '../src/contracts.ts'
+import { pageToOpen } from '../src/reveal-file.ts'
 import { agentIn, alice, workspace } from './harness.ts'
 
 /**
@@ -45,6 +46,44 @@ describe('fs.reveal', () => {
       assert.strictEqual(refused._tag, 'FileNotFound')
     }),
   )
+
+  it.live('opens only a page in the default browser: a file of another type can run when opened', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* workspace({ files: { 'run.command': 'echo hi', 'notes.md': 'hi' } })
+      for (const path of ['run.command', 'notes.md', 'page.html.command']) {
+        const refused = yield* kernel.invoke(fsReveal, { path, open: true }).pipe(Effect.flip)
+        assert.strictEqual(refused._tag, 'RevealRefused', path)
+        if (refused._tag === 'RevealRefused') assert.strictEqual(refused.reason, 'not-a-page', path)
+      }
+      const outside = yield* kernel.invoke(fsReveal, { path: '../report.html', open: true }).pipe(Effect.flip)
+      assert.strictEqual(outside._tag, 'PathOutsideWorkspace', 'a page outside the workspace is refused as Show in Finder refuses it')
+    }),
+  )
+
+  it.live('judges the file a link leads to, not the name asked for: a link or a folder named like a page is not opened', () =>
+    Effect.gen(function* () {
+      const { kernel, fs, path, root } = yield* workspace({ files: { 'run.command': 'echo hi', 'other.html': '<p>hi</p>' } })
+      yield* fs.symlink(path.join(root, 'run.command'), path.join(root, 'page.html'))
+      yield* fs.makeDirectory(path.join(root, 'folder.html'))
+      for (const asked of ['page.html', 'folder.html']) {
+        const refused = yield* kernel.invoke(fsReveal, { path: asked, open: true }).pipe(Effect.flip)
+        assert.strictEqual(refused._tag, 'RevealRefused', asked)
+        if (refused._tag === 'RevealRefused') assert.strictEqual(refused.reason, 'not-a-page', asked)
+      }
+      yield* fs.symlink(path.join(root, 'other.html'), path.join(root, 'linked.html'))
+      const opened = yield* pageToOpen(fs, 'linked.html', path.join(root, 'linked.html'))
+      const real = yield* fs.realPath(path.join(root, 'other.html'))
+      assert.strictEqual(opened, real)
+      assert.deepStrictEqual(Reveal.openCommand({ platform: 'darwin', file: opened }).args, [real], 'the command opens the page the link leads to')
+    }),
+  )
+
+  it('opens a page in the application its type has, on each platform', () => {
+    const file = '/work/app/report.html'
+    assert.deepStrictEqual(Reveal.openCommand({ platform: 'darwin', file }), { command: '/usr/bin/open', args: [file] })
+    assert.deepStrictEqual(Reveal.openCommand({ platform: 'win32', file }), { command: 'C:\\Windows\\explorer.exe', args: [file] })
+    assert.deepStrictEqual(Reveal.openCommand({ platform: 'linux', file }), { command: '/usr/bin/xdg-open', args: [file] })
+  })
 
   it('selects the file in Finder and Explorer, and opens its folder on Linux', () => {
     const at = { file: '/work/app/notes.md', folder: '/work/app' }

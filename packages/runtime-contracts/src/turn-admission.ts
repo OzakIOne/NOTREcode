@@ -26,8 +26,10 @@ export const agentTurnAdmits = defineOperation({
 
 /**
  * Whose turn a thread's agent is in: the person the running turn was started for, else the one of the thread's newest
- * turn, because a command-line agent's session goes on in the background after its turn. `NoTurn` says the thread never
- * had one; `Unknown` that there is one whose person cannot be read, which no caller may take for the owner.
+ * turn, because a command-line agent's session goes on in the background after its turn. With `runId`, the person of
+ * that one run of the thread instead (a run of another thread answers `Unknown`), and `until` caps what that run is
+ * taken to have read at a point in time. `NoTurn` says the thread never had one; `Unknown` that there is one whose
+ * person cannot be read, which no caller may take for the owner.
  */
 export const agentTurnPerson = defineOperation({
   id: 'agent.turn.person',
@@ -36,7 +38,15 @@ export const agentTurnPerson = defineOperation({
   version: '1',
   description:
     'The person a thread’s turn runs for. Internal: the MCP server asks it for a call from a command-line agent, so the call acts for the person whose turn it serves; the agent loop answers it.',
-  input: Schema.Struct({ threadId: Schema.String }),
+  input: Schema.Struct({
+    threadId: Schema.String,
+    runId: Schema.optionalKey(
+      Schema.String.annotate({ description: 'Answer for this run of the thread instead of the turn it serves now. A run of another thread answers Unknown.' }),
+    ),
+    until: Schema.optionalKey(
+      Schema.Number.annotate({ description: 'With runId: only the messages written at or before this time (ms) count as read by the run.' }),
+    ),
+  }),
   output: Schema.Union([
     Schema.Struct({
       _tag: Schema.Literal('Person'),
@@ -45,8 +55,32 @@ export const agentTurnPerson = defineOperation({
         description:
           'True when every message the turn reads was written by that person directly. False when someone else wrote one, or when the thread could not be read.',
       }),
+      runId: Schema.String.annotate({ description: 'The run the answer is about.' }),
     }),
     Schema.Struct({ _tag: Schema.Literal('NoTurn') }),
     Schema.Struct({ _tag: Schema.Literal('Unknown') }),
   ]),
+})
+
+/**
+ * Whether a message that `writer` wrote on a thread counts as written by `person`, because the writer passes on that
+ * person's own turn: a helper a turn of the person started takes the person's words as its own. Internal: the agent loop
+ * asks it once per message another writer than the person wrote when it reads a turn's input (`messageId` names that
+ * message); delegation answers it for a helper's brief, about the coordinator's run that posted that very brief. Without
+ * an answerer nothing is vouched.
+ */
+export const agentTurnVouches = defineOperation({
+  id: 'agent.turn.vouches',
+  kind: 'query',
+  seam: true,
+  version: '1',
+  description:
+    'Whether one message that writer wrote in a thread counts as written by person, because the writer passes on that person’s own turn. Internal: the agent loop asks it once per message another writer than the person wrote; delegation answers it for a helper’s brief, about the coordinator’s run that posted that brief.',
+  input: Schema.Struct({
+    threadId: Schema.String,
+    writer: ParticipantSchema,
+    person: ParticipantSchema,
+    messageId: Schema.String.annotate({ description: 'The message being judged.' }),
+  }),
+  output: Schema.Struct({ vouched: Schema.Boolean }),
 })

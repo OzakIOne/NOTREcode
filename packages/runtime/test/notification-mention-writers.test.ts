@@ -18,6 +18,7 @@ const configWith = (builtin: Readonly<Record<string, { readonly enabled: boolean
     project: null,
     installation: { plugins: { builtin } },
     projectFile: {},
+    homeSettings: new Map(),
     join: (...segments) => segments.join('/'),
     resolve: (base, target) => `${base}/${target}`,
   })

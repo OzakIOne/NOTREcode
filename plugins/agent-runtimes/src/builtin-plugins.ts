@@ -101,6 +101,7 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
     ...unansweredLimit,
     ...outputNotice,
     ...warmCap,
+    claudeRemoveEndedSessionSpools: config.claudeRemoveEndedSessionSpools,
     ...(config.codexProjectDocBytes === undefined ? {} : { codexProjectDocBytes: config.codexProjectDocBytes }),
   }
   // The config Schema decodes `auth` with `oidc` as its default, so a profile that sets nothing bills the subscription.

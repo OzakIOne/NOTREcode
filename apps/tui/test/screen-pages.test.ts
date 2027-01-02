@@ -6,7 +6,7 @@ import { type ShareLink, shareLinksList, shareLinksReset, shareLinksRevoke } fro
 import { Effect, Fiber, Ref, type Schema, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { callsUntil, frameMatching } from './screen-frames.ts'
 
@@ -17,8 +17,7 @@ import { callsUntil, frameMatching } from './screen-frames.ts'
  * `x` asks first too, then revokes, and the list reads again without the page.
  */
 
-/** The thread screen; this file's fixture answers for the shared pages. */
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 interface Call {
   readonly operation: string
@@ -104,7 +103,6 @@ const boot = (size: { readonly columns: number; readonly rows: number }) =>
       capabilities: ['models', 'agent-loop'],
       scripted: [{ text: ['Ready.'] }],
       plugins: [fixture(calls, listed)],
-      onlyBuiltins: builtins,
     })
     yield* Effect.addFinalizer(() => connection.close)
 

@@ -322,7 +322,11 @@ describe('the notreui card island', () => {
       const { kernel, thread } = yield* start
       const element = yield* mount(kernel, { threadId: thread, text: choice })
 
-      buttonNamed(element, 'Copy program').click()
+      // One word per concept on every width: a phone's row says Copy program too, its visible words its own name.
+      const copy = buttonNamed(element, 'Copy program')
+      assert.strictEqual(copy.textContent, 'Copy program')
+      assert.isNull(copy.getAttribute('aria-label'))
+      copy.click()
       yield* settled(element, () => element.querySelector('[role="status"]')?.textContent === 'Program copied')
       assert.deepStrictEqual(written, [`<!--notreui\n${choice}\n-->`])
 

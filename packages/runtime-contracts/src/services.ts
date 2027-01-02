@@ -177,6 +177,27 @@ export interface ActivePlugins {
   readonly importsFallback: { readonly reason: string; readonly hint: string } | null
   /** Built-in id → why its probation turned it off again and how to bring it back (`builtin-probation.ts`). */
   readonly reverted: Readonly<Record<string, string>>
+  /** Installed plugin id → why nothing of it loads and the commands that answer it (`plugin-source.ts`). */
+  readonly quarantined: Readonly<Record<string, QuarantinedInstall>>
+  /**
+   * Built-in id → why the edited copy of its source does not run, so the built-in does, and what to do
+   * (`builtin-overrides.ts`): the built-in serves, and `plugins.list` says why the change is not the one serving.
+   */
+  readonly edits: Readonly<Record<string, string>>
+  /** Why the record of edited built-ins could not be read, so no copy runs; `null` when it could, or when there is none. */
+  readonly editsUnreadable: string | null
+}
+
+/**
+ * An installed plugin the boot keeps out because it carries no source a person edits (plans/work/plugin-source.md,
+ * "Storage and recovery", item 5). Nothing of it loads, nothing is fetched and nothing on disk changes: the line names
+ * what is missing, the hint names the way back.
+ */
+export interface QuarantinedInstall {
+  /** Why nothing of it loads, as `plugins list` shows it. */
+  readonly note: string
+  /** The way back, with the commands to copy. */
+  readonly hint: string
 }
 
 /**
@@ -311,6 +332,10 @@ export interface TrustPolicy {
 export interface TrustStoreShape {
   /** `trusted | untrusted | changed` for a project path, with what would load. Read-only. */
   readonly status: (project: string) => Effect.Effect<TrustReport, TrustError>
+  /** The projects a person granted trust to, by canonical path, whatever their state now. Read-only. */
+  readonly granted: Effect.Effect<ReadonlyArray<string>, TrustError>
+  /** Whether every project is trusted without a grant: `trust.default: "trusted"` or NOTRECODE_TRUST_ALL. Read-only. */
+  readonly everyProject: Effect.Effect<boolean>
   /** Records a human grant pinned to the current fingerprint. */
   readonly grant: (input: { readonly project: string; readonly confirm: boolean }) => Effect.Effect<TrustReport, TrustError>
   /** Forgets the grant for a project. */
@@ -354,6 +379,19 @@ export interface WebAppMountShape {
 }
 
 export class WebAppMount extends Context.Service<WebAppMount, WebAppMountShape>()('notrecode/runtime/WebAppMount') {}
+
+/** The folders this installation knows, whoever asks; `undefined` when they cannot be read. */
+export type KnownProjectsReader = Effect.Effect<ReadonlyArray<string> | undefined>
+
+/**
+ * Where the built-in that keeps this installation's projects hands the runtime a read of them. Provided by the runtime
+ * unconditionally, empty until that built-in's setup fills it; read when a setting change concerns every project.
+ */
+export interface KnownProjectsShape {
+  readonly reader: Ref.Ref<Option.Option<KnownProjectsReader>>
+}
+
+export class KnownProjects extends Context.Service<KnownProjects, KnownProjectsShape>()('notrecode/runtime/KnownProjects') {}
 
 /** Builds the peer-facing app once the kernel exists; the federation built-in registers one at boot. */
 export type FederationAppFactory = (kernel: KernelShape) => MountedApp

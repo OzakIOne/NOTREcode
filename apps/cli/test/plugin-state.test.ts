@@ -44,6 +44,7 @@ describe('the pre-boot plugin state', () => {
         people: entry.people === true,
         operations: entry.manifest?.capabilities?.operations ?? [],
         requires: requiredPlugins(entry.manifest ?? {}).map(required => required.id),
+        ...(entry.homeSettings === undefined || entry.homeSettings.length === 0 ? {} : { homeSettings: entry.homeSettings }),
       })),
     )
   })

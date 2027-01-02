@@ -7,7 +7,7 @@ import { runCommand } from '../src/app/commands.ts'
 import { step } from '../src/app/loop.ts'
 import { type Command, type Model, type Msg, TuiModel } from '../src/app/model.ts'
 import { ScreenRegistry } from '../src/app/screens/index.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { scratchHome } from './harness.ts'
 
 /**
@@ -19,7 +19,7 @@ import { scratchHome } from './harness.ts'
 
 ScreenRegistry.remember(setupScreen)
 
-const builtins = await loadedBuiltins(['plugin-manager', 'threads'])
+await loadedBoot()
 const stepId = 'harness/first-thread'
 
 /** The real connection, whose next answer to `operation` is kept back, once it was read, until `release` is done. */
@@ -47,7 +47,7 @@ describe('a screen with two reads on their way', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({})
-          const inner = yield* bootedConnection({ home, project: null, onlyBuiltins: builtins })
+          const inner = yield* bootedConnection({ home, project: null })
           yield* Effect.addFinalizer(() => inner.close)
           const held = yield* holding(inner, 'onboarding.status')
 
@@ -82,6 +82,33 @@ describe('a screen with two reads on their way', () => {
           yield* Deferred.succeed(held.release, undefined)
           yield* Fiber.join(older)
           assert.include(label(), 'skipped', 'the older answer changed nothing')
+        }).pipe(Effect.scoped),
+      20_000,
+    )
+
+    // A turn that starts and ends quickly reads the status line twice. The read from its start, answering last, would put
+    // "1 running" back beside "done", and nothing reads the line again until the next turn.
+    it.effect(
+      'keeps the newer status line when the read from the start of a turn answers last',
+      () =>
+        Effect.gen(function* () {
+          const home = yield* scratchHome({})
+          const inner = yield* bootedConnection({ home, project: null })
+          yield* Effect.addFinalizer(() => inner.close)
+          const held = yield* holding(inner, 'ui.statusItems')
+          const arrived: Array<string> = []
+          const read = (name: string) =>
+            runCommand(held.connection, { _tag: 'LoadStatusItems', thread: null }, message => Effect.sync(() => void arrived.push(`${name} ${message._tag}`)))
+
+          held.arm()
+          const older = yield* Effect.forkChild(read('start'))
+          yield* Deferred.await(held.answered)
+          yield* read('end')
+          assert.deepStrictEqual(arrived, ['end StatusItemsLoaded'], 'the newer read does not wait for the older one')
+
+          yield* Deferred.succeed(held.release, undefined)
+          yield* Fiber.join(older)
+          assert.deepStrictEqual(arrived, ['end StatusItemsLoaded'], 'the older answer never reaches the line')
         }).pipe(Effect.scoped),
       20_000,
     )

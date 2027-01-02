@@ -7,10 +7,10 @@ import { Lists } from '../src/app/lists.ts'
 import { step } from '../src/app/loop.ts'
 import { TuiModel } from '../src/app/model.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['threads', 'runs', 'models'])
+await loadedBoot()
 
 /**
  * The picker's model rows belong to the plugin that owns models: the terminal draws the rows a `picker-source` declares
@@ -70,7 +70,7 @@ describe('the picker’s model rows', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({})
-          const connection = yield* bootedConnection({ home, project: null, pluginLoad: 'off', capabilities: [], onlyBuiltins: builtins })
+          const connection = yield* bootedConnection({ home, project: null, pluginLoad: 'off', capabilities: [] })
           yield* Effect.addFinalizer(() => connection.close)
 
           const term = yield* makeTestTerminal({ columns: 100, rows: 30 })

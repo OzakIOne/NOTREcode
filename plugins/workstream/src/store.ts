@@ -102,6 +102,8 @@ export const makeLinkStore = (sql: SqlClient.SqlClient) => {
       Effect.flatMap(decodeThreadRows),
       Effect.map(rows => rows.map(row => row.threadId)),
       Effect.mapError(storageFailure),
+      Effect.tap(threads => Effect.annotateCurrentSpan({ threads: threads.length })),
+      Effect.withSpan('workstream ask threads read'),
     )
   /** Every (thread, node) link, in one read: the board joins them onto its rows. */
   const all = () =>

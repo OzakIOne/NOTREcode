@@ -85,8 +85,13 @@ Each line says strings judged / changed / kept. Changed strings are in the befor
 - The config scope-to-layer rename (^k7zq3c9w) and the open decisions under ^37ds81b2: today's wording stays.
 - [ ] After the open PRs merge (notret3/pack, notrecodex/pack, notreclaude/pack on `fork`; instance-invites-s1 landed as #208), the
       strings of these files, skipped because those branches change them: see the list below ^m0s4wm6d
+- [x] The three files whose title for the composer was still "message box" (`plugins/tools-core/src/ui-metadata.ts`,
+      `plugins/usage/src/ui-metadata.ts`, `plugins/web-preferences/src/regions-page.ts`) say "composer", done before the
+      pull requests because one menu used both words (lead, 2027-01-02). Proof: the
+      step "Move to composer" of `apps/web/test/thread-regions.system.test.ts` passes; the test still fails later, on the
+      phone, for an older cause ^m2c6pz4r
 
-Files skipped for the open PRs: `plugins/tools-core/src/ui-metadata.ts` and `plugins/usage/src/ui-metadata.ts` (region title "message box" → "composer"), `plugins/web-preferences/src/regions-page.ts` ("In/Under the message box"), `plugins/mcp/src/plugin.ts` ("the message box of the web app"), `apps/web/src/web/shell-actions.ts` (four "Run only when the user asked."), `plugins/sessions/README.md` ("its conversation arrives" → "its messages arrive"), and most of `apps/web/src/web/shell/`, `plugins/threads/src/ui/` rail and thread-list files
+Files skipped for the open PRs: `plugins/mcp/src/plugin.ts` ("the message box of the web app"), `apps/web/src/web/shell-actions.ts` (four "Run only when the user asked."), `plugins/sessions/README.md` ("its conversation arrives" → "its messages arrive"), and most of `apps/web/src/web/shell/`, `plugins/threads/src/ui/` rail and thread-list files
 
 ## Needs more than words
 

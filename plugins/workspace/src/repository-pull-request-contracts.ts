@@ -159,7 +159,7 @@ export const vcsPullRequestMerge = defineOperation({
   },
   exposure: ['admin'],
   description:
-    'Merges one open pull request (GitHub) or merge request (GitLab) into its base branch with the configured token, by the given method. Runs only when the person asked, and only a person may call it. Requires `confirm: true`. The forge keeps its own rules: missing reviews, required checks and conflicts are refused with their reason. Never deletes the branch, never bypasses a rule, and changes nothing in the local repository (`notre vcs fetch` brings the merge).',
+    'Merges one open pull request (GitHub) or merge request (GitLab) into its base branch with the configured token, by the given method. Runs only when the person asked; a person merges it, or the owner’s own agent in full access, which tells the owner. Requires `confirm: true`. The forge keeps its own rules: missing reviews, required checks and conflicts are refused with their reason. Never deletes the branch, never bypasses a rule, and changes nothing in the local repository (`notre vcs fetch` brings the merge).',
   input: Schema.Struct({
     root: AbsolutePath,
     number: Schema.Int.check(Schema.isGreaterThan(0)).annotate({ description: 'The pull request number (GitHub) or merge request iid (GitLab).' }),

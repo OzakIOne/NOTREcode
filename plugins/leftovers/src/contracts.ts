@@ -1,12 +1,14 @@
 import { idempotencyKeyField } from '@notrecode/kernel/idempotency-key'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Effect, Schema, Struct } from 'effect'
-import { Leftover, LeftoverFailure, LeftoverId, LeftoverOwner, Outcome } from '@notrecode/runtime-contracts/leftovers'
+import { Leftover, LeftoverFailure, LeftoverId, LeftoverOwner, NotDue, Outcome } from '@notrecode/runtime-contracts/leftovers'
 
 export {
   Leftover,
   LeftoverFailure,
   LeftoverOwner,
+  NotDue,
+  NotDueReports,
   Outcome,
   leftoverFailure,
   leftoversReap,
@@ -382,6 +384,8 @@ export const leftoversList = defineOperation({
     kinds: Schema.Array(KindReport),
     /** The remotes the ledger names a branch on whose last-fetched branch count is past `branchBudget`. */
     overBudget: Schema.Array(OverBudget),
+    /** What the grace period kept back: those not due yet, and when the earliest becomes due. */
+    notDue: NotDue,
     /** What the cleanup of `thread` comes to, when the list was narrowed to one: its rows are in the order it runs them, kept ones first. */
     plan: Schema.optionalKey(ThreadPlan),
     /** What the rows come to when `automatic` was asked: how many, the bytes measured, and how many have no size. */
@@ -429,6 +433,10 @@ export const LastCleanup = Schema.Struct({
   ),
   /** Those it tried to remove and the owner kept, each with the reason. */
   refused: Schema.Array(Schema.Struct({ id: LeftoverId, message: Schema.String })),
+  /** Those it left alone because they are not due yet: why a sweep that removed nothing removed nothing. */
+  notDue: Schema.Int,
+  /** When the earliest of those becomes due, or null when none waits or nobody could date one. */
+  nextDueAt: Schema.NullOr(Schema.Int),
   /** The measured bytes of what it removed; `unmeasured` counts the removed ones nobody measured. */
   freedBytes: Schema.Int,
   unmeasured: Schema.Int,
@@ -440,7 +448,7 @@ export const leftoversLastCleanup = defineOperation({
   kind: 'query',
   exposure: ['admin'],
   description:
-    'When the automatic clean-up (leftovers.autoReap) last finished, how many leftovers it looked at, what it removed (title, thread, folder), what it could not and why, and the bytes freed. `last` is null when none has finished yet. It starts none. For what the next one would remove call leftovers.list with automatic. Read-only.',
+    'When the automatic clean-up (leftovers.autoReap) last finished, how many leftovers it looked at, what it removed (title, thread, folder), what it could not and why, how many it left alone because they are not due yet with the date the next of those is due, and the bytes freed. `last` is null when none has finished yet. It starts none. For what the next one would remove call leftovers.list with automatic. Read-only.',
   input: Schema.Struct({}),
   output: Schema.Struct({
     /** Whether the automatic clean-up is switched on. */

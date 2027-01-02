@@ -15,7 +15,7 @@ import { Clock, Effect, Equal, Option, Queue, Schema, Semaphore, type Scope, Str
 import { Connection, Intent, KernelClient } from './client.ts'
 import { describeError } from './errors.ts'
 import { Notice } from './notice.ts'
-import { claimPatience, keptFor, keptPanels, scopeOf, signedOut } from './shared-panel-kept.ts'
+import { claimPatience, KeptChanges, keptFor, keptPanels, type KeptPanel, scopeOf, signedOut } from './shared-panel-kept.ts'
 import { followingAttribute, followingSharedAttribute } from './page-focus.ts'
 import {
   answered,
@@ -117,11 +117,11 @@ const rightsPatience = '5 seconds'
 
 const until = (state: State, test: (state: PanelState) => boolean) => SubscriptionRef.changes(state).pipe(Stream.filter(test), Stream.runHead, Effect.asVoid)
 
-/** The panels whose changes a closed tab would lose now. */
+/** The panels whose changes closing the tab would lose now: this browser keeps no copy of them. */
 const unsaved = new Set<State>()
 let warning = false
 
-/** Asks the browser to confirm leaving while a panel has changes a closed tab would lose (Figma, Google Docs). */
+/** Asks the browser to confirm leaving while a panel has changes that a closed tab would lose (Figma, Google Docs). */
 const warnBeforeLeaving = () => {
   if (warning || typeof globalThis.window === 'undefined') return
   warning = true
@@ -132,8 +132,11 @@ const warnBeforeLeaving = () => {
 
 /** The Web Lock a page holds while it sends as this writer. */
 const lockOf = (scope: string, name: string, writer: string) => `notrecode.shared-panels/${scope}/${name}/${writer}`
-/** The entry of changes another page of this tab left as `writer`, waiting until that page is gone. */
-const leftId = (name: string, writer: string) => `${name} ${writer}`
+/**
+ * The entry a panel's changes are kept under, per writer: two tabs of one panel never overwrite each other's, and the
+ * page that kept them is known from the id.
+ */
+const keptId = (name: string, writer: string) => `${name} ${writer}`
 
 /** Web Locks, undefined where the page has none: a page served over plain http has no `navigator.locks`, and some hosts give `null`. */
 const navigatorLocks = (): LockManager | undefined => {
@@ -151,8 +154,8 @@ const freed = (lock: string): Effect.Effect<void> => {
 }
 
 /**
- * Holds the entry for this writer as long as the scope is open. A duplicated tab copies sessionStorage, and finds its
- * original holding the lock: it then starts afresh, and the original sends the changes. Without Web Locks, nothing is held.
+ * Holds an entry for its writer as long as the scope is open. The lock tells a live page from one that is gone: another
+ * tab of this person finds it held, and leaves that page's changes to it. Without Web Locks, nothing is held.
  */
 const claimed = (lock: string): Effect.Effect<boolean, never, Scope.Scope> => {
   const locks = navigatorLocks()
@@ -174,33 +177,91 @@ const claimed = (lock: string): Effect.Effect<boolean, never, Scope.Scope> => {
   ).pipe(Effect.map(({ held }) => held))
 }
 
+// Here and not beside the mark: only a page that shows a shared panel reads it, and the mark's own module loads with the page.
+const marked = (scope: string) => {
+  try {
+    return globalThis.localStorage.getItem(KeptChanges.markKey(scope)) !== null
+  } catch {
+    return false
+  }
+}
+/** Whether this page keeps nothing more for the person `scope` names: it was told, or the browser's mark says so. */
+const signedOutFor = (scope: string) => signedOut.has(scope) || marked(scope)
 /**
- * Brings back what the tab kept of this panel, and keeps every unsent change from then on. Returns the writer: the kept
- * one when its entry came back, else a new one. Changes another page still sends as its own writer (a duplicated tab's
- * original, or the page before a reload that lets go late) wait aside, and this session sends them once that page is gone.
+ * Each sign-out another page of this browser writes down, as the browser tells this page: the person's scope, or `''` when
+ * the whole storage went. Outside a page nothing happens.
+ */
+const signOuts: Stream.Stream<string> =
+  typeof globalThis.window === 'undefined'
+    ? Stream.empty
+    : Stream.merge(
+        Stream.callback<string>(queue =>
+          Stream.fromEventListener<StorageEvent>(globalThis.window, 'storage').pipe(
+            Stream.filter(event => event.key === null || event.key.startsWith(KeptChanges.markPrefix)),
+            Stream.runForEach(event => Queue.offer(queue, event.key === null ? '' : event.key.slice(KeptChanges.markPrefix.length))),
+          ),
+        ),
+        Stream.callback<string>(queue =>
+          Effect.suspend(() => {
+            const channel = KeptChanges.toldChannel()
+            if (channel === undefined) return Effect.void
+            const heard = (message: MessageEvent) => Queue.offerUnsafe(queue, String(message.data))
+            return Effect.acquireRelease(
+              Effect.sync(() => channel.addEventListener('message', heard)),
+              () => Effect.sync(() => channel.removeEventListener('message', heard)),
+            )
+          }),
+        ),
+      )
+
+/**
+ * Brings back what this browser kept of this panel, and keeps every unsent change from then on. Returns the writer: the
+ * kept one when its entry came back, else a new one. An entry whose page still holds its writer (another tab of this
+ * person, or the page before a reload that lets go late) waits aside, and this session sends it once that page is gone.
  */
 const keepChanges = Effect.fnUntraced(function* (client: TransportClient, name: string, state: State) {
   const scope = scopeOf(client.participant)
-  const entry = keptPanels.read(scope).find(each => each.id === name)
   const now = yield* Clock.currentTimeMillis
-  const fresh = (at: number) => now - at <= keptFor
-  let writer = Intent.fresh()
-  if (entry !== undefined && fresh(entry.at) && (yield* claimed(lockOf(scope, name, entry.body.writer)))) {
-    writer = entry.body.writer
-    yield* SubscriptionRef.update(state, current => restored(current, entry.body))
-  } else {
-    if (entry !== undefined) {
-      keptPanels.drop(scope, name)
-      if (fresh(entry.at)) keptPanels.put(scope, { ...entry, id: leftId(name, entry.body.writer) })
+  /** This panel's entries, one per writer that kept changes there; one the version before this kept sits under the bare name. */
+  const entries = keptPanels.read(scope).filter(each => each.id === name || each.id.startsWith(keptId(name, '')))
+  /** The entries this session holds, the first of them the one it sends as its own writer. */
+  const taken: Array<{ readonly id: string; readonly body: KeptPanel }> = []
+  /** The entries a live page still holds, each with the writer whose lock it still takes. */
+  const waiting: Array<{ readonly id: string; readonly writer: string }> = []
+  // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- the first entry to give up its writer lock is this session's writer: the claims are ordered, one lock at a time
+  for (const entry of entries) {
+    const id = keptId(name, entry.body.writer)
+    // A change kept over a month ago is not the newest one: it goes, rather than over a value kept since.
+    if (now - entry.at > keptFor || signedOutFor(scope)) {
+      keptPanels.drop(scope, entry.id)
+      continue
     }
+    // Only a page that is gone lets its writer lock go: a live tab's changes are never taken while it lives.
+    if (!(yield* claimed(lockOf(scope, name, entry.body.writer)))) {
+      waiting.push({ id: entry.id, writer: entry.body.writer })
+      continue
+    }
+    if (entry.id !== id) {
+      // Kept under its panel's bare name by the version before this one: kept under its writer's now, so it counts once.
+      if (!keptPanels.put(scope, { ...entry, id })) continue
+      keptPanels.drop(scope, entry.id)
+    }
+    taken.push({ id, body: entry.body })
+  }
+  const [first] = taken
+  let writer = Intent.fresh()
+  if (first === undefined) {
     yield* claimed(lockOf(scope, name, writer))
+  } else {
+    writer = first.body.writer
+    yield* SubscriptionRef.update(state, current => restored(current, first.body))
   }
   const save = Effect.gen(function* () {
     const current = SubscriptionRef.getUnsafe(state)
-    const body = signedOut.has(scope) ? undefined : keptOf(current, writer)
-    if (body === undefined) keptPanels.drop(scope, name)
+    const body = signedOutFor(scope) ? undefined : keptOf(current, writer)
+    if (body === undefined) keptPanels.drop(scope, keptId(name, writer))
     const at = yield* Clock.currentTimeMillis
-    const kept = body !== undefined && keptPanels.put(scope, { id: name, person: client.participant.id, at, body })
+    const kept = body !== undefined && keptPanels.put(scope, { id: keptId(name, writer), person: client.participant.id, at, body })
     yield* SubscriptionRef.update(state, next => (next.kept === kept ? next : { ...next, kept }))
   })
   warnBeforeLeaving()
@@ -212,18 +273,26 @@ const keepChanges = Effect.fnUntraced(function* (client: TransportClient, name: 
     Stream.runForEach(() => save),
     Effect.forkScoped,
   )
+  // Another page of this browser signs the person out: this one keeps nothing more for them, from then on.
+  yield* signOuts.pipe(
+    Stream.filter(signed => signed === '' || signed === scope),
+    Stream.runForEach(() => save),
+    Effect.forkScoped,
+  )
   // Taken over only once kept under this writer, so that no moment holds them nowhere.
   const takeOver = Effect.fnUntraced(function* (id: string) {
     const left = keptPanels.read(scope).find(each => each.id === id)
     const at = yield* Clock.currentTimeMillis
-    if (left !== undefined && !signedOut.has(scope) && at - left.at <= keptFor) {
+    if (left !== undefined && !signedOutFor(scope) && at - left.at <= keptFor) {
       yield* SubscriptionRef.update(state, current => inherited(current, left.body))
       yield* save
     }
     keptPanels.drop(scope, id)
   })
-  for (const left of keptPanels.read(scope).filter(each => each.id.startsWith(leftId(name, '')))) {
-    yield* Effect.forkScoped(Effect.andThen(freed(lockOf(scope, name, left.body.writer)), takeOver(left.id)))
+  // The changes of a page that is gone though this one did not have to wait for it: they come in as this writer's.
+  for (const other of taken.slice(1)) yield* takeOver(other.id)
+  for (const left of waiting) {
+    yield* Effect.forkScoped(Effect.andThen(freed(lockOf(scope, name, left.writer)), takeOver(left.id)))
   }
 
   return { writer, save }
@@ -434,7 +503,7 @@ const runSession = (client: TransportClient, at: PanelPlace, name: string, state
     // Nothing is sent before the kept changes are back: they were made first. A tab that cannot keep them still sends.
     const kept = yield* keepChanges(client, name, state).pipe(
       Effect.catchDefect(defect =>
-        Effect.as(Effect.logWarning('shared panel changes are not kept in this tab; they are sent as usual', defect), {
+        Effect.as(Effect.logWarning('shared panel changes are not kept in this browser; they are sent as usual', defect), {
           writer: Intent.fresh(),
           save: Effect.void,
         }),

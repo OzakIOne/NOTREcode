@@ -104,10 +104,11 @@ export interface SourceAnswer {
   readonly more?: boolean
   readonly behind?: boolean
   /**
-   * The projects its read could not open at all, each with the reason the board gave (`projects[].error`): their rows are
-   * missing, which the joined list then says instead of leaving them out of the answer.
+   * The projects its read could not open at all, each with its root (`projects[].root`, which no two projects share) and the
+   * reason the board gave (`projects[].error`): their rows are missing, which the joined list then says instead of leaving
+   * them out of the answer.
    */
-  readonly unreadable?: ReadonlyArray<{ readonly name: string; readonly error: string }>
+  readonly unreadable?: ReadonlyArray<{ readonly root: string; readonly name: string; readonly error: string }>
 }
 
 /** The reason a source's stages are the last known ones: its board reads new commits behind the answer. */
@@ -227,11 +228,11 @@ const failedSource = (source: Pick<WorkSource, 'id' | 'title'>, reason: string):
 
 /**
  * A project a source's read could not open, carried the way a failed source is: one status per project, so every view that
- * draws a source's state draws this one too and names the project it could not read. Its id names no source, so two sources
- * reading one board say it once.
+ * draws a source's state draws this one too and names the project it could not read. Its id is the project's root, which no
+ * two projects share: two sources reading one board say it once, and two projects of one folder name never fold into one.
  */
-const unreadableStatus = (each: { readonly name: string; readonly error: string }): SourceStatus => ({
-  id: `project:${each.name}`,
+const unreadableStatus = (each: { readonly root: string; readonly name: string; readonly error: string }): SourceStatus => ({
+  id: `project:${each.root}`,
   title: each.name,
   state: 'failed',
   reason: `Could not read ${each.name}: ${each.error}`,

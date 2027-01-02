@@ -304,11 +304,11 @@ describe('a GitLab pull request as a code source', () => {
       Effect.gen(function* () {
         const criteria = { kind: pullRequestRefKind, olderThanDays: 7, project: null }
         yield* s.read(7)
-        assert.deepStrictEqual(yield* s.kernel.invoke(leftoversScan, criteria), [], 'an open pull request read today is no leftover')
+        assert.deepStrictEqual((yield* s.kernel.invoke(leftoversScan, criteria)).items, [], 'an open pull request read today is no leftover')
 
         s.pulls.set(7, { sha: s.head, base: s.base, state: 'closed' })
         yield* s.read(7)
-        const closed = yield* s.kernel.invoke(leftoversScan, criteria)
+        const closed = (yield* s.kernel.invoke(leftoversScan, criteria)).items
         assert.deepStrictEqual(
           closed.map(row => [row.kind, row.removable, row.detail.startsWith('closed on GitLab')]),
           [[pullRequestRefKind, true, true]],
@@ -319,7 +319,7 @@ describe('a GitLab pull request as a code source', () => {
           [true],
         )
         assert.strictEqual(yield* s.git(s.checkout, 'for-each-ref', 'refs/pr'), '')
-        assert.deepStrictEqual(yield* s.kernel.invoke(leftoversScan, criteria), [], 'the ledger forgot it')
+        assert.deepStrictEqual((yield* s.kernel.invoke(leftoversScan, criteria)).items, [], 'the ledger forgot it')
       }),
     ),
   )

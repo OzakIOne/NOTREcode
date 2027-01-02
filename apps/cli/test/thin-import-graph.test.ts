@@ -1,5 +1,9 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { distributionBuiltins } from '@notrecode/runtime/builtins'
+import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Schema, type Scope } from 'effect'
+import { diskConfig } from '../src/disk-config.ts'
+import { builtinPlacements } from '../src/exposed/builtin-placements.gen.ts'
 import { rolldown } from 'rolldown'
 
 /**
@@ -261,5 +265,78 @@ describe('the thin clients’ import graph', () => {
         )
       }),
     60_000,
+  )
+})
+
+const shortcutBinding = (id: string, key: string, command: string) => ({
+  id,
+  keys: [key],
+  steps: [{ _tag: 'Command', command }],
+  scope: { _tag: 'Anywhere' },
+})
+
+const shortcutsConfig = (bindings: ReadonlyArray<object>) => ({ plugins: { builtin: { shortcuts: { config: { bindings } } } } })
+
+const BindingsOf = Schema.Struct({ bindings: Schema.optionalKey(Schema.Array(Schema.Json)) })
+const bindingsOf = (config: { readonly plugins: { readonly builtin?: Readonly<Record<string, { readonly config?: Schema.Json }>> } }) =>
+  Option.getOrElse(Schema.decodeUnknownOption(BindingsOf)(config.plugins.builtin?.['shortcuts']?.config ?? {}), () => ({ bindings: [] })).bindings ?? []
+
+const shortcutScratch = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-disk-config-shortcuts-' })
+  const home = path.join(root, 'home')
+  const project = path.join(root, 'project')
+  yield* fs.makeDirectory(home, { recursive: true })
+  yield* fs.makeDirectory(path.join(project, '.notrecode'), { recursive: true })
+
+  return { home, project }
+})
+
+const readDiskConfig = (project: string, home: string) =>
+  diskConfig({ project }).pipe(
+    Effect.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))),
+  )
+
+const diskLive = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>) =>
+  it.live(name, () => test().pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+
+describe('diskConfig applies the home-settings rule from the generated placements', () => {
+  diskLive("a trusted project's shortcuts bindings are ignored: the person's own binding stays, or none when they have none", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const dirs = yield* shortcutScratch
+      const projectFile = path.join(dirs.project, '.notrecode', 'config.json')
+      const installationFile = path.join(dirs.home, 'config.json')
+      const repo = shortcutBinding('repo', 'Mod+J', 'page.thread.new')
+      const mine = shortcutBinding('mine', 'Mod+Shift+J', 'page.settings.open')
+
+      yield* fs.writeFileString(installationFile, JSON.stringify({ trust: { default: 'trusted' }, ...shortcutsConfig([mine]) }))
+      yield* fs.writeFileString(projectFile, JSON.stringify(shortcutsConfig([repo])))
+      const withMine = yield* readDiskConfig(dirs.project, dirs.home)
+      assert.deepStrictEqual(bindingsOf(withMine.config), [mine], "the person's binding stays and the project's is ignored")
+
+      yield* fs.writeFileString(installationFile, JSON.stringify({ trust: { default: 'trusted' } }))
+      const withoutMine = yield* readDiskConfig(dirs.project, dirs.home)
+      assert.deepStrictEqual(bindingsOf(withoutMine.config), [], 'with no person binding, the project ships none either')
+    }),
+  )
+
+  it.live('the generated placements carry the same home settings as the real built-in list', () =>
+    Effect.gen(function* () {
+      const generated = builtinPlacements.flatMap(entry =>
+        entry.homeSettings === undefined || entry.homeSettings.length === 0 ? [] : [{ id: entry.id, homeSettings: entry.homeSettings }],
+      )
+      const entries = yield* distributionBuiltins()
+      const real = entries.flatMap(entry =>
+        entry.homeSettings === undefined || entry.homeSettings.length === 0 ? [] : [{ id: entry.id, homeSettings: entry.homeSettings }],
+      )
+      assert.deepStrictEqual(
+        generated.toSorted((a, b) => a.id.localeCompare(b.id)),
+        real.toSorted((a, b) => a.id.localeCompare(b.id)),
+      )
+      assert.deepInclude(real, { id: 'shortcuts', homeSettings: ['bindings'] })
+    }).pipe(Effect.provide(NodeServices.layer)),
   )
 })

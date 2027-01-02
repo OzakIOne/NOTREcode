@@ -231,7 +231,7 @@ export const ProviderModels = Schema.Struct({
 })
 export type ProviderModels = typeof ProviderModels.Type
 
-export const ProviderRef = Schema.Struct({
+const ProviderRef = Schema.Struct({
   kind: AccountKind.annotate({ description: 'The provider: `claude`, `codex`, `opencode`, `copilot`, `vibe` or `antigravity`.' }),
 })
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
 import { createRegistry } from '@notrecode/docklayout/ui/body'
+import { replayStepsReady } from '@notrecode/threads/web/thread-view-part'
 import { makeDialogHost } from '@notrecode/ui-control/dialog'
 import { Effect } from 'effect'
 import { pageActions } from '../src/web/shell-actions.ts'
@@ -123,7 +124,9 @@ describe('following someone who replays', () => {
       .flatMap(command => (command._tag === 'Interrupt' ? [] : [[command.name, command.args] as const]))
       .filter(([name]) => name === 'RevealFollowed')
 
-  it('following someone who replays opens the same replay at their playhead, never a scroll', () => {
+  it('following someone who replays opens the same replay at their playhead, never a scroll', async () => {
+    // The replay's steps are a chunk of their own: a page fetches it with the first event, this test before it.
+    await Effect.runPromise(replayStepsReady)
     const following = update.update(update.init('').model, ShellMessage.Followed({ participant: 'alice', name: 'Alice' })).model
     const moved = update.update(following, ShellMessage.FollowMoved({ thread: 't2', panel: 'replay', anchor: 'm-7:call-1', shared: null }))
     assert.strictEqual(ShellRead.currentThreadId(moved.model), 't2')

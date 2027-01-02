@@ -1,6 +1,6 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversReap, leftoversScan, NotDueReports } from '@notrecode/leftovers/contracts'
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { Clock, Effect } from 'effect'
 import type { Coordinator } from './coordinator.ts'
@@ -21,12 +21,12 @@ type Criteria = { readonly olderThanDays: number; readonly project: string | nul
 const scan = (coordinator: Coordinator) => (criteria: Criteria) =>
   Effect.gen(function* () {
     // A run directory names no thread, so a thread's own list has none.
-    if ((criteria.thread ?? null) !== null) return []
+    if ((criteria.thread ?? null) !== null) return { items: [], notDue: NotDueReports.none }
     const now = yield* Clock.currentTimeMillis
     const cutoff = now - criteria.olderThanDays * dayMillis
     const workers = yield* coordinator.liveWorkers
 
-    return workers.flatMap((worker): ReadonlyArray<Leftover> =>
+    const items = workers.flatMap((worker): ReadonlyArray<Leftover> =>
       worker.runs
         .filter(run => !run.active && run.mtimeMs <= cutoff)
         .map(run => ({
@@ -41,6 +41,10 @@ const scan = (coordinator: Coordinator) => (criteria: Criteria) =>
           ownerGone: true,
         })),
     )
+    // An idle run folder younger than the grace period may still be released by the run that owns it.
+    const waiting = workers.flatMap(worker => worker.runs.filter(run => !run.active && run.mtimeMs > cutoff).map(run => run.mtimeMs))
+
+    return { items, notDue: NotDueReports.from(waiting, criteria.olderThanDays) }
   }).pipe(Effect.withSpan('leftovers scan worker runs'), Effect.mapError(leftoverFailure))
 
 /**
@@ -52,7 +56,7 @@ const scan = (coordinator: Coordinator) => (criteria: Criteria) =>
  */
 const reap = (coordinator: Coordinator) => (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
   Effect.gen(function* () {
-    const fresh = yield* scan(coordinator)(input)
+    const fresh = (yield* scan(coordinator)(input)).items
     const byId = new Map(fresh.map(item => [item.id, item]))
     return yield* Effect.forEach(
       input.ids,

@@ -1,8 +1,8 @@
 import { contributeEach, type EachContribution } from '@notrecode/kernel/contribution'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
-import { sharedPanelsSeenOf } from '@notrecode/runtime-contracts/shared-panels'
-import { Clock, Effect, Schema } from 'effect'
+import { type PanelReading, sharedPanelsKinds, sharedPanelsSeenOf } from '@notrecode/runtime-contracts/shared-panels'
+import { Clock, Effect, Option, Schema } from 'effect'
 import type { HeardRow, SharedPanelStore } from './store.ts'
 
 /**
@@ -10,7 +10,8 @@ import type { HeardRow, SharedPanelStore } from './store.ts'
  * runtime context (`agent.context.inject`) per panel somebody else changed, with the keys, who changed them and the
  * revision of that change, never a value. The loop posts an entry only when its text changed since it last told that
  * agent; the text changes only after a newer change by somebody else, so the agent's own writes post nothing and an
- * unchanged panel posts nothing again.
+ * unchanged panel posts nothing again. Each entry also carries the same change as one line a person reads (`summary`),
+ * which the loop's row draws in place of the agent's own text.
  */
 
 /** Changes this close to a panel's newest change by somebody else are told together. */
@@ -19,8 +20,8 @@ const burstMillis = 10 * 60_000
 const quietMillis = 30_000
 /** The notices kept to compare with, one per thread, agent and panel; past it the least recently told is forgotten. */
 const toldKept = 2_000
-/** What a failed presence answer stands for: nobody is shown. */
-const nobodySeen: typeof sharedPanelsSeenOf.output.Type = { seen: [] }
+/** What a failed presence answer stands for: nobody is shown, with presence still having the say. */
+const nobodySeen: typeof sharedPanelsSeenOf.output.Type = { seen: [], byPresence: true }
 /** The panels one step hears of, the most recently changed first. */
 const panelsTold = 10
 /** The keys one notice names; the rest is a count. */
@@ -34,6 +35,7 @@ const keyChars = 60
 interface Told {
   readonly thread: string
   readonly text: string
+  readonly summary: string
   readonly at: number
   readonly revision: number
 }
@@ -42,6 +44,8 @@ interface Notice {
   readonly kind: 'shared-panel'
   readonly key: string
   readonly text: string
+  /** The same change as the one line a person reads; the agent reads `text`. */
+  readonly summary: string
   readonly source: string
 }
 
@@ -60,16 +64,21 @@ const quoted = (key: string) => JSON.stringify(key.length > keyChars ? `${key.sl
 const listed = (items: ReadonlyArray<string>) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`)
 
 /**
- * The text of one panel's notice, from its rows by others, newest first. A key of a person's own values is counted, never
- * named with who changed it, so nobody reads when a person chose.
+ * What one panel's rows by somebody else say: the newest change, the keys nobody owns, how many own values of people
+ * changed, and who changed the keys, as a name or as the page open in their browser.
  */
-const noticeText = (input: {
-  readonly thread: string
+interface Reading {
+  readonly newest: HeardRow
+  readonly keys: ReadonlyArray<string>
+  readonly own: number
+  readonly who: ReadonlyArray<string>
+}
+
+const readingOf = (input: {
   readonly kind: string
-  readonly panel: string
   readonly rows: ReadonlyArray<HeardRow>
   readonly nameOf: (writer: string) => string
-}) => {
+}): Reading | undefined => {
   const newest = input.rows[0]
   if (newest === undefined) return undefined
   const burst = input.rows.filter(row => row.updated_at >= newest.updated_at - burstMillis)
@@ -84,6 +93,15 @@ const noticeText = (input: {
       ),
     ),
   ]
+  return { newest, keys, own, who }
+}
+
+/**
+ * The text of one panel's notice, as the agent reads it. A key of a person's own values is counted, never named with who
+ * changed it, so nobody reads when a person chose.
+ */
+const noticeText = (input: { readonly thread: string; readonly kind: string; readonly panel: string; readonly reading: Reading }) => {
+  const { newest, keys, own, who } = input.reading
   const more = keys.length > keysTold ? ` and ${keys.length - keysTold} more keys` : ''
   const changed = keys.length === 0 ? [] : [`${listed(who)} changed ${keys.slice(0, keysTold).map(quoted).join(', ')}${more}.`]
   const counted = own === 0 ? [] : [`${own} ${own === 1 ? 'own value of a person' : 'own values of people'} changed.`]
@@ -97,6 +115,96 @@ const noticeText = (input: {
     `Read the values with sharedPanels.get ${call}.`,
   ].join(' ')
 }
+
+/** The keys of a summary, without the JSON quotes of the agent's text, at most `keysTold` of them then a count. */
+const namedKeys = (keys: ReadonlyArray<string>) =>
+  keys.length <= keysTold ? listed(keys) : `${keys.slice(0, keysTold).join(', ')} and ${keys.length - keysTold} more`
+
+/** The row of words that reads `key`: the longest start of the kind's own wins, and a key it names none of reads as itself. */
+const wordsRow = (reads: PanelReading, key: string) =>
+  reads.words.filter(row => key.startsWith(row.start)).toSorted((one, two) => two.start.length - one.start.length)[0]
+
+/** Whether a kind keeps `key` for itself: an exact key it hides, or the start of one. */
+const hiddenIn = (reads: PanelReading, key: string) => reads.hidden.some(hidden => key === hidden || key.startsWith(hidden))
+
+/**
+ * The changed keys of a declared kind as the phrases a person reads, in the order they changed: "changed towels and
+ * torch", "answered Canary". The key holding the labels somebody picked reads its newest label, never the key.
+ */
+const phrasesOf = (input: { readonly reads: PanelReading; readonly keys: ReadonlyArray<string>; readonly picked: string | undefined }) => {
+  const grouped = new Map<string, Array<string>>()
+  for (const key of input.keys) {
+    if (hiddenIn(input.reads, key)) continue
+    const row = wordsRow(input.reads, key)
+    const words = row?.words ?? 'changed'
+    const rest = row === undefined ? key : key.slice(row.start.length)
+    const names = grouped.get(words) ?? []
+    const name = key === input.reads.picked && input.picked !== undefined ? input.picked : rest
+    if (name !== '') names.push(name)
+    grouped.set(words, names)
+  }
+
+  return [...grouped].map(([words, names]) => (names.length === 0 ? words : `${words} ${namedKeys(names)}`))
+}
+
+/** What a person reads of the keys of one notice: the words of the kind when it declares them, its keys otherwise. */
+const changedOf = (input: { readonly reading: Reading; readonly reads: PanelReading | undefined; readonly picked: string | undefined }): string => {
+  const who = listed(input.reading.who)
+  if (input.reads === undefined) return `${who} changed ${namedKeys(input.reading.keys)}`
+  const phrases = phrasesOf({ reads: input.reads, keys: input.reading.keys, picked: input.picked })
+  // Every key hid: the person still changed the panel, in its own word for what it is.
+  return phrases.length === 0 ? `${who} changed the ${input.reads.noun}` : `${who} ${listed(phrases)}`
+}
+
+/**
+ * The same change as the one line a person reads in the thread, "Sam changed jackets, torch and towels · revision 3": who
+ * changed, which keys, and how many of somebody's own values, never which own value is whose. A kind that declares how
+ * its keys read says them in its own words and leaves out the keys it keeps for itself, and the newest label somebody
+ * picked stands after its word ("Sam answered Canary").
+ */
+const summaryText = (input: { readonly reading: Reading; readonly reads: PanelReading | undefined; readonly picked: string | undefined }) => {
+  const { reading } = input
+  const said = reading.keys.length === 0 ? [] : [changedOf(input)]
+  const counted = reading.own === 0 ? [] : [`${reading.own} ${reading.own === 1 ? 'own value of a person' : 'own values of people'} changed`]
+
+  return [...said, ...counted, `revision ${reading.newest.revision}`].join(' · ')
+}
+
+/** What each kind that declares how its keys read says; a kind that declares nothing is not in it. */
+const kindReadings = Effect.fn('shared-panels kind readings')(function* () {
+  const kernel = yield* Kernel
+  if (!(yield* isLoaded(kernel, sharedPanelsKinds.id))) return new Map<string, PanelReading>()
+  const declared = yield* kernel
+    .invoke(sharedPanelsKinds, {})
+    .pipe(Effect.orElseSucceed((): ReadonlyArray<(typeof sharedPanelsKinds.output.Type)[number]> => []))
+
+  return new Map(declared.flatMap(each => (each.reads === null ? [] : [[each.kind, each.reads] as const])))
+})
+
+/** The value of the key a kind holds the labels somebody picked in: an array of words, oldest first. */
+const PickedLabels = Schema.Array(Schema.String)
+
+/**
+ * The newest label somebody picked on a panel, read from the panel itself: only when the kind says which key holds them
+ * and that key changed, so the line says what was picked rather than which key it sits in.
+ */
+const pickedIn = Effect.fn('shared-panels picked label')(function* (input: {
+  readonly store: SharedPanelStore
+  readonly thread: string
+  readonly kind: string
+  readonly panel: string
+  readonly reading: Reading
+  readonly reads: PanelReading
+}) {
+  const key = input.reads.picked
+  if (key === null || !input.reading.keys.includes(key)) return undefined
+  const entries = yield* input.store
+    .entries({ scope: 'thread', owner: input.thread, kind: input.kind, panel: input.panel, keys: [key], after: 0 })
+    .pipe(Effect.orElseSucceed((): ReadonlyArray<{ readonly value?: Schema.Json | undefined }> => []))
+  const labels = Schema.decodeUnknownOption(PickedLabels)(entries[0]?.value)
+
+  return Option.getOrUndefined(Option.map(labels, words => words.at(-1)))
+})
 
 /** Resolve only the caller behind a plugin write. A plugin id may also be a person's id. */
 const namesOf = Effect.fn('shared-panels writer names')(function* (writers: ReadonlyArray<string>) {
@@ -124,14 +232,16 @@ const namesOf = Effect.fn('shared-panels writer names')(function* (writers: Read
         )
   const byId = new Map(profiles.map(profile => [profile.participant, profile]))
   // A person is named only when they show where they are, by the rule of `sharedPanels.seen`: who hides stays somebody.
+  // Without a presence service nobody is shown because it does not know who hides, so the record itself names its
+  // writer instead; an answer presence failed to give still gates, since the person it cannot vouch for may hide.
   const people = [...identities].flatMap(([writer, [id, installation]]) => (byId.get(id)?.kind === 'agent' ? [] : [{ writer, id, installation }]))
-  const { seen } =
+  const { seen, byPresence } =
     people.length === 0
-      ? { seen: [] }
+      ? { seen: [], byPresence: true }
       : yield* kernel
           .invoke(sharedPanelsSeenOf, { people: people.slice(0, 100).map(({ id, installation }) => ({ id, installation })) })
           .pipe(Effect.orElseSucceed(() => nobodySeen))
-  const shown = new Set(people.filter((_, index) => seen[index] === true).map(each => each.writer))
+  const shown = new Set(people.filter((_, index) => !byPresence || seen[index] === true).map(each => each.writer))
 
   const callerName = (writer: string) => {
     const identity = identities.get(writer)
@@ -164,31 +274,42 @@ const makeHearing = (store: SharedPanelStore) => {
     }
     const panels = [...byPanel.values()].toSorted((one, two) => (two[0]?.updated_at ?? 0) - (one[0]?.updated_at ?? 0)).slice(0, panelsTold)
     const nameOf = yield* namesOf([...new Set(panels.flatMap(each => each.map(row => row.writer)))])
+    const readings = yield* kindReadings()
     const now = yield* Clock.currentTimeMillis
 
-    return panels.flatMap((panelRows): ReadonlyArray<Notice> => {
-      const first = panelRows[0]
-      if (first === undefined) return []
-      const fresh = noticeText({ thread, kind: first.kind, panel: first.panel, rows: panelRows, nameOf })
-      if (fresh === undefined) return []
-      const key = `${first.kind} ${first.panel}`
-      const memo = JSON.stringify([thread, agent, key])
-      const before = told.get(memo)
-      // Only a newer change by somebody else makes a new notice: the agent's own write over their key changes the rows
-      // read but tells nothing. A newer one waits until the last notice is `quietMillis` old.
-      const kept = before !== undefined && (first.revision <= before.revision || now - before.at < quietMillis)
-      const text = kept ? before.text : fresh
-      if (!kept) {
-        told.delete(memo)
-        told.set(memo, { thread, text, at: now, revision: first.revision })
-        for (const oldest of told.keys()) {
-          if (told.size <= toldKept) break
-          told.delete(oldest)
+    const noticed = yield* Effect.forEach(panels, panelRows =>
+      Effect.gen(function* () {
+        const first = panelRows[0]
+        if (first === undefined) return []
+        const reading = readingOf({ kind: first.kind, rows: panelRows, nameOf })
+        if (reading === undefined) return []
+        const reads = readings.get(first.kind)
+        const picked = reads === undefined ? undefined : yield* pickedIn({ store, thread, kind: first.kind, panel: first.panel, reading, reads })
+        const fresh = {
+          text: noticeText({ thread, kind: first.kind, panel: first.panel, reading }),
+          summary: summaryText({ reading, reads, picked }),
         }
-      }
+        const key = `${first.kind} ${first.panel}`
+        const memo = JSON.stringify([thread, agent, key])
+        const before = told.get(memo)
+        // Only a newer change by somebody else makes a new notice: the agent's own write over their key changes the rows
+        // read but tells nothing. A newer one waits until the last notice is `quietMillis` old.
+        const kept = before !== undefined && (first.revision <= before.revision || now - before.at < quietMillis)
+        const said = kept ? before : { ...fresh, at: now, revision: first.revision }
+        if (!kept) {
+          told.delete(memo)
+          told.set(memo, { thread, ...said })
+          for (const oldest of told.keys()) {
+            if (told.size <= toldKept) break
+            told.delete(oldest)
+          }
+        }
 
-      return [{ kind: 'shared-panel', key, text, source: '@notrecode/shared-panels' }]
-    })
+        return [{ kind: 'shared-panel' as const, key, text: said.text, summary: said.summary, source: '@notrecode/shared-panels' }]
+      }),
+    )
+
+    return noticed.flat()
   })
 
   const contributions: ReadonlyArray<EachContribution> = [

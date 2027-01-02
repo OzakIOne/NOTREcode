@@ -377,7 +377,7 @@ const styles = {
   /** What a removed or added line becomes once applied: the archive or a new note, said at the line's end. */
   folding: css.class({ display: '-webkit-box', overflow: 'hidden', $raw: { WebkitLineClamp: '3', WebkitBoxOrient: 'vertical' } }),
   unfolded: css.class({ display: 'block' }),
-  fate: css.class({ alignSelf: 'start', color: 'fg-muted', fontSize: '2xs', whiteSpace: 'nowrap', $raw: { lineHeight: '20px' } }),
+  fate: css.class({ alignSelf: 'start', color: 'fg-muted', fontSize: '2xs', whiteSpace: 'nowrap', lineHeight: 'label' }),
   done: css.class({ color: 'fg', fontSize: 'sm', fontWeight: 'medium', whiteSpace: 'nowrap' }),
   folded: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, rowGap: 0.25 }),
   item: css.class({

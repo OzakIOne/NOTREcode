@@ -127,7 +127,8 @@ const styles = {
       borderBottomWidth: 0,
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,
-      $raw: { paddingBottom: 'env(safe-area-inset-bottom)' },
+      // The sheet's last row keeps clear of the home indicator, which the preset's `safe-bottom` token carries.
+      paddingBottom: 'safe-bottom',
     },
   }),
   frame: css.class({ display: 'flex', flexDirection: 'column', minHeight: 0 }),

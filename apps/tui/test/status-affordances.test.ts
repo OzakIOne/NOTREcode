@@ -196,4 +196,16 @@ describe('a contributed status item', () => {
     tui.send({ _tag: 'StatusItemsLoaded', thread: tui.model.selected, items: [{ id: 'watchtower.new', text: 'Watchtower · 3 new', tone: 'accent' }] })
     assert.deepStrictEqual(tui.model.statusItems, [{ id: 'watchtower.new', text: 'Watchtower · 3 new', tone: 'accent' }])
   })
+
+  it('is read again when the run it counts starts or parks, not only when one ends', () => {
+    // A run's state is what the bar's chip counts (`runs.statusLines`, which names `runs.watchLifecycle` as its trigger):
+    // read only at the end, the line keeps whatever the run was when it was last read, which is the queue it sat in.
+    const started = makeRawDriver(base({ run: { runId: 'r1', state: 'queued', step: 0 } }))
+    started.send({ _tag: 'RunState', runId: 'r1', state: 'running', reason: null })
+    assert.include(operations(started), 'LoadStatusItems', 'the bar learns the run started')
+
+    const parked = makeRawDriver(base({ run: { runId: 'r1', state: 'running', step: 1 } }))
+    parked.send({ _tag: 'RunState', runId: 'r1', state: 'waiting', reason: null })
+    assert.include(operations(parked), 'LoadStatusItems', 'and that it parked on an event')
+  })
 })

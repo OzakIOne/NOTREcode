@@ -58,10 +58,14 @@ export interface TeamThread {
   readonly level: TeamVisibilityLevel
 }
 
-/** The run a teammate may see: its id and state, and nothing of its input or output. */
+/**
+ * The run a teammate may see: its id and state, and nothing of its input or output. `heldUntrusted` is the one hold it may
+ * name: nobody trusts the project that turn runs in yet, so trusting it is the whole wait, and a teammate's row can say so.
+ */
 export interface FeedRun {
   readonly id: string
   readonly status: string
+  readonly heldUntrusted?: boolean
 }
 
 /** One row of `team.feed`, in the shape the contract answers: never a message, never a hint of a private thread. */
@@ -129,6 +133,21 @@ export class Feed {
         attended: attendance.attended,
       }
     })
+
+  /**
+   * The run one of this installation's threads reports, from the `runs.list` row that describes it: its id and state, and
+   * the hold when the only thing keeping its turn back is that nobody trusts its project yet. A hold for another reason,
+   * and a run of no hold, carry no flag: the teammate's row keeps the run's own words.
+   */
+  static readonly runOf = (row: {
+    readonly runId: string
+    readonly state: string
+    readonly held?: { readonly untrusted?: boolean | undefined } | undefined
+  }): FeedRun => ({
+    id: row.runId,
+    status: row.state,
+    ...(row.held?.untrusted === true ? { heldUntrusted: true } : {}),
+  })
 
   /** Newest first, one row per thread: two installations answering about the same thread never double it. */
   static readonly merge = (rows: ReadonlyArray<FeedRow>): ReadonlyArray<FeedRow> => {

@@ -6,7 +6,7 @@ import { type CatalogRefresh, CatalogRefreshFailed, type ModelLimits, type Price
 import { dollarsPerMillion } from './provider.ts'
 
 /** One model the catalog knows: what a call may take and give back, and what it costs. */
-export interface CatalogRow {
+interface CatalogRow {
   readonly id: string
   readonly limits: ModelLimits
   readonly price: Price | null

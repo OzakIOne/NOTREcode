@@ -25,6 +25,16 @@ const store = (kernel: KernelShape, thread: string, text: string) =>
     Effect.map(stored => stored.id),
   )
 
+/**
+ * A page an agent stores: the tool call names no thread, so the row keeps none and the put notes the page on the thread the
+ * call is scoped to (`pages.ts`). The card's report then comes from that thread.
+ */
+const storeAsAgent = (kernel: KernelShape, thread: string, text: string) =>
+  kernel.invoke(artifactsPut, { text, mediaType: 'text/html' }).pipe(
+    withInvocation({ ...alice, scope: { thread } }),
+    Effect.map(stored => stored.id),
+  )
+
 const trip = Effect.gen(function* () {
   const kernel = yield* artifactsKernel({ scratch: yield* scratch, providers: [sharedPanelsPlugin()] })
   const { id: thread } = yield* kernel.invoke(threadsCreate, { title: 'Trip' }).pipe(withInvocation(alice))
@@ -123,6 +133,36 @@ describe('what a page reported', () => {
         // A new day frees the listed pages: the page refused yesterday is listed today.
         yield* TestClock.adjust('1 day')
         assert.strictEqual((yield* report(over, 'Error: over the limit')).count, 1)
+      }),
+    ),
+  )
+
+  it.effect('a page an agent stored without naming its thread reports to the thread that holds it', () =>
+    run(
+      Effect.gen(function* () {
+        const { kernel, thread } = yield* trip
+        // The agent's put names no thread: the row keeps none, and the page is noted on the thread the call ran in.
+        const agentPage = yield* storeAsAgent(kernel, thread, `${page()}<p>agent</p>`)
+        const reported = yield* kernel
+          .invoke(artifactsPageErrorsReport, { thread, artifact: agentPage, kind: 'error', text: 'Error: the agent page failed' })
+          .pipe(withInvocation(alice))
+        assert.strictEqual(reported.count, 1, 'the count reaches the card of the page an agent stored')
+        assert.strictEqual((yield* kernel.invoke(artifactsPageErrorsGet, { thread, artifact: agentPage }).pipe(withInvocation(alice))).count, 1)
+      }),
+    ),
+  )
+
+  it.effect('a page another thread holds is still refused a report, also when its row names no thread', () =>
+    run(
+      Effect.gen(function* () {
+        const { kernel, thread } = yield* trip
+        const other = yield* kernel.invoke(threadsCreate, { title: 'Other' }).pipe(withInvocation(alice))
+        const foreign = yield* storeAsAgent(kernel, other.id, `${page()}<p>foreign</p>`)
+        const refused = yield* kernel
+          .invoke(artifactsPageErrorsReport, { thread, artifact: foreign, kind: 'error', text: 'Error: another thread' })
+          .pipe(withInvocation(alice), Effect.flip)
+        assert.strictEqual(refused._tag, 'ArtifactNotFound', 'the page belongs to the other thread, and it is not named on the row')
+        assert.strictEqual((yield* kernel.invoke(artifactsPageErrorsGet, { thread, artifact: foreign }).pipe(withInvocation(alice))).count, 0)
       }),
     ),
   )

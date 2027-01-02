@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "file": "plugins/threads/test/reading-kept-orders.system.test.ts",
+      "name": null,
+      "owner": "orchestrator",
+      "since": "2027-01-02",
+      "reason": "not shown to be a product fault and not measurable on the fleet: all four orders failed twice on a test host (runs e4003be17bea56d9, 7ef4b42def0edd20) before their first check, because the harness waits for 11 animation frames and the page, visible, delivered 2 to 4 in 20 s, while reading-kept-jump.system.test.ts (same harness, same 3000-message thread) passed 11 tests on the same host minutes later (c8efbd441f5e8491); in two cases the [data-part=\"thread-own\"] button it presses was missing or display none, so the jump never ran; no case reached a place check, so nothing says the jumped-to message moves. The assertions stay",
+      "issue": "plans/17-verification-debt.md RED13"
+    },
+    {
       "file": "apps/web/test/scene-layout-probes.system.test.ts",
       "name": "the 390 px layout probe > every mountable scene keeps 44 px targets, no sideways scroll and a focus ring at 390 px, beyond the frozen offenders",
       "owner": "landing lead",
@@ -263,6 +271,14 @@
       "since": "2027-01-01",
       "reason": "alone on a fleet host it failed its own 400 s limit and ended only after 1,571 s; an earlier run was cut at 600 s. It gives no verdict on the reads; why it takes so long is not known. The assertions stay",
       "issue": "plans/17-verification-debt.md Q66"
+    },
+    {
+      "file": "packages/transport/test/browser-safe-server.test.ts",
+      "name": "transport server entry > `/server` points at the browser-safe entry, and the root entry keeps the Node bindings",
+      "owner": "orchestrator",
+      "since": "2027-01-02",
+      "reason": "load only: its 10 s limit ran out under the preflight's parallel load twice (runs 87b3aadd5a0221bf and 4384d359809d5203); alone it passes on main (unit run 6d027143b468c0ab, 2 tests) and on the change (a54cfeef3c571010). No product fault is shown. The assertions stay",
+      "issue": "plans/17-verification-debt.md RED14"
     }
   ]
 }

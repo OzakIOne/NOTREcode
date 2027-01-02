@@ -4,10 +4,10 @@ import { Deferred, Effect, Fiber, Option } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { Layout } from '../src/app/layout.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { demoPlugin, makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'inbox'])
+await loadedBoot()
 
 const sgrMouse = (code: number, x: number, y: number, final: 'M' | 'm' = 'M'): ReadonlyArray<Terminal.UserInput> => [
   { input: Option.none(), key: { name: 'undefined', ctrl: false, meta: false, shift: false } },
@@ -36,7 +36,6 @@ describe('overlays, the inbox screen and mouse', () => {
             home,
             project: null,
             capabilities: ['models', 'agent-loop'],
-            onlyBuiltins: builtins,
             plugins: [demoPlugin(yield* Deferred.make<void>())],
             scripted: [{ toolCalls: [{ name: 'demo_touch', params: { name: 'a.txt' } }] }, { text: ['Understood, leaving it.'] }],
           })

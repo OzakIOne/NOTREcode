@@ -12,10 +12,12 @@ const frozen: ReadonlyMap<string, number> = new Map([
   ['packages/runtime-contracts/src/mcp-server-asks.ts', 2],
   ['packages/runtime-contracts/src/settings-rehearsal.ts', 1],
   ['packages/runtime/src/approved-changes.ts', 1],
-  ['packages/runtime/src/person-settings.ts', 2],
+  ['packages/runtime/src/person-settings.ts', 1],
   ['packages/runtime/src/restart-asks.ts', 1],
   ['packages/storage/src/plugin-kv.ts', 1],
-  ['plugins/agent-browser/src/plugin.ts', 3],
+  ['plugins/agent-browser/src/plugin.ts', 2],
+  // It refuses nobody: it only decides whether a mode change is remembered for the folder, and an agent's never is (#247).
+  ['plugins/agent-loop/src/contributions/settings.ts', 1],
   ['plugins/agent-loop/src/contributions/steering.ts', 1],
   ['plugins/agent-loop/src/contributions/thread-route.ts', 1],
   ['plugins/agent-loop/src/contributions/turns.ts', 2],
@@ -41,7 +43,7 @@ const frozen: ReadonlyMap<string, number> = new Map([
   ['plugins/paired-servers/src/server-thread-routes.ts', 1],
   ['plugins/plans/src/run-kind.ts', 2],
   ['plugins/plugin-manager/src/conformance.ts', 1],
-  ['plugins/plugin-manager/src/manager.ts', 5],
+  ['plugins/plugin-manager/src/manager.ts', 4],
   ['plugins/plugin-manager/src/onboarding.ts', 1],
   ['plugins/project-checks/src/plugin.ts', 1],
   ['plugins/prompt-stash/src/plugin.ts', 1],
@@ -54,7 +56,6 @@ const frozen: ReadonlyMap<string, number> = new Map([
   ['plugins/tools-core/src/reading-shell.ts', 1],
   ['plugins/tools-core/src/shell.ts', 1],
   ['plugins/tui-mcp/src/channel.ts', 2],
-  ['plugins/web-auth/src/plugin.ts', 1],
   ['plugins/webmcp/src/pages.ts', 1],
 ])
 

@@ -4,10 +4,10 @@ import { assert, describe, it } from '@effect/vitest'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
 import { Effect } from 'effect'
 import { PathOutsideWorkspace } from '../src/contracts.ts'
-import { CopyPath, FilePageMessage, FilePageNoDeps, GatherFiles, ReadFile, refusal, SaveFile, Shown } from '../src/ui/file-page.ts'
+import { CopyPath, FilePageMessage, FilePageNoDeps, GatherFiles, OpenInBrowser, ReadFile, refusal, SaveFile, Shown } from '../src/ui/file-page.ts'
 
-const opened = (path: string, shown: typeof Shown.Type) =>
-  Effect.map(HtmlScene.make(FilePageNoDeps, { path, thread: 't1' }), s =>
+const opened = (path: string, shown: typeof Shown.Type, local = false) =>
+  Effect.map(HtmlScene.make(FilePageNoDeps, { path, thread: 't1', local }), s =>
     s.expectExact(ReadFile.make({ path, thread: 't1' })).resolve(ReadFile, FilePageMessage.Read({ shown })),
   )
 
@@ -19,13 +19,30 @@ describe('a file in a browser tab of its own', () => {
       s.expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
       s.expectMount(SandboxedPage.drawnFile({ label: 'one.html', source: '<p>one</p>' }))
       s.expect(Locator.attr('data-file-page', 'missing')).toBeAbsent()
+      s.expect(HtmlLocator.role('button', { name: 'Open in browser' })).toBeAbsent()
     }),
   )
 
-  it.effect('reads the files beside a page before it draws it, and says in one line what is missing', () =>
+  it.effect("opens the page itself from disk on the server's own machine, and says why when it cannot", () =>
     Effect.gen(function* () {
-      const source = '<img src="one.png">'
-      const s = yield* opened('/w/.tmp/one.html', Shown.Gathering({ source }))
+      const s = yield* opened('/w/.tmp/one.html', Shown.Page({ source: '<p>one</p>', missing: [] }), true)
+      s.expectMount(SandboxedPage.drawnFile({ label: 'one.html', source: '<p>one</p>' }))
+      s.click(HtmlLocator.role('button', { name: 'Open in browser' }))
+        .expectExact(OpenInBrowser.make({ path: '/w/.tmp/one.html', thread: 't1' }))
+        .resolve(OpenInBrowser, FilePageMessage.Opened({ problem: 'The page is outside this project.' }))
+        .expect(Locator.attr('data-file-page', 'bar'))
+        .toHaveText(/The page is outside this project/u)
+    }),
+  )
+
+  it.effect('draws the text of a page at once, its pictures when they are in, and says in one line what is missing', () =>
+    Effect.gen(function* () {
+      const source = '<img src="one.png"><p>words</p>'
+      // What `FilesBeside.draft` makes of it (its own test): the picture empty until it is read.
+      const draft =
+        '<html><head></head><body><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><p>words</p></body></html>'
+      const s = yield* opened('/w/.tmp/one.html', Shown.Gathering({ source, draft }))
+      s.expectMount(SandboxedPage.drawnFile({ label: 'one.html', source: draft }))
       s.expectExact(GatherFiles.make({ path: '/w/.tmp/one.html', thread: 't1', source })).resolve(
         GatherFiles,
         FilePageMessage.Read({

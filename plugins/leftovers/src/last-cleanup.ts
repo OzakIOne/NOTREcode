@@ -64,6 +64,19 @@ const freed = (last: LastCleanup): string => {
   return parts.filter(part => part !== '').join(', ')
 }
 
+/**
+ * Why nothing went out, in the one clause the person asked for: what the grace period kept back and when the next of
+ * those is due. Empty when everything it saw was due, so a sweep that found nothing to remove says only that.
+ */
+const waiting = (last: LastCleanup, now: number): string => {
+  if (last.notDue === 0) return ''
+  const due = last.nextDueAt === null ? '' : `, the next is due on ${TextKit.date({ at: last.nextDueAt, now })}`
+
+  return last.removed.length === 0 && last.refused.length === 0
+    ? `: none was due yet${due}`
+    : `; ${TextKit.plural({ count: last.notDue, one: 'leftover' })} not due yet${due}`
+}
+
 /** The state in one or two sentences: the CLI and Settings show these same words. */
 const words = (input: { readonly on: boolean; readonly last: LastCleanup | null; readonly now: number }): string => {
   const { on, last, now } = input
@@ -71,7 +84,7 @@ const words = (input: { readonly on: boolean; readonly last: LastCleanup | null;
     return on ? 'Automatic clean-up is on. None has finished yet: the first runs a few minutes after the server starts.' : 'Automatic clean-up is off.'
   const removed = last.removed.length === 0 ? 'removed nothing' : `removed ${String(last.removed.length)} (${freed(last)})`
   const refused = last.refused.length === 0 ? '' : `, could not remove ${String(last.refused.length)}`
-  const said = `Last automatic clean-up ${TextKit.moment({ at: last.finishedAt, now })}: looked at ${TextKit.plural({ count: last.listed, one: 'leftover' })}, ${removed}${refused}.`
+  const said = `Last automatic clean-up ${TextKit.moment({ at: last.finishedAt, now })}: looked at ${TextKit.plural({ count: last.listed, one: 'leftover' })}, ${removed}${refused}${waiting(last, now)}.`
 
   return on ? said : `${said} It is off now.`
 }

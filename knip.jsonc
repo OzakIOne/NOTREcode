@@ -180,6 +180,11 @@
       // so no module imports them.
       "entry": ["fixtures/*.mjs"],
     },
+    "packages/runtime-contracts": {
+      // `test/fixtures/messages/bun.ts` is the script the cross-runtime formatter test runs on Bun, and `edge.ts` the
+      // entry it bundles for workerd and for a page: both are loaded by path, so no module imports either.
+      "entry": ["test/fixtures/messages/bun.ts", "test/fixtures/messages/edge.ts"],
+    },
     "apps/chat-bridge-worker": {
       // `alchemy deploy alchemy.run.ts` loads the stack by path.
       "entry": ["alchemy.run.ts"],
@@ -228,7 +233,9 @@
       // and so are the ones in a folder of their own; `<name>/src/ui/panel.ts` is the island of a plugin a test builds and
       // installs (`buildIslands` takes its path), and `<name>/src/plugin.ts` is what its `notrecode.plugin.json` names as
       // the entry of a plugin a test installs, so the `contracts` it exports are read by the isolation runner, not imported.
-      "entry": ["smoke.ts", "fixtures/*.{ts,mjs}", "fixtures/*/*.mjs", "*/src/ui/panel.ts", "*/src/plugin.ts"],
+      // `<name>/ui/*.js` is a sandboxed frame's own script, which its HTML loads from the host by path
+      // (`/ui/frame/<plugin>/<file>`): a plugin frame runs only scripts served from there, so nothing imports it.
+      "entry": ["smoke.ts", "fixtures/*.{ts,mjs}", "fixtures/*/*.mjs", "*/src/ui/panel.ts", "*/src/plugin.ts", "*/ui/*.js"],
     },
     "plugins/integration-queue": {
       // `node plugins/integration-queue/src/landing-ledger-main.ts --dir <state> <command>` is landq.sh's intake and status
@@ -373,6 +380,9 @@
     "apps/work-service/src/worker.ts": ["exports"],
     // Vitest imports a reporter's default export from the path `--reporter` names (tooling/test-remote/host.sh).
     "tooling/test-remote/detached-reporter.ts": ["exports"],
+    // The cross-runtime formatter test bundles this entry by path for workerd and for a page, and both take its default
+    // `fetch`: nothing imports the module, so its own declaration is the entry's API.
+    "packages/runtime-contracts/test/fixtures/messages/edge.ts": ["exports"],
     // `tooling/land-queue/test/warm-lander.ts` imports the `program` of the command file a stub's gate named, by path.
     "plugins/integration-queue/src/lander-main.ts": ["exports"],
     "tooling/land-queue/{orphan-sweep,setup-lander,static-diff-main,verdict-notes}.ts": ["exports"],

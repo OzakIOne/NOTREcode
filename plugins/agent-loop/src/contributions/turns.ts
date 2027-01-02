@@ -190,7 +190,7 @@ const turnChoice = Effect.fnUntraced(function* (
   },
 ) {
   const overrides = yield* ThreadSettings.overrides(input.threadId, ['model'])
-  const preset = yield* AgentPresets.presetFor(input.threadId, input.agent.presetId)
+  const preset = yield* AgentPresets.presetFor(input.threadId, input.agent)
   const model = yield* sources.modelFor(
     input.agent,
     input.requested ?? Option.getOrUndefined(overrides.model) ?? preset?.model ?? input.agent.model ?? input.start,

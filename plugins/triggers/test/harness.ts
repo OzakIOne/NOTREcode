@@ -1,4 +1,5 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
+import { type EventBus } from '@notrecode/events-bus'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
@@ -13,6 +14,7 @@ import { threadsPlugin } from '@notrecode/threads'
 import { human } from '@notrecode/kernel-test/invocation'
 import { ConfigProvider, Context, Effect, FileSystem, Layer, Path, Queue, Ref, Schema, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
+import { type SqlClient } from 'effect/sql'
 import { type Fire, triggersPlugin, type TriggersOptions, triggersRun } from '../src/index.ts'
 
 const fixtureRecord = defineOperation({
@@ -90,7 +92,8 @@ export const boot = (options: {
   readonly db: string
   readonly calls: Ref.Ref<ReadonlyArray<Recorded>>
   readonly triggers?: TriggersOptions
-  readonly plugins?: ReadonlyArray<Plugin>
+  /** Extra plugins beside the harness ones: the Inbox, to read what a fire announced. */
+  readonly plugins?: ReadonlyArray<Plugin | Plugin<EventBus | SqlClient.SqlClient>>
   /** Answers the processes the kernel's sources start (a test's stand-in for `gh`); the real spawner when absent. */
   readonly spawner?: ChildProcessSpawner.ChildProcessSpawner['Service']
 }) =>

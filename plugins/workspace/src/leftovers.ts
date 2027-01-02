@@ -2,7 +2,7 @@ import { Participants } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversReap, leftoversScan, NotDueReports } from '@notrecode/leftovers/contracts'
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { messagesList, threadsGet } from '@notrecode/threads/contracts'
 import type { Thread } from '@notrecode/threads/contracts'
@@ -58,20 +58,24 @@ const lastMessageAt = Effect.fn('workspace last-message')(function* (thread: Thr
 })
 
 /**
- * Whether an archived thread is past the grace period, counted from its last message and not only from its archive:
+ * When an archived thread's workspace becomes due, counted from its last message and not only from its archive:
  * auto-archive already waited `threads.archiveAfterDays` of silence, so counting again from the archive date kept a
- * finished workspace for the sum of both delays. A thread archived while still fresh waits out the rest of its grace.
+ * finished workspace for the sum of both delays. A thread archived while still fresh waits out the rest of its grace,
+ * and never less than the undo-archive window, so an archive made by mistake can be undone.
  */
-const pastGrace = (input: { readonly thread: Thread; readonly archivedAt: number; readonly now: number; readonly cutoff: number }) => {
-  if (input.archivedAt <= input.cutoff) return Effect.succeed(true)
-  if (input.archivedAt > input.now - undoArchiveMillis) return Effect.succeed(false)
+const dueAtOf = (input: { readonly thread: Thread; readonly archivedAt: number; readonly cutoff: number; readonly grace: number }) =>
+  input.archivedAt <= input.cutoff
+    ? Effect.succeed(input.archivedAt + input.grace)
+    : lastMessageAt(input.thread).pipe(
+        // Messages nobody can read are a doubt, and a doubt keeps the workspace until the archive date alone is old enough.
+        Effect.map(at => Math.min(input.archivedAt + input.grace, Math.max(input.archivedAt + undoArchiveMillis, at + input.grace))),
+        Effect.orElseSucceed(() => input.archivedAt + input.grace),
+      )
 
-  // Messages nobody can read are a doubt, and a doubt keeps the workspace until the archive date alone is old enough.
-  return lastMessageAt(input.thread).pipe(
-    Effect.map(at => at <= input.cutoff),
-    Effect.orElseSucceed(() => false),
-  )
-}
+/** One archived thread's workspace the grace period still keeps: the date the sweep may take it. */
+type Waiting = { readonly dueAt: number }
+
+const waitingFor = (entry: Leftover | Waiting | undefined): entry is Waiting => entry !== undefined && 'dueAt' in entry
 
 /**
  * The workspace side of the leftovers seam: a recorded thread workspace whose checkout is gone (a record that points
@@ -80,11 +84,15 @@ const pastGrace = (input: { readonly thread: Thread; readonly archivedAt: number
  * that refusal as the outcome, and one that holds ignored files is listed with a blocker: no commit carries them, so the
  * folder's deletion would be their end. A record whose checkout is gone is forgotten with `force` once its folder holds no
  * file either; while it does, it is listed with those files and stays.
+ *
+ * A workspace an archived thread keeps for the rest of its grace period is not listed, and the scan says how many it
+ * passed over and when the next one is due: the automatic clean-up names that instead of saying it found nothing.
  */
 const scan = (deps: Deps) => (criteria: Criteria) =>
   Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
-    const cutoff = now - criteria.olderThanDays * dayMillis
+    const grace = criteria.olderThanDays * dayMillis
+    const cutoff = now - grace
     const kernel = yield* Kernel
     const query: { readonly project?: string } = criteria.project === null ? {} : { project: criteria.project }
     const only = criteria.thread ?? null
@@ -155,7 +163,12 @@ const scan = (deps: Deps) => (criteria: Criteria) =>
           }
           const archivedAt = thread.value.archivedAt
           // Asked for one thread, its workspace is listed at any age, open or not.
-          if (only === null && (archivedAt === null || !(yield* pastGrace({ thread: thread.value, archivedAt, now, cutoff })))) return undefined
+          if (only === null) {
+            // A live thread's workspace has no date: it goes once the thread is archived, not after a grace period.
+            if (archivedAt === null) return undefined
+            const dueAt = yield* dueAtOf({ thread: thread.value, archivedAt, cutoff, grace })
+            if (dueAt > now) return { dueAt }
+          }
           const removal = archivedAt === null ? yield* openRemovalOf(deps, workspace) : yield* folderRemovalOf(deps, workspace)
 
           return {
@@ -174,13 +187,16 @@ const scan = (deps: Deps) => (criteria: Criteria) =>
       { concurrency: 4 },
     )
 
-    return found.filter((item): item is Leftover => item !== undefined)
+    return {
+      items: found.filter((item): item is Leftover => item !== undefined && !waitingFor(item)),
+      notDue: NotDueReports.at(found.flatMap(item => (item !== undefined && waitingFor(item) ? [item.dueAt] : []))),
+    }
   }).pipe(Effect.withSpan('leftovers scan workspaces'), Effect.mapError(leftoverFailure))
 
 const reap = (deps: Deps) => (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
-    const fresh = yield* scan(deps)(input)
+    const fresh = (yield* scan(deps)(input)).items
     const byId = new Map(fresh.map(item => [item.id, item]))
     return yield* Effect.forEach(
       input.ids,
@@ -288,7 +304,7 @@ const settledOf = (threads: ReadonlyArray<string>) =>
 const scanUnlanded = (deps: Deps) => (criteria: Criteria) =>
   Effect.gen(function* () {
     // One thread's own list already holds its workspace row with the same revisions.
-    if ((criteria.thread ?? null) !== null) return []
+    if ((criteria.thread ?? null) !== null) return { items: [], notDue: NotDueReports.none }
     const kernel = yield* Kernel
     const query: { readonly project?: string } = criteria.project === null ? {} : { project: criteria.project }
     const workspaces = yield* kernel.invoke(workspacesList, query)
@@ -342,7 +358,8 @@ const scanUnlanded = (deps: Deps) => (criteria: Criteria) =>
       { concurrency: 4 },
     )
 
-    return found.filter((item): item is NonNullable<typeof item> => item !== undefined)
+    // Its settle delay is the grace: what keeps a row here is unlanded work, which no date takes away.
+    return { items: found.filter((item): item is NonNullable<typeof item> => item !== undefined), notDue: NotDueReports.none }
   }).pipe(Effect.withSpan('leftovers scan unlanded threads'), Effect.mapError(leftoverFailure))
 
 /** Nothing of kind `unlanded-thread` is removed here: its work lands or is abandoned, then the thread archives itself. */

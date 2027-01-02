@@ -44,6 +44,7 @@ const open = {
       'plugins.configure',
       'plugins.create',
       'plugins.edit.apply',
+      'plugins.edit.integrate',
       'plugins.edit.undo',
       'plugins.allowNetwork',
       'plugins.applyRecommended',
@@ -91,7 +92,6 @@ const open = {
   ],
   'lets someone in under their own name; who counts as a person is plans/work/unproven-caller.md': [
     'web.memberSignIn',
-    'web.memberDecide',
     'web.denyAccess',
     'pairing.decide',
     'devices.pair',
@@ -104,7 +104,6 @@ const open = {
     'orgs.hiring.set',
     'members.request',
     'members.decide',
-    'members.joinDecide',
     'members.hire',
     'threads.share',
     'team.create',
@@ -121,6 +120,7 @@ const open = {
     'multiplayer.revokeAll',
   ],
   'writes a draft folder and changes nothing that runs, so no person is asked': ['plugins.edit.start'],
+  'only posts a card in a thread; installing is a person’s step behind its own mark': ['plugins.suggest'],
   'acts only in a project a person already trusts, asks that itself, and trusts none': ['runs.hostHeld'],
   'only mentions it': [
     'plans.start',

@@ -79,7 +79,13 @@ const base64url = (bytes: Uint8Array): string =>
     .replaceAll('/', '_')
     .replaceAll('=', '')
 
-const install = (input: { readonly stubOrigin: string; readonly routingChannels?: ReadonlyArray<string>; readonly desktop?: boolean }) => ({
+const install = (input: {
+  readonly stubOrigin: string
+  readonly routingChannels?: ReadonlyArray<string>
+  readonly desktop?: boolean
+  /** `false`: the installation runs no router, the plugin this fixture stands in for. */
+  readonly routing?: boolean
+}) => ({
   // Alice and Bob share this installation: membership resolves a thread's readers (a solo home answers only its owner).
   sharing: true,
   plugins: {
@@ -91,6 +97,7 @@ const install = (input: { readonly stubOrigin: string; readonly routingChannels?
       },
       // The desktop channel is installed by notification-os, the one desktop delivery system.
       ...(input.desktop === true ? { 'notification-os': { enabled: true } } : {}),
+      ...(input.routing === false ? { 'notification-routing': { enabled: false } } : {}),
       ...(input.routingChannels === undefined ? {} : { 'notification-routing': { config: { channels: input.routingChannels } } }),
     },
   },
@@ -166,7 +173,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           yield* session({
             home: dirs.home,
             variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
-            profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'inbox', 'notification-routing', 'members', 'health'] },
+            profile: { project: dirs.project, pluginLoad: 'off' },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService
               const thread = yield* threadOf(kernel)
@@ -220,7 +227,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           yield* session({
             home: dirs.home,
             variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
-            profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'inbox', 'notification-routing', 'members'] },
+            profile: { project: dirs.project, pluginLoad: 'off' },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService
               const thread = yield* threadOf(kernel)
@@ -254,11 +261,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           yield* session({
             home: dirs.home,
             variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
-            profile: {
-              project: dirs.project,
-              pluginLoad: 'off',
-              onlyBuiltins: ['threads', 'runs', 'inbox', 'notification-routing', 'members', 'notification-os'],
-            },
+            profile: { project: dirs.project, pluginLoad: 'off' },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService
               const thread = yield* threadOf(kernel)
@@ -286,11 +289,12 @@ describe('committed inbox notices are delivered through the routing policy', () 
           const stub = yield* makePushStub
           const jwk = yield* vapidJwk
           const keys = yield* subscriptionKeys
-          yield* dirs.writeJson(dirs.installationFile, install({ stubOrigin: stub.origin }))
+          // The router is the plugin this case leaves out, so the installation switches it off.
+          yield* dirs.writeJson(dirs.installationFile, install({ stubOrigin: stub.origin, routing: false }))
           yield* session({
             home: dirs.home,
             variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
-            profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'inbox', 'members'] },
+            profile: { project: dirs.project, pluginLoad: 'off' },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService
               const thread = yield* threadOf(kernel)
@@ -320,7 +324,8 @@ describe('committed inbox notices are delivered through the routing policy', () 
           const keys = yield* subscriptionKeys
           yield* dirs.writeJson(dirs.installationFile, {
             sharing: true,
-            plugins: { builtin: { ...install({ stubOrigin: stub.origin }).plugins.builtin, 'fixture-router': { enabled: true } } },
+            // The fixture is installed instead of the router, which the installation switches off.
+            plugins: { builtin: { ...install({ stubOrigin: stub.origin, routing: false }).plugins.builtin, 'fixture-router': { enabled: true } } },
           })
           const refusing = refusingRouter({ _tag: 'Failed', message: 'the preference store is unreadable' })
           yield* session({
@@ -330,7 +335,6 @@ describe('committed inbox notices are delivered through the routing policy', () 
               project: dirs.project,
               pluginLoad: 'off',
               builtins: distribution => [...distribution, refusing],
-              onlyBuiltins: ['threads', 'runs', 'inbox', 'members', 'health', 'fixture-router'],
             },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService

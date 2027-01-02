@@ -1,16 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, expect, it } from '@effect/vitest'
-import {
-  bootedConnection,
-  frameMatching,
-  loadedBuiltins,
-  makeFrames,
-  makeTestTerminal,
-  runTui,
-  scratchHome,
-  settledFrame,
-  threadScreenBuiltins,
-} from '@notrecode/cli-plugin/testing/tui'
+import { bootedConnection, frameMatching, loadedBoot, makeFrames, makeTestTerminal, runTui, scratchHome, settledFrame } from '@notrecode/cli-plugin/testing/tui'
 import { runCliIn } from '@notrecode/cli-testing'
 import { recordOutput } from '@notrecode/cli-testing/recording'
 import { scratch } from '@notrecode/cli-testing/scratch'
@@ -25,7 +15,7 @@ import { type GivenAnswer, QuestionAnswers } from '../src/question-answers.ts'
  * answered; the ids the agent's text names stay out.
  */
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 const answers: readonly [GivenAnswer, ...ReadonlyArray<GivenAnswer>] = [
   { questionId: 'q-7f3a', question: 'Which database do we keep?', selected: ['Postgres'], custom: 'already in production', how: 'answered' },
@@ -55,7 +45,7 @@ describe('answers sent together, in a terminal', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({})
-          const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], onlyBuiltins: builtins, scripted: [] })
+          const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], scripted: [] })
           yield* Effect.addFinalizer(() => connection.close)
           const thread = yield* connection.invoke(threadsCreate, { title: 'Release plan' })
           yield* connection.invoke(messagesSend, { thread: thread.id, parts })

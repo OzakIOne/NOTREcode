@@ -103,7 +103,7 @@ export class FsFailure extends Schema.TaggedError<FsFailure>()('FsFailure', {
 
 /** Show in Finder cannot run: the caller is not this machine's own user, or no file manager answered. */
 export class RevealRefused extends Schema.TaggedError<RevealRefused>()('RevealRefused', {
-  reason: Schema.Literals(['remote-caller', 'no-file-manager']),
+  reason: Schema.Literals(['remote-caller', 'no-file-manager', 'not-a-page']),
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -554,8 +554,14 @@ export const fsReveal = defineOperation({
   kind: 'mutation',
   exposure: ['admin'],
   description:
-    "Show one workspace file or folder in the file manager of the machine notrecode runs on (Finder on macOS, its folder on Linux, Explorer on Windows), as a file reference's Show in Finder does. Only the installation's own user may run it, and only for a path inside the workspace root; it opens a window on the server's screen and changes nothing. Runs only when the person asked.",
-  input: Schema.Struct({ path: RelativePath, thread: Schema.optionalKey(ClientThread) }),
+    "Show one workspace file or folder in the file manager of the machine notrecode runs on (Finder on macOS, its folder on Linux, Explorer on Windows), as a file reference's Show in Finder does; `open: true` opens an HTML page in that machine's default browser instead, straight from disk, as a double click on it does. Only the installation's own user may run it, and only for a path inside the workspace root; it opens a window on the server's screen and changes nothing. Runs only when the person asked.",
+  input: Schema.Struct({
+    path: RelativePath,
+    thread: Schema.optionalKey(ClientThread),
+    open: Schema.optionalKey(
+      Schema.Boolean.annotate({ description: 'Open the page (.html or .htm only) in the default browser instead of showing it in the file manager.' }),
+    ),
+  }),
   output: Schema.Struct({ path: Schema.String.annotate({ description: 'The absolute path the file manager shows.' }) }),
   error: Schema.Union([RevealRefused, PathOutsideWorkspace, FileNotFound, FsFailure]),
 })
@@ -766,7 +772,7 @@ export const approvalsSetMode = defineOperation({
   },
   ownerOnly: true,
   description:
-    'Sets or clears (`mode: null`) the approval mode of a thread or project. It holds until a person changes it, also after a restart. Only a human participant can change it, so an agent cannot widen its own permissions. Runs only when the person asked.',
+    'Sets or clears (`mode: null`) the approval mode of a thread or project. It holds until a person changes it, also after a restart. A person changes it, or the owner’s own agent in full access, which tells the owner; any other agent is refused, so it cannot widen its own permissions. Runs only when the person asked.',
   input: Schema.Struct({ level: Schema.Literals(['thread', 'project']), id: Schema.String, mode: Schema.NullOr(ApprovalMode) }),
   output: Schema.Struct({ level: Schema.Literals(['thread', 'project']), id: Schema.String, mode: Schema.NullOr(ApprovalMode) }),
   error: ApprovalModeNotSaved,

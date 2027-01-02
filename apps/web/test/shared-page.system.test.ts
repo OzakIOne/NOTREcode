@@ -38,6 +38,57 @@ const packingList = (list: ReadonlyArray<Thing>, continues: boolean) =>
 for(const box of boxes)box.addEventListener('change',()=>notre.state.set(box.dataset.key,box.checked))
 notre.state.on(values=>{for(const box of boxes){box.disabled=false;box.checked=values[box.dataset.key]===true}})</script></body></html>`
 
+const where = ['Lisbon', 'Porto'] as const
+/**
+ * A page that says "your vote": each person saves their own value as `me/vote`, which the page reads back as `me/vote`
+ * and sees the others' as `person/<id>/vote`, so it counts every vote and draws one row per place — its name, a bar and
+ * a share of the votes, a check by the reader's own row — and the count under them. Its buttons answer only once the
+ * page has its values, as a page may not save before the first `notre.state.on`. Fictional places only.
+ */
+const votePage =
+  `<!doctype html><html><head><title>Away day</title><meta name="notre-page" content="away-day-vote">` +
+  `<style>html,body{margin:0;font:14px/20px system-ui,sans-serif}main{padding:8px}h1{margin:0 0 8px;font-size:16px;line-height:32px}` +
+  `.choices{display:grid;gap:4px;margin:0;padding:0;list-style:none}` +
+  `button{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:8px;box-sizing:border-box;width:100%;min-height:44px;padding:0 10px;font:inherit;text-align:left;color:inherit;border:1px solid #ced4da;border-radius:4px;background:#fff;position:relative;isolation:isolate;overflow:hidden}` +
+  `button .bar{position:absolute;inset:0 auto 0 0;width:var(--share,0%);background:#e9effd;z-index:-1}` +
+  `button[aria-pressed="true"]{outline:2px solid #4c6ef5}` +
+  `.place{min-width:0;overflow-wrap:anywhere}.share{font-variant-numeric:tabular-nums;color:#495057}` +
+  `.mine{color:#4c6ef5;text-align:center}p{margin:8px 0 0;color:#495057}</style></head>` +
+  `<body><main><h1>Where for the away day?</h1><ul class="choices" id="choices" aria-busy="true">` +
+  where
+    .map(
+      place =>
+        `<li><button type="button" data-vote="${place}" disabled aria-label="${place}"><span class="bar" aria-hidden="true"></span>` +
+        `<span class="place">${place}</span><span class="share">0%</span><span class="mine" data-mine aria-hidden="true" hidden>✓</span></button></li>`,
+    )
+    .join('') +
+  `</ul><p id="yours">You have not voted yet.</p><p id="total">No votes yet.</p></main>` +
+  `<script>\n` +
+  `const buttons=[...document.querySelectorAll('[data-vote]')]\n` +
+  `for(const button of buttons)button.addEventListener('click',()=>notre.state.set('me/vote',button.dataset.vote))\n` +
+  `notre.state.on(values=>{\n` +
+  `  const mine=values['me/vote']\n` +
+  `  const counts={}\n` +
+  `  for(const [key,value] of Object.entries(values))if(key==='me/vote'||key.startsWith('person/'))counts[value]=(counts[value]||0)+1\n` +
+  `  let cast=0\n` +
+  `  for(const place in counts)cast+=counts[place]\n` +
+  `  document.getElementById('choices').setAttribute('aria-busy','false')\n` +
+  `  for(const button of buttons){\n` +
+  `    const place=button.dataset.vote\n` +
+  `    const count=counts[place]||0\n` +
+  `    const share=cast===0?0:Math.round(count*100/cast)\n` +
+  `    button.disabled=false\n` +
+  `    button.setAttribute('aria-pressed',String(place===mine))\n` +
+  `    button.style.setProperty('--share',share+'%')\n` +
+  `    button.querySelector('.share').textContent=share+'%'\n` +
+  `    button.querySelector('[data-mine]').hidden=place!==mine\n` +
+  `    button.setAttribute('aria-label',place+': '+share+' percent, '+count+' of '+cast+' '+(cast===1?'vote':'votes')+(place===mine?', your vote':''))\n` +
+  `  }\n` +
+  `  document.getElementById('yours').textContent=mine===undefined?'You have not voted yet.':'Your vote: '+mine\n` +
+  `  document.getElementById('total').textContent=cast===0?'No votes yet.':cast+' '+(cast===1?'vote':'votes')\n` +
+  `})\n` +
+  `</script></body></html>`
+
 const outside = 'https://outside.example'
 /** The value the leaving page keeps; an address that holds it carried it out, whichever server it names. */
 const kept = 'cabinnumberseven'
@@ -62,7 +113,12 @@ notre.state.on(values=>{
 })</script></body></html>`
 
 const put = (name: string, text: string) => ({ name: 'artifacts_put', params: { text, mediaType: 'text/html', name } })
-const asks = { pack: 'Make us a packing list for the lake', change: 'Add sunscreen and batteries', leave: 'Show the leaving page' }
+const asks = {
+  pack: 'Make us a packing list for the lake',
+  change: 'Add sunscreen and batteries',
+  leave: 'Show the leaving page',
+  vote: 'Let us vote on the away day',
+}
 /** Threads that start with the same words share one line of turns: the last two are for the thread with the plugin off. */
 const script = JSON.stringify([
   { match: asks.pack, toolCalls: [put('packing.html', packingList(things, false))] },
@@ -73,6 +129,8 @@ const script = JSON.stringify([
   { match: asks.pack, text: ['Tick what is packed.'] },
   { match: asks.leave, toolCalls: [put('leaving.html', leavingPage)] },
   { match: asks.leave, text: ['There it is.'] },
+  { match: asks.vote, toolCalls: [put('vote.html', votePage)] },
+  { match: asks.vote, text: ['Vote whenever you like.'] },
 ])
 
 const Created = Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
@@ -106,6 +164,91 @@ const pageDrawn = (page: Page, step: string) =>
   )
 
 const tick = (page: Page, selector: string, label: string) => Effect.promise(() => pageIn(page, selector).getByLabel(label, { exact: true }).click())
+
+/** The background the app itself paints, as a probe takes it from the app's own `--notre-color-bg`. */
+const appBackground = (page: Page) =>
+  Effect.promise(() =>
+    page.evaluate(() => {
+      const probe = document.createElement('div')
+      probe.style.background = 'var(--notre-color-bg)'
+      document.body.append(probe)
+      const painted = getComputedStyle(probe).backgroundColor
+      probe.remove()
+
+      return painted
+    }),
+  )
+
+/**
+ * Waits until the page in the newest card paints the scheme the app just switched to, and checks that its own background
+ * is the app's: a theme reaches a frame that is already open, so a person who picks another theme, or whose system
+ * changes scheme, never reads a dark page inside a light app.
+ */
+const followsTheApp = Effect.fn('shared page follows the app')(function* (page: Page, viewport: Viewport, scheme: 'light' | 'dark') {
+  yield* waitStep({
+    page,
+    step: `${viewport.name}: the page paints the ${scheme} theme the app switched to`,
+    locator: pageIn(page, cardFrame).locator(`html[data-scheme="${scheme}"]`),
+    timeout: 10_000,
+  })
+  const painted = yield* appBackground(page)
+  const own = yield* Effect.promise(() =>
+    pageIn(page, cardFrame)
+      .locator('body')
+      .evaluate(node => getComputedStyle(node).backgroundColor),
+  )
+  assert.strictEqual(own, painted, `${viewport.name}: the page's background is the app's`)
+})
+
+/**
+ * Scrolls the thread until the line of the older card and the row about what the agent heard are in one picture: the line
+ * is what says that the page above was taken over, so a picture of the row alone shows half of what happened. The card
+ * itself goes to the top, which keeps the line inside it whole rather than cut by the thread's edge. The scroll is asked
+ * for again when the thread puts itself back at the newest message under it; a failure says where the two stood.
+ */
+const lineWithRow = Effect.fn('shared page line and row')(function* (page: Page, viewport: Viewport) {
+  const settled = Effect.gen(function* () {
+    yield* Effect.promise(() =>
+      page.evaluate(() => {
+        document.querySelector('figure[data-artifact-card="html"]')?.scrollIntoView({ block: 'start' })
+      }),
+    )
+    yield* Effect.promise(() =>
+      page.waitForFunction(
+        () => {
+          const pane = document.querySelector('[id^="thread-scroll"]')
+          const line = document.querySelector('[data-artifact-notice]')
+          const row = document.querySelector('[data-part="context-updated"]')
+          if (!(pane instanceof HTMLElement) || line === null || row === null) return false
+          const box = pane.getBoundingClientRect()
+
+          return line.getBoundingClientRect().top >= box.top - 1 && row.getBoundingClientRect().bottom <= box.bottom + 1
+        },
+        undefined,
+        { timeout: 8_000 },
+      ),
+    )
+  })
+  yield* settled.pipe(
+    Effect.retry({ times: 3 }),
+    Effect.catchCause(cause =>
+      Effect.promise(async () => {
+        const apart = await page.evaluate(() => {
+          const pane = document.querySelector('[id^="thread-scroll"]')
+          const line = document.querySelector('[data-artifact-notice]')
+          const row = document.querySelector('[data-part="context-updated"]')
+          const box = pane?.getBoundingClientRect()
+          if (box === undefined || line === null || row === null) return 'one of the two is not in the thread'
+
+          return `the line starts ${String(Math.round(line.getBoundingClientRect().top - box.top))} px from the top of ${String(Math.round(box.height))} px of thread, the row ends ${String(Math.round(row.getBoundingClientRect().bottom - box.top))} px down`
+        })
+        throw new Error(`${viewport.name}: the page's line and the row about it are not in one picture: ${apart} (${String(Cause.squash(cause))})`, {
+          cause: Cause.squash(cause),
+        })
+      }),
+    ),
+  )
+})
 
 /** Waits until exactly these keys are ticked in the page. */
 const showsTicks = Effect.fn('shared page ticks wait')(function* (page: Page, selector: string, step: string, keys: ReadonlyArray<string>) {
@@ -141,7 +284,11 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             mintedOwner: true,
             guests: ['lee', 'mate'],
             script,
-            plugins: { 'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default', tools: ['artifacts.put'] }] } } },
+            plugins: {
+              'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default', tools: ['artifacts.put'] }] } },
+              // The agent's notice names who changed the page only while presence can say they show where they are.
+              presence: { enabled: true, config: {} },
+            },
           })
           yield* call('owner', 'config.set', { key: 'approvals.mode', value: 'full-access' })
           const say = Effect.fn('shared page ask')(function* (thread: string, text: string) {
@@ -180,7 +327,7 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             page.on('console', message => {
               if (message.type() === 'error') errors.push(`${who}: ${message.text()}`)
             })
-          /** The frame takes the colours of the app when it is drawn, so each scheme is a reload. */
+          /** A reload draws the app and the frames it holds in one scheme; a scheme that changes with pages open is below. */
           const inBothSchemes = Effect.fn('shared page pictures')(function* <E, R>(
             page: Page,
             viewport: Viewport,
@@ -203,6 +350,9 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
           // With an organization, whoever may not approve gets no tool result, and the page is drawn from one: so both may.
           yield* call('owner', 'threads.share', { thread: trip, with: 'lee', rights: ['read', 'queue', 'approve'] })
           yield* call('owner', 'threads.share', { thread: trip, with: 'mate', rights: ['read', 'approve'] })
+          // The agent's notice names who changed the page, so each of the two has a profile name (fake ones).
+          yield* call('owner', 'participants.set', { name: 'Sam' })
+          yield* call('lee', 'participants.set', { name: 'Lee' })
           const wide = yield* signIn('owner', desktop, trip)
           const small = yield* signIn('lee', phone, trip)
           const people = [
@@ -249,6 +399,16 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* fullScreen(page, false)
           }
 
+          // A theme the app switches to while a page is open reaches the page: nobody reloads, and nobody reads a dark
+          // page inside a light app.
+          const switching = ['dark', 'light'] as const
+          for (const { page, viewport } of people) {
+            for (const scheme of switching) {
+              yield* Effect.promise(() => page.emulateMedia({ colorScheme: scheme }))
+              yield* followsTheApp(page, viewport, scheme)
+            }
+          }
+
           // Full screen is another frame of the same page.
           yield* fullScreen(wide, true)
           yield* showsTicks(wide, fullFrame, 'full screen', ['towels', 'torch'])
@@ -279,6 +439,30 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* changed
             assert.strictEqual(yield* Effect.promise(() => page.locator('[data-artifact-notice]').count()), 1, 'only the older card has a line')
             yield* inBothSchemes(page, viewport, 'changed', changed)
+          }
+
+          // The agent's next step heard what the people changed on the page it wrote: one quiet row that reads as one line
+          // in their words, the reminder the agent read shut behind its own fold. Both people read it on their own screen,
+          // and nobody had to ask the agent anything.
+          for (const { page, viewport } of people) {
+            const row = page.locator('[data-part="context-updated"]', { hasText: /changed .+ · revision \d+/u }).last()
+            yield* waitStep({ page, step: `${viewport.name}: the agent's notice is drawn`, locator: row, timeout: 30_000 })
+            yield* Effect.promise(() => row.scrollIntoViewIfNeeded())
+            yield* Effect.promise(() => row.click())
+            const fold = page.locator('[data-part="context-updated-body"] summary', { hasText: 'What the agent read' }).last()
+            yield* waitStep({ page, step: `${viewport.name}: the agent's notice is open`, locator: fold })
+            // The picture holds the line of the older card and this row: the line says that the page above was taken over,
+            // so the row alone would show half of what happened. The line starts at the top of the thread, and the whole
+            // page that took it over, with the ticks people kept, follows the row.
+            yield* lineWithRow(page, viewport)
+            yield* shootTo(page, `shared-page-${viewport.name}-light-notice.png`)
+            // Opened, the fold gives the reminder the agent read, word for word.
+            yield* Effect.promise(() => fold.click())
+            yield* waitStep({
+              page,
+              step: `${viewport.name}: what the agent read is open`,
+              locator: page.locator('[data-part="context-updated-raw"]', { hasText: 'Somebody else changed the shared panel page' }).last(),
+            })
           }
 
           // Somebody who may only read sees the ticks and is told that theirs are not saved: once, by the thread's View only
@@ -316,6 +500,86 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* fullScreen(reader, false)
           }
           for (const { page } of people) yield* showsTicks(page, cardFrame, 'after the reader', ['towels', 'torch', 'jackets'])
+
+          // A page that says "your vote": each person's own value, kept under `me/`, and everybody's votes counted. The two
+          // people already looking come to it, so the picture is of a page two people are voting on.
+          const away = yield* threadOf('The away day', asks.vote)
+          yield* call('owner', 'threads.share', { thread: away, with: 'lee', rights: ['read', 'queue', 'approve'] })
+          const onDesktop = { page: wide, viewport: desktop, mine: 'Lisbon' }
+          const onPhone = { page: small, viewport: phone, mine: 'Porto' }
+          const voters = [onDesktop, onPhone]
+          const choose = (page: Page, place: string) => pageIn(page, cardFrame).getByRole('button', { name: new RegExp(`^${place}: `, 'u') })
+          /** What a voter reads: their own vote, every row's share, the check by their own row, and the votes cast. */
+          const voted = (voter: typeof onDesktop, reads: { readonly total: string; readonly shares: ReadonlyArray<readonly [string, string]> }) =>
+            Effect.gen(function* () {
+              const drawn = pageIn(voter.page, cardFrame)
+              yield* waitStep({
+                page: voter.page,
+                step: `${voter.viewport.name} reads its own vote`,
+                locator: drawn.locator('#yours', { hasText: `Your vote: ${voter.mine}` }),
+                timeout: 30_000,
+              })
+              for (const [place, share] of reads.shares) {
+                yield* waitStep({
+                  page: voter.page,
+                  step: `${voter.viewport.name} reads ${place} at ${share}`,
+                  locator: drawn.locator(`[data-vote="${place}"] .share`, { hasText: share }),
+                })
+              }
+              yield* waitStep({
+                page: voter.page,
+                step: `${voter.viewport.name} sees the check by their own vote`,
+                locator: drawn.locator(`[data-vote="${voter.mine}"] [data-mine]:not([hidden])`),
+              })
+              assert.strictEqual(
+                yield* Effect.promise(() => drawn.locator('[data-mine]:not([hidden])').count()),
+                1,
+                'one check stands, by the row the reader voted for',
+              )
+              yield* waitStep({
+                page: voter.page,
+                step: `${voter.viewport.name} counts every vote`,
+                locator: drawn.locator('#total', { hasText: reads.total }),
+              })
+            })
+          for (const voter of voters) {
+            listen(voter.page, `vote ${voter.viewport.name}`)
+            yield* visit(voter.page, away)
+            // The buttons answer only once the page has its values, so a press is never lost before them.
+            yield* waitStep({
+              page: voter.page,
+              step: `${voter.viewport.name}: the vote page is drawn`,
+              locator: pageIn(voter.page, cardFrame).locator('#choices[aria-busy="false"]'),
+              timeout: 30_000,
+            })
+          }
+          yield* Effect.promise(() => choose(onDesktop.page, 'Lisbon').click())
+          yield* voted(onDesktop, {
+            total: '1 vote',
+            shares: [
+              ['Lisbon', '100%'],
+              ['Porto', '0%'],
+            ],
+          })
+          yield* Effect.promise(() => choose(onPhone.page, 'Porto').click())
+          yield* voted(onPhone, {
+            total: '2 votes',
+            shares: [
+              ['Lisbon', '50%'],
+              ['Porto', '50%'],
+            ],
+          })
+          yield* voted(onDesktop, {
+            total: '2 votes',
+            shares: [
+              ['Lisbon', '50%'],
+              ['Porto', '50%'],
+            ],
+          })
+          yield* shootTo(onDesktop.page, 'shared-page-desktop-light-vote.png')
+          yield* shootTo(onPhone.page, 'shared-page-phone-light-vote.png')
+          for (const { page } of voters) yield* visit(page, trip)
+
           assert.deepStrictEqual(errors, [], 'no console had an error')
 
           // A page that tries to leave with its values. The browser context counts, not the page.

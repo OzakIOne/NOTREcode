@@ -2,17 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, expect, it } from '@effect/vitest'
 import { Effect, Fiber, FileSystem, Path, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
-import {
-  runTui,
-  makeFrames,
-  makeTestTerminal,
-  scratchHome,
-  type Seen,
-  frameMatching,
-  bootedConnection,
-  loadedBuiltins,
-  threadScreenBuiltins,
-} from '@notrecode/cli-plugin/testing/tui'
+import { runTui, makeFrames, makeTestTerminal, scratchHome, type Seen, frameMatching, bootedConnection, loadedBoot } from '@notrecode/cli-plugin/testing/tui'
 
 /**
  * The Config screen (channel parity 5, the TUI half): what this installation changed away from the defaults, one row per
@@ -21,8 +11,7 @@ import {
  * built-in config plugin's, over the scratch home's own `config.json`.
  */
 
-/** The thread screen and the settings screen. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'config'])
+await loadedBoot({ config: true })
 
 const snapshot = (name: string, seen: Seen) =>
   Effect.promise(() => expect(seen.text).toMatchFileSnapshot(`./__screens__/flow-${name}-${seen.model.width}x${seen.model.height}.txt`))
@@ -52,7 +41,6 @@ const start = (config: typeof changed) =>
       capabilities: ['models', 'agent-loop'],
       scripted: [{ text: ['Ready.'] }],
       config: true,
-      onlyBuiltins: builtins,
     })
     yield* Effect.addFinalizer(() => connection.close)
     const term = yield* makeTestTerminal({ columns: 80, rows: 24 })

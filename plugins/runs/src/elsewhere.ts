@@ -80,7 +80,15 @@ const cachedState = (row: ElsewhereCacheRow): RunState | null => {
 const cacheRows = (rows: ReadonlyArray<ElsewhereCacheRow>) => {
   const mapped = rows.map(row => ({
     team: row.team,
-    thread: { owner: row.owner, threadId: row.resource, title: row.title, state: cachedState(row), updatedAt: row.fetchedAt },
+    thread: {
+      owner: row.owner,
+      threadId: row.resource,
+      title: row.title,
+      state: cachedState(row),
+      updatedAt: row.fetchedAt,
+      // The hold its owner reported, so a row reads the same words this installation's own rows do.
+      ...(row.run?.heldUntrusted === true ? { heldUntrusted: true } : {}),
+    },
   }))
   return {
     shared: mapped.flatMap(each => (each.team === null ? [each.thread] : [])),

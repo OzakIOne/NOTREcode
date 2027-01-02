@@ -957,10 +957,14 @@ export default definePlugin({
             const listed = yield* kernel.invoke(toolsList, {})
             const tools = new Map(listed.tools.map(tool => [tool.operation, tool] as const))
             for (const operation of operations.filter(
-              operation => (operation.kind === 'query' || operation.kind === 'mutation') && operation.id !== 'plugins.followRevert',
+              operation =>
+                (operation.kind === 'query' || operation.kind === 'mutation') &&
+                operation.id !== 'plugins.followRevert' &&
+                operation.id !== 'plugins.installSuggested',
             ))
               assert.isTrue(tools.has(operation.id), `${operation.id} is a tool`)
             assert.isFalse(tools.has('plugins.followRevert'), 'plugins.followRevert stays internal: the plugin host calls it after plugins.revert')
+            assert.isFalse(tools.has('plugins.installSuggested'), 'plugins.installSuggested stays on the page: a person presses Install on the card')
             assert.deepInclude(tools.get('plugins.remove'), { destructive: true, readOnly: false })
             assert.deepInclude(tools.get('packs.install'), { destructive: true })
             assert.deepInclude(tools.get('plugins.list'), { readOnly: true, destructive: false })
@@ -1055,7 +1059,6 @@ describe.concurrent('an installed plugin whose manifest declares notification ki
               'removed, it declares nothing',
             )
           }),
-          profile: { onlyBuiltins: ['threads', 'runs', 'members', 'notification-routing', 'inbox', 'plugin-manager'] },
         })
       }).pipe(Effect.provide(NodeServices.layer)),
     60_000,

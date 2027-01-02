@@ -64,12 +64,11 @@ const pinSignedInClis = (options: {
 /** The entry the plugin declares, turned on as `notre setup` turns it on. */
 const aiAccountsEntry = () => ({ ...builtin(aiAccountsBuiltin), enabledByDefault: true })
 
-/** A runtime on `env`, keeping only the entry the step belongs to: the check runs on what this machine really has. */
+/** A runtime on `env` with the entry the step belongs to alone: the check runs on what this machine really has. */
 const installation = (env: Readonly<Record<string, string>>) =>
   local({
     project: null,
     pluginLoad: 'off',
-    onlyBuiltins: ['ai-accounts'],
     builtins: () => [aiAccountsEntry()],
   }).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env })))))
 

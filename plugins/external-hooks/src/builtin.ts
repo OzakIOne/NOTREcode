@@ -23,7 +23,7 @@ export const externalHooksBuiltin = {
     name: 'External hooks',
     capabilities: { operations: ['hooks.*'], permissions: ['fs', 'process'] as const },
   },
-  offers: async () => [(await import('./block.ts')).commandHookOffer],
+  offers: { 'compositions.blocks': async () => [(await import('./block.ts')).commandHookOffer] },
   load: async (settings: ExternalHooksSettings) => {
     const { externalHooksPlugin } = await import('./plugin.ts')
     // One plugin object for the process: its run history and rewrite cache outlive generation refreshes.

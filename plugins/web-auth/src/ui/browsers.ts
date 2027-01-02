@@ -99,14 +99,14 @@ export class AskSignOut extends Command.Service<AskSignOut>()('sessions-island/A
   args: { id: Schema.String, name: Schema.String },
   success: SessionsMessage,
 }) {
-  /** The question's words; `unsaved`: the shared panels' changes this tab kept, which signing this device out deletes. */
+  /** The question's words; `unsaved`: the shared panels' changes this browser kept, which signing this device out deletes. */
   static readonly body = (unsaved: number) => {
     const warning =
       unsaved === 0
         ? ''
         : unsaved === 1
-          ? ' 1 change on shared panels in this tab is not saved yet. Signing out deletes it.'
-          : ` ${unsaved} changes on shared panels in this tab are not saved yet. Signing out deletes them.`
+          ? ' 1 change on shared panels in this browser is not saved yet. Signing out deletes it.'
+          : ` ${unsaved} changes on shared panels in this browser are not saved yet. Signing out deletes them.`
     return ['It will need a new link to sign in again: run ', { code: 'notre web sign-in' }, ` on the server.${warning}`]
   }
 

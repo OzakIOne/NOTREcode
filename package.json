@@ -9,6 +9,7 @@
   },
   "type": "module",
   "scripts": {
+    "start": "node apps/cli/src/main.ts",
     "check": "node tooling/check-changed/main.ts",
     "agents:check": "node tooling/agents-md/main.ts",
     "commands:check": "node tooling/cli-commands/main.ts",

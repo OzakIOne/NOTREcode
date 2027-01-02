@@ -6,7 +6,7 @@ import { ShellJobs, Workspace, toolsCorePlugin } from '@notrecode/tools-core'
 import { Effect, Fiber, FileSystem, Layer, Path, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching, settledFrame } from './screen-frames.ts'
 
@@ -19,8 +19,7 @@ import { frameMatching, settledFrame } from './screen-frames.ts'
  * CLI and the web panel call.
  */
 
-/** The thread screen with its Where card: the file tools and the language server are this file’s own plugins. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'host-open'])
+await loadedBoot()
 
 /** Thread ids and temporary paths are minted per run: the snapshots keep the frame's shape. */
 const clean = (text: string) =>
@@ -40,9 +39,10 @@ const shows = (seen: Seen, operation: string) => seen.model.overlay._tag === 'Op
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout: number) =>
   it.live(name, () => test().pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.orDie), timeout)
 
-/** Every built-in the TUI boots but the ones this session never needs: the inbox badge, and the tooling this screen
- * stands in for (the landing queue ships on and requires `workspace`, which requires `tools`). */
-const config = { plugins: { builtin: { inbox: { enabled: false }, 'integration-queue': { enabled: false } } } }
+/** Every built-in the TUI boots but the ones this session never needs or stands in for: the inbox badge, the landing
+ * queue (it ships on and requires `workspace`, which requires `tools`), and `tools` itself, whose file and shell tools
+ * this file mounts on a workspace of its own. */
+const config = { plugins: { builtin: { inbox: { enabled: false }, 'integration-queue': { enabled: false }, tools: { enabled: false } } } }
 
 /**
  * The file and shell tools with a workspace of their own: the SDK's connection carries neither `Workspace` nor `ShellJobs`,
@@ -94,7 +94,6 @@ describe('the problems screen', () => {
           home,
           project: root,
           capabilities: ['models', 'agent-loop'],
-          onlyBuiltins: builtins,
           plugins: [toolsIn(root), codeIntel],
           scripted: writing,
         })
@@ -184,7 +183,6 @@ describe('the problems screen', () => {
           home,
           project: root,
           capabilities: ['models', 'agent-loop'],
-          onlyBuiltins: builtins,
           plugins: [toolsIn(root), codeIntel],
           scripted: [{ toolCalls: [{ name: 'fs_write', params: { path: 'src/clean.ts', content: 'export const ok = 1\n' } }] }, { text: ['Clean.'] }],
         })

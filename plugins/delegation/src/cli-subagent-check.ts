@@ -29,26 +29,43 @@ const make = () => {
     if (!oldest.done) checked.delete(oldest.value)
   }
 
-  /** Epoch milliseconds, `-Infinity` for never. */
+  /**
+   * Epoch milliseconds, `-Infinity` for never. One span per check, and one for each of its two reads, so a stop tells
+   * the read's time from what the check does around it. A read that failed ends the span with its error and leaves
+   * `found` unknown.
+   */
   const last = (threadId: string) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
-      const newest = (yield* kernel.invoke(messagesList, { thread: threadId, order: 'desc', limit: 1 })).messages[0]?.seq ?? 0
+      const newestRead = yield* kernel
+        .invoke(messagesList, { thread: threadId, order: 'desc', limit: 1 })
+        .pipe(Effect.withSpan('cli subagents read', { attributes: { thread: threadId, read: 'newest' } }))
+      const newest = newestRead.messages[0]?.seq ?? 0
       const before = checked.get(threadId)
       const known = before === undefined || before.seq > newest ? { seq: newest - reach, startedAt: never } : before
-      if (known.seq === newest) return known.startedAt
-      const found = yield* kernel.invoke(messagesList, {
-        thread: threadId,
-        extension: 'agent.subagent',
-        order: 'desc',
-        limit: 1,
-        within: Math.min(reach, newest - known.seq),
-      })
+      if (known.seq === newest) {
+        yield* Effect.annotateCurrentSpan({ rows: newestRead.messages.length, found: false })
+
+        return known.startedAt
+      }
+      const found = yield* kernel
+        .invoke(messagesList, {
+          thread: threadId,
+          extension: 'agent.subagent',
+          order: 'desc',
+          limit: 1,
+          within: Math.min(reach, newest - known.seq),
+        })
+        .pipe(Effect.withSpan('cli subagents read', { attributes: { thread: threadId, read: 'since' } }))
       const startedAt = found.messages[0]?.at ?? known.startedAt
       remember(threadId, { seq: newest, startedAt })
+      yield* Effect.annotateCurrentSpan({ rows: newestRead.messages.length + found.messages.length, found: found.messages[0] !== undefined })
 
       return startedAt
-    }).pipe(Effect.orElseSucceed(() => Infinity))
+    }).pipe(
+      Effect.withSpan('cli subagents check', { attributes: { thread: threadId, found: null } }),
+      Effect.orElseSucceed(() => Infinity),
+    )
   /** Whether it started none, ever or from `since` on. */
   const none = (threadId: string, since = 0) => Effect.map(last(threadId), startedAt => startedAt < since)
 

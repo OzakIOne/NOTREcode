@@ -1,0 +1,70 @@
+{
+  "plugin": "texts",
+  "features": [
+    {
+      "id": "texts",
+      "title": "Every text in one catalogue, changed in a line, in any language",
+      "summary": "A plugin writes its English once, next to its code (`defineTexts`), and our `texts` plugin owns what every surface reads for every key. Above that English stack the plugin's own catalogues (`texts/fr.json`, with the hash of the English each translation was made from), a language pack that translates many plugins at once, and this installation's overrides: `texts.set` changes one text in one language everywhere a person reads it, and it survives the plugin's next generation because it is the `texts.overrides` setting, listed under what differs from the defaults and carried by `config.export`, never part of the plugin's generation. `texts.list` lists every key with its English and each language, marking a translation stale (the English moved since) rather than hiding it; `texts.check` names each catalogue problem — an unknown key, a key two plugins claim (naming both), a message outside the ICU subset the one formatter reads, a stale translation — with the step that fixes it. What a model reads stays the source English a plugin wrote, unless a person changed it through `texts.setForModels`, which refuses a placeholder the source does not have: `texts.set` refuses to write over an English text marked for models, and the three writes carry the core person gate, so an ordinary agent is refused with the step to ask a person for and the owner's own agent in full access runs them and is told how to undo each. The overrides belong to the installation or a person's own profile, never to a project document.",
+      "surfaces": ["agent", "mcp", "server"],
+      "operations": ["texts.catalogue", "texts.check", "texts.declarations", "texts.list", "texts.set", "texts.setForModels", "texts.unset"],
+      "vision": ["10.216"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "keeps a person’s override through the next generation of the plugin that declares the text"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "marks a translation stale in texts.list and texts.check when its English moves"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "answers an agent the source English while a person reads the override"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "refuses an agent calling texts.setForModels, and takes the same call from a person"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "refuses texts.set on an English override marked for models, so a model keeps reading what the person chose"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "offers the three writes to an agent, which an ordinary one is refused and a full-access one runs with one notice each"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "ignores a project’s own value for the overrides setting: they belong to the installation or a person’s profile"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "keeps both of two writes made at once on different keys of the one overrides setting"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "drops an override of a key no plugin declares any more, the step texts.check tells the reader to run"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "reports a key two plugins declare instead of failing, naming both, and the reads’ hint names both too"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/texts/test/texts.test.ts",
+          "test": "refuses a message for a model that names a placeholder its source English does not have"
+        }
+      ]
+    }
+  ]
+}

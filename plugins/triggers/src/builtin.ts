@@ -27,6 +27,9 @@ export const triggersBuiltin = {
     requires: { plugins: ['threads', 'runs'] },
     capabilities: { operations: ['triggers.*', 'wake.*'], permissions: ['process', 'net'] as const },
   },
+  // A trigger whose action failed notifies the Inbox (`triggers.failed`): the module is imported only when the kinds
+  // are asked for, so a boot that never notifies evaluates none of it.
+  notificationKinds: async () => (await import('./notification.ts')).triggerNotificationKinds,
   // A served installation keeps its triggers firing for as long as it serves, unless `supervise` is off.
   serves: [
     {

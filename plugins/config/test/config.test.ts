@@ -515,6 +515,42 @@ describe('export and import', () => {
     }),
   )
 
+  live('the grant hint quotes the plugin id and each permission as one word', () =>
+    Effect.gen(function* () {
+      const target = yield* setup({
+        installation: { server: { port: 9999 } },
+        installed: [
+          { id: 'acme-tools', kind: 'installed', status: 'enabled' },
+          { id: 'acme tools', kind: 'installed', status: 'enabled' },
+        ],
+      })
+      const document = {
+        format: 'notrecode.config',
+        version: 1,
+        exportedAt: '2027-01-02T00:00:00Z',
+        selection: { plugins: null, keys: null },
+        settings: [],
+        plugins: {
+          builtin: [],
+          directories: [],
+          installed: [
+            { id: 'acme-tools', name: 'Acme Tools', version: '1.0.0', kind: 'installed', grant: ['net:a b;$(x)'] },
+            { id: 'acme tools', name: 'Acme Tools Two', version: '1.0.0', kind: 'installed', grant: ['fs.read'] },
+          ],
+        },
+        secrets: [],
+      }
+      const preview = yield* target.service.import({ document })
+      assert.deepStrictEqual(
+        preview.pendingGrants.map(grant => grant.hint),
+        [
+          "Grant them yourself after the import: `notre plugins enable acme-tools --grant 'net:a b;$(x)'`.",
+          "Grant them yourself after the import: `notre plugins enable 'acme tools' --grant fs.read`.",
+        ],
+      )
+    }),
+  )
+
   // Blind council 2026-12-06 #9: `--plugin x` still carried every installed plugin's row, config and grant.
   live('a plugin export is exact: built-in switches, installed rows and grants of the other plugins stay out', () =>
     Effect.gen(function* () {

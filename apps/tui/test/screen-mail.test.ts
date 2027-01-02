@@ -4,7 +4,7 @@ import { Effect, Fiber, Schema, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { TuiControl } from '../src/app/ui-control.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 
@@ -15,8 +15,7 @@ import { frameMatching } from './screen-frames.ts'
  * thread it lands in.
  */
 
-/** The thread screen and the mail it lists. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'agent-mail'])
+await loadedBoot()
 
 /**
  * Mails are minted per run: the snapshots keep the frame's shape, with ids folded to `<id>` and the lifecycle stamps to
@@ -67,7 +66,6 @@ describe('the mail screen', () => {
           project: null,
           capabilities: ['models', 'agent-loop'],
           scripted: [{ text: ['noted'] }, { text: ['done'] }, { text: ['done'] }],
-          onlyBuiltins: builtins,
         })
         yield* Effect.addFinalizer(() => connection.close)
 

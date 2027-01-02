@@ -67,10 +67,11 @@ export const anchoredPanel = {
       borderBottomWidth: 0,
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,
+      // The sheet's footer keeps clear of the home indicator, which the preset's `safe-bottom` token carries.
+      paddingBottom: 'safe-bottom',
       $raw: {
         bottom: 'var(--keyboard-inset, 0px)',
         maxHeight: 'min(85dvh, calc(var(--app-height, 100dvh) - 24px))',
-        paddingBottom: 'env(safe-area-inset-bottom)',
       },
     },
   }),

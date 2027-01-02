@@ -152,9 +152,7 @@ describe('reading a settings document', () => {
         assert.strictEqual(yield* answered, 'ask', 'removed')
       }).pipe(
         Effect.provide(
-          local({ project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['tools'] }).pipe(
-            Layer.provide(Layer.mergeAll(environment({ NOTRECODE_HOME: dirs.home }), settledStamps)),
-          ),
+          local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(Layer.mergeAll(environment({ NOTRECODE_HOME: dirs.home }), settledStamps))),
         ),
       )
     }).pipe(Effect.scoped, Effect.provide(platform)),

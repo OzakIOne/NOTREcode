@@ -100,7 +100,7 @@ const configKernel = (input: { readonly only?: ReadonlyArray<string> | undefined
       home,
     )
     const built = yield* Effect.gen(function* () {
-      const config = yield* loadConfig({ project: null })
+      const config = yield* loadConfig({ project: null, homeSettings: new Map() })
       const trust = yield* makeProjectTrust({ home, policy: { default: 'ask', reaskOnChange: true } }).pipe(Effect.provide(Digest.layerWebCrypto))
       // The services this kernel needs: the config plugin reads a home's settings and the trust that guards them.
       const sqlite = SqlitePlatform.node({ filename: where.database })

@@ -70,7 +70,7 @@ const home = (items: ReadonlyArray<TestDocument>) =>
         selectedBy: 'invocation',
         // The real reads, so a refusal below is exactly what a boot raises: the profile decode (envelope included) and
         // the name list. A store failure on the second is not what these tests exercise, so it yields no names.
-        read: (where, each) => ConfigLayers.readProfile({ store, where, project: null, name: each }),
+        read: (where, each) => ConfigLayers.readProfile({ store, where, project: null, name: each, homeSettings: new Map() }),
         available: ConfigLayers.profileNames({ store, project: null }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => [])),
         distributionFile: distributionProfile.file,
       })

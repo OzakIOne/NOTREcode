@@ -20,9 +20,9 @@ const givingWay = Effect.fnUntraced(function* (input: { readonly gate: boolean; 
   const lock = path.join(root, 'lock')
   const out = path.join(root, 'out')
   for (const dir of [bin, lock, out]) yield* fs.makeDirectory(dir, { recursive: true })
-  // A `cat` that only notes it was started, first on PATH.
+  // First on PATH: notes a `cat` that reads the lock. Any other works: on a host without GNU timeout, sourcing writes one.
   const mark = path.join(root, 'cat-started')
-  yield* fs.writeFileString(path.join(bin, 'cat'), `#!/bin/sh\n: >'${mark}'\nexit 1\n`)
+  yield* fs.writeFileString(path.join(bin, 'cat'), `#!/bin/sh\ncase "$*" in *lock/pid*) : >'${mark}'; exit 1 ;; esac\nexec /bin/cat "$@"\n`)
   yield* fs.chmod(path.join(bin, 'cat'), 0o755)
   const config = path.join(root, 'lander.conf')
   yield* fs.writeFileString(config, landerKeys.map(key => `LANDER_${key}=${root}/unused/${key}\n`).join(''))
@@ -42,6 +42,13 @@ describe.concurrent('give-way', () => {
       const ran = yield* givingWay({ gate: false, command: ['bash', '-c', 'sleep 2.5; exit 7'] })
       assert.strictEqual(ran.code, 7, ran.stderr)
       assert.isFalse(ran.catStarted, 'give-way started `cat` to read the lock')
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('the command does not see the folders of the run beside it', () =>
+    Effect.gen(function* () {
+      const ran = yield* givingWay({ gate: false, command: ['bash', '-c', '[ -z "${LAND_G:-}${LAND_W:-}${LAND_SOURCE_ONLY:-}" ]'] })
+      assert.strictEqual(ran.code, 0, 'a stub gate in a test would stop the processes noted in LAND_G')
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 

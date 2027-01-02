@@ -3,10 +3,12 @@ import { type Migration, migrate } from '@notrecode/storage'
 import { Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { Budget, BudgetsStorageFailure, type HeldRun } from './contracts.ts'
+import { SpendHours, bucketOf, hourMillis } from './spend-hours.ts'
 
 /**
  * The budgets plugin's own tables. `budget_spend` is a projection of `usage.record` facts with the attribution a budget
- * needs (run tree, trigger, project, agent); the usage store stays the source of truth for usage reports.
+ * needs (run tree, trigger, project, agent); the usage store stays the source of truth for usage reports. `budget_spend_hours`
+ * keeps what a window adds up to, so a total reads hours and not the calls in them (`spend-hours.ts`).
  */
 const migrations: ReadonlyArray<Migration> = [
   {
@@ -77,6 +79,9 @@ const migrations: ReadonlyArray<Migration> = [
     id: '004-spend-by-run',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`CREATE INDEX budget_spend_run ON budget_spend (run_id)`)),
   },
+  // The calls the ledger already holds are copied a range of sequences at a time: a migration holds the write lock for
+  // every writer on the file, and one statement over the whole spend table would hold it for the whole copy.
+  SpendHours.migration,
 ]
 
 /** The ledger column a budget scope reads. Installation reads every row. */
@@ -248,17 +253,31 @@ export const makeStore = Effect.gen(function* () {
         ([row]) => row ?? { seq: 0, definitions: '' },
       ),
     ),
-    totals: (input: { readonly column: SpendColumn | null; readonly key: string | null; readonly from: number }) =>
-      query('sum spend')(
+    /**
+     * What one subject spent in the window: the hours kept beside the ledger for every whole hour of it, and the calls of
+     * the one hour the window cuts, which are the only rows of `budget_spend` a total reads.
+     */
+    totals: (input: { readonly column: SpendColumn | null; readonly key: string | null; readonly from: number }) => {
+      const { scope, subject } = bucketOf(input.column, input.key)
+      const hour = Math.floor(input.from / hourMillis)
+      // The hour `from` falls in is the window's last partial one: its rows are read, the hours after it are summed.
+      const cut = (hour + 1) * hourMillis
+
+      return query('sum spend')(
         Effect.map(
           Effect.flatMap(
-            sql`SELECT SUM(cost_micros) AS cost, SUM(tokens) AS tokens, COUNT(*) AS calls FROM budget_spend
-              WHERE at >= ${input.from} AND ${subjectFilter(input.column, input.key)}`,
+            sql`SELECT SUM(cost) AS cost, SUM(tokens) AS tokens, SUM(calls) AS calls FROM (
+              SELECT SUM(cost_micros) AS cost, SUM(tokens) AS tokens, SUM(calls) AS calls FROM budget_spend_hours
+                WHERE scope = ${scope} AND subject = ${subject} AND hour > ${hour}
+              UNION ALL SELECT SUM(cost_micros), SUM(tokens), COUNT(*) FROM budget_spend
+                WHERE at >= ${input.from} AND at < ${cut} AND ${subjectFilter(input.column, input.key)}
+            )`,
             rows(TotalsRow),
           ),
           ([row]): Totals => ({ costMicros: row?.cost ?? 0, tokens: row?.tokens ?? 0, calls: row?.calls ?? 0 }),
         ),
-      ),
+      )
+    },
     /** Subjects with spend in the window, for budgets that give every subject its own limit. Bounded: the fullest first. */
     subjects: (input: { readonly column: SpendColumn; readonly from: number; readonly limit: number; readonly thread?: string | undefined }) =>
       query('list subjects')(

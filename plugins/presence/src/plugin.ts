@@ -1179,10 +1179,10 @@ const makePresence = (options: {
         invisible.has(id) ? Effect.succeed(false) : Effect.map(store.prefsOf(id), prefs => prefs.status === 'visible'),
       )
 
-      return { seen }
+      return { seen, byPresence: true }
     }).pipe(
-      // A status that cannot be read may be a hidden one.
-      Effect.orElseSucceed(() => ({ seen: input.people.map(() => false) })),
+      // A status that cannot be read may be a hidden one, and presence still answers: nobody is named from the record.
+      Effect.orElseSucceed(() => ({ seen: input.people.map(() => false), byPresence: true })),
     )
 
   /** Sets either preference or both; a field left out keeps its stored value. */

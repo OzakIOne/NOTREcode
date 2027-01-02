@@ -57,7 +57,7 @@ for (const { id } of retired) {
           [profile('work'), { format: 'notrecode.profile', version: 1, name: 'work', config: savedWith(id) }],
         ])
         const writes: Array<ConfigTarget> = []
-        yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes) })
+        yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes), homeSettings: new Map() })
         assert.deepStrictEqual(Option.getOrUndefined(yield* base.read(profile('work'))), {
           format: 'notrecode.profile',
           version: 1,
@@ -65,7 +65,7 @@ for (const { id } of retired) {
           config: savedWithout(),
         })
         assert.deepStrictEqual(writes, [profile('work')])
-        yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes) })
+        yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes), homeSettings: new Map() })
         assert.deepStrictEqual(writes, [profile('work')])
       }).pipe(Effect.provide(NodeServices.layer)),
     )
@@ -77,7 +77,7 @@ for (const { id } of retired) {
           [{ scope: 'project', project }, savedWith(id)],
         ])
         const writes: Array<ConfigTarget> = []
-        const layers = yield* ConfigLayers.load({ project, store: recording(base, writes) })
+        const layers = yield* ConfigLayers.load({ project, store: recording(base, writes), homeSettings: new Map() })
         assert.deepStrictEqual(layers.project?.raw, savedWithout())
         assert.deepStrictEqual(writes, [])
         assert.deepStrictEqual(Option.getOrUndefined(yield* base.read({ scope: 'project', project })), savedWith(id))

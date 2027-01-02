@@ -22,6 +22,9 @@ export const commentsBuiltin = {
     capabilities: { operations: ['comments.*'] },
   },
   mentionWriter: async () => (await import('./mentions.ts')).commentMentions,
+  // Which of this plugin's operations carry an owner (plan 37 C7): members guards them by this declaration, read whether
+  // this entry is on or off, so its guards name no `comments.*` operation.
+  offers: { 'members.owner-targets': async () => [(await import('./owner-targets.ts')).commentOwnerTargetOffer] },
   // The plugin stays lazily imported: a boot never evaluates it until the entry is enabled.
   load: async () => {
     const { commentsPlugin } = await import('./index.ts')

@@ -55,10 +55,12 @@ const wholeUrl = new RegExp(`^${urlPattern}$`)
 /**
  * The refs a plain run of text holds, as one capturing group so `split` keeps them: an http(s) address (an image's or
  * a page's), an artifact uri, an image path, then a token. A path or token never starts inside a word, a path or a URL
- * (the look-behind), so `src/a.ts:12` stays text, and a token's value is never an address (`url:https://…`).
+ * (the look-behind), so `src/a.ts:12` stays text, and a token's value is never an address (`url:https://…`). Nor does a
+ * path start right after a brace: `.tmp/{a,b}/x.png` names candidates, and the `/x.png` cut out of it is a path at the
+ * disk's root that no read can draw (the page marked it broken, and the gallery it opened waited on it forever).
  */
 const bareRef = new RegExp(
-  String.raw`(${urlPattern}|(?<![\w/.:@-])artifact:(?:sha256:[0-9a-f]{8,64}\b|[\w-]{8,})|(?<![\w/.:@~-])(?:~|\.{1,2})?\/?(?:[\w@.-]+\/)*[\w@-][\w@.-]*\.(?:png|jpe?g|webp|gif)\b|(?<![\w/.:@-])[a-z][a-z0-9-]*:(?!https?:\/\/)[A-Za-z0-9](?:[\w.@/+-]*[\w@])?)`,
+  String.raw`(${urlPattern}|(?<![\w/.:@-])artifact:(?:sha256:[0-9a-f]{8,64}\b|[\w-]{8,})|(?<![\w/.:@~{}-])(?:~|\.{1,2})?\/?(?:[\w@.-]+\/)*[\w@-][\w@.-]*\.(?:png|jpe?g|webp|gif)\b|(?<![\w/.:@-])[a-z][a-z0-9-]*:(?!https?:\/\/)[A-Za-z0-9](?:[\w.@/+-]*[\w@])?)`,
 )
 
 /** The last segment of a path or URL, decoded: what a preview and the gallery name an image by. */

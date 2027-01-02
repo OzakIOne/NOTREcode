@@ -370,10 +370,45 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         landing lead, 1 January 2027) ^psgd6mc2
 - [ ] Step 3, built-in plugins: one explicit override selects the edited copy before catalog composition, `buildIslands`
       builds the files and thread-list views, a release ships built-in source, a start skips a broken edit (ask
-      `h1pwavw0`) waits:pse2edt7 ^pse4bt8n
-  - [ ] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
+      `h1pwavw0`). Slices below ^pse4bt8n
+  - [x] Step 3.1 `plugins.edit.start` takes a built-in on a source checkout: the draft is a copy of the built-in's package
+        folder, and `plugins.edit.apply` still refuses it with what comes next. Verifies: a draft of a small built-in view;
+        a release without source refuses with a hint (ask `h1pwavw0`) (run `caf37634b66f5b14`) ^ps3drf7k
+  - [x] Step 3.2 The explicit override: a record in the installation's data (built-in id, draft folder, base) that the
+        boot reads before `resolveBuiltins` (`packages/runtime/src/builtins.ts`) composes the catalog, so the entry
+        imports the edited copy with the built-in's own manifest and rights. One active copy; a copy that fails to load
+        is skipped, the built-in runs and `plugins.list` says why, the plugin manager's own included. The recovery read
+        needs neither the kernel nor the plugin manager (run `ea71e2dfb32d4d16`) waits:ps3drf7k ^ps3ovr5m
+  - [x] Step 3.3 `plugins.edit.apply` and `plugins.edit.undo` on a built-in: write or drop the override record, and the
+        next restart runs the kept copy or the shipped one; added rights or a new dependency are named in the question.
+        Proof: revision `67d56933a225`, tests `410cddfe4500fba0` (38 of 38), preflight `ecd0c3c881a7802b` waits:ps3ovr5m ^ps3apl8q
+  - [x] A command that boots while a start is still running leaves that start alone: the start mark is a lease the start
+        keeps renewing, so a start in progress and one that ended read apart. Tests: a hang, a kill and a slow start
+        (ask `h1pwavw0`). Proof: revision `5c2e98b8f7e0`, red `1d1cadc0c84c99b0`, green `30eedeb5bb81337a` (16 of 16)
+        waits:ps3apl8q ^psb7rn4k
+  - [x] The picture Step 3.3 asked for, on a scratch home: a built-in view made narrower by a draft, then the shipped one
+        again after undo, desktop and phone (ask `h1pwavw0`). Proof: revision `320e1690936b`, system run `81ef03dbde97ecfd`, 899 px
+        wide, 449 px after the edit, 899 px after undo waits:ps3apl8q ^pspc4t8m
+  - [x] Step 3.4 The views that failed to build (files, thread list) build from their source with `buildIslands`
+        (`apps/web/src/island-build.ts`); first write down why each fails today (run `f8bf152f4ecde632`) waits:ps3drf7k ^ps3isl6w
+  - [ ] Step 3.5 A release finds a built-in's exact source, so Step 3.1 works on a release as on a checkout: fetched on
+        demand at the release's source commit, not shipped with it (orchestrator's decision, 2 January 2027, plans/09;
+        the owner may veto) waits:ps3drf7k ^ps3src9t
+    - [x] The build writes a source index beside the bundle, with the source commit and each built-in package's files
+          and their hashes; a Schema, its writer and reader in `packages/runtime`, a unit test (run `cdfb081dcedde0ad`)
+          ^ps3hsh7w
+    - [x] `plugins.edit.start` on a release fetches the package's files at that commit from the configured source
+          repository, checks each hash, refuses on a mismatch, keeps them in the installation's data folder owned by
+          the draft and dropped with it, one span per fetch; offline or a failed fetch refuses with the next step. Unit
+          tests serve a fixture repository locally, no real network
+          (red `9c48f56570166316`, green `53dadca3636f8252`) waits:ps3hsh7w ^ps3ftc4k
+    - [x] `plugins.anatomy.source` answers on a release through the same lookup, and the `plugins.edit.start`
+          description and the feature row say a release fetches the source,
+          and only when the caller asks (red `41e1bc83ebf7bdbf`, green `174888b246d2bfaa`) waits:ps3ftc4k ^ps3nsw8m
+  - [x] After an installation update, an edited built-in's copy keeps running over the newer built-in, and
         `plugins.info` says so, with the next step (landing lead's review of change `lmkktstm`, 1 January 2027; starts
-        once step 3 lands) waits:pse4bt8n ^psgd5kw3
+        once step 3 lands). Proof: revision `8852d5ce41a7`, red `262d0bada0f133f1`, green
+        `f84fe048691b8968` (113), preflight `ead2789355207e5c` waits:ps3apl8q ^psgd5kw3
 - [ ] Step 4, an agent brings an update in: `plugins.edit.incoming` (inert fetch, automatic and three-way merge,
       structured conflicts) and `plugins.edit.integrate` bound to the agreed version, the reading agent with limited tools,
       built-in edits carried across `installation.update` (asks `vdj2nm0v`, `h1pwavw0`). Both names approved by the lead
@@ -389,10 +424,33 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         `plugin-updates/<id>/incoming/<hash>` (change `svpotowu`, preflight `de66bdd1fc62b87b`; after the rebase
         `b1380e8cdd02a38e`, whose five reds are main's own — `5119311c86e0179a`, `e8189dec5af49e30`). The text half is
         `node-diff3` 4.0.0 (MIT, no dependencies), adopted for its regions rather than for its text ^psgrdn8k
-  - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the reading agent with
-        limited tools, the built-ins carried across `installation.update`, and a merge measured over the replay's real
-        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): starts now, the read it waited on is above ^psgrnxt7
-- [ ] Step 5, source required on both sides: one admission operation at install, update, sync and restore
+  - [ ] What the read does not do yet: `plugins.edit.integrate` bound to the stored version, the built-ins carried
+        across `installation.update`, a way to settle a conflict for a person, and a merge measured over the replay's real
+        plugin histories (asks `vdj2nm0v`, `h1pwavw0`): in slices below ^psgrnxt7
+    - [x] Step 4.1 `plugins.edit.integrate` (`@admin`) puts live only the stored merge the person agreed to, by its hash;
+          another version is refused in every mode; in full access the agent takes it and the person gets a notice with
+          the plugin, version, each permission and the undo command; in other modes an agent's call asks a person. On
+          screen "the author's update". Proof: revisions `6e628a10cc25` and `13a1e10e8069`, tests `12d881e2ca0b3153` (54)
+          waits:psgrdn8k ^ps4ntg7b
+    - [x] The notice of that update and of an applied built-in change goes through the person gate's telling half, so a
+          full-access action reaches a person one way. Proof: revision `56143755dd79`,
+          red `61c9094d7558472f`, green `a5f35f596ae7e939` (34) waits:ps4ntg7b,ps3apl8q ^psgm5pg8
+    - [x] Step 4.2 The reading agent: the preset `plugin-reader` offers `fs.read`, `fs.glob`, `fs.grep` and writes inside
+          the draft folder only, and the host refuses the rest: no shell, network, secrets, mail or other thread. The
+          template `plugin-reader` runs it. Test: an incoming file that tells the agent to run something runs nothing
+          (runs `cefe6529f34a4dd8` red, `a3e44ab1faad2f5f` green) ^ps4rdr5n
+    - [x] A test that the reader's summary reaches the starting thread as outside data: a summary carrying an instruction
+          leaves that thread's own turn unchanged, from a scripted parent that delegates to `plugin-reader`;
+          delegation's own `Subagent result` message quotes the same answer the same way, one helper quoting both
+          (change `supvyuup`, run `5e2f3c193db00a03`) ^ps4rvw2k
+    - [x] Step 4.3 Built-in edits carried across `installation.update`: the override's base moves to the new built-in
+          through the same merge, or stays with a conflict and says so. Proof: revision `eadb4bb80dde`, red `262d0bada0f133f1`, green
+          `f84fe048691b8968` (113), preflight `ead2789355207e5c` waits:ps3apl8q ^ps4cry8h
+    - [x] Step 4.4 The merge measured over the replay's real plugin histories: of 200 changes, 176, 135 and 112 end as
+          the history's own tree after 1, 5 and 20 later commits (main `453a7ecc13ce`); 22, 64 and 88 are skipped because
+          the author rewrote the change's own lines, which a person has to settle. Proof: revision `a8f6a3dcb19c`,
+          `verification/bench/plugin-merge`, handover `8cafe3b0301a531b` ^ps4rpl6x
+- [x] Step 5, source required on both sides: one admission operation at install, update, sync and restore
       (`sources.ts`, `manager.ts`), the publish gate (`publish.ts`), pack members checked, legacy entries quarantined without
       a fetch (asks `vdj2nm0v`, `h1pwavw0`). The check itself landed in 6b1bf951c01c (`admission.ts`, not applied yet).
       Before it is applied, fix the lead's review (mail 9c128668, read from the code), each with a test:
@@ -405,10 +463,18 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       source present and the manifest on `dist/main.js`, the message names `dist/main.js` as the file to edit.
       The 8 fixes and the check at install, update, sync and restore landed (change `lmwzlrkw`, preflight
       `fad2c3239dabdf49`). The publish gate, pack members and the flagged files at update and sync landed (f2ef8eb89b76
-      in main e5b04e766ecd, preflight `921e1f919bed9cbc`). Still left: legacy entries quarantined ^pse6adm9
+      in main e5b04e766ecd, preflight `921e1f919bed9cbc`). A legacy entry is quarantined before discovery, without a
+      fetch: `plugin-source.ts` holds the one rule the manager and the boot both read, the boot drops a locked tree that is
+      built output only, and `plugins.list` names the reinstall from source or the removal. A boot with such an entry
+      still comes up, and the plugin that has its source beside the same layout loads (red `9d8ef61740da2309`, green
+      `f5126ccfbf47d1b0`) ^pse6adm9
+  - [x] `plugins enable` refuses a disabled plugin that carries only its build output before it writes the switch: the boot
+        judges enabled plugins only, so today the switch is written and the list names the quarantine after that. Test:
+        enable a disabled one (red `f58effb99a792df1`, green `5d5aedb5b39a4a6d`) ^psqd4sab
   - [x] The import scan reads regular expressions as the language does (the case the landing lead named in mail
         e1e2e36b and its review 58dd1c1f); red `38d9a1fefbe09127` and `4d2e6de0f519fb11`, green `3666fced76e88744`
         ^psgk7rx3
+  - [ ] The import scan reads JSX text as code, not yet as text; left for now ^psgj6qx9
 - [ ] Step 6, send a change to its author: words, a diff or the whole plugin, nothing leaves without the person's yes (ask
       `h1pwavw0`) waits:pse5mrg2 ^pse7snd3
 - [ ] A configuration export carries an edited plugin and its record, or says plainly that the change stays behind
@@ -423,7 +489,7 @@ then explain how it works & show me how anyone can locally update any plugin (wh
   - [x] A test for change `uxzxysln`: `plugins.edit.apply` refuses a draft whose own `test/` folder is red and leaves
         the running version (landed as 37c87f8ae683 in main e5b04e766ecd; red `cfc3d32038d5c138`, handover
         `96ea4339b13a6285`) ^psgd3tf8
-  - [ ] The refusal of a draft whose tests fail names the failing tests, whatever the test's shape: `plugins.edit.apply`
+  - [x] The refusal of a draft whose tests fail names the failing tests, whatever the test's shape: `plugins.edit.apply`
         quotes only the last 1200 characters of the run, so a failure inside `it.effect` shows stack frames instead of
         the test's name; read the failing names from the runner's summary (found while writing `psgd3tf8`) ^psgd4nm7
 

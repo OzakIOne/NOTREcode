@@ -227,6 +227,8 @@ const LayerModel = Schema.Struct({
   /** The passage selected now, while the Annotate button or the comment box is up. */
   selection: Schema.NullOr(Passage),
   composing: Schema.Boolean,
+  /** Annotate was pressed while the box's files were still uploading: it saves once they are stored, as the composer holds a send. */
+  held: Schema.Boolean,
   drafts: Schema.Record(Schema.String, Draft),
   pins: Schema.Array(Pin),
   active: Schema.NullOr(Active),
@@ -443,6 +445,34 @@ const LayerDef = Html.component({ name: 'AnnotationsLayer', model: LayerModel, m
 
 type LayerStep<R, L> = Component.Step<typeof LayerModel.Type, LayerMessage, typeof IslandEvents.Type, R, L>
 
+/**
+ * Saves the comment box's draft, the chat composer's way with files still on their way: the press is held and goes
+ * when they are stored. A file that failed releases it; the box says so, with Retry.
+ */
+const saving = <R, L>($: LayerStep<R, L>, drafts: LayerModel['drafts']) => {
+  const passage = $.model.selection
+  if (!$.model.composing) return $.evolve({ drafts, held: false })
+  if (passage === null) return $.evolve({ drafts, composing: false, held: false })
+  const id = draftKey($.model.threadId, passage)
+  const draft = drafts[id] ?? emptyDraft
+  if (draft.arriving?.length) return $.evolve({ drafts, held: true })
+  if (DraftFiles.heldBy(draft)) return $.evolve({ drafts, held: false })
+  const rest = { ...drafts }
+  delete rest[id]
+  return $.evolve({ composing: false, held: false, drafts: rest, selection: null, error: '' }).run(
+    WriteDraft.make({
+      threadId: $.model.threadId,
+      write: {
+        _tag: 'Add',
+        text: passage.text,
+        comment: draft.custom.trim(),
+        ...(draft.attachments?.length ? { attachments: draft.attachments } : {}),
+        messageId: passage.messageId,
+      },
+    }),
+  )
+}
+
 /** Shows the popover of the pin the hover intent has open. */
 const opening = <R, L>($: LayerStep<R, L>, hover: HoverIntent) => {
   const pin = pinOf($.model.pins, hover.open)
@@ -458,6 +488,7 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
       annotations: [],
       selection: null,
       composing: false,
+      held: false,
       drafts: {},
       pins: [],
       active: null,
@@ -494,7 +525,7 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
     Bound: ($, { threadId }) => $.evolve({ threadId }),
     // A server without the plugin, or drafts this person may not keep (a viewer, a guest): the layer offers nothing rather
     // than an Annotate whose add would be refused.
-    Refused: $ => $.evolve({ annotations: [], closed: true, selection: null, composing: false }),
+    Refused: $ => $.evolve({ annotations: [], closed: true, selection: null, composing: false, held: false }),
     Reported: ($, { report }) => {
       return Match.valueTags(report, {
         Selected: report => {
@@ -513,41 +544,23 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
         Dismissed: () => $.evolve({ active: null, sentOpen: null }),
       })
     },
-    Annotated: $ => ($.model.selection === null || $.model.threadId === '' || $.model.closed ? $.evolve({}) : $.evolve({ composing: true, error: '' })),
+    Annotated: $ =>
+      $.model.selection === null || $.model.threadId === '' || $.model.closed ? $.evolve({}) : $.evolve({ composing: true, held: false, error: '' }),
     Files: ($, event) => {
       const current = $.model.drafts[event.id] ?? emptyDraft
       const { draft, command } = DraftFiles.change(current, event, LayerMessage.Files)
-      const next = $.evolve({ drafts: { ...$.model.drafts, [event.id]: draft } })
-      return command === undefined ? next : next.run(command)
+      const drafts = { ...$.model.drafts, [event.id]: draft }
+      if (command !== undefined) return $.evolve({ drafts }).run(command)
+      // A held Annotate goes once the last file is stored; a file that failed lets it go, and the box says why.
+      return $.model.held && $.model.selection !== null && event.id === draftKey($.model.threadId, $.model.selection) ? saving($, drafts) : $.evolve({ drafts })
     },
     Typed: ($, { value }) => {
       if (!$.model.selection) return $
       const id = draftKey($.model.threadId, $.model.selection)
       return $.evolve({ drafts: { ...$.model.drafts, [id]: { ...($.model.drafts[id] ?? emptyDraft), custom: value } } })
     },
-    Saved: $ => {
-      const passage = $.model.selection
-      if (!$.model.composing) return $.evolve({})
-      if (passage === null) return $.evolve({ composing: false })
-      const id = draftKey($.model.threadId, passage)
-      const draft = $.model.drafts[id] ?? emptyDraft
-      if (DraftFiles.heldBy(draft)) return $
-      const drafts = { ...$.model.drafts }
-      delete drafts[id]
-      return $.evolve({ composing: false, drafts, selection: null, error: '' }).run(
-        WriteDraft.make({
-          threadId: $.model.threadId,
-          write: {
-            _tag: 'Add',
-            text: passage.text,
-            comment: draft.custom.trim(),
-            ...(draft.attachments?.length ? { attachments: draft.attachments } : {}),
-            messageId: passage.messageId,
-          },
-        }),
-      )
-    },
-    Cancelled: $ => $.evolve({ composing: false, selection: null }),
+    Saved: $ => saving($, $.model.drafts),
+    Cancelled: $ => $.evolve({ composing: false, held: false, selection: null }),
     Hovered: ($, { id }) => {
       if ($.model.active?.pinned === true) return $.evolve({})
       const hover = hoverOf($.model)
@@ -646,36 +659,42 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
         .class(styles.card)
         .style(cardPlace(passage))
         .children(
-          h.div.class(styles.composer).children(
-            h.div
-              .attr('data-thread', model.threadId)
-              .attr('data-menu-id', scope)
-              .onMount(PluginComposer.Completion({}).pipe(Mount.map(() => Component.noop))),
-            h.form.on('submit', LayerMessage.Saved(), { preventDefault: true }).children(
-              PluginComposer.Editor(h)
-                .class(classes(commentField, PluginComposer.field, styles.editor))
-                .attr('role', 'textbox')
-                .attr('aria-multiline', 'true')
-                .attr('aria-label', 'Comment')
-                .attr('placeholder', 'Add a comment, Enter to save')
-                .attr('data-annotations', 'comment-field')
-                .value(draft.custom)
-                .onMount(FocusField({}))
-                .on(composerDrafted, ({ value }) => LayerMessage.Typed({ value }))
-                .on(
-                  'keydown',
-                  ({ key, shift, composing }) => {
-                    if (composing) return undefined
-                    if (key === 'Enter' && !shift) return LayerMessage.Saved()
-                    if (key === 'Escape') return LayerMessage.Cancelled()
-                    return undefined
-                  },
-                  { preventDefault: true },
-                ),
-            ),
-          ),
+          // The composer's attachment row: its tray above the words, drawn only once a file comes.
           (!!draft.previews?.length || !!draft.arriving?.length || !!draft.failed?.length || !!draft.notice) &&
-            filesView(h, draft, file, buttonClasses.secondarySm, false, scope, 'compact'),
+            filesView(h, draft, file, buttonClasses.secondarySm, false, scope, 'tray').key('files'),
+          // Keyed: the tray coming above it keeps the field, its words and its focus.
+          h.div
+            .key('field')
+            .class(styles.composer)
+            .children(
+              h.div
+                .attr('data-thread', model.threadId)
+                .attr('data-menu-id', scope)
+                .onMount(PluginComposer.Completion({}).pipe(Mount.map(() => Component.noop))),
+              h.form.on('submit', LayerMessage.Saved(), { preventDefault: true }).children(
+                PluginComposer.Editor(h)
+                  .class(classes(commentField, PluginComposer.field, styles.editor))
+                  .attr('role', 'textbox')
+                  .attr('aria-multiline', 'true')
+                  .attr('aria-label', 'Comment')
+                  .attr('aria-busy', draft.arriving?.length ? 'true' : 'false')
+                  .attr('placeholder', draft.arriving?.length ? 'Preparing your files…' : 'Add a comment, Enter to save')
+                  .attr('data-annotations', 'comment-field')
+                  .value(draft.custom)
+                  .onMount(FocusField({}))
+                  .on(composerDrafted, ({ value }) => LayerMessage.Typed({ value }))
+                  .on(
+                    'keydown',
+                    ({ key, shift, composing }) => {
+                      if (composing) return undefined
+                      if (key === 'Enter' && !shift) return LayerMessage.Saved()
+                      if (key === 'Escape') return LayerMessage.Cancelled()
+                      return undefined
+                    },
+                    { preventDefault: true },
+                  ),
+              ),
+            ),
           model.error !== '' && h.p.attr('role', 'alert').class(inlineError).children(model.error),
           h.div.class(styles.actions).children(
             PluginComposer.attach(h, { onPress: file({ _tag: 'Pick' }), class: styles.attach }),
@@ -684,7 +703,8 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
               .attr('type', 'button')
               .class(buttonClasses.primarySm)
               .attr('data-annotations', 'save')
-              .disabled(DraftFiles.heldBy(draft) !== '')
+              // As the composer's Send: never greyed while files upload; a press waits for them (`held`).
+              .attr('aria-busy', model.held ? 'true' : undefined)
               .on('click', LayerMessage.Saved())
               .children('Annotate'),
           ),

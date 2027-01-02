@@ -1,5 +1,5 @@
 import { define, presetConditions, type CsstypePreset } from 'yumcss/preset'
-import { colorTokens, sizeTokens, spacingTokens, themeColorPairs } from './tokens.ts'
+import { colorTokens, safeBottomInset, sizeTokens, spacingTokens, themeColorPairs } from './tokens.ts'
 
 export { semanticColors, themeNames, type ThemeName } from './tokens.ts'
 
@@ -12,8 +12,12 @@ export { semanticColors, themeNames, type ThemeName } from './tokens.ts'
  */
 const tokens = define.tokens({
   colors: colorTokens,
-  /** An 8 px scale with quarter steps (a 4 px grid); `px` is the hairline, negative steps pull a row into its gutter. */
-  spacing: spacingTokens,
+  /**
+   * An 8 px scale with quarter steps (a 4 px grid); `px` is the hairline, negative steps pull a row into its gutter.
+   * `safe-bottom` is the one entry that is not a length: a phone's home-indicator inset (`tokens.ts`), which is why a
+   * sheet that clears it names the token instead of escaping to `$raw`.
+   */
+  spacing: { ...spacingTokens, 'safe-bottom': safeBottomInset },
   /**
    * A flat scale (owner, 2026-12-11: "that border radius really looks cheap; get rid of it everywhere"), Linear's and
    * Zed's corners rather than a card kit's: 2 kbd and badges · 3 rows and chips · 4 buttons, inputs and every other
@@ -44,7 +48,11 @@ const tokens = define.tokens({
     heading: '1.2em',
   },
   fontWeights: { normal: '400', medium: '500', semibold: '600' },
-  lineHeights: { none: '1', snug: '1.35', tight: '1.5', code: '1.55', base: '1.6' },
+  /**
+   * Ratios that follow their text's size, and one fixed 20 px line box for the meta label the memory review sets at
+   * 12 px: it sits beside the folded rows and keeps its place among them, which a ratio moves with the font.
+   */
+  lineHeights: { none: '1', snug: '1.35', tight: '1.5', code: '1.55', base: '1.6', label: '20px' },
   letterSpacings: { normal: '0', open: '0.01em', display: '-0.02em' },
   durations: { instant: '0ms', fast: '120ms', base: '160ms', moderate: '200ms', slow: '280ms', shimmer: '2000ms' },
   easings: {

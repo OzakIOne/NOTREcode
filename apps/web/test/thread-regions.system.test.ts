@@ -226,7 +226,12 @@ describe('the thread panel’s regions on the real page', () => {
               yield* Effect.promise(() => moved.click({ button: 'right' }))
               yield* Effect.promise(() => menu.getByText('Move back').click({ timeout: 5000 }))
               yield* Effect.promise(() => moved.waitFor({ state: 'detached', timeout: 5000 }))
-              if (look.phone) yield* Effect.promise(() => more.click())
+              if (look.phone) {
+                // The menu reads the folded controls once, as it opens: the chip has to be back in the composer first.
+                const chip = page.locator('[data-ui-item="core:folder"] [data-project-chip]').first()
+                yield* waitStep({ page, step: 'Folder chip drawn again', locator: chip, state: 'attached' })
+                yield* Effect.promise(() => more.click())
+              }
               yield* waitStep({ page, step: 'Folder restored', locator: folder })
               yield* paths.shoot(page, `${look.id}-move-reset-v3.png`)
               if (look.phone) yield* Effect.promise(() => usage.click())

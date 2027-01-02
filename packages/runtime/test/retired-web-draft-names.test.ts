@@ -65,7 +65,7 @@ for (const value of ['off', 'press', 'auto']) {
           [profile('work'), { format: 'notrecode.profile', version: 1, name: 'work', config: webConfig(value) }],
         ])
         const writes: Array<ConfigTarget> = []
-        const loaded = yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes) })
+        const loaded = yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes), homeSettings: new Map() })
         assert.isDefined(loaded)
         assert.deepStrictEqual(Option.getOrUndefined(yield* base.read(profile('work'))), {
           format: 'notrecode.profile',
@@ -74,7 +74,7 @@ for (const value of ['off', 'press', 'auto']) {
           config: webConfig(undefined),
         })
         assert.deepStrictEqual(writes, [profile('work')])
-        yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes) })
+        yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes), homeSettings: new Map() })
         assert.deepStrictEqual(writes, [profile('work')])
       }).pipe(Effect.provide(NodeServices.layer)),
     )
@@ -90,7 +90,7 @@ describe('a saved web.draftNames in a profile this one extends', () => {
         [profile('base'), { format: 'notrecode.profile', version: 1, name: 'base', config: webConfig('press') }],
       ])
       const writes: Array<ConfigTarget> = []
-      yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes) })
+      yield* loadConfig({ project: null, profile: 'work', store: recording(base, writes), homeSettings: new Map() })
       assert.deepStrictEqual(Option.getOrUndefined(yield* base.read(profile('base'))), {
         format: 'notrecode.profile',
         version: 1,
@@ -110,7 +110,7 @@ describe('a saved web.draftNames in a project file', () => {
         [{ scope: 'project', project }, webConfig('auto')],
       ])
       const writes: Array<ConfigTarget> = []
-      const layers = yield* ConfigLayers.load({ project, store: recording(base, writes) })
+      const layers = yield* ConfigLayers.load({ project, store: recording(base, writes), homeSettings: new Map() })
       // The document the start uses: the key is gone, busyEnter stays.
       assert.deepStrictEqual(webOf(layers.project?.raw), { config: { busyEnter: 'steer' } })
       assert.deepStrictEqual(writes, [])

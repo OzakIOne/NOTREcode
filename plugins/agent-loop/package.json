@@ -28,6 +28,7 @@
     "./tool-name": "./src/tool-name.ts",
     "./background-commands": "./src/background-commands.ts",
     "./turn-messages": "./src/turn-messages.ts",
+    "./own-turn": "./src/own-turn.ts",
     "./cli/threads": "./src/cli/threads.ts",
     "./cli/placement": "./src/cli/placement.ts",
     "./cli/run-again": "./src/cli/run-again.ts",

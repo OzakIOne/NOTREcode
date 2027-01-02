@@ -157,6 +157,8 @@ export interface BuiltinPlacement {
   readonly operations: ReadonlyArray<string>
   /** The plugin ids its manifest's `requires.plugins` names: one switched off by hand leaves this one out of the boot. */
   readonly requires: ReadonlyArray<string>
+  /** The built-in's home-only config fields (`BuiltinPlugin.homeSettings`); absent when it declares none. */
+  readonly homeSettings?: ReadonlyArray<string>
 }
 
 /** One command group a built-in's exposed operations fill (`accounts` for `ai-accounts`), as `builtinGroups` lists it. */

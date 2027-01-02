@@ -76,7 +76,7 @@ const kinds: ReadonlyArray<KindReport> = [
 
 const list = (listed: ReadonlyArray<Leftover>) => ({
   ok: true as const,
-  output: { items: listed, kinds, overBudget: [], asOf: now - 4 * 60_000, cached: false },
+  output: { items: listed, kinds, overBudget: [], notDue: { count: 0, nextAt: null }, asOf: now - 4 * 60_000, cached: false },
 })
 
 /** What the opened row holds: the commits nothing durable keeps, and the ignored file a delete would destroy. */
@@ -227,10 +227,13 @@ const lastCleanup = {
           { id: 'artifact:a1', title: 'build-cache.bin', thread: 'Try a faster search', path: null },
         ],
         refused: [{ id: 'workspace:t6', message: 'a process works in its folder' }],
+        notDue: 5,
+        nextDueAt: Date.UTC(2025, 11, 29, 12, 0, 0),
         freedBytes: 1_288_490_188,
         unmeasured: 0,
       },
-      summary: 'Last automatic clean-up today 18:06: looked at 41 leftovers, removed 3 (1.2 GB freed), could not remove 1.',
+      summary:
+        'Last automatic clean-up today 18:06: looked at 41 leftovers, removed 3 (1.2 GB freed), could not remove 1; 5 leftovers not due yet, the next is due on Dec 29.',
     },
   },
 } as const

@@ -7,10 +7,6 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
  * lazy child, not a raised number. To raise one: measure with `node apps/web/src/bundle-size.ts`, try lazy loading and
  * trimming first, then raise with the measured before/after numbers and the reason in the change description.
  */
-// Entry 87 800 → 88 700, initial 396 800 → 397 850 on 2026-12-17 for the phone's bottom bar (`shell/phone-nav.ts`), its
-// round New button, the More sheet that draws the status items and the layout's views as cards grouped by job, a long
-// press that opens a row's own menu (research/mobile-nav-2026-12-15.md), the touch tooltip's Copy → Copied, the gestures'
-// wiring and the phone's approval answers side by side: the PR raised both by 900 / 1 050 B gz on its base.
 // Entry 89 000 → 89 300, initial 414 500 → 415 300 on 2026-12-18 (bundle-budget test on a Linux fleet host): main measured entry
 // 88 874, initial 414 885 B gz (already over its initial budget there); one icon per view on a rail, the Thread titles,
 // the rail's own scroller, reload-on-update, the prose path refs and the status item card take it to 89 242 and 415 251.
@@ -41,7 +37,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // Initial 424 500 → 425 000 on 2026-12-27 (same command and host): main b6f19c598c47 plus zen mode measures 424 737 B gz with
 // the room kept above the loaded messages and the running subagents' button. The room is on the page before the first
 // scroll (`HistoryReserve`): loaded later, the first flick up a long thread would stop at a wall again.
-export const webBudgets = { entryGzipBytes: 92_400, initialGzipBytes: 425_000 } as const
+// Initial 425 000 → 425 500 on 2027-01-02 (`node apps/web/src/bundle-size.ts`, bundle-budget test on the fleet): main
+// fedfb518a123 measures 424 830 B gz; with "where a thread runs" (Runs on provider clouds, the Claude Code sheet) the
+// first load measures 425 210 B (+380, landing lead's measurement). Moving the cloud branch behind a lazy part saved
+// nothing: the thread view keeps the cloud sheet's state, which must survive closing the sheet. Another finished line
+// needs about 200 B on top, so the room is 425 500 (plans/work/cloud-sessions.md).
+export const webBudgets = { entryGzipBytes: 92_400, initialGzipBytes: 425_500 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

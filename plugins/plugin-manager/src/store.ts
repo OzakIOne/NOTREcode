@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path, Record, Schema } from 'effect'
 import type { IsolationGrant } from '@notrecode/plugin-host'
 import { ConfigFile, type JsonObject } from '@notrecode/runtime/config-file'
-import { contentDirectory, contentHash, listFiles } from '@notrecode/runtime/content-hash'
+import { contentDirectory, contentHash, contentSkip, listFiles } from '@notrecode/runtime/content-hash'
 import { Lockfile, LockEntry, PluginOperationFailed, PluginPermissionsMissing } from './contracts.ts'
 
 const { failed, readJsonObject, writeText, writeJson, snapshot, restore, pluginSettings, withPluginSetting, describeChange } = ConfigFile
@@ -12,10 +12,11 @@ const orFail =
   <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.mapError(effect, error => (error instanceof PluginOperationFailed ? error : failed(error.message, hint)))
 
-const copyTree = Effect.fn('copy tree')(function* (options: { readonly from: string; readonly to: string }) {
+/** Every file of one tree written into another, leaving out what `skip` names at any depth (nothing, unless a caller narrows it). */
+const copyTree = Effect.fn('copy tree')(function* (options: { readonly from: string; readonly to: string; readonly skip?: ReadonlySet<string> | undefined }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  for (const file of yield* listFiles(options.from)) {
+  for (const file of yield* listFiles(options.from, options.skip ?? contentSkip)) {
     const target = path.join(options.to, file)
     yield* fs.makeDirectory(path.dirname(target), { recursive: true })
     yield* fs.copyFile(path.join(options.from, file), target)
@@ -66,6 +67,12 @@ const writeLock = (file: string, lock: Lockfile) =>
       2,
     )}\n`,
   )
+
+/**
+ * One lock entry as one line of JSON, keys in the schema's own order: two entries compare by what they say, so a step can
+ * tell whether the entry it read is still the one `plugins.lock.json` holds without listing every field.
+ */
+const entryText = Schema.encodeSync(Schema.fromJsonString(LockEntry))
 
 /** Every lock entry a plugin ever had, by integrity: what `plugins.revert` needs to write the lock of a version it serves again. */
 const LockEntries = Schema.Record(Schema.String, LockEntry)
@@ -176,6 +183,7 @@ export class Store {
   static readonly withoutInstalled = withoutInstalled
   static readonly readLock = readLock
   static readonly writeLock = writeLock
+  static readonly entryText = entryText
   static readonly contentDirectory = contentDirectory
   static readonly shimText = shimText
   static readonly readEntries = readEntries

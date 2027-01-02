@@ -69,6 +69,8 @@ Multiplayer permissions as a plugin: organizations, projects, members, roles, in
 
 Changes publish `members.changes` on the event bus: every process sharing the bus re-reads at once; others re-read after `cacheMillis` (default 1000). A guard that cannot read its state refuses (fail closed) with a recovery hint.
 
+What another plugin's operations carry instead of a thread is declared as data: a package's built-in entry offers its owner targets to the `members.owner-targets` point (`@notrecode/members/owner-targets`, `BuiltinPlugin.offers`), naming which of its operations name one owner — a thread, a project or the installation — and which of them lists, adds and watches one. The guards read that declaration, so no `comments.*` operation is named here; a call naming neither a thread nor a project is the installation's, which its owners alone reach. A composition that collects no offers declares nothing and reads every guarded call for the thread it names.
+
 ## Notification audiences
 
 Membership wraps `notifications.audience` (an `around` on the runtime's seam) to answer who a notification event reaches when membership decides: `Owner` (the installation owners plus each organization's owner), `Thread` (its creator, every `read` grant, the members of its organization and the installation owners, minus `except` and minus browser guests, which have no inbox) and one named or calling person. A share revoked before an event leaves its reader out; nothing is guessed when the answer is empty, too wide (over 200) or names a thread this installation does not hold — each is a typed `NotificationAudienceUnsupported` with its recovery path. `Team` belongs to the team plugin, which owns the signed roster, so membership passes it on instead of inventing members.

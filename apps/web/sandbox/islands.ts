@@ -279,6 +279,66 @@ const drawn = {
         if (state === 'populated' || phone) yield* whenDrawn(element, '[data-section="needs-you"] [data-thread]', 'show')
       }),
   },
+  // The Runs on menu and the Claude Code cloud sheet (`plugins/cloud-sessions/ui/scenes.ts`): the real start bar with its menu
+  // pressed open, and the real sheet hanging from a Runs on chip. The menu's reads are the scene's own answers; the sheet reads none.
+  'cloud-sessions': {
+    draw: ({ element, client, state, scene }: SceneDraw) =>
+      Effect.gen(function* () {
+        if (scene === 'cloud-sessions-populated-sheet') {
+          const sheet = yield* loading(() => import('@notrecode/web-plugin/cloud-sheet'))
+          const draft = yield* loading(() => import('@notrecode/web-plugin/cloud-draft'))
+          const box = panelBox(element, '640px')
+          box.style.display = 'flex'
+          box.style.alignItems = 'flex-end'
+          // The chip the sheet hangs from: the scene draws it at the foot of its box, as the Runs on menu does on a page.
+          const anchor = document.createElement('button')
+          anchor.id = 'scene-cloud-anchor'
+          anchor.type = 'button'
+          anchor.textContent = 'Runs on'
+          box.append(anchor)
+          yield* mountIsland({
+            component: sheet.CloudSheetDialog,
+            events: sheet.CloudSheetEvents,
+            props: {
+              id: 'scene-cloud-sheet',
+              anchor: 'scene-cloud-anchor',
+              provider: 'claude',
+              path: '/srv/notes',
+              message: 'Fix the login redirect and add a test for it.',
+              draft: draft.emptyCloudDraft,
+              operations: { places: 'cloud.places', start: 'cloud.start', add: 'cloud.add', check: 'cloud.check' },
+            },
+            element: box,
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          return
+        }
+        const bar = yield* loading(() => import('@notrecode/threads/web/start-bar-component'))
+        const box = panelBox(element, '640px')
+        yield* mountIsland({
+          component: bar.StartBar,
+          events: bar.StartBarEvents,
+          props: {
+            id: 'scene-start',
+            project: scene === 'cloud-sessions-empty' ? '' : '/srv/notes',
+            host: '',
+            mode: 'folder',
+            base: '',
+            pending: null,
+            openHost: false,
+          },
+          element: box,
+          layer: kernelLayer(client),
+          onEvent: () => {},
+        })
+        if (state !== 'loading')
+          yield* pressUntilShown(box, {
+            press: '[data-part="start-bar-row"] button[data-start-host]',
+            shows: scene === 'cloud-sessions-error' ? '[data-start-host-card]' : '[data-cloud-option="cloud:claude"]',
+          })
+      }),
+  },
   // The Workspaces landing board, the Pull requests page for the `-pull-requests-` scenes, and what a project's page takes
   // from this plugin: its Pull requests tab, one pull request and its History tab (`plugins/workspace/ui/scenes.ts`).
   workspace: {

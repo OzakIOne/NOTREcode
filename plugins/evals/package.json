@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./builtin": "./src/builtin.ts",
     "./contracts": "./src/contracts.ts",
+    "./subscription": "./src/subscription.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/evals": "./src/ui/evals.ts"
   },
@@ -29,6 +30,9 @@
     "@notrecode/ui-scenes": "workspace:*"
   },
   "notrecode": {
-    "id": "evals"
+    "id": "evals",
+    "extends": [
+      "./subscription"
+    ]
   }
 }

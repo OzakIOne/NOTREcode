@@ -79,8 +79,16 @@ export const peersOffers = defineOperation({
   output: Schema.Array(Offer),
 })
 
-/** The run a feed row reports: its id and state, and nothing of its input or output. */
-export const CachedThreadRun = Schema.Struct({ id: Schema.String, status: Schema.String })
+/**
+ * The run a feed row reports: its id and state, and nothing of its input or output. `heldUntrusted` is the one hold a row
+ * may name — nobody trusts the project that thread runs in yet, so trusting it is the whole wait — and it is optional so a
+ * row an older installation reported still decodes.
+ */
+export const CachedThreadRun = Schema.Struct({
+  id: Schema.String,
+  status: Schema.String,
+  heldUntrusted: Schema.optionalKey(Schema.Boolean),
+})
 export type CachedThreadRun = typeof CachedThreadRun.Type
 
 /** One row this installation already holds: a shared thread, or a thread a team feed listed here. */

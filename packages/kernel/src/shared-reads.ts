@@ -87,7 +87,8 @@ export const makeSharedReads = Effect.fn('shared reads make')(function* <S, E>()
     )
 
   /** The plain case: alone or shared, the read is the same and answers every caller as it is. */
-  const same = <R>(key: string, effect: Effect.Effect<S, E, R>) => read({ key, alone: effect, shared: effect, answer: Effect.succeed })
+  const same = <R>(key: string, effect: Effect.Effect<S, E, R>, waitSpan?: string) =>
+    read({ key, alone: effect, shared: effect, answer: Effect.succeed, ...(waitSpan === undefined ? {} : { waitSpan }) })
 
   return { read, same }
 })

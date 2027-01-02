@@ -62,9 +62,10 @@ export const shellStyles = {
     '& [data-wb-root]:not([data-phone]) [data-wb-panel-unbound]': { paddingTop: 2 },
     phone: {
       position: 'relative',
+      // The home indicator's inset is the preset's one safe-area token; the status bar's and the keyboard's are `$raw`.
+      paddingBottom: 'safe-bottom',
       $raw: {
         paddingTop: 'calc(env(safe-area-inset-top) + var(--ios-top-extra, 0px))',
-        paddingBottom: 'env(safe-area-inset-bottom)',
         height: 'var(--app-height, 100dvh)',
         top: 'var(--app-top, 0px)',
       },

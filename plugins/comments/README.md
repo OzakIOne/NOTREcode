@@ -30,6 +30,11 @@ through the page's `composer.type`, and nothing is sent.
 Without the members plugin nobody is refused. The anchored message is read through `messages.list` as the caller, so a
 caller who cannot read the thread cannot comment on it either way.
 
+`@notrecode/comments/owner-targets` declares which of these operations carry an owner — a thread, a project or the
+installation — and which of them lists, adds and watches one, offered to the members plugin's `members.owner-targets`
+point from this package's built-in entry (plan 37 C7): its guards read that declaration instead of naming a `comments.*`
+operation, and offer Comment on a project's or the installation's notes only to someone who may add one.
+
 Mentions: `@notrecode/comments/mentions` is an observer of `comments.add` the runtime hands the inbox (`mentionObservers`),
 so neither plugin imports the other; the inbox gives every participant a comment mentions (`@id` or a folder name,
 resolved like a message's mentions) a `mentioned` row on that thread titled "Lee mentioned you in a comment"; the commenter

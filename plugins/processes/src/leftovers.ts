@@ -7,6 +7,7 @@ import {
   leftoversDisown,
   leftoversReap,
   leftoversScan,
+  NotDueReports,
   type Outcome,
   type OwnedRecord,
   type Owners,
@@ -45,11 +46,12 @@ export const processLeftovers = (options: { readonly owners: Owners; readonly cl
     return yield* options.client.call({ op: 'list', input: {}, output: Schema.Array(Process) })
   })
 
+  // An orphan is due the moment its output is no longer captured: no grace period keeps one back.
   const scan = () =>
     Effect.gen(function* () {
       const [processes, owners] = yield* Effect.all([listed, ledger], { concurrency: 'unbounded' })
 
-      return processes
+      const items = processes
         .filter(record => record.status === 'orphaned')
         .map((record): Leftover => ({
           id: `process:${record.name}`,
@@ -62,6 +64,8 @@ export const processLeftovers = (options: { readonly owners: Owners; readonly cl
           owner: ownerOfProcess(owners, record.name),
           ownerGone: false,
         }))
+
+      return { items, notDue: NotDueReports.none }
     }).pipe(Effect.withSpan('leftovers scan processes'), Effect.mapError(leftoverFailure))
 
   /** One stop under the supervisor, then the ledger row and the notification cursor go with the process they named. */
@@ -75,7 +79,7 @@ export const processLeftovers = (options: { readonly owners: Owners; readonly cl
   const reap = (input: { readonly ids: ReadonlyArray<string> }) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
-      const fresh = yield* scan()
+      const fresh = (yield* scan()).items
       const byId = new Map(fresh.map(item => [item.id, item]))
       return yield* Effect.forEach(
         input.ids,

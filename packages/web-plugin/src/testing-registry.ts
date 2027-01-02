@@ -15,7 +15,8 @@ export interface Viewport {
 }
 
 interface Shoot {
-  (page: Page, name: string): WebEffect<void>
+  /** The full page, or the one element `area` names: a shot of a part of the page (a card's chrome) rather than all of it. */
+  (page: Page, name: string, area?: string): WebEffect<void>
 }
 
 interface SessionPaths {
@@ -62,6 +63,8 @@ interface WebSession {
       readonly navigationTimeout?: number
       /** Listeners a test attaches before the first request of the page: a request made while it loads is seen too. */
       readonly beforeLoad?: (page: Page) => void
+      /** The browser's own zone: a test that pins a clock time names the same zone for every page it pictures. */
+      readonly timezoneId?: string
     },
   ) => WebEffect<Page>
   readonly pageErrors: ReadonlyArray<string>

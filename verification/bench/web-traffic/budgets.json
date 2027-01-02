@@ -208,7 +208,7 @@
       },
       "ui.contributions": {
         "calls": 2,
-        "receivedBytes": 187392
+        "receivedBytes": 139264
       },
       "ui.operations": {
         "calls": 2,
@@ -875,7 +875,7 @@
       },
       "ui.contributions": {
         "calls": 2,
-        "receivedBytes": 187392
+        "receivedBytes": 139264
       },
       "ui.operations": {
         "calls": 2,

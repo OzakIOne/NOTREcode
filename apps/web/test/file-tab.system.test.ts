@@ -58,7 +58,8 @@ const steal = { method: 'POST', credentials: 'include', headers: { 'content-type
 const beside = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Before and after</title>
 <link rel="stylesheet" href="beside/page.css"></head><body><h1>Before and after</h1>
 <img id="own" src="beside/own%20shot.png" alt="Own"><img id="out" src="beside/out.png" alt="Out"><img id="gone" src="beside/gone.png" alt="Gone">
-<img id="network" src="ORIGIN/favicon.ico" alt="Network"></body></html>`
+<img id="network" src="ORIGIN/favicon.ico" alt="Network">
+<img id="above" src="../shots/above.png" alt="Above"><img id="absolute" src="PROJECT/shots/absolute%20one.png" alt="Absolute"></body></html>`
 
 const openThread = (page: Page, viewport: Viewport, threadId: string) =>
   Effect.gen(function* () {
@@ -142,7 +143,9 @@ describe('web: a named page in a browser tab', () => {
             path.join(reports, 'wide.html'),
             `<!doctype html><h1>Wide</h1><img src="${longAddress}" alt="Far"><script src="chart.js"></script>`,
           )
-          yield* fs.writeFileString(path.join(reports, 'beside.html'), beside.replaceAll('ORIGIN', url))
+          // A page names pictures above its folder and by absolute path as often as beside it, as a browser reads it from disk.
+          yield* fs.writeFileString(path.join(reports, 'beside.html'), beside.replaceAll('ORIGIN', url).replaceAll('PROJECT', yield* fs.realPath(project)))
+          yield* fs.makeDirectory(path.join(project, 'shots'))
           yield* fs.writeFileString(
             path.join(reports, 'beside', 'page.css'),
             'h1{color:green;font:600 1.5rem system-ui}img{max-width:100%;border:1px solid #ddd}',
@@ -229,6 +232,8 @@ describe('web: a named page in a browser tab', () => {
             // The files beside a page: its own are drawn, a link that leads out of the folders is refused like the page itself.
             const picture = yield* Effect.promise(() => tab.screenshot({ type: 'png' }))
             yield* fs.writeFile(path.join(reports, 'beside', 'own shot.png'), picture)
+            yield* fs.writeFile(path.join(project, 'shots', 'above.png'), picture)
+            yield* fs.writeFile(path.join(project, 'shots', 'absolute one.png'), picture)
             yield* fs.writeFile(path.join(path.dirname(elsewhere), 'out.png'), picture)
             const together = yield* Effect.promise(() => page.context().newPage())
             yield* Effect.promise(() => together.goto(tab.url().replace('weekly.html', 'beside.html')))
@@ -239,6 +244,13 @@ describe('web: a named page in a browser tab', () => {
               locator: inner.getByRole('heading', { name: 'Before and after' }),
               state: 'visible',
             })
+            // The text is drawn first; the frame is drawn again once every picture has arrived, with the line of the missing ones.
+            yield* waitStep({
+              page: together,
+              step: 'every picture has arrived',
+              locator: together.locator('[data-file-page="missing"] summary'),
+              state: 'visible',
+            })
             const widthOf = (id: string) =>
               Effect.promise(() =>
                 inner.locator(`#${id}`).evaluate(async (image: HTMLImageElement) => {
@@ -246,7 +258,7 @@ describe('web: a named page in a browser tab', () => {
                   return image.naturalWidth
                 }),
               )
-            assert.isAbove(yield* widthOf('own'), 0, 'its own picture is drawn')
+            for (const id of ['own', 'above', 'absolute']) assert.isAbove(yield* widthOf(id), 0, `the ${id} picture is drawn`)
             for (const id of ['out', 'gone', 'network']) assert.strictEqual(yield* widthOf(id), 0, `${id} is not drawn`)
             assert.strictEqual(
               yield* Effect.promise(() => inner.locator('h1').evaluate(heading => getComputedStyle(heading).color)),
@@ -264,8 +276,8 @@ describe('web: a named page in a browser tab', () => {
             const list = together.locator('[data-file-page="missing"] li')
             yield* waitStep({ page: together, step: 'the list of missing files', locator: list.first(), state: 'visible' })
             assert.deepStrictEqual(yield* Effect.promise(() => list.allInnerTexts()), [
-              'beside/out.png\nThis file is outside the folders this project shows.',
-              'beside/gone.png\nThis file is gone.',
+              'reports/beside/out.png\nThis file is outside the folders this project shows.',
+              'reports/beside/gone.png\nThis file is gone.',
               `${url}/favicon.ico\nIt is on the network, which this page cannot reach.`,
             ])
             yield* shoot(together, `${name}-08-files-missing.png`)

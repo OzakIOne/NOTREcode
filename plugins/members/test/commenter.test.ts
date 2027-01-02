@@ -1,6 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { commentsPlugin } from '@notrecode/comments'
+import { commentOwnerTarget } from '@notrecode/comments/owner-targets'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { threadsPlugin } from '@notrecode/threads'
 import { Effect } from 'effect'
@@ -64,7 +65,7 @@ describe('the commenter (multiplayer M8, D5)', () => {
 
   it.effect('`commenter` is a built-in role: added to an organization, threads.access reads exactly read and comment', () =>
     Effect.gen(function* () {
-      const kernel = yield* makeKernelWithBus([threadsPlugin, commentsPlugin(), makeMembersPlugin({ owners: ['root'] })])
+      const kernel = yield* makeKernelWithBus([threadsPlugin, commentsPlugin(), makeMembersPlugin({ owners: ['root'], ownerTargets: [commentOwnerTarget] })])
       yield* kernel.invoke(orgsCreate, { id: 'acme' }).pipe(withInvocation(root))
       yield* kernel.invoke(membersAdd, { org: 'acme', participant: 'bob', role: 'commenter' }).pipe(withInvocation(root))
       const created = yield* createThread(kernel, root, 'Review')

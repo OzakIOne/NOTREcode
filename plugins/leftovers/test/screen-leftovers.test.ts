@@ -61,6 +61,7 @@ const fixture = (calls: Ref.Ref<ReadonlyArray<Call>>, items: Ref.Ref<ReadonlyArr
               items: listed,
               kinds: [{ kind: 'owned', state: 'ok', count: listed.filter(item => item.kind === 'owned').length, message: null } satisfies KindReport],
               overBudget: [],
+              notDue: { count: 0, nextAt: null },
               asOf: 0,
               cached: false,
             })),

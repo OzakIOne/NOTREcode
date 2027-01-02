@@ -57,9 +57,10 @@ describe('the preview panel kind', () => {
       assert.deepInclude(panel, {
         params: ['threadId'],
         retargets: true,
-        multiple: true,
         source: { _tag: 'Island', module: '@notrecode/processes/ui/preview' },
       })
+      // Left out of the answer, as the default is true.
+      assert.isFalse(panel?._tag === 'PanelKind' && panel.multiple === false)
       const commands = entries.flatMap(entry => (entry._tag === 'PageCommand' && entry.plugin === 'processes' ? [[entry.id, entry.authority, entry.run]] : []))
       assert.deepStrictEqual(commands, [
         ['page.processes.preview.open', 'any', { _tag: 'OpenPanel', kind: 'preview', params: { threadId: '{threadId}', url: '{input.url}' } }],

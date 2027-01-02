@@ -7,7 +7,9 @@ import { desktop, liveTimeout, openSession, phone, platform, seeAttached, seeGon
  * Excalidraw's own controls inside the page: the page's preset styles every bare checkbox and radio, and Excalidraw lays
  * invisible native ones over the switches it draws, so its export dialog showed both. In a real browser because the claim
  * is what the two stylesheets add up to. Two browsers then draw on one board together: a shape drawn in one is in the other
- * at once, without a reload, which the other proves by removing it. Screenshots under `plugins/whiteboard/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
+ * at once, without a reload, which the other proves by removing it. Screenshots under `plugins/whiteboard/artifacts/` with
+ * `NOTRECODE_SCREENSHOTS=1`; the pictures of two people drawing together are in `board-cursors.system.test.ts`, the one
+ * session where the board has two named people whose cursors it shows.
  */
 
 const Created = Schema.Struct({ id: Schema.String })
@@ -71,6 +73,16 @@ describe('web: a whiteboard in the Excalidraw editor', () => {
               })
             })
 
+          // The board itself at both sizes, both taken before anything is drawn on it: one scene, so neither picture
+          // keeps a shape the other take made.
+          for (const viewport of [desktop, phone]) {
+            const page = yield* openAt(viewport, '/?view=whiteboard')
+            yield* click(page, '[data-board-action="open"]')
+            yield* seeVisible(page, '[data-board-canvas] canvas.interactive', 60_000)
+            yield* seeText(page, '[data-board-status]', 'Saved')
+            yield* paths.shoot(page, `wb-board-${viewport.name}.png`)
+          }
+
           for (const viewport of [desktop, phone]) {
             const page = yield* openAt(viewport, '/?view=whiteboard')
             // Without the browser's save dialog, which no test can answer, the editor downloads the file. It looks once, as it loads.
@@ -83,7 +95,6 @@ describe('web: a whiteboard in the Excalidraw editor', () => {
             yield* click(page, '[data-board-action="open"]')
             yield* seeVisible(page, '[data-board-canvas] canvas.interactive', 60_000)
             yield* seeText(page, '[data-board-status]', 'Saved')
-            yield* paths.shoot(page, `wb-board-${viewport.name}.png`)
             // The editor's bottom bar keeps its corner: the shell's New button is not over it.
             if (viewport === phone) assert.isFalse(yield* Effect.promise(() => page.locator('#phone-nav-new').isVisible()))
 
@@ -119,8 +130,17 @@ describe('web: a whiteboard in the Excalidraw editor', () => {
           }
           yield* drawBox(one, 0.3)
           yield* stored(saved => rectangles(saved).length === 4)
-          yield* paths.shoot(one, 'wb-together-one-desktop.png')
-          yield* paths.shoot(two, 'wb-together-two-desktop.png')
+
+          // The same board on two phones: what one draws shows on the other before it is finished.
+          const [smallOne, smallTwo] = [yield* openAt(phone, '/?view=whiteboard'), yield* openAt(phone, '/?view=whiteboard')]
+          for (const page of [smallOne, smallTwo]) {
+            yield* click(page, '[data-board-action="open"]')
+            yield* seeVisible(page, '[data-board-canvas] canvas.interactive', 60_000)
+            yield* seeText(page, '[data-board-status]', 'Saved')
+          }
+          yield* drawBox(smallOne, 0.55)
+          yield* stored(saved => rectangles(saved).length === 5)
+
           // The second removes everything it shows: the new shape goes too only when it was drawn there.
           yield* Effect.promise(async () => {
             await two.locator('[data-board-canvas] [data-testid="toolbar-selection"]').first().click()
@@ -129,7 +149,7 @@ describe('web: a whiteboard in the Excalidraw editor', () => {
             await two.keyboard.press('Delete')
           })
           const after = yield* stored(saved => rectangles(saved).every(shape => shape.isDeleted === true))
-          assert.lengthOf(rectangles(after), 4)
+          assert.lengthOf(rectangles(after), 5)
           assert.deepStrictEqual([...pageErrors], [])
         }),
       liveTimeout,

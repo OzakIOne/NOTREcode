@@ -7,11 +7,10 @@ import { FeatureRegistry } from '../src/app/features/index.ts'
 import { TuiModel } from '../src/app/model.ts'
 import { Update } from '../src/app/update.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const needed = await loadedBuiltins(['threads', 'runs', 'tui-mcp'])
-
+await loadedBoot()
 /**
  * The terminal channel is a plugin, so the TUI has to boot without it: the lease the status line draws is what the
  * declaring plugin offers, never a row the shell hard-codes. With `tui-mcp` off the chip is gone, the shell records the
@@ -57,7 +56,6 @@ describe('the terminal with no lease plugin', () => {
             project: null,
             pluginLoad: 'off',
             capabilities: [],
-            onlyBuiltins: needed,
             // The channel as an installation that turned it off: still declared, switched off, loading nothing.
             builtins: [{ ...tuiMcpBuiltin, enabledByDefault: false, resolve: () => Effect.succeed([]) }],
           })

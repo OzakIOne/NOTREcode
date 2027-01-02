@@ -131,9 +131,7 @@ describe('a served runtime handing its port over', () => {
           assert.isFalse(yield* Deferred.isDone(replaceIdle.started), 'a local CLI kernel serves no background stream')
         }).pipe(
           Effect.provide(
-            local({ project: dirs.project, pluginLoad: 'off', plugins: [plugin], onlyBuiltins: ['processes'] }).pipe(
-              Layer.provide(environment({ NOTRECODE_HOME: dirs.home })),
-            ),
+            local({ project: dirs.project, pluginLoad: 'off', plugins: [plugin] }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))),
           ),
         )
       }).pipe(Effect.scoped, Effect.provide(platform)),

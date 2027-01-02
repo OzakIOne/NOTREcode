@@ -1,3 +1,4 @@
+import { QuestionAnswers } from '@notrecode/agent-loop/question-answers'
 import { DecisionCallers } from '@notrecode/runtime-contracts/decision-advice'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { improvePanel } from './ui-metadata.ts'
@@ -75,6 +76,13 @@ const decodeRetroUsage = Schema.decodeUnknownOption(RetroUsage)
 
 /** Threads whose last author kind the correction collector remembers; the oldest is forgotten beyond it. */
 const maxTrackedThreads = 1_000
+
+/** What the person wrote: in an answer, the question and the options they picked are an agent's words. */
+const personsWords = (message: Message): string =>
+  Option.match(QuestionAnswers.inMessage(message.parts), {
+    onNone: () => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])),
+    onSome: answers => answers.flatMap(answer => (answer.custom === null ? [] : [answer.custom])),
+  }).join('\n')
 
 const errorTagOf = (error: unknown): string =>
   typeof error === 'object' && error !== null && '_tag' in error && typeof error._tag === 'string' ? error._tag : 'Defect'
@@ -389,7 +397,7 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
             if (oldest.done !== true) recentAuthors.delete(oldest.value)
           }
           if (message.author.kind !== 'human' || previous !== 'agent') return
-          const text = message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n')
+          const text = personsWords(message)
           yield* Effect.forEach(
             Friction.correctionThemesOf(text),
             theme =>

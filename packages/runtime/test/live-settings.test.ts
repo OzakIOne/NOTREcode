@@ -259,6 +259,35 @@ const proofs = {
       return preset?.id ?? null
     }),
   }),
+  'shortcuts.bindings': withOpenStream({ plugin: 'shortcuts', config: {} }, ({ starts }) =>
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const store = yield* ConfigStore
+      const live = yield* LiveConfig
+      const generation = (yield* kernel.generation).id
+      const read = Effect.gen(function* () {
+        const resolved = yield* kernel.invokeEncoded('config.resolve', { key: 'shortcuts.bindings' })
+        const decoded = yield* Schema.decodeUnknownEffect(Schema.Struct({ value: Schema.NullOr(Schema.Array(Schema.Struct({ id: Schema.String }))) }))(resolved)
+
+        return (decoded.value ?? []).map(binding => binding.id)
+      })
+      assert.deepStrictEqual(yield* read, [])
+
+      const mine = { id: 'mine', keys: ['Mod+J'], steps: [{ _tag: 'Command', command: 'page.thread.new' }], scope: { _tag: 'Anywhere' } }
+      yield* store.write({ scope: 'installation' }, { plugins: { builtin: { shortcuts: { config: { bindings: [mine] } } } } })
+      const applied = yield* live.apply()
+      assert.deepStrictEqual([...applied.changed], ['plugins.builtin.shortcuts'])
+      assert.isNull(applied.generation)
+      assert.deepStrictEqual(yield* read, ['mine'])
+      assert.strictEqual((yield* kernel.generation).id, generation)
+
+      // The control: switching the plugin off rebuilds and restarts the stream.
+      yield* store.write({ scope: 'installation' }, { plugins: { builtin: { shortcuts: { enabled: false, config: { bindings: [mine] } } } } })
+      assert.strictEqual((yield* live.apply()).generation, generation + 1)
+      yield* Queue.take(starts)
+      assert.strictEqual(yield* Queue.size(starts), 0, 'the stream started again once, for the rebuild alone')
+    }),
+  ),
   'agent-presets.disabled': presetSetting({
     field: 'disabled',
     value: ['reviewer'],

@@ -40,7 +40,7 @@ provides. A plugin imports these, and the installation answers each with the cop
 the host's own: `effect`, `effect/encoding`, `effect/process`, `effect/sql`, `@effect/platform-node/NodeSocket`, every `@notrecode/kernel/*` subpath (`operation`, `contribution`, `plugin`, …; there is no root),
 `@notrecode/runtime`, `@notrecode/mcp`, `@notrecode/mcp/contracts`, `@notrecode/storage`, `@notrecode/tools-core/workspace`,
 `@notrecode/docklayout/contracts` and `@notrecode/runtime-contracts/` `exposure`, `ui`, `ui-contribution`, `ui-host`, `http-streams`, `notifications`, `page-commands`,
-`redacted-string`, `secrets`, `services`, `shared-panels`, `wall-clock` (`packages/runtime/src/plugin-api-modules.ts`). Anything else the plugin bundles or installs
+`redacted-string`, `secrets`, `services`, `shared-panels`, `texts/define`, `texts/text`, `wall-clock` (`packages/runtime/src/plugin-api-modules.ts`). Anything else the plugin bundles or installs
 beside itself. Import them by package name, never by a path or a `file:` URL into a checkout: under
 `plugins.imports: 'closure'` a path makes the whole package part of your plugin, a second copy that every save loads again
 (about 2 seconds instead of 50 ms).
@@ -344,7 +344,9 @@ ends their following. The frame posts `{ type: 'notre.place', item, offset }`; t
    `buildIslands({ root, islands: [{ entry: 'src/ui/panel.ts', name: 'panel' }], watch? })` from
    `@notrecode/web/island-build`: the page lends its own instances of what `LentModules` in
    `@notrecode/web-plugin/shared-modules` lists, so the view's `KernelClient` and `IslandParams` are the page's, and the
-   build refuses an `effect` member the page does not lend. Everything else the view imports is bundled into the one file.
+   build refuses an `effect` member the page does not lend. An `effect` namespace arrives as a copy of the page's build
+   instead — the page pays nothing for what only islands use, and a schema of one copy works in the other. Everything else
+   the view imports is bundled into the one file.
    To colour code, use the page's highlighter (`Highlight` from `@notrecode/web-plugin/highlight`) instead of bundling
    shiki: `Highlight.lines({ code, language: path })` yields lines of `{ text, tone }` tokens, or `null` for plain text.
    Draw each token as a span with `Highlight.toneClasses[tone]`; those classes are styled by the page's stylesheet.

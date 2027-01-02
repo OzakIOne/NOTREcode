@@ -3,6 +3,7 @@ import { runsList, runsRecord } from '@notrecode/runs/contracts'
 import { Effect, FileSystem, Option } from 'effect'
 import { Digest } from 'effect/crypto'
 import { activeStates } from './active-states.ts'
+import { ClaudeSessions } from './claude-session.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { decodeSpoolEntry, type SpoolEntry } from './keeper/wire.ts'
 import { SessionLines } from './session-lines.ts'
@@ -174,4 +175,28 @@ export const overForGood = Effect.fnUntraced(function* (input: { readonly thread
   )
 
   return Option.isNone(retried)
+})
+
+/**
+ * The output file of a warm session nothing can need any more: its stream closed on a settled receipt with every line a
+ * server stored, its keeper's process is gone, and every turn of its thread is over for good. None while the file holds a
+ * line nobody read (an answer that never reached its thread), an open message or task, a keeper that still runs, or when
+ * this machine cannot tell whether a process runs. The caller removes it only while it is still this exact file.
+ */
+export const removableSessionSpool = Effect.fnUntraced(function* (input: {
+  readonly file: string
+  readonly keeperId: string
+  readonly kind: string
+  readonly gone: ((pid: number) => Effect.Effect<boolean>) | undefined
+}) {
+  const seen = yield* inspectEnded(input.file)
+  if (!seen) return
+  const proof = seen.proof
+  if (!input.gone || proof.keeperId !== input.keeperId || !proof.threadId || proof.pid <= 0) return
+  if (!(yield* input.gone(proof.pid))) return
+  const lock = yield* ClaudeSessions.startLock(proof.threadId)
+  yield* lock.take
+  if (!(yield* overForGood({ threadId: proof.threadId, kind: input.kind, keeperId: input.keeperId }))) return
+
+  return seen
 })

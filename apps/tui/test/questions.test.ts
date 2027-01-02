@@ -3,10 +3,10 @@ import { assert, describe, expect, it } from '@effect/vitest'
 import { Effect, Fiber } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 /**
  * The question card: an agent asks through `questions.ask` (the questions plugin ships with the agent loop), the call
@@ -38,7 +38,6 @@ describe('the agent question card', () => {
             home,
             project: null,
             capabilities: ['models', 'agent-loop'],
-            onlyBuiltins: builtins,
             scripted: [
               {
                 toolCalls: [

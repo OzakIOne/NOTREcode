@@ -12,6 +12,7 @@ import { boardPanelKind, whiteboardOpen, whiteboardRead } from '../contracts.ts'
 import { drawingOrder } from '../order.ts'
 import { mergeShape } from '../merge.ts'
 import { openOrLook } from '../open-board.ts'
+import { type Cursors, drawCursors } from './cursors.ts'
 import { type Collaborator, type EditorView, Lookers } from './lookers.ts'
 
 /**
@@ -121,6 +122,22 @@ const lookOnlyReset = '[data-board-look-only] .excalidraw .disable-view-mode { d
  */
 const phoneFloor = '.excalidraw .App-bottom-bar { anchor-name: --notre-phone-floor }'
 
+/**
+ * Who else points where, drawn by the board itself (`./cursors.ts`): Excalidraw paints a collaborator's cursor and name in
+ * a pale colour it picks whoever the person is, so the board draws both, above its canvas (z-index 1 and 2) and under its
+ * tools. A move eases in over a tenth of a second, at the eight updates a second presence sends; never for a person who
+ * asked for less motion.
+ */
+const cursorStyles = [
+  '[data-board-cursors] { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none }',
+  '[data-board-cursor] { position: absolute; top: 0; left: 0; transition: transform 120ms linear; will-change: transform }',
+  '[data-board-cursor] svg { position: absolute; top: -2px; left: -2px; display: block; overflow: visible }',
+  '[data-board-cursor] .board-cursor-halo { fill: #ffffff; stroke: #ffffff; stroke-linejoin: round }',
+  '[data-board-cursor] .board-cursor-arrow { fill: var(--board-cursor-fill); stroke: var(--board-cursor-fill); stroke-linejoin: round }',
+  '[data-board-cursor] .board-cursor-name { position: absolute; top: 14px; left: 10px; padding: 2px 6px; border-radius: 6px; background: var(--board-cursor-fill); color: var(--board-cursor-ink); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; box-shadow: 0 0 0 2px #ffffff }',
+  '@media (prefers-reduced-motion: reduce) { [data-board-cursor] { transition: none } }',
+].join('\n')
+
 const themeOf = (): 'light' | 'dark' => (globalThis.document?.documentElement.getAttribute('data-scheme') === 'dark' ? 'dark' : 'light')
 
 /** The editor's style element, while a board is open. */
@@ -130,7 +147,7 @@ const editorStyle = Effect.acquireRelease(
   Effect.sync(() => {
     const style = document.createElement('style')
     style.dataset['whiteboardEditor'] = ''
-    style.textContent = `${pageControlsReset}\n${editorStyles}\n${lookOnlyReset}\n${phoneFloor}`
+    style.textContent = `${pageControlsReset}\n${editorStyles}\n${lookOnlyReset}\n${phoneFloor}\n${cursorStyles}`
     document.head.append(style)
     return style
   }),
@@ -193,6 +210,8 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
   /** The shapes changed here and not sent yet; an edit made while sending waits for the next one. */
   let pending = new Map<string, Schema.Json>()
   let editor: EditorApi | undefined
+  /** Where the others point, drawn over the editor once it is drawn (`./cursors.ts`). */
+  let cursors: Cursors | undefined
   let order = drawingOrder([])
   let latest: Readonly<Record<string, Schema.Json>> | undefined
 
@@ -357,6 +376,14 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
    */
   let pageFollows: FollowedIn | null = null
   let people: ReadonlyArray<Looking> = []
+  /**
+   * Draws each other person's cursor where the board now shows the point they told, at the colour of their palette. It
+   * waits for the editor to say where its board is: placed from no state at all, a cursor lands outside the canvas.
+   */
+  const placeCursors = (state: EditorView | undefined) => {
+    if (state === undefined) return
+    cursors?.place(people, state)
+  }
   /** The editor's own size, as it last said it: a fit made before the editor knows its new size lands wrong. */
   let size = ''
   /**
@@ -393,6 +420,7 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
         people = heard
         looking = Lookers.collaboratorsOf(heard)
         drawLooking()
+        placeCursors(editor?.getAppState())
         followPage()
         if (following === null) return
         const shown = Lookers.followedView(heard, following.socketId)
@@ -440,8 +468,10 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
       theme: themeOf(),
       onExcalidrawAPI: (api: EditorApi | null) => {
         editor = api ?? undefined
+        // The others may already be known before the editor says where its board is.
+        placeCursors(editor?.getAppState())
       },
-      // Draws the others' cursors and the list of who is here, where following one starts.
+      // Lists who is here, where following one starts; the cursors themselves are drawn over it (`./cursors.ts`).
       isCollaborating: true,
       onPointerUpdate: (payload: Parameters<NonNullable<EditorProps['onPointerUpdate']>>[0]) => {
         pointer = { x: payload.pointer.x, y: payload.pointer.y }
@@ -454,6 +484,8 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
       },
       onChange: (elements: Serialized[0], appState: Serialized[1], editorFiles: Serialized[2]) => {
         tell(appState)
+        // A scroll, a zoom or a new size moves the board under every cursor: they are put where it now is.
+        placeCursors(appState)
         const sized = `${String(appState.width)}x${String(appState.height)}`
         if (sized !== size) {
           size = sized
@@ -496,4 +528,8 @@ export const bindCanvas = Effect.fnUntraced(function* (input: {
     send,
   )
   redraw = mounted.again
+  // After the editor drew its own tree into the same element, so the layer sits over the canvas and under the tools.
+  cursors = drawCursors(input.element)
+  yield* Effect.addFinalizer(() => Effect.sync(() => cursors?.remove()))
+  placeCursors(editor?.getAppState())
 })

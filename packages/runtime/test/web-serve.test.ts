@@ -2,12 +2,14 @@ import * as NodeSocket from '@effect/platform-node/NodeSocket'
 import { assert, beforeAll, describe, it } from '@effect/vitest'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { activityList } from '@notrecode/activity/contracts'
 import { human } from '@notrecode/kernel-test/invocation'
 import { threadsCreate, threadsList } from '@notrecode/threads/contracts'
+import { LiveConfig } from '@notrecode/runtime-contracts/services'
 import { connect } from '@notrecode/transport/client'
 import { webSignIn, webRedeem, webRevoke, webSessions } from '@notrecode/web-auth/contracts'
-import { Clock, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect'
+import { Clock, Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, Ref, Schema, Stream } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Runtime, server } from '../src/index.ts'
@@ -252,6 +254,59 @@ describe('the served web UI on the server profile', () => {
               assert.strictEqual(yield* postInvoke(running.url, 'threads.list', minted.session), 401, 'no resolver is wired either')
               assert.strictEqual(yield* postInvoke(running.url, 'threads.list', token), 200, 'the configured tokens still work')
             }).pipe(Effect.provide(serverLayer(dirs.home))),
+          )
+        }).pipe(Effect.scoped),
+      timeout,
+    )
+
+    it.effect(
+      'a plugin change keeps the page served while it is applied, and switching the page off takes it away',
+      () =>
+        Effect.gen(function* () {
+          const dirs = yield* scratch
+          yield* dirs.writeJson(dirs.installationFile, aliceConfig)
+          const setups = yield* Ref.make(0)
+          const closing = yield* Deferred.make<void>()
+          const release = yield* Deferred.make<void>()
+          // The plugins of the first change close only when told to, so the change after the one that replaces them stays half
+          // applied for as long as this test asks. (Those the server booted with stay in use until it stops.)
+          const slowToClose = definePlugin({
+            id: 'fixture-slow-to-close',
+            version: '1.0.0',
+            setup: Effect.gen(function* () {
+              if ((yield* Ref.updateAndGet(setups, count => count + 1)) === 2)
+                yield* Effect.addFinalizer(() => Deferred.succeed(closing, undefined).pipe(Effect.andThen(Deferred.await(release))))
+
+              return []
+            }),
+          })
+          const switchedOff = (id: string) => dirs.writeJson(dirs.installationFile, { ...aliceConfig, plugins: { builtin: { [id]: { enabled: false } } } })
+          yield* Effect.gen(function* () {
+            const running = Option.getOrThrow((yield* Runtime).server)
+            const live = yield* LiveConfig
+            yield* switchedOff('shared-panels')
+            yield* live.apply()
+            yield* dirs.writeJson(dirs.installationFile, aliceConfig)
+            yield* live.apply()
+            yield* Deferred.await(closing)
+
+            yield* switchedOff('shared-panels')
+            const applying = yield* Effect.forkChild(live.apply())
+            const answers = yield* Effect.forEach(Array.from({ length: 50 }), () => Effect.map(get(`${running.url}/`), page => page.status))
+            assert.isUndefined(applying.pollUnsafe(), 'the change was still being applied')
+            yield* Deferred.succeed(release, undefined)
+            yield* Fiber.join(applying)
+            assert.deepStrictEqual([...new Set(answers)], [200])
+
+            yield* switchedOff('web-app')
+            yield* live.apply()
+            assert.strictEqual((yield* get(`${running.url}/`)).status, 404, 'the page that was switched off is gone')
+          }).pipe(
+            Effect.provide(
+              server({ project: null, pluginLoad: 'off', plugins: [slowToClose] }).pipe(
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: token })),
+              ),
+            ),
           )
         }).pipe(Effect.scoped),
       timeout,

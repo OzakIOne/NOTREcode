@@ -61,7 +61,7 @@ export const trustGrant = defineOperation({
   },
   exposure: ['admin'],
   description:
-    'Trusts a project folder so its .notrecode/ config, plugins and hooks load, pinned to a content fingerprint. Runs only when the person asked: needs an explicit `confirm: true` and only a human participant may grant. Takes effect in this runtime without a restart: its plugins, profiles and config keys are re-applied on the new generation.',
+    'Trusts a project folder so its .notrecode/ config, plugins and hooks load, pinned to a content fingerprint. Runs only when the person asked: needs an explicit `confirm: true`; a person grants it, or the owner’s own agent in full access, which tells the owner. Takes effect in this runtime without a restart: its plugins, profiles and config keys are re-applied on the new generation.',
   input: TrustGrantInput,
   output: TrustReport,
   error: TrustError,
@@ -607,6 +607,8 @@ export const makeProjectTrust = Effect.fn('project trust store')(function* (opti
 
   return {
     status,
+    granted: guarded(Effect.map(readStore({ fs, file: storeFile }), Record.keys)),
+    everyProject: Effect.map(Ref.get(policy), current => trustAll || current.default === 'trusted'),
     grant,
     revoke,
     setReaction: (next: TrustReaction) => Ref.set(reaction, Option.some(next)),

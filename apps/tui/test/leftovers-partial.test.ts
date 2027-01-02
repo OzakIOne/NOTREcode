@@ -6,7 +6,7 @@ import { type KindReport, type Leftover, leftoversList, leftoversRemove } from '
 import { Effect, Fiber, FileSystem, Path, Ref, Schema, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { callsUntil, frameMatching } from './screen-frames.ts'
 
@@ -16,8 +16,7 @@ import { callsUntil, frameMatching } from './screen-frames.ts'
  * row under it keeps its id and its two-press removal.
  */
 
-/** The thread screen; this file's fixture answers for the leftovers. */
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 interface Call {
   readonly operation: string
@@ -62,7 +61,7 @@ const fixture = (calls: Ref.Ref<ReadonlyArray<Call>>, items: Ref.Ref<ReadonlyArr
         run: input =>
           Effect.andThen(
             record('leftovers.list', input),
-            Effect.map(Ref.get(items), current => ({ items: current, kinds, overBudget: [], asOf: 0, cached: false })),
+            Effect.map(Ref.get(items), current => ({ items: current, kinds, overBudget: [], notDue: { count: 0, nextAt: null }, asOf: 0, cached: false })),
           ),
       }),
       contribute(leftoversRemove).impl({
@@ -114,7 +113,6 @@ const open = (columns: number, rows: number) =>
       capabilities: ['models', 'agent-loop'],
       scripted: [{ text: ['Ready.'] }],
       plugins: [fixture(calls, items)],
-      onlyBuiltins: builtins,
     })
     yield* Effect.addFinalizer(() => connection.close)
 

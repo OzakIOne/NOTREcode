@@ -74,6 +74,7 @@ import { Drafts } from '@notrecode/threads/web/draft-store'
 import { readStart, writeStart } from '@notrecode/threads/web/start-memory'
 import { ComposerRouteSchema, readNewThreadRoute, writeNewThreadRoute } from '@notrecode/threads/web/new-thread-route'
 import { AddMachineDraft, emptyMachineDraft } from '@notrecode/web-plugin/add-machine-draft'
+import { CloudDraft, emptyCloudDraft } from '@notrecode/web-plugin/cloud-draft'
 import { CloneDraft, emptyCloneDraft } from '@notrecode/threads/web/clone-draft'
 import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { defaultRecentThreads, RecentThread, remember } from '@notrecode/threads/web/recent-threads'
@@ -90,7 +91,7 @@ import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { ScrollPlace } from '@notrecode/web-plugin/scroll-place'
 import { pageUrl } from '@notrecode/web-plugin/page-url'
 import { ProfilePictures } from '@notrecode/web-plugin/profile-pictures'
-import { ThreadReplayEvent, ThreadReplays, ThreadReplayState } from '@notrecode/threads/web/thread-replay'
+import { replayTranscript, ThreadReplayEvent, ThreadReplayState } from '@notrecode/threads/web/thread-replay'
 import { onServerMachine, viewer } from '@notrecode/web-plugin/viewer'
 
 /** The setting a thread's model route lives in (the models picker writes it with `models.route.set`). */
@@ -149,6 +150,22 @@ const imageActions = loadChunk(() => import('@notrecode/threads/web/image-action
 
 /** Playback's reads: their own chunk, fetched when a thread's playback opens. */
 const replayReads = loadChunk(() => import('@notrecode/threads/web/replay-reads'))
+
+/**
+ * What playback does with an event (`thread-replay-steps.ts`): its own chunk, fetched by the first replay event and kept
+ * for the page's life. The mode's state and its events stay with the page, which builds them before a replay opens.
+ */
+let replaySteps: Effect.Success<typeof replayStepsChunk> | undefined = undefined
+const replayStepsChunk = loadChunk(() => import('./thread-replay-steps.ts')).pipe(
+  Effect.tap(module =>
+    Effect.sync(() => {
+      replaySteps = module
+    }),
+  ),
+)
+
+/** Replay mode's step chunk, before any event (`replayStepsChunk` keeps it): a test drives the mode by asking for it first. */
+export const replayStepsReady: Effect.Effect<void> = replayStepsChunk.pipe(Effect.as(Effect.void), Effect.orDie)
 
 /** What an image's right-click menu runs (`page.thread.image.copy|download|reveal`). */
 const ImageAction = Schema.Literals(['copy', 'download', 'reveal'])
@@ -354,7 +371,13 @@ const WorkspaceSetup = Schema.Struct({ project: Schema.String, base: Schema.Stri
  * The add flow open over the new-thread page (owner round 21): Clone a repository… into `parent` from `source`, or Add a
  * machine…. `null` while none is.
  */
-const AddFlow = Schema.Struct({ flow: Schema.Literals(['clone', 'machine']), source: Schema.String, parent: Schema.String })
+const AddFlow = Schema.Struct({
+  flow: Schema.Literals(['clone', 'machine', 'cloud']),
+  source: Schema.String,
+  parent: Schema.String,
+  /** The provider of a cloud flow: Codex cloud… or Claude Code cloud…. */
+  provider: Schema.optionalKey(Schema.Literals(['codex', 'claude'])),
+})
 
 /** A fleet machine a pick starts NOTREcode on: `error` is why it did not start, whole (`''` while it runs). */
 const StartingMachine = Schema.Struct({
@@ -922,6 +945,10 @@ export const ThreadViewModel = Schema.Struct({
   machineDraft: AddMachineDraft,
   /** What Clone a repository… held when it was last dismissed; a clone clears it. */
   cloneDraft: CloneDraft,
+  /** What a provider cloud's sheet held when it was last dismissed; the next open restores it. */
+  cloudDraft: CloudDraft,
+  /** The provider cloud this draft was confirmed to start on: the Runs on chip names it. Never saved as the default. */
+  cloudRun: Schema.Literals(['', 'codex', 'claude']),
   cloneHost: Schema.String,
   cloneParent: Schema.String,
   /**
@@ -972,12 +999,21 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   /** The start bar's Runs on pick (`page.composer.host`): `''` is this machine, else a paired server's name. */
   ChoseHost: { host: Schema.String },
   /** Clone a repository… or Add a machine… opened (`page.composer.clone`, `page.composer.machine.add`); `name` prefills the machine form when Runs on picked an unpaired host. */
-  OpenedAdd: { flow: Schema.Literals(['clone', 'machine']), source: Schema.String, parent: Schema.String, name: Schema.optionalKey(Schema.String) },
+  OpenedAdd: {
+    flow: Schema.Literals(['clone', 'machine', 'cloud']),
+    source: Schema.String,
+    parent: Schema.String,
+    name: Schema.optionalKey(Schema.String),
+    provider: Schema.optionalKey(Schema.Literals(['codex', 'claude'])),
+  },
   /** The add flow closed: `result` is the cloned folder or the paired machine's name, `''` when dismissed; `draft` what was left typed. */
   ClosedAdd: {
     result: Schema.String,
     machineDraft: Schema.optionalKey(AddMachineDraft),
     cloneDraft: Schema.optionalKey(CloneDraft),
+    cloudDraft: Schema.optionalKey(CloudDraft),
+    /** Set only when the sheet closed with a recorded session; absent keeps what the draft had. */
+    cloudRun: Schema.optionalKey(Schema.Literals(['', 'codex', 'claude'])),
     /** Back to the picker the flow came from (Runs on, the folder chip), instead of closed. */
     back: Schema.optionalKey(Schema.Boolean),
   },
@@ -1375,7 +1411,15 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   /** The revealed row was drawn, or it never was (the call left the window). */
   RevealSettled: { found: Schema.Boolean },
   /** Replay mode: open, load, seek, play, follow, close (`@notrecode/threads/web/thread-replay`). */
-  Replay: { event: ThreadReplayEvent },
+  Replay: {
+    event: ThreadReplayEvent,
+    /**
+     * The thread the event was read for. An event that came from a read outlives the view it was asked in — playback's
+     * steps are a chunk, and the person can open another thread before the answer lands — so it opens on its own thread
+     * only, and is dropped for any other (`replayed`).
+     */
+    threadId: Schema.optionalKey(Schema.String),
+  },
   Interrupt: {},
   /** Force stop: the turn ran on past Stop, so it is taken from its drive and cancelled now (`agent.interrupt` `force`). */
   ForceStop: {},
@@ -1923,7 +1967,8 @@ class LoadMessage extends Command.Service<LoadMessage>()('LoadMessage', {
   )
 }
 
-const replayFailed = (error: unknown) => Effect.succeed(ThreadViewMessage.Replay({ event: ThreadReplayEvent.Failed({ reason: describeError(error) }) }))
+const replayFailed = (threadId: string) => (error: unknown) =>
+  Effect.succeed(ThreadViewMessage.Replay({ event: ThreadReplayEvent.Failed({ reason: describeError(error) }), threadId }))
 
 /**
  * Replay mode's read: the thread's markers (`threads.replay`, as this reader) and the page of messages ending at the
@@ -1937,8 +1982,8 @@ class LoadReplay extends Command.Service<LoadReplay>()('LoadReplay', { args: { t
       return ({ threadId, at }) =>
         replayReads.pipe(
           Effect.flatMap(({ ReplayReads }) => ReplayReads.opened(client, threadId, at)),
-          Effect.map(event => ThreadViewMessage.Replay({ event })),
-          Effect.catch(replayFailed),
+          Effect.map(event => ThreadViewMessage.Replay({ event, threadId })),
+          Effect.catch(replayFailed(threadId)),
         )
     }),
   )
@@ -1956,12 +2001,20 @@ class LoadReplayPage extends Command.Service<LoadReplayPage>()('LoadReplayPage',
       return ({ threadId, seq }) =>
         replayReads.pipe(
           Effect.flatMap(({ ReplayReads }) => ReplayReads.page(client, threadId, seq)),
-          Effect.map(event => ThreadViewMessage.Replay({ event })),
-          Effect.catch(replayFailed),
+          Effect.map(event => ThreadViewMessage.Replay({ event, threadId })),
+          Effect.catch(replayFailed(threadId)),
         )
     }),
   )
 }
+
+/**
+ * The first replay event of a page: fetches what playback does with one (`thread-replay-steps.ts`) and hands the event
+ * back, which the settled chunk then steps.
+ */
+const LoadReplaySteps = Command.make('LoadReplaySteps', { args: { event: ThreadReplayEvent, threadId: Schema.String } }, ({ event, threadId }) =>
+  replayStepsChunk.pipe(Effect.as(ThreadViewMessage.Replay({ event, threadId })), Effect.catch(replayFailed(threadId))),
+)
 
 /**
  * A thread's message events (`messages.watch`) landed: the pages that could hold them are stale. Messages are only ever
@@ -3109,7 +3162,7 @@ const afterAgentEvent = (model: ThreadViewModel, event: AgentEvent): ThreadViewM
 const itemsOf = (model: ThreadViewModel) => (model.scrub !== null && model.scrub.status === 'ready' ? replayItemsOf(model, model.scrub) : liveItemsOf(model))
 
 const replayItemsOf = (model: ThreadViewModel, scrub: ThreadReplayState) =>
-  liveItemsOf({ ...model, messages: ThreadReplays.transcript(scrub), ownSend: null, live: idleStep, unposted: [], toolStatus: {}, busy: false, steers: {} })
+  liveItemsOf({ ...model, messages: replayTranscript(scrub), ownSend: null, live: idleStep, unposted: [], toolStatus: {}, busy: false, steers: {} })
 
 /** A value kept for the exact inputs it was built from, compared by identity. */
 interface Kept<A> {
@@ -4472,10 +4525,17 @@ const placed = (model: ThreadViewModel, thread: string, seq: number): ThreadView
   })
 }
 
-/** Replay mode's step, its effects turned into this view's Commands; an edit or a tool call opens its row as a reveal does. */
-const replayed = (model: ThreadViewModel, event: ThreadReplayEvent): ThreadViewStep => {
+/**
+ * Replay mode's step, its effects turned into this view's Commands; an edit or a tool call opens its row as a reveal does.
+ * The step's own chunk arrives with the first event, which is asked again once it has (`LoadReplaySteps`): a page that
+ * never replays never fetches it.
+ */
+const replayed = (model: ThreadViewModel, event: ThreadReplayEvent, threadId?: string): ThreadViewStep => {
+  // An event read for a thread outlives the view it was asked in: it opens on that thread only, and this one drops it.
+  if (threadId !== undefined && threadId !== model.threadId) return only(model)
   if (model.threadId === '' || model.replay) return only(model)
-  const stepped = ThreadReplays.step(model.scrub, event)
+  if (replaySteps === undefined) return { model, commands: [LoadReplaySteps.make({ event, threadId: model.threadId })] }
+  const stepped = replaySteps.step(model.scrub, event)
   const effected = stepped.effects.reduce<ThreadViewStep>(
     (done, effect) => {
       return Match.valueTags(effect, {
@@ -4626,7 +4686,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     // Picking any machine that is ready ends a start on another one, also "This machine" while the start had not moved it.
     ChoseHost: (message): ThreadViewStep => {
       if (model.threadId !== '') return only(model)
-      const ended = withoutStart(model)
+      // Picking a machine ends a cloud run chip: the draft runs where the chip now says.
+      const ended = withoutStart({ ...model, cloudRun: '' })
       if (message.host === model.start.host && !model.addProject) return ended
       const picked = onHost({ ...ended.model, held: '' }, message.host)
       return { ...picked, commands: [...ended.commands, ...picked.commands] }
@@ -4671,7 +4732,12 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
                 message.flow === 'clone' && (model.cloneHost !== model.start.host || model.cloneParent !== message.parent || message.source !== '')
                   ? emptyCloneDraft
                   : model.cloneDraft,
-              adding: { flow: message.flow, source: message.source, parent: message.parent },
+              adding: {
+                flow: message.flow,
+                source: message.source,
+                parent: message.parent,
+                ...(message.provider === undefined ? {} : { provider: message.provider }),
+              },
               // What was typed for that machine stays; another machine's address and code do not carry over to it.
               machineDraft:
                 message.name === undefined || message.name === '' || message.name === model.machineDraft.name
@@ -4712,12 +4778,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         adding: null,
         // The refusal was shown under the fields: closing the form puts it away.
         connecting: flow === 'machine' && model.connecting?.failed === true ? null : model.connecting,
-        reopenHost: flow === 'machine' && message.back === true ? true : model.reopenHost,
-        hostMenuOpened: flow === 'machine' && message.back === true ? model.hostMenuOpened + 1 : model.hostMenuOpened,
+        // Back from the machine form or a provider cloud's sheet reopens Runs on, where they were picked.
+        reopenHost: (flow === 'machine' || flow === 'cloud') && message.back === true ? true : model.reopenHost,
+        hostMenuOpened: (flow === 'machine' || flow === 'cloud') && message.back === true ? model.hostMenuOpened + 1 : model.hostMenuOpened,
         machineDraft: flow === 'machine' ? (message.machineDraft ?? emptyMachineDraft) : model.machineDraft,
         cloneHost: flow === 'clone' ? model.start.host : model.cloneHost,
         cloneParent: flow === 'clone' ? (model.adding?.parent ?? '') : model.cloneParent,
         cloneDraft: flow === 'clone' ? (message.cloneDraft ?? emptyCloneDraft) : model.cloneDraft,
+        cloudDraft: flow === 'cloud' ? (message.cloudDraft ?? emptyCloudDraft) : model.cloudDraft,
+        cloudRun: flow === 'cloud' && message.cloudRun !== undefined ? message.cloudRun : model.cloudRun,
       }
       if (flow === 'clone' && message.back === true) return { model: closed, commands: [OpenFolderPicker.make()] }
       if (message.result === '' || flow === undefined) return only(closed)
@@ -5698,7 +5767,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       if (model.asking.later?.ask === 'newest') return { model: { ...model, jumpedTo: '' }, commands: [landOnNewest(model.later)] }
       return nextPage({ ...model, landing: false, jumpedTo: '' }, 'later')
     },
-    Replay: (message): ThreadViewStep => replayed(model, message.event),
+    Replay: (message): ThreadViewStep => replayed(model, message.event, message.threadId),
     // Pressed twice, a turn is asked to stop once: the first press already counts towards Force stop. Pressed before the
     // turn has its id, the press is kept and goes with it.
     Interrupt: (): ThreadViewStep => {
@@ -6237,7 +6306,7 @@ const replaySubscriptions = <M>(
   prefix: string,
 ): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => {
   if (model.threadId === '' || model.replay) return []
-  const replay = (event: ThreadReplayEvent) => wrap(ThreadViewMessage.Replay({ event }))
+  const replay = (event: ThreadReplayEvent) => wrap(ThreadViewMessage.Replay({ event, threadId: model.threadId }))
   const scrub = model.scrub
   const follow = scrub?.follow ?? null
   return [
@@ -6622,6 +6691,8 @@ const emptyModel: ThreadViewModel = {
   adding: null,
   machineDraft: emptyMachineDraft,
   cloneDraft: emptyCloneDraft,
+  cloudDraft: emptyCloudDraft,
+  cloudRun: '',
   cloneHost: '',
   cloneParent: '',
   connecting: null,
@@ -7176,6 +7247,8 @@ const imagesOf = (model: ThreadViewModel) => {
       src: httpImage.test(image.uri) ? image.uri : model.full[image.uri] || (model.thumbs[image.uri] ?? ''),
       thumb: httpImage.test(image.uri) ? image.uri : (model.thumbs[image.uri] ?? ''),
       number: null,
+      // A refused path is never read again by itself: the gallery says why it is not there, in its link's own words.
+      problem: model.unreadable[image.uri] ?? '',
     }))
   const drafted = model.pending.flatMap((file, index) => (Attachments.isImage(file.mediaType) ? [{ file, index }] : []))
   // What tools answered with (a screenshot, a picture a tool read), once each, in the order the thread holds them.

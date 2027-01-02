@@ -38,7 +38,7 @@ const input = {
     { title: 'Add the changelog', prompt: 'Write the changelog entry.\nThen commit it.' },
     { title: 'Check the failing test', prompt: 'Find why the test is red.', folder: '/work/project' },
   ],
-}
+} as const
 
 describe('delegation.suggestTasks', () => {
   it.effect('posts one message with the part and one id per task, and starts nothing', () =>

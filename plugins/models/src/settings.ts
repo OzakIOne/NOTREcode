@@ -92,7 +92,7 @@ export type ModelsSettings = typeof ModelsSettings.Type
  * The scripted-model script file `NOTRECODE_SCRIPTED_MODEL` names: the format the CLI and the web dev server read before
  * any plugin loads, so it lives here with the contract, not in the module that also builds the provider from it.
  */
-export const ScriptedFailure = Schema.Literals(['rate-limited', 'overloaded', 'server', 'auth', 'quota', 'invalid-request', 'context-length'])
+const ScriptedFailure = Schema.Literals(['rate-limited', 'overloaded', 'server', 'auth', 'quota', 'invalid-request', 'context-length'])
 export type ScriptedFailure = typeof ScriptedFailure.Type
 
 /** One scripted model response. Text and reasoning stream as the given deltas, in this order: reasoning, text, tool calls. */

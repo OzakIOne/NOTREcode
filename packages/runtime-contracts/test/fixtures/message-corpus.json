@@ -1,0 +1,136 @@
+{
+  "languages": ["en", "fr", "ru", "ar", "ja"],
+  "cases": [
+    {
+      "what": "an argument, as text and as a number",
+      "params": [{ "name": "Ada" }, { "name": 42 }],
+      "messages": {
+        "en": "{name} opened the thread.",
+        "fr": "{name} a ouvert le fil.",
+        "ru": "{name} открыл обсуждение.",
+        "ar": "فتح {name} المحادثة.",
+        "ja": "{name}がスレッドを開きました。"
+      }
+    },
+    {
+      "what": "a number, grouped and digit-written as the language does it",
+      "params": [{ "n": 0 }, { "n": 1 }, { "n": 1234 }, { "n": 1234567 }, { "n": 1.5 }, { "n": -3 }],
+      "messages": {
+        "en": "{n, number} files are waiting.",
+        "fr": "{n, number} fichiers attendent.",
+        "ru": "{n, number} файлов ждут.",
+        "ar": "{n, number} ملفات في الانتظار.",
+        "ja": "{n, number}個のファイルが待っています。"
+      }
+    },
+    {
+      "what": "a plural with # and an =N case that wins over the category the language puts the count in",
+      "params": [
+        { "count": 0 },
+        { "count": 1 },
+        { "count": 2 },
+        { "count": 3 },
+        { "count": 5 },
+        { "count": 11 },
+        { "count": 21 },
+        { "count": 101 },
+        { "count": 1000000 },
+        { "count": 1.5 }
+      ],
+      "messages": {
+        "en": "{count, plural, =0 {no files} one {# file} other {# files}}",
+        "fr": "{count, plural, =0 {aucun fichier} one {# fichier} many {# de fichiers} other {# fichiers}}",
+        "ru": "{count, plural, =0 {нет файлов} one {# файл} few {# файла} many {# файлов} other {# файла}}",
+        "ar": "{count, plural, =1 {ملف واحد فقط} zero {لا ملفات} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}",
+        "ja": "{count, plural, =1 {ファイルが一つ} other {#個のファイル}}"
+      }
+    },
+    {
+      "what": "a select, with the other branch a value nothing names",
+      "params": [{ "kind": "folder" }, { "kind": "thread" }, { "kind": "nowhere" }],
+      "messages": {
+        "en": "{kind, select, folder {a folder} thread {a thread} other {something else}}",
+        "fr": "{kind, select, folder {un dossier} thread {un fil} other {autre chose}}",
+        "ru": "{kind, select, folder {папка} thread {обсуждение} other {что-то другое}}",
+        "ar": "{kind, select, folder {مجلد} thread {محادثة} other {شيء آخر}}",
+        "ja": "{kind, select, folder {フォルダー} thread {スレッド} other {その他}}"
+      }
+    },
+    {
+      "what": "a select around a plural, so # is read inside the branch the value picked",
+      "params": [
+        { "kind": "folder", "count": 0 },
+        { "kind": "folder", "count": 1 },
+        { "kind": "folder", "count": 3 },
+        { "kind": "folder", "count": 1000000 },
+        { "kind": "nowhere", "count": 3 }
+      ],
+      "messages": {
+        "en": "{kind, select, folder {{count, plural, one {# folder} other {# folders}}} other {nothing here}}",
+        "fr": "{kind, select, folder {{count, plural, one {# dossier} many {# de dossiers} other {# dossiers}}} other {rien ici}}",
+        "ru": "{kind, select, folder {{count, plural, one {# папка} few {# папки} many {# папок} other {# папки}}} other {здесь пусто}}",
+        "ar": "{kind, select, folder {{count, plural, zero {لا مجلدات} one {مجلد واحد} two {مجلدان} few {# مجلدات} many {# مجلدًا} other {# مجلد}}} other {لا شيء هنا}}",
+        "ja": "{kind, select, folder {{count, plural, other {#個のフォルダー}}} other {ここには何もない}}"
+      }
+    },
+    {
+      "what": "a tag pair around text, with an argument inside it",
+      "params": [{ "name": "Ada" }],
+      "messages": {
+        "en": "Open <link>Settings</link> to change what {name} sees.",
+        "fr": "Ouvrez <link>Réglages</link> pour changer ce que voit {name}.",
+        "ru": "Откройте <link>Настройки</link>, чтобы изменить то, что видит {name}.",
+        "ar": "افتح <link>الإعدادات</link> لتغيير ما يراه {name}.",
+        "ja": "<link>設定</link>を開いて、{name}が見るものを変更します。"
+      }
+    },
+    {
+      "what": "a tag pair around a plural, so the tag's text is a branch's",
+      "params": [{ "count": 1 }, { "count": 2 }, { "count": 5 }],
+      "messages": {
+        "en": "<strong>{count, plural, one {# thread keeps} other {# threads keep}}</strong> this machine awake.",
+        "fr": "<strong>{count, plural, one {# fil maintient} many {# de fils maintiennent} other {# fils maintiennent}}</strong> cette machine éveillée.",
+        "ru": "<strong>{count, plural, one {# обсуждение держит} few {# обсуждения держат} many {# обсуждений держат} other {# обсуждения держат}}</strong> эту машину включённой.",
+        "ar": "<strong>{count, plural, zero {لا محادثات تبقيه} one {محادثة واحدة تبقيه} two {محادثتان تبقيه} few {# محادثات تبقيه} many {# محادثة تبقيه} other {# محادثة تبقيه}}</strong> هذا الجهاز مستيقظًا.",
+        "ja": "<strong>{count, plural, other {#件のスレッドが}}</strong>このマシンを起きたままにします。"
+      }
+    },
+    {
+      "what": "a doubled apostrophe, which prints one, beside a lone one that stays",
+      "params": [{}],
+      "messages": {
+        "en": "It''s what it's: two apostrophes print one, and a lone one is itself.",
+        "fr": "C''est ainsi : deux apostrophes n'en font qu'une, une seule reste telle quelle.",
+        "ru": "Это''s так: две апострофы дают одну, одиночная остаётся собой.",
+        "ar": "هكذا''s: الفاصلتان تعطيان واحدة، والمفردة تبقى كما هي.",
+        "ja": "これ''s: 二つのアポストロフィは一つになり、一つはそのまま残ります。"
+      }
+    },
+    {
+      "what": "the syntax a translator quotes, and syntax that needs no apostrophe",
+      "params": [{}],
+      "messages": {
+        "en": "Braces: '{' and '}'. Angles: '<' and '>'. A hash outside a plural: '#'. A bar: |, and quoted: '|'. A less-than that opens no tag: a < b.",
+        "fr": "Accolades : '{' et '}'. Chevrons : '<' et '>'. Un dièse hors d'un pluriel : '#'. Une barre : |, et citée : '|'. Un inférieur qui n'ouvre aucune balise : a < b.",
+        "ru": "Скобки: '{' и '}'. Угловые скобки: '<' и '>'. Решётка вне множественного числа: '#'. Черта: |, и в кавычках: '|'. Знак «меньше», не открывающий тег: a < b.",
+        "ar": "أقواس: '{' و '}'. زوايا: '<' و '>'. علامة الشبك خارج صيغة الجمع: '#'. شريط: |، وبين اقتباسين: '|'. أصغر لا يفتح وسمًا: a < b.",
+        "ja": "波かっこ: '{' と '}'。山かっこ: '<' と '>'。複数形の外の番号記号: '#'。縦棒: |、引用符付き: '|'。タグを開かない小なり記号: a < b。"
+      }
+    },
+    {
+      "what": "an argument, an =N plural and a number in one sentence",
+      "params": [
+        { "name": "Ada", "count": 0, "files": 0 },
+        { "name": "Ada", "count": 1, "files": 1000 },
+        { "name": "Ada", "count": 5, "files": 2461 }
+      ],
+      "messages": {
+        "en": "{name} has {count, plural, =0 {no thread} one {# thread} other {# threads}} and {files, number} files.",
+        "fr": "{name} a {count, plural, =0 {aucun fil} one {# fil} many {# de fils} other {# fils}} et {files, number} fichiers.",
+        "ru": "{name}: {count, plural, =0 {нет обсуждений} one {# обсуждение} few {# обсуждения} many {# обсуждений} other {# обсуждения}} и {files, number} файлов.",
+        "ar": "{name} لديه {count, plural, =0 {لا محادثات} one {محادثة واحدة} two {محادثتان} few {# محادثات} many {# محادثة} other {# محادثة}} و{files, number} ملفات.",
+        "ja": "{name}には{count, plural, =0 {スレッドなし} other {#件のスレッド}}と{files, number}個のファイルがあります。"
+      }
+    }
+  ]
+}

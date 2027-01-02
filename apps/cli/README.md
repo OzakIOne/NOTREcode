@@ -732,7 +732,7 @@ The CLI detects a Bun runtime (`process.versions.bun`) and passes `SqlitePlatfor
 `@notrecode/storage/platform-sqlite`, because Bun's `node:sqlite` refuses the option the Node driver always passes. The Node
 bundle marks `bun:sqlite` external, so Node never imports it.
 
-Run from sources with `node apps/cli/src/main.ts …` (Node 24 strips the types). Install the bundle as `notre` with a
+Run from sources with `node apps/cli/src/main.ts …` (Node 24 strips the types), or `pnpm start …` at the repository root. Install the bundle as `notre` with a
 one-line launcher, or copy the compiled binary.
 
 ## Last known good build

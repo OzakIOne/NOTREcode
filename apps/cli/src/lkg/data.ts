@@ -55,7 +55,8 @@ const liveDatabase = Effect.fn('live database')(function* (home: string) {
   const path = yield* Path.Path
   const fallback = path.join(home, 'data', 'notrecode.sqlite')
   const runtime = yield* Effect.promise(() => import('@notrecode/runtime'))
-  return yield* runtime.loadConfig({ project: null }).pipe(
+  // Reads no project and no committed profile: only the database path, so no home-only field can occur.
+  return yield* runtime.loadConfig({ project: null, homeSettings: runtime.HomeSettingsRules.of([]) }).pipe(
     Effect.map(config => config.sqlite),
     Effect.orElseSucceed(() => fallback),
   )

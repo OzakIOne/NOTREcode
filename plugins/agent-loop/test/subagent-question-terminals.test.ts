@@ -1,16 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, expect, it } from '@effect/vitest'
-import {
-  bootedConnection,
-  frameMatching,
-  loadedBuiltins,
-  makeFrames,
-  makeTestTerminal,
-  runTui,
-  scratchHome,
-  settledFrame,
-  threadScreenBuiltins,
-} from '@notrecode/cli-plugin/testing/tui'
+import { bootedConnection, frameMatching, loadedBoot, makeFrames, makeTestTerminal, runTui, scratchHome, settledFrame } from '@notrecode/cli-plugin/testing/tui'
 import { runCliIn } from '@notrecode/cli-testing'
 import { recordOutput } from '@notrecode/cli-testing/recording'
 import { scratch } from '@notrecode/cli-testing/scratch'
@@ -25,7 +15,7 @@ import { SubagentQuestions } from '../src/subagent-question.ts'
  * its choices; the ids and instructions the agent's text holds stay out.
  */
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 const asked = {
   threadId: 't-tabs',
@@ -58,7 +48,7 @@ describe('what a subagent asks its parent, in a terminal', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({})
-          const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], onlyBuiltins: builtins, scripted: [] })
+          const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], scripted: [] })
           yield* Effect.addFinalizer(() => connection.close)
           const thread = yield* connection.invoke(threadsCreate, { title: 'Release plan' })
           yield* connection.invoke(messagesSend, { thread: thread.id, parts })

@@ -60,6 +60,9 @@ interface Asked {
   readonly required: string | null
 }
 
+/** How long the spent account says it stays spent. */
+const spentForMs = 900_000
+
 /**
  * The two accounts, as the account plugin's seam answers it: a request naming an account is that account or a refusal,
  * never another one, and a spent plan answers with the reset that holds it.
@@ -85,7 +88,7 @@ const accountsOnWorkers = (asked: Ref.Ref<ReadonlyArray<Asked>>) =>
               })
             const lease: ExternalAccountLease = { account: wanted, environment: { VIBE_HOME: profileOf(worker) }, host: worker }
             if (wanted !== 'vibe-spent') return lease
-            const until = (yield* Clock.currentTimeMillis) + 900_000
+            const until = (yield* Clock.currentTimeMillis) + spentForMs
             return yield* new ExternalAccountUnavailable({
               agent: request.agent,
               message: `${wanted} is spent on ${worker} until ${new Date(until).toISOString()}`,
@@ -353,12 +356,17 @@ describe('backlog bound executor', () => {
         const workers = yield* joinWorkers(fixture.dirs.home)
         yield* Effect.gen(function* () {
           const item = yield* kernel.invoke(backlogCreate, { title: 'Spent', status: 'todo' }).pipe(as(owner))
+          const before = yield* Clock.currentTimeMillis
           const started = yield* kernel
             .invoke(backlogStart, { id: item.id, agent: 'vibe', execution: { workerId: 'w1', account: 'vibe-spent' }, wait: true })
             .pipe(as(owner))
           const run = yield* kernel.invoke(runsGet, { runId: started.runId })
           assert.strictEqual(run.state, 'waiting')
-          assert.strictEqual(run.pendingWait?.kind, 'timer', 'the wait is the reset the account reported')
+          // A sign-in may end the wait early, so it is an event; its deadline is still the reset.
+          assert.strictEqual(run.pendingWait?.kind, 'event')
+          const until = run.pendingWait?.until ?? 0
+          assert.isAtLeast(until, before + spentForMs, 'the wait ends at the reset the account reported')
+          assert.isAtMost(until, (yield* Clock.currentTimeMillis) + spentForMs, 'and at no later time')
           assert.notInclude(yield* threadText(started.threadId), 'prompt:', 'no CLI process ran while the account is spent')
           assert.deepStrictEqual(
             (yield* Ref.get(fixture.asked)).map(ask => ask.required),

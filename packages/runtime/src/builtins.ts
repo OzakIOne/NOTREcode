@@ -1,7 +1,16 @@
-import type { ConfigStore, FederationMount, LiveConfig, PluginControl, RuntimeConfig, TrustStore, WebAppMount } from '@notrecode/runtime-contracts/services'
+import type {
+  ConfigStore,
+  FederationMount,
+  KnownProjects,
+  LiveConfig,
+  PluginControl,
+  RuntimeConfig,
+  TrustStore,
+  WebAppMount,
+} from '@notrecode/runtime-contracts/services'
 import type { EventBus } from '@notrecode/events-bus'
 import { BootTrace } from '@notrecode/kernel/boot-trace'
-import type { AnyOperation } from '@notrecode/kernel/operation'
+import type { AnyOperation, PersonOnlyStays } from '@notrecode/kernel/operation'
 import type { Plugin } from '@notrecode/kernel/plugin'
 import type { MentionObserver, NotificationInstallation, ProducedNotificationKind } from '@notrecode/runtime-contracts/notifications'
 import type { ContributionOffer, Contributions } from '@notrecode/runtime-contracts/contributions'
@@ -34,6 +43,7 @@ export type RuntimeServices =
   | LiveConfig
   | ServerConnections
   | WebAppMount
+  | KnownProjects
   | RelayPortals
   | EventBus
   | NotificationInstallation
@@ -89,12 +99,22 @@ export interface BuiltinPlugin {
    */
   readonly pageSettings?: ReadonlyArray<string>
   /**
+   * Top-level config fields a person keeps in the installation or in their own profile: never in a project document,
+   * a committed profile or a thread. A project's `config` neither supplies nor erases one.
+   */
+  readonly homeSettings?: ReadonlyArray<string>
+  /**
    * What only a person changes, because it decides what a person is asked: `enabled` for the entry's switch, else a
    * top-level config field. An entry whose plugin asks before a call names its switch (`person-settings.ts`).
    */
   readonly personSettings?: ReadonlyArray<string>
   /** For a field of `personSettings` an agent can ask a person to change: the sentence that tells it how. */
   readonly personAsks?: Readonly<Record<string, string>>
+  /**
+   * For a field of `personSettings` the owner's own agent in full access may not change either, the reason: one of the
+   * three steps that stay a person's. Every other field opens to it, and the owner is told.
+   */
+  readonly personStays?: Readonly<Record<string, PersonOnlyStays>>
   /**
    * Top-level config fields anyone may set, but only a person may loosen, each with what counts as looser between two
    * values of one configuration document (`undefined`: the field is not set there).
@@ -135,10 +155,11 @@ export interface BuiltinPlugin {
    */
   readonly mentionWriter?: () => Promise<MentionObserver>
   /**
-   * What the entry's package hands another package's contribution point (`Contributions`): read whether or not the entry
-   * is enabled, before any setup, so the owner of the point imports no package that offers to it.
+   * What the entry's package hands other packages' contribution points (`Contributions`), by point id: read whether or not
+   * the entry is enabled, when a setup first reads that point, so the owner of the point imports no package that offers
+   * to it and a boot that leaves the owner off evaluates none of the offering modules.
    */
-  readonly offers?: () => Promise<ReadonlyArray<ContributionOffer>>
+  readonly offers?: Readonly<Record<string, () => Promise<ReadonlyArray<ContributionOffer>>>>
   /**
    * What a new value of the entry's config must also pass when `config.*` writes it, beyond its Schema: checked only for
    * a field the write changes, never at boot, so a value an older binary accepted keeps the installation booting and the
@@ -150,6 +171,69 @@ export interface BuiltinPlugin {
    * store): loaded through the entry's own package, so the runtime names no plugin dependency.
    */
   readonly provides?: () => Promise<Layer.Layer<never, unknown, never>>
+  /**
+   * The edited copy of this built-in's source that runs instead of its package (`builtin-overrides.ts`): selected from the
+   * installation's record before the catalog is composed. Everything else on this entry stays the built-in's own — its
+   * config Schema, its manifest and the rights that manifest declares — so a stored config still validates and a change
+   * to a built-in grants no right the built-in does not have.
+   */
+  readonly edit?: BuiltinEdit
+}
+
+/**
+ * The edited copy of one built-in's source an installation selects: the copy an apply keeps, the base the
+ * record names, and the module of that copy which loads its plugins. One copy per built-in: the record's first entry for
+ * an id is the one that runs.
+ */
+export interface BuiltinEdit {
+  /** The folder of the copy that runs: what `plugins.edit.apply` keeps, named by the hash of the files it tested. */
+  readonly directory: string
+  /** The record that selects this copy (`plugin-overrides.json`, in the installation's home): the file to change to undo it. */
+  readonly record: string
+  /** What the copy started from, as the record names it: the integrity of the files it was made from. */
+  readonly base: string
+  /**
+   * The entry declaration the copy's module exports for this id, loaded in place of the built-in's own package. The
+   * config it receives is the one this entry's own Schema decoded.
+   */
+  // oxlint-disable-next-line antislop/no-broad-object-parameters -- the config its own entry Schema decoded; an edited copy loads it by file URL, so its type is not known here
+  readonly load: (config: object) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>
+  /**
+   * Why the copy did not run the last time the entry resolved, with the one next step, `null` while it loads: the boot
+   * keeps the built-in running and `plugins.list` says why the change is not the one serving.
+   */
+  readonly skipped: () => BuiltinEditProblem | null
+}
+
+/** Why an edited copy of a built-in did not run, and the one next step (`plugins.list` reads it). */
+export interface BuiltinEditProblem {
+  readonly reason: string
+  readonly hint: string
+}
+
+/**
+ * What the installation's data says about a copy that is starting: the file its start marks, how that start keeps the
+ * mark fresh while its setups are still answering, and how it ends. `builtin-overrides.ts` builds one from the record it
+ * selects, and `loadingFrom` writes the mark before the copy's first setup runs and clears it once every one of them
+ * succeeded — so a boot reads a copy whose setup failed, or a start that stopped before every one of them answered, and
+ * runs the built-in that ships instead.
+ *
+ * The mark is a lease (`builtin-overrides.ts` `tryingCopy`): while it still holds, the start it was written for is a
+ * start another process is running right now, and a boot that reads it then runs the copy too and says nothing about it. A
+ * boot whose own start of that copy answered lets the mark go when nobody renewed it since it read it: the writer died, and
+ * the mark would otherwise drop a copy that has just proven itself.
+ */
+export interface BuiltinEditTrying {
+  /** The mark's file, in the installation's data. */
+  readonly file: string
+  /** Records that the copy is starting now, with a lease that holds for one start's wait: written before its first setup. */
+  readonly mark: Effect.Effect<void>
+  /** Keeps that lease ahead of the clock, until interrupted: forked by the copy's first setup, for as long as they answer. */
+  readonly renewing: Effect.Effect<void>
+  /** Forgets it: every setup of the copy succeeded, or the start was interrupted before one of them failed. */
+  readonly clear: Effect.Effect<void>
+  /** Keeps it, as the mark of a start that ended without finishing: the next boot runs the built-in that ships. */
+  readonly end: Effect.Effect<void>
 }
 
 /** Whether changing a config field from `before` to `after` asks a person less, or confines a command less. */

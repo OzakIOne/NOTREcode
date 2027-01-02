@@ -1,4 +1,5 @@
-import { ConfigLayers, loadInstallation, runtimePaths } from '@notrecode/runtime/config'
+import { ConfigLayers, HomeSettingsRules, loadInstallation, runtimePaths } from '@notrecode/runtime/config'
+import { builtinPlacements } from './exposed/builtin-placements.gen.ts'
 import { makeProjectTrust } from '@notrecode/runtime/trust'
 import { Effect } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
@@ -18,7 +19,12 @@ export const diskConfig = Effect.fn('cli disk config')(function* (options: { rea
     policy: { default: installation.value.trust?.default ?? 'ask', reaskOnChange: installation.value.trust?.reaskOnChange ?? true },
   }).pipe(Effect.provide(Digest.layerWebCrypto))
   const report = paths.project === null ? null : yield* trust.status(paths.project)
-  const loaded = yield* ConfigLayers.load({ project: options.project, installation, includeProject: report === null || report.status === 'trusted' })
+  const loaded = yield* ConfigLayers.load({
+    project: options.project,
+    installation,
+    includeProject: report === null || report.status === 'trusted',
+    homeSettings: HomeSettingsRules.of(builtinPlacements),
+  })
 
   return { home: paths.home, config: loaded.config, projectFile: loaded.project?.raw ?? {} }
 })

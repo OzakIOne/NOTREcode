@@ -77,6 +77,8 @@ describe('live views after the plugins were replaced', () => {
         const fs = yield* FileSystem.FileSystem
         const checkout = yield* checkoutIn()
         const settings = {
+          // The agent loop refuses `goals.create` where no model can run the goal's rounds, and this home connects none.
+          'agent-loop': { enabled: false },
           'integration-queue': { enabled: true, config: { paused: true } },
           'keep-awake': {
             enabled: true,
@@ -183,7 +185,7 @@ describe('live views after the plugins were replaced', () => {
         yield* session({
           home: dirs.home,
           env: { HOME: dirs.home, PATH: globalThis.process?.env['PATH'] ?? '' },
-          profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: plugins, plugins: [worker] },
+          profile: { project: dirs.project, pluginLoad: 'off', plugins: [worker] },
           use,
         })
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

@@ -102,10 +102,14 @@ const counted = (options: { readonly id: string; readonly reads: (path: string) 
     },
   })
 
-/** G5, second half */
+/**
+ * G5, second half. What a plugin ships: its own `src/` folder, one level under `plugins/`. A test's fixture plugin
+ * (`plugins/<id>/test/<name>/src/`) is not a contribution anyone installs, and a fixture is how the sandboxed frame
+ * path is proved while no plugin uses it (plans/work/pages-that-remember.md, ^pgshp6vw).
+ */
 export const frameSources = counted({
   id: 'no-frame-source',
-  reads: operationIds.reads,
+  reads: path => /^plugins\/[^/]+\/src\//u.test(path) && isSource(path),
   count: text => [...text.matchAll(/_tag:\s*['"]Frame['"]/gu)].length,
 })
 

@@ -68,7 +68,7 @@ describe('Problems panel', () => {
         panels.map(panel => [
           panel.id,
           panel.title,
-          panel.multiple ?? false,
+          panel.multiple ?? true,
           panel.params ?? [],
           panel.source._tag,
           panel.source._tag === 'Island' ? panel.source.module : panel.source._tag,

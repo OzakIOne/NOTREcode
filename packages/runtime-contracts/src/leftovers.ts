@@ -175,17 +175,59 @@ export const Outcome = Schema.Struct({
 export type Outcome = typeof Outcome.Type
 
 /**
+ * What an owner passed over because the grace period has not run out: the rows its age rule dropped. Without it a scan
+ * that lists nothing cannot say whether this installation holds nothing or holds things that are not due yet, and the
+ * automatic clean-up cannot say why it removed nothing.
+ */
+export const NotDue = Schema.Struct({
+  /** How many leftovers this owner left alone because they are not due yet. */
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  /** When the earliest of them becomes due, or null when nobody could date one. */
+  nextAt: Schema.NullOr(Schema.Int),
+})
+export type NotDue = typeof NotDue.Type
+
+/** The reports a scan answers with: one place so every owner counts and dates its kept-back rows the same way. */
+export class NotDueReports {
+  /** The answer of an owner whose rule drops no row for its age. */
+  static readonly none: NotDue = { count: 0, nextAt: null }
+
+  /** The report of rows given the moment each becomes due. */
+  static readonly at = (dueAt: ReadonlyArray<number>): NotDue => ({
+    count: dueAt.length,
+    nextAt: dueAt.length === 0 ? null : Math.min(...dueAt),
+  })
+
+  /**
+   * The report of rows given the stamp each one is counted from, plus the days it waits: the moment it becomes due is
+   * that stamp and the grace period. A row with no age counts, and dates nothing.
+   */
+  static readonly from = (since: ReadonlyArray<number | null | undefined>, olderThanDays: number): NotDue => {
+    const known = since.flatMap(at => (at === null || at === undefined ? [] : [at]))
+
+    return { count: since.length, nextAt: known.length === 0 ? null : Math.min(...known) + olderThanDays * 86_400_000 }
+  }
+}
+
+/** What one kind's scan answers: the rows it lists, and what its grace period kept back. */
+const ScanResult = Schema.Struct({
+  items: Schema.Array(Leftover),
+  notDue: NotDue,
+})
+
+/**
  * The read half of the seam. Each owner contributes an `impl` matched on the kind key and lists only its own leftover
- * state; the operation is internal (`@notrecode` plugins call it, `leftovers.list` fans out over it).
+ * state, with the rows its grace period left alone; the operation is internal (`@notrecode` plugins call it,
+ * `leftovers.list` fans out over it).
  */
 export const leftoversScan = defineOperation({
   id: 'leftovers.scan',
   kind: 'query',
   description:
-    'Internal seam: lists the leftovers one kind of owner holds (processes, thread workspaces, parked runs, expired artifacts), narrowed by the same criteria leftovers.list passes. Owners contribute an implementation matched on the kind; leftovers.list fans out over the configured kinds. Read-only.',
+    'Internal seam: lists the leftovers one kind of owner holds (processes, thread workspaces, parked runs, expired artifacts), narrowed by the same criteria leftovers.list passes, with how many it passed over because they are not due yet and when the earliest becomes due. Owners contribute an implementation matched on the kind; leftovers.list fans out over the configured kinds. Read-only.',
   seam: true,
   input: Schema.Struct({ kind: Schema.String, ...Criteria.fields }),
-  output: Schema.Array(Leftover),
+  output: ScanResult,
   error: LeftoverFailure,
   matchKey: input => input.kind,
 })

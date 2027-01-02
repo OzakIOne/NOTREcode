@@ -119,8 +119,7 @@ export default definePlugin({ id: 'alice', version: '1.0.0', setup: Effect.succe
 
 const asLocal = withInvocation(human('local', { correlationId: 'plugin-file-kinds' }))
 
-/** The built-ins a notice needs end to end: the router, the center, and who the owner is. */
-const profile = { pluginLoad: 'once', onlyBuiltins: ['threads', 'runs', 'members', 'notification-routing', 'inbox'] } as const
+const profile = { pluginLoad: 'once' } as const
 
 const homeWith = (files: Record<string, string>, config: { readonly [plugin: string]: Schema.Json } = {}) =>
   Effect.gen(function* () {

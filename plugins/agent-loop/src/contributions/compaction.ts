@@ -22,8 +22,7 @@ export const compactionDomain: ContributionDomain = {
             const { settings } = sources
             const overrides = yield* ThreadSettings.overrides(input.threadId, ['agent', 'model', 'route', 'compaction', 'mode'])
             const named = yield* settings.agent(input.agent ?? Option.getOrUndefined(overrides.agent))
-            const preset = yield* AgentPresets.presetFor(input.threadId, named.presetId)
-            const agent = AgentPresets.withPreset(named, preset)
+            const { agent, preset } = yield* AgentPresets.threadAgent({ agent: named, threadId: input.threadId })
             const model = yield* sources.modelFor(
               agent,
               input.model ?? Option.getOrUndefined(overrides.model) ?? Option.getOrUndefined(overrides.route)?.model ?? preset?.model ?? undefined,

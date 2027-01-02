@@ -59,6 +59,8 @@ pnpm install
 alias notre="node $PWD/apps/cli/src/main.ts"
 ```
 
+Inside the checkout, `pnpm start` runs the same entry without an alias, and passes on what follows it: `pnpm start serve --open`.
+
 ## 2. Set up
 
 `notre setup` is the guided run: trust this project, adopt a Claude Code, Codex, OpenCode or Copilot sign-in (or add an API
