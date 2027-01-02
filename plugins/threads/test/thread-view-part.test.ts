@@ -2559,6 +2559,19 @@ describe('the new-thread page connects a computer in the background', () => {
     assert.isTrue(back.reopenHost)
     assert.strictEqual(back.hostMenuOpened, page.hostMenuOpened + 1)
   })
+
+  // The Runs on chip names a provider cloud only after a sheet closes with a session; opening and closing it alone leaves
+  // the chip on This machine (`cloudRun` stays '').
+  it('opening and closing the Claude Code sheet without a session leaves the Runs on chip on This machine', () => {
+    const start = threadViewInitial('', '')
+    assert.strictEqual(start.cloudRun, '', 'a new thread starts on This machine')
+    const opened = send(start, ThreadViewMessage.OpenedAdd({ flow: 'cloud', source: '', parent: '', provider: 'claude' })).model
+    assert.strictEqual(opened.cloudRun, '', 'opening the sheet does not change the chip')
+    // The sheet reports its close with no session: the message carries no cloudRun.
+    const closed = send(opened, ThreadViewMessage.ClosedAdd({ result: '' })).model
+    assert.isNull(closed.adding)
+    assert.strictEqual(closed.cloudRun, '', 'closing the sheet without a session leaves the chip on This machine')
+  })
 })
 
 describe('the new-thread page starts NOTREcode on a machine of the fleet', () => {

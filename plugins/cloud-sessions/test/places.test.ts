@@ -28,10 +28,10 @@ const code: CodeState = {
 
 const account = (
   kind: 'codex' | 'claude',
-  over: { plan?: string | null; enabled?: boolean; state?: 'authenticated' | 'unauthenticated' } = {},
+  over: { id?: string; plan?: string | null; enabled?: boolean; state?: 'authenticated' | 'unauthenticated' | 'unknown' } = {},
 ): AccountView => ({
   account: {
-    id: `${kind}-1`,
+    id: over.id ?? `${kind}-1`,
     kind,
     displayName: 'One',
     host: 'local',
@@ -45,7 +45,7 @@ const account = (
     createdAt: 0,
   },
   auth: {
-    account: `${kind}-1`,
+    account: over.id ?? `${kind}-1`,
     state: over.state ?? 'authenticated',
     method: null,
     detail: '',
@@ -90,7 +90,7 @@ describe('where a cloud session runs, per provider', () => {
       account: null,
       state: 'unavailable',
       reason: 'No Codex account is turned on',
-      fix: { label: 'Open Accounts', command: 'notre accounts list' },
+      fix: { label: 'Turn on the Codex account codex-1', command: 'notre accounts enable --verify codex-1' },
       setup: null,
     })
   })
@@ -98,7 +98,7 @@ describe('where a cloud session runs, per provider', () => {
   it('a plan the provider does not list is unavailable, with a fix that uses another account', () => {
     const free = placeOf('codex', { ...ready, accounts: [account('codex', { plan: 'free' }), account('claude')] })
     assert.include(free, { state: 'unavailable', account: 'codex-1', reason: 'The free plan is not listed for cloud sessions' })
-    assert.deepStrictEqual(free.fix, { label: 'Use another account', command: 'notre accounts list' })
+    assert.deepStrictEqual(free.fix, { label: 'List the Codex accounts', command: 'notre accounts list' })
   })
 
   it('an unknown plan stays ready, with the warning in its reason', () => {
@@ -119,12 +119,40 @@ describe('where a cloud session runs, per provider', () => {
     const out = placeOf('claude', { ...ready, accounts: [account('claude', { state: 'unauthenticated' })] })
     assert.include(out, { state: 'unavailable', account: 'claude-1' })
     assert.match(out.reason, /signed out/u)
+    assert.deepStrictEqual(out.fix, { label: 'Sign in the Claude Code account claude-1', command: 'notre accounts sign-in claude-1' })
+  })
+
+  it('a turned-on account whose sign-in cannot be read is checked with its status command', () => {
+    const unread = placeOf('claude', { ...ready, accounts: [account('claude', { state: 'unknown' })] })
+    assert.include(unread, { state: 'unavailable', account: 'claude-1' })
+    assert.deepStrictEqual(unread.fix, { label: 'Check the Claude Code account claude-1', command: 'notre accounts status claude-1' })
+  })
+
+  it('no account of that kind yet: the fix adds one', () => {
+    const none = placeOf('codex', { ...ready, accounts: [account('claude')] })
+    assert.include(none, { state: 'unavailable', account: null, reason: 'No Codex account is turned on' })
+    assert.deepStrictEqual(none.fix, { label: 'Add a Codex account', command: 'notre accounts add --kind codex' })
+  })
+
+  it('several disabled accounts of one kind and none turned on: the fix lists them, it does not pick one', () => {
+    const off = placeOf('codex', {
+      ...ready,
+      accounts: [account('codex', { enabled: false }), account('codex', { enabled: false, id: 'codex-2' })],
+    })
+    assert.include(off, { state: 'unavailable', account: null, reason: 'No Codex account is turned on' })
+    assert.deepStrictEqual(off.fix, { label: 'List the Codex accounts', command: 'notre accounts list' })
+  })
+
+  it('a disabled account that is the only one of its kind: the fix turns it on with its own id and verifies the sign-in', () => {
+    const off = placeOf('claude', { ...ready, accounts: [account('claude', { enabled: false, id: 'claude-demo' })] })
+    assert.deepStrictEqual(off.fix, { label: 'Turn on the Claude Code account claude-demo', command: 'notre accounts enable --verify claude-demo' })
   })
 
   it('several turned-on accounts of one provider are unavailable until one is turned off', () => {
     const two = placeOf('codex', { ...ready, accounts: [account('codex'), { ...account('codex'), account: { ...account('codex').account, id: 'codex-2' } }] })
     assert.include(two, { state: 'unavailable', account: null })
     assert.match(two.reason, /Several Codex accounts/u)
+    assert.deepStrictEqual(two.fix, { label: 'List the Codex accounts', command: 'notre accounts list' })
   })
 
   it('Codex needs a github.com origin; without a folder nothing is offered', () => {
@@ -134,7 +162,9 @@ describe('where a cloud session runs, per provider', () => {
   })
 
   it('an account list that could not be read is unavailable, never an empty menu', () => {
-    assert.include(placeOf('codex', { ...ready, accounts: null }), { state: 'unavailable', account: null })
+    const unreadable = placeOf('codex', { ...ready, accounts: null })
+    assert.include(unreadable, { state: 'unavailable', account: null })
+    assert.deepStrictEqual(unreadable.fix, { label: 'List the accounts', command: 'notre accounts list' })
   })
 })
 

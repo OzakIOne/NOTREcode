@@ -12,6 +12,7 @@ import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
 import { css } from '@notrecode/design/css'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { copyText } from '@notrecode/web-plugin/clipboard'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { HostCall } from '@notrecode/web-plugin/host-call'
 import { compactAge } from '@notrecode/web-plugin/compact-age'
@@ -228,7 +229,20 @@ export const StartBarMessage = UiSchema.TaggedEnum({
   Picked: { value: Schema.String },
   Remembered: { error: Schema.String },
   Focused: {},
+  /** The command was copied (`ok`) or the browser refused the clipboard, so the person copies it by hand. */
+  CopiedFix: { provider: Schema.Literals(['codex', 'claude']), ok: Schema.Boolean },
 })
+
+/** Copies a fix's command through the page's clipboard, the same way the sheet's copy button does. */
+export class CopyFixCommand extends Command.Service<CopyFixCommand>()('start-bar/CopyFixCommand', {
+  args: { provider: Schema.Literals(['codex', 'claude']), command: Schema.String },
+  success: StartBarMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ provider, command }) => copyText(command).pipe(Effect.map(ok => StartBarMessage.CopiedFix({ provider, ok })))),
+  )
+}
 
 /** The project's start options, on this machine or through the paired server; `null` where no workspace plugin answers. */
 export class LoadOptions extends Command.Service<LoadOptions>()('start-bar/Options', {
@@ -496,6 +510,12 @@ const styles = {
   phoneLine: css.class({ display: 'none', phone: { display: 'block' } }),
   /** A provider cloud's second line under its name, on every viewport: what it sends to, and the reason or the plan note. */
   cloudLine: css.class({ color: 'fg-muted', fontSize: 'xs', lineHeight: 'base', overflowWrap: 'anywhere' }),
+  /** A provider cloud's fix: one line under its reason, the step in words muted, then the word that copies its command. */
+  fixLine: css.class({ color: 'fg-muted', flexWrap: 'wrap', paddingBlock: 0.25 }),
+  fixLabel: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', overflowWrap: 'anywhere' }),
+  /** A refused copy: the command itself, selectable, on its own line of the row. */
+  fixCommand: css.class({ flexBasis: '100%', fontFamily: 'mono', fontSize: 'xs', color: 'fg', overflowWrap: 'anywhere', userSelect: 'all' }),
+  fixButton: css.class({ flex: 'none', color: 'accent-ink', fontSize: 'xs' }),
   /** The shared hover card's box beside a row: no room for it under a finger, which reads the second line instead. */
   hostCard: css.class({ phone: { display: 'none' } }),
   separator: css.class({ height: '1px', marginBlock: 0.5, backgroundColor: 'border' }),
@@ -552,6 +572,10 @@ const StartBarModel = Schema.Struct({
   hostOpen: Schema.Boolean,
   query: Schema.String,
   error: Schema.String,
+  /** The provider whose fix command was copied last ('' for none), so its button reads Copied. */
+  copiedFix: Schema.String,
+  /** The provider whose fix command the browser would not copy ('' for none): the person copies it by hand. */
+  fixCopyFailed: Schema.String,
 })
 type StartBarModel = typeof StartBarModel.Type
 
@@ -577,6 +601,10 @@ interface Row {
   readonly state?: string
   /** The rest of what a person should know before the press, in the row's hover card. */
   readonly details?: string
+  /** A provider cloud's next step, drawn under its reason; `null` when nothing is to do. */
+  readonly fix?: { readonly label: string; readonly command: string } | null
+  /** The provider cloud the row is, for its fix button. */
+  readonly provider?: 'codex' | 'claude'
 }
 
 const metaOf = (entry: { readonly author: string; readonly description: string }) =>
@@ -656,10 +684,14 @@ const cloudRows = (model: StartBarModel): ReadonlyArray<Row> =>
     disabled: place.state === 'unavailable',
     state: place.state === 'unavailable' ? 'unavailable' : '',
     details: [place.consequence, place.reason].filter(part => part !== '').join(' · '),
+    fix: place.state === 'unavailable' ? place.fix : null,
+    provider: place.provider,
   }))
 
 /** The Runs on menu's last row (Linear's and Raycast's "Add…" at a list's foot): never a host name, which is `host:<name>`. */
 const addMachineValue = 'add-machine'
+/** The menu value of a provider cloud's fix row: a press copies its command and keeps the menu open. */
+const fixValue = (provider: string) => `fix:${provider}`
 
 /** A row's element id, so the hover card can be placed against it: `host:studio` is a value, not an id. */
 const hostRowId = (id: string, value: string) => `${id}-host-row-${value.replace(/[^a-zA-Z0-9_-]/gu, '-')}`
@@ -684,6 +716,8 @@ export const StartBarNoDeps = StartBarDef.make({
       hostOpen: $.props.openHost && !$.props.addingProject,
       query: '',
       error: '',
+      copiedFix: '',
+      fixCopyFailed: '',
     }).run(LoadOptions.make({ project: $.props.project, host: $.props.host }), LoadHosts.make(), LoadPlaces.make({ project: $.props.project })),
   subscriptions: $ => [
     // The rest, the linger and the way to a card the pointer travels to: one card shared by the menu's rows, as a list's rows have.
@@ -725,6 +759,7 @@ export const StartBarNoDeps = StartBarDef.make({
             .run(HtmlCommand.focus(HostChip, () => StartBarMessage.Focused()))
             .emit(StartBarEvents.AnsweredHost()),
     Typed: ($, { value }) => $.evolve({ query: value }),
+    CopiedFix: ($, { provider, ok }) => $.evolve({ copiedFix: ok ? provider : '', fixCopyFailed: ok ? '' : provider }),
     FilteredRefs: ($, { refs }) => $.evolve({ refs }),
     Picked: ($, { value }) => {
       if (value === addMachineValue)
@@ -744,10 +779,18 @@ export const StartBarNoDeps = StartBarDef.make({
               : StartBarEvents.StartedHost({ host: entry.starts, name: entry.label }),
           )
       }
+      // A provider's fix row copies its command; the menu stays open, since the provider cannot start yet.
+      if (value.startsWith('fix:')) {
+        const provider = value.slice('fix:'.length)
+        const fix = $.model.places.find(each => each.provider === provider)?.fix
+        return fix === null || fix === undefined || (provider !== 'codex' && provider !== 'claude')
+          ? $
+          : $.run(CopyFixCommand.make({ provider, command: fix.command }))
+      }
       if (value.startsWith('cloud:')) {
         const provider = value.slice('cloud:'.length)
         const place = $.model.places.find(each => each.provider === provider)
-        // A place that cannot start keeps the menu open: its reason and fix are on its row, and the fix is a command to run.
+        // A place that cannot start keeps the menu open: its reason is on its row, and its fix row copies the command.
         if (place === undefined || place.state === 'unavailable') return $
         return $.evolve({ hostOpen: false })
           .emit(StartBarEvents.AnsweredHost())
@@ -961,7 +1004,12 @@ export const StartBarNoDeps = StartBarDef.make({
           anchor: `${props.id}-host`,
           items: [
             ...hosts.map(row => ({ value: row.value, label: row.label, disabled: row.disabled === true })),
-            ...cloudRows(model).map(row => ({ value: row.value, label: row.label, disabled: row.disabled === true })),
+            ...cloudRows(model).flatMap(row => [
+              { value: row.value, label: row.label, disabled: row.disabled === true },
+              ...(row.fix === null || row.fix === undefined || row.provider === undefined
+                ? []
+                : [{ value: fixValue(row.provider), label: row.fix.label, disabled: false }]),
+            ]),
             { value: addMachineValue, label: 'Add a machine…' },
           ],
           side: 'top',
@@ -1029,8 +1077,8 @@ export const StartBarNoDeps = StartBarDef.make({
                   ? []
                   : [
                       h.div.class(styles.heading).attr('aria-hidden', 'true').children('Provider clouds'),
-                      ...cloudRows(model).map(row =>
-                        menu
+                      ...cloudRows(model).flatMap(row => {
+                        const option = menu
                           .item({ element: h.div, value: row.value })
                           .class(styles.entry)
                           .attr('data-cloud-option', row.value)
@@ -1038,14 +1086,36 @@ export const StartBarNoDeps = StartBarDef.make({
                           .children(
                             h.span.class(styles.lines).children(
                               h.span.class(truncate).children(row.label),
-                              h.span
-                                .class(styles.cloudLine)
-                                .attr('data-cloud-detail', '')
-                                .children(row.details ?? ''),
+                              h.span.class(styles.cloudLine).attr('data-cloud-detail', '').children(row.details ?? ''),
                             ),
                             row.disabled === true && h.span.class(styles.endWord).attr('data-cloud-word', 'unavailable').children('unavailable'),
-                          ),
-                      ),
+                          )
+                        if (row.fix === null || row.fix === undefined || row.provider === undefined) return [option]
+                        // The fix is its own enabled menu row under its reason, so the unavailable option's disabled state does not
+                        // reach it: a press copies the command, the menu stays open, and arrow keys and Tab reach it.
+                        const fix = menu
+                          .item({ element: h.div, value: fixValue(row.provider), closeOnClick: false })
+                          .class(classes(styles.entry, styles.fixLine))
+                          .attr('data-cloud-fix', row.fix.command)
+                          .attr('data-cloud-copy', row.provider)
+                          .attr('data-tip', `Copies ${row.fix.command}`)
+                          .children(
+                            h.span.class(styles.fixLabel).children(row.fix.label),
+                            h.span
+                              .class(styles.fixButton)
+                              .children(
+                                model.copiedFix === row.provider
+                                  ? 'Copied'
+                                  : model.fixCopyFailed === row.provider
+                                    ? 'Select it to copy'
+                                    : 'Copy command',
+                              ),
+                            // The browser refused the copy: the command is on the row, so a person can select it (a phone has no tip).
+                            model.fixCopyFailed === row.provider &&
+                              h.span.class(styles.fixCommand).attr('data-cloud-command', row.fix.command).children(row.fix.command),
+                          )
+                        return [option, fix]
+                      }),
                     ]),
                 menu.separator(h.div.class(styles.separator)),
                 menu
@@ -1151,4 +1221,4 @@ export const StartBarNoDeps = StartBarDef.make({
   },
 })
 
-export const StartBar = StartBarNoDeps.pipe(Component.provide([LoadOptions.layer, LoadHosts.layer, LoadPlaces.layer, Remember.layer], { local: true }))
+export const StartBar = StartBarNoDeps.pipe(Component.provide([LoadOptions.layer, LoadHosts.layer, LoadPlaces.layer, Remember.layer, CopyFixCommand.layer], { local: true }))

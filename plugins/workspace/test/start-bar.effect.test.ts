@@ -8,6 +8,7 @@ import { hoverIntent } from '@notrecode/web-plugin/hover-intent'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Effect, Stream } from 'effect'
 import {
+  CopyFixCommand,
   hostChoices,
   LoadHosts,
   LoadPlaces,
@@ -717,6 +718,66 @@ describe('the new-thread start bar', () => {
       cleared.resolve(LoadPlaces, StartBarMessage.LoadedPlaces({ places: [] }))
       cleared.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(noFolder)
       cleared.expect(Locator.attr('data-start-host', 'local')).toHaveText(/^This machine$/u)
+    }),
+  )
+
+  // A provider cloud that cannot start shows its fix as its own row under its reason: the row stays disabled, the fix row is
+  // enabled, and picking the fix copies its command and keeps the menu open.
+  it.effect('an unavailable provider cloud shows its fix under its reason, and picking the fix copies the command and keeps the menu open', () =>
+    Effect.gen(function* () {
+      const unavailable = [
+        {
+          provider: 'codex' as const,
+          label: 'Codex cloud',
+          consequence: 'Runs in Codex',
+          state: 'unavailable' as const,
+          reason: 'No Codex account is turned on',
+          fix: { label: 'Turn on the Codex account codex-1', command: 'notre accounts enable --verify codex-1' },
+        },
+      ]
+      const shown = yield* HtmlScene.make(StartBarNoDeps, { ...bar, host: '', pending: null, openHost: true })
+      shown.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: [] }))
+      shown.resolve(LoadPlaces, StartBarMessage.LoadedPlaces({ places: unavailable }))
+      shown.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(noFolder)
+      shown.expect(Locator.attr('data-cloud-option', 'cloud:codex')).toHaveAttribute('data-cloud-state', 'unavailable')
+      shown.expect(Locator.attr('data-cloud-fix', 'notre accounts enable --verify codex-1')).toHaveText(/Turn on the Codex account codex-1/u)
+      shown.expect(Locator.attr('data-cloud-copy', 'codex')).toHaveText(/Copy command$/u)
+      // Picking the fix asks for the copy and keeps the menu open; picking the unavailable row starts nothing.
+      const story = yield* Story.make(StartBarNoDeps, { ...bar, host: '', pending: null, openHost: true })
+      story.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: [] }))
+      story.resolve(LoadPlaces, StartBarMessage.LoadedPlaces({ places: unavailable }))
+      story.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(noFolder)
+      story
+        .send(StartBarMessage.Picked({ value: "cloud:codex" }))
+        .expectNone()
+      story
+        .send(StartBarMessage.Picked({ value: 'fix:codex' }))
+        .expectExact(CopyFixCommand.make({ provider: 'codex', command: 'notre accounts enable --verify codex-1' }))
+      story.resolve(CopyFixCommand, StartBarMessage.CopiedFix({ provider: 'codex', ok: true }))
+      assert.isTrue(story.model.hostOpen, 'the menu stays open after the fix is picked')
+      assert.strictEqual(story.model.copiedFix, 'codex', 'the answer marks the fix row as copied')
+    }),
+  )
+
+  it.effect('a refused copy marks the fix row as failed, so the row shows the command to select: the copy did not happen', () =>
+    Effect.gen(function* () {
+      const fixed = {
+        provider: 'codex' as const,
+        label: 'Codex cloud',
+        consequence: 'Runs in Codex',
+        state: 'unavailable' as const,
+        reason: 'No Codex account is turned on',
+        fix: { label: 'Turn on the Codex account codex-1', command: 'notre accounts enable --verify codex-1' },
+      }
+      const story = yield* Story.make(StartBarNoDeps, { ...bar, host: '', pending: null, openHost: true })
+      story.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: [] }))
+      story.resolve(LoadPlaces, StartBarMessage.LoadedPlaces({ places: [fixed] }))
+      story.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(noFolder)
+      story.send(StartBarMessage.Picked({ value: 'fix:codex' })).expectExact(CopyFixCommand.make({ provider: 'codex', command: 'notre accounts enable --verify codex-1' }))
+      story.resolve(CopyFixCommand, StartBarMessage.CopiedFix({ provider: 'codex', ok: false }))
+      assert.strictEqual(story.model.fixCopyFailed, 'codex', 'the refused copy is remembered for the row')
+      assert.strictEqual(story.model.copiedFix, '', 'a refused copy does not read Copied')
+      assert.isTrue(story.model.hostOpen, 'the menu stays open, so the command can be selected on the row')
     }),
   )
 })

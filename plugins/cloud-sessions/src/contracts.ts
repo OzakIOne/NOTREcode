@@ -313,7 +313,7 @@ export const cloudStop = defineOperation({
 /**
  * One place a new thread can run a provider's cloud session, as the "Runs on" menu lists it. `ready`: a start can be
  * confirmed in its sheet. `needs-setup`: the sheet asks once for the Codex environment and clone. `unavailable`: `reason`
- * says why, and `fix` is the one thing to do next, which a tap on the row runs.
+ * says why, and `fix` is the one thing to do next: the "Runs on" row shows it under the reason, and its button copies the command.
  */
 export const CloudPlace = Schema.Struct({
   provider: CloudProvider,

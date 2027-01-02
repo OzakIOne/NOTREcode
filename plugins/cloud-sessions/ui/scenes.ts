@@ -30,7 +30,7 @@ const places = [
     consequence: 'sends to OpenAI',
     state: 'unavailable',
     reason: 'No Codex account is turned on',
-    fix: { label: 'Open Accounts', command: 'notre accounts list' },
+    fix: { label: 'Turn on the Codex account codex-demo', command: 'notre accounts enable --verify codex-demo' },
     account: null,
     setup: null,
   },
