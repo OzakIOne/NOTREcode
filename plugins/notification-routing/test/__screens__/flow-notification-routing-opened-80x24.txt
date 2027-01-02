@@ -1,5 +1,5 @@
 ┌─ threads 0 ──────────┐┌─ new thread ─────────────────────────────────────────┐
-│/┌─ Notification rules · quiet hours · 30 ──────────────────────────────────┐ │
+│/┌─ Notification rules · quiet hours · 32 ──────────────────────────────────┐ │
 │ │ › Quiet hours                           off                              │ │
 │ │   ● All notifications                   on                               │ │
 │ │   ● A background command writes a lot … on                               │ │
@@ -10,14 +10,14 @@
 │ │   ● A goal stopped                      on                               │ │
 │ │   ● A health check fails                on                               │ │
 │ │   ● A new machine connects              on                               │ │
+│ │   ● A plugin went back to an earlier v… on                               │ │
 │ │   ● A review is requested               on                               │ │
 │ │   ● A secret grant waits for approval   on                               │ │
 │ │   ● A shell command asks for attention  on                               │ │
 │ │   ● A thread lost its model             on                               │ │
+│ │   ● A trigger failed                    on                               │ │
 │ │   ● Agent mail arrives                  on                               │ │
-│ │   ● An account sign-in ends soon, or h… on                               │ │
-│ │   ● An account sign-in waits for you    on                               │ │
-│ │   ● An agent CLI asks for attention     on                               │─┘
+│ │   ● An account sign-in ends soon, or h… on                               │─┘
 │ │ [q] Quiet hours on or off  [b] Blocking breaks through  [esc] close      │─┐
 │ └──────────────────────────────────────────────────────────────────────────┘ │
 └──────────────────────┘└──────────────────────────────────────────────────────┘

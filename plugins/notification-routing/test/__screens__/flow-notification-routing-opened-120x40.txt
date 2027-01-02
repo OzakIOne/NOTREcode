@@ -3,7 +3,7 @@
 │ no threads yet               ││                                                                                      │
 │                              ││                                                                                      │
 │                              ││                                                                                      │
-│              ┌─ Notification rules · quiet hours · 30 ────────────────────────────────────────────────┐              │
+│              ┌─ Notification rules · quiet hours · 32 ────────────────────────────────────────────────┐              │
 │              │ › Quiet hours                                   off                                    │              │
 │              │   ● All notifications                           on                                     │              │
 │              │   ● A background command writes a lot of output on                                     │              │
@@ -14,15 +14,15 @@
 │              │   ● A goal stopped                              on                                     │              │
 │              │   ● A health check fails                        on                                     │              │
 │              │   ● A new machine connects                      on                                     │              │
+│              │   ● A plugin went back to an earlier version    on                                     │              │
 │              │   ● A review is requested                       on                                     │              │
 │              │   ● A secret grant waits for approval           on                                     │              │
 │              │   ● A shell command asks for attention          on                                     │              │
 │              │   ● A thread lost its model                     on                                     │              │
+│              │   ● A trigger failed                            on                                     │              │
 │              │   ● Agent mail arrives                          on                                     │              │
 │              │   ● An account sign-in ends soon, or has ended  on                                     │              │
 │              │   ● An account sign-in waits for you            on                                     │              │
-│              │   ● An agent CLI asks for attention             on                                     │              │
-│              │   ● An agent CLI update is available            on                                     │              │
 │              │ [q] Quiet hours on or off  [b] Blocking breaks through  [esc] close                    │              │
 │              └────────────────────────────────────────────────────────────────────────────────────────┘              │
 │                              ││                                                                                      │
