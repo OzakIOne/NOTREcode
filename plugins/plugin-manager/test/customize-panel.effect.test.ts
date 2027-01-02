@@ -17,7 +17,9 @@ import { customizePanel, customizePluginsTab, customizeSidebarPlace } from '../s
  * way to Settings › Plugins.
  */
 
-const tab = (id: string, title: string, rank: number): UiContribution => ({
+type TabItem = Extract<UiContribution, { readonly _tag: 'SlotItem' }> & { readonly title: string }
+
+const tab = (id: string, title: string, rank: number): TabItem => ({
   _tag: 'SlotItem',
   plugin: 'fixture',
   slot: 'customize.tab',
@@ -47,7 +49,7 @@ const slotsWith = (items: ReadonlyArray<{ readonly id: string; readonly title: s
   subscribe: () => () => undefined,
 })
 
-const loadedTabs = tabs.map(item => ({ id: item.id, title: item.title ?? item.id }))
+const loadedTabs = tabs.map(item => ({ id: item.id, title: item.title }))
 
 describe('the Customize panel', () => {
   it('is a multiple panel with a tab param, its Plugins tab on customize.tab, and a hidden Customize sidebar place', () => {

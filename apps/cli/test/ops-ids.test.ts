@@ -159,7 +159,10 @@ delegation.report
 delegation.resolve
 delegation.running
 delegation.settled
+delegation.startSuggested
 delegation.subagentsWatch
+delegation.suggestTasks
+delegation.suggestedState
 delegation.threadBackgroundJobs
 delegation.threadSubagents
 delegation.turnChildren
@@ -391,6 +394,7 @@ plugins.followRevert
 plugins.impact
 plugins.info
 plugins.install
+plugins.installSuggested
 plugins.isolation
 plugins.list
 plugins.permissions
@@ -398,6 +402,7 @@ plugins.publish
 plugins.recommended
 plugins.remove
 plugins.storage
+plugins.suggest
 plugins.sync
 plugins.update
 plugins.whatsNew
