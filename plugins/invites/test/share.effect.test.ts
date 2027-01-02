@@ -592,6 +592,35 @@ describe('Share', () => {
     }),
   )
 
+  it.effect('a tailnet-only publicUrl still offers Make reachable from the internet, while a public domain hides it', () =>
+    Effect.gen(function* () {
+      const publicSheet = yield* openSheetWith(shared)
+      publicSheet.expect(Locator.attr('data-share', 'reach')).toBeAbsent()
+
+      const tailnetOnly = {
+        origin: 'https://mac.taile111.ts.net:8444',
+        running: false,
+        tunnel: true,
+        provider: 'cloudflared' as const,
+        usable: ['cloudflared' as const],
+        why: null,
+      }
+      const cloudflareOnline = { ...tailnetOnly, origin: 'https://abc.trycloudflare.com', running: true }
+      const s = yield* openSheetWith(ShareMessage.Loaded({ ...shared, invites: [], links: {}, reach: tailnetOnly }))
+      const reach = Locator.attr('data-share', 'reach')
+      s.expect(reach).toHaveAttribute('data-reach', 'off')
+      s.expect(reach).toHaveText(
+        /Make reachable from the internet\s*Tailnet only \(mac\.taile111\.ts\.net:8444\) · Cloudflare tunnel gives a public https address until notrecode stops\s*Turn on/,
+      )
+      s.click(Locator.attr('data-share', 'make-reachable'))
+      s.expectHas(SetReach.make({ on: true, provider: 'cloudflared' }))
+      s.resolve(SetReach, ShareMessage.Reached({ reach: cloudflareOnline }))
+      s.resolve(LoadShare, ShareMessage.Loaded({ ...shared, invites: [], links: {}, reach: cloudflareOnline }))
+      s.expect(reach).toHaveAttribute('data-reach', 'on')
+      s.expect(reach).toHaveText(/Reachable from the internet\s*abc\.trycloudflare\.com · Cloudflare tunnel\s*Stop/)
+    }),
+  )
+
   // D66–D68 (an outsider signs in with a code): who waits at the door, the in-person code, and what a link can grant.
   it.effect('a browser waiting on a named link shows as "Ana is waiting · amber-otter" with Approve and Deny', () =>
     Effect.gen(function* () {
