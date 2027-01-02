@@ -41,29 +41,51 @@ notre.state.on(values=>{for(const box of boxes){box.disabled=false;box.checked=v
 const where = ['Lisbon', 'Porto'] as const
 /**
  * A page that says "your vote": each person saves their own value as `me/vote`, which the page reads back as `me/vote`
- * and sees the others' as `person/<id>/vote`, so it counts every vote. Its buttons answer only once the page has its
- * values, as a page may not save before the first `notre.state.on`. Fictional places only.
+ * and sees the others' as `person/<id>/vote`, so it counts every vote and draws one row per place — its name, a bar and
+ * a share of the votes, a check by the reader's own row — and the count under them. Its buttons answer only once the
+ * page has its values, as a page may not save before the first `notre.state.on`. Fictional places only.
  */
 const votePage =
   `<!doctype html><html><head><title>Away day</title><meta name="notre-page" content="away-day-vote">` +
   `<style>html,body{margin:0;font:14px/20px system-ui,sans-serif}main{padding:8px}h1{margin:0 0 8px;font-size:16px;line-height:32px}` +
-  `.choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}button{min-height:44px;font:inherit}` +
-  `button[aria-pressed="true"]{outline:2px solid #4c6ef5;background:#edf2ff}p{margin:8px 0 0;color:#495057}</style></head>` +
-  `<body><main><h1>Where for the away day?</h1><div class="choices" id="choices" aria-busy="true">` +
-  where.map(place => `<button type="button" data-vote="${place}" disabled>${place}</button>`).join('') +
-  `</div><p id="yours">You have not voted yet.</p><p id="tally">No votes yet.</p></main>` +
+  `.choices{display:grid;gap:4px;margin:0;padding:0;list-style:none}` +
+  `button{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:8px;box-sizing:border-box;width:100%;min-height:44px;padding:0 10px;font:inherit;text-align:left;color:inherit;border:1px solid #ced4da;border-radius:4px;background:#fff;position:relative;isolation:isolate;overflow:hidden}` +
+  `button .bar{position:absolute;inset:0 auto 0 0;width:var(--share,0%);background:#e9effd;z-index:-1}` +
+  `button[aria-pressed="true"]{outline:2px solid #4c6ef5}` +
+  `.place{min-width:0;overflow-wrap:anywhere}.share{font-variant-numeric:tabular-nums;color:#495057}` +
+  `.mine{color:#4c6ef5;text-align:center}p{margin:8px 0 0;color:#495057}</style></head>` +
+  `<body><main><h1>Where for the away day?</h1><ul class="choices" id="choices" aria-busy="true">` +
+  where
+    .map(
+      place =>
+        `<li><button type="button" data-vote="${place}" disabled aria-label="${place}"><span class="bar" aria-hidden="true"></span>` +
+        `<span class="place">${place}</span><span class="share">0%</span><span class="mine" data-mine aria-hidden="true" hidden>✓</span></button></li>`,
+    )
+    .join('') +
+  `</ul><p id="yours">You have not voted yet.</p><p id="total">No votes yet.</p></main>` +
   `<script>\n` +
   `const buttons=[...document.querySelectorAll('[data-vote]')]\n` +
   `for(const button of buttons)button.addEventListener('click',()=>notre.state.set('me/vote',button.dataset.vote))\n` +
   `notre.state.on(values=>{\n` +
   `  const mine=values['me/vote']\n` +
-  `  document.getElementById('choices').setAttribute('aria-busy','false')\n` +
-  `  for(const button of buttons){button.disabled=false;button.setAttribute('aria-pressed',String(button.dataset.vote===mine))}\n` +
-  `  document.getElementById('yours').textContent=mine===undefined?'You have not voted yet.':'Your vote: '+mine\n` +
   `  const counts={}\n` +
   `  for(const [key,value] of Object.entries(values))if(key==='me/vote'||key.startsWith('person/'))counts[value]=(counts[value]||0)+1\n` +
-  `  const order=Object.keys(counts)\n` +
-  `  document.getElementById('tally').textContent=order.length===0?'No votes yet.':order.map(place=>place+': '+counts[place]).join(' · ')\n` +
+  `  let cast=0\n` +
+  `  for(const place in counts)cast+=counts[place]\n` +
+  `  document.getElementById('choices').setAttribute('aria-busy','false')\n` +
+  `  for(const button of buttons){\n` +
+  `    const place=button.dataset.vote\n` +
+  `    const count=counts[place]||0\n` +
+  `    const share=cast===0?0:Math.round(count*100/cast)\n` +
+  `    button.disabled=false\n` +
+  `    button.setAttribute('aria-pressed',String(place===mine))\n` +
+  `    button.style.setProperty('--share',share+'%')\n` +
+  `    button.querySelector('.share').textContent=share+'%'\n` +
+  `    button.querySelector('[data-mine]').hidden=place!==mine\n` +
+  `    button.setAttribute('aria-label',place+': '+share+' percent, '+count+' of '+cast+' '+(cast===1?'vote':'votes')+(place===mine?', your vote':''))\n` +
+  `  }\n` +
+  `  document.getElementById('yours').textContent=mine===undefined?'You have not voted yet.':'Your vote: '+mine\n` +
+  `  document.getElementById('total').textContent=cast===0?'No votes yet.':cast+' '+(cast===1?'vote':'votes')\n` +
   `})\n` +
   `</script></body></html>`
 
@@ -486,8 +508,9 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
           const onDesktop = { page: wide, viewport: desktop, mine: 'Lisbon' }
           const onPhone = { page: small, viewport: phone, mine: 'Porto' }
           const voters = [onDesktop, onPhone]
-          const choose = (page: Page, place: string) => pageIn(page, cardFrame).getByRole('button', { name: place, exact: true })
-          const voted = (voter: typeof onDesktop, tally: string) =>
+          const choose = (page: Page, place: string) => pageIn(page, cardFrame).getByRole('button', { name: new RegExp(`^${place}: `, 'u') })
+          /** What a voter reads: their own vote, every row's share, the check by their own row, and the votes cast. */
+          const voted = (voter: typeof onDesktop, reads: { readonly total: string; readonly shares: ReadonlyArray<readonly [string, string]> }) =>
             Effect.gen(function* () {
               const drawn = pageIn(voter.page, cardFrame)
               yield* waitStep({
@@ -496,7 +519,28 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
                 locator: drawn.locator('#yours', { hasText: `Your vote: ${voter.mine}` }),
                 timeout: 30_000,
               })
-              yield* waitStep({ page: voter.page, step: `${voter.viewport.name} counts every vote`, locator: drawn.locator('#tally', { hasText: tally }) })
+              for (const [place, share] of reads.shares) {
+                yield* waitStep({
+                  page: voter.page,
+                  step: `${voter.viewport.name} reads ${place} at ${share}`,
+                  locator: drawn.locator(`[data-vote="${place}"] .share`, { hasText: share }),
+                })
+              }
+              yield* waitStep({
+                page: voter.page,
+                step: `${voter.viewport.name} sees the check by their own vote`,
+                locator: drawn.locator(`[data-vote="${voter.mine}"] [data-mine]:not([hidden])`),
+              })
+              assert.strictEqual(
+                yield* Effect.promise(() => drawn.locator('[data-mine]:not([hidden])').count()),
+                1,
+                'one check stands, by the row the reader voted for',
+              )
+              yield* waitStep({
+                page: voter.page,
+                step: `${voter.viewport.name} counts every vote`,
+                locator: drawn.locator('#total', { hasText: reads.total }),
+              })
             })
           for (const voter of voters) {
             listen(voter.page, `vote ${voter.viewport.name}`)
@@ -510,10 +554,28 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             })
           }
           yield* Effect.promise(() => choose(onDesktop.page, 'Lisbon').click())
-          yield* voted(onDesktop, 'Lisbon: 1')
+          yield* voted(onDesktop, {
+            total: '1 vote',
+            shares: [
+              ['Lisbon', '100%'],
+              ['Porto', '0%'],
+            ],
+          })
           yield* Effect.promise(() => choose(onPhone.page, 'Porto').click())
-          yield* voted(onPhone, 'Lisbon: 1 · Porto: 1')
-          yield* voted(onDesktop, 'Lisbon: 1 · Porto: 1')
+          yield* voted(onPhone, {
+            total: '2 votes',
+            shares: [
+              ['Lisbon', '50%'],
+              ['Porto', '50%'],
+            ],
+          })
+          yield* voted(onDesktop, {
+            total: '2 votes',
+            shares: [
+              ['Lisbon', '50%'],
+              ['Porto', '50%'],
+            ],
+          })
           yield* shootTo(onDesktop.page, 'shared-page-desktop-light-vote.png')
           yield* shootTo(onPhone.page, 'shared-page-phone-light-vote.png')
           for (const { page } of voters) yield* visit(page, trip)
