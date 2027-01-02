@@ -10,7 +10,7 @@ audience: internal
 
 Owner's ask em3p4h8g. Counts are the live server's own totals for the clock hour named (10 h is 10:00 to 11:00 on 2026-12-24); times are summed waiting, not CPU. `last: "1h"` is rounded down to the hour, so it covers one to two hours: ask with `since` and `until`.
 
-- [ ] A measuring window on the live server for the lines of asks em3p4h8g and 76kk9r3v that need its numbers: none of them is built before it; the orchestrator opens it (orchestrator, mail 54aa3e14) ^wndw7rgt
+- [ ] A measuring window on the live server for the lines of asks em3p4h8g and 76kk9r3v that need its numbers: none of them is built before it; the orchestrator opens it (orchestrator, mail 54aa3e14), once the live server runs the new build waits:dbrstv2p ^wndw7rgt
 - [x] Ask lookups that arrive together share their reads of the work files (WH39) ^r3ask5hr
 - [x] A counter anyone can read (`analytics.repeats`): the same operation, input and caller with the same answer within 1, 10 and 60 s, with the time and bytes it cost; off by default (ask em3p4h8g) ^r3pct7wn
 - [ ] The counter sees operation calls only: the same git or jj command, file read, test file or typecheck done twice on two machines is not counted yet (ask em3p4h8g) waits:wndw7rgt ^r3cmd5sx
