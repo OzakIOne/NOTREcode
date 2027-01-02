@@ -139,6 +139,26 @@ const failed = (message: string, hint: string) => new PluginOperationFailed({ me
 const outputTail = 4000
 
 /**
+ * The tests a run says failed, each as vitest lists it in its own summary: `file > describe > test`, the file it was
+ * declared in after it in brackets when it says so. That list stands above the error and the stack of every failure, so a
+ * test that fails inside an effect pushes its own name past any tail of the output: the names are read from the whole run,
+ * before the tail is taken, and a run whose failures it cannot read answers none and leaves the tail to say why.
+ */
+const failedTests = (output: string) =>
+  output
+    .split('\n')
+    .filter(line => line.startsWith(' FAIL '))
+    .map(line => line.replace(/^ FAIL +/u, '').replace(/ +\[ .+ \]$/u, '').trim())
+    .filter(name => name !== '')
+    .filter((name, index, all) => all.indexOf(name) === index)
+
+/** A folder's test run: what the operation that reports it answers, and the tests that failed, whatever their shape. */
+export type TestRun = {
+  readonly result: NonNullable<CreateResult['tests']>
+  readonly failed: ReadonlyArray<string>
+}
+
+/**
  * Runs a plugin folder's tests with the vitest this notrecode resolves, on the runtime running notrecode. Bounded by
  * `timeout`. Also what `plugins.edit.apply` runs on a draft that carries a `test/` folder: a red check never goes live.
  */
@@ -147,7 +167,7 @@ export const runTests = Effect.fn('tests run')(function* (options: { readonly di
   const path = yield* Path.Path
   const host = yield* Host
   const vitest = yield* packageDirectory('vitest')
-  if (Option.isNone(vitest)) return Option.none<CreateResult['tests']>()
+  if (Option.isNone(vitest)) return Option.none<TestRun>()
   const args = [path.join(vitest.value, 'vitest.mjs'), 'run', '--root', options.directory, '--reporter', 'dot']
   const run = Effect.scoped(
     Effect.gen(function* () {
@@ -169,11 +189,14 @@ export const runTests = Effect.fn('tests run')(function* (options: { readonly di
     Effect.withSpan('plugin scaffold test', { attributes: { directory: options.directory } }),
   )
 
-  return Option.some({
-    passed: result.exitCode === 0,
-    exitCode: result.exitCode,
-    command: [host.execPath, ...args],
-    output: result.output.length > outputTail ? `…${result.output.slice(-outputTail)}` : result.output,
+  return Option.some<TestRun>({
+    result: {
+      passed: result.exitCode === 0,
+      exitCode: result.exitCode,
+      command: [host.execPath, ...args],
+      output: result.output.length > outputTail ? `…${result.output.slice(-outputTail)}` : result.output,
+    },
+    failed: failedTests(result.output),
   })
 })
 
@@ -219,8 +242,14 @@ export const scaffold = Effect.fn('plugin scaffold')(function* (options: {
     },
     { discard: true },
   )
-  const tests = input.test === false ? Option.none<CreateResult['tests']>() : yield* runTests({ directory, timeout: options.testTimeout })
+  const tests = input.test === false ? Option.none<TestRun>() : yield* runTests({ directory, timeout: options.testTimeout })
   yield* Effect.annotateCurrentSpan({ id: input.id, files: Object.keys(files).length, links: links.length })
 
-  return { directory, operation, files: Object.keys(files).map(relative => path.join(directory, relative)), links, tests: Option.getOrNull(tests) }
+  return {
+    directory,
+    operation,
+    files: Object.keys(files).map(relative => path.join(directory, relative)),
+    links,
+    tests: Option.map(tests, run => run.result).pipe(Option.getOrNull),
+  }
 })

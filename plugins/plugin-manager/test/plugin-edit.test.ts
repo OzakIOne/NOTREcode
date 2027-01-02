@@ -147,8 +147,7 @@ export default definePlugin({
 /**
  * A draft's own test, the way a plugin ships one: it calls the plugin through a kernel of its own and expects `answer`.
  * A draft that changed what the plugin says is red until its test expects the new value, which is what `apply` refuses.
- * It asserts outside the effect, so a red run's last lines still name the test and what it expected: that tail is what
- * `apply` quotes.
+ * It asserts outside the effect, so what it expected is in the last lines of the run as well as in the test's own name.
  */
 const noteTest = (answer: string) => `import { assert, describe, it } from '@effect/vitest'
 import { layer } from '@notrecode/kernel/kernel'
@@ -164,6 +163,31 @@ describe('note', () => {
     }).pipe(Effect.provide(layer([plugin])))
     assert.strictEqual(await Effect.runPromise(read), ${JSON.stringify(answer)})
   })
+})
+`
+
+/**
+ * The same test written with `it.effect`, the way a plugin that works in effects ships one: the assertion fails inside the
+ * effect, so the run prints the error with the stack of every effect it went through and the test's own name sits above
+ * that stack, further up than any tail of the output.
+ */
+const noteEffectTest = (answer: string) => `import { assert, describe, it } from '@effect/vitest'
+import { layer } from '@notrecode/kernel/kernel'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { Effect } from 'effect'
+import plugin from '../src/plugin.ts'
+
+const read = Effect.gen(function* () {
+  const kernel = yield* Kernel
+  return yield* kernel.invokeEncoded('note.read', {})
+})
+
+const checked = Effect.gen(function* () {
+  assert.strictEqual(yield* read.pipe(Effect.provide(layer([plugin]))), ${JSON.stringify(answer)})
+})
+
+describe('note', () => {
+  it.effect('answers what the draft says', () => checked)
 })
 `
 
@@ -639,6 +663,57 @@ describe.concurrent('changing an installed plugin', () => {
               summary: 'made the note narrower',
             })
             assert.strictEqual(applied.from, installed.lock.integrity)
+            assert.strictEqual(applied.version, 1)
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    draftTests,
+  )
+
+  it.live(
+    'a draft whose own test fails inside its effect is refused with that test named, under a stack longer than the tail',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            // The draft's test fails inside its effect and expects the note the version that runs answers: red.
+            yield* fs.makeDirectory(path.join(started.directory, 'test'), { recursive: true })
+            const test = path.join(started.directory, 'test', 'note.test.ts')
+            yield* fs.writeFileString(test, noteEffectTest('note'))
+            const refused = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' }),
+            )
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            if (refused._tag !== 'PluginOperationFailed') return
+            // Whatever the shape of the test, the refusal names it: a stack pushed it out of the tail the refusal quotes.
+            assert.include(refused.message, 'fails its own tests')
+            const hint = String(refused.hint)
+            assert.isTrue(hint.includes('failed: test/note.test.ts > note > answers what the draft says\n'), hint)
+            assert.include(hint, `Fix the draft under ${started.directory} and apply it again.`)
+            // Nothing went live and nothing was recorded: the same note serves, the lock says what it did, no record.
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'the version that runs is untouched')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity)
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'note', 'edits.json')), 'a red draft records nothing')
+            // Fixed to expect what the draft says: the same draft applies, and that value is the one that serves.
+            yield* fs.writeFileString(test, noteEffectTest('narrow'))
+            const applied = yield* kernel.invoke(pluginsEditApply, {
+              plugin: 'note',
+              directory: dirs.draft,
+              request,
+              summary: 'made the note narrower',
+            })
             assert.strictEqual(applied.version, 1)
             assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
           }),

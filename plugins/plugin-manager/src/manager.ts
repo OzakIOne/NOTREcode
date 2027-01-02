@@ -68,7 +68,7 @@ import { admitSource, type AdmissionNote, type AdmissionReport } from './admissi
 import { Anatomy } from './anatomy.ts'
 import { personRequest } from './edit-request.ts'
 import { appendEdit, readEdits } from './edits.ts'
-import { runTests } from './create.ts'
+import { runTests, type TestRun } from './create.ts'
 import { Grants } from './grants.ts'
 import { Incoming } from './incoming.ts'
 import { Marketplace } from './marketplace.ts'
@@ -2581,6 +2581,18 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   const testTail = 1200
 
   /**
+   * Why a draft's tests are red: each test vitest says failed, by name, and then the end of the run. The names come first
+   * because a test that fails inside an effect prints a stack longer than any tail, so its name would otherwise be the
+   * part the refusal leaves out.
+   */
+  const testFailure = (run: TestRun) => {
+    const named = run.failed.map(name => `failed: ${name}\n`).join('')
+    const tail = run.result.output.length > testTail ? `…${run.result.output.slice(-testTail)}` : run.result.output
+
+    return `${named}${tail}`
+  }
+
+  /**
    * `plugins.edit.apply`: the draft becomes the version that runs. The request must be a message a person wrote in that
    * thread, the draft must start from the version that runs, its manifest must be the same plugin, its permissions and its
    * own tests must hold; then it goes live make before break, so a failed load leaves the previous version serving. The
@@ -2629,10 +2641,10 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       if (yield* fs.exists(path.join(files, 'test'))) {
         // A draft's own tests decide, as `plugins.create` runs them: red never goes live.
         const tests = Option.getOrNull(yield* runTests({ directory: files, timeout: '4 minutes' }))
-        if (tests !== null && !tests.passed)
+        if (tests !== null && !tests.result.passed)
           return yield* Store.failed(
-            `the draft of ${input.plugin} fails its own tests (exit ${tests.exitCode}), so nothing changed and the version that runs is untouched`,
-            `${tests.output.length > testTail ? `…${tests.output.slice(-testTail)}` : tests.output}\nFix the draft under ${files} and apply it again.`,
+            `the draft of ${input.plugin} fails its own tests (exit ${tests.result.exitCode}), so nothing changed and the version that runs is untouched`,
+            `${testFailure(tests)}\nFix the draft under ${files} and apply it again.`,
           )
       }
       const next: LockEntry = {
