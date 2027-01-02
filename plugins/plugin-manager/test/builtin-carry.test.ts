@@ -331,10 +331,7 @@ describe.concurrent('carrying a change to a built-in across an installation upda
       const settled = yield* kept({ home: dirs.home, plugin: 'note', tree: { ...shipped('2.0.0'), 'src/panel.ts': "export const panel = 'between'\n" } })
       yield* writeRecord({ home: dirs.home, plugin: 'note', directory: settled.target, base: 'sha256-1f1f1f' })
 
-      assert.isNull(
-        yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' }),
-        'the page says nothing about a copy the note was not written about',
-      )
+      assert.isNull(yield* BuiltinCopies.noteOf({ home: dirs.home, plugin: 'note' }), 'the page says nothing about a copy the note was not written about')
     }).pipe(Effect.scoped, Effect.provide(digestLayer), Effect.provide(NodeServices.layer)),
   )
 
@@ -534,11 +531,7 @@ describe.concurrent('an installation update and the copies it runs', () => {
               'after:plugin-manager/auto-restart',
               'the carry declares itself after the step that restarts',
             )
-            assert.isBelow(
-              order.indexOf('plugin-manager/builtin-carry'),
-              order.indexOf('plugin-manager/auto-restart'),
-              'and so it is the step that runs first',
-            )
+            assert.isBelow(order.indexOf('plugin-manager/builtin-carry'), order.indexOf('plugin-manager/auto-restart'), 'and so it is the step that runs first')
 
             const landed = yield* kernel.invoke(installationUpdate, { confirm: true })
             assert.strictEqual(landed.count, 1, 'the probe answered for an update that took one land in')
