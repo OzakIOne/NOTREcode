@@ -65,6 +65,7 @@ import { ArmingGuard } from './arming.ts'
 import { triggerActivity } from './activity.ts'
 import { catalogEntries as catalogRows } from './exposures.ts'
 import { defaultMaxDepth, makePipeline, TriggerIdentity } from './pipeline.ts'
+import { publishTriggerFailed } from './notification.ts'
 import { SourceEnd, triggerSource } from './source.ts'
 import { commandSources } from './sources/commands.ts'
 import { makePullRequestListeners, type PullRequestListeners } from './sources/pull-request-listeners.ts'
@@ -286,6 +287,7 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
       const pipeline = makePipeline({
         store,
         publish: fire => Effect.asVoid(PubSub.publish(fires, fire)),
+        notifyFailed: ({ creator, fire }) => Effect.asVoid(publishTriggerFailed({ creator, fire })),
         disabled: trigger =>
           Effect.andThen(store.setEnabled(trigger.id, false), notify).pipe(
             Effect.catchCause(cause =>
@@ -789,6 +791,8 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
           }
           yield* store.settle(fire)
           yield* PubSub.publish(fires, fire)
+          // A source that stops is a failure of its trigger: one row, whose identical words keep the next restart quiet.
+          yield* publishTriggerFailed({ creator: TriggerIdentity.creator(trigger), fire })
         })
 
       const backoff = (tries: number) => Effect.sleep(Duration.millis(Math.min(300_000, restartDelay * 2 ** Math.max(0, tries - 1))))

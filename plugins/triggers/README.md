@@ -8,7 +8,10 @@ script's stdout, a GitHub PR, a jj revision or git ref moving. Sources are contr
 (`triggerSource`), so a plugin adds a new "something happened" without touching this one.
 
 Every fire goes through one pipeline — filter → loop check → dedup key → rate limit → action — and every decision is
-recorded with its reason (`triggers.history`). Durable: definitions, source cursors and the history live in SQLite; a
+recorded with its reason (`triggers.history`). A fire whose action failed also notifies whoever armed the trigger:
+`triggers.failed` puts one Inbox notification per trigger, with the reason and how to run it again or disable it, and the
+next failure, the retry of that one and a source restarting from its backoff update that row instead of adding another.
+Durable: definitions, source cursors and the history live in SQLite; a
 restart resumes each source from its cursor, and timers are computed from the trigger's creation, so a `30m` timer
 created before a restart fires 30 minutes after it was created.
 

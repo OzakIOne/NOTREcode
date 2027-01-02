@@ -193,6 +193,8 @@ export interface Pipeline {
 export const makePipeline = (options: {
   readonly store: Store
   readonly publish: (fire: Fire) => Effect.Effect<void>
+  /** Tells whoever armed the trigger that its action failed. The fire is history by then; this is best effort. */
+  readonly notifyFailed: (input: { readonly creator: Participant; readonly fire: Fire }) => Effect.Effect<void, never, Kernel>
   readonly disabled: (trigger: Trigger) => Effect.Effect<void>
   readonly scope: Scope.Scope
   readonly maxDepth: number
@@ -420,7 +422,13 @@ export const makePipeline = (options: {
         event: { ...event, data: Template.bounded(event.data) },
         result: null,
       }
-      const settle = (fire: Fire) => Effect.as(Effect.andThen(store.settle(fire), options.publish(fire)), Option.some(fire))
+      const settle = (fire: Fire) =>
+        Effect.as(
+          Effect.andThen(store.settle(fire), options.publish(fire)).pipe(
+            Effect.andThen(fire.outcome === 'failed' ? options.notifyFailed({ creator: TriggerIdentity.creator(trigger), fire }) : Effect.void),
+          ),
+          Option.some(fire),
+        )
       const kernel = yield* Kernel
       // Any other action was meant for the events the filter lets through, so it does not run: the trigger only ends.
       if (ended && trigger.action._tag !== 'Wake') {
