@@ -16,11 +16,10 @@ import {
   scratchHome,
   type Seen,
   bootedConnection,
-  loadedBuiltins,
-  threadScreenBuiltins,
+  loadedBoot,
 } from '@notrecode/cli-plugin/testing/tui'
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 /**
  * The two notice rows a thread carries besides its messages: the model change a call recorded, and the turn that failed.
@@ -161,7 +160,6 @@ const scene = (width: number, height: number) =>
       home,
       project: null,
       capabilities: ['models', 'agent-loop'],
-      onlyBuiltins: builtins,
       scripted: [{ text: ['The primary answered.'] }, { fail: 'rate-limited' }, { text: ['The backup answered.'] }, { fail: 'auth' }],
     })
     yield* Effect.addFinalizer(() => connection.close)

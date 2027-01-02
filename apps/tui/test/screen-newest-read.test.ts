@@ -7,7 +7,7 @@ import { runCommand } from '../src/app/commands.ts'
 import { step } from '../src/app/loop.ts'
 import { type Command, type Model, type Msg, TuiModel } from '../src/app/model.ts'
 import { ScreenRegistry } from '../src/app/screens/index.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { scratchHome } from './harness.ts'
 
 /**
@@ -19,7 +19,7 @@ import { scratchHome } from './harness.ts'
 
 ScreenRegistry.remember(setupScreen)
 
-const builtins = await loadedBuiltins(['plugin-manager', 'threads'])
+await loadedBoot()
 const stepId = 'harness/first-thread'
 
 /** The real connection, whose next answer to `operation` is kept back, once it was read, until `release` is done. */
@@ -47,7 +47,7 @@ describe('a screen with two reads on their way', () => {
       () =>
         Effect.gen(function* () {
           const home = yield* scratchHome({})
-          const inner = yield* bootedConnection({ home, project: null, onlyBuiltins: builtins })
+          const inner = yield* bootedConnection({ home, project: null })
           yield* Effect.addFinalizer(() => inner.close)
           const held = yield* holding(inner, 'onboarding.status')
 

@@ -5,10 +5,10 @@ import type { UiCaller, UiController } from '@notrecode/ui-control'
 import { Deferred, Effect } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['threads', 'runs', 'tui-mcp', 'plugin-manager'])
+await loadedBoot()
 
 /**
  * The paired terminal answers through its `UiController` (golden rule 12): a `tui.call` the controller declares a command
@@ -32,7 +32,6 @@ describe('a paired terminal answering through its controller', () => {
             project: null,
             pluginLoad: 'off',
             capabilities: [],
-            onlyBuiltins: builtins,
           })
           yield* Effect.addFinalizer(() => connection.close)
 
@@ -77,7 +76,6 @@ describe('a paired terminal answering through its controller', () => {
             project: null,
             pluginLoad: 'off',
             capabilities: [],
-            onlyBuiltins: builtins,
           })
           yield* Effect.addFinalizer(() => connection.close)
 

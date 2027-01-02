@@ -22,7 +22,7 @@ const invokeJson = (id: string, input: Schema.Json = {}) =>
 const builtins = () => [{ ...builtin(aiAccountsBuiltin), enabledByDefault: true }]
 
 const installation = (env: Readonly<Record<string, string>>) =>
-  local({ project: null, pluginLoad: 'off', onlyBuiltins: ['ai-accounts'], builtins: () => builtins() }).pipe(
+  local({ project: null, pluginLoad: 'off', builtins: () => builtins() }).pipe(
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env })))),
   )
 

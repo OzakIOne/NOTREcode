@@ -21,11 +21,10 @@ import {
   demoPlugin,
   type Seen,
   bootedConnection,
-  loadedBuiltins,
-  threadScreenBuiltins,
+  loadedBoot,
 } from '@notrecode/cli-plugin/testing/tui'
 
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'starters'])
+await loadedBoot()
 
 /**
  * A session recorded through the real loop (`runTui`, a real kernel, a real SQLite home) and replayed through the TUI's
@@ -94,10 +93,12 @@ const recordSession = Effect.gen(function* () {
   const home = yield* scratchHome({
     // Starters is off by default and this session's draft asks for its rows: the recording keeps the call it made. The
     // landing queue ships on and its screens keep reading, so it stays off here: the session has to fall quiet to settle.
+    // The leftovers scan reads on every start and the scene below declares no projector for it, so it stays off too.
     plugins: {
       builtin: {
         starters: { enabled: true },
         'integration-queue': { enabled: false },
+        leftovers: { enabled: false },
         'agent-loop': { config: { agents: [{ id: 'default', tools: [], approvalMode: 'ask' }] } },
       },
     },
@@ -107,7 +108,6 @@ const recordSession = Effect.gen(function* () {
     home,
     project: null,
     capabilities: ['models', 'agent-loop'],
-    onlyBuiltins: builtins,
     plugins: [demoPlugin(gate)],
     scripted: [{ text: ['Hello ', 'from the agent.'] }],
     platform: Layer.merge(NodeServices.layer, maskedMachine),
@@ -194,10 +194,12 @@ const recordInterruption = Effect.gen(function* () {
   const home = yield* scratchHome({
     // Starters is off by default and this session's draft asks for its rows: the recording keeps the call it made. The
     // landing queue ships on and its screens keep reading, so it stays off here: the session has to fall quiet to settle.
+    // The leftovers scan reads on every start and the scene below declares no projector for it, so it stays off too.
     plugins: {
       builtin: {
         starters: { enabled: true },
         'integration-queue': { enabled: false },
+        leftovers: { enabled: false },
         'agent-loop': { config: { agents: [{ id: 'default', tools: ['demo.wait'] }] } },
       },
     },
@@ -208,7 +210,6 @@ const recordInterruption = Effect.gen(function* () {
     home,
     project: null,
     capabilities: ['models', 'agent-loop'],
-    onlyBuiltins: builtins,
     plugins: [demoPlugin(gate), heldInterrupt(release)],
     scripted: [{ toolCalls: [{ name: 'demo_wait', params: {} }] }, { text: ['Gate opened.'] }],
   })

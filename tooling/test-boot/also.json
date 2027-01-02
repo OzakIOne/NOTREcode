@@ -131,6 +131,10 @@
     "plugins": ["web-tools"],
     "why": "switches web-tools through a preset"
   },
+  "plugins/reviews/test/review-empty-patch.test.ts": {
+    "plugins": ["branch-map", "host-open"],
+    "why": "the recorded frames hold the Branch map and Where context rows these plugins contribute, and no call of the file reaches them"
+  },
   "plugins/skill-bench/test/contest.system.test.ts": {
     "plugins": ["side-chat"],
     "why": "the clean-up of old threads asks for the kinds side-chat hides, in some runs only"

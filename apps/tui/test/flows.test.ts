@@ -8,10 +8,10 @@ import { darkTheme } from '../src/app/theme.ts'
 import { Paint } from '../src/render/paint.ts'
 import { Canvas } from '../src/render/screen.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { demoPlugin, makeFrames, makeTestTerminal, replay, scratchHome, type Seen } from './harness.ts'
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 /**
  * Key-driven flows against a real local runtime (SQLite, runs, the agent loop) with a scripted model: every call the
@@ -81,7 +81,6 @@ describe('flows', () => {
             home,
             project: null,
             capabilities: ['models', 'agent-loop'],
-            onlyBuiltins: builtins,
             plugins: [demoPlugin(gate)],
             scripted: [
               { text: ['Hello ', 'from the agent.'] },

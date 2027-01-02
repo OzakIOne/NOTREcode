@@ -3,7 +3,7 @@ import { assert, describe, expect, it } from '@effect/vitest'
 import { Deferred, Effect, Fiber, Schema, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { demoPlugin, makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 
@@ -15,8 +15,7 @@ import { frameMatching } from './screen-frames.ts'
  * flight is a real scripted turn parked in a tool the harness's demo plugin keeps open.
  */
 
-/** The thread screen and the plugin that holds the machine awake. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'keep-awake'])
+await loadedBoot()
 
 /**
  * Thread and run ids are minted per run, so the snapshots fold them; a folded id keeps its width, since the row's own
@@ -63,7 +62,7 @@ describe('the awake screen', () => {
     () =>
       Effect.gen(function* () {
         const home = yield* scratchHome(idleConfig)
-        const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], onlyBuiltins: builtins })
+        const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'] })
         yield* Effect.addFinalizer(() => connection.close)
 
         const term = yield* makeTestTerminal({ columns: 80, rows: 24 })
@@ -114,7 +113,6 @@ describe('the awake screen', () => {
           plugins: [demoPlugin(gate)],
           // The turn parks inside `demo.wait`, so the run is in flight for as long as this test needs it.
           scripted: [{ toolCalls: [{ name: 'demo_wait', params: {} }] }, { text: ['Done.'] }],
-          onlyBuiltins: builtins,
         })
         yield* Effect.addFinalizer(() => connection.close)
 

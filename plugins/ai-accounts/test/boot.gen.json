@@ -1,0 +1,4 @@
+{
+  "test/onboarding-empty-home.test.ts": ["accounts.adopt","accounts.announcement","accounts.detect","agents.get"],
+  "test/onboarding-import-dsh.test.ts": ["accounts.add","accounts.importFrom","accounts.list","accounts.status","agents.get","secrets.list"]
+}

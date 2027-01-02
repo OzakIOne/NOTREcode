@@ -6,10 +6,10 @@ import { Deferred, Effect } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { FeatureRegistry } from '../src/app/features/index.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['threads', 'runs', 'models', 'agent-loop'])
+await loadedBoot()
 
 /**
  * The question card is a plugin's, so the terminal has to boot without the plugin that declares it. With the agent loop
@@ -29,7 +29,6 @@ describe('the terminal with no question plugin', () => {
             project: null,
             pluginLoad: 'off',
             capabilities: ['models', 'agent-loop'],
-            onlyBuiltins: builtins,
             offlineModel: true,
           })
           yield* Effect.addFinalizer(() => connection.close)

@@ -12,10 +12,10 @@ import { darkTheme } from '../src/app/theme.ts'
 import { TuiControl } from '../src/app/ui-control.ts'
 import { view } from '../src/app/view.ts'
 import { Canvas } from '../src/render/screen.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['memory', 'health'])
+await loadedBoot()
 
 /**
  * A screen's filter as a command (`tui.screen.filter`): `/` narrows the Memory screen through `memory.search`, and a key
@@ -79,7 +79,7 @@ const noteRows = (model: Model) => openScreen(model)?.rows.filter(row => row.sec
 const scene = <A, E>(use: (scene: { readonly connection: Connection; readonly terminal: Terminal }) => Effect.Effect<A, E>) =>
   Effect.gen(function* () {
     const home = yield* scratchHome({})
-    const connection = yield* bootedConnection({ home, project: null, capabilities: ['memory'], onlyBuiltins: builtins })
+    const connection = yield* bootedConnection({ home, project: null, capabilities: ['memory'] })
     yield* Effect.addFinalizer(() => connection.close)
     yield* connection.invokeEncoded('memory.note', { scope: 'personal', kind: 'user', text: alpha })
     yield* connection.invokeEncoded('memory.note', { scope: 'project', kind: 'project', text: beta })

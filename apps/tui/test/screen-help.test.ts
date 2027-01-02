@@ -3,7 +3,7 @@ import { assert, describe, expect, it } from '@effect/vitest'
 import { Effect, Fiber, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 
@@ -15,9 +15,7 @@ import { frameMatching } from './screen-frames.ts'
  * filter line, `?` is a character like any other, because a key never eats what the user is typing.
  */
 
-/** The thread screen and the two screens whose help is opened. */
-const tasksBuiltins = [...threadScreenBuiltins, 'backlog', 'task-collab']
-const configBuiltins = await loadedBuiltins([...tasksBuiltins, 'config'])
+await loadedBoot({ config: true })
 
 /** The rows ids carry the frame's shape only: a task's id is minted per run, a config key is not. */
 const snapshot = (name: string, seen: Seen) =>
@@ -40,7 +38,7 @@ describe('`?` on an open screen', () => {
     () =>
       Effect.gen(function* () {
         const home = yield* scratchHome(tasks)
-        const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], onlyBuiltins: tasksBuiltins })
+        const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'] })
         yield* Effect.addFinalizer(() => connection.close)
 
         const term = yield* makeTestTerminal({ columns: 80, rows: 24 })
@@ -88,7 +86,7 @@ describe('`?` on an open screen', () => {
         // Two settings this installation changed, in two plugins: the cursor has a second row to stand on.
         const home = yield* scratchHome({ tui: { mouse: false }, approvals: { mode: 'auto-edit' } })
         // `config: true` is what `notre tui` boots: the settings registry plugin, last, over every other built-in.
-        const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], config: true, onlyBuiltins: configBuiltins })
+        const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], config: true })
         yield* Effect.addFinalizer(() => connection.close)
 
         const term = yield* makeTestTerminal({ columns: 80, rows: 24 })

@@ -86,7 +86,7 @@ describe('the notification router is composed like any other built-in', () => {
       const dirs = yield* scratch
       yield* session({
         home: dirs.home,
-        profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'inbox', 'notification-routing', 'members'] },
+        profile: { project: dirs.project, pluginLoad: 'off' },
         use: Effect.gen(function* () {
           const kernel = yield* KernelService
           const routed = yield* kernel.invoke(notifyRoute, request({ _tag: 'Owner' })).pipe(asLocal)
@@ -106,9 +106,11 @@ describe('the notification router is composed like any other built-in', () => {
   it.live('routing needs no center: with the inbox built-in off, a route still resolves and a publish is an honest NoAdapter', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
+      // The center is the plugin this case leaves out: the installation switches it off.
+      yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { inbox: { enabled: false } } } })
       yield* session({
         home: dirs.home,
-        profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'notification-routing', 'members'] },
+        profile: { project: dirs.project, pluginLoad: 'off' },
         use: Effect.gen(function* () {
           const kernel = yield* KernelService
           const routed = yield* kernel.invoke(notifyRoute, request({ _tag: 'Caller' })).pipe(asLocal)
@@ -127,14 +129,13 @@ describe('the notification router is composed like any other built-in', () => {
     Effect.gen(function* () {
       const dirs = yield* scratch
       const seen = yield* Ref.make<ReadonlyArray<string>>([])
-      yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { 'fixture-receiver': { enabled: true } } } })
+      yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { 'fixture-receiver': { enabled: true }, inbox: { enabled: false } } } })
       yield* session({
         home: dirs.home,
         profile: {
           project: dirs.project,
           pluginLoad: 'off',
           builtins: distribution => [...distribution, replacementReceiver(seen)],
-          onlyBuiltins: ['threads', 'runs', 'notification-routing', 'members', 'fixture-receiver'],
         },
         use: Effect.gen(function* () {
           assert.strictEqual((yield* publish({ _tag: 'Owner' }))._tag, 'Accepted')
@@ -149,7 +150,7 @@ describe('the notification router is composed like any other built-in', () => {
       const dirs = yield* scratch
       yield* session({
         home: dirs.home,
-        profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'notification-routing', 'members'] },
+        profile: { project: dirs.project, pluginLoad: 'off' },
         use: Effect.gen(function* () {
           const kernel = yield* KernelService
           const routed = yield* kernel.invoke(notifyRoute, request({ _tag: 'Team', team: 'notre://did:key:x/team/1' })).pipe(asLocal)

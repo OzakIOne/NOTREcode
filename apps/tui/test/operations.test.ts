@@ -3,10 +3,10 @@ import { assert, describe, it } from '@effect/vitest'
 import { Deferred, Effect } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { demoPlugin, makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 describe('palette operations', () => {
   it.layer(NodeServices.layer)(it => {
@@ -19,7 +19,6 @@ describe('palette operations', () => {
             home,
             project: null,
             capabilities: ['models', 'agent-loop'],
-            onlyBuiltins: builtins,
             plugins: [demoPlugin(yield* Deferred.make<void>())],
           })
           yield* Effect.addFinalizer(() => connection.close)

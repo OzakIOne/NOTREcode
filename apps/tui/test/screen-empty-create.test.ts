@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 
@@ -14,8 +14,7 @@ import { frameMatching } from './screen-frames.ts'
  * reader with a list that does not answer.
  */
 
-/** The thread screen and the two screens that start empty. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'memory', 'drafts'])
+await loadedBoot()
 
 const settled = (seen: Seen) => seen.model.connection === 'ready'
 const inScreen = (seen: Seen, id: string) =>
@@ -48,7 +47,7 @@ describe('the first row of a screen that has none', () => {
     () =>
       Effect.gen(function* () {
         const home = yield* scratchHome(config)
-        const connection = yield* bootedConnection({ home, project: null, capabilities: ['memory'], onlyBuiltins: builtins })
+        const connection = yield* bootedConnection({ home, project: null, capabilities: ['memory'] })
         yield* Effect.addFinalizer(() => connection.close)
 
         const term = yield* makeTestTerminal({ columns: 80, rows: 24 })
@@ -72,7 +71,7 @@ describe('the first row of a screen that has none', () => {
     () =>
       Effect.gen(function* () {
         const home = yield* scratchHome(config)
-        const connection = yield* bootedConnection({ home, project: null, onlyBuiltins: builtins })
+        const connection = yield* bootedConnection({ home, project: null })
         yield* Effect.addFinalizer(() => connection.close)
 
         const term = yield* makeTestTerminal({ columns: 80, rows: 24 })

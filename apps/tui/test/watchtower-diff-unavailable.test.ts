@@ -11,7 +11,7 @@ import { SqlitePlatform } from '../../../packages/storage/src/platform-sqlite.ts
 import type { Commit } from '../../../plugins/watchtower/src/contracts.ts'
 import { type Snapshot, makeStore, migrations } from '../../../plugins/watchtower/src/store.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 
@@ -22,8 +22,7 @@ import { frameMatching } from './screen-frames.ts'
  * project nothing looked at. The frames at 80×24 and 120×40 are the evidence, under `artifacts/e2-watchtower-diff/`.
  */
 
-/** The thread screen; this file adds its own watchtower. */
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 const hours = 3_600_000
 const day = 24 * hours
@@ -157,7 +156,6 @@ const open = (options: { readonly seed: boolean; readonly changes?: boolean; rea
         project: null,
         capabilities: ['models', 'agent-loop'],
         plugins: [watchtowerPlugin({ sources })],
-        onlyBuiltins: builtins,
       }),
       calls,
     )

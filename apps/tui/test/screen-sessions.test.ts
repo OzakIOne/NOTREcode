@@ -6,7 +6,7 @@ import { sessionsPlugin } from '../../../plugins/sessions/src/plugin.ts'
 import { writeFixtureHome } from '../../../plugins/sessions/test/fixtures.ts'
 import { contributedScreens } from '../src/app/screens.gen.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 
@@ -18,8 +18,7 @@ import { frameMatching } from './screen-frames.ts'
  * fixture home's Codex rollout over SQLite, and the session files this test reads are the ones a Codex install writes.
  */
 
-/** The thread screen; this file adds its own sessions plugin. */
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 /**
  * Thread ids, session ages and the indexed-at stamp are minted per run: the snapshots keep the frame's shape, with those
@@ -78,7 +77,6 @@ describe('the sessions screen', () => {
           capabilities: [],
           // The plugin owns the archive; the runtime does not load it, so the test boots it as a person who installed it.
           plugins: [sessionsPlugin({ home: sessionsHome })],
-          onlyBuiltins: builtins,
         })
         yield* Effect.addFinalizer(() => connection.close)
 

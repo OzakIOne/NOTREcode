@@ -131,7 +131,7 @@ const bell = {
 
 const asLocal = withInvocation(human('local', { correlationId: 'isolated-kinds' }))
 
-const profile = { pluginLoad: 'once', onlyBuiltins: ['threads', 'runs', 'members', 'notification-routing', 'inbox'] } as const
+const profile = { pluginLoad: 'once' } as const
 
 const session = <A, E>(dirs: { readonly home: string; readonly project: string }, use: Effect.Effect<A, E, Kernel | LiveConfig>) =>
   use.pipe(

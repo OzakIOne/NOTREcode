@@ -1059,7 +1059,6 @@ describe.concurrent('an installed plugin whose manifest declares notification ki
               'removed, it declares nothing',
             )
           }),
-          profile: { onlyBuiltins: ['threads', 'runs', 'members', 'notification-routing', 'inbox', 'plugin-manager'] },
         })
       }).pipe(Effect.provide(NodeServices.layer)),
     60_000,

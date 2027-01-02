@@ -4,7 +4,7 @@ import type { Connection } from '@notrecode/sdk/client'
 import { Effect, Fiber, Schedule, Schema, type Scope } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins, threadScreenBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.ts'
 import { frameMatching } from './screen-frames.ts'
 import { RunStates } from '@notrecode/runs/contracts'
@@ -22,8 +22,7 @@ import { RunStates } from '@notrecode/runs/contracts'
  * `plugins/best-of/test/best-of.test.ts` against real JJ workspaces.
  */
 
-/** The thread screen, the fan-out it opens and the usage its comparison reads. */
-const builtins = await loadedBuiltins([...threadScreenBuiltins, 'best-of', 'usage'])
+await loadedBoot()
 
 /** Ids and stamps are minted per run, so the snapshots keep the frame's shape with every id token and moment folded. */
 const clean = (text: string) =>
@@ -66,7 +65,7 @@ const Attempts = Schema.Struct({ candidates: Schema.Array(Schema.Struct({ state:
 const boot = (size: { readonly columns: number; readonly rows: number }) =>
   Effect.gen(function* () {
     const home = yield* scratchHome(config)
-    const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], onlyBuiltins: builtins, scripted })
+    const connection = yield* bootedConnection({ home, project: null, capabilities: ['models', 'agent-loop'], scripted })
     yield* Effect.addFinalizer(() => connection.close)
     const term = yield* makeTestTerminal(size)
     const frames = yield* makeFrames

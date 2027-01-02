@@ -6,19 +6,9 @@ import * as Terminal from 'effect/Terminal'
 import { tuiReplay } from '../src/tui/player.ts'
 import { startTuiRecording } from '../src/tui/recorder.ts'
 import { tuiReplayOperations as tuiOperations, tuiReplayProjectors as projectors } from '../src/tui/scene.ts'
-import {
-  tuiLoop,
-  loopFrame,
-  runTui,
-  makeFrames,
-  makeTestTerminal,
-  scratchHome,
-  bootedConnection,
-  loadedBuiltins,
-  threadScreenBuiltins,
-} from '@notrecode/cli-plugin/testing/tui'
+import { tuiLoop, loopFrame, runTui, makeFrames, makeTestTerminal, scratchHome, bootedConnection, loadedBoot } from '@notrecode/cli-plugin/testing/tui'
 
-const builtins = await loadedBuiltins(threadScreenBuiltins)
+await loadedBoot()
 
 /**
  * A message and ctrl+q in one batch: the loop applies both, the first forks a command and the second ends the session.
@@ -37,7 +27,6 @@ describe('a session that quits in the batch that asked for a command', () => {
         home,
         project: null,
         capabilities: ['models', 'agent-loop'],
-        onlyBuiltins: builtins,
         scripted: [{ text: ['never shown'] }],
       })
       yield* Effect.addFinalizer(() => live.close)

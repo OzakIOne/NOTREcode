@@ -51,8 +51,7 @@ export const SceneIndex = boot.SceneIndex
 export const SceneKernel = boot.SceneKernel
 export const localConnection = boot.localConnection
 export const bootedConnection = boot.bootedConnection
-export const loadedBuiltins = boot.loadedBuiltins
-export const threadScreenBuiltins = boot.threadScreenBuiltins
+export const loadedBoot = boot.loadedBoot
 
 export type Connection = import('../../../apps/tui/test/tui-boot.ts').Connection
 export type Model = import('../../../apps/tui/src/app/model.ts').Model

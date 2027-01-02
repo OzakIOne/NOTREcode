@@ -13,10 +13,10 @@ import type { PasteBlock } from '../src/app/pastes.ts'
 import { openEditor } from '../src/editor.ts'
 import { Paint } from '../src/render/paint.ts'
 import { runTui } from '../src/runtime.ts'
-import { bootedConnection, loadedBuiltins } from './booted-connection.ts'
+import { bootedConnection, loadedBoot } from './booted-connection.ts'
 import { makeFrames, makeTestTerminal, scratchHome } from './harness.ts'
 
-const builtins = await loadedBuiltins(['threads', 'runs'])
+await loadedBoot()
 
 /**
  * ctrl+g hands the composer's draft to the person's own editor — `$VISUAL`, then `$EDITOR`, then `vi` — and takes the
@@ -149,7 +149,7 @@ describe('ctrl+g on the running terminal', () => {
         Effect.gen(function* () {
           const script = yield* appendingEditor
           const home = yield* scratchHome({})
-          const connection = yield* bootedConnection({ home, project: null, onlyBuiltins: builtins })
+          const connection = yield* bootedConnection({ home, project: null })
           yield* Effect.addFinalizer(() => connection.close)
           const term = yield* makeTestTerminal({ columns: 100, rows: 30 })
           const frames = yield* makeFrames
