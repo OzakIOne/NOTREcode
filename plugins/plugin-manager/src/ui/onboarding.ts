@@ -266,7 +266,7 @@ export class LoadThemes extends Command.Service<LoadThemes>()('onboarding/LoadTh
     Effect.map(
       KernelClient,
       client => () =>
-        client.invoke(uiContributions, { evaluated: false }).pipe(
+        client.invoke(uiContributions, { themes: 'only' }).pipe(
           Effect.map(entries => OnboardingMessage.ThemesLoaded({ themes: ThemeCards.of(entries) })),
           Effect.orElseSucceed(() => OnboardingMessage.ThemesLoaded({ themes: ThemeCards.of([]) })),
         ),

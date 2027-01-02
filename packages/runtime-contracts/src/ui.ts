@@ -216,16 +216,42 @@ export const uiContributionsId = 'ui.contributions'
 
 type UiContributionsSpec = ContributionSpec<typeof uiContributions.input.Type, typeof uiContributions.output.Type, never, typeof uiContributions.kind>
 
-/** What every page load reads of an entry: a theme without its `provenance`, which is for the reader of the plugin's code. */
+/**
+ * What every page load reads of an entry: a theme without its `provenance`, which is for the reader of the plugin's code,
+ * and no field whose value is the default its reader already applies: a command a person decides (`authority`, absent
+ * means `human`) and a panel kind that opens more than once (`multiple: true`). Those are 2 kB of a catalog every page
+ * reads at boot (`verification/bench/web-traffic`), and a reader that left the default out of its own code does not
+ * need to be told it.
+ */
 const sentEntry = (entry: UiDeclaration): UiContribution => {
-  if (entry._tag !== 'Theme') return entry
-  const { provenance: _provenance, ...theme } = entry
+  if (entry._tag === 'Theme') {
+    const { provenance: _provenance, ...theme } = entry
 
-  return theme
+    return theme
+  }
+  if (entry._tag === 'PageCommand' && (entry.authority ?? 'human') === 'human') {
+    const { authority: _authority, ...command } = entry
+
+    return command
+  }
+  if (entry._tag === 'PanelKind' && entry.multiple === true) {
+    const { multiple: _multiple, ...kind } = entry
+
+    return kind
+  }
+
+  return entry
 }
 
 /** An entry the server turns into what a surface draws (`ui.contextCards`, `ui.threadBands`): a page never reads its declaration. */
 const isEvaluated = (entry: UiContribution) => entry._tag === 'ContextCard' || entry._tag === 'ThreadBand'
+
+/**
+ * Whether an entry belongs in an answer that asked about the themes (`uiContributions.input.themes`): `without` leaves
+ * them out (the shell registers every kind but a theme at boot), `only` answers them alone (the theme picker, the theme
+ * painter, Settings › Appearance), and a reader that names neither gets every kind, as it always did.
+ */
+const themesAsked = (entry: UiContribution, themes: 'only' | 'without' | undefined) => themes === undefined || (entry._tag === 'Theme') === (themes === 'only')
 
 /**
  * Adds a plugin's UI entries to `ui.contributions` (a finalize contribution, like `exposeTools`). Guarded by
@@ -247,7 +273,10 @@ export const contributeUi = (options: {
       Effect.succeed([
         ...entries,
         ...sent.filter(
-          entry => (input.slot === undefined || (entry._tag === 'SlotItem' && entry.slot === input.slot)) && (input.evaluated !== false || !isEvaluated(entry)),
+          entry =>
+            (input.slot === undefined || (entry._tag === 'SlotItem' && entry.slot === input.slot)) &&
+            (input.evaluated !== false || !isEvaluated(entry)) &&
+            themesAsked(entry, input.themes),
         ),
       ]),
   }

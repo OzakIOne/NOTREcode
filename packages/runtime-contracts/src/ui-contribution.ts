@@ -1194,7 +1194,11 @@ export const UiContribution = Schema.Union([
     description: Schema.NonEmptyString,
     /** The JSON Schema (draft 2020-12) of the command's input object. */
     input: JsonObject,
-    authority: Schema.Literals(['human', 'any']),
+    /**
+     * `any`: an agent may run it (it is a WebMCP tool of the page). Left out: `human`, the person decides, which is what
+     * `contributeUi` sends for it (`sentEntry`), the default no reader has to be told.
+     */
+    authority: Schema.optionalKey(Schema.Literals(['human', 'any'])),
     readOnly: Schema.optionalKey(Schema.Boolean),
     destructive: Schema.optionalKey(Schema.Boolean),
     /**
@@ -1270,6 +1274,14 @@ export const uiContributions = defineOperation({
     evaluated: Schema.optionalKey(Schema.Boolean).annotate({
       description:
         'false leaves out the entries only the server evaluates: context cards and thread bands, which ui.contextCards and ui.threadBands answer drawn. Omitted sends them.',
+    }),
+    /**
+     * `without` leaves out the themes: no page reader draws one at boot (the shell registers every kind but a theme),
+     * and the theme picker, the theme painter and Settings › Appearance ask for the themes alone (`only`).
+     */
+    themes: Schema.optionalKey(Schema.Literals(['only', 'without'])).annotate({
+      description:
+        '`without` leaves out the themes (a page draws none at boot); `only` answers just the themes (the theme picker, the theme painter and Settings › Appearance ask for those). Omitted answers every kind.',
     }),
   }),
   output: Schema.Array(UiContribution),

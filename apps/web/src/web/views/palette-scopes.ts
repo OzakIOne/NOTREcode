@@ -151,7 +151,7 @@ let known: ReadonlyArray<PaletteScope> = []
 const offer = Effect.fn('palette scopes offered')(function* (threadId: string) {
   const client = yield* KernelClient
   const notes: Array<string> = []
-  const contributions = yield* settledNote('The palette', notes, client.invoke(uiContributions, { evaluated: false }))
+  const contributions = yield* settledNote('The palette', notes, client.invoke(uiContributions, { evaluated: false, themes: 'without' }))
   const offered = (contributions ?? []).flatMap(entry => (entry._tag === 'PaletteScope' ? [entry] : [])).toSorted((left, right) => left.rank - right.rank)
   // The no-match rows come from the same answer: a plugin that is off takes its fallback with it.
   const fallbacks = (contributions ?? []).flatMap(entry => (entry._tag === 'PaletteFallback' ? [entry] : [])).toSorted((left, right) => left.rank - right.rank)

@@ -60,7 +60,13 @@ export const makePluginContributions = (registry: ShellRegistry) => {
       const client = yield* KernelClient
       const [{ uiContributions }, { uiOperations }, { PluginUi }] = yield* loadChunk(loaded)
       const [entries, listed] = yield* Effect.all(
-        [client.invoke(uiContributions, { evaluated: false }), client.invoke(uiOperations, {}).pipe(Effect.orElseSucceed(() => ({ queries: [], others: [] })))],
+        // `themes: 'without'`: nothing on the page draws a theme at boot (`registerContributions` below registers every kind
+        // but a `Theme`), and the 23 a full installation contributes were 18,814 B of this answer (2027-01-02). The theme
+        // picker, the painter and Settings › Appearance ask for them alone when they need them.
+        [
+          client.invoke(uiContributions, { evaluated: false, themes: 'without' }),
+          client.invoke(uiOperations, {}).pipe(Effect.orElseSucceed(() => ({ queries: [], others: [] }))),
+        ],
         {
           concurrency: 'unbounded',
         },

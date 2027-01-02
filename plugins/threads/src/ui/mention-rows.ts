@@ -387,7 +387,11 @@ const commandAnswer = Effect.fn('mentions commands')(function* (input: {
 }) {
   const client = yield* KernelClient
   const notes: Array<string> = []
-  const contributions = yield* listed('commands', notes, client.invoke(uiContributions, { evaluated: false }, { maxAge: contributionsMaxAgeMs }))
+  const contributions = yield* listed(
+    'commands',
+    notes,
+    client.invoke(uiContributions, { evaluated: false, themes: 'without' }, { maxAge: contributionsMaxAgeMs }),
+  )
   const skillSource = sourcesOf(contributions ?? [], '/').find(source => source.kind === 'skill')
   const skills =
     skillSource === undefined
@@ -433,7 +437,7 @@ const answers = Effect.fn('mentions load')(function* (input: LoadInput) {
   const query = Mentions.queryOf(input.draft)
   if (query === null) return Stream.succeed<MentionAnswer>({ query: null, rows: [], error: '', loading: false })
   const sources = sourcesOf(
-    (yield* listed('sources', notes, client.invoke(uiContributions, { evaluated: false }, { maxAge: contributionsMaxAgeMs }))) ?? [],
+    (yield* listed('sources', notes, client.invoke(uiContributions, { evaluated: false, themes: 'without' }, { maxAge: contributionsMaxAgeMs }))) ?? [],
     '@',
   )
   const kind = kindOf(query, sources)

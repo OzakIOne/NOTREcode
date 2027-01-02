@@ -26,7 +26,7 @@ class FindThreadList extends Command.Service<FindThreadList>()('unbound-panel/Fi
     Effect.map(
       KernelClient,
       client => () =>
-        client.invoke(uiContributions, { evaluated: false }).pipe(
+        client.invoke(uiContributions, { evaluated: false, themes: 'without' }).pipe(
           Effect.map(entries => entries.find(entry => entry._tag === 'MentionSource' && entry.kind === 'thread')),
           Effect.map(source => UnboundMessage.Found({ from: source?._tag === 'MentionSource' ? source.operation : '' })),
           Effect.orElseSucceed(() => UnboundMessage.Found({ from: '' })),

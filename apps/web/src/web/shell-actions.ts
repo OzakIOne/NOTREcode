@@ -2624,9 +2624,10 @@ export const shellActions: ReadonlyArray<ShellAction> = [
       // The quick pick's arrow keys: painted on this page at once, saved only when Enter runs the row (`run`).
       preview: call => [call.m.GotThemeMessage({ message: call.input === undefined ? ThemeMessage.PreviewEnded() : ThemeMessage.Preview(call.input) })],
     }),
-    // The plugin's own themes join the quick pick's page, read once per open for a query that names them.
+    // The plugin's own themes join the quick pick's page, read once per open for a query that names them, and only them:
+    // the page's other reads of the catalog leave the themes out (`themes: 'without'`).
     rows: {
-      read: query => (namesThemes(query) ? { operation: 'ui.contributions', input: { evaluated: false } } : undefined),
+      read: query => (namesThemes(query) ? { operation: 'ui.contributions', input: { themes: 'only' } } : undefined),
       // The page it opens keeps the rows read for the query that found them: its field starts empty, as a nested page's does.
       listed: (_query, answer) => contributedThemeRows(answer),
     },

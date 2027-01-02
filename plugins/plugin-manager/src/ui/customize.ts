@@ -92,7 +92,7 @@ export class LoadTabs extends Command.Service<LoadTabs>()('customize-island/Load
       const client = yield* KernelClient
 
       return () =>
-        client.invoke(uiContributions, { evaluated: false }).pipe(
+        client.invoke(uiContributions, { evaluated: false, themes: 'without' }).pipe(
           Effect.map(entries => CustomizeMessage.TabsLoaded({ tabs: tabsOf(entries) })),
           Effect.catch(error => Effect.succeed(CustomizeMessage.TabsFailed({ message: describeError(error) }))),
         )
