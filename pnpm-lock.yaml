@@ -9057,6 +9057,9 @@ importers:
       '@notrecode/compositions':
         specifier: workspace:*
         version: link:../../compositions
+      '@notrecode/kernel-test':
+        specifier: workspace:*
+        version: link:../../../packages/kernel/test
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../../packages/storage
@@ -9069,6 +9072,9 @@ importers:
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../../packages/web-plugin
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../../packages/web-testing
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
