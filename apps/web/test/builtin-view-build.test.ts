@@ -8,17 +8,13 @@ import { buildIslands } from '../src/island-build.ts'
 /**
  * Step 3 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md): a draft of a built-in plugin is a copy of
  * its package folder (`plugins.edit.start`, change pumounmkzuww), and the host builds the view that draft holds with
- * `buildIslands`. Almost every panel ships with NOTREcode, so the views that do not build from such a copy are what step 3
- * has to get past.
- *
- * Why each fails today (red `2c349608c31c9395`, both cases on their first file): the page lends less than its
- * own views use, so `unlent` refuses the entry before anything is resolved.
- * - the files view (`src/ui/files.ts`): `onServerMachine` from `@notrecode/web-plugin/viewer`, `Context` and
- *   `Match` from `effect`.
- * - the thread list (`src/ui/thread-list.ts`): `Button` and `MenuTrigger` from `@effect/ui-kit`, `Array`,
- *   `Clock`, `Layer`, `Match`, `Record` and seven `Stream` members from `effect`, `inlineError`, `menuSheet`,
- *   `popupHeight` and `srOnly` from `@notrecode/web-plugin/design`, `pageOperations` and `pageSlots` from
- *   `@notrecode/web-plugin/page-sources`.
+ * `buildIslands`. Almost every panel ships with NOTREcode, so the views step 3 names are the two that did not build from
+ * such a copy, for two causes this case measured:
+ * - the page lent less than its own views use (`2c349608c31c9395`): `src/ui/files.ts` was refused for `Context`, `Match`
+ *   and `onServerMachine`, the thread list for `Button`, `MenuTrigger`, `Array`, `Clock`, `Layer`, `Match`, `Record`,
+ *   seven `Stream` members, `inlineError`, `menuSheet`, `popupHeight`, `srOnly`, `pageOperations` and `pageSlots`;
+ * - a draft holds no `node_modules`, so nothing resolved the page's own packages (`69a3557288e280d1`:
+ *   `@notrecode/web-plugin/column-handle` from `src/ui/files.ts`).
  */
 
 /** The two views step 3 names, as the page's island table names them (`apps/web/src/web/plugin-islands.gen.ts`). */
@@ -43,10 +39,16 @@ describe('a built-in view, built from the draft of its plugin', () => {
           yield* fs.makeDirectory(scratch, { recursive: true })
           const draft = yield* fs.makeTempDirectoryScoped({ directory: scratch, prefix: `${view.plugin}-` })
           const files = path.join(draft, 'files')
-          yield* Store.copyTree({ from: path.join(repo, 'plugins', view.plugin), to: files, skip: draftSourceSkip })
+          const folder = path.join(repo, 'plugins', view.plugin)
+          yield* Store.copyTree({ from: folder, to: files, skip: draftSourceSkip })
           assert.isFalse(yield* fs.exists(path.join(files, 'node_modules')), 'a draft holds no installed dependencies')
 
-          yield* buildIslands({ root: files, islands: [{ entry: view.entry, name: view.name }] })
+          yield* buildIslands({
+            root: files,
+            islands: [{ entry: view.entry, name: view.name }],
+            // The draft's own imports resolve as the package folder it was copied from does.
+            resolveFrom: folder,
+          })
           const code = yield* fs.readFileString(path.join(files, 'ui', `${view.name}.js`))
           assert.include(code, 'IslandParams', 'the view loads on the page’s own island parameters')
           assert.isTrue(yield* fs.exists(path.join(files, 'ui', `${view.name}.css`)), 'its atoms are built beside it')
