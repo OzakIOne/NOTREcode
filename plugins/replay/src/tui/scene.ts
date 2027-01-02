@@ -95,4 +95,6 @@ export const tuiReplayProjectors: ReadonlyArray<Projector> = [
   { operations: ['threads.subscriptions'], fields: ['thread'] },
   { operations: ['branchMap.counts'], fields: ['thread'] },
   { operations: ['annotations.list'], fields: ['threadId'] },
+  // The leftovers plugin's Clean-up card: the open thread, and nothing else leaves the session.
+  { operations: ['leftovers.known'], fields: ['thread'] },
 ]
