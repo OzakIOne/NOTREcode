@@ -388,11 +388,15 @@ const spentPlans = (input: SpentTurn) =>
 /** The key of every wait for an account to be signed in starts so. */
 const signInWait = 'sign-in:'
 
-/** The explained wait of a turn parked on a spent plan's reset: every surface draws it as "Quota spent · retrying in …". */
+/**
+ * The explained wait of a turn parked on a spent plan's reset: every surface draws it as "Quota spent · retrying in …".
+ * It ends at that reset, or sooner once an account the turn may use has room again, which is the sign-in event a turn
+ * parked on a sign-in waits for: one wake path for both, and no process asks about headroom meanwhile.
+ */
 const quotaWaitSpec = (input: SpentTurn & { readonly until: number; readonly account: string | undefined }) => ({
-  kind: 'timer' as const,
+  kind: 'event' as const,
   until: input.until,
-  event: null,
+  event: accountsSignedInEvent,
   reason: {
     label: 'Quota spent',
     // The line above it names the time in the reader's own clock (`RunWaits.line`).
@@ -400,7 +404,8 @@ const quotaWaitSpec = (input: SpentTurn & { readonly until: number; readonly acc
       input.account === undefined
         ? `${capitalized(spentPlans(input))}.`
         : `${input.account} is spent for a few more minutes, so this thread waits for it and keeps its session.`,
-    hint: `It runs on its own at that reset. To run it sooner, ${switchRoute(input)} That replaces this wait.`,
+    // The event only helps when this turn may run as any account of its agent: a named one keeps waiting for the reset.
+    hint: `It runs on its own at that reset${input.only.length === 0 ? `, or as soon as another ${input.agent} account is signed in with room` : ''}. To run it sooner, ${switchRoute(input)} That replaces this wait.`,
     attempt: null,
     attempts: null,
     retryNow: null,
@@ -3674,11 +3679,13 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     /**
      * Strict quota, before anything is started: an account whose own reading proves headroom now, or a durable wait on the
      * reset a spent plan named. The run parks in `waiting` with the deadline in its journal and the timer wakes it, here or
-     * in the next process; no CLI process exists while it waits, and no seat is spent.
+     * in the next process, or a sign-in of an account of its agent does, as a turn parked on a sign-in is woken; no CLI
+     * process exists while it waits, and no seat is spent.
      */
     if (boundTurn) {
       const firstCheck = yield* Clock.currentTimeMillis
-      const holds = new Set<number>()
+      /** The resets this turn waited out to their deadline; a reading that names one of them again read nothing new. */
+      const waited = new Set<number>()
       let signInWaits = 0
       let check = 1
       while (pinned === null) {
@@ -3705,22 +3712,28 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           }
           return yield* new ExternalAgentFailure({ message: admission.message, hint: admission.hint })
         } else {
-          // A reset this turn already waited through would spin a plan nobody refreshed: refuse instead of asking again.
-          // Every other hold is one durable wait, so a deadline already due settles at once and costs one re-check.
-          if (holds.has(admission.until))
+          // A reset this turn waited out, and that comes back with the same deadline, would spin a plan nobody refreshed:
+          // refuse instead of asking again. Decided from what each wait journaled, never the clock, because the body
+          // replays from the top on every wake: a wait a sign-in ended early is not one this turn waited out.
+          if (waited.has(admission.until))
             return yield* new ExternalAgentFailure({
               message: `${input.agent} is still spent at the reset it named (${new Date(admission.until).toISOString()}), so this turn was not started`,
               hint: 'Wait for a later reset, or add another account with accounts.add, then call agent.run again.',
             })
-          if (holds.size >= maxQuotaHolds || admission.until - firstCheck > quotaHorizonMs)
+          if (waited.size >= maxQuotaHolds || admission.until - firstCheck > quotaHorizonMs)
             return yield* new ExternalAgentFailure({
-              message: `${input.agent} has no account with headroom, and the resets it names are beyond what one turn waits for (${holds.size >= maxQuotaHolds ? `${maxQuotaHolds} resets` : '35 days from its first check'}), so this turn was not started`,
+              message: `${input.agent} has no account with headroom, and the resets it names are beyond what one turn waits for (${waited.size >= maxQuotaHolds ? `${maxQuotaHolds} resets` : '35 days from its first check'}), so this turn was not started`,
               hint: 'Add another account with accounts.add, or wait for a reset and call agent.run again.',
             })
-          holds.add(admission.until)
           // An open page follows the wait from here: without this it stays on the turn that failed, whose text knows no refill.
           if (scope.mode !== 'replay') yield* deps.publish({ _tag: 'StepStarted', runId, threadId: input.threadId, step: (yield* Ref.get(step)) + 1 })
-          yield* scope.wait(`${QuotaWait.resetKey}${check}`, quotaWaitSpec({ ...spentTurnOf(input), until: admission.until, account: admission.account }))
+          const ended = yield* scope.wait(
+            `${QuotaWait.resetKey}${check}`,
+            quotaWaitSpec({ ...spentTurnOf(input), until: admission.until, account: admission.account }),
+          )
+          // Its own deadline ended the wait, so the plan had until then to refill and one that names this reset again
+          // read nothing new. A sign-in ended it early: the account may have room now.
+          if (ended._tag !== 'Received') waited.add(admission.until)
           check += 1
         }
       }

@@ -573,11 +573,13 @@ replay after a restart keeps the mode the turn was claimed in.
 The admission is a journaled activity, `quota-check:<n>`, that commits only `{ _tag: 'ready', account, host }`,
 `{ _tag: 'held', until }` or a fixed `{ _tag: 'refused', reason, message, hint }`: the lease's environment selects a
 profile and is deliberately absent from the journal. A spent plan is a durable wait —
-`RunScope.wait('quota-reset:<n>', { kind: 'timer', until })` parks the run in `waiting` with the deadline in its journal,
-and the runs plugin's timer wakes it here or in the next process. Nothing is spawned while it waits, so no seat and no
-process is spent. One turn waits through at most eight distinct resets, never more than 35 days from its first check (a
-monthly window fits, a yearly one does not), and a reset that comes back already due — or one this turn already waited
-through — is a refusal, so a reading nobody refreshed cannot spin. Immediately before the launch the turn re-leases the
+`RunScope.wait('quota-reset:<n>', { kind: 'event', until, event: 'accounts.signed-in' })` parks the run in `waiting` with
+the deadline in its journal, and the runs plugin's timer wakes it here or in the next process. A sign-in of an account of
+the turn's agent wakes it too, at once: the same event a turn parked on a sign-in waits for, so one signal ends both
+waits, and a wake that frees no account with room parks on the same reset again. Nothing is spawned while it waits, so no
+seat and no process is spent. One turn waits through at most eight distinct resets, never more than 35 days from its first
+check (a monthly window fits, a yearly one does not), and a reset that comes back already due — or one this turn already
+waited out to its deadline — is a refusal, so a reading nobody refreshed cannot spin. Immediately before the launch the turn re-leases the
 account it proved, by id (`requiredAccount`), verifies the same machine and fails closed if the account moved, went stale or
 the account plugin is gone. The profile environment it never journaled is read from that launch lease. A quota refusal
 the CLI reports live is recorded as always (`agent.external.accountFailed`), but a strict turn keeps its pin: it starts no
@@ -592,8 +594,8 @@ the run `failed`, the runtime starts one follow-up `agent.run` on the same threa
 strict quota mode whatever `NOTRECODE_EXTERNAL_QUOTA_HOLDS` says. It sends the latest input again and goes on at once on the
 first account, in the accounts' own order, whose reading proves room; extra usage is never used. With no such account it
 parks on `quota-reset:<n>` until the earliest reset the account plugin names (an exhausted account's `exhaustedUntil`, else
-its cooldown), also across a restart. Without a known reset the strict admission refuses, so nothing spins. A thread whose
-route names an account waits for that account.
+its cooldown), also across a restart, or until a sign-in of an account of its agent frees one sooner. Without a known reset
+the strict admission refuses, so nothing spins. A thread whose route names an account waits for that account.
 
 A thread whose own account refills within 15 minutes waits for it, says until when, and keeps its session, even while another
 account has room: moving would read the whole thread again for a few minutes gained. This covers a refusal before the
