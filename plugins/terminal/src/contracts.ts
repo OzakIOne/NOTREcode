@@ -185,7 +185,7 @@ export const terminalOpenApp = defineOperation({
     step: 'open the terminal app at the thread’s folder themselves',
     undo: 'close the terminal window',
   },
-  description: `Opens the thread's workspace folder in the desktop terminal app this machine has (Ghostty, iTerm2 or Terminal; \`${terminalAppSetting}\` names one): a window on the machine notrecode runs on, at that folder, and nothing of any code block is run in it. Only a person, only from a page on the machine the server runs on, and only on macOS; the folder is resolved from the thread, never given by the page. ${mutates}`,
+  description: `Opens the thread's workspace folder in the desktop terminal app this machine has (Ghostty, iTerm2 or Terminal; \`${terminalAppSetting}\` names one): a window on the machine notrecode runs on, at that folder, and nothing of any code block is run in it. A person opens it, or the owner’s own agent in full access, which tells the owner, and only from a page on the machine the server runs on, and only on macOS; the folder is resolved from the thread, never given by the page. ${mutates}`,
   input: Schema.Struct({
     thread: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)).annotate({ description: 'The thread whose workspace folder opens.' }),
   }),

@@ -3138,7 +3138,7 @@
     "web.memberDecide": ["mcp","policies","self-improve","tracing"],
     "web.memberRequests": ["policies","tracing"],
     "web.memberRevoke": ["mcp","members","policies","self-improve","tools","tracing"],
-    "web.memberSignIn": ["mcp","policies","self-improve","tracing"],
+    "web.memberSignIn": ["mcp","members","policies","self-improve","tools","tracing"],
     "web.open": ["mcp","policies","relay","self-improve","tracing"],
     "web.origins": ["policies","relay","tailscale","tracing"],
     "web.participantRevoke": ["mcp","members","policies","self-improve","tools","tracing"],

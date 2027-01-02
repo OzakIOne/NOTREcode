@@ -138,20 +138,42 @@ describe('starting a match', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
-  it.effect('is refused to the owner’s agent in full access as well: a match may spend beyond the plan, and nobody is told', () =>
+  it.effect('is the owner’s agent’s in full access only on subscription accounts, and a refusal tells the owner nothing', () =>
     Effect.gen(function* () {
       const kept = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
       const { kernel, dir, turns } = yield* installationWith([personGateStandIn(true, event => Ref.update(kept, notices => [...notices, event]))])
       const ownersAgent = as({ id: 'agent', kind: 'agent', onBehalfOf: owner })
-      const run = kernel.invoke(skillbenchRun, { a: { dir }, model: 'scripted/default', dry: true, budgetMicros: 1, acceptTotalMicros: 0 })
-      const draft = kernel.invoke(skillbenchDraft, { source: { dir }, model, account: 'private', budgetMicros: 1 })
-      for (const denied of [yield* run.pipe(ownersAgent, Effect.flip), yield* draft.pipe(ownersAgent, Effect.flip)])
-        assert.include(
-          denied._tag === 'OperationDenied' ? denied.reason : denied._tag,
-          'also in full access, because it spends money. Ask the person to run `notre skill-bench',
+      const judge = { model, account: 'room', budgetMicros: 0 }
+      const refusal = <A, E extends { readonly _tag: string }>(call: Effect.Effect<A, E>) =>
+        call.pipe(
+          ownersAgent,
+          Effect.flip,
+          Effect.map(denied => ('reason' in denied ? String(denied.reason) : denied._tag)),
         )
-      assert.deepStrictEqual(turns, [])
+      // A player or a judge billed per use may spend beyond the plan: still the person's.
+      const billed = [
+        yield* refusal(kernel.invoke(skillbenchRun, { a: { dir }, model: 'scripted/default', dry: true, budgetMicros: 1, acceptTotalMicros: 0 })),
+        yield* refusal(
+          kernel.invoke(skillbenchRun, {
+            a: { dir },
+            model,
+            account: 'room',
+            judge: { model: 'scripted/default', budgetMicros: 0 },
+            dry: true,
+            budgetMicros: 1,
+            acceptTotalMicros: 0,
+          }),
+        ),
+        yield* refusal(kernel.invoke(skillbenchDraft, { source: { dir }, model: 'scripted/default', budgetMicros: 1 })),
+      ]
+      for (const denied of billed) assert.include(denied, 'also in full access, because it spends money. Ask the person to run `notre skill-bench')
+      // On subscription accounts it passes the guard and reaches the plan's own checks; their refusal tells nobody.
+      const runOn = (id: string) => kernel.invoke(skillbenchRun, { a: { dir }, model, account: id, judge, dry: true, budgetMicros: 1, acceptTotalMicros: 0 })
+      assert.include(String(yield* runOn('spent').pipe(ownersAgent, Effect.flip)), 'the plan of the account spent is used up')
+      const draft = kernel.invoke(skillbenchDraft, { source: { dir }, model, account: 'private', budgetMicros: 1 })
+      assert.include(String(yield* draft.pipe(ownersAgent, Effect.flip)), 'the account private is not listed for evals')
       assert.deepStrictEqual(yield* Ref.get(kept), [])
+      assert.deepStrictEqual(turns, [])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

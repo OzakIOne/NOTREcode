@@ -4,6 +4,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { type Exposure, exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { CurrentRunScope } from '@notrecode/runs/scope'
 import { threadsArchive, threadsDelete } from '@notrecode/threads/contracts'
 import { Duration, Effect, Redacted, Schema, Stream } from 'effect'
@@ -324,16 +325,31 @@ export const browserPlugin = (options: BrowserOptions = {}) =>
       const searchUrl = settings.searchUrl ?? WordSearch.google
       const search = { name: searchUrl === WordSearch.google ? 'Google' : hostName(searchUrl), url: searchUrl }
       const own = { name: 'sidecar', strength: 'default' } as const
-      const notWhileHeld = {
-        name: 'held-by-a-person',
-        guard: (input: { readonly threadId: string }) =>
-          Effect.gen(function* () {
-            if (!(yield* driver.isHeld(input.threadId)) || (yield* callerIsPerson)) return Verdict.allow
+      /**
+       * While a person holds a thread's browser, an agent neither reads nor drives its page: they may be typing a password,
+       * and what an agent reads goes to its model. So it stays a person's also in full access (`stays: 'leaves-machine'`).
+       */
+      const notWhileHeld = (operation: string) => {
+        const step = {
+          operation,
+          step: 'use the thread’s browser while a person holds it',
+          undo: 'press “Give back” in the Browser panel',
+          stays: 'leaves-machine',
+        } as const
 
-            return Verdict.deny(
-              'A person is using this thread’s browser themselves. Go on without it, or ask them to press “Give back” in the Browser panel when they are done.',
-            )
-          }),
+        return {
+          name: 'held-by-a-person',
+          guard: (input: { readonly threadId: string }) =>
+            Effect.gen(function* () {
+              if (!(yield* driver.isHeld(input.threadId))) return Verdict.allow
+              if (!(yield* PersonGate.allows(step)))
+                return Verdict.deny(
+                  'A person is using this thread’s browser themselves. Go on without it, or ask them to press “Give back” in the Browser panel when they are done.',
+                )
+
+              return Verdict.allow
+            }),
+        }
       }
       const done = <E, R>(threadId: string, act: Effect.Effect<unknown, E, R>) => Effect.as(act, { threadId })
 
@@ -453,17 +469,17 @@ export const browserPlugin = (options: BrowserOptions = {}) =>
             }),
         }),
         // While a person holds a thread's browser, an agent neither reads nor drives its page: they may be typing a password.
-        contribute(browserNavigate).admit(notWhileHeld),
-        contribute(browserSnapshot).admit(notWhileHeld),
-        contribute(browserClick).admit(notWhileHeld),
-        contribute(browserFill).admit(notWhileHeld),
-        contribute(browserScreenshot).admit(notWhileHeld),
-        contribute(browserConsole).admit(notWhileHeld),
-        contribute(browserNetwork).admit(notWhileHeld),
-        contribute(browserHistory).admit(notWhileHeld),
-        contribute(browserTab).admit(notWhileHeld),
-        contribute(browserTabs).admit(notWhileHeld),
-        contribute(browserViewport).admit(notWhileHeld),
+        contribute(browserNavigate).admit(notWhileHeld(browserNavigate.id)),
+        contribute(browserSnapshot).admit(notWhileHeld(browserSnapshot.id)),
+        contribute(browserClick).admit(notWhileHeld(browserClick.id)),
+        contribute(browserFill).admit(notWhileHeld(browserFill.id)),
+        contribute(browserScreenshot).admit(notWhileHeld(browserScreenshot.id)),
+        contribute(browserConsole).admit(notWhileHeld(browserConsole.id)),
+        contribute(browserNetwork).admit(notWhileHeld(browserNetwork.id)),
+        contribute(browserHistory).admit(notWhileHeld(browserHistory.id)),
+        contribute(browserTab).admit(notWhileHeld(browserTab.id)),
+        contribute(browserTabs).admit(notWhileHeld(browserTabs.id)),
+        contribute(browserViewport).admit(notWhileHeld(browserViewport.id)),
         ...channels,
       ]
     }),

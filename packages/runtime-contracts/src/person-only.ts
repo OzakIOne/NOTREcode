@@ -96,7 +96,8 @@ const onlyTurnPersonWrote = Effect.fn('person gate turn author check')(function*
 /**
  * Whether the caller is the owner's own agent in full access: an agent or MCP client, the approval mode full access,
  * the turn started by the installation's owner or the thread's creator, and only they wrote what the turn reads. A mail,
- * a trigger, a guest, another member, an unknown person or a helper another agent started is not.
+ * a trigger, a guest, another member or an unknown person is not. A helper another agent started counts when its
+ * delegation chain roots in the owner's own turn.
  */
 const fullAccess = Effect.fn('person gate full access check')(function* (participant: Participant, turn: TurnOperations) {
   if (!isAgentKind(participant)) return false
@@ -258,6 +259,12 @@ export class PersonGate {
     if (!(yield* tellsOwner)) return
     yield* tellOwner((yield* CurrentInvocation).participant, step.operation, step)
   })
+
+  /**
+   * Runs the work of a hand-checked step so that the person's steps it takes in turn tell nobody: the step's own `tell`
+   * afterwards covers them, as a mark's notice covers the marked calls inside it. It decides nothing.
+   */
+  static readonly covering = <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => Effect.provideService(work, InsideMarked, true)
 }
 
 /**

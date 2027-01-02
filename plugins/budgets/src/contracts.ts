@@ -216,7 +216,7 @@ export const budgetsRemove = defineOperation({
   kind: 'mutation',
   exposure: ['default'],
   description:
-    'Deletes a stored budget (config budgets are removed from config). Its spend history stays. The runs it held resume, unless `resume: false` (then `budgets.resume` still resumes them). Needs `confirm: true`. Only a person can remove a budget. Runs only when the person asked.',
+    'Deletes a stored budget (config budgets are removed from config). Its spend history stays. The runs it held resume, unless `resume: false` (then `budgets.resume` still resumes them). Needs `confirm: true`. Only a person removes a budget, also in full access, because a budget caps what money may be spent. Runs only when the person asked.',
   personOnly: {
     optIn: 'confirm',
     step: 'remove it in the Budgets panel, or with `notre budgets remove <id> --confirm`',
@@ -233,7 +233,7 @@ export const budgetsOverride = defineOperation({
   kind: 'mutation',
   exposure: ['default'],
   description:
-    "Lets more calls through a budget that would refuse them, then resumes the runs it held. `scope: 'call'` (default) lets `calls` (default 1) calls through for one subject (default: every subject); `scope: 'run'` lets every call of a run tree through until it ends: `runId`, or each run the budget holds. A one-off permission, not a limit change. Only a person can grant it. Runs only when the person asked.",
+    "Lets more calls through a budget that would refuse them, then resumes the runs it held. `scope: 'call'` (default) lets `calls` (default 1) calls through for one subject (default: every subject); `scope: 'run'` lets every call of a run tree through until it ends: `runId`, or each run the budget holds. A one-off permission, not a limit change. Only a person grants it, also in full access, because it lets spending past a limit. Runs only when the person asked.",
   personOnly: {
     step: 'grant it in the Budgets panel, or with `notre budgets override <id>`',
     undo: 'nothing to undo: the allowance ends with its calls or run',
@@ -264,7 +264,7 @@ export const budgetsResume = defineOperation({
   kind: 'mutation',
   exposure: ['default'],
   description:
-    'Resumes the runs a budget held: paused ones with runs.resume, refused (failed) ones with runs.retry. Their next call is checked again, so raise the limit or override first. Only a person can resume. Runs only when the person asked.',
+    'Resumes the runs a budget held: paused ones with runs.resume, refused (failed) ones with runs.retry. Their next call is checked again, so raise the limit or override first. Only a person resumes them, also in full access, because their next calls spend money past the limit. Runs only when the person asked.',
   personOnly: {
     step: 'resume them in the Budgets panel, or with `notre budgets resume <id>`',
     undo: 'lower the limit again or let the budget refuse their next call',

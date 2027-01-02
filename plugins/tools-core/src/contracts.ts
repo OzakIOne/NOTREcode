@@ -766,7 +766,7 @@ export const approvalsSetMode = defineOperation({
   },
   ownerOnly: true,
   description:
-    'Sets or clears (`mode: null`) the approval mode of a thread or project. It holds until a person changes it, also after a restart. Only a human participant can change it, so an agent cannot widen its own permissions. Runs only when the person asked.',
+    'Sets or clears (`mode: null`) the approval mode of a thread or project. It holds until a person changes it, also after a restart. A person changes it, or the owner’s own agent in full access, which tells the owner; any other agent is refused, so it cannot widen its own permissions. Runs only when the person asked.',
   input: Schema.Struct({ level: Schema.Literals(['thread', 'project']), id: Schema.String, mode: Schema.NullOr(ApprovalMode) }),
   output: Schema.Struct({ level: Schema.Literals(['thread', 'project']), id: Schema.String, mode: Schema.NullOr(ApprovalMode) }),
   error: ApprovalModeNotSaved,

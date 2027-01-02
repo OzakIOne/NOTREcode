@@ -774,7 +774,7 @@ export const chatBridgeApproveGuest = defineOperation({
     stays: 'another-person',
   },
   description:
-    'Let in one chat guest who waits to talk to a mirrored thread, with the right its guests setting gives now; what they posted while waiting is delivered. Also lets in someone denied before. Runs only when the person asked.',
+    'Let in one chat guest who waits to talk to a mirrored thread, with the right its guests setting gives now; what they posted while waiting is delivered. Also lets in someone denied before. Only a person decides it, also in full access, because it lets in someone who is not a member. Runs only when the person asked.',
   input: WaitingGuest,
   output: GuestAnswer,
   error: errors,
@@ -790,7 +790,7 @@ export const chatBridgeDenyGuest = defineOperation({
     stays: 'another-person',
   },
   description:
-    'Turn away one chat guest who waits to talk to a mirrored thread: a short line in the channel says so, what they posted stays out of the thread, and they are not asked about again until guests are turned off and on. Runs only when the person asked.',
+    'Turn away one chat guest who waits to talk to a mirrored thread: a short line in the channel says so, what they posted stays out of the thread, and they are not asked about again until guests are turned off and on. Only a person decides it, also in full access, because it decides for another person’s guest. Runs only when the person asked.',
   input: WaitingGuest,
   output: GuestAnswer,
   error: errors,

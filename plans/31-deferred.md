@@ -1469,3 +1469,9 @@ Plans [34](34-duplicate-systems.md)–[41](41-duplicates-refactor.md); all `CAND
 | Whether backlog and workstream stay two boards                    | DECIDED  | Workstream builds on backlog, which keeps working alone (plan 34 DS4, council 2026-12-30; the owner may veto). Checklist lines stay where they live, WH44 unchanged (orchestrator 2026-12-30, the owner may veto)                         | 2026-12-30 |
 | Config `scope` renamed to `layer`                                 | DEFERRED | Its own pull request after PR 206: about 200 hits in plugins/config, collides with Effect `Scope` and other plugins' `--scope`, changes the export and history formats (plans/work/terminology.md ^k7zq3c9w)                              | 2026-12-31 |
 | Translation tool exchange, translated docs, translated model text | DEFERRED | Texts plan (plans/work/i18n.md, `DECIDED`): XLIFF 2 or ICU JSON export and import, docs in other languages (Starlight has its own i18n) and model-facing text in other languages wait until the primitive and a first language pack land. | 2027-01-01 |
+
+## Person gate (2027-01-02)
+
+| Item                                      | Status   | Why                                                                                                     | Date       |
+| ----------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------- | ---------- |
+| Hardening apart from the gate (^pgtkn7xs) | DEFERRED | A known limit, kept as it is: owner, 2027-01-02, "Leave it, write it down." (plans/work/person-gate.md) | 2027-01-02 |

@@ -194,7 +194,7 @@ export const profilesUse = defineOperation({
   },
   exposure: ['admin'],
   description:
-    'Make a profile the default for this installation (`profile.default`), or for this project only (`thisProject`, stored in the installation file, never in the repository); `clear` returns to the defaults. `minimal` is the solo set: as the installation default on a home that shares, it first goes back to solo (`sharing.stop`), refused while something is still shared. A profile that changes the permission request mode is switched only by a person. Applies live. Runs only when the person asked.',
+    'Make a profile the default for this installation (`profile.default`), or for this project only (`thisProject`, stored in the installation file, never in the repository); `clear` returns to the defaults. `minimal` is the solo set: as the installation default on a home that shares, it first goes back to solo (`sharing.stop`), refused while something is still shared. A profile that changes the permission request mode is switched by a person, or the owner’s own agent in full access, which tells the owner. Applies live. Runs only when the person asked.',
   input: Schema.Struct({
     name: Schema.optionalKey(ProfileName),
     thisProject: Schema.optionalKey(Schema.Boolean),

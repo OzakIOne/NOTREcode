@@ -865,7 +865,7 @@ export const builtinContributors: Contributors = {
   "web.guestRevoke": ["mcp","members","self-improve","server-clients","tools"],
   "web.guestSignIn": ["mcp","members","self-improve","tools"],
   "web.listenOnLan": ["mcp","members","self-improve","tools"],
-  "web.memberDecide": ["mcp","members","self-improve","tools"],
+  "web.memberDecide": ["mcp","self-improve"],
   "web.memberRevoke": ["mcp","members","self-improve","tools"],
   "web.memberSignIn": ["mcp","members","self-improve","tools"],
   "web.open": ["mcp","self-improve"],

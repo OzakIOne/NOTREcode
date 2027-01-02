@@ -1,5 +1,5 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { Participants, CallerGrant, CallerSession, CurrentInvocation, type Participant, withInvocation, callerIsPerson } from '@notrecode/kernel/invocation'
+import { Participants, CallerGrant, CallerSession, CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -1275,7 +1275,7 @@ export const webAuthPlugin = (options: WebAuthPluginOptions = {}) =>
 
       const decideMember = (input: typeof webMemberDecide.input.Type) =>
         Effect.gen(function* () {
-          if (!(yield* callerIsPerson) || !(yield* callerIsOwner)) return yield* ownerOnly('let someone join')
+          if (!(yield* callerIsOwner)) return yield* ownerOnly('let someone join')
           const at = yield* now
           const notWaiting = failure(
             `no browser is waiting to join with ${input.id}`,

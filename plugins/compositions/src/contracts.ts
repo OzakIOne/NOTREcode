@@ -204,7 +204,7 @@ export const compositionsApprove = defineOperation({
   },
   approval: true,
   description:
-    'Approves a pending composition proposal: re-validates it against the current registry, saves it as a new version and applies it. Only a person may approve; requires confirm: true. Runs only when the person asked.',
+    'Approves a pending composition proposal: re-validates it against the current registry, saves it as a new version and applies it. A person approves it, or the owner’s own agent in full access, which tells the owner; requires confirm: true. Runs only when the person asked.',
   input: Schema.Struct({ id: Schema.NonEmptyString, confirm: Schema.Literal(true) }),
   output: Schema.Struct({ proposal: Proposal, version: Schema.Int, generation: Schema.NullOr(Schema.Int) }),
   error: Errors,

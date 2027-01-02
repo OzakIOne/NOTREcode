@@ -1478,11 +1478,6 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const who = yield* caller
-              yield* requireHuman({
-                participant: who.participant,
-                action: 'let someone join this installation',
-                hint: `Ask the installation owner to run \`notre members join-decide '${input.code}' --decision ${input.decision}\` themselves.`,
-              })
               if (!installationOwners.has(who.subject.id))
                 return yield* failure('forbidden', `${who.subject.id} may not let someone join this installation`, 'Ask the installation owner to decide it.')
               const kernel = yield* Kernel
