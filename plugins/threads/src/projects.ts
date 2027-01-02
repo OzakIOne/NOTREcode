@@ -130,6 +130,22 @@ const listProjects = <E extends { readonly message: string }, R>(
     return projects.sort((left, right) => right.lastUsedAt - left.lastUsedAt || left.path.localeCompare(right.path))
   }).pipe(Effect.mapError(storageFailure))
 
+const FolderRow = Schema.Struct({ path: Schema.String })
+const decodeFolderRows = Schema.decodeUnknownEffect(Schema.Array(FolderRow))
+
+/**
+ * Every folder this installation knows, whoever asks: each one added, removed ones included, and each one a stored
+ * thread names, temporary ones included. A setting change that concerns every project is compared in each of them.
+ * `undefined` when they cannot be read.
+ */
+export const everyProjectFolder = (sql: SqlClient.SqlClient): Effect.Effect<ReadonlyArray<string> | undefined> =>
+  // whole-table-read: a folder any thread names may hold profiles of its own, so each distinct folder is read once.
+  sql`SELECT path FROM projects WHERE path LIKE '/%' UNION SELECT project AS path FROM threads WHERE project LIKE '/%'`.pipe(
+    Effect.flatMap(decodeFolderRows),
+    Effect.map(rows => rows.map(row => row.path)),
+    Effect.orElseSucceed(() => undefined),
+  )
+
 /** What every `projects.*` call needs: the database, whether this runtime has folders, and who the installation is. */
 export interface ProjectsContext {
   readonly sql: SqlClient.SqlClient

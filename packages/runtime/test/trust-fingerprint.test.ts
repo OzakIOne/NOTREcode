@@ -152,6 +152,20 @@ describe('project trust fingerprint', () => {
     }).pipe(Effect.provideService(Tracer.Tracer, tracer), Effect.provide(environment({})))
   })
 
+  it.effect('every project is trusted by the default or by NOTRECODE_TRUST_ALL, and by neither when the default asks', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const everyProject = (variables: Record<string, string>, policy: 'ask' | 'trusted') =>
+        Effect.flatMap(makeProjectTrust({ home: dirs.home, policy: { default: policy, reaskOnChange: true } }), trust => trust.everyProject).pipe(
+          Effect.provide(Layer.mergeAll(Digest.layerWebCrypto, environment(variables))),
+        )
+
+      assert.isFalse(yield* everyProject({}, 'ask'))
+      assert.isTrue(yield* everyProject({}, 'trusted'))
+      assert.isTrue(yield* everyProject({ NOTRECODE_TRUST_ALL: '1' }, 'ask'))
+    }).pipe(Effect.provide(environment({}))),
+  )
+
   describe('file hash memo', () => {
     /** A project of four files, a trust store that counts each read of them, and the files' fixed mtime. */
     const counted = (options: { readonly racyWindowMillis: number; readonly stamps?: Layer.Layer<never> }) =>

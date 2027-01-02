@@ -1,4 +1,4 @@
-import type { ConfigStore, FederationMount, LiveConfig, PluginControl, RuntimeConfig, TrustStore, WebAppMount } from '@notrecode/runtime-contracts/services'
+import type { ConfigStore, FederationMount, KnownProjects, LiveConfig, PluginControl, RuntimeConfig, TrustStore, WebAppMount } from '@notrecode/runtime-contracts/services'
 import type { EventBus } from '@notrecode/events-bus'
 import { BootTrace } from '@notrecode/kernel/boot-trace'
 import type { AnyOperation, PersonOnlyStays } from '@notrecode/kernel/operation'
@@ -34,6 +34,7 @@ export type RuntimeServices =
   | LiveConfig
   | ServerConnections
   | WebAppMount
+  | KnownProjects
   | RelayPortals
   | EventBus
   | NotificationInstallation

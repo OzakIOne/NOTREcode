@@ -65,7 +65,10 @@ const gate = (notices: Ref.Ref<ReadonlyArray<NotificationEvent>>) =>
   })
 
 /** The owner's agent in full access, or the owner, writing through the guarded store over `initial`. */
-const world = Effect.fn('profiles world')(function* (initial: ReadonlyArray<readonly [ConfigTarget, JsonObject]>) {
+const world = Effect.fn('profiles world')(function* (
+  initial: ReadonlyArray<readonly [ConfigTarget, JsonObject]>,
+  projects: Effect.Effect<ReadonlyArray<string> | undefined> = Effect.succeed(trusted),
+) {
   const notices = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
   const kernel = yield* makeKernel([gate(notices)])
   const plain = yield* ConfigStores.memory([...seeded, ...initial])
@@ -75,7 +78,7 @@ const world = Effect.fn('profiles world')(function* (initial: ReadonlyArray<read
     running: Effect.succeed({ plugins: { builtin: {} } }),
     project: '/work/here',
     requested: undefined,
-    projects: Effect.succeed(trusted),
+    projects,
   })
   const as =
     (who: Parameters<typeof withInvocation>[0]) =>
@@ -89,8 +92,9 @@ const refusedNaming = Effect.fn('refused naming')(function* (
   attempt: (store: ConfigStoreShape) => Effect.Effect<void, ConfigStoreFailure>,
   initial: ReadonlyArray<readonly [ConfigTarget, JsonObject]>,
   key: string,
+  projects?: Effect.Effect<ReadonlyArray<string> | undefined>,
 ) {
-  const { notices, store, asAgent, asOwner } = yield* world(initial)
+  const { notices, store, asAgent, asOwner } = yield* world(initial, projects)
   const refused = yield* asAgent(Effect.flip(attempt(store)))
 
   assert.include(refused.message, `cannot change ${key}`)
@@ -176,6 +180,34 @@ describe('the owner’s agent in full access and the settings a profile brings',
   it.effect('a trusted project whose folder is gone does not block a choice', () =>
     Effect.gen(function* () {
       yield* passesTellingOnce(store => store.write(installation, { profile: { default: 'plain' } }), [])
+    }),
+  )
+
+  it.effect('when every project is trusted, a choice for the whole installation is judged in each project this installation knows', () =>
+    Effect.gen(function* () {
+      const everyKnown = PersonSettings.trustedProjects({ granted: Effect.succeed([]), everyProject: Effect.succeed(true), known: Effect.succeed(['/work/other']) })
+      yield* refusedNaming(store => store.write(installation, { profile: { default: 'shared' } }), [keptIn('shared', { config: budget })], 'budgets.limits', everyKnown)
+    }),
+  )
+
+  it.effect('when every project is trusted and the known projects cannot be read, a choice for the whole installation is refused', () =>
+    Effect.gen(function* () {
+      const unknown = PersonSettings.trustedProjects({ granted: Effect.succeed([]), everyProject: Effect.succeed(true), known: Effect.succeed(undefined) })
+      const { notices, store, asAgent, asOwner } = yield* world([], unknown)
+      const refused = yield* asAgent(Effect.flip(store.write(installation, { profile: { default: 'plain' } })))
+
+      assert.include(refused.message, 'cannot be read')
+      assert.lengthOf(yield* Ref.get(notices), 0, 'nothing is told')
+      yield* asOwner(store.write(installation, { profile: { default: 'plain' } }))
+    }),
+  )
+
+  it.effect('the projects this installation knows are read only when every project is trusted', () =>
+    Effect.gen(function* () {
+      const known = Effect.die('the known projects were read')
+      const granted = yield* PersonSettings.trustedProjects({ granted: Effect.succeed(['/work/here']), everyProject: Effect.succeed(false), known })
+
+      assert.deepStrictEqual(granted, ['/work/here'])
     }),
   )
 

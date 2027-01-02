@@ -1,13 +1,17 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { contribute } from '@notrecode/kernel/contribution'
 import { CallerGrant, withInvocation } from '@notrecode/kernel/invocation'
-import { ConfigProvider, Effect, FileSystem, Path } from 'effect'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { KnownProjects, type KnownProjectsReader } from '@notrecode/runtime-contracts/services'
+import { ConfigProvider, Effect, FileSystem, Option, Path, Ref } from 'effect'
 import { threadsArchive, threadsCreateTemporary } from '../src/contracts.ts'
 import { byPlacement, projectsAdd, projectsBrowse, projectsList, projectsMove, projectsRemove } from '../src/projects-contracts.ts'
 import { makePortableThreadsPlugin } from '../src/portable.ts'
+import { threadsReadable } from '../src/facts-contracts.ts'
 import { threadsPlugin } from '../src/index.ts'
-import { alice, createThread, database } from './harness.ts'
+import { alice, bob, createThread, database } from './harness.ts'
 
 /** A scratch home with `dev/harness` (a jj repository), `dev/notes`, a hidden `.config` and a plain file. */
 const scratchHome = Effect.gen(function* () {
@@ -20,6 +24,13 @@ const scratchHome = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(home, 'dev', 'README.md'), 'not a folder')
 
   return { home, path }
+})
+
+/** A reader who may read no thread, as the members plugin narrows `threads.readable` for someone without rights. */
+const readsNothing = definePlugin({
+  id: 'reads-nothing',
+  version: '1.0.0',
+  setup: Effect.succeed([contribute(threadsReadable).finalize({ name: 'none', band: 'policy', map: () => Effect.succeed({ threads: [] }) })]),
 })
 
 const withHome = (home: string) => ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home } }))
@@ -182,6 +193,29 @@ describe('projects', () => {
       const failure = yield* Effect.flip(kernel.invoke(projectsBrowse, {}))
       assert.strictEqual(failure._tag, 'ProjectUnavailable')
       assert.include(failure.hint, 'notre serve')
+    }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
+  )
+  it.live('the folders the runtime compares profiles in: every added folder and every folder a stored thread names, whoever asks', () =>
+    Effect.gen(function* () {
+      const { home, path } = yield* scratchHome
+      const notes = path.join(home, 'dev', 'notes')
+      const harness = path.join(home, 'dev', 'harness')
+      const elsewhere = path.join(home, 'dev', 'elsewhere')
+      const scratch = path.join(home, 'dev', 'scratch')
+      const fs = yield* FileSystem.FileSystem
+      yield* Effect.forEach([elsewhere, scratch], folder => fs.makeDirectory(folder))
+      const reader = yield* Ref.make<Option.Option<KnownProjectsReader>>(Option.none())
+      const kernel = yield* makeKernelWithBus([threadsPlugin, readsNothing]).pipe(Effect.provideService(KnownProjects, { reader }))
+      yield* kernel.invoke(projectsAdd, { path: notes })
+      yield* kernel.invoke(projectsAdd, { path: harness })
+      yield* kernel.invoke(projectsRemove, { path: harness })
+      yield* createThread(kernel, { title: 'Elsewhere', project: elsewhere })
+      yield* kernel.invoke(threadsCreateTemporary, { title: 'Scratch', project: scratch }).pipe(withInvocation(alice))
+
+      const read = yield* Ref.get(reader)
+      assert.isTrue(Option.isSome(read), 'the threads plugin hands the runtime its read')
+      const folders = Option.isSome(read) ? yield* read.value.pipe(withInvocation(bob)) : undefined
+      assert.deepStrictEqual(folders?.toSorted(), [elsewhere, harness, notes, scratch])
     }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
   )
 })

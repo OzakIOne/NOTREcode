@@ -6,6 +6,8 @@ import {
   FederationMount,
   FederationPeerClient,
   type JsonObject,
+  KnownProjects,
+  type KnownProjectsReader,
   LiveConfig,
   type LiveConfigShape,
   type PendingRestart,
@@ -285,6 +287,10 @@ const decodeJsonRecord = Schema.decodeUnknownOption(Schema.Record(Schema.String,
 /** A profile's resolved settings as the JSON document `config.resolve` reads a path from. */
 const profileJson = (config: ProfileConfig): JsonObject => Option.getOrElse(decodeJsonRecord(config), () => ({}))
 
+/** The folders this installation knows; `undefined` without the built-in that reads them, or when it cannot. */
+const knownProjects = (reader: Effect.Effect<Option.Option<KnownProjectsReader>>): Effect.Effect<ReadonlyArray<string> | undefined> =>
+  Effect.flatMap(reader, found => Option.getOrElse(found, () => Effect.succeed(undefined)))
+
 /**
  * Gives a plugin's setup the configuration of the generation it is built for, so a rebuilt built-in reads the new
  * `RuntimeConfig` (the kernel captured the boot one), and the host's lifetime, its locations and its server address.
@@ -486,6 +492,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       }
       const federationMount = yield* makeFederationMount
       const webAppMount = yield* makeWebAppMount
+      const knownProjectsReader = yield* Ref.make<Option.Option<KnownProjectsReader>>(Option.none())
       const hotOn = options.hot === true && profile !== 'worker'
       const info = yield* Ref.make<RuntimeInfo>({
         profile,
@@ -728,6 +735,8 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         Layer.succeed(FederationPeerClient, makePeerClient(Effect.provideContext(distributionPeerClient({ home: paths.home }), configFiles))),
         // Empty until the `web-app` built-in registers its page and session resolver; the server profile reads both.
         Layer.succeed(WebAppMount, webAppMount),
+        // Empty until the threads built-in registers its read of this installation's projects.
+        Layer.succeed(KnownProjects, { reader: knownProjectsReader }),
         // Paired installations reach the same peer app through the relay (`relay.pair`); empty until federation registers it.
         Layer.succeed(RelayPeerApp, {
           app: kernel =>
@@ -749,8 +758,12 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             running: currentConfig,
             project: paths.project,
             requested: Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_PROFILE'))),
-            // A trust store that cannot be read trusts nobody, so no other project's profile loads.
-            projects: Effect.orElseSucceed(trust.granted, () => []),
+            projects: PersonSettings.trustedProjects({
+              // A trust store that cannot be read grants nobody, so no other project's profile loads by a grant.
+              granted: Effect.orElseSucceed(trust.granted, () => []),
+              everyProject: trust.everyProject,
+              known: knownProjects(Ref.get(knownProjectsReader)),
+            }),
           }),
         ),
         approvedChangesLayer(issuer),

@@ -327,6 +327,8 @@ export interface TrustStoreShape {
   readonly status: (project: string) => Effect.Effect<TrustReport, TrustError>
   /** The projects a person granted trust to, by canonical path, whatever their state now. Read-only. */
   readonly granted: Effect.Effect<ReadonlyArray<string>, TrustError>
+  /** Whether every project is trusted without a grant: `trust.default: "trusted"` or NOTRECODE_TRUST_ALL. Read-only. */
+  readonly everyProject: Effect.Effect<boolean>
   /** Records a human grant pinned to the current fingerprint. */
   readonly grant: (input: { readonly project: string; readonly confirm: boolean }) => Effect.Effect<TrustReport, TrustError>
   /** Forgets the grant for a project. */
@@ -370,6 +372,19 @@ export interface WebAppMountShape {
 }
 
 export class WebAppMount extends Context.Service<WebAppMount, WebAppMountShape>()('notrecode/runtime/WebAppMount') {}
+
+/** The folders this installation knows, whoever asks; `undefined` when they cannot be read. */
+export type KnownProjectsReader = Effect.Effect<ReadonlyArray<string> | undefined>
+
+/**
+ * Where the built-in that keeps this installation's projects hands the runtime a read of them. Provided by the runtime
+ * unconditionally, empty until that built-in's setup fills it; read when a setting change concerns every project.
+ */
+export interface KnownProjectsShape {
+  readonly reader: Ref.Ref<Option.Option<KnownProjectsReader>>
+}
+
+export class KnownProjects extends Context.Service<KnownProjects, KnownProjectsShape>()('notrecode/runtime/KnownProjects') {}
 
 /** Builds the peer-facing app once the kernel exists; the federation built-in registers one at boot. */
 export type FederationAppFactory = (kernel: KernelShape) => MountedApp

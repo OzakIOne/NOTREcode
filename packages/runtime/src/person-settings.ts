@@ -296,8 +296,11 @@ interface ProfileChange {
 const profileChanges = Effect.fn('profile settings changes')(function* (options: {
   readonly store: ConfigStoreShape
   readonly project: string | null
-  /** The other projects whose profiles may load: a choice for the whole installation applies in each of them too. */
-  readonly projects: Effect.Effect<ReadonlyArray<string>>
+  /**
+   * The other projects whose profiles may load: a choice for the whole installation applies in each of them too.
+   * `undefined` when which projects are trusted cannot be known.
+   */
+  readonly projects: Effect.Effect<ReadonlyArray<string> | undefined>
   readonly target: ConfigTarget
   readonly before: JsonObject | undefined
   readonly after: JsonObject | undefined
@@ -310,10 +313,13 @@ const profileChanges = Effect.fn('profile settings changes')(function* (options:
   const settings = (over: ConfigStoreShape, name: string | undefined, project = own) => profileSettings({ store: over, project, name })
   /**
    * The other projects that keep profiles of their own: there a home profile resolves with their copy of it, or of
-   * one it builds on, beneath it. `undefined` when one of them cannot be listed; a folder that is gone keeps none.
+   * one it builds on, beneath it. `undefined` when the projects or one of their folders cannot be listed; a folder that
+   * is gone keeps none.
    */
   const keeping = Effect.fn('projects keeping profiles')(function* () {
-    const others = (yield* options.projects).filter(project => project !== own)
+    const projects = yield* options.projects
+    if (projects === undefined) return undefined
+    const others = projects.filter(project => project !== own)
     const listed = yield* Effect.forEach(others, project =>
       Effect.option(Effect.map(store.listProfiles({ project }), found => (found.length > 0 ? [project] : []))),
     )
@@ -349,6 +355,22 @@ const profileChanges = Effect.fn('profile settings changes')(function* (options:
   return changes.length === read.length ? changes : undefined
 })
 
+/**
+ * The projects whose own profiles load: those a person granted and, when every project is trusted, every project this
+ * installation knows. `undefined` when every project is trusted and the known ones cannot be read.
+ */
+const trustedProjects = Effect.fn('trusted projects')(function* (options: {
+  readonly granted: Effect.Effect<ReadonlyArray<string>>
+  readonly everyProject: Effect.Effect<boolean>
+  readonly known: Effect.Effect<ReadonlyArray<string> | undefined>
+}) {
+  const granted = yield* options.granted
+  if (!(yield* options.everyProject)) return granted
+  const known = yield* options.known
+
+  return known === undefined ? undefined : [...new Set([...granted, ...known])]
+})
+
 const catalogWithout = (catalog: ReadonlyArray<Marked>, key: string): ReadonlyArray<Marked> =>
   catalog.map(entry =>
     entry.personSettings === undefined ? entry : { ...entry, personSettings: entry.personSettings.filter(field => `${entry.id}.${field}` !== key) },
@@ -362,8 +384,8 @@ const guarded = (options: {
   readonly project: string | null
   /** The profile this process was started with (`NOTRECODE_PROFILE`). */
   readonly requested: string | undefined
-  /** The projects a person trusted, whose own profiles load there. None by default. */
-  readonly projects?: Effect.Effect<ReadonlyArray<string>>
+  /** The projects a person trusted, whose own profiles load there; `undefined` when they cannot be known. None by default. */
+  readonly projects?: Effect.Effect<ReadonlyArray<string> | undefined>
 }): ConfigStoreShape => {
   const { store, catalog } = options
   const refuse = (target: ConfigTarget, key: string) =>
@@ -475,6 +497,7 @@ export class PersonSettings {
   static readonly refusalOfChanges = refusalOfChanges
   static readonly tellChanged = tellChanged
   static readonly guarded = guarded
+  static readonly trustedProjects = trustedProjects
   static readonly relied = relied
   static readonly changedRelied = changedRelied
   static readonly question = question

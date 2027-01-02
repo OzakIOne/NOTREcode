@@ -26,7 +26,7 @@ import { onlyReadsFork } from './only-reads-fork.ts'
 import { replayApprovals } from './replay-approvals.ts'
 import { type ThreadChange, ThreadChanges } from './thread-changes.ts'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { HostLifetime } from '@notrecode/runtime-contracts/services'
+import { HostLifetime, KnownProjects } from '@notrecode/runtime-contracts/services'
 import { settled } from '@notrecode/runtime-contracts/settled'
 import { processState } from '@notrecode/kernel/process-state'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -130,7 +130,7 @@ import { ThreadSearch, ThreadSearchIndex } from './search.ts'
 import { readThreads } from './read-threads.ts'
 import { factsPage, makeStore, migrations, type ThreadsStore } from './store.ts'
 import type { makeMessageArchive, MessageArchive } from './message-archive.ts'
-import { checkRemoteProject, projectContributions, projectsMigrations } from './projects.ts'
+import { checkRemoteProject, everyProjectFolder, projectContributions, projectsMigrations } from './projects.ts'
 import { projectOperations } from './projects-contracts.ts'
 import { folderContributions, foldersMigrations } from './folders.ts'
 import { threadFolderOperations } from './folders-contracts.ts'
@@ -586,6 +586,9 @@ export const makePortableThreadsPlugin = (
     setup: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       yield* migrate({ plugin: 'threads', migrations: [...migrations, ...projectsMigrations, ...foldersMigrations] })
+      // The runtime compares a setting change that concerns every project in each folder this installation knows.
+      const known = yield* Effect.serviceOption(KnownProjects)
+      if (Option.isSome(known)) yield* Ref.set(known.value.reader, Option.some(everyProjectFolder(sql)))
       // Before any search answers: the entries of service messages hold the words a reader is shown. Once per database; a later start only reads the mark.
       yield* ThreadSearchIndex.holdShownWordsOnce(sql)
       const wordsReady = yield* Ref.make(options.search === 'like' ? false : yield* ThreadSearchIndex.prepare(sql))
