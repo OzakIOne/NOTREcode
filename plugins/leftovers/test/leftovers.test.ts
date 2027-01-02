@@ -14,6 +14,8 @@ import { Effect, FileSystem, Logger, Queue, Ref, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
 import {
   type Leftover,
+  type NotDue,
+  NotDueReports,
   type LeftoverOwner,
   leftoversLastCleanup,
   leftoversList,
@@ -84,6 +86,7 @@ const fixturePlugin = (
     readonly kinds?: ReadonlyArray<string>
     readonly reaps?: Queue.Queue<ReadonlyArray<string>>
     readonly entries?: ReadonlyArray<Leftover>
+    readonly notDue?: NotDue
     readonly archived?: boolean
     readonly callers?: Queue.Queue<Participant>
   } = {},
@@ -95,13 +98,14 @@ const fixturePlugin = (
       const kinds = options.kinds ?? ['fixture']
       const archived = options.archived === true
       const scan = (input: { readonly kind: string }) =>
-        Effect.succeed(
-          options.entries ?? [
+        Effect.succeed({
+          items: options.entries ?? [
             { ...item(`${input.kind}:a`), ...(archived ? { owner: ownedBy('archived'), path: `/w/${input.kind}:a` } : {}) },
             item(`${input.kind}:b`, false, 'a fixture blocker says why'),
             ...(archived ? [{ ...item(`${input.kind}:open`), owner: ownedBy('open') }] : []),
           ],
-        )
+          notDue: options.notDue ?? NotDueReports.none,
+        })
       return [
         whenLoaded(threadOwners),
         whenLoaded(contribute(leftoversScan).impl({ name: 'fixture', match: { keys: kinds }, run: scan })),
@@ -111,7 +115,7 @@ const fixturePlugin = (
             match: { keys: kinds },
             run: input =>
               Effect.gen(function* () {
-                const fresh = yield* scan(input)
+                const fresh = (yield* scan(input)).items
                 const removable = input.ids.filter(id => fresh.some(entry => entry.id === id && entry.removable))
                 yield* Ref.update(reaped, previous => [...previous, ...removable])
                 if (options.callers !== undefined) yield* Queue.offer(options.callers, (yield* CurrentInvocation).participant)
@@ -220,7 +224,7 @@ describe('leftovers', () => {
             contribute(leftoversScan).impl({
               name: 'fixture',
               match: { keys: ['sized'] },
-              run: () => Effect.succeed([{ ...item('sized:copy'), path: '/threads/copy' }]),
+              run: () => Effect.succeed({ items: [{ ...item('sized:copy'), path: '/threads/copy' }], notDue: NotDueReports.none }),
             }),
           ),
         ]),
@@ -282,10 +286,13 @@ describe('leftovers', () => {
               name: 'fixture',
               match: { keys: ['held'] },
               run: () =>
-                Effect.succeed([
-                  { ...item('held:copy'), path: '/threads/copy' },
-                  { ...item('owned:bookmark//repo#x'), kind: 'held', path: '/repo' },
-                ]),
+                Effect.succeed({
+                  items: [
+                    { ...item('held:copy'), path: '/threads/copy' },
+                    { ...item('owned:bookmark//repo#x'), kind: 'held', path: '/repo' },
+                  ],
+                  notDue: NotDueReports.none,
+                }),
             }),
           ),
         ]),
@@ -422,6 +429,8 @@ describe('leftovers', () => {
           listed: 3,
           removed: [{ id: 'workspace:a', title: 'title workspace:a', thread: 'Fix the login page', path: '/w/workspace:a' }],
           refused: [],
+          notDue: 0,
+          nextDueAt: null,
           freedBytes: 0,
           unmeasured: 1,
         },

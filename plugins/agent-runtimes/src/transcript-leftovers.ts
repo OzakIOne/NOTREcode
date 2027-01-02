@@ -1,19 +1,30 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversScan, leftoversReap, type Leftover } from '@notrecode/runtime-contracts/leftovers'
+import { leftoverFailure, leftoversScan, leftoversReap, NotDueReports, type Leftover } from '@notrecode/runtime-contracts/leftovers'
 import { Clock, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { expireTranscript, convertTranscript, lockProfile, managedProfile, readerPrefix, staleMarker, transcriptFiles } from './transcript-files.ts'
 
 import { KeeperClient } from './keeper/client.ts'
 import type { TranscriptSettings } from './transcript-settings.ts'
 
-export const transcriptAction = (settings: TranscriptSettings, entry: { session: string; archive: boolean }, days: number, grace: number) => {
-  const compress = settings.claudeCompressDays
-  const expire = settings.claudeDeleteDays
-  if (!compress || settings.claudeTranscriptPins?.includes(entry.session) || days < Math.max(grace, compress)) return
-  if (!entry.archive) return 'compress'
-  return expire !== undefined && expire > compress && days >= expire ? 'delete' : undefined
+/** What the retention settings say about one stored transcript: what a clean-up does with it now, and from which age. */
+export class TranscriptRetention {
+  /** `compress` or `delete` once the transcript is old enough; undefined while its thread or its age keeps it. */
+  static readonly action = (settings: TranscriptSettings, entry: { session: string; archive: boolean }, days: number, grace: number) => {
+    const compress = settings.claudeCompressDays
+    const expire = settings.claudeDeleteDays
+    if (!compress || settings.claudeTranscriptPins?.includes(entry.session) || days < Math.max(grace, compress)) return
+    if (!entry.archive) return 'compress'
+    return expire !== undefined && expire > compress && days >= expire ? 'delete' : undefined
+  }
+
+  /**
+   * The age in days `action` waits for: its own retention setting, never less than the grace period, so a clean-up can
+   * name the day a kept-back transcript becomes due.
+   */
+  static readonly dueInDays = (settings: TranscriptSettings, entry: { archive: boolean }, grace: number) =>
+    Math.max(grace, settings.claudeCompressDays ?? 0, entry.archive ? (settings.claudeDeleteDays ?? 0) : 0)
 }
 
 const Accounts = Schema.Array(
@@ -22,7 +33,7 @@ const Accounts = Schema.Array(
 const accounts = Schema.decodeUnknownEffect(Accounts)
 export const transcriptLeftovers = (home: string, settings: TranscriptSettings, fs: FileSystem.FileSystem, path: Path.Path) => {
   const visit = Effect.fn('transcript leftovers')(function* (input: typeof leftoversScan.input.Type, selected?: ReadonlySet<string>) {
-    if (!settings.claudeCompressDays || input.thread != null || input.project !== null) return []
+    if (!settings.claudeCompressDays || input.thread != null || input.project !== null) return { items: [], notDue: NotDueReports.none }
     const kernel = yield* Kernel
     const profiles = yield* accounts(yield* kernel.invokeEncoded('accounts.list', { kind: 'claude', host: 'local' }))
     return yield* visitTranscripts(home, settings, profiles, input, selected).pipe(
@@ -39,7 +50,7 @@ export const transcriptLeftovers = (home: string, settings: TranscriptSettings, 
         match,
         run: input =>
           Effect.gen(function* () {
-            const done = new Set((yield* visit(input, new Set(input.ids))).map(row => row.id))
+            const done = new Set((yield* visit(input, new Set(input.ids))).items.map(row => row.id))
 
             return input.ids.map(id => ({
               id,
@@ -66,8 +77,10 @@ export const visitTranscripts = Effect.fn('transcript profiles inspect')(functio
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const rows: Leftover[] = []
+  // The transcripts their own retention keeps for now, each with the moment it becomes due.
+  const waiting: Array<number> = []
   const compress = settings.claudeCompressDays
-  if (!compress || input.thread != null || input.project !== null) return rows
+  if (!compress || input.thread != null || input.project !== null) return { items: rows, notDue: NotDueReports.none }
   const now = yield* Clock.currentTimeMillis
   const busy = Effect.fnUntraced(function* (accountId: string) {
     // Older builds never wrote reader markers. Unknown records may still represent a live CLI.
@@ -118,7 +131,11 @@ export const visitTranscripts = Effect.fn('transcript profiles inspect')(functio
           entries,
           entry =>
             Effect.gen(function* () {
-              const action = transcriptAction(settings, entry, (now - entry.time) / 86400000, input.olderThanDays)
+              const action = TranscriptRetention.action(settings, entry, (now - entry.time) / 86400000, input.olderThanDays)
+              // A pinned or ambiguous transcript waits for something other than a date: only age is dated here.
+              const young = (now - entry.time) / 86400000 < TranscriptRetention.dueInDays(settings, entry, input.olderThanDays)
+              if (!action && young && !ambiguous.has(entry.session) && !settings.claudeTranscriptPins?.includes(entry.session))
+                waiting.push(entry.time + TranscriptRetention.dueInDays(settings, entry, input.olderThanDays) * 86400000)
               if (!action || ambiguous.has(entry.session)) return
               const id = ['claude-transcript', action, account.id, entry.session, entry.stamp].join(':')
               if (selected) {
@@ -145,5 +162,5 @@ export const visitTranscripts = Effect.fn('transcript profiles inspect')(functio
     { discard: true },
   )
 
-  return rows
+  return { items: rows, notDue: NotDueReports.at(waiting) }
 })

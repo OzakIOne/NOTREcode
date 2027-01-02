@@ -284,7 +284,7 @@ describe('turn-end delivery under a keeper', () => {
           // Since 3bec9d53 ("contribute keeper cleanup to Leftovers") a start no longer deletes a settled run's spool:
           // it is a leftover, listed behind the grace period and removed only when a person asks for it.
           const criteria = { kind: 'keeper-spool', project: null, olderThanDays: 0 }
-          const rows = yield* kernel.invoke(leftoversScan, criteria)
+          const rows = (yield* kernel.invoke(leftoversScan, criteria)).items
           const row = rows.find(item => item.id.startsWith(`keeper-spool:${done.runId}:`))
           if (row === undefined) return yield* Effect.die(new Error('a settled run’s spool is not listed as a leftover'))
           assert.isTrue(yield* fs.exists(spool), 'the start listed it and removed nothing')

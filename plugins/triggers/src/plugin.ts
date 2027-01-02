@@ -21,6 +21,7 @@ import {
   leftoversRelease,
   leftoversReleaseCheck,
   leftoversScan,
+  NotDueReports,
   type Outcome,
   type OwnedRecord,
 } from '@notrecode/leftovers/contracts'
@@ -1174,7 +1175,12 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
           contribute(leftoversScan).impl({
             name: 'triggers',
             match: { keys: ['trigger'] },
-            run: input => scanWakes(input.thread ?? null).pipe(Effect.mapError(leftoverFailure)),
+            // A wake of an archived thread is due at once: what keeps one is its thread, never a grace period.
+            run: input =>
+              scanWakes(input.thread ?? null).pipe(
+                Effect.map(items => ({ items, notDue: NotDueReports.none })),
+                Effect.mapError(leftoverFailure),
+              ),
           }),
           contribute(leftoversReap).impl({
             name: 'triggers',

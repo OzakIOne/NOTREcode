@@ -113,7 +113,15 @@ const standIns = (fixtures: Fixtures) =>
             contribute(leftoversList).impl({
               name: 'copies',
               strength: 'default',
-              run: () => Effect.succeed({ items: [...(fixtures.leftovers ?? [])], kinds: [], overBudget: [], asOf: 0, cached: false }),
+              run: () =>
+                Effect.succeed({
+                  items: [...(fixtures.leftovers ?? [])],
+                  kinds: [],
+                  overBudget: [],
+                  notDue: { count: 0, nextAt: null },
+                  asOf: 0,
+                  cached: false,
+                }),
             }),
             contribute(leftoversRemove).impl({
               name: 'copies',

@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { Host } from '@notrecode/host/host'
-import { transcriptAction, visitTranscripts } from '../src/transcript-leftovers.ts'
+import { TranscriptRetention, visitTranscripts } from '../src/transcript-leftovers.ts'
 import { TranscriptFreeFloor, convertTranscript, holdTranscript, transcriptFiles, lockProfile } from '../src/transcript-files.ts'
 
 /** The tests' temporary folder may be a small tmpfs: the free-space floor has a test of its own below. */
@@ -57,14 +57,14 @@ it('requires separate opt-ins, honors pins and never deletes uncompressed histor
   const archive = { ...plain, archive: true }
   const compress = { claudeCompressDays: 7 }
   const expire = { ...compress, claudeDeleteDays: 30 }
-  assert.isUndefined(transcriptAction({}, plain, 40, 0))
-  assert.isUndefined(transcriptAction(compress, archive, 40, 0))
-  assert.isUndefined(transcriptAction(expire, plain, 8, 10))
-  assert.strictEqual(transcriptAction(expire, plain, 40, 0), 'compress')
-  assert.isUndefined(transcriptAction(expire, archive, 29, 0))
-  assert.strictEqual(transcriptAction(expire, archive, 30, 0), 'delete')
-  assert.isUndefined(transcriptAction({ ...expire, claudeDeleteDays: 7 }, archive, 40, 0))
-  for (const item of [plain, archive]) assert.isUndefined(transcriptAction({ ...expire, claudeTranscriptPins: ['a'] }, item, 40, 0))
+  assert.isUndefined(TranscriptRetention.action({}, plain, 40, 0))
+  assert.isUndefined(TranscriptRetention.action(compress, archive, 40, 0))
+  assert.isUndefined(TranscriptRetention.action(expire, plain, 8, 10))
+  assert.strictEqual(TranscriptRetention.action(expire, plain, 40, 0), 'compress')
+  assert.isUndefined(TranscriptRetention.action(expire, archive, 29, 0))
+  assert.strictEqual(TranscriptRetention.action(expire, archive, 30, 0), 'delete')
+  assert.isUndefined(TranscriptRetention.action({ ...expire, claudeDeleteDays: 7 }, archive, 40, 0))
+  for (const item of [plain, archive]) assert.isUndefined(TranscriptRetention.action({ ...expire, claudeTranscriptPins: ['a'] }, item, 40, 0))
 })
 
 it.live('rechecks profile ownership, readers, pins and archive expiry on a fresh receipt', () =>
@@ -84,24 +84,24 @@ it.live('rechecks profile ownership, readers, pins and archive expiry on a fresh
     const compress = { claudeCompressDays: 7 }
     const expire = { ...compress, claudeDeleteDays: 30 }
     const scan = visitTranscripts(home, compress, [{ account }], criteria)
-    const receipt = new Set((yield* scan).map(item => item.id))
+    const receipt = new Set((yield* scan).items.map(item => item.id))
     assert.strictEqual(receipt.size, 1)
-    assert.isEmpty(yield* visitTranscripts(home, compress, [{ account: { ...account, host: 'remote' } }], criteria, receipt))
-    assert.isEmpty(yield* visitTranscripts(home, { ...compress, claudeTranscriptPins: [session] }, [{ account }], criteria, receipt))
+    assert.isEmpty((yield* visitTranscripts(home, compress, [{ account: { ...account, host: 'remote' } }], criteria, receipt)).items)
+    assert.isEmpty((yield* visitTranscripts(home, { ...compress, claudeTranscriptPins: [session] }, [{ account }], criteria, receipt)).items)
     yield* Effect.scoped(
       Effect.gen(function* () {
         yield* holdTranscript(home, profileDir, [])
-        assert.isEmpty(yield* visitTranscripts(home, compress, [{ account }], criteria, receipt))
+        assert.isEmpty((yield* visitTranscripts(home, compress, [{ account }], criteria, receipt)).items)
       }),
     )
     assert.isTrue(yield* fs.exists(file))
-    assert.lengthOf(yield* visitTranscripts(home, compress, [{ account }], criteria, receipt), 1)
-    assert.isEmpty(yield* scan)
+    assert.lengthOf((yield* visitTranscripts(home, compress, [{ account }], criteria, receipt)).items, 1)
+    assert.isEmpty((yield* scan).items)
     assert.isFalse(yield* fs.exists(file))
-    const deletion = new Set((yield* visitTranscripts(home, expire, [{ account }], criteria)).map(item => item.id))
+    const deletion = new Set((yield* visitTranscripts(home, expire, [{ account }], criteria)).items.map(item => item.id))
     assert.strictEqual(deletion.size, 1)
-    assert.isEmpty(yield* visitTranscripts(home, compress, [{ account }], criteria, deletion))
-    assert.lengthOf(yield* visitTranscripts(home, expire, [{ account }], criteria, deletion), 1)
+    assert.isEmpty((yield* visitTranscripts(home, compress, [{ account }], criteria, deletion)).items)
+    assert.lengthOf((yield* visitTranscripts(home, expire, [{ account }], criteria, deletion)).items, 1)
     assert.isEmpty(yield* fs.readDirectory(dir))
   }).pipe(Effect.scoped, anyDisk, Effect.provide(NodeServices.layer)),
 )
@@ -186,11 +186,11 @@ it.live('a process killed at any step of retention leaves nothing that blocks th
     const criteria = { kind: 'claude-transcript', project: null, olderThanDays: 7 }
     const scan = visitTranscripts(home, { claudeCompressDays: 7 }, [{ account }], criteria)
     yield* fs.utimes(file, 1000, 1000)
-    assert.isEmpty(yield* scan)
+    assert.isEmpty((yield* scan).items)
     yield* fs.writeFileString(path.join(reader, 'owner'), gonePid)
-    const receipt = new Set((yield* scan).map(item => item.id))
+    const receipt = new Set((yield* scan).items.map(item => item.id))
     assert.strictEqual(receipt.size, 1)
-    assert.lengthOf(yield* visitTranscripts(home, { claudeCompressDays: 7 }, [{ account }], criteria, receipt), 1)
+    assert.lengthOf((yield* visitTranscripts(home, { claudeCompressDays: 7 }, [{ account }], criteria, receipt)).items, 1)
     assert.isFalse(yield* fs.exists(reader))
     assert.isFalse(yield* fs.exists(file))
   }).pipe(Effect.scoped, anyDisk, Effect.provide(NodeServices.layer)),
@@ -211,7 +211,7 @@ it.live('a session opened before markers named their process keeps its marker an
     const account = { id: 'test', kind: 'claude', host: 'local', profileDir: profile }
     const visit = (receipt?: ReadonlySet<string>) =>
       visitTranscripts(home, { claudeCompressDays: 7 }, [{ account }], { kind: 'claude-transcript', project: null, olderThanDays: 7 }, receipt)
-    const receipt = new Set((yield* visit()).map(item => item.id))
+    const receipt = new Set((yield* visit()).items.map(item => item.id))
     assert.strictEqual(receipt.size, 1)
 
     // The earlier version's marker is an empty folder: old enough, it alone would count as left behind.
@@ -222,14 +222,14 @@ it.live('a session opened before markers named their process keeps its marker an
     const record = path.join(keepers, 'open-session.json')
     yield* fs.makeDirectory(keepers, { recursive: true })
     yield* fs.writeFileString(record, '{}')
-    assert.isEmpty(yield* visit())
-    assert.isEmpty(yield* visit(receipt))
+    assert.isEmpty((yield* visit()).items)
+    assert.isEmpty((yield* visit(receipt)).items)
     assert.isTrue(yield* fs.exists(reader))
     assert.strictEqual(yield* fs.readFileString(file), data)
 
     // Once the session ended and its record is gone, the same marker no longer blocks the clean-up.
     yield* fs.remove(record)
-    assert.lengthOf(yield* visit(receipt), 1)
+    assert.lengthOf((yield* visit(receipt)).items, 1)
     assert.isFalse(yield* fs.exists(reader))
     assert.isFalse(yield* fs.exists(file))
   }).pipe(Effect.scoped, anyDisk, Effect.provide(NodeServices.layer)),

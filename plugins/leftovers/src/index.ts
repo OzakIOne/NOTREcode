@@ -5,6 +5,7 @@ export {
   leftoversOwn,
   leftoversReap,
   leftoversScan,
+  NotDueReports,
   type Outcome,
   type OwnedRecord,
 } from './contracts.ts'

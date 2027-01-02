@@ -1,7 +1,7 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoverFailure, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
+import { leftoverFailure, leftoversReap, leftoversScan, NotDueReports } from '@notrecode/leftovers/contracts'
 import type { Leftover, Outcome } from '@notrecode/leftovers/contracts'
 import { Clock, Effect } from 'effect'
 import { runsStop, runsList } from './contracts.ts'
@@ -26,7 +26,7 @@ const scan = (criteria: Criteria) =>
     const only = criteria.thread ?? null
     const runs = yield* kernel.invoke(runsList, { states: [...parkedStates], limit: 1000, ...(only === null ? {} : { threadId: only }) })
 
-    return runs
+    const items = runs
       .filter(run => only !== null || run.updatedAt <= cutoff)
       .map((run): Leftover => ({
         id: `run:${run.runId}`,
@@ -39,12 +39,17 @@ const scan = (criteria: Criteria) =>
         owner: { thread: run.threadId, by: null, test: false, pid: null, since: run.createdAt },
         ownerGone: false,
       }))
+
+    // A run parked for less than the grace period may still resume: it is not due yet, and says from when it is.
+    const waiting = only === null ? runs.filter(run => run.updatedAt > cutoff) : []
+
+    return { items, notDue: NotDueReports.from(waiting.map(run => run.updatedAt), criteria.olderThanDays) }
   }).pipe(Effect.withSpan('leftovers scan runs'), Effect.mapError(leftoverFailure))
 
 const reap = (input: { readonly ids: ReadonlyArray<string> } & Criteria) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
-    const fresh = yield* scan(input)
+    const fresh = (yield* scan(input)).items
     const byId = new Map(fresh.map(item => [item.id, item]))
     return yield* Effect.forEach(
       input.ids,

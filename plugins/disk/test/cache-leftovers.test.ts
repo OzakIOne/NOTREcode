@@ -31,7 +31,7 @@ it.live('revalidates vanished projects and idle versions under the writer lock',
       }),
     ])
     const criteria = { project: null, olderThanDays: 0 }
-    const scan = (kind: string) => kernel.invoke(leftoversScan, { ...criteria, kind })
+    const scan = (kind: string) => Effect.map(kernel.invoke(leftoversScan, { ...criteria, kind }), result => result.items)
     const reap = (kind: string, ids: string[]) => kernel.invoke(leftoversReap, { ...criteria, kind, ids })
     const missing = path.join(home, 'gone')
     const write = (project: string) => fs.writeFileString(path.join(cli, ContentHash.short(project) + '.json'), JSON.stringify({ format: 12, project }))

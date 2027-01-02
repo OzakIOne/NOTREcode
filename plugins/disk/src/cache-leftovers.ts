@@ -2,7 +2,7 @@ import { Host } from '@notrecode/host'
 import { contribute } from '@notrecode/kernel/contribution'
 import { ContentHash } from '@notrecode/kernel/hash'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { leftoversScan, leftoversReap, leftoverFailure, type Leftover } from '@notrecode/leftovers/contracts'
+import { leftoversScan, leftoversReap, leftoverFailure, NotDueReports, type Leftover } from '@notrecode/leftovers/contracts'
 import { Clock, Effect, FileSystem, Option, Path, Schema } from 'effect'
 
 const manifest = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ format: Schema.Literal(12), project: Schema.String })))
@@ -77,9 +77,12 @@ export const cacheLeftovers = (home: string, fs: FileSystem.FileSystem, path: Pa
   })
   const scan = Effect.fn('disk cache scan')(function* (input: Criteria) {
     const rows: Leftover[] = []
-    if (input.thread != null || input.project !== null) return rows
+    // The entries the grace period still keeps, with the date each becomes due.
+    const waiting: Array<number> = []
+    if (input.thread != null || input.project !== null) return { items: rows, notDue: NotDueReports.at(waiting) }
     const dir = directory(input.kind)
-    if (!(yield* fs.exists(dir)) || (yield* fs.lstat(root)).type !== 'Directory' || (yield* fs.lstat(dir)).type !== 'Directory') return rows
+    if (!(yield* fs.exists(dir)) || (yield* fs.lstat(root)).type !== 'Directory' || (yield* fs.lstat(dir)).type !== 'Directory')
+      return { items: rows, notDue: NotDueReports.at(waiting) }
     const all = yield* Effect.forEach(yield* fs.readDirectory(dir), name => inspect(input, name).pipe(Effect.orElseSucceed(() => undefined)))
     const files = all.filter(item => item !== undefined).sort((a, b) => a.time - b.time || a.name.localeCompare(b.name))
     const now = yield* Clock.currentTimeMillis
@@ -87,6 +90,7 @@ export const cacheLeftovers = (home: string, fs: FileSystem.FileSystem, path: Pa
     let total = files.reduce((sum, item) => sum + item.bytes, 0)
     for (const item of files) {
       const days = (now - item.time) / 86400000
+      if (item.idle && days < input.olderThanDays) waiting.push(item.time + input.olderThanDays * 86400000)
       if (!item.idle || days < input.olderThanDays || (days < (limits.cacheDays ?? input.olderThanDays) && total <= (limit ?? Infinity))) continue
       rows.push({
         id: item.id,
@@ -104,7 +108,7 @@ export const cacheLeftovers = (home: string, fs: FileSystem.FileSystem, path: Pa
       total -= item.bytes
     }
 
-    return rows
+    return { items: rows, notDue: NotDueReports.at(waiting) }
   })
   const match = { keys: ['node-compile', 'cli-commands'] }
   return [
@@ -115,7 +119,7 @@ export const cacheLeftovers = (home: string, fs: FileSystem.FileSystem, path: Pa
         match,
         run: input =>
           Effect.gen(function* () {
-            const fresh = new Map((yield* scan(input)).map(item => [item.id, item]))
+            const fresh = new Map((yield* scan(input)).items.map(item => [item.id, item]))
             return yield* Effect.forEach(input.ids, id =>
               Effect.gen(function* () {
                 const file = fresh.get(id)?.path

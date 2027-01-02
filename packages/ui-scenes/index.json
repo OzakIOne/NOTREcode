@@ -17404,6 +17404,10 @@
                 ],
                 "kinds": [],
                 "overBudget": [],
+                "notDue": {
+                  "count": 0,
+                  "nextAt": null
+                },
                 "asOf": 1796490000000,
                 "cached": false
               }
@@ -17700,6 +17704,10 @@
                 ],
                 "kinds": [],
                 "overBudget": [],
+                "notDue": {
+                  "count": 0,
+                  "nextAt": null
+                },
                 "asOf": 1796490000000,
                 "cached": false
               }
@@ -28532,6 +28540,10 @@
                   }
                 ],
                 "overBudget": [],
+                "notDue": {
+                  "count": 0,
+                  "nextAt": null
+                },
                 "asOf": 1765999760000,
                 "cached": false
               }
@@ -28767,6 +28779,10 @@
                   }
                 ],
                 "overBudget": [],
+                "notDue": {
+                  "count": 0,
+                  "nextAt": null
+                },
                 "asOf": 1765999760000,
                 "cached": false
               }
@@ -28847,6 +28863,10 @@
                   }
                 ],
                 "overBudget": [],
+                "notDue": {
+                  "count": 0,
+                  "nextAt": null
+                },
                 "asOf": 1765999760000,
                 "cached": false
               }
@@ -29258,10 +29278,12 @@
                       "message": "a process works in its folder"
                     }
                   ],
+                  "notDue": 5,
+                  "nextDueAt": 1767009600000,
                   "freedBytes": 1288490188,
                   "unmeasured": 0
                 },
-                "summary": "Last automatic clean-up today 18:06: looked at 41 leftovers, removed 3 (1.2 GB freed), could not remove 1."
+                "summary": "Last automatic clean-up today 18:06: looked at 41 leftovers, removed 3 (1.2 GB freed), could not remove 1; 5 leftovers not due yet, the next is due on Dec 29."
               }
             }
           }
@@ -29308,10 +29330,12 @@
                       "message": "a process works in its folder"
                     }
                   ],
+                  "notDue": 5,
+                  "nextDueAt": 1767009600000,
                   "freedBytes": 1288490188,
                   "unmeasured": 0
                 },
-                "summary": "Last automatic clean-up today 18:06: looked at 41 leftovers, removed 3 (1.2 GB freed), could not remove 1."
+                "summary": "Last automatic clean-up today 18:06: looked at 41 leftovers, removed 3 (1.2 GB freed), could not remove 1; 5 leftovers not due yet, the next is due on Dec 29."
               }
             }
           }

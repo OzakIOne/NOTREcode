@@ -2,7 +2,7 @@ import { processState } from '@notrecode/kernel/process-state'
 import { contribute, type EachContribution } from '@notrecode/kernel/contribution'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { type Leftover, leftoverFailure, LeftoverOwner, leftoversReap, leftoversScan, type Outcome } from '@notrecode/leftovers/contracts'
+import { type Leftover, leftoverFailure, LeftoverOwner, leftoversReap, leftoversScan, NotDueReports, type Outcome } from '@notrecode/leftovers/contracts'
 import { Clock, Config, Effect, type FileSystem, Option, type Path, Redacted, Schema, Semaphore } from 'effect'
 import { Base64 } from 'effect/encoding'
 import { GitCommandFailed } from './command-errors.ts'
@@ -456,12 +456,13 @@ export const makePullRequestFetch = ({ fs, path, git: runner, ledgerFile }: Pull
       const now = yield* Clock.currentTimeMillis
       const entries = yield* editLedger(entries => entries)
       const only = criteria.thread ?? null
-      const due = entries.filter(
-        entry =>
-          (only === null ? isLeftover(entry, now, criteria.olderThanDays) : entry.owner?.thread === only) &&
-          (criteria.project === null || entry.root === criteria.project || entry.root.startsWith(`${criteria.project}/`)),
+      const inScope = entries.filter(
+        entry => criteria.project === null || entry.root === criteria.project || entry.root.startsWith(`${criteria.project}/`),
       )
-      return yield* Effect.forEach(
+      const due = inScope.filter(entry => (only === null ? isLeftover(entry, now, criteria.olderThanDays) : entry.owner?.thread === only))
+      // A refs row read inside the grace period waits for it: an open pull request nobody stopped reading is not due yet.
+      const waiting = only === null ? inScope.filter(entry => !isLeftover(entry, now, criteria.olderThanDays)) : []
+      const rows = yield* Effect.forEach(
         due,
         entry =>
           Effect.gen(function* () {
@@ -494,6 +495,8 @@ export const makePullRequestFetch = ({ fs, path, git: runner, ledgerFile }: Pull
           }),
         { concurrency: 4 },
       )
+
+      return { items: rows, notDue: NotDueReports.from(waiting.map(entry => entry.fetchedAt), criteria.olderThanDays) }
     }).pipe(Effect.withSpan('leftovers scan pull-request refs'), Effect.mapError(leftoverFailure))
 
   /** Deletes the refs of the ids a fresh scan still lists, then drops their ledger rows; everything else is reported. */
@@ -504,7 +507,7 @@ export const makePullRequestFetch = ({ fs, path, git: runner, ledgerFile }: Pull
     readonly thread?: string | null | undefined
   }) =>
     Effect.gen(function* () {
-      const fresh = yield* scan(input)
+      const fresh = (yield* scan(input)).items
       const listed = new Set(fresh.map(row => row.id))
       const entries = yield* editLedger(entries => entries)
       const outcomes = yield* Effect.forEach(input.ids, id =>

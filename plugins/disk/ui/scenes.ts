@@ -117,6 +117,7 @@ const leftovers = {
       ],
       kinds: [],
       overBudget: [],
+      notDue: { count: 0, nextAt: null },
       asOf: at,
       cached: false,
     },
