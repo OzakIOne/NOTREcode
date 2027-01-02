@@ -7,8 +7,8 @@ import { writeRecording } from '@notrecode/cli-testing/scrub'
 
 /**
  * The hand-shaped recordings under `artifacts/` that no other test regenerates: the models evidence (accounts,
- * providers, a bad key), `presence` and the `notre page` refusal path. `runs storage` lives with the runs plugin
- * (`plugins/runs/test/runs-storage.test.ts`). Each case drives the real CLI on a
+ * providers, a bad key), `presence`, the `notre page` refusal path and the `agents templates` listing. `runs storage`
+ * lives with the runs plugin (`plugins/runs/test/runs-storage.test.ts`). Each case drives the real CLI on a
  * scratch home and compares the committed transcript line for line, so drift goes red instead of aging silently.
  * `README.md` next to them states the convention; a normal run never rewrites, `NOTRECODE_SCREENSHOTS=1` does.
  */
@@ -44,6 +44,7 @@ interface Homes {
   readonly badKey: Scratch
   readonly noAccount: Scratch
   readonly presence: Scratch
+  readonly template: Scratch
 }
 
 const artifactCases = (homes: Homes) => {
@@ -56,6 +57,7 @@ const artifactCases = (homes: Homes) => {
   const badKey = at(homes.badKey)
   const noAccount = at(homes.noAccount)
   const presence = at(homes.presence)
+  const template = at(homes.template)
 
   const modelsProviders = Effect.gen(function* () {
     return transcript([
@@ -134,12 +136,25 @@ const artifactCases = (homes: Homes) => {
     ])
   })
 
-  return { modelsProviders, modelsBadKey, presenceSession, pageRefusal }
+  const agentsTemplates = Effect.gen(function* () {
+    // Two accounts nobody owns, and the roles the product ships: a shipped route never pins an account, so the listing
+    // names the models and the reason none of them can be called, and never an account of whoever recorded it.
+    const madeUp = JSON.stringify([
+      { id: 'work-a', provider: 'anthropic', apiKey: 'secret:ANTHROPIC_API_KEY' },
+      { id: 'personal-b', provider: 'openai', apiKey: 'secret:OPENAI_API_KEY' },
+    ])
+    return transcript([
+      line(`NOTRECODE_HOME=<scratch> notre config set models.accounts '${madeUp}'`, yield* template(['config', 'set', 'models.accounts', madeUp])),
+      line('NOTRECODE_HOME=<scratch> notre agents templates', yield* template(['agents', 'templates'])),
+    ])
+  })
+
+  return { modelsProviders, modelsBadKey, presenceSession, pageRefusal, agentsTemplates }
 }
 
 describe('hand-recorded CLI evidence stays true', () => {
   it.live(
-    'regenerates and compares models, presence and the page refusal transcripts',
+    'regenerates and compares models, presence, the page refusal and the agent templates transcripts',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -150,6 +165,7 @@ describe('hand-recorded CLI evidence stays true', () => {
           badKey: yield* scratch,
           noAccount: yield* scratch,
           presence: yield* scratch,
+          template: yield* scratch,
         }
         const pages = artifactCases(homes)
         const presence = yield* pages.presenceSession
@@ -158,13 +174,16 @@ describe('hand-recorded CLI evidence stays true', () => {
           ['models-bad-key', yield* pages.modelsBadKey],
           ['presence-session', presence.text],
           ['page-cli-refusal', yield* pages.pageRefusal],
+          ['agents-templates', yield* pages.agentsTemplates],
         ]
         const replacements: ReadonlyArray<readonly [string, string]> = [
           [presence.thread, '<thread>'],
-          ...[homes.catalog, homes.configured, homes.badKey, homes.noAccount, homes.presence].flatMap((home): ReadonlyArray<readonly [string, string]> => [
-            [home.home, '<scratch>'],
-            [home.root, '<scratch>'],
-          ]),
+          ...[homes.catalog, homes.configured, homes.badKey, homes.noAccount, homes.presence, homes.template].flatMap(
+            (home): ReadonlyArray<readonly [string, string]> => [
+              [home.home, '<scratch>'],
+              [home.root, '<scratch>'],
+            ],
+          ),
         ]
         const appArtifacts = path.resolve(import.meta.dirname, '..', 'artifacts')
         const pluginArtifacts = (plugin: string) => path.resolve(import.meta.dirname, '..', '..', '..', 'plugins', plugin, 'artifacts')
@@ -175,7 +194,9 @@ describe('hand-recorded CLI evidence stays true', () => {
               ? pluginArtifacts('webmcp')
               : name.startsWith('presence-')
                 ? pluginArtifacts('presence')
-                : appArtifacts
+                : name.startsWith('agents-')
+                  ? pluginArtifacts('agents')
+                  : appArtifacts
         const capture = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')))
         const mismatches: Array<string> = []
         for (const [name, raw] of cases) {

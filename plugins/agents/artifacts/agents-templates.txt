@@ -1,52 +1,40 @@
-$ notre agents templates
+$ NOTRECODE_HOME=<scratch> notre config set models.accounts '[{"id":"work-a","provider":"anthropic","apiKey":"secret:ANTHROPIC_API_KEY"},{"id":"personal-b","provider":"openai","apiKey":"secret:OPENAI_API_KEY"}]'
+models.accounts = [{"id":"work-a","provider":"anthropic","apiKey":"secret:ANTHROPIC_API_KEY"},{"id":"personal-b","provider":"openai","apiKey":"secret:OPENAI_API_KEY"}]  [installation: <scratch>/config.json]
+Saved. A running `notre serve` picks it up by itself; add --remote to have it confirm.
+
+$ NOTRECODE_HOME=<scratch> notre agents templates
 designer	designer	high	ready false
-  missing	anthropic/claude-opus-5-5 @ claude-work	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	anthropic/claude-opus-5-5	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	anthropic/claude-opus-5-6	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 ui-reviewer	reviewer	high	ready false
-  missing	anthropic/claude-opus-5-5 @ claude-work	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	anthropic/claude-opus-5-5	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	anthropic/claude-opus-5-6	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 planner	planner	high	ready false
-  missing	anthropic/claude-opus-5-5 @ claude-work	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	anthropic/claude-opus-5-5	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.2-sol @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.2-sol @ codex-alan2	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.1-terra @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	anthropic/claude-opus-5-6	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.2-sol	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-sol	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6-sol	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-terra	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 executor	executor	high	ready false
-  missing	opencode-go/deepseek-v4.1-flash @ opencode-go-alan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
   missing	opencode-go/deepseek-v4.1-flash	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.1-terra @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-terra	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 cheap-executor	executor	medium	ready false
-  missing	opencode-go/deepseek-v4.1-flash @ opencode-go-alan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
   missing	opencode-go/deepseek-v4.1-flash	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6-luna @ codex-alan2	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6-luna	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 reconciler	executor	high	ready false
-  missing	openai/gpt-6.1-terra @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-terra	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 reviewer	reviewer	high	ready false
-  missing	anthropic/claude-opus-5-5 @ claude-work	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	anthropic/claude-opus-5-5	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.1-terra @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	anthropic/claude-opus-5-6	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-terra	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 researcher	researcher	medium	ready false
-  missing	openai/gpt-6.1-terra @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	opencode-go/deepseek-v4.1-flash @ opencode-go-alan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-terra	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
   missing	opencode-go/deepseek-v4.1-flash	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 qa-tester	qa-tester	medium	ready false
-  missing	opencode-go/deepseek-v4.1-flash @ opencode-go-alan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
   missing	opencode-go/deepseek-v4.1-flash	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.1-terra @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-terra	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 drawer	drawer	medium	ready false
-  missing	openai/gpt-6.1-terra @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	opencode-go/deepseek-v4.1-flash @ opencode-go-alan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-terra	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
   missing	opencode-go/deepseek-v4.1-flash	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
 lead		high	ready false
-  missing	anthropic/claude-opus-5-5 @ claude-work	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	anthropic/claude-opus-5-5	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.2-sol @ codex-evealan	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-  missing	openai/gpt-6.2-sol @ codex-alan2	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-
-$ notre agents save --agent.handle builder --create --from executor
-error: none of the Executor template's routes can be called on this install
-hint: Set up one of opencode-go/deepseek-v4.1-flash @ opencode-go-alan, opencode-go/deepseek-v4.1-flash, openai/gpt-6.1-terra @ codex-evealan: no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
-
-$ notre agents save --agent.handle diagrammer --create --from drawer
-error: none of the Drawer template's routes can be called on this install
-hint: Set up one of openai/gpt-6.1-terra @ codex-evealan, opencode-go/deepseek-v4.1-flash @ opencode-go-alan, opencode-go/deepseek-v4.1-flash: no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	anthropic/claude-opus-5-6	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.2-sol	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6.1-sol	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
+  missing	openai/gpt-6-sol	no account serves this model: add one with `notre accounts add` (`notre models list` shows what is callable)
