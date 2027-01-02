@@ -681,11 +681,10 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   // The pill recipes ported from the design: a 7 px side pad between the 4 px and 8 px steps.
   { file: '../../plugins/instructions/src/ui/instructions.ts', recipe: 'pillBase', property: 'paddingInline', value: '7px', count: 1 },
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'pillBase', property: 'paddingInline', value: '7px', count: 1 },
-  // The memory review view: the folded proposal clamps at three lines with Safari's prefixed box, the folded rows keep a fixed 20 px line box,
-  // and a changed word tints the line's own hue with a color-mix no token spells.
+  // The memory review view: the folded proposal clamps at three lines with Safari's prefixed box, and a changed word
+  // tints the line's own hue with a color-mix no token spells.
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.folding', property: 'WebkitLineClamp', value: '3', count: 1 },
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.folding', property: 'WebkitBoxOrient', value: 'vertical', count: 1 },
-  { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.fate', property: 'lineHeight', value: '20px', count: 1 },
   {
     file: '../../plugins/memory/src/ui/memory.ts',
     recipe: 'styles.word.[data-line="removed"] &',

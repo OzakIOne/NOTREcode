@@ -44,7 +44,11 @@ const tokens = define.tokens({
     heading: '1.2em',
   },
   fontWeights: { normal: '400', medium: '500', semibold: '600' },
-  lineHeights: { none: '1', snug: '1.35', tight: '1.5', code: '1.55', base: '1.6' },
+  /**
+   * Ratios that follow their text's size, and one fixed 20 px line box for the meta label the memory review sets at
+   * 12 px: it sits beside the folded rows and keeps its place among them, which a ratio moves with the font.
+   */
+  lineHeights: { none: '1', snug: '1.35', tight: '1.5', code: '1.55', base: '1.6', label: '20px' },
   letterSpacings: { normal: '0', open: '0.01em', display: '-0.02em' },
   durations: { instant: '0ms', fast: '120ms', base: '160ms', moderate: '200ms', slow: '280ms', shimmer: '2000ms' },
   easings: {
