@@ -91,7 +91,12 @@ notre.state.on(values=>{
 })</script></body></html>`
 
 const put = (name: string, text: string) => ({ name: 'artifacts_put', params: { text, mediaType: 'text/html', name } })
-const asks = { pack: 'Make us a packing list for the lake', change: 'Add sunscreen and batteries', leave: 'Show the leaving page', vote: 'Let us vote on the away day' }
+const asks = {
+  pack: 'Make us a packing list for the lake',
+  change: 'Add sunscreen and batteries',
+  leave: 'Show the leaving page',
+  vote: 'Let us vote on the away day',
+}
 /** Threads that start with the same words share one line of turns: the last two are for the thread with the plugin off. */
 const script = JSON.stringify([
   { match: asks.pack, toolCalls: [put('packing.html', packingList(things, false))] },
@@ -322,6 +327,20 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* Effect.promise(() => row.click())
             const fold = page.locator('[data-part="context-updated-body"] summary', { hasText: 'What the agent read' }).last()
             yield* waitStep({ page, step: `${viewport.name}: the agent's notice is open`, locator: fold })
+            // Read at the newest message, where the row and the page it tells of both fit: the floating jumps stand only over
+            // the messages the reader left behind, so in the picture they cover neither the row nor the ticks the page keeps.
+            yield* Effect.promise(() =>
+              page
+                .locator('[id^="thread-scroll"]')
+                .first()
+                .evaluate(pane => pane.scrollTo({ top: 0 })),
+            )
+            yield* waitStep({
+              page,
+              step: `${viewport.name}: the floating jumps are away`,
+              locator: page.locator('[data-part="thread-edge"]:not([data-away])').first(),
+              state: 'attached',
+            })
             yield* shootTo(page, `shared-page-${viewport.name}-light-notice.png`)
             // Opened, the fold gives the reminder the agent read, word for word.
             yield* Effect.promise(() => fold.click())
