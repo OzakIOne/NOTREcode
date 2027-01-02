@@ -3,6 +3,7 @@ import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { classes, truncate } from '@notrecode/web-plugin/design'
+import { foldLine } from '@notrecode/web-plugin/fold-line'
 import { stackIcons } from '@notrecode/web-plugin/stack-card'
 import { Effect, Option, Schema } from 'effect'
 import { ContextReminder } from '../context-reminder.ts'
@@ -11,7 +12,8 @@ import { ContextReminder } from '../context-reminder.ts'
  * The reminder the loop posts its agent when its runtime context changed (a skill loaded, a file changed, the time):
  * drawn from its `agent-loop.context-injection` part (`timeline.part:agent-loop.context-injection`) in place of its
  * `<system-reminder>` text, as one quiet closed row, "Context updated · skill release-notes", the way DSH and Claude Code
- * keep system reminders out of the conversation. Open, each entry's text as the agent read it.
+ * keep system reminders out of the conversation. Open, each entry in a person's words; an entry that came with a summary
+ * of its own ("Sam changed jackets, torch and towels · revision 3") keeps the agent's text behind a closed fold.
  *
  * Everything it draws travels with the slot (`IslandParams`: the part's `data`): it reads nothing.
  */
@@ -19,7 +21,11 @@ import { ContextReminder } from '../context-reminder.ts'
 const decodeDelta = Schema.decodeUnknownOption(Schema.fromJsonString(ContextReminder.Delta))
 const labelOf = ContextReminder.labelOf
 
-const Entry = Schema.Struct({ label: Schema.String, text: Schema.String })
+/**
+ * One entry: what a person reads first (a plugin's own summary, or the label of its kind), and the text the agent read.
+ * A summary stands for the agent's text, so that text opens in a fold of its own, closed until somebody asks for it.
+ */
+const Entry = Schema.Struct({ label: Schema.String, text: Schema.String, folded: Schema.optional(Schema.Boolean) })
 
 export const ContextRowMessage = UiSchema.TaggedEnum({
   Loaded: { entries: Schema.Array(Entry) },
@@ -31,7 +37,11 @@ const entriesOf = (data: string): ReadonlyArray<typeof Entry.Type> =>
   Option.match(decodeDelta(data), {
     onNone: () => [],
     onSome: delta => [
-      ...delta.changed.map(entry => ({ label: labelOf(entry), text: entry.text })),
+      ...delta.changed.map(entry =>
+        entry.summary === undefined
+          ? { label: labelOf(entry), text: entry.text }
+          : { label: entry.summary, text: entry.text, folded: true },
+      ),
       ...delta.removed.map(entry => ({ label: labelOf(entry), text: 'No longer supplied.' })),
     ],
   })
@@ -86,6 +96,7 @@ const styles = {
     borderLeftColor: 'border',
   }),
   label: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'medium' }),
+  raw: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),
   text: css.class({
     maxHeight: '320px',
     margin: 0,
@@ -130,7 +141,13 @@ export const ContextRowNoDeps = Def.make({
             .children(
               ...model.entries.flatMap((entry, index) => [
                 h.p.key(`label:${index}`).class(styles.label).children(entry.label),
-                h.pre.key(`text:${index}`).class(styles.text).attr('tabindex', '0').children(entry.text),
+                entry.folded === true
+                  ? h.details
+                      .key(`text:${index}`)
+                      .class(styles.raw)
+                      .attr('data-part', 'context-updated-raw')
+                      .children(foldLine(h, 'What the agent read'), h.pre.class(styles.text).attr('tabindex', '0').children(entry.text))
+                  : h.pre.key(`text:${index}`).class(styles.text).attr('tabindex', '0').children(entry.text),
               ]),
             )
         : h.div.attr('data-part', 'context-updated-body').attr('hidden', ''),

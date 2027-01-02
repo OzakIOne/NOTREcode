@@ -7,13 +7,15 @@ import { Schema } from 'effect'
  */
 const ContextDelta = Schema.Struct({
   agent: Schema.String,
-  changed: Schema.Array(Schema.Struct({ kind: Schema.String, key: Schema.String, text: Schema.String })),
+  changed: Schema.Array(Schema.Struct({ kind: Schema.String, key: Schema.String, text: Schema.String, summary: Schema.optionalKey(Schema.String) })),
   removed: Schema.Array(Schema.Struct({ kind: Schema.String, key: Schema.String })),
 })
 type ContextDelta = typeof ContextDelta.Type
 
 /** One entry in a person's words: what changed, without the plugin's bookkeeping. */
-const labelOf = (entry: { readonly kind: string; readonly key: string }): string => {
+const labelOf = (entry: { readonly kind: string; readonly key: string; readonly summary?: string | undefined }): string => {
+  // A plugin that wrote the one line a person reads has it drawn in its own words; its agent text waits behind a fold.
+  if (entry.summary !== undefined) return entry.summary
   if (entry.kind === 'skill-loaded') return `skill ${entry.key}`
   if (entry.kind === 'child-settled') return `subagent ${entry.key}`
   if (entry.kind === 'file-changed' || entry.kind === 'mention') return entry.key

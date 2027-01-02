@@ -20,6 +20,11 @@ export const ContextInjection = Schema.Struct({
   /** Stable per kind and subject; the last contribution for a kind and key wins. */
   key: Schema.String,
   text: Schema.String,
+  /**
+   * The same change as one line a person reads, in the contributing plugin's own words, "Sam changed jackets, torch and
+   * towels · revision 3". Only a view draws it; the agent reads `text`.
+   */
+  summary: Schema.optionalKey(Schema.String),
   source: Schema.String,
 })
 export type ContextInjection = typeof ContextInjection.Type

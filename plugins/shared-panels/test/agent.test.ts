@@ -28,7 +28,13 @@ const alice = human('alice')
 const coder = agent('coder')
 const bob = human('bob')
 
-const Notice = Schema.Struct({ kind: Schema.String, key: Schema.String, text: Schema.String, source: Schema.String })
+const Notice = Schema.Struct({
+  kind: Schema.String,
+  key: Schema.String,
+  text: Schema.String,
+  summary: Schema.optionalKey(Schema.String),
+  source: Schema.String,
+})
 const injectedContext = defineOperation({
   id: 'agent.context.inject',
   kind: 'query',
@@ -142,6 +148,8 @@ describe('the agent hears what somebody else changed', () => {
       assert.include(text, 'revision 2')
       assert.include(text, 'sharedPanels.get {"thread":"t1","kind":"board","panel":"one"}')
       assert.notInclude(text, 'A secret plan')
+      // The line a person reads in the thread: the same change, in their words, never the reminder the agent read.
+      assert.strictEqual(first[0]?.summary, 'somebody changed done/1 and title · revision 2')
 
       yield* change(kernel, [{ key: 'title', value: 'Mine', revision: 1 }])
       assert.deepStrictEqual(yield* heard(kernel), first, 'its own change leaves the notice as it was, so the loop posts nothing')
@@ -152,9 +160,11 @@ describe('the agent hears what somebody else changed', () => {
     Effect.gen(function* () {
       const kernel = yield* start({}, [owner({ writers: 'anyone' })])
       yield* set(kernel, [{ key: 'title', value: 'Plan', pressed: false }])
-      const text = (yield* heard(kernel))[0]?.text ?? ''
+      const byView = yield* heard(kernel)
+      const text = byView[0]?.text ?? ''
       assert.include(text, 'the view open in the browser of somebody changed "title"')
       assert.notMatch(text, /(?<!the browser of) somebody changed/u, 'the person is not told as the one who changed it')
+      assert.strictEqual(byView[0]?.summary, 'the view open in the browser of somebody changed title · revision 1')
 
       yield* TestClock.adjust('31 seconds')
       yield* set(kernel, [{ key: 'title', value: 'Plan B' }])
@@ -172,6 +182,8 @@ describe('the agent hears what somebody else changed', () => {
       assert.include(first, '1 own value of a person changed')
       assert.notInclude(first, 'person/')
       assert.notInclude(first, 'somebody changed')
+      // The count stays in the person's line, and still never says who chose what.
+      assert.strictEqual((yield* heard(kernel))[0]?.summary, '1 own value of a person changed · revision 1')
 
       yield* set(kernel, [{ key: 'question', value: 'Lunch?' }])
       assert.strictEqual((yield* heard(kernel))[0]?.text, first, 'held back within 30 seconds of the last notice')
@@ -220,22 +232,40 @@ describe('the agent hears what somebody else changed', () => {
       })
       const kernel = yield* start({}, [owner({ writers: 'anyone' }), people])
       yield* set(kernel, [{ key: 'title', value: 'Plan' }], bob)
-      const hidden = (yield* heard(kernel))[0]?.text ?? ''
+      const hiddenBy = yield* heard(kernel)
+      const hidden = hiddenBy[0]?.text ?? ''
       assert.include(hidden, 'somebody changed "title"')
       assert.notInclude(hidden, 'Bob')
       assert.notInclude(hidden, 'bob')
+      // A person's line names who only where the agent's does: a hidden person stays somebody.
+      assert.strictEqual(hiddenBy[0]?.summary, 'somebody changed title · revision 1')
 
       yield* TestClock.adjust('11 minutes')
       yield* set(kernel, [{ key: 'done/1', value: true }])
-      const shown = (yield* heard(kernel))[0]?.text ?? ''
+      const shownBy = yield* heard(kernel)
+      const shown = shownBy[0]?.text ?? ''
       assert.include(shown, 'Alice Martin changed')
       assert.notInclude(shown, 'bob')
+      assert.strictEqual(shownBy[0]?.summary, 'Alice Martin changed done/1 · revision 2')
 
       yield* TestClock.adjust('11 minutes')
       const service: Invocation = { ...alice, participant: { kind: 'service', id: 'boards', onBehalfOf: alice.participant } }
       yield* kernel.invoke(sharedPanelsChangeAs, { ...panel, changes: [{ key: 'status', value: 'ready', revision: 0 }] }).pipe(withInvocation(service))
       const notice = (yield* heard(kernel))[0]?.text ?? ''
       assert.include(notice, 'the plugin boards (for Alice Martin) changed "status"')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a person’s line names ten keys at most, then how many more', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start({}, [owner({ writers: 'anyone' })])
+      yield* set(
+        kernel,
+        Array.from({ length: 12 }, (_, at) => ({ key: `item/${at}`, value: at })),
+      )
+      const summary = (yield* heard(kernel))[0]?.summary ?? ''
+      const named = Array.from({ length: 10 }, (_, at) => `item/${11 - at}`).join(', ')
+      assert.strictEqual(summary, `somebody changed ${named} and 2 more · revision 12`)
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 

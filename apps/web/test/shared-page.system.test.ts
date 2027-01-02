@@ -312,19 +312,24 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             yield* inBothSchemes(page, viewport, 'changed', changed)
           }
 
-          // The agent's next step heard what the people changed on the page it wrote: one quiet row, opened, that says what
-          // it read. Both people read it on their own screen, and nobody had to ask the agent anything.
+          // The agent's next step heard what the people changed on the page it wrote: one quiet row that reads as one line
+          // in their words, the reminder the agent read shut behind its own fold. Both people read it on their own screen,
+          // and nobody had to ask the agent anything.
           for (const { page, viewport } of people) {
-            const row = page.locator('[data-part="context-updated"]', { hasText: 'shared panel' }).last()
+            const row = page.locator('[data-part="context-updated"]', { hasText: /changed .+ · revision \d+/u }).last()
             yield* waitStep({ page, step: `${viewport.name}: the agent's notice is drawn`, locator: row, timeout: 30_000 })
             yield* Effect.promise(() => row.scrollIntoViewIfNeeded())
             yield* Effect.promise(() => row.click())
+            const fold = page.locator('[data-part="context-updated-body"] summary', { hasText: 'What the agent read' }).last()
+            yield* waitStep({ page, step: `${viewport.name}: the agent's notice is open`, locator: fold })
+            yield* shootTo(page, `shared-page-${viewport.name}-light-notice.png`)
+            // Opened, the fold gives the reminder the agent read, word for word.
+            yield* Effect.promise(() => fold.click())
             yield* waitStep({
               page,
-              step: `${viewport.name}: the agent's notice is open`,
-              locator: page.locator('[data-part="context-updated-body"]', { hasText: 'Somebody else changed the shared panel page' }).last(),
+              step: `${viewport.name}: what the agent read is open`,
+              locator: page.locator('[data-part="context-updated-raw"]', { hasText: 'Somebody else changed the shared panel page' }).last(),
             })
-            yield* shootTo(page, `shared-page-${viewport.name}-light-notice.png`)
           }
 
           // Somebody who may only read sees the ticks and is told that theirs are not saved: once, by the thread's View only
