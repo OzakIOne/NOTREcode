@@ -20,7 +20,12 @@ const form = '[data-part="composer-dock"] [data-question="open"]'
 const script = JSON.stringify([
   {
     match: 'Ask about the release',
-    toolCalls: [{ name: 'questions_ask', params: { questions: [{ question: asked, header: 'Release', options: [{ label: 'Yes' }, { label: 'No' }], allowCustom: true }] } }],
+    toolCalls: [
+      {
+        name: 'questions_ask',
+        params: { questions: [{ question: asked, header: 'Release', options: [{ label: 'Yes' }, { label: 'No' }], allowCustom: true }] },
+      },
+    ],
   },
   { match: 'Ask about the release', text: ['Noted.'] },
 ])
@@ -108,7 +113,9 @@ describe('web: the wheel over a question card', () => {
           yield* Effect.promise(() => choice.scrollIntoViewIfNeeded())
           const threadBefore = yield* scrolled(page)
           yield* wheelOverCard(page, 200, choice)
-          yield* Effect.promise(() => page.waitForFunction(() => (document.querySelector('[data-wheel-own]')?.scrollTop ?? 0) > 0, undefined, { timeout: 3_000 }))
+          yield* Effect.promise(() =>
+            page.waitForFunction(() => (document.querySelector('[data-wheel-own]')?.scrollTop ?? 0) > 0, undefined, { timeout: 3_000 }),
+          )
           assert.strictEqual(yield* scrolled(page), threadBefore, 'the thread stays where it was while the card scrolls')
 
           const narrow = yield* open(phone)
