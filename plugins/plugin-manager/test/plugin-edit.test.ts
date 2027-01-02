@@ -20,14 +20,17 @@ import {
   pluginsSync,
   pluginsUpdate,
 } from '../src/contracts.ts'
+import { draftSourceSkip } from '../src/admission.ts'
 import { personRequest } from '../src/edit-request.ts'
+import { Store } from '../src/store.ts'
 import { managerBuiltins, scratch, session } from './harness.ts'
 
 /**
  * Step 2 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md): an agent changes one INSTALLED plugin
  * through `plugins.edit.start`, `plugins.edit.apply` and `plugins.edit.undo`, and an update does not overwrite it. Real
  * implementations only: a kernel, a home on disk, the threads plugin that says whether a person asked, and the plugin
- * host loading what a draft becomes.
+ * host loading what a draft becomes. Step 3 gives a built-in plugin the same draft, copied from its package folder on a
+ * source checkout.
  */
 
 // Each test boots a runtime (SQLite, the built-ins, the plugin host) and imports plugin modules from disk: seconds each.
@@ -212,6 +215,23 @@ const recordOf = (file: string) =>
   Effect.flatMap(Effect.service(FileSystem.FileSystem), fs => fs.readFileString(file)).pipe(
     Effect.map(text => Schema.decodeUnknownSync(EditRecord)(JSON.parse(text))),
   )
+
+/**
+ * A built-in no plugin package of this checkout carries: what a release, which ships no source, answers for every
+ * built-in it hosts.
+ */
+const packagedOnly = builtin({
+  id: 'packaged-only',
+  description: 'A built-in whose package folder no NOTREcode source carries.',
+  enabledByDefault: true,
+  config: Schema.Struct({}),
+  plugins: () => [],
+})
+
+/** The part of `plugins.anatomy` a draft of a built-in is a copy of: the folder this build says its source is in. */
+const Anatomy = Schema.Struct({
+  source: Schema.optionalKey(Schema.Struct({ kind: Schema.String, directory: Schema.NullOr(Schema.String) })),
+})
 
 /** A home, its project and the fixture sources one test installs. */
 const fixtures = Effect.gen(function* () {
@@ -1121,5 +1141,147 @@ describe.concurrent('drafting a built-in from the source its release was built f
         }
       }).pipe(Effect.provide(NodeServices.layer)),
     boots,
+  )
+})
+
+
+describe.concurrent('changing a built-in plugin', () => {
+  it.live(
+    'start copies the package folder of a built-in on a source checkout into a draft, without its dependencies or a build',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const anatomy = Schema.decodeUnknownSync(Anatomy)(yield* kernel.invokeEncoded('plugins.anatomy', { id: 'inspect' }))
+            const source = anatomy.source?.directory
+            assert.strictEqual(anatomy.source?.kind, 'builtin', 'this build runs from a checkout, so it names the folder a built-in comes from')
+            assert.isString(source)
+            if (typeof source !== 'string') return
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            assert.strictEqual(draft.plugin, 'inspect')
+            assert.strictEqual(draft.directory, path.join(dirs.draft, 'files'), 'a draft folder holds files/, the tree an agent edits')
+            assert.match(draft.base, /^sha256-/u, 'the base is the content hash of the files the draft holds')
+            assert.strictEqual(draft.version, '0.0.0')
+            assert.strictEqual(draft.guide, path.join(draft.directory, 'README.md'), "the author's guide comes with it")
+            assert.isUndefined(draft.kept)
+            assert.strictEqual(
+              yield* fs.readFileString(path.join(draft.directory, 'package.json')),
+              yield* fs.readFileString(path.join(source, 'package.json')),
+              'the draft is a copy of the package folder the anatomy names',
+            )
+            assert.strictEqual(
+              yield* fs.readFileString(path.join(draft.directory, 'src', 'plugin.ts')),
+              yield* fs.readFileString(path.join(source, 'src', 'plugin.ts')),
+              'its sources come with it',
+            )
+            // The package folder has its dependencies installed beside it, and a build could have written folders: neither
+            // is source, so a draft holds neither.
+            assert.isTrue(yield* fs.exists(path.join(source, 'node_modules')), 'the package folder has its dependencies installed')
+            assert.isFalse(yield* fs.exists(path.join(draft.directory, 'node_modules')), 'a draft holds no dependencies')
+            assert.isFalse(yield* fs.exists(path.join(draft.directory, '.git')), 'a draft holds no version control metadata')
+            // Started again on the same source: the same draft, never a second copy of it, and nothing moved aside.
+            assert.deepStrictEqual(yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft }), draft)
+            yield* fs.writeFileString(path.join(draft.directory, 'WHAT-I-CHANGED.md'), 'narrower\n')
+            const again = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            assert.strictEqual(again.base, draft.base)
+            assert.isUndefined(again.kept, 'the source did not change, so nothing was moved beside the draft')
+            assert.isTrue(yield* fs.exists(path.join(draft.directory, 'WHAT-I-CHANGED.md')), 'what was changed in the draft stays')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a built-in whose source this installation does not carry is refused, and the hint names what to do',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: () => [...managerBuiltins, packagedOnly] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const refused = yield* Effect.flip(kernel.invoke(pluginsEditStart, { plugin: 'packaged-only', directory: dirs.draft }))
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            if (refused._tag !== 'PluginOperationFailed') return
+            assert.include(refused.message, 'built-in')
+            assert.include(String(refused.hint), 'source checkout', 'the hint says what a person does instead')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    "apply refuses a built-in's draft with what to do, keeps the draft, and the version that runs stays",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const request = yield* personThread('make the inspect panel narrower')
+            const draft = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            // An agent's call is not even put to a person: the change cannot happen, so nobody is asked a yes for it.
+            const byAgent = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' }),
+            ).pipe(asAgent)
+            assert.strictEqual(byAgent._tag, 'PluginOperationFailed', 'an agent is refused, never asked')
+            const refused = yield* Effect.flip(
+              kernel.invoke(pluginsEditApply, { plugin: 'inspect', directory: dirs.draft, request, summary: 'made the inspect panel narrower' }),
+            )
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            if (refused._tag !== 'PluginOperationFailed') return
+            assert.include(refused.message, 'built-in')
+            assert.include(String(refused.hint), 'draft is kept', 'the hint says the draft is not thrown away')
+            assert.isTrue(yield* fs.exists(path.join(draft.directory, 'package.json')), 'the draft is kept')
+            assert.isTrue(yield* fs.exists(path.join(draft.directory, 'src', 'plugin.ts')), 'with the files it holds')
+            // Nothing went live: no copy of a built-in is under the home, and the version that runs is what the draft
+            // started from, unchanged.
+            assert.isFalse(yield* fs.exists(path.join(dirs.home, 'plugins', 'inspect')), 'the version that runs is untouched')
+            const again = yield* kernel.invoke(pluginsEditStart, { plugin: 'inspect', directory: dirs.draft })
+            assert.strictEqual(again.base, draft.base, 'the files that run are what the draft started from')
+            assert.isUndefined(again.kept)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+})
+
+describe('copying the package folder a draft of a built-in starts from', () => {
+  it.live('copies its sources, manifest and guide, and never a dependency, a build or a link', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const path = yield* Path.Path
+      const fs = yield* FileSystem.FileSystem
+      const from = path.join(dirs.root, 'package')
+      const to = path.join(dirs.root, 'draft')
+      yield* fs.makeDirectory(path.join(from, 'src'), { recursive: true })
+      yield* fs.makeDirectory(path.join(from, 'node_modules', 'dependency'), { recursive: true })
+      for (const built of ['dist', 'build', 'out']) yield* fs.makeDirectory(path.join(from, built), { recursive: true })
+      yield* fs.writeFileString(path.join(from, 'src', 'plugin.ts'), 'export default 1\n')
+      yield* fs.writeFileString(path.join(from, 'package.json'), '{ "name": "built-in", "version": "0.0.0" }\n')
+      yield* fs.writeFileString(path.join(from, 'README.md'), 'How to change this plugin.\n')
+      yield* fs.writeFileString(path.join(from, 'node_modules', 'dependency', 'index.js'), 'installed\n')
+      for (const built of ['dist', 'build', 'out']) yield* fs.writeFileString(path.join(from, built, 'bundle.js'), 'built\n')
+      yield* fs.symlink(path.join(from, 'src', 'plugin.ts'), path.join(from, 'linked.ts'))
+      yield* Store.copyTree({ from, to, skip: draftSourceSkip })
+      assert.deepStrictEqual((yield* fs.readDirectory(to)).sort(), ['README.md', 'package.json', 'src'], 'only source comes with it')
+      assert.strictEqual(yield* fs.readFileString(path.join(to, 'src', 'plugin.ts')), 'export default 1\n')
+      // The base a built-in's draft records is the hash of the files it holds, so it is the same before and after a copy.
+      assert.strictEqual(yield* Store.contentHash(from, draftSourceSkip), yield* Store.contentHash(to))
+    }).pipe(Effect.provide(NodeServices.layer), Effect.provide(Digest.layerWebCrypto)),
   )
 })

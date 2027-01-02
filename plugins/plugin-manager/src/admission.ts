@@ -1,4 +1,5 @@
 import type { PluginManifest } from '@notrecode/runtime'
+import { contentSkip } from '@notrecode/runtime/content-hash'
 import { SourceRule } from '@notrecode/runtime/plugin-source'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import type { PluginOperationFailed } from './contracts.ts'
@@ -43,6 +44,12 @@ export type AdmissionReport = typeof AdmissionReport.Type
 
 /** Never part of a plugin's source: version control metadata and installed dependencies, as `contentHash` skips them. */
 const skipped = new Set(['.git', 'node_modules', '.DS_Store'])
+
+/**
+ * What a draft of a built-in copies from its package folder: the source a person edits, without the dependencies, the
+ * version control metadata or the folders a build wrote into.
+ */
+export const draftSourceSkip: ReadonlySet<string> = new Set([...contentSkip, ...SourceRule.outputFolders])
 
 const scriptFile = /\.(?:ts|tsx|mts|cts|jsx|js|mjs|cjs)$/u
 
@@ -335,7 +342,7 @@ export const admitSource = Effect.fn('plugin source admit')(function* (input: {
           problems.push({ path: child, reason: 'is a symbolic link', hint: `Replace ${child} with the file it points at.` })
           continue
         }
-        if (skipped.has(entry.name)) continue
+        if (contentSkip.has(entry.name)) continue
         if (entry.type === 'Directory') {
           folders.push(child)
           yield* walk(child)

@@ -4,10 +4,13 @@ import * as Digest from 'effect/crypto/Digest'
 const encoder = new TextEncoder()
 
 /** Never part of a plugin's content: VCS metadata and installed dependencies. */
-const skipped = new Set(['.git', 'node_modules', '.DS_Store'])
+export const contentSkip: ReadonlySet<string> = new Set(['.git', 'node_modules', '.DS_Store'])
 
-/** Relative POSIX paths of every file under `root`, sorted, without `.git` and `node_modules`. */
-export const listFiles = Effect.fn('files list')(function* (root: string) {
+/**
+ * Relative POSIX paths of every file under `root`, sorted, without what `skip` names at any depth (`.git` and
+ * `node_modules` unless a caller has more to leave out, such as the folders a build wrote into).
+ */
+export const listFiles = Effect.fn('files list')(function* (root: string, skip: ReadonlySet<string> = contentSkip) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const out: Array<string> = []
@@ -15,7 +18,7 @@ export const listFiles = Effect.fn('files list')(function* (root: string) {
     Effect.gen(function* () {
       const entries = yield* fs.readDirectoryEntries(path.join(root, relative))
       for (const entry of [...entries].sort((left, right) => left.name.localeCompare(right.name))) {
-        if (skipped.has(entry.name)) continue
+        if (skip.has(entry.name)) continue
         const child = relative === '' ? entry.name : `${relative}/${entry.name}`
         if (entry.type === 'Directory') yield* walk(child)
         else if (entry.type === 'File') out.push(child)
@@ -27,11 +30,11 @@ export const listFiles = Effect.fn('files list')(function* (root: string) {
 })
 
 /** `sha256-<hex>` over each file's relative path and content hash: the same tree gives the same integrity anywhere. */
-export const contentHash = Effect.fn('content hash')(function* (root: string) {
+export const contentHash = Effect.fn('content hash')(function* (root: string, skip: ReadonlySet<string> = contentSkip) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const digest = yield* Digest.Digest
-  const files = yield* listFiles(root)
+  const files = yield* listFiles(root, skip)
   const lines = yield* Effect.forEach(
     files,
     file =>

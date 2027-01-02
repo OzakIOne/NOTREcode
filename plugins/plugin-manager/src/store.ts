@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path, Record, Schema } from 'effect'
 import type { IsolationGrant } from '@notrecode/plugin-host'
 import { ConfigFile, type JsonObject } from '@notrecode/runtime/config-file'
-import { contentDirectory, contentHash, listFiles } from '@notrecode/runtime/content-hash'
+import { contentDirectory, contentHash, contentSkip, listFiles } from '@notrecode/runtime/content-hash'
 import { Lockfile, LockEntry, PluginOperationFailed, PluginPermissionsMissing } from './contracts.ts'
 
 const { failed, readJsonObject, writeText, writeJson, snapshot, restore, pluginSettings, withPluginSetting, describeChange } = ConfigFile
@@ -12,10 +12,11 @@ const orFail =
   <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.mapError(effect, error => (error instanceof PluginOperationFailed ? error : failed(error.message, hint)))
 
-const copyTree = Effect.fn('copy tree')(function* (options: { readonly from: string; readonly to: string }) {
+/** Every file of one tree written into another, leaving out what `skip` names at any depth (nothing, unless a caller narrows it). */
+const copyTree = Effect.fn('copy tree')(function* (options: { readonly from: string; readonly to: string; readonly skip?: ReadonlySet<string> | undefined }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  for (const file of yield* listFiles(options.from)) {
+  for (const file of yield* listFiles(options.from, options.skip ?? contentSkip)) {
     const target = path.join(options.to, file)
     yield* fs.makeDirectory(path.dirname(target), { recursive: true })
     yield* fs.copyFile(path.join(options.from, file), target)

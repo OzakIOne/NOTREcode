@@ -187,3 +187,22 @@ export const distributionPeerClient = Effect.fn('distribution peer client')(func
     modules.flatMap(({ id, peerClient }): ReadonlyArray<DeclaredPeerClient> => (peerClient === undefined ? [] : [{ plugin: id, load: peerClient }]))[0],
   )
 })
+
+/** What a draft of a built-in starts from: the folder of its package, and the version that package's manifest names. */
+export interface BuiltinPackage {
+  readonly directory: string
+  readonly version: string | undefined
+}
+
+/**
+ * The folder of the plugin package a built-in's entry comes from, as the plugin index reads it: what a source checkout
+ * holds for that built-in. A release build embeds its entries (`distribution-bundle.ts`) and so carries no source, and a
+ * build whose plugin folders do not hold the id answers nothing either.
+ */
+export const builtinPackage = Effect.fn('distribution builtin package')(function* (id: string) {
+  if (bundledDistribution !== null) return Option.none<BuiltinPackage>()
+  const index = yield* buildPluginIndex({ profile: catalogueProfile([id]), sources: yield* distributionSources() })
+  const row = index.plugins.find(each => each.id === id && each.entryPath !== undefined)
+
+  return Option.map(Option.fromNullishOr(row), found => ({ directory: found.directory, version: found.version }))
+})

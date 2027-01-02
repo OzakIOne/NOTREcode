@@ -13,6 +13,7 @@ export {
   type BuiltinServerStart,
   type RuntimeServices,
 } from './builtins.ts'
+export { builtinPackage, type BuiltinPackage } from './distribution-entries.ts'
 export { LeftoverBuiltins, type BuiltinSource, type UnknownBuiltin } from './builtin-leftovers.ts'
 export { forSurface, ServerStarts, SurfaceConfig, type SurfaceOverlay } from './surfaces.ts'
 export {

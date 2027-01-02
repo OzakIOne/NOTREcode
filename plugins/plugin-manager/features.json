@@ -1239,6 +1239,36 @@
       ]
     },
     {
+      "id": "change-a-built-in-plugin",
+      "title": "Change a built-in plugin from a source checkout",
+      "summary": "plugins.edit.start copies the package folder of a built-in plugin (its sources, its manifest and its guide) into a draft when the installation runs from a source checkout, leaving out the installed dependencies and the folders a build wrote into, and answers the same draft when it is called again on that folder; a built-in whose source this installation does not carry, as a release does not, is refused with what to do instead; and plugins.edit.apply refuses a built-in's draft, saying the draft is kept, so the version that runs stays what it is.",
+      "surfaces": ["agent", "mcp"],
+      "operations": ["plugins.edit.start", "plugins.edit.apply"],
+      "settings": [],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "start copies the package folder of a built-in on a source checkout into a draft, without its dependencies or a build"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "a built-in whose source this installation does not carry is refused, and the hint names what to do"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "apply refuses a built-in's draft with what to do, keeps the draft, and the version that runs stays"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-edit.test.ts",
+          "test": "copies its sources, manifest and guide, and never a dependency, a build or a link"
+        }
+      ]
+    },
+    {
       "id": "customize-panel",
       "title": "One Customize panel whose tabs plugins declare",
       "summary": "A Customize panel gathers the places a plugin adds for setup and customization: its tabs are SlotItems on customize.tab in rank order, so the panel draws its tab strip from what the enabled plugins declare, chooses the first tab when the URL leaves tab unset, and shows an empty state with a link to Settings › Plugins when no plugin adds one. The plugin manager contributes the Plugins tab over Discover's own view, and two Customize panels keep their own tab in the URL.",
