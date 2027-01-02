@@ -216,7 +216,7 @@ next (diagnosis 31 Dec 2026): read the cause of stops booked to mcp catalog sync
 - [ ] Most of a slow `workstream.asks.get` falls outside every recorded child span (live read of 2027-01-02): add the spans that name what is left, in a failing-first test that lists them, then fix the part they name ^dbask2sp #internal
 - [x] `messages.list` reads wait in line more than ten times as long as they spend in SQL (live read of 2027-01-02, the `messages.list waits` span): cut the waiting, with a test that fails first on the wait before and after ^dbmwt5qn #internal
 - [ ] A counter of the `runs.list` answers that are the same as the one before, so the line on repeated `runs.list` answers can be measured ^dbcnt4rs #internal
-- [ ] A counter of the card reads where no card changed, so the line on card reads can be measured ^dbcnt7cd #internal
+- [x] A counter of the card reads where no card changed, so the line on card reads can be measured ^dbcnt7cd #internal
 - [x] A span named for the check whether a thread started a CLI subagent since the last look (`cli-subagent-check.ts`), so the line on that check can be measured ^dbspn3sb #internal
 - [ ] `workspaces.changes` is still slow on a busy machine: 27 Dec 17 h, 466 reads of 3.42 s, slowest 90 s, at load 24.8. Not known which part is `jj` and which is waiting. One known repeat: while the local base bookmark is in conflict, each read looks the base up again; its cost is not measured. Next: split one busy hour into `jj` time and waits before any change (from bjksb58p) waits:dbrstv2p ^dbchs7k4 #internal
   - Live read, 2027-01-02 (question bf298dc1 answered, read-only): the median is near a second, a rare tail of minutes; the jj-or-wait split needs a join with no index, not run.

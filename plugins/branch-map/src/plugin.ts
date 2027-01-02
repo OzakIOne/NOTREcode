@@ -2,6 +2,7 @@ import { questionsList } from '@notrecode/agent-loop/questions'
 import { delegationRunning } from '@notrecode/delegation/contracts'
 import { type LandingQueueEntry, landingQueue } from '@notrecode/integration-queue/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
+import { ContentHash } from '@notrecode/kernel/hash'
 import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -26,6 +27,26 @@ const revisionLimit = 1_000
 const day = 86_400_000
 /** How long the card's counts answer from the last read before it reads again behind them. */
 const countsFresh = 30_000
+/** The most repositories whose last numbers are kept: a card reads a handful of them, so a long-lived server stays bounded. */
+const measuredRepositories = 32
+
+/**
+ * What a card shows of a count, as one short hash: every field `countsOf` answers but `readAt`, which moves on every read
+ * of the repository while the numbers stay where they were. A hash is kept, never an answer.
+ */
+const numbersOf = (counts: BranchMapCounts): string =>
+  ContentHash.short(
+    JSON.stringify([
+      counts.root,
+      counts.question,
+      counts.conflict,
+      counts.landing,
+      counts.working,
+      counts.live,
+      counts.parked,
+      counts.states.map(state => [state.label, state.mark, state.branches]),
+    ]),
+  )
 
 /** The ledger writes its own local `YYYY-MM-DD HH:MM:SS`; a line it never saw counts as queued now. */
 const ledgerTime = (since: string | null, now: number) => {
@@ -254,8 +275,35 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
         return fiber
       })
       /**
+       * The last numbers each repository answered, so the read's own span says whether this one moved them. The card reads
+       * on a timer, after every tool call and after every watched change, and most of those reads find nothing new: this is
+       * what makes how many of them did countable. One short hash per repository, in memory, never persisted.
+       */
+      const lastNumbers = new Map<string, string>()
+      /** Whether `numbers` are where the last answer of `key` left them, and remembers them under it, oldest key out first. */
+      const remember = (key: string, numbers: string): boolean => {
+        const before = lastNumbers.get(key)
+        lastNumbers.delete(key)
+        lastNumbers.set(key, numbers)
+        for (const oldest of lastNumbers.keys()) {
+          if (lastNumbers.size <= measuredRepositories) break
+          lastNumbers.delete(oldest)
+        }
+
+        return before === numbers
+      }
+      /** One answer, with this read's span saying whether its numbers are where the last answer left them. */
+      const measured = (key: string, answer: BranchMapCounts) =>
+        Effect.gen(function* () {
+          const unchanged = remember(key, numbersOf(answer))
+          yield* Effect.annotateCurrentSpan({ sameAsBefore: unchanged })
+
+          return answer
+        })
+      /**
        * A whole read lists a thousand revisions and takes longer than a card waits, so the owner's counts answer from the
-       * last read while it is fresh, and from the stale one while the next runs. A caller under a grant reads its own.
+       * last read while it is fresh, and from the stale one while the next runs. A caller under a grant reads its own
+       * answer, which nobody shares: the measure of nothing-changed follows the shared one.
        * An answer shared with another thread of the repository names the folder of the read that filled it; the branches
        * it counts are the repository's, never that thread's.
        */
@@ -264,10 +312,9 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
         const key = yield* repositoryOf(input)
         const now = yield* Clock.currentTimeMillis
         const last = cached.get(key)
-        if (last !== undefined && now - last.readAt < countsFresh) return last
+        if (last !== undefined && now - last.readAt < countsFresh) return yield* measured(key, last)
         const fiber = yield* readCounts(key, input)
-        if (last !== undefined) return last
-        return yield* Fiber.join(fiber)
+        return yield* measured(key, last ?? (yield* Fiber.join(fiber)))
       })
 
       return [
