@@ -95,6 +95,13 @@ describe('web: a NOTREui card in two windows', () => {
           // Read from the thread's first message, so the pictures show the card's title with its whole body.
           yield* readFromStart(one)
           yield* paths.shoot(one, 'live-card-pressed-desktop.png')
+          // One word per concept on a phone too: both words are read there, on one line in the actions row.
+          const copy = small.locator(`${island} [data-notreui-action="copy-program"]`)
+          assert.strictEqual(yield* Effect.promise(() => copy.innerText()), 'Copy program')
+          const box = yield* Effect.promise(() => copy.boundingBox())
+          const row = yield* Effect.promise(() => small.locator(`${island} [data-notreui-actions]`).last().boundingBox())
+          if (box === null || row === null) return assert.fail('the card draws its actions at 390 px')
+          assert.isAtMost(box.x + box.width, row.x + row.width + 0.5, 'Copy program stays inside the actions row at 390 px')
           yield* readFromStart(small)
           yield* paths.shoot(small, 'live-card-phone.png')
           assert.deepStrictEqual([...pageErrors], [])
