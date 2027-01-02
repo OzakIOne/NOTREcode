@@ -106,6 +106,7 @@ import {
   pluginsFollowRevert,
   pluginsEditApply,
   pluginsEditIncoming,
+  pluginsEditIntegrate,
   pluginsEditStart,
   pluginsEditUndo,
   pluginsUpdate,
@@ -385,6 +386,15 @@ const exposures = exposeTools({
             ],
           },
         ],
+      },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: pluginsEditIntegrate.id,
+      cli: { positional: ['plugin'] },
+      render: {
+        _tag: 'Text' as const,
+        lines: ["{plugin} brings the author's update in: version {version}, change {change} ({from|head:19}… → {to|head:19}…)"],
       },
     },
     {
@@ -1138,6 +1148,11 @@ export const makePluginManagerPlugin = (options: {
         contribute(pluginsEditApply).impl({ name: 'manager', run: input => run(manager.editApply(input)) }),
         contribute(pluginsEditUndo).impl({ name: 'manager', run: input => run(manager.editUndo(input)) }),
         contribute(pluginsEditIncoming).impl({ name: 'manager', run: input => run(manager.editIncoming(input)) }),
+        contribute(pluginsEditIntegrate).admit({
+          name: 'a-person-answers',
+          guard: input => Effect.provideContext(manager.mayIntegrate(input), services),
+        }),
+        contribute(pluginsEditIntegrate).impl({ name: 'manager', run: input => run(manager.editIntegrate(input)) }),
         contribute(pluginsFollowRevert).impl({ name: 'manager', run: input => run(manager.followRevert(input)) }),
         contribute(pluginsRemove).admit({
           name: 'delete-storage',

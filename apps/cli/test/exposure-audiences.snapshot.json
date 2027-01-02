@@ -872,6 +872,7 @@
     "plugins.create",
     "plugins.disable",
     "plugins.edit.apply",
+    "plugins.edit.integrate",
     "plugins.edit.undo",
     "plugins.enable",
     "plugins.forget",

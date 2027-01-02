@@ -8,7 +8,7 @@ import { builtin } from '@notrecode/runtime'
 import { registerPluginApiModules } from '@notrecode/runtime/plugin-api-registry'
 import { PluginControl } from '@notrecode/runtime-contracts/services'
 import { makeNodeHttpServer } from '@notrecode/transport'
-import { Effect, Exit, FileSystem, Option, Path, Ref, Schema } from 'effect'
+import { Deferred, Effect, Exit, Fiber, FileSystem, Option, Path, Ref, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import {
@@ -107,6 +107,51 @@ const refusingTurns = (left: { count: number }) =>
 
                   return Effect.succeed(Verdict.deny('the older messages of this thread are still being added, so its turns cannot be read yet'))
                 }),
+            }),
+          }),
+        ]),
+      }),
+    ],
+  })
+
+/**
+ * A built-in that holds the next read of a thread's turns once a test arms it, until the test releases it, and then lets
+ * another change to `note` go live before that read answers: the moment inside one step after it read the version that
+ * runs, where another change takes that version away before the step writes. Every other read is answered at once.
+ */
+const changeWhileHeld = (gate: { readonly reached: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void>; armed: boolean; held: boolean }) =>
+  builtin({
+    id: 'change-while-held',
+    description: 'Holds one read of a thread’s turns, then changes a plugin.',
+    enabledByDefault: true,
+    config: Schema.Struct({}),
+    plugins: () => [
+      definePlugin({
+        id: 'change-while-held',
+        version: '0.1.0',
+        operations: [],
+        setup: Effect.succeed([
+          contributeEach({
+            only: 'threads.turns',
+            select: operation => operation.id === 'threads.turns',
+            build: () => ({
+              phase: 'admit',
+              name: 'change-once',
+              guard: () =>
+                Effect.suspend(() =>
+                  !gate.armed || gate.held
+                    ? Effect.succeed(Verdict.allow)
+                    : Effect.gen(function* () {
+                        gate.held = true
+                        yield* Deferred.succeed(gate.reached, undefined)
+                        yield* Deferred.await(gate.release)
+                        // The change the person made while the step holds what it read: back to the author's version.
+                        const kernel = yield* Kernel
+                        yield* kernel.invoke(pluginsEditUndo, { plugin: 'note' }).pipe(Effect.orDie)
+
+                        return Verdict.allow
+                      }),
+                ),
             }),
           }),
         ]),
@@ -538,6 +583,52 @@ describe.concurrent('changing an installed plugin', () => {
         })
       }).pipe(Effect.provide(NodeServices.layer)),
     boots,
+  )
+
+  it.live(
+    'apply is refused when another change goes live while it runs, and writes nothing over it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        const gate = { reached: yield* Deferred.make<void>(), release: yield* Deferred.make<void>(), armed: false, held: false }
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, builtins: () => [...managerBuiltins, changeWhileHeld(gate)] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            const first = yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+            // A second change, started from the version that runs now, so its base is that version.
+            const again = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            assert.strictEqual(again.base, first.to, 'the draft starts from the version that runs, so only a change made while it runs can refuse it')
+            yield* writeNote({ directory: again.directory, answer: 'narrower' })
+            // The apply reads the version that runs, then stops on what the person asked for.
+            gate.armed = true
+            const calling = yield* Effect.forkChild(
+              kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower still' }),
+            )
+            yield* Deferred.await(gate.reached).pipe(Effect.timeout('8 seconds'))
+            // It goes on once the change that runs is undone: back to the author's version, made while it held still.
+            yield* Deferred.succeed(gate.release, undefined)
+            const refused = yield* Fiber.join(calling).pipe(Effect.timeout('10 seconds'), Effect.flip)
+            if (refused._tag !== 'PluginOperationFailed') return assert.fail(`another change taking the version away is refused: got ${refused._tag}`)
+            assert.include(refused.message, 'another change went live')
+            assert.include(refused.hint, 'notre plugins edit start note')
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'the version the undo put back is the one that runs')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, first.from, 'the undo is not written over')
+            assert.strictEqual(
+              (yield* recordOf(`${dirs.home}/plugins/note/edits.json`)).versions.length,
+              2,
+              'the undo is the second change, and the apply that lost its version recorded nothing',
+            )
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots * 2,
   )
 
   it.live(

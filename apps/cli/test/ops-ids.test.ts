@@ -387,6 +387,7 @@ plugins.create
 plugins.disable
 plugins.edit.apply
 plugins.edit.incoming
+plugins.edit.integrate
 plugins.edit.start
 plugins.edit.undo
 plugins.enable

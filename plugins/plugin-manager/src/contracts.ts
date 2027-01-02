@@ -597,6 +597,28 @@ export const PluginIncoming = Schema.Struct({
 })
 export type PluginIncoming = typeof PluginIncoming.Type
 
+/**
+ * What the read keeps beside the merge it stored (`plugin-updates/<id>/incoming/<hash>.json`, never in the tree that would
+ * go live): the version it read, the author's version this installation's change started from, the hash of the merged tree
+ * as it was written, the author's own lock entry so a later read knows where the version it built on came from, and each
+ * disagreement the merge left. `plugins.edit.integrate` binds to exactly this and to nothing it would fetch again.
+ */
+export const StoredUpdate = Schema.Struct({
+  plugin: Schema.String,
+  /** The version the author published, as its manifest names it. */
+  version: Schema.String,
+  /** The author's version this installation's change started from: what the merge carried that change across. */
+  base: Schema.String,
+  /** The tree that ran when this merge was read: anything else running now is another change, which this no longer fits. */
+  edit: Schema.String,
+  /** `sha256-…` over the merged tree as it was stored: a file changed since the read no longer matches it. */
+  merged: Schema.String,
+  /** The author's lock entry, so a later read fetches the version this merge was built on. */
+  original: LockEntry,
+  conflicts: Schema.Array(IncomingConflict),
+})
+export type StoredUpdate = typeof StoredUpdate.Type
+
 export const pluginsEditIncoming = defineOperation({
   id: 'plugins.edit.incoming',
   kind: 'query',
@@ -608,6 +630,35 @@ export const pluginsEditIncoming = defineOperation({
     "Read the author's update for a plugin this installation changed: fetch the author's newest version from the source plugins.lock.json records for it (never an address a caller gives), check it, and merge it with the version that runs — file by file against the author's version your change started from: take theirs where you changed nothing, yours where they did, either where both changed it the same way, and a text merge where both changed different lines. Answers the version, its hash, the author's notes when it ships a `CHANGELOG.md`, the permissions it asks for beyond what you grant, the plugins it requires and the running version does not, the size of the author's change, every file's outcome, each conflict's kind with the lines it touches, and what the source check only flagged. A text conflict is data, never markers written into a file. Nothing from that version runs, its tests included: it is read as inert files in a private folder, and the merge is kept under the plugin manager's storage keyed by its hash, so a later step can bind to exactly this version. It changes nothing that runs. A plugin you did not change, and an author who published nothing new, are answers, not errors.",
   input: Schema.Struct({ plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin you changed.' }) }),
   output: PluginIncoming,
+  error: PluginManagerError,
+})
+
+export const pluginsEditIntegrate = defineOperation({
+  id: 'plugins.edit.integrate',
+  kind: 'mutation',
+  // Its own admit guard asks (`mayIntegrate`): the card names the plugin and the version that comes in, which a fixed
+  // `asksAs` sentence cannot. In full access the owner's own agent takes the step, and `PersonGate.tell` tells them.
+  exposure: ['admin'],
+  description:
+    "Put the author's update a person agreed to live: exactly the version `plugins.edit.incoming` read, named by the hash it answered, merged with the change this installation made. Nothing is fetched here and no other version can go live. Refused, each with the step that follows: a hash no read of this plugin stored (the author published another version since, or this one was never read), a merge a file changed in since that read, an author's update the change that runs no longer sits on (another version went live in between), and a merge that leaves the two sides disagreeing on a file. The merge already carries your change across the author's version, so the permissions it asks for beyond what you grant are granted as part of this step, and its manifest is checked before anything moves. It goes live make before break through the same path a draft does, one plugin and one generation, and a failed load leaves the version that runs. It is recorded as a change of the plugin, so `plugins.edit.undo` puts back the version the update came in over. In full access the owner's own agent may take this step, and the owner gets a notice naming the plugin, the version, each new permission and the command that undoes it; in every other mode an agent's call asks a person first. Runs only when a person asked.",
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString.annotate({ description: 'The id of the installed plugin you changed.' }),
+    integrity: Schema.NonEmptyString.annotate({
+      description: "The hash `plugins.edit.incoming` answered for the author's update (`update.integrity`): exactly that version goes live, never another one.",
+    }),
+  }),
+  output: Schema.Struct({
+    plugin: Schema.String,
+    /** The version that ran before. */
+    from: Schema.String,
+    /** The version that runs now: the author's version with your change carried across it. */
+    to: Schema.String,
+    /** The version the author published, as its manifest names it. */
+    version: Schema.String,
+    /** The number of this change in the plugin's record: `plugins.edit.undo` takes it, and `previous` undoes it. */
+    change: Schema.Int,
+    generation: GenerationChange,
+  }),
   error: PluginManagerError,
 })
 
@@ -2470,6 +2521,7 @@ export const operations = [
   pluginsEditApply,
   pluginsEditUndo,
   pluginsEditIncoming,
+  pluginsEditIntegrate,
   pluginsRemove,
   pluginsEnable,
   pluginsDisable,

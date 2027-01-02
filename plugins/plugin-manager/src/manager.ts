@@ -24,6 +24,7 @@ import { Verdict } from '@notrecode/kernel/contribution'
 import { effectiveMode } from '@notrecode/runtime-contracts/approval-mode'
 import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { fromOutside } from '@notrecode/runtime-contracts/calling-agent'
+import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
@@ -68,6 +69,7 @@ import {
   type SharingSet,
   type SharingStatus,
   SharingStopRefused,
+  StoredUpdate,
   packageManagersQuery,
   SetupManager,
   SharingWords,
@@ -2806,6 +2808,21 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    * copy, and is not written again. Nothing is renamed over the copy that runs now until this one is proven to be it, and
    * the temporary folder goes away however this ends.
    */
+  /**
+   * The tree a copy holds has to be the one it was named by — the tree an apply hashed and tested, or the merge a person
+   * read — so a folder that changed while it was copied is refused before anything is recorded or put live.
+   */
+  const sameTree = (input: {
+    readonly copied: string
+    readonly expected: string
+    readonly problem: (copied: string) => { readonly message: string; readonly hint: string }
+  }) =>
+    Effect.gen(function* () {
+      if (input.copied === input.expected) return
+      const { message, hint } = input.problem(input.copied)
+      return yield* Store.failed(message, hint)
+    })
+
   const keepBuiltinCopy = (options: { readonly id: string; readonly files: string; readonly integrity: string }) =>
     Effect.gen(function* () {
       const target = path.join(control.home, 'plugin-builtins', options.id, Store.contentDirectory(options.integrity))
@@ -2817,12 +2834,14 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         yield* Store.copyTree({ from: options.files, to: staged, skip: draftSourceSkip })
         // What the copy holds is what runs, so it has to be the tree the apply hashed and tested: a draft that changed
         // while it was being copied records nothing, and the folder the record names now is left as it is.
-        const copied = yield* Store.contentHash(staged, draftSourceSkip)
-        if (copied !== options.integrity)
-          return yield* Store.failed(
-            `the files of the draft of ${options.id} changed while they were being copied, so nothing was recorded and ${options.id} runs what it did`,
-            `Apply the change again once ${options.files} stops changing: an apply keeps the tree it hashed and tested, and the draft stays yours to edit.`,
-          )
+        yield* sameTree({
+          copied: yield* Store.contentHash(staged, draftSourceSkip),
+          expected: options.integrity,
+          problem: () => ({
+            message: `the files of the draft of ${options.id} changed while they were being copied, so nothing was recorded and ${options.id} runs what it did`,
+            hint: `Apply the change again once ${options.files} stops changing: an apply keeps the tree it hashed and tested, and the draft stays yours to edit.`,
+          }),
+        })
         // A folder of that name that is not this content cannot be what a record should name: this copy replaces it whole.
         yield* fs.remove(target, { recursive: true, force: true })
         yield* fs.rename(staged, target)
@@ -2912,6 +2931,17 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     })
 
   /**
+   * The step's version still runs: read again right before the write, because a change another call made while this one
+   * ran is not this step's to overwrite. A plugin whose entry is gone counts as moved, and nothing is written back.
+   */
+  const stillRunning = (input: { readonly plugin: string; readonly entry: LockEntry; readonly message: string; readonly hint: string }) =>
+    Effect.gen(function* () {
+      const now = (yield* Store.readLock(lockFile)).plugins[input.plugin]
+      if (now !== undefined && Store.entryText(now) === Store.entryText(input.entry)) return
+      return yield* Store.failed(input.message, input.hint)
+    })
+
+  /**
    * `plugins.edit.apply`: the draft becomes the version that runs. The request must be a message a person wrote in that
    * thread, the draft must start from the version that runs, its manifest must be the same plugin, its permissions and its
    * own tests must hold; then it goes live make before break, so a failed load leaves the previous version serving. The
@@ -2946,11 +2976,11 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           `Start one first: \`notre plugins edit start ${input.plugin}\`, then edit the files under ${files}.`,
         )
       // The draft would go live over a version nobody looked at: it starts again from what runs now.
-      if (draft.base !== entry.integrity)
-        return yield* Store.failed(
-          'another change went live since this draft started: run plugins.edit.start again',
-          `\`notre plugins edit start ${input.plugin}\` copies the version that runs into ${directory} and moves the files you changed beside it (\`${path.basename(directory)}.<old base>\`, named in \`kept\`), so nothing is lost: apply the change again against what runs now.`,
-        )
+      const stale = {
+        message: 'another change went live since this draft started: run plugins.edit.start again',
+        hint: `\`notre plugins edit start ${input.plugin}\` copies the version that runs into ${directory} and moves the files you changed beside it (\`${path.basename(directory)}.<old base>\`, named in \`kept\`), so nothing is lost: apply the change again against what runs now.`,
+      }
+      if (draft.base !== entry.integrity) return yield* Store.failed(stale.message, stale.hint)
       const record = yield* readEdits(editsFile(input.plugin))
       const staged = yield* stage({ source: { _tag: 'Local', path: files }, retry: `notre plugins edit apply ${input.plugin}` })
       if (staged.manifest.id !== input.plugin)
@@ -2970,6 +3000,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
             `${testFailure(tests)}\nFix the draft under ${files} and apply it again.`,
           )
       }
+      // Nothing else went live while this step ran: the entry it writes must not be built from one that no longer runs.
+      yield* stillRunning({ plugin: input.plugin, entry, ...stale })
       const next: LockEntry = {
         ...entry,
         integrity: staged.entry.integrity,
@@ -3174,7 +3206,76 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    * Where a merge of one author's version is kept, keyed by that version's hash: beside the versions `plugins.sync`
    * offers, never inside `plugins/<id>/`, and outside discovery and every cleanup.
    */
-  const incomingRoot = (id: string, integrity: string) => path.join(control.home, 'plugin-updates', id, 'incoming', integrity)
+  const incomingFolder = (id: string) => path.join(control.home, 'plugin-updates', id, 'incoming')
+
+  /**
+   * What the read recorded about the merge it stored: beside the tree, never in it, because that folder is what goes live
+   * and a file nobody wrote has no business among the plugin's own.
+   */
+  const storedUpdateFile = (id: string, integrity: string) => path.join(incomingFolder(id), `${integrity}.json`)
+
+  /** The record as this installation writes it: one line, beside the merge, never inside it. */
+  const storedUpdateText = Schema.encodeSync(Schema.fromJsonString(StoredUpdate))
+
+  /** Writes one merge's record, creating the folder that holds it (`plugin-updates/<id>/incoming/`). */
+  const writeStoredUpdate = (input: { readonly file: string; readonly record: StoredUpdate }) =>
+    Effect.gen(function* () {
+      yield* fs.makeDirectory(path.dirname(input.file), { recursive: true })
+      yield* fs.writeFileString(input.file, `${storedUpdateText(input.record)}\n`)
+    })
+
+  /** The record of one stored merge, when this installation read that version: `undefined` when it did not. */
+  const readStoredUpdate = (file: string) =>
+    Effect.gen(function* () {
+      if (!(yield* fs.exists(file))) return undefined
+
+      return Option.getOrUndefined(Option.flatMap(yield* Store.readJsonObject(file), read => Schema.decodeUnknownOption(StoredUpdate)(read)))
+    })
+
+  /**
+   * One folder or record file moved from the name it was built under to the one it is read by. A sibling read may have
+   * moved its own in between, so the move is tried again rather than failing the answer.
+   */
+  const moveIntoPlace = (input: { readonly from: string; readonly to: string }) =>
+    Effect.gen(function* () {
+      let settled = false
+      for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
+        yield* fs.remove(input.to, { recursive: true, force: true })
+        settled = Option.isSome(yield* fs.rename(input.from, input.to).pipe(Effect.option))
+      }
+
+      return settled
+    })
+
+  /**
+   * A merge this installation stored, with the folder its tree is in: what a later step binds to, and the record of what
+   * the read agreed to.
+   */
+  interface StoredMerge {
+    readonly root: string
+    readonly stored: StoredUpdate
+  }
+
+  /**
+   * The merge one hash names, when this installation stored it for that plugin: the name is looked up in the listing of
+   * what is kept under `plugin-updates/<id>/incoming/`, so the tree and its record are always the ones written there, and
+   * the record has to be this plugin's for this version. A hash that names a path, a version nothing was kept under, the
+   * record of another plugin, or the record of a version other than the one its folder is named by has no answer here.
+   */
+  const storedMerge = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const folder = incomingFolder(input.plugin)
+      const listed = yield* fs.readDirectory(folder).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+      // The record sits beside its tree, both named by the version's hash: only a name that is there answers.
+      const record = listed.find(name => name === `${input.integrity}.json`)
+      if (record === undefined) return Option.none<StoredMerge>()
+      const stored = yield* readStoredUpdate(path.join(folder, record))
+      if (stored === undefined || stored.plugin !== input.plugin || stored.original.integrity !== input.integrity) return Option.none<StoredMerge>()
+      const root = path.join(folder, record.slice(0, -'.json'.length))
+      if (!(yield* fs.exists(root))) return Option.none<StoredMerge>()
+
+      return Option.some<StoredMerge>({ root, stored })
+    })
 
   /**
    * `plugins.edit.incoming`: the author's update for a plugin this installation changed, read without running any of it.
@@ -3223,25 +3324,42 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const author = yield* Incoming.readTree(staged.ready)
       const merged = Incoming.mergeTrees({ base, edited, author })
       // The merge nobody has agreed to yet: kept where discovery and every cleanup leave it, keyed by the exact version.
-      const kept = incomingRoot(id, staged.entry.integrity)
-      // Two reads can answer the same version at once: each builds its merge in a folder of its own and renames it into
-      // place, so no reader finds half of one, and the read that finishes last leaves a whole folder. Whatever way this
-      // read leaves before the move, the folder it built is removed with it, a write that stopped halfway included.
+      const kept = path.join(incomingFolder(id), staged.entry.integrity)
+      const record = storedUpdateFile(id, staged.entry.integrity)
+      // Two reads can answer the same version at once: each builds its merge and its record under names of its own and
+      // moves them into place, so no reader finds half of one, and the read that finishes last leaves a whole pair.
+      // Whatever way this read leaves before the move, what it built is removed with it, a write that stopped halfway
+      // included.
       const pending = `${kept}.${WallClock.randomId()}`
+      const pendingRecord = `${record}.${WallClock.randomId()}`
       yield* Effect.gen(function* () {
         yield* Incoming.writeTree({ tree: merged.files, root: pending })
-        // A sibling read may have renamed its own merge in between: the move is tried again rather than failing the answer.
-        let settled = false
-        for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
-          yield* fs.remove(kept, { recursive: true, force: true })
-          settled = Option.isSome(yield* fs.rename(pending, kept).pipe(Effect.option))
-        }
+        // What a later step binds to, recorded beside the tree: the version, the author's own entry, the author's version
+        // the change started from, the hash of what was written, and each disagreement left. The hash is what tells a
+        // merge whose files changed since it was read from the one a person agreed to.
+        yield* writeStoredUpdate({
+          file: pendingRecord,
+          record: {
+            plugin: id,
+            version,
+            base: original.integrity,
+            edit: entry.integrity,
+            merged: yield* Store.contentHash(pending),
+            original: staged.entry,
+            conflicts: merged.conflicts,
+          },
+        })
+        const settled = (yield* moveIntoPlace({ from: pending, to: kept })) && (yield* moveIntoPlace({ from: pendingRecord, to: record }))
         if (settled) return
         return yield* Store.failed(
           `another read wrote the author's update ${version} of ${id} at the same moment, so nothing was stored`,
           `Read it again (\`notre plugins edit incoming ${id}\`), which merges the author's version with the one that runs now.`,
         )
-      }).pipe(Effect.onError(() => fs.remove(pending, { recursive: true, force: true }).pipe(Effect.ignore)))
+      }).pipe(
+        Effect.onError(() =>
+          fs.remove(pending, { recursive: true, force: true }).pipe(Effect.andThen(fs.remove(pendingRecord, { recursive: true, force: true })), Effect.ignore),
+        ),
+      )
       const running = requiredPlugins(runningManifest)
       const dependencies = requiredPlugins(staged.manifest).filter(each => !running.some(other => other.id === each.id))
       const coming = merged.rows.filter(row => row.status !== 'kept-as-edited').length
@@ -3268,6 +3386,196 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           kept,
         },
       } satisfies PluginIncoming
+    }).pipe(Effect.scoped)
+
+  /**
+   * The version and each permission, in the words the card and the notice both use: one place, so the two never disagree
+   * about what a yes covers.
+   */
+  const integrateWords = (input: { readonly plugin: string; readonly version: string | null; readonly rights: ReadonlyArray<string> }) => ({
+    named: input.version === null ? `the author's update for ${input.plugin}` : `version ${input.version} of ${input.plugin}`,
+    asking: input.rights.length === 0 ? 'no permission beyond what this installation grants' : input.rights.join(', '),
+  })
+
+  /**
+   * One step belongs to a person: the author's update goes live, with the permissions it asks for. A fixed sentence cannot
+   * name the version or those permissions, so the card that asks and the notice an agent's own step sends the owner both
+   * quote this.
+   */
+  const integrateStep = (input: { readonly plugin: string; readonly version: string | null; readonly rights: ReadonlyArray<string> }) => {
+    const { named, asking } = integrateWords(input)
+
+    return {
+      operation: 'plugins.edit.integrate',
+      step: `bring ${named} in, which asks for ${asking}`,
+      undo: `notre plugins edit undo ${input.plugin}`,
+    }
+  }
+
+  /**
+   * The merge a hash names, as a card and a notice word it: the step, the version and each permission it asks for beyond
+   * what this installation grants, and the hash of the tree that would go live. None when no read of this plugin stored
+   * that merge, or when the manifest it holds cannot be read: a card that cannot name what it covers asks nobody.
+   */
+  interface StoredStep {
+    readonly step: ReturnType<typeof integrateStep>
+    readonly version: string | null
+    readonly rights: ReadonlyArray<string>
+    readonly merged: string
+  }
+
+  const storedStep = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const { entry } = yield* draftable(input.plugin, yield* collect)
+      const found = yield* storedMerge(input)
+      if (Option.isNone(found)) return Option.none<StoredStep>()
+      const manifest = yield* Sources.readManifest(found.value.root).pipe(Effect.option)
+      if (Option.isNone(manifest)) return Option.none<StoredStep>()
+      // The permissions are read off the manifest the merge holds, the same tokens `checkGrant` refuses when it goes live.
+      const rights = Grants.missingOf(Grants.requestedOf(manifest.value), Grants.merge(entry.grant))
+      const version = found.value.stored.version
+
+      return Option.some({ step: integrateStep({ plugin: input.plugin, version, rights }), version, rights, merged: found.value.stored.merged })
+    })
+
+  /** What a take with nothing stored is answered with: the read that stores the merge a yes could cover. */
+  const readTheUpdate = (plugin: string) =>
+    `Read the author's update first (\`notre plugins edit incoming ${plugin}\`), then take the hash it answers: a take puts live only a merge that read stored, and nothing was changed.`
+
+  /**
+   * What `plugins.edit.integrate` puts to a person, before it is asked: an agent may bring the author's update in only
+   * when it is the owner's own agent in full access, which `PersonGate` decides. Everyone else's call is that person's to
+   * answer, on a card naming the version and each permission the update asks for; a person's own call runs.
+   *
+   * The card carries the merge, its version and its permissions as the change, so a yes covers exactly those: another
+   * merge, or another set of permissions, is another question. With nothing stored to take — no merge for that hash, or a
+   * manifest that cannot be read — nobody is asked, because the guard cannot name what a yes would cover: the answer is
+   * the read to run instead.
+   */
+  const mayIntegrate = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const stored = yield* Effect.orElseSucceed(storedStep(input), () => Option.none<StoredStep>())
+      // Nothing stored, so a card could not name what a yes covers: a person's own call runs (the take refuses a hash
+      // nobody read in its own words) and an agent's call is answered with the read instead of a card.
+      if (Option.isNone(stored)) return (yield* PersonGate.decides) === 'person' ? Verdict.allow : Verdict.deny(readTheUpdate(input.plugin))
+      if (yield* PersonGate.allows(stored.value.step)) return Verdict.allow
+      const { version, rights, merged } = stored.value
+      const { named, asking } = integrateWords({ plugin: input.plugin, version, rights })
+
+      return Verdict.ask(`An agent wants to ${stored.value.step.step}. If that is not what you asked for, answer no and nothing changes.`, {
+        title: `Bring ${named} in`,
+        target: `plugins:${input.plugin}:author-update`,
+        // What the yes covers: this merge, its version and its permissions. Anything else is asked again.
+        stamp: JSON.stringify([merged, version, rights]),
+        rows: [
+          { label: 'version', now: 'the version you changed', after: version ?? 'the author’s update' },
+          { label: 'permissions', now: 'what this installation grants', after: asking },
+        ],
+        notes: [`It keeps your change, and one command puts the version before it back: \`notre plugins edit undo ${input.plugin}\`.`],
+      })
+    }).pipe(Effect.catch(() => Effect.succeed(Verdict.deny(readTheUpdate(input.plugin)))))
+
+  /**
+   * `plugins.edit.integrate`: the author's update a person agreed to, live. The merge `plugins.edit.incoming` stored is the
+   * only version that goes live here — nothing is fetched, and no other version can be named — and every condition that
+   * would put something nobody agreed to live is refused with the one step that follows.
+   */
+  const editIntegrate = (input: { readonly plugin: string; readonly integrity: string }) =>
+    Effect.gen(function* () {
+      const id = input.plugin
+      const collected = yield* collect
+      const { entry } = yield* draftable(id, collected)
+      if (entry.edited === undefined)
+        return yield* Store.failed(
+          `${id} runs the version you installed, so there is no author's update of yours to bring in`,
+          `An update of a plugin nobody changed is \`notre plugins update ${id}\`.`,
+        )
+      const found = yield* storedMerge({ plugin: id, integrity: input.integrity })
+      if (Option.isNone(found))
+        return yield* Store.failed(
+          `no read of ${id} kept an author's update with the hash ${input.integrity}`,
+          `Read it again (\`notre plugins edit incoming ${id}\`) and pass the hash it answers: a version the author published since that read has another one, and nothing is put live from a hash nobody read.`,
+        )
+      const kept = found.value.root
+      const stored = found.value.stored
+      // The files a person agreed to, not the ones that happen to be in that folder now.
+      yield* sameTree({
+        copied: yield* Store.contentHash(kept),
+        expected: stored.merged,
+        problem: written => ({
+          message: `the merge of the author's update read for ${id} changed since that read (${stored.merged}, now ${written}), so it is not what you read and nothing went live`,
+          hint: `Read the author's update again (\`notre plugins edit incoming ${id}\`), then pass the hash it answers.`,
+        }),
+      })
+      const record = yield* readEdits(editsFile(id))
+      if (record === undefined)
+        return yield* Store.failed(
+          `${id} runs a version you changed, and the record of its changes is not here`,
+          `Go back to the author's version (\`notre plugins edit undo ${id} --to original\`) and change it again, or install it again from its source.`,
+        )
+      const answered = { plugin: id, from: entry.integrity, to: entry.integrity, version: stored.version, change: record.versions.length }
+      // The same hash again: the merge already runs, so the answer is the same and nothing is written a second time.
+      if (entry.integrity === stored.merged) {
+        const kernel = yield* Kernel
+
+        return { ...answered, generation: changeOf(yield* kernel.generation) }
+      }
+      // Another change went live since the read: this merge carries that change across the author's version, not this one.
+      const stale = {
+        message: `another change to ${id} went live since its author's update was read, so that merge carries a version nobody runs now`,
+        hint: `Read the author's update again (\`notre plugins edit incoming ${id}\`), then pass the hash it answers.`,
+      }
+      if (stored.edit !== entry.integrity) return yield* Store.failed(stale.message, stale.hint)
+      if (stored.conflicts.length > 0) {
+        const files = [...new Set(stored.conflicts.flatMap(conflict => conflict.paths))]
+        return yield* Store.failed(
+          `the author's update for ${id} leaves ${stored.conflicts.length === 1 ? 'a disagreement' : `${stored.conflicts.length} disagreements`} (${files.join(', ')}), so nothing went live`,
+          `Decide them yourself: \`notre plugins edit start ${id}\` copies the version that runs, put the author's change for ${files.join(', ')} in that draft, then \`notre plugins edit apply ${id}\`. Taking the author's version whole is \`notre plugins edit undo ${id} --to original\`.`,
+        )
+      }
+      const staged = yield* stage({ source: { _tag: 'Local', path: kept }, retry: `notre plugins edit integrate ${id} ${input.integrity}` })
+      if (staged.manifest.id !== id)
+        return yield* Store.failed(
+          `the author's update read for ${id} holds ${staged.manifest.id} instead`,
+          `Set the "id" in ${path.join(kept, 'notrecode.plugin.json')} back to ${id}, or read the author's update again (\`notre plugins edit incoming ${id}\`).`,
+        )
+      // What is copied has to be the merge that was agreed: a folder that changed between the read above and this copy is
+      // not the version the person read, whatever the folder holds by the time it is put live.
+      yield* sameTree({
+        copied: staged.entry.integrity,
+        expected: stored.merged,
+        problem: copied => ({
+          message: `the merge of the author's update read for ${id} changed while it was copied (${stored.merged}, now ${copied}), so it is not what you read and nothing went live`,
+          hint: stale.hint,
+        }),
+      })
+      const version = staged.manifest.version ?? stored.version
+      // The permissions the update asks for are the step's: a person answering this takes them, and nothing else changes.
+      const rights = Grants.missingOf(Grants.requestedOf(staged.manifest), Grants.merge(entry.grant))
+      const granted = Grants.merge(entry.grant, rights)
+      yield* checkGrant({ id, manifest: staged.manifest, granted, retry: `notre plugins edit integrate ${id} ${input.integrity}` })
+      // Nothing else went live while this step ran: the entry it writes must not be built from one that no longer runs.
+      yield* stillRunning({ plugin: id, entry, ...stale })
+      const next: LockEntry = {
+        ...entry,
+        integrity: staged.entry.integrity,
+        version,
+        grant: granted,
+        // The author's version this merge was built on is what the change now sits on, so a later read starts there.
+        edited: { original: stored.original.integrity },
+      }
+      // Recorded before it runs: a read after this one fetches the version this change sits on, not the one before it.
+      yield* Store.rememberEntry({ file: entriesFile(id), entry: stored.original })
+      const result = yield* applyContent([{ id, entry: next, ready: staged.ready }], [])
+      const after = yield* appendEdit({
+        file: editsFile(id),
+        id,
+        original: record.original,
+        version: { integrity: next.integrity, words: null, summary: `the author's update: version ${version}`, previous: entry.integrity },
+      })
+      yield* PersonGate.tell(integrateStep({ plugin: id, version, rights }))
+
+      return { ...answered, to: next.integrity, version, change: after.versions.length, generation: changeOf(result.info) }
     }).pipe(Effect.scoped)
 
   const remove = (input: { readonly id: string }) =>
@@ -3614,6 +3922,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     editApply,
     editUndo,
     editIncoming,
+    editIntegrate,
     remove,
     permissions,
     enable: (input: { readonly id: string; readonly scope?: SwitchScope | undefined; readonly grant?: ReadonlyArray<string> | undefined }) =>
@@ -3623,6 +3932,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     configure,
     mayConfigure,
     mayEditApply,
+    mayIntegrate,
     sharingStatus,
     sharingStart,
     sharingStop,

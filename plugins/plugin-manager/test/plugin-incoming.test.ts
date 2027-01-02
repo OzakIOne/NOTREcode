@@ -2,17 +2,31 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { type NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
 import { exposureOf, guestExposure } from '@notrecode/runtime-contracts/exposure-groups'
-import { Effect, FileSystem, Path, Schema } from 'effect'
-import { type PluginIncoming, pluginsEditApply, pluginsEditIncoming, pluginsEditStart, pluginsInstall } from '../src/contracts.ts'
+import { Deferred, Effect, FileSystem, Path, Schema } from 'effect'
+import {
+  EditRecord,
+  Lockfile,
+  type PluginIncoming,
+  pluginsEditApply,
+  pluginsEditIncoming,
+  pluginsEditIntegrate,
+  pluginsEditStart,
+  pluginsEditUndo,
+  pluginsEnable,
+  pluginsInstall,
+} from '../src/contracts.ts'
 import { Store } from '../src/store.ts'
 import { scratch, session } from './harness.ts'
 
 /**
- * Step 4 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md), the reading half: `plugins.edit.incoming`
- * fetches the author's newer version from the source the lock records, checks it, merges it with the version this
- * installation changed, and answers as data — with nothing from that version run. Real implementations only: a kernel, a
- * home on disk, the fixture sources a test writes, and the plugin host loading what an edit puts live.
+ * Step 4 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md), the reading half and the taking half:
+ * `plugins.edit.incoming` fetches the author's newer version from the source the lock records, checks it, merges it with
+ * the version this installation changed, and answers as data — with nothing from that version run; `plugins.edit.integrate`
+ * puts exactly that stored merge live, and nothing else. Real implementations only: a kernel, a home on disk, the
+ * fixture sources a test writes, and the plugin host loading what goes live.
  */
 
 // Each test boots a runtime (SQLite, the built-ins, the plugin host) and imports plugin modules from disk: seconds each.
@@ -562,5 +576,463 @@ describe.concurrent('reading the author’s update', () => {
     assert.notInclude(expand([guestExposure]), 'plugins.edit.incoming', 'a guest never reads a plugin’s source')
     assert.notInclude(expand(['@guest']), 'plugins.edit.incoming')
     assert.notInclude(expand(['@ui']), 'plugins.edit.incoming', 'the page needs no fuller token for one plugin’s update')
+  })
+})
+
+const integrate = (plugin: string, integrity: string) =>
+  Effect.flatMap(Effect.service(Kernel), kernel => kernel.invoke(pluginsEditIntegrate, { plugin, integrity }))
+
+/** The folder a version's files are in: what the hash it went live under names, never a draft's. */
+const contentOf = (home: string, id: string, integrity: string) => `${home}/plugins/${id}/${Store.contentDirectory(integrity)}`
+
+const readJson = (file: string) => Effect.flatMap(Effect.service(FileSystem.FileSystem), fs => Effect.map(fs.readFileString(file), text => JSON.parse(text)))
+
+const lockOf = (home: string) => Effect.map(readJson(`${home}/plugins.lock.json`), text => Schema.decodeUnknownSync(Lockfile)(text))
+
+const recordOf = (home: string, id: string) => Effect.map(readJson(`${home}/plugins/${id}/edits.json`), text => Schema.decodeUnknownSync(EditRecord)(text))
+
+/** An installation whose approval mode is full access, so no mode guard asks and the person gate's own answer decides. */
+const fullAccess = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(home, { recursive: true })
+    yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
+  })
+
+/** The owner's own agent: what `PersonGate` may let take a person's step in full access, and nothing else. */
+const asAgent = withInvocation({
+  participant: { id: 'claude', kind: 'agent', onBehalfOf: { id: 'local', kind: 'human' } },
+  scope: {},
+  correlationId: 'plugin-integrate-agent',
+})
+
+describe.concurrent('bringing the author’s update in', () => {
+  it.live(
+    'puts the merge a read stored live, keeps your change, and an undo puts the version before it back',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installNote(dirs.note)
+            const applied = yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            // The author publishes a version that changes nothing of yours and adds a file.
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'src/extra.txt': 'from the author\n' } })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            const integrated = yield* integrate('note', update.integrity)
+            assert.strictEqual(integrated.from, applied.to, 'it goes live over the change that runs')
+            assert.notStrictEqual(integrated.to, update.integrity, 'what runs is the merge, not the author’s tree itself')
+            assert.strictEqual(integrated.version, '2.0.0')
+            assert.strictEqual(integrated.change, 2, 'the change that runs is the first, so this is the second')
+            assert.isTrue(integrated.generation.changed.includes('note'), 'the new generation changed this plugin')
+            // The person's change came across the author's version, and the author's own file came in with it.
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            assert.strictEqual(yield* fs.readFileString(path.join(contentOf(dirs.home, 'note', integrated.to), 'src', 'extra.txt')), 'from the author\n')
+            // The change now sits on the author's version the update brought in, so the next read starts there.
+            const lock = yield* lockOf(dirs.home)
+            assert.deepStrictEqual(lock.plugins['note']?.edited, { original: update.integrity })
+            assert.strictEqual(lock.plugins['note']?.integrity, integrated.to)
+            assert.notStrictEqual(lock.plugins['note']?.integrity, installed.lock.integrity)
+            // It is a change of the plugin with nobody's words: the author's version, carried across your change.
+            const record = yield* recordOf(dirs.home, 'note')
+            assert.deepStrictEqual(
+              record.versions.map(version => [version.integrity, version.words, version.summary, version.previous]),
+              [
+                [applied.to, 'make the note narrower', 'made the note narrower', installed.lock.integrity],
+                [integrated.to, null, "the author's update: version 2.0.0", applied.to],
+              ],
+            )
+            // One undo puts back the version the author's update came in over.
+            const undone = yield* kernel.invoke(pluginsEditUndo, { plugin: 'note' })
+            assert.strictEqual(undone.to, applied.to)
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, applied.to)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'answers the same hash the same way a second time, and writes nothing again',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'src/extra.txt': 'from the author\n' } })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            const integrated = yield* integrate('note', update.integrity)
+            const changes = (yield* recordOf(dirs.home, 'note')).versions.length
+            const again = yield* integrate('note', update.integrity)
+            assert.deepStrictEqual(
+              [again.from, again.to, again.version, again.change],
+              [integrated.to, integrated.to, '2.0.0', integrated.change],
+              'the merge already runs, so the same hash answers where it is and nothing moved',
+            )
+            assert.strictEqual((yield* recordOf(dirs.home, 'note')).versions.length, changes, 'no second change was recorded')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'refuses a hash no read stored, and a merge a file changed in since that read',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'src/extra.txt': 'from the author\n' } })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            // A version nobody read, which is what a hash of another read looks like from here.
+            const unknown = yield* Effect.flip(integrate('note', `sha256-${'0'.repeat(64)}`))
+            assert.strictEqual(unknown._tag, 'PluginOperationFailed')
+            assert.include(unknown.message, 'no read of note kept')
+            assert.include(unknown.hint, 'notre plugins edit incoming note')
+            // A file of the stored merge changed after the read: what would go live is not what the person read.
+            yield* fs.writeFileString(path.join(update.kept, 'src', 'extra.txt'), 'tampered with\n')
+            const changed = yield* Effect.flip(integrate('note', update.integrity))
+            assert.strictEqual(changed._tag, 'PluginOperationFailed')
+            assert.include(changed.message, 'changed since that read')
+            assert.include(changed.hint, 'notre plugins edit incoming note')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'neither refusal moved what runs')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'refuses a take of a read after the person changed the plugin again, and names the read to do again',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'src/extra.txt': 'from the author\n' } })
+            const update = (yield* incoming('note')).update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            // The merge was built on the tree that ran: a change made after the read leaves it carrying a version nobody
+            // runs now, so the take refuses rather than putting that version's change over this one.
+            const second = yield* changeNote({ directory: dirs.draft, answer: 'narrower' })
+            const refused = yield* Effect.flip(integrate('note', update.integrity))
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            assert.include(refused.message, "another change to note went live since its author's update was read")
+            assert.include(refused.hint, 'notre plugins edit incoming note')
+            // Nothing that runs moved: the second change still answers, its lock entry is that version, and the merge is
+            // still stored for the person to read again.
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrower')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, second.to)
+            assert.isTrue(yield* fs.exists(update.kept))
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'refuses a hash that is a path, a merge another plugin’s read kept, and a record whose hash is not the one its folder is named by',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            const applied = yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'src/extra.txt': 'from the author\n' } })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            const folder = path.join(dirs.home, 'plugin-updates', 'note', 'incoming')
+            const record = yield* fs.readFileString(`${update.kept}.json`)
+            // A hash that is a path: the merge it names is outside the folder this installation reads its merges from.
+            const outside = path.join(dirs.home, 'plugin-updates', 'note', 'elsewhere')
+            yield* Store.copyTree({ from: update.kept, to: outside })
+            yield* fs.writeFileString(`${outside}.json`, record)
+            const before = yield* filesUnder(outside)
+            const pointed = yield* Effect.flip(integrate('note', '../elsewhere'))
+            assert.strictEqual(pointed._tag, 'PluginOperationFailed')
+            assert.include(pointed.message, 'no read of note kept')
+            assert.include(pointed.hint, 'notre plugins edit incoming note')
+            assert.deepStrictEqual(yield* filesUnder(outside), before, 'the folder that hash pointed at is untouched')
+            // A record another read kept for another plugin: the shape of a merge, with another plugin's name in it.
+            const foreign = `sha256-${'1'.repeat(64)}`
+            yield* Store.copyTree({ from: update.kept, to: path.join(folder, foreign) })
+            yield* fs.writeFileString(path.join(folder, `${foreign}.json`), JSON.stringify({ ...JSON.parse(record), plugin: 'other' }))
+            const other = yield* Effect.flip(integrate('note', foreign))
+            assert.strictEqual(other._tag, 'PluginOperationFailed')
+            assert.include(other.message, 'no read of note kept')
+            // One version's record beside the folder name of another version.
+            const renamed = `sha256-${'2'.repeat(64)}`
+            yield* Store.copyTree({ from: update.kept, to: path.join(folder, renamed) })
+            yield* fs.writeFileString(path.join(folder, `${renamed}.json`), record)
+            const moved = yield* Effect.flip(integrate('note', renamed))
+            assert.strictEqual(moved._tag, 'PluginOperationFailed')
+            assert.include(moved.message, 'no read of note kept')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'none of the three moved what runs')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, applied.to, 'the change that runs is the one it was')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'refuses a merge that leaves a disagreement, naming the files and the step that settles them',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            // The author changes the very line the person changed.
+            yield* writeNote({ directory: dirs.note, answer: 'wider', version: '2.0.0' })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            const refused = yield* Effect.flip(integrate('note', update.integrity))
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            assert.include(refused.message, 'a disagreement (src/plugin.ts)')
+            assert.include(refused.message, 'nothing went live')
+            assert.include(refused.hint, 'notre plugins edit start note')
+            assert.include(refused.hint, 'notre plugins edit apply note')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'the version that runs is untouched')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'refuses a plugin with no author’s update of your own, and names what an update is',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            const refused = yield* Effect.flip(integrate('note', `sha256-${'0'.repeat(64)}`))
+            assert.strictEqual(refused._tag, 'PluginOperationFailed')
+            assert.include(refused.message, 'runs the version you installed')
+            assert.include(refused.hint, 'notre plugins update note')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'the owner’s own agent in full access brings it in, and the owner is told the plugin, the version, the permission and the undo',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* fullAccess(dirs.home)
+        const first = yield* Deferred.make<NotificationEvent>()
+        yield* session({
+          home: dirs.home,
+          profile: {
+            project: dirs.project,
+            plugins: [personGateStandIn(true, event => Deferred.succeed(first, event).pipe(Effect.asVoid))],
+          },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            // The author's version asks for the network, which this installation never granted.
+            yield* writeNote({
+              directory: dirs.note,
+              answer: 'note',
+              version: '2.0.0',
+              files: { 'src/extra.txt': 'from the author\n' },
+              manifest: { capabilities: { operations: ['note.read'], access: { net: true } } },
+            })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            assert.deepStrictEqual(update.rights, ['net'], 'the read says what the update asks for beyond the grant')
+            const integrated = yield* integrate('note', update.integrity).pipe(asAgent)
+            assert.strictEqual(integrated.version, '2.0.0')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            const notice = yield* Deferred.await(first)
+            assert.strictEqual(notice.kind, 'person-gate.acted')
+            assert.deepStrictEqual(notice.audience, { _tag: 'Owner' })
+            assert.strictEqual(
+              notice.body,
+              'It did what you would: bring version 2.0.0 of note in, which asks for net. To undo it: notre plugins edit undo note.',
+            )
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'an agent’s call outside full access is a person’s to answer, and changes nothing',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            const applied = yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'src/extra.txt': 'from the author\n' } })
+            const answer = yield* incoming('note')
+            const update = answer.update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            const refused = yield* Effect.flip(integrate('note', update.integrity).pipe(asAgent))
+            if (refused._tag !== 'ApprovalRequired') return assert.fail(`an agent’s call asks a person, it is not run: got ${refused._tag}`)
+            assert.strictEqual(refused.operationId, 'plugins.edit.integrate')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, applied.to, 'nothing went live')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'answers a take with no stored merge with the read to run, and asks nobody',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            yield* installNote(dirs.note)
+            const applied = yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            // The author published a version and nobody read it: no merge is stored under any hash yet.
+            yield* writeNote({ directory: dirs.note, answer: 'note', version: '2.0.0', files: { 'src/extra.txt': 'from the author\n' } })
+            const refused = yield* Effect.flip(integrate('note', `sha256-${'0'.repeat(64)}`).pipe(asAgent))
+            // Nothing a yes could cover is here, so nobody is asked: the answer is the read that stores one.
+            if (refused._tag !== 'OperationDenied') return assert.fail(`a take with nothing stored names the read to run: got ${refused._tag}`)
+            assert.include(refused.reason, 'notre plugins edit incoming note')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'nothing went live')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, applied.to)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'the card carries the version and every permission it covers, and another set of them asks again',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* places
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installNote(dirs.note)
+            const applied = yield* changeNote({ directory: dirs.draft, answer: 'narrow' })
+            // The author's version asks for the network, which this installation has not granted.
+            yield* writeNote({
+              directory: dirs.note,
+              answer: 'note',
+              version: '2.0.0',
+              files: { 'src/extra.txt': 'from the author\n' },
+              manifest: { capabilities: { operations: ['note.read'], access: { net: true } } },
+            })
+            const update = (yield* incoming('note')).update
+            if (update === null) return assert.fail('the author published a version, so an update comes back')
+            const ask = () => Effect.flip(integrate('note', update.integrity).pipe(asAgent))
+
+            const first = yield* ask()
+            if (first._tag !== 'ApprovalRequired') return assert.fail(`an agent's take is a person's to answer: got ${first._tag}`)
+            const firstChange = first.change
+            if (firstChange === undefined) return assert.fail('the card carries what a yes would cover')
+            // The version and each permission, so the person reads what their yes covers.
+            assert.deepStrictEqual(
+              firstChange.rows.map(row => [row.label, row.after]),
+              [
+                ['version', '2.0.0'],
+                ['permissions', 'net'],
+              ],
+            )
+
+            // The person grants the network to the version that runs: the merge now asks for nothing beyond it.
+            yield* kernel.invoke(pluginsEnable, { id: 'note', grant: ['net'] })
+            const second = yield* ask()
+            if (second._tag !== 'ApprovalRequired') return assert.fail(`another set of permissions is another question: got ${second._tag}`)
+            const secondChange = second.change
+            if (secondChange === undefined) return assert.fail('the second card carries what a yes would cover')
+            assert.deepStrictEqual(
+              secondChange.rows.map(row => [row.label, row.after]),
+              [
+                ['version', '2.0.0'],
+                ['permissions', 'no permission beyond what this installation grants'],
+              ],
+            )
+            // A yes is bound to what its card named: another set of permissions is another change, asked again.
+            const covered = (change: { readonly target: string; readonly stamp: string }) => JSON.stringify([change.target, change.stamp])
+            assert.notStrictEqual(covered(firstChange), covered(secondChange), 'the second card is another change, so the first yes does not cover it')
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow', 'neither card put anything live')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, applied.to)
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it('serves it to @admin and never to a smaller client', () => {
+    const expand = (expose: ReadonlyArray<string>) => exposureOf({ expose, operations: [pluginsEditIntegrate] })
+    assert.deepStrictEqual(pluginsEditIntegrate.exposure, ['admin'])
+    assert.include(expand(['@admin']), 'plugins.edit.integrate', 'a full client and the CLI take it')
+    assert.notInclude(expand(['@default']), 'plugins.edit.integrate', 'an agent reaches it, which needs the fuller token')
+    assert.notInclude(expand([guestExposure]), 'plugins.edit.integrate')
+    assert.notInclude(expand(['@ui']), 'plugins.edit.integrate')
   })
 })

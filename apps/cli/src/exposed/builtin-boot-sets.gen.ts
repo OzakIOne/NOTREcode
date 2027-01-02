@@ -549,6 +549,7 @@ export const builtinContributors: Contributors = {
   "plugins.create": ["mcp","members","self-improve","tools"],
   "plugins.disable": ["mcp","members","processes-supervisor","self-improve","tools"],
   "plugins.edit.apply": ["mcp","members","self-improve"],
+  "plugins.edit.integrate": ["mcp","members","self-improve"],
   "plugins.edit.start": ["mcp","members","self-improve"],
   "plugins.edit.undo": ["mcp","members","self-improve","tools"],
   "plugins.enable": ["mcp","members","self-improve","tools"],

@@ -1413,12 +1413,47 @@
     },
     {
       "id": "the-authors-update",
-      "title": "Read the author's update for a plugin you changed",
-      "summary": "plugins.edit.incoming fetches the author's newest version from the source plugins.lock.json records for the plugin — a caller names no address — and reads it as inert files: nothing from it is imported, run or tested. It merges that version with the one that runs, file by file against the author's version the change started from: the author's file where the change touched nothing, the changed file where the author did, either where both changed it the same way, and a three-way text merge where both changed different lines. add/add, delete/edit, binary files and a disagreement about whether a file runs as a program are structured conflicts that name both sides, never markers in a file, and a conflicting file keeps the version that runs. The answer is the version and its tree hash, the author's notes from the CHANGELOG.md it ships, the permissions it asks for beyond the granted ones, the plugins it requires and the running version does not, the size of the author's own change counted from the two author trees, every file's outcome, each conflict with its kind and paths, and the files the source check only flagged; the merge is kept under plugin-updates/<id>/incoming/<hash> so a later step binds an agreement to exactly that version. Nothing that runs changes, and a plugin nobody changed or an author with nothing newer is an answer, not an error.",
+      "title": "Read the author's update for a plugin you changed, and bring it in",
+      "summary": "plugins.edit.incoming fetches the author's newest version from the source plugins.lock.json records for the plugin — a caller names no address — and reads it as inert files: nothing from it is imported, run or tested. It merges that version with the one that runs, file by file against the author's version the change started from: the author's file where the change touched nothing, the changed file where the author did, either where both changed it the same way, and a three-way text merge where both changed different lines. add/add, delete/edit, binary files and a disagreement about whether a file runs as a program are structured conflicts that name both sides, never markers in a file, and a conflicting file keeps the version that runs. The answer is the version and its tree hash, the author's notes from the CHANGELOG.md it ships, the permissions it asks for beyond the granted ones, the plugins it requires and the running version does not, the size of the author's own change counted from the two author trees, every file's outcome, each conflict with its kind and paths, and the files the source check only flagged; the merge is kept under plugin-updates/<id>/incoming/<hash> so a later step binds an agreement to exactly that version. Nothing that runs changes, and a plugin nobody changed or an author with nothing newer is an answer, not an error. plugins.edit.integrate puts exactly that stored merge live, named by the hash the read answered and nothing else, so no fetch happens and no other version can go live: a hash no read of the plugin stored, a merge a file changed in after the read, another change going live in between, and a merge that leaves a disagreement are refused with the one step that follows. It goes live through the same staged, make-before-break path a draft takes, the permissions it asks for are granted with the step, the author's version it was built on becomes the base the next read starts from, and the change is recorded with nobody's words, so plugins.edit.undo puts back the version it came in over. A person's own call runs; an agent's call is put to a person on a card naming the version and each permission, and in full access the owner's own agent takes the step and the owner is told the plugin, the version, each new permission and the undo command.",
       "surfaces": ["agent", "mcp"],
-      "operations": ["plugins.edit.incoming"],
+      "operations": ["plugins.edit.incoming", "plugins.edit.integrate"],
       "settings": [],
       "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "puts the merge a read stored live, keeps your change, and an undo puts the version before it back"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "answers the same hash the same way a second time, and writes nothing again"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "refuses a hash no read stored, and a merge a file changed in since that read"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "refuses a merge that leaves a disagreement, naming the files and the step that settles them"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "refuses a plugin with no author’s update of your own, and names what an update is"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "the owner’s own agent in full access brings it in, and the owner is told the plugin, the version, the permission and the undo"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",
+          "test": "an agent’s call outside full access is a person’s to answer, and changes nothing"
+        },
         {
           "kind": "unit",
           "file": "plugins/plugin-manager/test/plugin-incoming.test.ts",

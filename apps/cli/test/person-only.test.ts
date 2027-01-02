@@ -44,6 +44,7 @@ const open = {
       'plugins.configure',
       'plugins.create',
       'plugins.edit.apply',
+      'plugins.edit.integrate',
       'plugins.edit.undo',
       'plugins.allowNetwork',
       'plugins.applyRecommended',

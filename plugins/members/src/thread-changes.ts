@@ -441,7 +441,7 @@ export const makeThreadChanges = (options: ThreadChangesOptions): ReadonlyArray<
     ),
     // A person's request changes an installed plugin: reading, drafting, putting live and taking back name the same plugin,
     // and a draft of the plugin that decides who may do what is a change beyond one thread, as `plugins.update` is.
-    ...['plugins.edit.start', 'plugins.edit.apply', 'plugins.edit.undo'].map(operation =>
+    ...['plugins.edit.start', 'plugins.edit.apply', 'plugins.edit.integrate', 'plugins.edit.undo'].map(operation =>
       guarded(operation, PluginToChange, ({ plugin }, who) =>
         plugin === undefined || isGuardedPlugin(plugin) ? judge(who, 'beyond') : Effect.succeed(Verdict.allow),
       ),

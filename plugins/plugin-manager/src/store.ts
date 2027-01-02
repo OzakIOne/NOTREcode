@@ -68,6 +68,12 @@ const writeLock = (file: string, lock: Lockfile) =>
     )}\n`,
   )
 
+/**
+ * One lock entry as one line of JSON, keys in the schema's own order: two entries compare by what they say, so a step can
+ * tell whether the entry it read is still the one `plugins.lock.json` holds without listing every field.
+ */
+const entryText = Schema.encodeSync(Schema.fromJsonString(LockEntry))
+
 /** Every lock entry a plugin ever had, by integrity: what `plugins.revert` needs to write the lock of a version it serves again. */
 const LockEntries = Schema.Record(Schema.String, LockEntry)
 const decodeEntries = Schema.decodeUnknownEffect(Schema.fromJsonString(LockEntries))
@@ -177,6 +183,7 @@ export class Store {
   static readonly withoutInstalled = withoutInstalled
   static readonly readLock = readLock
   static readonly writeLock = writeLock
+  static readonly entryText = entryText
   static readonly contentDirectory = contentDirectory
   static readonly shimText = shimText
   static readonly readEntries = readEntries
