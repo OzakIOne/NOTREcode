@@ -30,7 +30,9 @@ run_giving_way() {
 # The gate's own process functions and host settings (stop_steps, proc_start, lander, TMPDIR), on this run's folders.
 give_way_from() { # give_way_from <out>
   rm -rf "$1/run"; mkdir -p "$1/run" || return 1
-  export LAND_SOURCE_ONLY=1 LAND_W=$PWD LAND_G=$1/run LAND_STOP_GRACE=${LAND_STOP_GRACE:-5}
+  LAND_SOURCE_ONLY=1 LAND_W=$PWD LAND_G=$1/run LAND_STOP_GRACE=${LAND_STOP_GRACE:-5}
+  # For this shell only: a test that stops a stub gate would take this folder for its own and end the vitest it runs in.
+  export -n LAND_SOURCE_ONLY LAND_W LAND_G LAND_STOP_GRACE
   . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/land-git.sh"
 }
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
