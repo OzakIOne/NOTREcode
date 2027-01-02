@@ -118,11 +118,12 @@ const quarantineOf = (id: string, found: { readonly entry: string; readonly edit
  * The installed plugins the boot keeps out (plans/work/plugin-source.md, item 5): an entry installed before the source
  * rule, whose locked tree is built output only. Read from `plugins.lock.json` and the files it pins, before discovery,
  * and never fetched: the bytes, the edits, the configuration and the history stay where they are, so a person can
- * reinstall from source or remove the plugin. A tree nobody can read is not judged here.
+ * reinstall from source or remove the plugin. A tree nobody can read is not judged here. The boot asks about the
+ * plugins it loads; `plugins enable` asks about the one it is about to switch on, which the boot never judged.
  */
 export const quarantinedInstalls = Effect.fn('installed quarantine')(function* (input: {
   readonly home: string
-  /** The installed plugins this boot would load: a plugin nobody loads is nobody's quarantine. */
+  /** The installed plugins to judge: what the boot would load, or the one plugin a switch is written for. */
   readonly ids: ReadonlyArray<string>
 }) {
   const fs = yield* FileSystem.FileSystem

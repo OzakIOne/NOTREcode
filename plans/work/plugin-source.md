@@ -449,9 +449,9 @@ then explain how it works & show me how anyone can locally update any plugin (wh
       built output only, and `plugins.list` names the reinstall from source or the removal. A boot with such an entry
       still comes up, and the plugin that has its source beside the same layout loads (red `9d8ef61740da2309`, green
       `f5126ccfbf47d1b0`) ^pse6adm9
-  - [ ] `plugins enable` refuses a disabled plugin that carries only its build output before it writes the switch: the boot
+  - [x] `plugins enable` refuses a disabled plugin that carries only its build output before it writes the switch: the boot
         judges enabled plugins only, so today the switch is written and the list names the quarantine after that. Test:
-        enable a disabled one. Starts once ^pse6adm9 is on main ^psqd4sab
+        enable a disabled one (red `f58effb99a792df1`, green `5d5aedb5b39a4a6d`) ^psqd4sab
   - [x] The import scan reads regular expressions as the language does (the case the landing lead named in mail
         e1e2e36b and its review 58dd1c1f); red `38d9a1fefbe09127` and `4d2e6de0f519fb11`, green `3666fced76e88744`
         ^psgk7rx3

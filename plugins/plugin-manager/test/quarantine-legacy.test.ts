@@ -12,7 +12,8 @@ import { scratch, session, writeFixture } from './harness.ts'
  * Step 5 of [plans/work/plugin-source.md](../../../plans/work/plugin-source.md), the half of it that a person already
  * had installed before the rule: an entry whose locked tree is built output only is quarantined before discovery, so
  * nothing of it is fetched and nothing of it loads, while a plugin that carries its source beside the same layout loads
- * as it always did. Both live in one home, so the boot has to keep them apart.
+ * as it always did. Both live in one home, so the boot has to keep them apart. A plugin already switched off is one the
+ * boot never loads, so nothing judged its tree: `plugins enable` judges it itself, and refuses before it writes a switch.
  */
 
 // Each test boots a runtime (SQLite, the built-ins, the plugin host) and imports plugin modules from disk: seconds each.
@@ -59,6 +60,8 @@ const writeLegacy = (options: {
   readonly id: string
   /** A source file beside the built entry, as the control case adds it: `src/main.ts`. */
   readonly source?: string | undefined
+  /** `false`: the configuration switches it off, as a person who installed it earlier and stopped it has it. */
+  readonly enabled?: boolean | undefined
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -86,7 +89,7 @@ export default entry.default
 `,
     )
     yield* fs.writeFileString(path.join(options.home, 'plugins.lock.json'), JSON.stringify(legacyLock(integrity)))
-    yield* fs.writeFileString(options.installationFile, JSON.stringify({ plugins: { installed: { [options.id]: { enabled: true } } } }))
+    yield* fs.writeFileString(options.installationFile, JSON.stringify({ plugins: { installed: { [options.id]: { enabled: options.enabled ?? true } } } }))
 
     return { directory, content, integrity }
   })
@@ -183,6 +186,44 @@ describe('an installed plugin that carries only its build output', () => {
               const row = (yield* kernel.invoke(pluginsList, {})).find(plugin => plugin.id === 'legacy')
               assert.strictEqual(row?.status, 'enabled')
               assert.notInclude((row?.diagnostics ?? []).join('\n'), 'quarantined')
+            }),
+          })
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'refuses to be switched on before it writes the switch, in the words the list shows, and stays off',
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const dirs = yield* scratch
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const installationFile = path.join(dirs.home, 'config.json')
+          // Switched off: the boot loads no file of it, so nothing about its tree is judged before this command runs.
+          yield* writeLegacy({ home: dirs.home, installationFile, id: 'legacy', enabled: false })
+
+          yield* session({
+            home: dirs.home,
+            use: Effect.gen(function* () {
+              const launched = yield* Kernel
+              const legacy = () =>
+                launched.invoke(pluginsList, {}).pipe(Effect.map(listed => listed.find(plugin => plugin.id === 'legacy')))
+              assert.strictEqual((yield* legacy())?.status, 'disabled', 'a switched-off plugin is listed and off')
+              // What the command must not touch: the file holding the switch, read as it is once the boot has finished.
+              const before = yield* fs.readFileString(installationFile)
+
+              const refused = yield* Effect.flip(launched.invoke(pluginsEnable, { id: 'legacy' }))
+              assert.strictEqual(refused._tag, 'PluginOperationFailed')
+              assert.include(refused.message, 'legacy is quarantined')
+              assert.include(refused.message, 'built output only (dist/main.js, and no src/main.ts beside it)')
+              assert.include(refused.hint, '`notre plugins update legacy`', 'the way back to a release that carries its source')
+              assert.include(refused.hint, '`notre plugins remove legacy`', 'or the way out')
+
+              assert.strictEqual(yield* fs.readFileString(installationFile), before, 'a refusal writes no switch')
+              assert.strictEqual((yield* legacy())?.status, 'disabled', 'and leaves the plugin off')
             }),
           })
         }),

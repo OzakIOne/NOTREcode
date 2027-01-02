@@ -21,6 +21,7 @@ import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { fromOutside } from '@notrecode/runtime-contracts/calling-agent'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
+import { quarantinedInstalls } from '@notrecode/runtime/plugin-source'
 import { Clock, Config, Context, Effect, Exit, FileSystem, Option, Path, Ref, Schema, SchemaIssue, Stream } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
@@ -1234,9 +1235,15 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       const collected = yield* collect
       const known = yield* find(collected, input.id)
       yield* toggleable(known)
-      // A quarantined install loads nothing however it is configured, so turning it on would change nothing a person sees.
-      const quarantined = collected.active.quarantined[known.id]
-      if (input.enabled && quarantined !== undefined) return yield* Store.failed(quarantined.note, quarantined.hint)
+      // A quarantined install loads nothing however it is configured, so turning it on would change nothing a person
+      // sees. The boot judges what it loads, so a plugin switched off is judged here, before its switch is written: the
+      // same rule and the same words `plugins list` shows (`plugin-source.ts`).
+      if (input.enabled) {
+        const quarantined =
+          collected.active.quarantined[known.id] ??
+          (known.kind === 'installed' ? (yield* quarantinedInstalls({ home: control.home, ids: [known.id] }))[known.id] : undefined)
+        if (quarantined !== undefined) return yield* Store.failed(quarantined.note, quarantined.hint)
+      }
       if (!input.enabled && known.manifest.core === true)
         return yield* Store.failed(
           known.id === managerId
