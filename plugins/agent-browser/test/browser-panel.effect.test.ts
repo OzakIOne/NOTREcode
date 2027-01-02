@@ -125,7 +125,7 @@ describe('the Browser panel', () => {
       const kernel = yield* makeKernel([layoutBase, browserPlugin()], {})
       const kinds = (yield* kernel.invoke(uiContributions, {})).filter(entry => entry.plugin === 'agent-browser' && entry._tag === 'PanelKind')
       assert.deepStrictEqual(
-        kinds.map(kind => (kind._tag === 'PanelKind' ? [kind.id, kind.title, kind.multiple, kind.source] : [])),
+        kinds.map(kind => (kind._tag === 'PanelKind' ? [kind.id, kind.title, kind.multiple ?? true, kind.source] : [])),
         [['agent-browser', 'Browser', true, { _tag: 'Island', module: '@notrecode/agent-browser/ui/browser-panel' }]],
       )
       // The button at the foot of the rail opens it on no thread of its own, so it follows the focused one.

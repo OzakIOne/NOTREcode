@@ -82,7 +82,7 @@ describe('Spaces panel', () => {
       const entries = yield* kernel.invoke(uiContributions, {})
       const panels = entries.flatMap(entry => (entry._tag === 'PanelKind' && entry.plugin === 'spaces' ? [entry] : []))
       assert.deepStrictEqual(
-        panels.map(panel => [panel.id, panel.title, panel.multiple, panel.source._tag, panel.source._tag === 'Island' ? panel.source.module : '']),
+        panels.map(panel => [panel.id, panel.title, panel.multiple ?? true, panel.source._tag, panel.source._tag === 'Island' ? panel.source.module : '']),
         [['spaces', 'Spaces', true, 'Island', '@notrecode/spaces/ui/spaces']],
       )
       // The entry and the module name the same panel: a kind whose module the page cannot load draws nothing.

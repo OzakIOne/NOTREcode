@@ -405,7 +405,7 @@ const quotaWaitSpec = (input: SpentTurn & { readonly until: number; readonly acc
         ? `${capitalized(spentPlans(input))}.`
         : `${input.account} is spent for a few more minutes, so this thread waits for it and keeps its session.`,
     // The event only helps when this turn may run as any account of its agent: a named one keeps waiting for the reset.
-    hint: `It runs on its own at that reset${input.only.length === 0 ? `, or as soon as another ${input.agent} account is signed in with room` : ''}. To run it sooner, ${switchRoute(input)} That replaces this wait.`,
+    hint: `It runs on its own at that reset${input.only.length === 0 ? `, or as soon as another ${input.agent} account with usage left is signed in` : ''}. To run it sooner, ${switchRoute(input)} That replaces this wait.`,
     attempt: null,
     attempts: null,
     retryNow: null,

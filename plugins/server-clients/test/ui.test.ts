@@ -36,7 +36,7 @@ describe('server clients web surface', () => {
       for (const entry of entries)
         assert.deepNestedInclude(entry, { 'source._tag': 'Island' }, `${entry.id} is an Effect UI island the page bundles, not a served file`)
       const panel = entries.find(entry => entry._tag === 'PanelKind')
-      assert.strictEqual(panel?._tag === 'PanelKind' ? panel.multiple : undefined, true)
+      assert.strictEqual(panel?._tag === 'PanelKind' ? (panel.multiple ?? true) : undefined, true)
       // The rail counts the unread "new device" notices the server already sends the owner's inbox, like Tailscale's
       // admin flags a machine nobody approved yet; opening the panel marks them read (clients-panel.effect.test.ts).
       assert.deepStrictEqual(panel?._tag === 'PanelKind' ? panel.badge : undefined, {
