@@ -13,6 +13,7 @@ import { SteerAnswer } from '@notrecode/threads/web/thread-send'
 import { openThread, Recording, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { timelinePage, windowItems } from '@notrecode/threads/timeline'
 import { FindInThread } from '@notrecode/threads/find-in-thread'
+import { ThreadReplayEvent } from '@notrecode/threads/web/thread-replay'
 
 const threadViewInitial = (threadId: string, title: string) => openThread(ThreadViewPart.init().model, threadId, title, undefined)
 
@@ -3646,4 +3647,34 @@ it('a refused device save leaves the draft and its attachment sendable', () => {
   const sent = send(refused, { _tag: 'Submitted' })
   assert.strictEqual(sent.model.draft, '')
   assert.isAbove(sent.commands.length, 0)
+})
+
+describe('a replay asked for while its steps load', () => {
+  it('opens on the thread that asked for it, never on the one the person moved to', () => {
+    // `?at=` asks the view for a replay, and what playback does with an event is a chunk of its own: the first event of a
+    // page waits for it, so a person can open another thread before the answer comes back.
+    const asked = send(threadViewInitial('t1', 'Fix login'), ThreadViewMessage.Replay({ event: ThreadReplayEvent.Opened({ at: '' }) }))
+    assert.isNull(asked.model.scrub, 'nothing is replayed before the steps are in')
+    assert.deepStrictEqual(
+      asked.commands.map(command => command.name),
+      ['LoadReplaySteps'],
+    )
+    // SAFETY: the only command this step issues while the steps are out is `LoadReplaySteps`, whose args are the event it
+    // holds and the thread it was read for.
+    const held = argsOf(asked.commands[0]) as { readonly event: ThreadReplayEvent; readonly threadId?: string }
+    assert.strictEqual(held.threadId, 't1', 'the wait names the thread whose replay it is')
+    assert.deepStrictEqual(held.event, ThreadReplayEvent.Opened({ at: '' }))
+    // Handed back after the person opened t2: it belongs to t1, which is the only thread it may open on.
+    const moved = openThread(asked.model, 't2', 'Add an index', undefined)
+    const answer = { event: held.event, ...(held.threadId === undefined ? {} : { threadId: held.threadId }) }
+    const elsewhere = send(moved, ThreadViewMessage.Replay(answer))
+    assert.isNull(elsewhere.model.scrub, 'a replay asked for in another thread opens nothing here')
+    assert.deepStrictEqual(elsewhere.commands, [], 'and reads nothing of this thread')
+    const home = send(asked.model, ThreadViewMessage.Replay(answer))
+    assert.deepStrictEqual(
+      home.commands.map(command => command.name),
+      ['LoadReplaySteps'],
+      "the thread that asked for it holds its own replay, never another thread's",
+    )
+  })
 })

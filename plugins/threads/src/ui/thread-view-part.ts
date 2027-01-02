@@ -1411,7 +1411,15 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   /** The revealed row was drawn, or it never was (the call left the window). */
   RevealSettled: { found: Schema.Boolean },
   /** Replay mode: open, load, seek, play, follow, close (`@notrecode/threads/web/thread-replay`). */
-  Replay: { event: ThreadReplayEvent },
+  Replay: {
+    event: ThreadReplayEvent,
+    /**
+     * The thread the event was read for. An event that came from a read outlives the view it was asked in — playback's
+     * steps are a chunk, and the person can open another thread before the answer lands — so it opens on its own thread
+     * only, and is dropped for any other (`replayed`).
+     */
+    threadId: Schema.optionalKey(Schema.String),
+  },
   Interrupt: {},
   /** Force stop: the turn ran on past Stop, so it is taken from its drive and cancelled now (`agent.interrupt` `force`). */
   ForceStop: {},
@@ -1959,7 +1967,8 @@ class LoadMessage extends Command.Service<LoadMessage>()('LoadMessage', {
   )
 }
 
-const replayFailed = (error: unknown) => Effect.succeed(ThreadViewMessage.Replay({ event: ThreadReplayEvent.Failed({ reason: describeError(error) }) }))
+const replayFailed = (threadId: string) => (error: unknown) =>
+  Effect.succeed(ThreadViewMessage.Replay({ event: ThreadReplayEvent.Failed({ reason: describeError(error) }), threadId }))
 
 /**
  * Replay mode's read: the thread's markers (`threads.replay`, as this reader) and the page of messages ending at the
@@ -1973,8 +1982,8 @@ class LoadReplay extends Command.Service<LoadReplay>()('LoadReplay', { args: { t
       return ({ threadId, at }) =>
         replayReads.pipe(
           Effect.flatMap(({ ReplayReads }) => ReplayReads.opened(client, threadId, at)),
-          Effect.map(event => ThreadViewMessage.Replay({ event })),
-          Effect.catch(replayFailed),
+          Effect.map(event => ThreadViewMessage.Replay({ event, threadId })),
+          Effect.catch(replayFailed(threadId)),
         )
     }),
   )
@@ -1992,8 +2001,8 @@ class LoadReplayPage extends Command.Service<LoadReplayPage>()('LoadReplayPage',
       return ({ threadId, seq }) =>
         replayReads.pipe(
           Effect.flatMap(({ ReplayReads }) => ReplayReads.page(client, threadId, seq)),
-          Effect.map(event => ThreadViewMessage.Replay({ event })),
-          Effect.catch(replayFailed),
+          Effect.map(event => ThreadViewMessage.Replay({ event, threadId })),
+          Effect.catch(replayFailed(threadId)),
         )
     }),
   )
@@ -2003,8 +2012,8 @@ class LoadReplayPage extends Command.Service<LoadReplayPage>()('LoadReplayPage',
  * The first replay event of a page: fetches what playback does with one (`thread-replay-steps.ts`) and hands the event
  * back, which the settled chunk then steps.
  */
-const LoadReplaySteps = Command.make('LoadReplaySteps', { args: { event: ThreadReplayEvent } }, ({ event }) =>
-  replayStepsChunk.pipe(Effect.as(ThreadViewMessage.Replay({ event })), Effect.catch(replayFailed)),
+const LoadReplaySteps = Command.make('LoadReplaySteps', { args: { event: ThreadReplayEvent, threadId: Schema.String } }, ({ event, threadId }) =>
+  replayStepsChunk.pipe(Effect.as(ThreadViewMessage.Replay({ event, threadId })), Effect.catch(replayFailed(threadId))),
 )
 
 /**
@@ -4521,9 +4530,11 @@ const placed = (model: ThreadViewModel, thread: string, seq: number): ThreadView
  * The step's own chunk arrives with the first event, which is asked again once it has (`LoadReplaySteps`): a page that
  * never replays never fetches it.
  */
-const replayed = (model: ThreadViewModel, event: ThreadReplayEvent): ThreadViewStep => {
+const replayed = (model: ThreadViewModel, event: ThreadReplayEvent, threadId?: string): ThreadViewStep => {
+  // An event read for a thread outlives the view it was asked in: it opens on that thread only, and this one drops it.
+  if (threadId !== undefined && threadId !== model.threadId) return only(model)
   if (model.threadId === '' || model.replay) return only(model)
-  if (replaySteps === undefined) return { model, commands: [LoadReplaySteps.make({ event })] }
+  if (replaySteps === undefined) return { model, commands: [LoadReplaySteps.make({ event, threadId: model.threadId })] }
   const stepped = replaySteps.step(model.scrub, event)
   const effected = stepped.effects.reduce<ThreadViewStep>(
     (done, effect) => {
@@ -5756,7 +5767,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       if (model.asking.later?.ask === 'newest') return { model: { ...model, jumpedTo: '' }, commands: [landOnNewest(model.later)] }
       return nextPage({ ...model, landing: false, jumpedTo: '' }, 'later')
     },
-    Replay: (message): ThreadViewStep => replayed(model, message.event),
+    Replay: (message): ThreadViewStep => replayed(model, message.event, message.threadId),
     // Pressed twice, a turn is asked to stop once: the first press already counts towards Force stop. Pressed before the
     // turn has its id, the press is kept and goes with it.
     Interrupt: (): ThreadViewStep => {
@@ -6295,7 +6306,7 @@ const replaySubscriptions = <M>(
   prefix: string,
 ): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => {
   if (model.threadId === '' || model.replay) return []
-  const replay = (event: ThreadReplayEvent) => wrap(ThreadViewMessage.Replay({ event }))
+  const replay = (event: ThreadReplayEvent) => wrap(ThreadViewMessage.Replay({ event, threadId: model.threadId }))
   const scrub = model.scrub
   const follow = scrub?.follow ?? null
   return [
