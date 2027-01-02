@@ -85,6 +85,7 @@ import { describe } from './run-control.ts'
 import { elsewhereChecked } from './elsewhere.ts'
 import type { ElsewhereProbeBudgets } from './elsewhere-probe.ts'
 import { runLeftovers } from './leftovers.ts'
+import { listQueryKey, previousAnswers } from './list-answers.ts'
 import { Housekeeping, type RunsRetention, type RunsStorageWarning } from './housekeeping.ts'
 import { makeDatabaseVacuum, makeVacuumOperations } from './database-vacuum.ts'
 import { makeRunArchive, type RunArchive } from './run-archive.ts'
@@ -4043,6 +4044,8 @@ const storeLists = (options: { readonly sql: SqlClient.SqlClient; readonly form:
 /** The durable runs engine. Its setup needs a `SqlClient` (see `@notrecode/storage`) and migrates its own tables. */
 export const runsPlugin = (options: RunsOptions = {}) => {
   const parkedPins: ParkedPins = new Map()
+  /** The answers `runs.list` gave last, one per query: what the next call of the same query is compared with. */
+  const listAnswers = previousAnswers()
   return definePlugin({
     id: 'runs',
     version: options.version ?? '0.2.0',
@@ -4530,6 +4533,7 @@ export const runsPlugin = (options: RunsOptions = {}) => {
           run: input =>
             Effect.gen(function* () {
               const threadId = input.threadId === undefined ? undefined : yield* resolveThreadId(input.threadId)
+              const limit = input.limit ?? 100
               const filter = {
                 states: input.states?.flatMap(state => (state === 'parked' ? parkedStates : [state])),
                 kind: input.kind,
@@ -4541,9 +4545,14 @@ export const runsPlugin = (options: RunsOptions = {}) => {
                 perThread: input.perThread,
               }
               const withoutHidden = threadId === undefined && input.threadIds === undefined && input.runIds === undefined
-              const rows = yield* journal.listRunSummaries({ ...filter, withoutHidden, limit: input.limit ?? 100 })
+              const rows = yield* journal.listRunSummaries({ ...filter, withoutHidden, limit })
+              const runs = yield* engine.withSlotReasons(rows.map(row => summaryOf(row, viewOf(row.snapshot))))
+              // The answer this query gave before, on the call's own span: a trace read counts the reads a thread's page
+              // repeats for each caller with nothing changed in between.
+              const sameAsBefore = listAnswers.sameAsBefore(listQueryKey({ ...filter, limit }), runs)
+              yield* Effect.annotateCurrentSpan({ sameAsBefore })
 
-              return yield* engine.withSlotReasons(rows.map(row => summaryOf(row, viewOf(row.snapshot))))
+              return runs
             }),
         }),
         contribute(runsCountByKind).impl({ name: 'journal', run: input => Effect.flatMap(resolveThreadId(input.threadId), journal.countByKind) }),
