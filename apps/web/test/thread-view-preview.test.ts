@@ -147,7 +147,10 @@ describe('the image links a thread names', () => {
   it('open the gallery on a refused path without asking for a read that would never answer', () => {
     const opened = snapshot([said('t1', { seq: 1, kind: 'human', text: 'see /etc/a.png' })])
     const named = ThreadViewPart.update(opened.model, ThreadViewMessage.ReceivedNamedImages({ images: [{ uri: '/etc/a.png', name: 'a.png' }], open: '' })).model
-    const refused = ThreadViewPart.update(named, ThreadViewMessage.UnreadableImage({ uri: '/etc/a.png', reason: 'It is outside what this thread may read.' })).model
+    const refused = ThreadViewPart.update(
+      named,
+      ThreadViewMessage.UnreadableImage({ uri: '/etc/a.png', reason: 'It is outside what this thread may read.' }),
+    ).model
     const step = ThreadViewPart.update(refused, ThreadViewMessage.OpenedImage({ uri: '/etc/a.png' }))
     assert.strictEqual(step.model.gallery, '/etc/a.png', 'the gallery opens on the refused picture')
     // The gallery has its reason to draw at once: nothing is asked of a path the server already refused.

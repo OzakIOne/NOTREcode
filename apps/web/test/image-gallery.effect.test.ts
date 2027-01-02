@@ -77,9 +77,7 @@ describe('the image gallery’s strip', () => {
   // ever asked for it, so nothing would ever come.
   it.effect('an image the server refused says why at once, never waiting for a read that will not come', () =>
     Effect.gen(function* () {
-      const refused = [
-        { uri: '/etc/a.png', name: 'a.png', src: '', thumb: '', number: null, problem: '/etc/a.png is outside what this thread may read.' },
-      ]
+      const refused = [{ uri: '/etc/a.png', name: 'a.png', src: '', thumb: '', number: null, problem: '/etc/a.png is outside what this thread may read.' }]
       const s = yield* HtmlScene.make(ImageGallery, { images: refused, index: 0, menu: null })
       s.expectMount(GalleryKeys({}))
       s.expect(Locator.attr('data-part', 'gallery-problem')).toHaveText('/etc/a.png is outside what this thread may read.')
