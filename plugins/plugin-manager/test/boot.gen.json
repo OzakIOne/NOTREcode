@@ -16,7 +16,7 @@
   "test/install-integrity.test.ts": [],
   "test/install-sources.system.test.ts": [],
   "test/installation-watch.system.test.ts": [],
-  "test/lock-pin.system.test.ts": [],
+  "test/lock-pin.system.test.ts": ["health.list","notifications.deliver","notify.publish","notify.route","runs.recover","runs.watch"],
   "test/manager.test.ts": ["health.list","mcp.servers.config","models.list","models.recommend","notifications.deliver","notifications.preferences","notify.publish","notify.route","runs.list","runs.recover","runs.watch","threads.create","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions"],
   "test/marketplace-remote.system.test.ts": [],
   "test/marketplace-subdir.system.test.ts": ["health.list","mcp.servers.config","runs.recover"],
