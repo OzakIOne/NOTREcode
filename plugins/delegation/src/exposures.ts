@@ -82,6 +82,12 @@ export const entries: ReadonlyArray<Exposure> = [
 
   {
     _tag: 'Internal',
+    operation: 'agent.turn.vouches',
+    reason: 'seam: the agent loop asks whether a helper’s brief passes on its coordinator’s own turn; the delegation rows answer it',
+  },
+
+  {
+    _tag: 'Internal',
     operation: 'delegation.childCounts',
     reason: 'Internal to `threads.facts`: how many subagents each of these threads delegated to, in one grouped read; not a tool of its own',
   },

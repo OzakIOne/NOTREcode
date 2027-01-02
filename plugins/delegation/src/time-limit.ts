@@ -10,6 +10,7 @@ import { Clock, Effect, Option } from 'effect'
 import type { SqlClient } from 'effect/sql'
 import type { DelegationFailure, DelegationResults } from './contracts.ts'
 import { type ChildAnswer, runAnswer } from './run-answer.ts'
+import { BriefRuns } from './vouch.ts'
 
 /** What a delegation row says of its limit. A row with an end is limited, one with a hit too is being stopped, one with a hit alone was stopped. */
 export interface LimitedRow {
@@ -65,6 +66,8 @@ const ended = (row: LimitedRow, run: Pick<RunSummary, 'createdAt' | 'state'>): s
 
 interface Deps {
   readonly sql: SqlClient.SqlClient
+  /** The run of the calling agent turn, which a notice posted now is judged by (`BriefRuns.record`); null outside a turn. */
+  readonly callerRunId: Effect.Effect<string | null, never, Kernel>
   readonly byChild: (child: string) => Effect.Effect<Option.Option<LimitedRow>, DelegationFailure>
   /** The threads this process is starting a subagent on right now. */
   readonly starting: ReadonlySet<string>
@@ -361,6 +364,7 @@ export class TimeLimits {
       yield* kernel.invoke(messagesSend, { thread: input.child, parts: [{ _tag: 'Text', text }] }).pipe(
         // As the delegation, not as the coordinator's agent: a subagent on that same agent reads nothing it "wrote" itself.
         withInvocation({ ...invocation, participant: { id: `delegation:${input.parent}`, kind: 'automation', onBehalfOf: invocation.participant } }),
+        Effect.tap(message => Effect.flatMap(this.deps.callerRunId, parentRun => BriefRuns.record(sql, { message, parent: input.parent, parentRun }))),
         Effect.catchCause(cause => Effect.logWarning('delegation: a subagent was not told of its new time limit', { child: input.child, cause })),
       )
 

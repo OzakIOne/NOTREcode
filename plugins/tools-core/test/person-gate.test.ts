@@ -49,7 +49,7 @@ const roster = definePlugin({
       name: 'fixed',
       run: ({ threadId }) => {
         const person = turns.get(threadId)
-        return Effect.succeed(person === undefined ? { _tag: 'NoTurn' as const } : { _tag: 'Person' as const, person, onlyPerson: true })
+        return Effect.succeed(person === undefined ? { _tag: 'NoTurn' as const } : { _tag: 'Person' as const, person, onlyPerson: true, runId: 'R1' })
       },
     }),
   ]),

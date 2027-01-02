@@ -38,6 +38,7 @@ import { Cache, Cause, Clock, Duration, Effect, Exit, Option, Queue, RcMap, Resu
 import { SqlClient, type Statement } from 'effect/sql'
 import { BackgroundJobs } from './background-jobs.ts'
 import { childSettled } from './child-settled.ts'
+import { BriefRuns, vouchContribution } from './vouch.ts'
 import { CliSubagentCheck } from './cli-subagent-check.ts'
 import { keepFollowing } from './follow-loop.ts'
 import { makeLaterBriefs, toldByMail, wakesItself } from './later-briefs.ts'
@@ -96,6 +97,7 @@ import {
   operations,
   type TurnChild,
 } from './contracts.ts'
+import { agentTurnVouches } from '@notrecode/runtime-contracts/turn-admission'
 import { ChildOutcome, cliTurnChildren, maxTurnChildDepth, oneLine } from './turn-children.ts'
 import { resolveSetting } from '@notrecode/runtime-contracts/config-resolve'
 import { CallSubagents } from './call-subagents.ts'
@@ -434,6 +436,11 @@ const migrations: ReadonlyArray<Migration> = [
       )`,
     ),
   },
+  {
+    // The coordinator's run that posted each brief as the delegation: a helper's turn judges the brief by that run alone.
+    id: '024-delegation-brief-runs',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), BriefRuns.create),
+  },
 ]
 
 /** A delegation without its task text: every field `delegations_facts` holds, so a read of these alone never opens a row. */
@@ -731,7 +738,8 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
   definePlugin({
     id: 'delegation',
     version: '0.1.0',
-    operations,
+    // The vouch seam is the runtime's contract (turn-admission.ts), answered here: it is not a delegation operation.
+    operations: [...operations, agentTurnVouches],
     setup: Effect.gen(function* () {
       yield* migrate({ plugin: 'delegation', migrations })
       const sql = yield* SqlClient.SqlClient
@@ -889,6 +897,12 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
 
         return yield* Effect.option(kernel.invoke(runsGet, { runId: running.runId }))
       })
+
+      /** The run of the calling agent turn, the one a brief posted now is judged by; none outside a turn. */
+      const callerRunId = Effect.map(
+        Effect.orElseSucceed(callerRun, () => Option.none()),
+        run => Option.getOrNull(Option.map(run, ({ runId }) => runId)),
+      )
 
       /**
        * A child's newest messages, newest first: 20 of them, and up to 100 only while `enough` finds something missing.
@@ -1351,6 +1365,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             yield* sameAgent
               ? post.pipe(
                   withInvocation({ ...invocation, participant: { id: `delegation:${parentId}`, kind: 'automation', onBehalfOf: invocation.participant } }),
+                  Effect.tap(message => BriefRuns.record(sql, { message, parent: parentId, parentRun })),
                 )
               : post
             // The run id is chosen here, so the wake trigger can watch it before the child starts (agent.run takes it).
@@ -1738,6 +1753,9 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                         ...invocation,
                         participant: { id: `delegation:${input.parentThreadId}`, kind: 'automation', onBehalfOf: invocation.participant },
                       }),
+                      Effect.tap(message =>
+                        Effect.flatMap(callerRunId, parentRun => BriefRuns.record(sql, { message, parent: input.parentThreadId, parentRun })),
+                      ),
                     )
                   yield* sql`UPDATE delegations SET run_id = ${runId}, resumed_at = ${at} WHERE run_id = ${child.runId}`.pipe(
                     Effect.mapError(storage('record resume')),
@@ -2064,7 +2082,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           return { childThreadId: input.childThreadId, resolvedAt }
         })
 
-      const timeLimits = new TimeLimits({ sql, byChild, starting, storage, lastAnswer, deliver, wakeReader })
+      const timeLimits = new TimeLimits({ sql, byChild, starting, storage, lastAnswer, deliver, wakeReader, callerRunId })
 
       const timeLimit = Effect.fn('agent time limit')(function* (input: typeof agentTimeLimit.input.Type) {
         const invocation = yield* CurrentInvocation
@@ -3505,6 +3523,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                       ...invocation,
                       participant: { id: `delegation:${row.parent_thread}`, kind: 'automation', onBehalfOf: invocation.participant },
                     }),
+                    Effect.tap(message => Effect.flatMap(callerRunId, parentRun => BriefRuns.record(sql, { message, parent: row.parent_thread, parentRun }))),
                     Effect.exit,
                   )
                 if (Exit.isFailure(sent)) return { sent, started: null, superseded: false }
@@ -4454,6 +4473,8 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
         }),
         // Releases a batch: a child's first model response is what makes its prefix a warm cache entry for its siblings.
         firstModelResponse(stagger),
+        // A helper's brief passes on the owner's own turn when its coordinator's turn does: the loop asks, the rows answer.
+        vouchContribution(sql),
         // Off by default: it adds prompt bytes where `delegation.report` already carries the same results.
         ...(injectSettled ? [childSettled({ sql, lastAnswer })] : []),
         ...laterBriefs.contributions,

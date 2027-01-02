@@ -70,7 +70,7 @@ const turnsPlugin = definePlugin({
       run: ({ threadId }) =>
         Effect.succeed(
           threadId === 'lee'
-            ? { _tag: 'Person' as const, person: lee, onlyPerson: true }
+            ? { _tag: 'Person' as const, person: lee, onlyPerson: true, runId: 'R1' }
             : threadId === 'unreadable'
               ? { _tag: 'Unknown' as const }
               : { _tag: 'NoTurn' as const },
