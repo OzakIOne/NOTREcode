@@ -27,7 +27,9 @@ const bandPixels = (page: Page) =>
   Effect.promise(async () => {
     const png = await page.screenshot({ clip: { x: 0, y: 0, width: phone.width, height: statusBar }, animations: 'disabled' })
     return page.evaluate(async encoded => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${encoded}`)).blob())
+      // Decoded in hand, not `fetch`ed: the page's policy (`page-security-headers.ts`) allows `connect-src 'self'` only,
+      // so a `data:` fetch is refused before it is read.
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(encoded), char => char.charCodeAt(0))], { type: 'image/png' }))
       const canvas = new OffscreenCanvas(image.width, image.height)
       const context = canvas.getContext('2d')
       if (context === null) throw new Error('no 2d context')

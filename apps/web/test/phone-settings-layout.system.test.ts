@@ -51,11 +51,13 @@ it.layer(session, { excludeTestServices: true, timeout: '90 seconds' })(it => {
         const last = sections.last()
         yield* Effect.promise(() => last.scrollIntoViewIfNeeded())
         yield* paths.shoot(page, 'g5-phone-last.png')
+        // The bar's own top, not the corner New's: Settings is a form, so the shell draws no floating New over it
+        // (`phone-nav.ts`), and the bar is what the last row must stay clear of.
         const clearance = yield* Effect.promise(() =>
           last.evaluate(row => {
             const box = row.getBoundingClientRect()
             const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top
-            return Math.min(box.top, top('#config-search') - box.bottom, top('#phone-nav-new') - box.bottom)
+            return Math.min(box.top, top('#config-search') - box.bottom, top('#phone-nav') - box.bottom)
           }),
         )
         assert.isAtLeast(clearance, 0)
