@@ -17,8 +17,8 @@ nix --extra-experimental-features 'nix-command flakes' develop path:tooling/nix
 
 ```sh
 pnpm install
-node apps/cli/src/main.ts                 # `notre` from source
-node apps/cli/src/main.ts serve           # server and web UI
+pnpm start                                # `notre` from source (node apps/cli/src/main.ts)
+pnpm start serve --open                   # server and web UI, opened in the browser
 pnpm --filter @notrecode/web run dev        # web UI with hot reload against a local server
 node apps/cli/build.ts                    # bundle (apps/cli/dist/notre.mjs) and Bun binaries
 ```
