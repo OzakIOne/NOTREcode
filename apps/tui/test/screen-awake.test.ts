@@ -45,6 +45,14 @@ const said = (seen: Seen) =>
     .map(row => `${row.label} ${row.detail}`)
     .join('\n')
 
+/**
+ * The status line's runs chip (`runs.here`, the count of run states), once it counts this parked turn. The TUI re-reads
+ * its status items when a live run changes state, so the chip says `1 running` a moment after the turn starts; a frame
+ * caught before that read keeps the queue the run sat in and says `1 waiting`, so the snapshots wait for this.
+ */
+const runsChip = (seen: Seen) => seen.model.statusItems.find(item => item.id === 'runs.here')?.text ?? ''
+const countsTheParkedTurn = (seen: Seen) => runsChip(seen) === '1 running'
+
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout: number) =>
   it.live(name, () => test().pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.orDie), timeout)
 
@@ -141,17 +149,27 @@ describe('the awake screen', () => {
         yield* term.type('/awake')
         yield* frameMatching(frames, seen => seen.text.includes('/awake') && seen.model.focus === 'composer', 'the slash row')
         yield* term.press('return')
-        const opened = yield* frameMatching(frames, seen => inScreen(seen, 'awake', 2), 'the awake screen with its holder')
+        const opened = yield* frameMatching(
+          frames,
+          seen => inScreen(seen, 'awake', 2) && countsTheParkedTurn(seen),
+          'the awake screen with its holder, and the status line counting it',
+        )
         assert.include(opened.text, `held by ${held.inhibitor}`, 'the header line names the tool holding the machine')
         assert.include(opened.text, 'a run in flight', 'one row per holder, in the words the status uses')
         assert.include(opened.text, 'runs.drive', 'the row says which operation the work is')
         assert.include(opened.text, 'since just now', 'the row says since when, and the run just started')
         // The rule the status itself keeps: a run's subject and operation, never a command line or a path.
         assert.notInclude(said(opened), 'Do the thing', 'no row carries the run’s input')
+        assert.strictEqual(runsChip(opened), '1 running', 'the status line counts the parked turn as running, not as the queue it left')
         yield* snapshot('awake-held', opened, held.inhibitor)
 
         yield* term.resize(120, 40)
-        const wide = yield* frameMatching(frames, seen => shows(seen) && seen.model.width === 120, 'the wide frame')
+        const wide = yield* frameMatching(
+          frames,
+          seen => shows(seen) && seen.model.width === 120 && countsTheParkedTurn(seen),
+          'the wide frame, and the status line counting the same turn',
+        )
+        assert.strictEqual(runsChip(wide), '1 running', 'the wide status line counts it the same way')
         yield* snapshot('awake-held', wide, held.inhibitor)
 
         // Esc closes the screen; the gate opens the tool, the run finishes, and the machine lets go.

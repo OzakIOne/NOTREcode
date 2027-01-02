@@ -1886,15 +1886,19 @@ const update = (model: Model, msg: Msg): Next => {
         msg.state === 'waitingApproval' || model.pending === null
           ? moved
           : { ...moved, pending: null, focus: model.focus === 'card' && model.question === null ? 'composer' : model.focus }
-      // A waiting run says why on the status line (a rate limit's countdown): its wait is read once, with the run.
-      if (msg.state === 'waiting') return run(next, { _tag: 'ReadRun', runId: msg.runId })
-      if (msg.state !== 'waitingApproval') return stay(next)
-      // A parked turn's prompt grew by the step it parked on: the status line's context share follows it.
+      // The status line's chips count run states (`runs.statusLines`, whose item names `runs.watchLifecycle` as its trigger):
+      // a run that starts or parks changes that count, and read only when one ends the line kept the queue the run sat in a
+      // moment before, drawing "1 waiting" for a turn already working. So every state a live run moves to re-reads it.
       const parkedOn = model.selected
+      const items = parkedOn === null ? [] : [{ _tag: 'LoadStatusItems', thread: parkedOn } as const]
+      // A waiting run says why on the status line (a rate limit's countdown): its wait is read once, with the run.
+      if (msg.state === 'waiting') return run(next, ...items, { _tag: 'ReadRun', runId: msg.runId })
+      if (msg.state !== 'waitingApproval') return run(next, ...items)
+      // A parked turn's prompt grew by the step it parked on: the status line's context share follows it.
       return run(
         next,
         { _tag: 'ReadRun', runId: msg.runId },
-        ...(parkedOn === null ? [] : [{ _tag: 'LoadStatusItems', thread: parkedOn } as const]),
+        ...items,
         ...(parkedOn === null ? [] : offered(model, 'context-source').map(feature => ({ _tag: 'LoadContext', thread: parkedOn, feature }) as const)),
       )
     },
