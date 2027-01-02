@@ -5,7 +5,7 @@ sync engine with optimistic requests, and one external data sync that is not a s
 Audit rows D5, D6, D7 in [plan 34](34-duplicate-systems.md).
 
 Resume here: S1, S2a, S2b (the change log) and S3 are on main; S4a (the client sends `since` on a re-watch,
-`^pgsnce4r`) is with the landing lead. S4b waits on S4c: the read (`.tmp/plan35/2026-12-31/S4b.md`) found that the
+`^pgsnce4r`) is on main (4cc1c69415e). S4b waits on S4c: the read (`.tmp/plan35/2026-12-31/S4b.md`) found that the
 transport `optimistic` overlay keys a patch by one exact read, so it cannot change every list read of a project (read
 all), shape a `threads.watch` feed, share guesses with other views of the page, or send a twice-pressed mark once after
 reconnect. S4c is the design step that gives the overlay those, then S4b and the shared-panel views (S4d) move onto it.
@@ -30,7 +30,7 @@ S5 comes after S4 in the order below, so it waits too. E1 (backlog's GitHub trac
 | S2a          | on main (server side)     | 786adf2898c               | fleet preflight babfcc9a38a464d5, unit 7d6fe2e6b5615e63            |
 | S2b          | on main (batch 5)         | 3ae81369a777              | fleet unit f6102094d10f60da (104 tests), handover f07c1570601c4388 |
 | S3           | on main (thread 784b668b) | 67587373ea4               | in that thread                                                     |
-| S4a          | handed over               | lvxttyyy (keep/s4a-since) | fleet unit 139a6d54afaa8808 (70 tests)                             |
+| S4a          | on main                   | 4cc1c69415e               | fleet unit 139a6d54afaa8808 (70 tests)                             |
 | S4c, S4b     | parked, S4b waits on S4c  |                           |                                                                    |
 | S5–S7, E1–E3 | not started               |                           |                                                                    |
 
