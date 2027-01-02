@@ -80,6 +80,9 @@ const detail = (configSchema: Schema.Json, config: Schema.Json | null): PluginDe
 
 const loaded = (plugins: ReadonlyArray<PluginSummary>) => PluginManagerMessage.Loaded({ plugins })
 
+/** The inbox's info sheet, for a scene that moves from one plugin's sheet to another's. */
+const inboxSheet: PluginDetail = { ...detail(greeterSchema, null), ...summary({ id: 'inbox', configurable: false }), config: null, configSchema: null }
+
 const openedRow = HtmlLocator.role('button', { name: 'Greeter details' })
 
 /** The section as a link opens it: the URL read resolved with what the link carries, every other field its default. */
@@ -220,6 +223,143 @@ describe('Settings › Plugins on Effect UI', () => {
         .resolve(LoadPlugins, loaded([]))
         .expect(Locator.attr('id', 'plugin-install-source'))
         .toBeAbsent()
+    }),
+  )
+
+  /**
+   * A switch acts on a live installation: the row already shows the new generation while the switch's own answer is still
+   * on its way, and the person opens the install form in between. That answer says what it wrote and nothing more — the
+   * form and the draft typed in it are theirs (work item r3tp2807).
+   */
+  it.effect('scene: a switch answer that arrives after the install form opened keeps the form and its draft', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const off = summary({ id: 'tracing', status: 'disabled' })
+      s.resolve(LoadPlugins, loaded([off]))
+        .click(Locator.attr('id', 'plugin-toggle-tracing'))
+        .expectExact(SetPluginEnabled.make({ id: 'tracing', enabled: true, open: '', withDependents: false, scope: null }))
+        // The switch is still on its way while the person works: the generation reloads first, the answer last.
+        .keepPending(SetPluginEnabled)
+        .subscription('generations', PluginManagerMessage.Reload())
+        .resolve(LoadPlugins, loaded([summary({ id: 'tracing' })]))
+        .click(Locator.attr('id', 'plugin-install-open'))
+        .type(Locator.attr('id', 'plugin-install-source'), '/tmp/vault')
+        .resolve(SetPluginEnabled, PluginManagerMessage.Changed({ notice: 'Enabled tracing', open: '', fromSwitch: true }))
+        .resolve(LoadPlugins, loaded([summary({ id: 'tracing' })]))
+        // The form is still open on the source typed in it: an empty one leaves its Install button disabled.
+        .expect(Locator.attr('id', 'plugin-install-submit'))
+        .toBeDisabled(false)
+        .expect(Locator.attr('id', 'plugin-notice'))
+        .toHaveText('Enabled tracing')
+    }),
+  )
+
+  /** The same for a sheet: Undo answers back to the list, and a sheet opened since the undo started stays where it is. */
+  it.effect('scene: a switch answer that arrives after a sheet opened leaves that sheet open on its plugin', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const rows = [summary({ id: 'greeter', name: 'Greeter', kind: 'installed' }), summary({ id: 'tracing', status: 'disabled' })]
+      s.resolve(LoadPlugins, loaded(rows))
+        .click(Locator.attr('id', 'plugin-toggle-tracing'))
+        .expectExact(SetPluginEnabled.make({ id: 'tracing', enabled: true, open: '', withDependents: false, scope: null }))
+        .keepPending(SetPluginEnabled)
+        .subscription('generations', PluginManagerMessage.Reload())
+        .resolve(LoadPlugins, loaded([summary({ id: 'greeter', name: 'Greeter', kind: 'installed' }), summary({ id: 'tracing' })]))
+        .click(openedRow)
+        .expectHas(LoadPluginDetail.make({ id: 'greeter' }))
+        .resolve(managerUrl.writing, undefined)
+        .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail: detail(greeterSchema, null) }))
+        .resolve(SetPluginEnabled, PluginManagerMessage.Changed({ notice: 'Enabled tracing', open: '', fromSwitch: true }))
+        .resolve(LoadPlugins, loaded([summary({ id: 'greeter', name: 'Greeter', kind: 'installed' }), summary({ id: 'tracing' })]))
+        .expect(Locator.attr('id', 'plugin-sheet-title'))
+        .toHaveText('Greeter')
+    }),
+  )
+
+  /**
+   * A no on the question a disable asks ends that switch: nothing runs, so nothing is left recorded as on its way. The
+   * install started afterwards is a change of its own, and its answer closes the form it was sent from and opens the new
+   * plugin's sheet — a record the cancelled switch left behind would keep the form open and never open the sheet.
+   */
+  it.effect('scene: an install after a cancelled disable closes its form and opens the new plugin its answer names', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const impact = { id: 'members', core: false, turnsOff: ['invites'], degrades: [], ui: [] }
+      s.resolve(LoadPlugins, loaded([summary({ id: 'members' }), summary({ id: 'invites' })]))
+        .click(Locator.attr('id', 'plugin-toggle-members'))
+        .expectExact(LoadImpact.make({ id: 'members' }))
+        .resolve(LoadImpact, PluginManagerMessage.ReceivedImpact({ impact }))
+        .expectExact(AskDisable.make({ id: 'members', turnsOff: ['invites'], degrades: [], ui: 0 }))
+        .resolve(AskDisable, PluginManagerMessage.DeclinedConfirm())
+        .expectNone()
+        .click(Locator.attr('id', 'plugin-install-open'))
+        .type(Locator.attr('id', 'plugin-install-source'), '/tmp/greeter')
+        .click(Locator.attr('id', 'plugin-install-submit'))
+        .expectExact(InstallPlugin.make({ source: '/tmp/greeter', path: '', grant: [] }))
+        .resolve(InstallPlugin, PluginManagerMessage.Changed({ notice: 'Installed greeter 1.0.0', open: 'greeter' }))
+        .resolve(LoadPlugins, loaded([summary({ id: 'members' }), summary({ id: 'invites' }), summary({ id: 'greeter', name: 'Greeter', kind: 'installed' })]))
+        .expect(Locator.attr('id', 'plugin-install-source'))
+        .toBeAbsent()
+        .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail: detail(greeterSchema, null) }))
+        .expect(Locator.attr('id', 'plugin-sheet-title'))
+        .toHaveText('Greeter')
+    }),
+  )
+
+  /** An install can answer before the switch that started earlier: that later answer still finds the record, and the new plugin's sheet stays. */
+  it.effect('scene: a switch answer that arrives after an install answered leaves the new plugin sheet open', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const rows = [summary({ id: 'tracing' }), summary({ id: 'greeter', name: 'Greeter', kind: 'installed' })]
+      s.resolve(LoadPlugins, loaded([summary({ id: 'tracing', status: 'disabled' })]))
+        .click(Locator.attr('id', 'plugin-toggle-tracing'))
+        .expectExact(SetPluginEnabled.make({ id: 'tracing', enabled: true, open: '', withDependents: false, scope: null }))
+        .keepPending(SetPluginEnabled)
+        .subscription('generations', PluginManagerMessage.Reload())
+        .resolve(LoadPlugins, loaded([summary({ id: 'tracing' })]))
+        .click(Locator.attr('id', 'plugin-install-open'))
+        .type(Locator.attr('id', 'plugin-install-source'), '/tmp/greeter')
+        .click(Locator.attr('id', 'plugin-install-submit'))
+        .expectHas(InstallPlugin.make({ source: '/tmp/greeter', path: '', grant: [] }))
+        .resolve(InstallPlugin, PluginManagerMessage.Changed({ notice: 'Installed greeter 1.0.0', open: 'greeter' }))
+        .resolve(LoadPlugins, loaded(rows))
+        .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail: detail(greeterSchema, null) }))
+        .resolve(SetPluginEnabled, PluginManagerMessage.Changed({ notice: 'Enabled tracing', open: '', fromSwitch: true }))
+        .resolve(LoadPlugins, loaded(rows))
+        .expect(Locator.attr('id', 'plugin-sheet-title'))
+        .toHaveText('Greeter')
+    }),
+  )
+
+  /** A disable that started on one plugin's sheet leaves the sheet a link named since where it is, and reads nothing else. */
+  it.effect('scene: a disable answer that arrives after another sheet was named leaves that sheet open', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const rows = [summary({ id: 'greeter', name: 'Greeter', kind: 'installed' }), summary({ id: 'inbox' })]
+      s.resolve(LoadPlugins, loaded(rows))
+        .click(openedRow)
+        .expectHas(LoadPluginDetail.make({ id: 'greeter' }))
+        .resolve(managerUrl.writing, undefined)
+        .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail: detail(greeterSchema, null) }))
+        // The sheet's own switch turns greeter off, so the answer it will bring names greeter's sheet.
+        .click(Locator.attr('id', 'plugin-toggle-greeter'))
+        .expectExact(LoadImpact.make({ id: 'greeter' }))
+        .resolve(LoadImpact, PluginManagerMessage.ReceivedImpact({ impact: { id: 'greeter', core: false, turnsOff: [], degrades: [], ui: [] } }))
+        .expectExact(SetPluginEnabled.make({ id: 'greeter', enabled: false, open: 'greeter', withDependents: false, scope: null }))
+        .keepPending(SetPluginEnabled)
+        // A link names the inbox while that disable is on its way.
+        .subscription('pluginUrl', PluginManagerMessage.OpenedByUrl({ q: '', from: 'all', status: 'all', tag: 'all', plugin: 'inbox', disable: '' }))
+        .expectHas(LoadPluginDetail.make({ id: 'inbox' }))
+        .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail: inboxSheet }))
+        .resolve(
+          SetPluginEnabled,
+          PluginManagerMessage.Disabled({ notice: 'Disabled greeter', open: 'greeter', followUps: [], undo: ['greeter'], fromSwitch: true }),
+        )
+        .resolve(LoadPlugins, loaded([summary({ id: 'greeter', name: 'Greeter', kind: 'installed', status: 'disabled' }), summary({ id: 'inbox' })]))
+        // It says what it wrote and nothing more: no second sheet is read, and the inbox's stays up.
+        .expectNone()
+        .expect(Locator.attr('id', 'plugin-sheet-title'))
+        .toHaveText('inbox')
     }),
   )
 

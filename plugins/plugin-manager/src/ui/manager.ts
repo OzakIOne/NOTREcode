@@ -118,13 +118,24 @@ export const PluginManagerMessage = UiSchema.TaggedEnum({
   /** A person said no to a destructive action's question: nothing runs. */
   DeclinedConfirm: {},
   Remove: {},
-  Changed: { notice: Schema.String, open: Schema.String },
+  Changed: {
+    notice: Schema.String,
+    open: Schema.String,
+    /** `true` when a switch answers, which may land after a form or a sheet was opened since it started. */
+    fromSwitch: Schema.optionalKey(Schema.Boolean),
+  },
   /** What turning one plugin off would do, read before the switch acts (`plugins.impact`). */
   ReceivedImpact: { impact: PluginImpact },
   /** A person said yes to turning a plugin off with the plugins that need it. */
   ConfirmedDisable: { id: Schema.String },
   /** A disable finished: what it wrote, what other plugins say is left to do, and the set Undo turns back on. */
-  Disabled: { notice: Schema.String, open: Schema.String, followUps: Schema.Array(FollowUp), undo: Schema.Array(Schema.String) },
+  Disabled: {
+    notice: Schema.String,
+    open: Schema.String,
+    followUps: Schema.Array(FollowUp),
+    undo: Schema.Array(Schema.String),
+    fromSwitch: Schema.optionalKey(Schema.Boolean),
+  },
   /** Undo the last disable: turn exactly its set back on. */
   Undo: {},
   /** Another client changed plugins: the list is read again. */
@@ -292,8 +303,14 @@ export class SetPluginEnabled extends Command.Service<SetPluginEnabled>()('plugi
               result.generation,
             )
             return args.enabled
-              ? PluginManagerMessage.Changed({ notice, open: args.open })
-              : PluginManagerMessage.Disabled({ notice, open: args.open, followUps: result.followUps ?? [], undo: result.turnedOff ?? [result.id] })
+              ? PluginManagerMessage.Changed({ notice, open: args.open, fromSwitch: true })
+              : PluginManagerMessage.Disabled({
+                  notice,
+                  open: args.open,
+                  followUps: result.followUps ?? [],
+                  undo: result.turnedOff ?? [result.id],
+                  fromSwitch: true,
+                })
           }),
           Effect.catch(failed),
         )
@@ -331,7 +348,7 @@ export class EnablePlugins extends Command.Service<EnablePlugins>()('plugin-mana
 
       return ({ ids, scope }: { readonly ids: ReadonlyArray<string>; readonly scope: SwitchTarget }) =>
         Effect.forEach(ids, id => client.invoke(pluginsEnable, scope === null ? { id } : { id, scope }), { concurrency: 1, discard: true }).pipe(
-          Effect.map(() => PluginManagerMessage.Changed({ notice: `Turned back on ${ids.join(', ')}`, open: '' })),
+          Effect.map(() => PluginManagerMessage.Changed({ notice: `Turned back on ${ids.join(', ')}`, open: '', fromSwitch: true })),
           Effect.catch(failed),
         )
     }),
@@ -512,6 +529,13 @@ const PluginManagerModel = Schema.Struct({
   /** The permissions the plugin being installed asks for, waiting for the user to grant them; empty when none are pending. */
   installGrant: Schema.Array(Schema.String),
   busy: Schema.Boolean,
+  /**
+   * How many forms and sheets were opened here. A switch records this count when it starts, so its own answer, which can
+   * arrive after the new generation is already live, tells what the person opened since that switch from what it left.
+   */
+  opened: Schema.Number,
+  /** The count the switch whose answer is on its way was started at, `null` when no answer is; only an answer that says it comes from a switch reads it. */
+  switchedAt: Schema.NullOr(Schema.Number),
   /** What the last change wrote and loaded. */
   notice: Schema.String,
   /** What the last disable left for the person to do, from the plugins that know. */
@@ -1217,6 +1241,8 @@ export const PluginManagerNoDeps = PluginManagerDef.make({
       installPath: '',
       installGrant: [],
       busy: true,
+      opened: 0,
+      switchedAt: null,
       notice: '',
       followUps: [],
       undo: [],
@@ -1254,6 +1280,7 @@ export const PluginManagerNoDeps = PluginManagerDef.make({
         tag: values.tag,
         selected: values.plugin,
         detail: values.plugin === $.model.selected ? $.model.detail : null,
+        opened: opens ? $.model.opened + 1 : $.model.opened,
         error: '',
       })
       return next.run(
@@ -1267,30 +1294,42 @@ export const PluginManagerNoDeps = PluginManagerDef.make({
     ChoseStatus: ($, { status }) => $.evolve({ status }).run(managerUrl.save({ status })),
     // Turning on acts at once; turning off reads what goes with it first (D5), so the switch never fails silently.
     Toggled: ($, { id, enabled }) =>
-      $.evolve({ busy: true, error: '' }).run(
+      $.evolve({ busy: true, error: '', switchedAt: $.model.opened }).run(
         enabled ? SetPluginEnabled.make({ id, enabled, open: $.model.selected, withDependents: false, scope: switchScope($.model) }) : LoadImpact.make({ id }),
       ),
     ReceivedImpact: ($, { impact }) =>
       impact.turnsOff.length === 0
         ? $.run(SetPluginEnabled.make({ id: impact.id, enabled: false, open: $.model.selected, withDependents: false, scope: switchScope($.model) }))
-        : $.evolve({ busy: false }).run(AskDisable.make({ id: impact.id, turnsOff: impact.turnsOff, degrades: impact.degrades, ui: impact.ui.length })),
+        : // The question ends this switch's record: a no runs nothing, and a yes records the count it starts at then.
+          $.evolve({ busy: false, switchedAt: null }).run(
+            AskDisable.make({ id: impact.id, turnsOff: impact.turnsOff, degrades: impact.degrades, ui: impact.ui.length }),
+          ),
     ConfirmedDisable: ($, { id }) =>
-      $.evolve({ busy: true, error: '' }).run(
+      $.evolve({ busy: true, error: '', switchedAt: $.model.opened }).run(
         SetPluginEnabled.make({ id, enabled: false, open: $.model.selected, withDependents: true, scope: switchScope($.model) }),
       ),
-    Disabled: ($, { notice, open, followUps, undo }) =>
-      $.evolve({ busy: false, notice, followUps, undo, error: '', selected: open !== '' && $.model.selected !== '' ? open : $.model.selected }).run(
+    Disabled: ($, { notice, open, followUps, undo, fromSwitch }) => {
+      // A sheet opened since the disable started is not the one it began on: the answer says what it wrote and leaves it.
+      const later = fromSwitch === true && $.model.switchedAt !== null && $.model.opened > $.model.switchedAt
+      const reread = !later && open !== '' && $.model.selected !== ''
+      return $.evolve({ busy: false, notice, followUps, undo, error: '', switchedAt: null, selected: reread ? open : $.model.selected }).run(
         LoadPlugins.make(),
-        ...(open !== '' && $.model.selected !== '' ? [LoadPluginDetail.make({ id: open })] : []),
-      ),
+        ...(reread ? [LoadPluginDetail.make({ id: open })] : []),
+      )
+    },
     Undo: $ =>
-      $.model.undo.length === 0 ? $ : $.evolve({ busy: true, error: '' }).run(EnablePlugins.make({ ids: $.model.undo, scope: switchScope($.model) })),
+      $.model.undo.length === 0
+        ? $
+        : $.evolve({ busy: true, error: '', switchedAt: $.model.opened }).run(EnablePlugins.make({ ids: $.model.undo, scope: switchScope($.model) })),
     Opened: ($, { id, background, beside }) =>
       background === true
         ? $.evolve({}).emit(IslandEvents.OpenPanel({ kind: 'plugin', params: { plugin: id }, background: true }))
         : beside === true
           ? $.evolve({}).emit(IslandEvents.OpenPanel({ kind: 'plugin', params: { plugin: id }, beside: true }))
-          : $.evolve({ selected: id, detail: null, error: '' }).run(managerUrl.save({ plugin: id }, 'push'), LoadPluginDetail.make({ id })),
+          : $.evolve({ selected: id, detail: null, error: '', opened: $.model.opened + 1 }).run(
+              managerUrl.save({ plugin: id }, 'push'),
+              LoadPluginDetail.make({ id }),
+            ),
     ReceivedDetail: ($, { detail }) => {
       if ($.model.selected !== detail.id) return $
       const next = $.evolve({ detail, busy: false })
@@ -1305,7 +1344,7 @@ export const PluginManagerNoDeps = PluginManagerDef.make({
         .run(managerUrl.save({ plugin: '' })),
     OpenedPacks: $ => $.emit(IslandEvents.OpenPanel({ kind: 'packs', params: {} })),
     Closed: $ => $.evolve({ selected: '', detail: null }).run(managerUrl.save({ plugin: '' })),
-    OpenedInstall: $ => $.evolve({ installOpen: true, error: '' }),
+    OpenedInstall: $ => $.evolve({ installOpen: true, error: '', opened: $.model.opened + 1 }),
     ClosedInstall: $ => $.evolve({ installOpen: false, installGrant: [] }),
     SourceTyped: ($, { value }) => $.evolve({ installSource: value, installGrant: [] }),
     PathTyped: ($, { value }) => $.evolve({ installPath: value, installGrant: [] }),
@@ -1330,7 +1369,12 @@ export const PluginManagerNoDeps = PluginManagerDef.make({
     Revert: ($, { to }) =>
       $.model.detail === null ? $ : $.evolve({ busy: true, error: '' }).run(RevertPluginVersion.make({ id: $.model.detail.id, to, restoreFiles: true })),
     Remove: $ => ($.model.detail === null ? $ : $.evolve({ busy: true }).run(RemovePlugin.make({ id: $.model.detail.id }))),
-    Changed: ($, { notice, open }) => {
+    Changed: ($, { notice, open, fromSwitch }) => {
+      // A switch acts on a live installation: the new generation is drawn before its own answer comes back, and a person
+      // may have opened the install form or a sheet in the meantime. That answer says what it wrote and leaves what the
+      // person opened since the switch started to them, the draft they typed included.
+      if (fromSwitch === true && $.model.switchedAt !== null && $.model.opened > $.model.switchedAt)
+        return step($, { model: { ...$.model, notice, followUps: [], undo: [], error: '', switchedAt: null }, commands: [LoadPlugins.make()] })
       // An open sheet stays open on its plugin; an install opens the new plugin's sheet (its setup steps); a list toggle stays on the list.
       const sheet = open !== '' && ($.model.selected !== '' || $.model.installOpen) ? open : ''
       return step($, {
@@ -1340,6 +1384,8 @@ export const PluginManagerNoDeps = PluginManagerDef.make({
           followUps: [],
           undo: [],
           error: '',
+          // An install that answers first leaves the record: the switch's own answer is still to come.
+          switchedAt: fromSwitch === true ? null : $.model.switchedAt,
           installOpen: false,
           installSource: '',
           installPath: '',

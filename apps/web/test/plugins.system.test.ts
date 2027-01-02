@@ -134,9 +134,8 @@ describe('Settings > Plugins and the first-run screen', () => {
             yield* seeAttached(page, '#plugin-list li[data-plugin="inbox"][data-status="disabled"]')
             yield* Effect.promise(() => page.locator('#plugin-toggle-inbox').click())
             yield* seeAttached(page, '#plugin-list li[data-plugin="inbox"][data-status="enabled"]')
-            // The row turns on with the new generation, before the switch's own answer arrives, and that answer closes the
-            // install form (a draft lives in the page, not in its address). Wait for it, or the form below dies mid-typing.
-            yield* seeText(page, '#plugin-notice', 'Enabled inbox')
+            // The row turns on with the new generation, before the switch's own answer arrives, and the form opened next
+            // keeps its draft when that answer lands (a draft lives in the page, not in its address).
             yield* fill(page, '#plugin-search', '')
 
             // Install from a directory: the sheet opens on the new plugin with its setup step and its config form.
@@ -221,9 +220,8 @@ describe('Settings > Plugins and the first-run screen', () => {
             yield* Effect.promise(() => page.locator('#plugin-undo').click())
             yield* seeAttached(page, '#plugin-list li[data-plugin="workflows"][data-status="enabled"]')
             yield* seeAttached(page, '#plugin-list li[data-plugin="delegation"][data-status="enabled"]')
-            // Undo turns them back on one after the other, and its own answer goes back to the list, so a sheet opened
-            // before that answer arrives is closed again. Wait for the answer, then open the sheet.
-            yield* seeText(page, '#plugin-notice', 'Turned back on delegation, workflows')
+            // Undo turns them back on one after the other, and its own answer lands while a sheet opened since is up: the
+            // sheet stays on its plugin, and the answer only says what it wrote.
             // A plugin opens as a dock panel of its own (VS Code's extension editor), its tabs generated from its anatomy.
             yield* Effect.promise(() => page.locator('#plugin-list li[data-plugin="inbox"] button[aria-label="inbox details"]').click())
             yield* Effect.promise(() => page.locator('#plugin-open-panel').click())
