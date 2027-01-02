@@ -86,9 +86,31 @@ describe('the Context updated row', () => {
       const head = Locator.attr('data-part', 'context-updated')
       s.expect(head).toHaveText(`Context updated · ${summary}`)
       s.click(head)
-      s.expect(Locator.text(summary, { exact: true })).toExist()
       s.expect(Locator.text('What the agent read', { exact: true })).toExist()
       s.expect(Locator.inside(Locator.attr('data-part', 'context-updated-raw'), Locator.attr('open'))).toBeAbsent()
+    }),
+  )
+
+  it.effect('a row that says its summary in the header opens on the fold alone, and keeps every label when it holds two', () =>
+    Effect.gen(function* () {
+      const alone = yield* HtmlScene.make(ContextRowNoDeps, {})
+      alone.expectHas(ReadContext.make()).resolve(ReadContext, ContextRowMessage.Loaded({ entries: ReadContext.entriesOf(panel) }))
+      alone.click(Locator.attr('data-part', 'context-updated'))
+      // The header said it, so the open body does not say the same words again: one line, then the fold.
+      alone.expect(Locator.text(summary)).toHaveCount(1)
+      alone.expect(Locator.text('What the agent read', { exact: true })).toExist()
+
+      // A row of two keeps both labels: there the body is what tells one entry from the other.
+      const two = JSON.stringify({
+        ...JSON.parse(panel),
+        changed: [...JSON.parse(panel).changed, { kind: 'file-changed', key: 'src/a.ts', text: 'File src/a.ts changed.', source: 'tools-core' }],
+      })
+      const both = yield* HtmlScene.make(ContextRowNoDeps, {})
+      both.expectHas(ReadContext.make()).resolve(ReadContext, ContextRowMessage.Loaded({ entries: ReadContext.entriesOf(two) }))
+      both.click(Locator.attr('data-part', 'context-updated'))
+      both.expect(Locator.text(summary)).toHaveCount(2)
+      both.expect(Locator.text('src/a.ts', { exact: true })).toExist()
+      both.expect(Locator.text('What the agent read', { exact: true })).toExist()
     }),
   )
 })

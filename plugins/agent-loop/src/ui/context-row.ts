@@ -13,7 +13,8 @@ import { ContextReminder } from '../context-reminder.ts'
  * drawn from its `agent-loop.context-injection` part (`timeline.part:agent-loop.context-injection`) in place of its
  * `<system-reminder>` text, as one quiet closed row, "Context updated · skill release-notes", the way DSH and Claude Code
  * keep system reminders out of the conversation. Open, each entry in a person's words; an entry that came with a summary
- * of its own ("Sam changed jackets, torch and towels · revision 3") keeps the agent's text behind a closed fold.
+ * of its own ("Sam changed jackets, torch and towels · revision 3") keeps the agent's text behind a closed fold, and a row
+ * that says that summary in its header opens on the fold alone.
  *
  * Everything it draws travels with the slot (`IslandParams`: the part's `data`): it reads nothing.
  */
@@ -122,6 +123,8 @@ export const ContextRowNoDeps = Def.make({
   },
   view: (h, model) => {
     const labels = [...new Set(model.entries.map(entry => entry.label))].join(', ')
+    // A row of one entry already says that entry's summary in its header, so the body is the fold alone: never twice.
+    const alone = model.entries.length === 1
     return h.div.attr('data-context-updated', String(model.entries.length)).children(
       h.button
         .attr('type', 'button')
@@ -140,7 +143,7 @@ export const ContextRowNoDeps = Def.make({
             .attr('data-part', 'context-updated-body')
             .children(
               ...model.entries.flatMap((entry, index) => [
-                h.p.key(`label:${index}`).class(styles.label).children(entry.label),
+                ...(alone && entry.folded === true ? [] : [h.p.key(`label:${index}`).class(styles.label).children(entry.label)]),
                 entry.folded === true
                   ? h.details
                       .key(`text:${index}`)

@@ -177,7 +177,11 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             mintedOwner: true,
             guests: ['lee', 'mate'],
             script,
-            plugins: { 'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default', tools: ['artifacts.put'] }] } } },
+            plugins: {
+              'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default', tools: ['artifacts.put'] }] } },
+              // The agent's notice names who changed the page only while presence can say they show where they are.
+              presence: { enabled: true, config: {} },
+            },
           })
           yield* call('owner', 'config.set', { key: 'approvals.mode', value: 'full-access' })
           const say = Effect.fn('shared page ask')(function* (thread: string, text: string) {
@@ -239,6 +243,9 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
           // With an organization, whoever may not approve gets no tool result, and the page is drawn from one: so both may.
           yield* call('owner', 'threads.share', { thread: trip, with: 'lee', rights: ['read', 'queue', 'approve'] })
           yield* call('owner', 'threads.share', { thread: trip, with: 'mate', rights: ['read', 'approve'] })
+          // The agent's notice names who changed the page, so each of the two has a profile name (fake ones).
+          yield* call('owner', 'participants.set', { name: 'Sam' })
+          yield* call('lee', 'participants.set', { name: 'Lee' })
           const wide = yield* signIn('owner', desktop, trip)
           const small = yield* signIn('lee', phone, trip)
           const people = [
