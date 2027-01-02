@@ -1,5 +1,5 @@
 import { define, presetConditions, type CsstypePreset } from 'yumcss/preset'
-import { colorTokens, sizeTokens, spacingTokens, themeColorPairs } from './tokens.ts'
+import { colorTokens, safeBottomInset, sizeTokens, spacingTokens, themeColorPairs } from './tokens.ts'
 
 export { semanticColors, themeNames, type ThemeName } from './tokens.ts'
 
@@ -12,8 +12,12 @@ export { semanticColors, themeNames, type ThemeName } from './tokens.ts'
  */
 const tokens = define.tokens({
   colors: colorTokens,
-  /** An 8 px scale with quarter steps (a 4 px grid); `px` is the hairline, negative steps pull a row into its gutter. */
-  spacing: spacingTokens,
+  /**
+   * An 8 px scale with quarter steps (a 4 px grid); `px` is the hairline, negative steps pull a row into its gutter.
+   * `safe-bottom` is the one entry that is not a length: a phone's home-indicator inset (`tokens.ts`), which is why a
+   * sheet that clears it names the token instead of escaping to `$raw`.
+   */
+  spacing: { ...spacingTokens, 'safe-bottom': safeBottomInset },
   /**
    * A flat scale (owner, 2026-12-11: "that border radius really looks cheap; get rid of it everywhere"), Linear's and
    * Zed's corners rather than a card kit's: 2 kbd and badges · 3 rows and chips · 4 buttons, inputs and every other

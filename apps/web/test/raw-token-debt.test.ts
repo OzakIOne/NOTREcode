@@ -5,8 +5,8 @@ import { parseSync, type Expression, type ObjectProperty, Visitor } from 'oxc-pa
 
 /**
  * `$raw` is the one hole in the token types: `css()` checks every token-typed property against the preset, and `$raw`
- * passes its object straight to CSS. It is for a value the preset cannot spell (a safe-area inset, a `dvh`, a gradient
- * over a token) and it stays visible in review; what review cannot do is notice the tenth one.
+ * passes its object straight to CSS. It is for a value the preset cannot spell (a `dvh`, a safe-area inset under a
+ * padding floor, a gradient over a token) and it stays visible in review; what review cannot do is notice the tenth one.
  *
  * So the escapes are counted: the syntax tree is read for `$raw` object properties, each one is pinned here by module,
  * recipe, property and value, and the guard fails on a new value, a changed one, a repeat of a pinned one and a row that
@@ -237,8 +237,8 @@ const collectRawEscapes = (
 
 /**
  * The raw CSS the tree writes today, measured from its syntax tree, one row per module and recipe. Each row is a value
- * the preset cannot spell and the browser needs: a safe-area inset, a `dvh`, a hairline, a gradient over a token, the
- * hand-tuned paddings of the pill and row recipes ported from the design. Counts only ever go down.
+ * the preset cannot spell and the browser needs: a safe-area inset under a padding floor, a `dvh`, a hairline, a gradient
+ * over a token, the hand-tuned paddings of the pill and row recipes ported from the design. Counts only ever go down.
  */
 const rawTokenDebt: ReadonlyArray<RawEscape> = [
   // Markdown: Safari's prefixed spelling of an inline code chip split by a line end (it has no unprefixed one), DSH's
@@ -346,7 +346,8 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'color-mix(in oklab, var(--notre-color-fg) 78%, black)',
     count: 1,
   },
-  // The replay's phone sheet is docked to the screen's bottom: it clears the home indicator, which no token spells.
+  // The replay's phone sheet is docked to the screen's bottom: it clears the home indicator, never under its own 16 px
+  // floor (the `safe-bottom` spacing token is the inset alone).
   {
     file: '../../plugins/threads/src/ui/scrubber.ts',
     recipe: 'styles.sheet',
@@ -362,7 +363,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'calc(env(safe-area-inset-top) + var(--ios-top-extra, 0px))',
     count: 1,
   },
-  { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.app.phone', property: 'paddingBottom', value: 'env(safe-area-inset-bottom)', count: 1 },
   // While the iPhone keyboard is up the shell is as tall as the visible viewport (`theme-boot.js` sets the variable).
   { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.app.phone', property: 'height', value: 'var(--app-height, 100dvh)', count: 1 },
   { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.app.phone', property: 'top', value: 'var(--app-top, 0px)', count: 1 },
@@ -520,7 +520,8 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   // has no anchor tokens.
   { file: '../../plugins/threads/src/ui/composer-component.ts', recipe: 'styles.field', property: 'anchorName', value: '--notre-phone-floor', count: 1 },
   { file: 'src/web/shell/phone-nav.ts', recipe: 'styles.bar.phone', property: 'anchorName', value: '--notre-phone-nav', count: 1 },
-  // The notch and the home bar: no token can read the device's insets, and a sheet is where they bite.
+  // The notch and the home bar, and a sheet is where they bite: the bottom inset is the `safe-bottom` token under a 16 px
+  // floor, and no token holds the status bar's.
   {
     file: 'src/web/shell/settings-dialog.ts',
     recipe: 'styles.sheet.phone',
@@ -529,8 +530,8 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     count: 1,
   },
   { file: 'src/web/shell/settings-dialog.ts', recipe: 'styles.sheet.phone', property: 'paddingTop', value: 'max(16px, env(safe-area-inset-top))', count: 1 },
-  // The phone's bottom bar and its More sheet sit on the home bar (research/mobile-nav-2026-12-15.md): no token
-  // reads the device's inset.
+  // The phone's bottom bar and its More sheet sit on the home bar (research/mobile-nav-2026-12-15.md): the bar takes the
+  // inset back out of its own margin and gives its row the rest, which the `safe-bottom` token alone cannot compose.
   // The bar reaches the screen's bottom edge and keeps its row just over the home indicator.
   { file: 'src/web/shell/phone-nav.ts', recipe: 'styles.bar.phone', property: 'marginBottom', value: 'calc(-1 * env(safe-area-inset-bottom, 0px))', count: 1 },
   {
@@ -540,9 +541,11 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'max(0px, calc(env(safe-area-inset-bottom, 0px) - 18px))',
     count: 1,
   },
+  // The drawer is a page of its own under the home bar: it clears the inset with a 0 px fallback, where `safe-bottom`
+  // is the bare `env()`.
   { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.sidebar.phone', property: 'paddingBottom', value: 'env(safe-area-inset-bottom, 0px)', count: 1 },
-  // The picker's phone sheet sits on the home bar: its last row keeps clear of it (no token spells an env() inset).
-  // The home indicator inset comes from the browser and can exceed the sheet's 12 px minimum.
+  // The picker's phone sheet sits on the home bar: its last row keeps clear of it, never under the sheet's 12 px floor
+  // (`safe-bottom` is the inset alone). The inset comes from the browser and can exceed that minimum.
   {
     file: '../../packages/web-plugin/src/design.ts',
     recipe: 'menuSheet.phone',
@@ -573,8 +576,8 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: 'src/web/views/context-column-component.ts', recipe: 'styles.rowDetailClamp', property: 'WebkitBoxOrient', value: 'vertical', count: 1 },
   // What's new, narrow pane: an area's name sits nearer its own lines than the ones above, between two spacing tokens.
   { file: '../../plugins/plugin-manager/src/ui/whats-new.ts', recipe: 'styles.area.paneCompact', property: 'marginBottom', value: '-3px', count: 1 },
-  // Discover's filter sheet is a phone sheet on the home bar: its last group keeps clear of it (no token spells an
-  // env() inset, and the spacing scale is numeric).
+  // Discover's filter sheet is a phone sheet on the home bar: its last group keeps clear of it, never under the sheet's
+  // 12 px floor (`safe-bottom` is the inset alone).
   {
     file: '../../plugins/plugin-manager/src/ui/discover/discover.ts',
     recipe: 'styles.sheet',
@@ -582,7 +585,8 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'max(12px, env(safe-area-inset-bottom))',
     count: 1,
   },
-  // The quick actions' replace sheet sits on the home bar too: Cancel keeps clear of it (no token spells an env() inset).
+  // The quick actions' replace sheet sits on the home bar too: Cancel keeps clear of it, never under the sheet's 24 px
+  // floor (`safe-bottom` is the inset alone).
   {
     file: 'src/web/shell/quick-actions-replace-view.ts',
     recipe: 'styles.sheet.phone',
@@ -596,15 +600,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     recipe: 'styles.popup.phone',
     property: 'paddingBottom',
     value: 'max(24px, env(safe-area-inset-bottom))',
-    count: 1,
-  },
-  // The shared anchored panel (Add a machine…, Clone a repository…) is a phone sheet on the home bar: its footer keeps
-  // clear of it (no token spells an env() inset).
-  {
-    file: '../../packages/web-plugin/src/anchored-panel.ts',
-    recipe: 'anchoredPanel.popup.phone',
-    property: 'paddingBottom',
-    value: 'env(safe-area-inset-bottom)',
     count: 1,
   },
   {
@@ -714,8 +709,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../plugins/team/src/ui/team.ts', recipe: 'styles.tab', property: 'marginBottom', value: '-1px', count: 1 },
   // An MCP server's details line up under its name: the 32 px glyph plus the row's 12 px gap.
   { file: '../../plugins/mcp/src/ui/servers.ts', recipe: 'styles.details', property: 'paddingLeft', value: '44px', count: 1 },
-  // The MCP servers' phone sheet sits on the home bar: its last row keeps clear of it (no token spells an env() inset).
-  { file: '../../plugins/mcp/src/ui/servers.ts', recipe: 'styles.popup.phone', property: 'paddingBottom', value: 'env(safe-area-inset-bottom)', count: 1 },
   // The servers list's scroll shadows: covers in the surface color scroll with the content, shades stay at the edges;
   // no token spells a layered background.
   {
@@ -832,7 +825,7 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.menuEntry.phone', property: 'fontSize', value: '15px', count: 1 },
   // The quiet thread head's page title is 20 px, between the 18 px and 22 px type steps.
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.quietTitle', property: 'fontSize', value: '20px', count: 1 },
-  // The filters sheet on a phone clears the home indicator, which no token spells.
+  // The filters sheet on a phone clears the home indicator, never under its 12 px floor (`safe-bottom` is the inset alone).
   {
     file: '../../plugins/threads/src/ui/thread-list.ts',
     recipe: 'styles.filtersPopup.phone',

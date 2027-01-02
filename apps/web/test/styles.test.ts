@@ -80,6 +80,7 @@ describe('web styles', () => {
             '--notre-space-0-5',
             '--notre-space-2',
             '--notre-space-neg-1',
+            '--notre-space-safe-bottom',
             '--notre-radius-md',
             '--notre-size-tap',
             '--notre-font-sans',

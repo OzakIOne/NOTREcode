@@ -217,6 +217,14 @@ export const spacingTokens = {
 export type SpacingStep = keyof typeof spacingTokens
 
 /**
+ * A phone's bottom safe area, which only the browser knows (the home indicator): the preset's one spacing token that is
+ * not a length, so a view that clears the inset names it instead of escaping to `$raw`. It stays out of `SpacingStep`:
+ * the terminal's paint adapter turns a step into whole cells and has no device inset to measure
+ * (`apps/tui/src/render/design-style.ts`).
+ */
+export const safeBottomInset = 'env(safe-area-inset-bottom)'
+
+/**
  * The box sizes a person presses: `tap` is the seat a finger presses on a phone or a touch screen (Apple's 44 pt), and
  * `control-*` are the kit's control heights on a desk (DSH's one control height is `control-md`). Published as
  * `--notre-size-*`, so a density or a plugin resizes every control by setting the variables on the root.
