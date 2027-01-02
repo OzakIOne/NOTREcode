@@ -152,6 +152,7 @@
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
-    "@notrecode/kernel-test": "workspace:*"
+    "@notrecode/kernel-test": "workspace:*",
+    "intl-messageformat": "13.1.0"
   }
 }

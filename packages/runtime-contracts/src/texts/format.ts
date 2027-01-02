@@ -152,21 +152,21 @@ const appendText = (nodes: Array<MessageNode>, value: string): void => {
   else nodes.push({ _tag: 'Text', value })
 }
 
-/** The syntax characters ICU's `'` quotes in front of, with `<` added for tags. */
-const quotable = new Set(['{', '}', '#', '|', '<'])
+/** The literal characters ICU's `'` quotes in front of; `#` is one of them, but only inside a plural. */
+const quotable = new Set(['{', '}', '<', '>'])
 
 /**
  * The apostrophe rule as `intl-messageformat` reads it: `''` is one apostrophe the reader sees, a `'` directly before
  * syntax quotes it (`'{'` prints `{`) up to the next `'` or the end of the text, and any other `'` is a literal
- * apostrophe (`it's`).
+ * apostrophe (`it's`). `#` is syntax only where it stands for a count, so only there does it need quoting.
  */
-const apostrophe = (scan: Scan): string => {
+const apostrophe = (scan: Scan, inPlural: boolean): string => {
   const next = scan.source[scan.at + 1]
   if (next === "'") {
     scan.at += 2
     return "'"
   }
-  if (next === undefined || !quotable.has(next)) {
+  if (next === undefined || !(quotable.has(next) || (inPlural && next === '#'))) {
     scan.at += 1
     return "'"
   }
@@ -223,7 +223,7 @@ const parseSource = (scan: Scan, enclosure: Enclosure, inPlural: boolean): Reado
     }
     const character = scan.source[scan.at]
     if (character === "'") {
-      appendText(nodes, apostrophe(scan))
+      appendText(nodes, apostrophe(scan, inPlural))
       continue
     }
     if (character === '{') {

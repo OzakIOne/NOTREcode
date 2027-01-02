@@ -123,8 +123,9 @@ describe('the message formatter', () => {
   })
 
   describe('the apostrophe rule', () => {
-    it('quotes syntax before {, } or #, and prints the quoted character', () => {
+    it('quotes the characters ICU reads as syntax, and prints the quoted character', () => {
       assert.strictEqual(said("'{'"), '{')
+      assert.strictEqual(said("'>'"), '>')
       assert.strictEqual(said("'{name}'"), '{name}')
       assert.strictEqual(said("{n, plural, other {'#' #}}", { n: 2 }), '# 2')
     })
@@ -136,6 +137,9 @@ describe('the message formatter', () => {
     it('keeps an apostrophe that is not before syntax', () => {
       assert.strictEqual(said("it's fine"), "it's fine")
       assert.strictEqual(said("don't stop {name}", { name: 'Ada' }), "don't stop Ada")
+      // `#` is syntax only where it stands for a count, and a bar is never syntax: their apostrophes stay as written.
+      assert.strictEqual(said("'#'"), "'#'")
+      assert.strictEqual(said("'|'"), "'|'")
     })
 
     it('shows what an ASCII apostrophe before a placeholder does, and refuses it', () => {
