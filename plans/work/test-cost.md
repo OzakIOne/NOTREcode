@@ -250,14 +250,14 @@ From the owner's ask at the top of this plan. Each file was red once on eve (loa
 (load about 20), on the same tree. How often they fail was not measured.
 
 - [ ] Two `plugins/agent-loop` screen tests wait for the state they check: `timeline-notices.test.ts` takes its 80x24 frame before the status bar shows the pair lease, and `questions-instances.effect.test.ts` accepts any row in the pinned panel while it still lists every thread; both causes are read from the code, so reproduce each red first ^cakwa863
-- [ ] `packages/runtime/test/notification-kinds-registered.test.ts` stays under its 10 s limit on a busy host: two of its cases ran out of time while the first load of the plugin entries was still going ^pzv6mxrr
+- [x] `packages/runtime/test/notification-kinds-registered.test.ts` loads the plugin entries before its first case, outside the 10 s limit. Run alone on two fleet hosts, 2027-01-02: its longest case took 0.7 to 1.8 s with the load inside and 0.3 s without (runs 24701b4fc4c10d65 and 8dc18934e3f715ba, three each). The time-out itself was not reproduced ^pzv6mxrr
 
 ## Measurements still to take
 
 Each needs a quiet fleet host. The first two serve the owner's ask at the top of this file; the orchestrator asked for the third.
 
 - [ ] Measure what one `runCliIn` start costs in `doctor`, `command-aliases`, `artifacts`, `models-cli` and `packs` (`apps/cli/test`): a saving there has to come from the shared helper in `packages/cli-testing`, not from single files ^c7rnstrt
-- [ ] Time `agent-mail.test.ts` and `budgets.test.ts` again: their recorded 22.6 s and 9.6 s may be older than their recorded plugin sets (23 December) ^bt5tmgx2
+- [x] `agent-mail.test.ts` and `budgets.test.ts` timed again on a fleet host at load 18 to 20, 2027-01-02: 7.0 s for 34 tests (recorded before: 22.6 s) and 1.1 s for 7 (before: 9.6 s). Run 94a99daaf3cb9c29 ^bt5tmgx2
 - [ ] Split `plugins/threads/src/follow-contracts.ts`: nearly half of the unit test files load it and the fan-in rule leaves no room for more, so any change that adds a server test file can turn it red. Not started ^fc7hbs3k
 - [ ] Measure how long a person waits for the first screen of the TUI on the built CLI; over 1 s, name the largest part ^tqfrst8w
 
