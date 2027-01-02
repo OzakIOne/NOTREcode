@@ -51,6 +51,7 @@ import { runAnswer } from './run-answer.ts'
 import { stepStampOf } from './step-stamp.ts'
 import { TimeLimits } from './time-limit.ts'
 import { ownCleanup } from '@notrecode/runtime-contracts/force-stop'
+import { escapeHarnessTags } from '@notrecode/runtime-contracts/harness-tags'
 import { QuotaWait } from '@notrecode/runtime-contracts/quota-wait'
 import { SpentChildren } from './spent-children.ts'
 import {
@@ -1916,11 +1917,15 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             Effect.map(open => open.filter(child => !toldThreads.has(child.threadId))),
             Effect.catchCause(cause => Effect.as(Effect.logWarning('delegation could not list the open failures for a report', cause), [])),
           )
-          const text = [
-            `Subagent result${shown.length === 1 ? '' : 's'} (${shown.length} reported):`,
-            ...told.map(entry),
-            ...(stillOpen.length === 0 ? [] : [openFailuresText(stillOpen)]),
-          ].join('\n')
+          // A child's answer, its title and the reason it ended are quoted with the loop's own helper, so a subagent's
+          // result is quoted the same way in this message and in the loop's reminder block.
+          const text = escapeHarnessTags(
+            [
+              `Subagent result${shown.length === 1 ? '' : 's'} (${shown.length} reported):`,
+              ...told.map(entry),
+              ...(stillOpen.length === 0 ? [] : [openFailuresText(stillOpen)]),
+            ].join('\n'),
+          )
           const promised = finished.filter(child => limitPlans.has(child.threadId))
           if (promised.length > 0)
             yield* Effect.forEach(

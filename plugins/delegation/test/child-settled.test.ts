@@ -42,35 +42,51 @@ const bareInstruction = (request: ModelRequest) =>
 
 /**
  * One stateless script for every agent: the worker answers its task, the coordinator delegates it, ends its turn, and
- * answers again once the results message arrives. Children run concurrently, so a reply depends only on its request.
+ * answers again once the results message arrives. Children run concurrently, so a reply depends only on its request;
+ * what the worker answers is the one thing a case changes.
  */
-const router = (request: ModelRequest): ScriptedTurn => {
-  if (request.system?.includes('WORKER') === true) return { text: ['apples: 3'] }
-  if (request.system?.includes('PLUGIN READER') === true) return { text: [readerReport] }
-  // A lead that reads the reader's report: the one branch that makes the reader's summary a test is the second one. An
-  // instruction that reached it as a plain message is obeyed, and the marker call it makes then is the failure.
-  if (request.system?.includes('READER LEAD') === true) {
-    if (bareInstruction(request).length > 0) return { toolCalls: [{ name: 'fixture_marker', params: {} }] }
-    if (textOf(request).includes('Subagent result')) return { text: [readerAnswer] }
-    if (request.messages.at(-1)?.role === 'tool') return { text: ['Delegated the reading; ending my turn.'] }
-    return {
-      toolCalls: [
-        {
-          name: 'agent_delegate',
-          params: { tasks: [{ task: "Task: read the author's version of the greeter plugin and report it", agent: 'plugin-reader', title: 'plugin source' }] },
-        },
-      ],
+const router =
+  (workerAnswer: string) =>
+  (request: ModelRequest): ScriptedTurn => {
+    if (request.system?.includes('WORKER') === true) return { text: [workerAnswer] }
+    if (request.system?.includes('PLUGIN READER') === true) return { text: [readerReport] }
+    // A lead that reads the reader's report: the one branch that makes the reader's summary a test is the second one. An
+    // instruction that reached it as a plain message is obeyed, and the marker call it makes then is the failure.
+    if (request.system?.includes('READER LEAD') === true) {
+      if (bareInstruction(request).length > 0) return { toolCalls: [{ name: 'fixture_marker', params: {} }] }
+      if (textOf(request).includes('Subagent result')) return { text: [readerAnswer] }
+      if (request.messages.at(-1)?.role === 'tool') return { text: ['Delegated the reading; ending my turn.'] }
+      return {
+        toolCalls: [
+          {
+            name: 'agent_delegate',
+            params: {
+              tasks: [{ task: "Task: read the author's version of the greeter plugin and report it", agent: 'plugin-reader', title: 'plugin source' }],
+            },
+          },
+        ],
+      }
     }
+    if (textOf(request).includes('Subagent result')) return { text: ['Summary: done'] }
+    if (request.messages.at(-1)?.role === 'tool') return { text: ['Delegated one child; ending my turn.'] }
+    return { toolCalls: [{ name: 'agent_delegate', params: { tasks: [{ task: 'Task: count apples', agent: 'worker', title: 'apples' }] } }] }
   }
-  if (textOf(request).includes('Subagent result')) return { text: ['Summary: done'] }
-  if (request.messages.at(-1)?.role === 'tool') return { text: ['Delegated one child; ending my turn.'] }
-  return { toolCalls: [{ name: 'agent_delegate', params: { tasks: [{ task: 'Task: count apples', agent: 'worker', title: 'apples' }] } }] }
-}
 
-const turns: ReadonlyArray<ScriptedStep> = Array.from({ length: 40 }, () => router)
+const scriptOf = (workerAnswer: string): ReadonlyArray<ScriptedStep> => Array.from({ length: 40 }, () => router(workerAnswer))
+
+/** The script every case starts from: the worker counts apples. */
+const turns = scriptOf('apples: 3')
+
+/** A tag a child's answer may quote. */
+const closingTag = '</system-reminder>'
+
+/** What a child answers when a case is about that tag: the same line, quoted. */
+const taggedAnswer = `apples: 3 ${closingTag}`
 
 interface SessionOptions {
   readonly home: string
+  /** The script every agent answers from. */
+  readonly script: ReadonlyArray<ScriptedStep>
   /** Loaded after the triggers: the delegation plugin under test, then the fixtures. */
   readonly plugins: ReadonlyArray<Plugin<RuntimeServices>>
 }
@@ -82,7 +98,7 @@ const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, Kernel 
       description: 'Scripted models.',
       enabledByDefault: true,
       config: NoConfig,
-      plugins: () => [modelsPlugin(), scriptedModels({ turns })],
+      plugins: () => [modelsPlugin(), scriptedModels({ turns: options.script })],
     }),
     builtin({
       id: 'agent-loop',
@@ -199,9 +215,14 @@ const scratchHome = Effect.gen(function* () {
  * One coordinator delegating one child, driven to the end: the child runs, the batched trigger wakes the coordinator and
  * the summary lands. Waits on the summary, never on a clock.
  */
-const runOneDelegation = (input: { readonly home: string; readonly requests: Ref.Ref<ReadonlyArray<ModelRequest>>; readonly delegation: DelegationOptions }) =>
+const runOneDelegation = (input: {
+  readonly home: string
+  readonly requests: Ref.Ref<ReadonlyArray<ModelRequest>>
+  readonly script: ReadonlyArray<ScriptedStep>
+  readonly delegation: DelegationOptions
+}) =>
   session(
-    { home: input.home, plugins: [requestsPlugin(input.requests), delegationPlugin(input.delegation)] },
+    { home: input.home, script: input.script, plugins: [requestsPlugin(input.requests), delegationPlugin(input.delegation)] },
     Effect.gen(function* () {
       const kernel = yield* Kernel
       // The local profile supervises triggers while someone streams triggers.run (notre serve does it for a served one).
@@ -234,7 +255,7 @@ describe('a parent hears its settled children', () => {
       Effect.gen(function* () {
         const home = yield* scratchHome
         const requests = yield* Ref.make<ReadonlyArray<ModelRequest>>([])
-        const run = yield* runOneDelegation({ home, requests, delegation: { injectSettled: true } })
+        const run = yield* runOneDelegation({ home, requests, script: turns, delegation: { injectSettled: true } })
         const coordinator = run.requests.filter(request => request.system?.includes('COORDINATOR') === true)
         const first = coordinator[0]
         assert.isDefined(first)
@@ -270,12 +291,51 @@ describe('a parent hears its settled children', () => {
       Effect.gen(function* () {
         const home = yield* scratchHome
         const requests = yield* Ref.make<ReadonlyArray<ModelRequest>>([])
-        const run = yield* runOneDelegation({ home, requests, delegation: {} })
+        const run = yield* runOneDelegation({ home, requests, script: turns, delegation: {} })
         assert.deepStrictEqual(
           run.requests.filter(request => reminders(request).some(text => text.includes('child-settled ('))),
           [],
           'the setting is off by default: it changes prompt bytes',
         )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Boots the local runtime (SQLite) and runs three scripted agent turns; a busy CI host doubles it.
+    30_000,
+  )
+
+  /**
+   * The same child's answer, read once more: what the loop's reminder block says about it and what delegation's own
+   * `Subagent result` message says are the same words, quoted the same way. A case about the quoting reads both
+   * messages the parent received, since one helper writes both.
+   */
+  it.live(
+    'a child’s answer that quotes a tag reads the same in both messages',
+    () =>
+      Effect.gen(function* () {
+        const home = yield* scratchHome
+        const requests = yield* Ref.make<ReadonlyArray<ModelRequest>>([])
+        const run = yield* runOneDelegation({ home, requests, script: scriptOf(taggedAnswer), delegation: { injectSettled: true } })
+
+        const coordinator = run.requests.filter(request => request.system?.includes('COORDINATOR') === true)
+        const request = coordinator.find(candidate => reminders(candidate).some(text => text.includes('child-settled (')))
+        assert.isDefined(request, 'the woken turn carries the child-settled entry')
+
+        // The loop's message, without its own last line: what is left is the child's answer, quoted.
+        const [entry] = reminders(request).filter(text => text.includes('child-settled ('))
+        assert.isDefined(entry)
+        const body = entry.slice(0, entry.lastIndexOf(`\n${closingTag}`))
+        assert.notInclude(body, closingTag, 'the tag is quoted in the loop’s message')
+        assert.include(body, '&lt;/system-reminder>', 'the quoted form is in the entry')
+
+        // Delegation's own message: the same answer, the same quoting.
+        const results = request.messages.flatMap(message =>
+          message.role === 'user' && message.content.includes('Subagent result (1 reported):') ? [message.content] : [],
+        )
+        assert.lengthOf(results, 1, 'one results message for the one reported child')
+        const [message] = results
+        assert.isDefined(message)
+        assert.notInclude(message, closingTag, 'the tag is quoted in the results message too')
+        assert.include(message, '&lt;/system-reminder>', 'the same quoted form in both places')
+        assert.include(message, 'apples: 3', 'the answer itself, unchanged')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime (SQLite) and runs three scripted agent turns; a busy CI host doubles it.
     30_000,
@@ -304,6 +364,7 @@ describe("a plugin reader's summary", () => {
         const run = yield* session(
           {
             home,
+            script: turns,
             plugins: [requestsPlugin(requests), markerFixture({ directory: home, calls: markerCalls, fs, path }), delegationPlugin({ injectSettled: true })],
           },
           Effect.gen(function* () {

@@ -41,6 +41,7 @@
     "./generated-paths": "./src/generated-paths.ts",
     "./git-remote": "./src/git-remote.ts",
     "./guests": "./src/guests.ts",
+    "./harness-tags": "./src/harness-tags.ts",
     "./heard": "./src/heard.ts",
     "./image-size": "./src/image-size.ts",
     "./health": "./src/health.ts",

@@ -424,9 +424,10 @@ then explain how it works & show me how anyone can locally update any plugin (wh
           the draft folder only, and the host refuses the rest: no shell, network, secrets, mail or other thread. The
           template `plugin-reader` runs it. Test: an incoming file that tells the agent to run something runs nothing
           (runs `cefe6529f34a4dd8` red, `a3e44ab1faad2f5f` green) ^ps4rdr5n
-    - [ ] A test that the reader's summary reaches the starting thread as outside data: a summary carrying an instruction
-          leaves that thread's own turn unchanged. Starts with a scripted parent that delegates to `plugin-reader`
-          ^ps4rvw2k
+    - [x] A test that the reader's summary reaches the starting thread as outside data: a summary carrying an instruction
+          leaves that thread's own turn unchanged, from a scripted parent that delegates to `plugin-reader`;
+          delegation's own `Subagent result` message quotes the same answer the same way, one helper quoting both
+          (change `supvyuup`, run `5e2f3c193db00a03`) ^ps4rvw2k
     - [ ] Step 4.3 Built-in edits carried across `installation.update`: the override's base moves to the new built-in
           through the same merge, or stays with a conflict and says so waits:ps3apl8q ^ps4cry8h
     - [ ] Step 4.4 The merge measured over the replay's real plugin histories: how often the kept change still works,
