@@ -91,7 +91,7 @@ import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { ScrollPlace } from '@notrecode/web-plugin/scroll-place'
 import { pageUrl } from '@notrecode/web-plugin/page-url'
 import { ProfilePictures } from '@notrecode/web-plugin/profile-pictures'
-import { ThreadReplayEvent, ThreadReplays, ThreadReplayState } from '@notrecode/threads/web/thread-replay'
+import { replayTranscript, ThreadReplayEvent, ThreadReplayState } from '@notrecode/threads/web/thread-replay'
 import { onServerMachine, viewer } from '@notrecode/web-plugin/viewer'
 
 /** The setting a thread's model route lives in (the models picker writes it with `models.route.set`). */
@@ -150,6 +150,22 @@ const imageActions = loadChunk(() => import('@notrecode/threads/web/image-action
 
 /** Playback's reads: their own chunk, fetched when a thread's playback opens. */
 const replayReads = loadChunk(() => import('@notrecode/threads/web/replay-reads'))
+
+/**
+ * What playback does with an event (`thread-replay-steps.ts`): its own chunk, fetched by the first replay event and kept
+ * for the page's life. The mode's state and its events stay with the page, which builds them before a replay opens.
+ */
+let replaySteps: Effect.Success<typeof replayStepsChunk> | undefined = undefined
+const replayStepsChunk = loadChunk(() => import('./thread-replay-steps.ts')).pipe(
+  Effect.tap(module =>
+    Effect.sync(() => {
+      replaySteps = module
+    }),
+  ),
+)
+
+/** Replay mode's step chunk, before any event (`replayStepsChunk` keeps it): a test drives the mode by asking for it first. */
+export const replayStepsReady: Effect.Effect<void> = replayStepsChunk.pipe(Effect.as(Effect.void), Effect.orDie)
 
 /** What an image's right-click menu runs (`page.thread.image.copy|download|reveal`). */
 const ImageAction = Schema.Literals(['copy', 'download', 'reveal'])
@@ -1984,6 +2000,14 @@ class LoadReplayPage extends Command.Service<LoadReplayPage>()('LoadReplayPage',
 }
 
 /**
+ * The first replay event of a page: fetches what playback does with one (`thread-replay-steps.ts`) and hands the event
+ * back, which the settled chunk then steps.
+ */
+const LoadReplaySteps = Command.make('LoadReplaySteps', { args: { event: ThreadReplayEvent } }, ({ event }) =>
+  replayStepsChunk.pipe(Effect.as(ThreadViewMessage.Replay({ event })), Effect.catch(replayFailed)),
+)
+
+/**
  * A thread's message events (`messages.watch`) landed: the pages that could hold them are stale. Messages are only ever
  * appended, so a `desc` page whose cursor is at or below `from` (the lowest seq the event carries) holds none of them and
  * stays kept: scrolling back through a busy thread reads the client, not a server that may be stalled. The newest page
@@ -3129,7 +3153,7 @@ const afterAgentEvent = (model: ThreadViewModel, event: AgentEvent): ThreadViewM
 const itemsOf = (model: ThreadViewModel) => (model.scrub !== null && model.scrub.status === 'ready' ? replayItemsOf(model, model.scrub) : liveItemsOf(model))
 
 const replayItemsOf = (model: ThreadViewModel, scrub: ThreadReplayState) =>
-  liveItemsOf({ ...model, messages: ThreadReplays.transcript(scrub), ownSend: null, live: idleStep, unposted: [], toolStatus: {}, busy: false, steers: {} })
+  liveItemsOf({ ...model, messages: replayTranscript(scrub), ownSend: null, live: idleStep, unposted: [], toolStatus: {}, busy: false, steers: {} })
 
 /** A value kept for the exact inputs it was built from, compared by identity. */
 interface Kept<A> {
@@ -4492,10 +4516,15 @@ const placed = (model: ThreadViewModel, thread: string, seq: number): ThreadView
   })
 }
 
-/** Replay mode's step, its effects turned into this view's Commands; an edit or a tool call opens its row as a reveal does. */
+/**
+ * Replay mode's step, its effects turned into this view's Commands; an edit or a tool call opens its row as a reveal does.
+ * The step's own chunk arrives with the first event, which is asked again once it has (`LoadReplaySteps`): a page that
+ * never replays never fetches it.
+ */
 const replayed = (model: ThreadViewModel, event: ThreadReplayEvent): ThreadViewStep => {
   if (model.threadId === '' || model.replay) return only(model)
-  const stepped = ThreadReplays.step(model.scrub, event)
+  if (replaySteps === undefined) return { model, commands: [LoadReplaySteps.make({ event })] }
+  const stepped = replaySteps.step(model.scrub, event)
   const effected = stepped.effects.reduce<ThreadViewStep>(
     (done, effect) => {
       return Match.valueTags(effect, {

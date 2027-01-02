@@ -3,7 +3,8 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Message as ThreadMessage, ReplayMarker } from '@notrecode/threads/contracts'
 import { ScrubberEvents } from '@notrecode/threads/web/scrub'
 import { ThreadReplayEvent } from '@notrecode/threads/web/thread-replay'
-import { openThread, Recording, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
+import { Effect } from 'effect'
+import { openThread, Recording, replayStepsReady, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 
 const message = (seq: number, text = `#${String(seq)}`): ThreadMessage => ({
   id: `m${String(seq)}`,
@@ -30,6 +31,9 @@ const marker = (id: string, seq: number): ReplayMarker => ({
   callId: null,
 })
 
+/** The mode's own chunk, as a page fetches it with the first event: a test asks for it before it steps anything. */
+const ready = Effect.runPromise(replayStepsReady)
+
 const replayOf = (model: ThreadViewModel, event: typeof ThreadReplayEvent.Type) => ThreadViewPart.update(model, ThreadViewMessage.Replay({ event }))
 
 const names = (commands: ReadonlyArray<Command.Command<unknown, unknown>>) =>
@@ -38,7 +42,8 @@ const names = (commands: ReadonlyArray<Command.Command<unknown, unknown>>) =>
 const texts = (model: ThreadViewModel) => Recording.timeline(model).items.flatMap(item => (item._tag === 'User' ? [item.text] : []))
 
 describe('thread view replay mode', () => {
-  it('draws the transcript as it was at the playhead, and the live thread again once it closes', () => {
+  it('draws the transcript as it was at the playhead, and the live thread again once it closes', async () => {
+    await ready
     const live = { ...openThread(ThreadViewPart.init().model, 't1', 'Fix login', undefined), messages: [message(1), message(2), message(3, 'live only')] }
     const opened = replayOf(live, ThreadReplayEvent.Opened({ at: 'two' }))
     assert.deepInclude(names(opened.commands), 'LoadReplay')
@@ -58,7 +63,8 @@ describe('thread view replay mode', () => {
     assert.deepStrictEqual(texts(closed.model), ['#1', '#2', 'live only'])
   })
 
-  it('asks once for the names of the people a loaded replay names; agents and runs are named by agents.list', () => {
+  it('asks once for the names of the people a loaded replay names; agents and runs are named by agents.list', async () => {
+    await ready
     const live = openThread(ThreadViewPart.init().model, 't1', 'Fix login', undefined)
     const opened = replayOf(live, ThreadReplayEvent.Opened({ at: '' }))
     const replay = {
