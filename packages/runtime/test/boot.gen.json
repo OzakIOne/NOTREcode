@@ -32,6 +32,7 @@
   "test/runtime.test.ts": ["health.list","integrations.watch","runs.body","runs.drive","runs.get","runs.kinds","runs.recover","runs.start","runs.watch"],
   "test/serve-handoff-host.test.ts": ["events.watch","health.list","inbox.watch","runs.recover","runs.watch","secrets.used","threads.unlistedKinds","threads.watch","tools.exposed","tools.list","tools.surface"],
   "test/serve-release-background.test.ts": ["chatBridge.serve","events.watch","health.list","inbox.watch","integrations.watch","runs.body","runs.kinds","runs.recover","runs.watch","secrets.used","threads.watch","tools.exposed","tools.list","tools.surface","triggers.run"],
+  "test/share-links-route.system.test.ts": ["events.watch","health.list","inbox.watch","integrations.watch","messages.list","messages.send","runs.recover","runs.watch","secrets.used","shareLinks.create","shareLinks.open","shareLinks.revoke","sharedPanels.get","sharedPanels.kinds","sharedPanels.seenOf","sharedPanels.set","threads.create","threads.get","threads.unlistedKinds","threads.watch","tools.exposed","tools.list","tools.surface"],
   "test/sharing.test.ts": ["devices.list","health.list","invites.list","members.me","orgs.create","relay.status","runs.recover","runs.watch","shares.list","threads.create","threads.unshare"],
   "test/solo-audience.test.ts": [],
   "test/spaces-builtin.test.ts": ["drafts.create","drafts.get","spaces.create","spaces.page.create","spaces.page.read"],

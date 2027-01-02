@@ -134,7 +134,7 @@ describe('the one desktop delivery system shows inbox rows', () => {
       assert.deepStrictEqual(yield* Queue.take(outcomes), { _tag: 'Shown', backend: 'Command' })
       const lines = yield* calls
       assert.strictEqual(lines.length, 1, 'the row popped once')
-      assert.include(lines[0] ?? '', 'Approval')
+      assert.include(lines[0] ?? '', 'Needs you: fixture.approval')
       // Nothing signals an absence: the second popup a double delivery would fork is scheduled by now, so one short wait
       // proves it never comes.
       assert.isTrue(Option.isNone(yield* Effect.timeoutOption(Queue.take(outcomes), '1 second')), 'and not twice')

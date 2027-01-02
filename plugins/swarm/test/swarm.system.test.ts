@@ -115,7 +115,7 @@ describe('swarm.plan on a real repository', () => {
       scenario((kernel, scratch) =>
         Effect.gen(function* () {
           const failure = yield* refused(kernel, packet({ ...scratch, base: '0'.repeat(40) }))
-          assert.include(failure.message, 'stale')
+          assert.include(failure.message, 'outdated')
           assert.include(failure.message, scratch.base, 'the refusal names the live tip')
           assert.isAbove(failure.hint.length, 0)
         }),
