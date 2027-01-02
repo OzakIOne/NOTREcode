@@ -612,9 +612,31 @@ const threadUnread = (thread: string) =>
   })
 
 /**
+ * Whether no person ever wrote in the thread: the turns hold none, because a turn opens on the stored author of a message
+ * and an agent's brief or mail is not one. With a cursor, one more light read says whether the older turns hold one, so a
+ * thread an agent alone wrote in is told apart from one whose person wrote nothing new.
+ */
+const noPersonWrote = Effect.fn('workstream asks nobody wrote')(function* (input: {
+  readonly thread: string
+  readonly cursor: number | undefined
+  readonly turns: typeof TurnsAnswer.Type.turns
+}) {
+  if (input.turns.length > 0) return false
+  if (input.cursor === undefined) return true
+  const kernel = yield* Kernel
+  const older = yield* kernel.invokeEncoded('threads.turns', { thread: input.thread, last: 1 }).pipe(
+    Effect.flatMap(decodeTurnsAnswer),
+    Effect.mapError(() => threadUnread(input.thread)),
+  )
+
+  return older.turns.length === 0
+})
+
+/**
  * What a person wrote in a thread, for a capture that carries no messages: the turns name the messages a person opened
- * (an agent's mail opens none) and whether something answered them, then each body is read alone, so a long thread costs
- * its turn list and a few messages. Without a cursor, only the newest: older ones were read by the turns they opened.
+ * (an agent's brief or mail opens none) and whether something answered them, then each body is read alone, so a long
+ * thread costs its turn list and a few messages. Without a cursor, only the newest: older ones were read by the turns
+ * they opened. A thread no person wrote in says so, rather than answering an empty capture.
  */
 const personMessages = Effect.fn('workstream asks read thread')(function* (input: { readonly thread: string; readonly cursor?: number | undefined }) {
   const kernel = yield* Kernel
@@ -635,6 +657,11 @@ const personMessages = Effect.fn('workstream asks read thread')(function* (input
     })
   const { turns } = answer
   const cursor = input.cursor
+  if (yield* noPersonWrote({ thread: input.thread, cursor, turns }))
+    return yield* new WorkstreamFailure({
+      message: `no person wrote in thread ${input.thread} yet, so there are no words of theirs to capture`,
+      hint: 'A capture takes a person’s words: a brief or a mail an agent posted there is not one. Ask the person to say it in the thread, or pass their words yourself (`messages: [{ seq, text }]`).',
+    })
   const asked = cursor === undefined ? turns.slice(-1) : turns.filter(turn => turn.seq > cursor)
   const chosen = asked.slice(0, captureReads)
   /** The last words of the answer a message replies to: what its "do that" is about. */
