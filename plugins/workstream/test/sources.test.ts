@@ -57,15 +57,21 @@ const bed = (over: Partial<SourceRow> = {}): SourceRow => ({
   ...over,
 })
 
-/** A project no read can open: its work root is a file, so not one work file of it can be listed. */
-const unreadableProject = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const folder = yield* fs.makeTempDirectoryScoped()
-  yield* fs.writeFileString(path.join(folder, 'plans'), 'not a folder of work files')
+/**
+ * A project no read can open: its work root is a file, so not one work file of it can be listed. Two of one `folder` are two
+ * projects in two folders that share a last name, which is all a person reads of them.
+ */
+const unreadableProject = (folder?: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const besides = yield* fs.makeTempDirectoryScoped()
+    const root = folder === undefined ? besides : path.join(besides, folder)
+    yield* fs.makeDirectory(root, { recursive: true })
+    yield* fs.writeFileString(path.join(root, 'plans'), 'not a folder of work files')
 
-  return folder
-})
+    return root
+  })
 
 const withPlugins = <A, E>(
   plugins: ReadonlyArray<Plugin>,
@@ -196,7 +202,37 @@ describe('the joined work list', () => {
             'with the reason the board gave',
           )
         }),
-      Effect.map(Effect.orDie(unreadableProject), folder => [folder]),
+      Effect.map(Effect.orDie(unreadableProject()), folder => [folder]),
+    ),
+  )
+
+  it.effect('names two projects of one folder name apart when neither could be read', () =>
+    withPlugins(
+      [],
+      kernel =>
+        Effect.gen(function* () {
+          const board = yield* kernel.invoke(workstreamBoard, { changelog: false })
+          const unreadable = board.projects.filter(project => project.error !== null)
+          assert.deepStrictEqual(
+            unreadable.map(project => project.name),
+            ['beside', 'beside'],
+            'the board read two projects of one name, and neither of them',
+          )
+          const joined = yield* kernel.invoke(workstreamRows, {})
+          const named = joined.sources.filter(status => status.title === 'beside')
+          assert.deepStrictEqual(
+            named.map(status => status.state),
+            ['failed', 'failed'],
+            'each one is named, instead of the two folding into one',
+          )
+          assert.strictEqual(new Set(named.map(status => status.id)).size, 2, 'each with an id of its own')
+          assert.deepStrictEqual(
+            named.map(status => status.reason.includes('the work files could not be read')),
+            [true, true],
+            'with the reason the board gave',
+          )
+        }),
+      Effect.map(Effect.orDie(Effect.all([unreadableProject('beside'), unreadableProject('beside')])), folders => folders),
     ),
   )
 
