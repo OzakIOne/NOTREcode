@@ -13950,6 +13950,233 @@
     ]
   },
   {
+    "plugin": "cloud-sessions",
+    "file": "plugins/cloud-sessions/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "cloud-sessions-empty",
+        "label": "Runs on with no folder: both provider clouds are listed and unavailable",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": []
+              }
+            }
+          },
+          {
+            "operation": "fleet.machines",
+            "reply": {
+              "ok": true,
+              "output": {
+                "hosts": []
+              }
+            }
+          },
+          {
+            "operation": "cloud.places",
+            "input": {},
+            "reply": {
+              "ok": true,
+              "output": {
+                "places": [
+                  {
+                    "provider": "codex",
+                    "label": "Codex cloud…",
+                    "consequence": "sends to OpenAI",
+                    "state": "unavailable",
+                    "reason": "This thread has no folder of a git repository to start from.",
+                    "fix": null,
+                    "account": null,
+                    "setup": null
+                  },
+                  {
+                    "provider": "claude",
+                    "label": "Claude Code cloud…",
+                    "consequence": "starts on claude.ai",
+                    "state": "unavailable",
+                    "reason": "This thread has no folder of a git repository to start from.",
+                    "fix": null,
+                    "account": null,
+                    "setup": null
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "cloud-sessions-loading",
+        "label": "Runs on while the provider clouds are read",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "cloud-sessions-error",
+        "label": "Runs on when cloud.places fails: the menu shows no provider cloud",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": []
+              }
+            }
+          },
+          {
+            "operation": "fleet.machines",
+            "reply": {
+              "ok": true,
+              "output": {
+                "hosts": []
+              }
+            }
+          },
+          {
+            "operation": "workspaces.startOptions",
+            "input": {
+              "project": "/srv/notes"
+            },
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/srv/notes",
+                "vcs": "git",
+                "bases": [
+                  {
+                    "base": "main",
+                    "name": "main",
+                    "remote": "origin/main",
+                    "date": 1796400000000,
+                    "author": "ada",
+                    "description": "Add the reading list"
+                  }
+                ],
+                "workspaces": [],
+                "base": "main",
+                "mode": "folder"
+              }
+            }
+          },
+          {
+            "operation": "cloud.places",
+            "input": {
+              "path": "/srv/notes"
+            },
+            "reply": {
+              "ok": false,
+              "error": "CloudPlacesFailure: the accounts could not be read."
+            }
+          }
+        ]
+      },
+      {
+        "id": "cloud-sessions-populated",
+        "label": "Runs on with a folder: This machine checked, Codex cloud unavailable with its reason, Claude Code cloud ready",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": []
+              }
+            }
+          },
+          {
+            "operation": "fleet.machines",
+            "reply": {
+              "ok": true,
+              "output": {
+                "hosts": []
+              }
+            }
+          },
+          {
+            "operation": "workspaces.startOptions",
+            "input": {
+              "project": "/srv/notes"
+            },
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/srv/notes",
+                "vcs": "git",
+                "bases": [
+                  {
+                    "base": "main",
+                    "name": "main",
+                    "remote": "origin/main",
+                    "date": 1796400000000,
+                    "author": "ada",
+                    "description": "Add the reading list"
+                  }
+                ],
+                "workspaces": [],
+                "base": "main",
+                "mode": "folder"
+              }
+            }
+          },
+          {
+            "operation": "cloud.places",
+            "input": {
+              "path": "/srv/notes"
+            },
+            "reply": {
+              "ok": true,
+              "output": {
+                "places": [
+                  {
+                    "provider": "codex",
+                    "label": "Codex cloud…",
+                    "consequence": "sends to OpenAI",
+                    "state": "unavailable",
+                    "reason": "No Codex account is turned on",
+                    "fix": {
+                      "label": "Open Accounts",
+                      "command": "notre accounts list"
+                    },
+                    "account": null,
+                    "setup": null
+                  },
+                  {
+                    "provider": "claude",
+                    "label": "Claude Code cloud…",
+                    "consequence": "starts on claude.ai",
+                    "state": "ready",
+                    "reason": "The account's plan is unknown, so claude.ai may refuse the session.",
+                    "fix": null,
+                    "account": "claude-work",
+                    "setup": null
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "cloud-sessions-populated-sheet",
+        "label": "The Claude Code cloud sheet: the message, the two steps and who pays",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": []
+      }
+    ]
+  },
+  {
     "plugin": "code-viewer",
     "file": "plugins/code-viewer/ui/scenes.ts",
     "scenes": [
@@ -54908,6 +55135,32 @@
                     ]
                   },
                   {
+                    "id": "cloud-sheet",
+                    "title": "Cloud sheet",
+                    "group": "Overlays",
+                    "source": "import { CloudSheetDialog } from '@notrecode/web-plugin/cloud-sheet'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/cloud-sheet"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "ready",
+                        "label": "A plan arrived: Send is enabled",
+                        "states": ["default"],
+                        "code": ""
+                      },
+                      {
+                        "id": "unsure",
+                        "label": "An unsure start: Send is locked until a check",
+                        "states": ["disabled"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
                     "id": "combobox",
                     "title": "Combobox",
                     "group": "Overlays",
@@ -58603,6 +58856,32 @@
                     ]
                   },
                   {
+                    "id": "cloud-sheet",
+                    "title": "Cloud sheet",
+                    "group": "Overlays",
+                    "source": "import { CloudSheetDialog } from '@notrecode/web-plugin/cloud-sheet'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/cloud-sheet"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "ready",
+                        "label": "A plan arrived: Send is enabled",
+                        "states": ["default"],
+                        "code": ""
+                      },
+                      {
+                        "id": "unsure",
+                        "label": "An unsure start: Send is locked until a check",
+                        "states": ["disabled"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
                     "id": "combobox",
                     "title": "Combobox",
                     "group": "Overlays",
@@ -62270,6 +62549,32 @@
                         "id": "suggestions",
                         "label": "Type, then pick or keep the text",
                         "states": ["default", "open"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cloud-sheet",
+                    "title": "Cloud sheet",
+                    "group": "Overlays",
+                    "source": "import { CloudSheetDialog } from '@notrecode/web-plugin/cloud-sheet'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/cloud-sheet"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "ready",
+                        "label": "A plan arrived: Send is enabled",
+                        "states": ["default"],
+                        "code": ""
+                      },
+                      {
+                        "id": "unsure",
+                        "label": "An unsure start: Send is locked until a check",
+                        "states": ["disabled"],
                         "code": ""
                       }
                     ]
@@ -67242,6 +67547,32 @@
                         "id": "suggestions",
                         "label": "Type, then pick or keep the text",
                         "states": ["default", "open"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cloud-sheet",
+                    "title": "Cloud sheet",
+                    "group": "Overlays",
+                    "source": "import { CloudSheetDialog } from '@notrecode/web-plugin/cloud-sheet'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/cloud-sheet"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "ready",
+                        "label": "A plan arrived: Send is enabled",
+                        "states": ["default"],
+                        "code": ""
+                      },
+                      {
+                        "id": "unsure",
+                        "label": "An unsure start: Send is locked until a check",
+                        "states": ["disabled"],
                         "code": ""
                       }
                     ]

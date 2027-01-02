@@ -435,6 +435,7 @@
     "chrome.watch",
     "cloud.add",
     "cloud.check",
+    "cloud.places",
     "cloud.preview",
     "cloud.send",
     "cloud.sessions",

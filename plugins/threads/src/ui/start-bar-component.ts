@@ -3,7 +3,7 @@ import { Html, HtmlCommand } from '@effect/ui/html'
 import { Combobox } from '@effect/ui-kit'
 import { Menu } from '@notrecode/web-plugin/menu'
 import { iconMasks } from '@notrecode/web-plugin/icons'
-import { Clock, Effect, Schema } from 'effect'
+import { Cause, Clock, Effect, Schema } from 'effect'
 import { classes, truncate } from '@notrecode/web-plugin/design'
 import { hoverCard } from '@notrecode/web-plugin/hover-card'
 import { hoverIntent, HoverIntent, LeftAt } from '@notrecode/web-plugin/hover-intent'
@@ -156,6 +156,8 @@ const StartBarProps = Schema.Struct({
   project: Schema.String,
   /** The paired server the thread starts on; `''` is this machine. */
   host: Schema.String,
+  /** The provider cloud the draft was confirmed to start on (`''` when it runs on a machine). The chip names it; it is never the saved default. */
+  cloud: Schema.optionalKey(Schema.Literals(['', 'codex', 'claude'])),
   mode: StartMode,
   base: Schema.String,
   /**
@@ -173,6 +175,18 @@ const StartBarProps = Schema.Struct({
   newPage: Schema.optionalKey(Schema.Boolean),
 })
 
+/** One provider cloud in the Runs on menu: its label, what it does, its state, and the reason and fix when it cannot start. */
+const CloudPlaceEntry = Schema.Struct({
+  provider: Schema.Literals(['codex', 'claude']),
+  label: Schema.String,
+  consequence: Schema.String,
+  state: Schema.Literals(['ready', 'needs-setup', 'unavailable']),
+  reason: Schema.String,
+  fix: Schema.NullOr(Schema.Struct({ label: Schema.String, command: Schema.String })),
+})
+type CloudPlaceEntry = typeof CloudPlaceEntry.Type
+const decodePlaces = Schema.decodeUnknownEffect(Schema.Struct({ places: Schema.Array(CloudPlaceEntry) }))
+
 export const StartBarEvents = UiSchema.TaggedEnum({
   /** What the project can start from, and the remembered pick the page starts with. */
   Loaded: { project: Schema.String, host: Schema.String, vcs: StartVcs, base: Schema.String, mode: StartMode },
@@ -184,6 +198,8 @@ export const StartBarEvents = UiSchema.TaggedEnum({
   StartedHost: { host: Schema.String, name: Schema.String },
   /** Add a machine…: the page opens the guided pairing (`page.composer.machine.add`). */
   RequestedAddMachine: { name: Schema.String },
+  /** A provider's cloud picked from Provider clouds: the page opens its sheet over the composer's text. */
+  RequestedCloud: { provider: Schema.Literals(['codex', 'claude']) },
   /** Runs on closed or picked: a Back that reopened it is answered. */
   AnsweredHost: {},
 })
@@ -196,6 +212,8 @@ export const StartBarMessage = UiSchema.TaggedEnum({
   /** `now` dates each row's last revision ("3h", "2d") without the view reading a clock. */
   LoadedOptions: { options: Schema.NullOr(StartOptions), now: Schema.Number },
   LoadedHosts: { hosts: Schema.Array(HostEntry) },
+  /** `cloud.places` answered: the provider clouds the menu lists, or none when the plugin is off or cannot answer. */
+  LoadedPlaces: { places: Schema.Array(CloudPlaceEntry) },
   /** The pointer came onto a machine's row, or the arrow keys reached it. */
   PointedHost: { host: Schema.String },
   /** The pointer left a machine's row; `at` is where, so a mouse on its way to the row's card keeps it. */
@@ -255,6 +273,33 @@ export const loadHostChoices = (client: typeof KernelClient.Service) =>
     ],
     { concurrency: 'unbounded' },
   ).pipe(Effect.map(([servers, fleetHosts, now]) => StartBarMessage.LoadedHosts({ hosts: [...hostChoices(servers, fleetHosts, now)] })))
+
+/**
+ * `cloud.places` for the folder the page chose (nothing is sent): the provider clouds for the Runs on menu, or none when the
+ * plugin is off. With no folder it sends no path, so the server answers for no repository, never for its own folder.
+ */
+export class LoadPlaces extends Command.Service<LoadPlaces>()('start-bar/Places', { args: { project: Schema.String }, success: StartBarMessage }) {
+  /**
+   * `cloud.places` for the folder the page chose (nothing is sent): the provider clouds for the Runs on menu, or none when the
+   * plugin is off. With no folder it sends no path, so the server answers for no repository, never for its own folder.
+   */
+  static run = (client: typeof KernelClient.Service, project: string) =>
+    client.invokeById('cloud.places', project === '' ? {} : { path: project }, { readOnly: true }).pipe(
+      Effect.flatMap(decodePlaces),
+      Effect.map(answer => StartBarMessage.LoadedPlaces({ places: answer.places })),
+      // The menu without provider clouds is the right degradation; the cause is logged, so a failure is named, not hidden.
+      Effect.tapCause(cause => Effect.logWarning(`cloud.places could not be listed, so the Runs on menu lists no provider cloud: ${Cause.pretty(cause)}`)),
+      Effect.orElseSucceed(() => StartBarMessage.LoadedPlaces({ places: [] })),
+    )
+
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ project }) => LoadPlaces.run(client, project)
+    }),
+  )
+}
 
 export class LoadHosts extends Command.Service<LoadHosts>()('start-bar/Hosts', { args: {}, success: StartBarMessage }) {
   static readonly layer = this.toLayer(
@@ -449,6 +494,8 @@ const styles = {
   endWord: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', phone: { display: 'none' } }),
   /** A machine's second line, which only a phone has: a desktop keeps those words in the row's hover card. */
   phoneLine: css.class({ display: 'none', phone: { display: 'block' } }),
+  /** A provider cloud's second line under its name, on every viewport: what it sends to, and the reason or the plan note. */
+  cloudLine: css.class({ color: 'fg-muted', fontSize: 'xs', lineHeight: 'base', overflowWrap: 'anywhere' }),
   /** The shared hover card's box beside a row: no room for it under a finger, which reads the second line instead. */
   hostCard: css.class({ phone: { display: 'none' } }),
   separator: css.class({ height: '1px', marginBlock: 0.5, backgroundColor: 'border' }),
@@ -497,6 +544,8 @@ const StartBarModel = Schema.Struct({
   now: Schema.Number,
   refs: RefScope,
   hosts: Schema.Array(HostEntry),
+  /** The provider clouds the menu lists under Provider clouds; empty while they load or when the plugin is off. */
+  places: Schema.Array(CloudPlaceEntry),
   /** Which machine's row the pointer or the arrow keys are on, and which row's card is open. */
   hover: HoverIntent,
   whereOpen: Schema.Boolean,
@@ -597,6 +646,18 @@ const hostRows = (model: StartBarModel, props: typeof StartBarProps.Type): Reado
     })),
 ]
 
+/** The Provider clouds rows: a place with its reason under the label; an unavailable one stays listed with its fix. */
+const cloudRows = (model: StartBarModel): ReadonlyArray<Row> =>
+  model.places.map(place => ({
+    value: `cloud:${place.provider}`,
+    label: place.label,
+    section: 'Provider clouds',
+    selected: false,
+    disabled: place.state === 'unavailable',
+    state: place.state === 'unavailable' ? 'unavailable' : '',
+    details: [place.consequence, place.reason].filter(part => part !== '').join(' · '),
+  }))
+
 /** The Runs on menu's last row (Linear's and Raycast's "Add…" at a list's foot): never a host name, which is `host:<name>`. */
 const addMachineValue = 'add-machine'
 
@@ -617,12 +678,13 @@ export const StartBarNoDeps = StartBarDef.make({
       now: 0,
       refs: 'local',
       hosts: [],
+      places: [],
       hover: hoverIntent.idle,
       whereOpen: false,
       hostOpen: $.props.openHost && !$.props.addingProject,
       query: '',
       error: '',
-    }).run(LoadOptions.make({ project: $.props.project, host: $.props.host }), LoadHosts.make()),
+    }).run(LoadOptions.make({ project: $.props.project, host: $.props.host }), LoadHosts.make(), LoadPlaces.make({ project: $.props.project })),
   subscriptions: $ => [
     // The rest, the linger and the way to a card the pointer travels to: one card shared by the menu's rows, as a list's rows have.
     ...hoverIntent.subscriptions({
@@ -647,6 +709,7 @@ export const StartBarNoDeps = StartBarDef.make({
       )
     },
     // Opening the draft moves focus. Let that finish before the machine menu takes focus.
+    LoadedPlaces: ($, { places }) => $.evolve({ places }),
     LoadedHosts: ($, { hosts }) => $.evolve({ hosts, hostOpen: $.model.hostOpen || ($.props.addingProject === true && $.props.openHost) }),
     // The arrow keys move the menu's highlight: the row they reach opens its card at once, as a focused trigger's does.
     PointedHost: ($, { host }) => $.evolve({ hover: hoverIntent.pointed($.model.hover, host) }),
@@ -681,6 +744,15 @@ export const StartBarNoDeps = StartBarDef.make({
               : StartBarEvents.StartedHost({ host: entry.starts, name: entry.label }),
           )
       }
+      if (value.startsWith('cloud:')) {
+        const provider = value.slice('cloud:'.length)
+        const place = $.model.places.find(each => each.provider === provider)
+        // A place that cannot start keeps the menu open: its reason and fix are on its row, and the fix is a command to run.
+        if (place === undefined || place.state === 'unavailable') return $
+        return $.evolve({ hostOpen: false })
+          .emit(StartBarEvents.AnsweredHost())
+          .emit(StartBarEvents.RequestedCloud({ provider: place.provider }))
+      }
       if (value.startsWith('workspace:'))
         return $.evolve({ whereOpen: false, query: '' }).emit(StartBarEvents.ChoseFolder({ project: value.slice('workspace:'.length) }))
       const options = $.model.options
@@ -705,7 +777,8 @@ export const StartBarNoDeps = StartBarDef.make({
       if (machine.starts) return machine.name
       return machine.failed ? `Retry ${machine.name}` : `Connecting ${machine.name}…`
     }
-    const chosen = props.host === '' ? 'This machine' : (model.hosts.find(entry => entry.id === props.host)?.label ?? props.host)
+    const cloudLabel = props.cloud === 'codex' ? 'Codex cloud' : props.cloud === 'claude' ? 'Claude Code cloud' : null
+    const chosen = cloudLabel ?? (props.host === '' ? 'This machine' : (model.hosts.find(entry => entry.id === props.host)?.label ?? props.host))
     const hostLabel = pending === null ? chosen : pendingLabel(pending)
     // A refused pairing goes back to its form; a machine that did not start has its next step under the chips.
     const refusedPairing = pending !== null && pending.failed && !pending.starts
@@ -888,6 +961,7 @@ export const StartBarNoDeps = StartBarDef.make({
           anchor: `${props.id}-host`,
           items: [
             ...hosts.map(row => ({ value: row.value, label: row.label, disabled: row.disabled === true })),
+            ...cloudRows(model).map(row => ({ value: row.value, label: row.label, disabled: row.disabled === true })),
             { value: addMachineValue, label: 'Add a machine…' },
           ],
           side: 'top',
@@ -951,6 +1025,28 @@ export const StartBarNoDeps = StartBarDef.make({
                     )
                   }),
                 ),
+                ...(cloudRows(model).length === 0
+                  ? []
+                  : [
+                      h.div.class(styles.heading).attr('aria-hidden', 'true').children('Provider clouds'),
+                      ...cloudRows(model).map(row =>
+                        menu
+                          .item({ element: h.div, value: row.value })
+                          .class(styles.entry)
+                          .attr('data-cloud-option', row.value)
+                          .attr('data-cloud-state', row.state === 'unavailable' ? 'unavailable' : 'ready')
+                          .children(
+                            h.span.class(styles.lines).children(
+                              h.span.class(truncate).children(row.label),
+                              h.span
+                                .class(styles.cloudLine)
+                                .attr('data-cloud-detail', '')
+                                .children(row.details ?? ''),
+                            ),
+                            row.disabled === true && h.span.class(styles.endWord).attr('data-cloud-word', 'unavailable').children('unavailable'),
+                          ),
+                      ),
+                    ]),
                 menu.separator(h.div.class(styles.separator)),
                 menu
                   .item({ element: h.div, value: addMachineValue })
@@ -1055,4 +1151,4 @@ export const StartBarNoDeps = StartBarDef.make({
   },
 })
 
-export const StartBar = StartBarNoDeps.pipe(Component.provide([LoadOptions.layer, LoadHosts.layer, Remember.layer], { local: true }))
+export const StartBar = StartBarNoDeps.pipe(Component.provide([LoadOptions.layer, LoadHosts.layer, LoadPlaces.layer, Remember.layer], { local: true }))

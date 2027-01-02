@@ -39,8 +39,13 @@ export const chooseAccount = Effect.fnUntraced(function* (
   return account
 })
 
+/** The repository and the commit's short id, as the sheet's "Works on" row shows them. */
+const worksOn = (origin: { readonly repository: string } | null | undefined, commit: string | null | undefined) =>
+  `${origin?.repository ?? 'the session repository'} @ ${commit?.slice(0, 7) ?? 'unknown'}`
+
 export const startPlan = (account: string, environment: string, code: CodeState | null, saved: boolean): SendPlan => ({
   account,
+  works: worksOn(code?.origin, code?.commit),
   environment,
   leaves: [...leaves, 'the repository and branch lookup to Git origin before a start'],
   warnings: [
@@ -58,6 +63,7 @@ export const startPlan = (account: string, environment: string, code: CodeState 
 
 const codexSendPlan = (session: CloudSession): SendPlan => ({
   account: session.account,
+  works: worksOn(session.origin, session.commit),
   environment: session.environment,
   leaves,
   warnings: [untried, codexReadOnly],
@@ -69,6 +75,7 @@ export const sendPlan = (session: CloudSession): SendPlan => (session.provider =
 
 const claudeSendPlan = (session: CloudSession): SendPlan => ({
   account: session.account,
+  works: worksOn(session.origin, session.commit),
   environment: session.environment,
   leaves: claudeLeaves,
   warnings: [

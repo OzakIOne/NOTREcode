@@ -5005,6 +5005,10 @@ importers:
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-beta.13
+    devDependencies:
+      '@notrecode/ui-scenes':
+        specifier: workspace:*
+        version: link:../../packages/ui-scenes
 
   plugins/cloud-sessions/test:
     devDependencies:
@@ -5044,9 +5048,21 @@ importers:
       '@notrecode/tools-core':
         specifier: workspace:*
         version: link:../../tools-core
+      '@notrecode/ui-scenes':
+        specifier: workspace:*
+        version: link:../../../packages/ui-scenes
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/web-plugin
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../../packages/web-testing
       '@notrecode/workspace':
         specifier: workspace:*
         version: link:../../workspace
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.2
       effect:
         specifier: 'catalog:'
         version: 4.2.1

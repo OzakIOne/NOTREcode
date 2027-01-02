@@ -15,6 +15,7 @@ import { dotKits } from './charts.kit.ts'
 import { countBadgeKit } from './count-badge.kit.ts'
 import { meterBarKit } from './meter-bar.kit.ts'
 import { designKit } from './design.kit.ts'
+import { cloudSheetKit } from './cloud-sheet.kit.ts'
 import { dialogChromeKit } from './dialog-chrome.kit.ts'
 import { drawerKit } from './drawer.kit.ts'
 import { effectUiKitKit } from './effect-ui-kit.kit.ts'
@@ -94,6 +95,7 @@ export const kitEntries: ReadonlyArray<KitEntry> = [
   boardLaneKit,
   dragPreviewKit,
   rowDragKit,
+  cloudSheetKit,
   dialogChromeKit,
   drawerKit,
   identityKit,

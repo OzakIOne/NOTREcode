@@ -74,6 +74,7 @@ import { Drafts } from '@notrecode/threads/web/draft-store'
 import { readStart, writeStart } from '@notrecode/threads/web/start-memory'
 import { ComposerRouteSchema, readNewThreadRoute, writeNewThreadRoute } from '@notrecode/threads/web/new-thread-route'
 import { AddMachineDraft, emptyMachineDraft } from '@notrecode/web-plugin/add-machine-draft'
+import { CloudDraft, emptyCloudDraft } from '@notrecode/web-plugin/cloud-draft'
 import { CloneDraft, emptyCloneDraft } from '@notrecode/threads/web/clone-draft'
 import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { defaultRecentThreads, RecentThread, remember } from '@notrecode/threads/web/recent-threads'
@@ -354,7 +355,13 @@ const WorkspaceSetup = Schema.Struct({ project: Schema.String, base: Schema.Stri
  * The add flow open over the new-thread page (owner round 21): Clone a repository… into `parent` from `source`, or Add a
  * machine…. `null` while none is.
  */
-const AddFlow = Schema.Struct({ flow: Schema.Literals(['clone', 'machine']), source: Schema.String, parent: Schema.String })
+const AddFlow = Schema.Struct({
+  flow: Schema.Literals(['clone', 'machine', 'cloud']),
+  source: Schema.String,
+  parent: Schema.String,
+  /** The provider of a cloud flow: Codex cloud… or Claude Code cloud…. */
+  provider: Schema.optionalKey(Schema.Literals(['codex', 'claude'])),
+})
 
 /** A fleet machine a pick starts NOTREcode on: `error` is why it did not start, whole (`''` while it runs). */
 const StartingMachine = Schema.Struct({
@@ -922,6 +929,10 @@ export const ThreadViewModel = Schema.Struct({
   machineDraft: AddMachineDraft,
   /** What Clone a repository… held when it was last dismissed; a clone clears it. */
   cloneDraft: CloneDraft,
+  /** What a provider cloud's sheet held when it was last dismissed; the next open restores it. */
+  cloudDraft: CloudDraft,
+  /** The provider cloud this draft was confirmed to start on: the Runs on chip names it. Never saved as the default. */
+  cloudRun: Schema.Literals(['', 'codex', 'claude']),
   cloneHost: Schema.String,
   cloneParent: Schema.String,
   /**
@@ -972,12 +983,21 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   /** The start bar's Runs on pick (`page.composer.host`): `''` is this machine, else a paired server's name. */
   ChoseHost: { host: Schema.String },
   /** Clone a repository… or Add a machine… opened (`page.composer.clone`, `page.composer.machine.add`); `name` prefills the machine form when Runs on picked an unpaired host. */
-  OpenedAdd: { flow: Schema.Literals(['clone', 'machine']), source: Schema.String, parent: Schema.String, name: Schema.optionalKey(Schema.String) },
+  OpenedAdd: {
+    flow: Schema.Literals(['clone', 'machine', 'cloud']),
+    source: Schema.String,
+    parent: Schema.String,
+    name: Schema.optionalKey(Schema.String),
+    provider: Schema.optionalKey(Schema.Literals(['codex', 'claude'])),
+  },
   /** The add flow closed: `result` is the cloned folder or the paired machine's name, `''` when dismissed; `draft` what was left typed. */
   ClosedAdd: {
     result: Schema.String,
     machineDraft: Schema.optionalKey(AddMachineDraft),
     cloneDraft: Schema.optionalKey(CloneDraft),
+    cloudDraft: Schema.optionalKey(CloudDraft),
+    /** Set only when the sheet closed with a recorded session; absent keeps what the draft had. */
+    cloudRun: Schema.optionalKey(Schema.Literals(['', 'codex', 'claude'])),
     /** Back to the picker the flow came from (Runs on, the folder chip), instead of closed. */
     back: Schema.optionalKey(Schema.Boolean),
   },
@@ -4626,7 +4646,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     // Picking any machine that is ready ends a start on another one, also "This machine" while the start had not moved it.
     ChoseHost: (message): ThreadViewStep => {
       if (model.threadId !== '') return only(model)
-      const ended = withoutStart(model)
+      // Picking a machine ends a cloud run chip: the draft runs where the chip now says.
+      const ended = withoutStart({ ...model, cloudRun: '' })
       if (message.host === model.start.host && !model.addProject) return ended
       const picked = onHost({ ...ended.model, held: '' }, message.host)
       return { ...picked, commands: [...ended.commands, ...picked.commands] }
@@ -4671,7 +4692,12 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
                 message.flow === 'clone' && (model.cloneHost !== model.start.host || model.cloneParent !== message.parent || message.source !== '')
                   ? emptyCloneDraft
                   : model.cloneDraft,
-              adding: { flow: message.flow, source: message.source, parent: message.parent },
+              adding: {
+                flow: message.flow,
+                source: message.source,
+                parent: message.parent,
+                ...(message.provider === undefined ? {} : { provider: message.provider }),
+              },
               // What was typed for that machine stays; another machine's address and code do not carry over to it.
               machineDraft:
                 message.name === undefined || message.name === '' || message.name === model.machineDraft.name
@@ -4712,12 +4738,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         adding: null,
         // The refusal was shown under the fields: closing the form puts it away.
         connecting: flow === 'machine' && model.connecting?.failed === true ? null : model.connecting,
-        reopenHost: flow === 'machine' && message.back === true ? true : model.reopenHost,
-        hostMenuOpened: flow === 'machine' && message.back === true ? model.hostMenuOpened + 1 : model.hostMenuOpened,
+        // Back from the machine form or a provider cloud's sheet reopens Runs on, where they were picked.
+        reopenHost: (flow === 'machine' || flow === 'cloud') && message.back === true ? true : model.reopenHost,
+        hostMenuOpened: (flow === 'machine' || flow === 'cloud') && message.back === true ? model.hostMenuOpened + 1 : model.hostMenuOpened,
         machineDraft: flow === 'machine' ? (message.machineDraft ?? emptyMachineDraft) : model.machineDraft,
         cloneHost: flow === 'clone' ? model.start.host : model.cloneHost,
         cloneParent: flow === 'clone' ? (model.adding?.parent ?? '') : model.cloneParent,
         cloneDraft: flow === 'clone' ? (message.cloneDraft ?? emptyCloneDraft) : model.cloneDraft,
+        cloudDraft: flow === 'cloud' ? (message.cloudDraft ?? emptyCloudDraft) : model.cloudDraft,
+        cloudRun: flow === 'cloud' && message.cloudRun !== undefined ? message.cloudRun : model.cloudRun,
       }
       if (flow === 'clone' && message.back === true) return { model: closed, commands: [OpenFolderPicker.make()] }
       if (message.result === '' || flow === undefined) return only(closed)
@@ -6622,6 +6651,8 @@ const emptyModel: ThreadViewModel = {
   adding: null,
   machineDraft: emptyMachineDraft,
   cloneDraft: emptyCloneDraft,
+  cloudDraft: emptyCloudDraft,
+  cloudRun: '',
   cloneHost: '',
   cloneParent: '',
   connecting: null,

@@ -17,7 +17,11 @@
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/tools-core": "workspace:*",
+    "@notrecode/ui-scenes": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "@notrecode/workspace": "workspace:*",
+    "@playwright/test": "catalog:",
     "effect": "catalog:"
   }
 }

@@ -126,6 +126,99 @@
           "recordings": []
         }
       }
+    },
+    {
+      "id": "where-runs-menu",
+      "title": "Provider clouds under Runs on, each with the place it is in",
+      "summary": "Runs on lists Codex cloud and Claude Code cloud under Provider clouds once the plugin is on. Each row says whether the place is ready, needs setup (Codex asks for its environment once per folder) or is unavailable, with the reason. cloud.places reads the accounts and the remembered setup; it asks no provider anything.",
+      "surfaces": ["web"],
+      "operations": ["cloud.places"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/places.test.ts",
+          "test": "a turned-on account with a listed plan and a remembered setup is ready, with its label and consequence"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/places.test.ts",
+          "test": "Codex without a remembered setup asks for it once; Claude Code never does"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/places.test.ts",
+          "test": "no turned-on account is unavailable with the reason and the fix that opens Accounts"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/cloud-sessions/test/where-runs.system.test.ts",
+          "test": "Codex cloud and Claude Code cloud are listed disabled with their reason; clicking either opens no sheet"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/cloud-sessions/artifacts/where-runs/after/desktop-menu.webp",
+          "phone": "plugins/cloud-sessions/artifacts/where-runs/after/phone-menu.webp"
+        }
+      ],
+      "evidence": {
+        "web": {
+          "scenes": ["cloud-sessions-populated"],
+          "screenshots": [
+            "plugins/cloud-sessions/artifacts/where-runs/after/desktop-menu.webp",
+            "plugins/cloud-sessions/artifacts/where-runs/after/phone-menu.webp"
+          ],
+          "recordings": []
+        }
+      }
+    },
+    {
+      "id": "where-runs-sheet",
+      "title": "A sheet shows what leaves the machine and who pays before anything is sent",
+      "summary": "Picking a provider cloud opens a sheet with the exact message (editable, prefilled from the composer), the folder, the repository and commit, and the account that pays. Send stays disabled until the plan for the fields shown has arrived; editing the environment, the clone, the message or the account asks for a new plan. An unsure Codex start locks Send with the check on OpenAI: Still running, Ended and Not there record what a person saw; only Not there reopens Send.",
+      "surfaces": ["web"],
+      "operations": ["cloud.start", "cloud.check", "cloud.add"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/cloud-send-lock.test.ts",
+          "test": "disables Send against a plan for fields edited since it was asked"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/cloud-send-lock.test.ts",
+          "test": "disables Send after the message is edited, until the plan for the new message arrives"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/cloud-send-lock.test.ts",
+          "test": "locks Send and names the check for an unsure session, not only a changed label"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/cloud-send-lock.test.ts",
+          "test": "opens Send again when the check says nothing was made (not there, no session held)"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/cloud-sessions/test/places.test.ts",
+          "test": "answers both places, each unavailable for lack of a repository, instead of dying"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/cloud-sessions/artifacts/where-runs/after/desktop-claude-sheet.webp",
+          "phone": "plugins/cloud-sessions/artifacts/where-runs/after/phone-claude-sheet.webp"
+        }
+      ],
+      "evidence": {
+        "web": {
+          "scenes": ["cloud-sessions-populated-sheet"],
+          "screenshots": [
+            "plugins/cloud-sessions/artifacts/where-runs/after/desktop-claude-sheet.webp",
+            "plugins/cloud-sessions/artifacts/where-runs/after/phone-claude-sheet.webp"
+          ],
+          "recordings": []
+        }
+      }
     }
   ]
 }

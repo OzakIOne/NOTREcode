@@ -390,3 +390,21 @@ describe('cloud.sessions and cloud.check', () => {
     }).pipe(Effect.scoped, Effect.provide(SqlitePlatform.node({ filename: ':memory:' })), Effect.provide(NodeServices.layer)),
   )
 })
+
+describe('the remembered Codex setup', () => {
+  it.effect('is read back per repository and account, and a second start replaces it', () =>
+    inDatabase(
+      Effect.gen(function* () {
+        const records = yield* recordsHere
+        const repository = 'github.com/someone/app'
+        assert.strictEqual(yield* records.setupFor(repository, 'codex-1'), null)
+        yield* records.rememberSetup(repository, 'codex-1', { environment: 'env-1', clone: '/work/clone' })
+        assert.deepStrictEqual(yield* records.setupFor(repository, 'codex-1'), { environment: 'env-1', clone: '/work/clone' })
+        yield* records.rememberSetup(repository, 'codex-1', { environment: 'env-2', clone: '/work/other' })
+        assert.deepStrictEqual(yield* records.setupFor(repository, 'codex-1'), { environment: 'env-2', clone: '/work/other' })
+        assert.strictEqual(yield* records.setupFor(repository, 'codex-2'), null, 'another account keeps its own setup')
+        assert.strictEqual(yield* records.setupFor('github.com/someone/other', 'codex-1'), null, 'another repository keeps its own setup')
+      }),
+    ),
+  )
+})
