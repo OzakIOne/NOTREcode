@@ -185,8 +185,17 @@ describe('the owner’s agent in full access and the settings a profile brings',
 
   it.effect('when every project is trusted, a choice for the whole installation is judged in each project this installation knows', () =>
     Effect.gen(function* () {
-      const everyKnown = PersonSettings.trustedProjects({ granted: Effect.succeed([]), everyProject: Effect.succeed(true), known: Effect.succeed(['/work/other']) })
-      yield* refusedNaming(store => store.write(installation, { profile: { default: 'shared' } }), [keptIn('shared', { config: budget })], 'budgets.limits', everyKnown)
+      const everyKnown = PersonSettings.trustedProjects({
+        granted: Effect.succeed([]),
+        everyProject: Effect.succeed(true),
+        known: Effect.succeed(['/work/other']),
+      })
+      yield* refusedNaming(
+        store => store.write(installation, { profile: { default: 'shared' } }),
+        [keptIn('shared', { config: budget })],
+        'budgets.limits',
+        everyKnown,
+      )
     }),
   )
 
