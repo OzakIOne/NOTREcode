@@ -1,4 +1,4 @@
-import { callerIsPerson, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson } from '@notrecode/kernel/invocation'
 import { ConfigStore, PluginControl, type PluginControlShape } from '@notrecode/runtime-contracts/services'
 import { Host, resolveNetworkWrapper } from '@notrecode/host'
 import type { ConformanceReport } from '@notrecode/conformance/report'
@@ -21,9 +21,6 @@ import {
   writeBuiltinEdit,
 } from '@notrecode/runtime'
 import { Verdict } from '@notrecode/kernel/contribution'
-import { effectiveMode } from '@notrecode/runtime-contracts/approval-mode'
-import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
-import { fromOutside } from '@notrecode/runtime-contracts/calling-agent'
 import { PersonGate } from '@notrecode/runtime-contracts/person-only'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -2887,6 +2884,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       if (source !== undefined) yield* BuiltinCopies.keep({ home: control.home, plugin: id, files: source.directory, integrity: base })
       const written = yield* writeBuiltinEdit({ home: control.home, plugin: id, directory: kept, base: draft.base })
       if (written.problem !== null) return yield* Store.failed(written.problem.reason, written.problem.hint)
+      // The owner's own agent took the step the person would have: they are told what it did and how to undo it.
+      yield* PersonGate.tell(applyBuiltinStep(id))
 
       return {
         plugin: id,
@@ -2907,6 +2906,32 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       if (now !== undefined && Store.entryText(now) === Store.entryText(input.entry)) return
       return yield* Store.failed(input.message, input.hint)
     })
+
+  /**
+   * Each permission, in the words the card and the notice both use: one place, so the two never disagree about what a yes
+   * covers.
+   */
+  const askingWords = (rights: ReadonlyArray<string>) => (rights.length === 0 ? 'no permission beyond what this installation grants' : rights.join(', '))
+
+  /**
+   * One step belongs to a person: a change to a plugin goes live, with each permission it adds beyond what this
+   * installation grants. The card that asks and the notice an agent's own step sends the owner both quote this.
+   */
+  const applyStep = (input: { readonly plugin: string; readonly rights: ReadonlyArray<string> }) => ({
+    operation: 'plugins.edit.apply',
+    step: `apply your change to ${input.plugin}, which asks for ${askingWords(input.rights)}`,
+    undo: `notre plugins edit undo ${input.plugin}`,
+  })
+
+  /**
+   * The same step for a built-in: its copy runs with the built-in's own manifest, so a right or a dependency the draft
+   * adds changes nothing and there is none to name.
+   */
+  const applyBuiltinStep = (plugin: string) => ({
+    operation: 'plugins.edit.apply',
+    step: `apply your change to the built-in ${plugin}, which keeps its own rights`,
+    undo: `notre plugins edit undo ${plugin}`,
+  })
 
   /**
    * `plugins.edit.apply`: the draft becomes the version that runs. The request must be a message a person wrote in that
@@ -2958,6 +2983,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       // The person asked once: a permission the draft adds is shown here, and nothing is loaded until they grant it.
       const granted = Grants.merge(entry.grant, input.grant)
       yield* checkGrant({ id: input.plugin, manifest: staged.manifest, granted, retry: `notre plugins edit apply ${input.plugin}` })
+      // Each permission this change asks for beyond what this installation granted before it: what the notice names.
+      const rights = Grants.missingOf(Grants.requestedOf(staged.manifest), Grants.merge(entry.grant))
       if (yield* fs.exists(path.join(files, 'test'))) {
         // A draft's own tests decide, as `plugins.create` runs them: red never goes live.
         const tests = Option.getOrNull(yield* runTests({ directory: files, timeout: '4 minutes' }))
@@ -2988,6 +3015,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         original: entry.edited === undefined ? author : (record?.original ?? { ...author, integrity: entry.edited.original }),
         version: { integrity: next.integrity, words: request.words, summary: input.summary, previous: entry.integrity },
       })
+      // The owner's own agent took the step the person would have: they are told what it did and how to undo it.
+      yield* PersonGate.tell(applyStep({ plugin: input.plugin, rights }))
 
       return {
         plugin: input.plugin,
@@ -3010,14 +3039,15 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
 
   /**
    * What `plugins.edit.apply` would ask a person for, before it is asked: an agent's change is that person's to allow, so
-   * the card quotes what they wrote and names the plugin, and their no leaves everything as it was. A person's own call
-   * runs; a wider `grant` is refused by the apply itself (nobody is asked a yes for a change that cannot happen); and an
-   * installation in full access asks nobody, as it asks nobody for any other write.
+   * the card quotes what they wrote and names the plugin, and their no leaves everything as it was. Who decides is
+   * `PersonGate`'s: a person's own call runs, and the owner's own agent takes the step in full access, which puts live
+   * only the change the person asked for and tells them afterwards (`applyStep`). A wider `grant` is refused by the apply
+   * itself, whoever calls, so nobody is asked a yes for a change that cannot happen.
    *
-   * A built-in plugin takes the same order as an installed one: the person's own call runs, full access asks nobody, and
-   * anything else is put to them, the card quoting their words and naming what the copy adds when it adds a right or a
-   * plugin dependency the built-in does not have. A grant is refused by the apply itself, whoever calls, so it reaches
-   * that refusal instead of a question.
+   * A built-in plugin takes the same order as an installed one: the person's own call runs, the owner's own agent takes
+   * it in full access, and anything else is put to them, the card quoting their words and naming what the copy adds when
+   * it adds a right or a plugin dependency the built-in does not have. A grant is refused by the apply itself, whoever
+   * calls, so it reaches that refusal instead of a question.
    *
    * A request that cannot be read is put to the person all the same (`unreadRequest`), and so is a read that fails before
    * it: the apply reads the thread again a moment later, so a read that failed once — older messages still being added,
@@ -3030,14 +3060,16 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     readonly grant?: ReadonlyArray<string> | undefined
   }) =>
     Effect.gen(function* () {
-      if (yield* callerIsPerson) return Verdict.allow
-      const { participant } = yield* CurrentInvocation
+      // Who decides, asked once: a person's own call runs, the owner's own agent takes it in full access, and everyone
+      // else is asked.
+      const answer = yield* PersonGate.decides
+      if (answer === 'person') return Verdict.allow
       const known = yield* find(yield* collect, input.plugin)
       if (known.kind === 'builtin') {
         // A grant is no right to hand over: it is refused by the apply itself, whoever calls, so nothing is asked about it.
         if (Grants.merge(input.grant).length > 0) return Verdict.allow
+        if (answer === 'full-access') return Verdict.allow
         const additions = yield* builtinDraftAdditions(known, path.join(draftRoot(input.plugin, input.directory), 'files'))
-        if (!fromOutside(participant) && ApprovalModes.isFullAccess(yield* effectiveMode('approvals.getMode'))) return Verdict.allow
         const asked = Option.getOrUndefined(yield* personRequest(input.request).pipe(Effect.option))
         if (asked === undefined) return unreadRequest(input)
         const quoted = asked.words === null ? 'a message with no words in it' : `“${asked.words}”`
@@ -3050,7 +3082,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       }
       const entry = yield* installedEntry(known)
       if (Grants.missingOf(Grants.merge(input.grant), Grants.merge(entry.grant)).length > 0) return Verdict.allow
-      if (!fromOutside(participant) && ApprovalModes.isFullAccess(yield* effectiveMode('approvals.getMode'))) return Verdict.allow
+      if (answer === 'full-access') return Verdict.allow
       // The words are the person's, read from the thread: a request that cannot be read is put to them, never allowed.
       const asked = Option.getOrUndefined(yield* personRequest(input.request).pipe(Effect.option))
       if (asked === undefined) return unreadRequest(input)
@@ -3361,7 +3393,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
    */
   const integrateWords = (input: { readonly plugin: string; readonly version: string | null; readonly rights: ReadonlyArray<string> }) => ({
     named: input.version === null ? `the author's update for ${input.plugin}` : `version ${input.version} of ${input.plugin}`,
-    asking: input.rights.length === 0 ? 'no permission beyond what this installation grants' : input.rights.join(', '),
+    asking: askingWords(input.rights),
   })
 
   /**

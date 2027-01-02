@@ -6,6 +6,8 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin } from '@notrecode/runtime'
 import { registerPluginApiModules } from '@notrecode/runtime/plugin-api-registry'
+import { type NotificationEvent } from '@notrecode/runtime-contracts/notifications'
+import { personGateStandIn } from '@notrecode/runtime-contracts/person-only-testing'
 import { PluginControl } from '@notrecode/runtime-contracts/services'
 import { makeNodeHttpServer } from '@notrecode/transport'
 import { Deferred, Effect, Exit, Fiber, FileSystem, Option, Path, Ref, Schema } from 'effect'
@@ -77,6 +79,29 @@ const personThread = (words: string) =>
       Effect.flatMap(thread => Effect.map(send(thread, words, asPerson), seq => ({ thread, seq }))),
     ),
   )
+
+/**
+ * An installation whose approval mode is full access, written before the boot reads it: the mode a person set, so the
+ * person gate's own answer is what lets an agent take a step and what tells them afterwards.
+ */
+const fullAccessMode = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(home, { recursive: true })
+    yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
+  })
+
+/** Every notice a session published, in the order it published them: the plugin that stands in for the center keeps them. */
+const notices = Effect.gen(function* () {
+  const told = yield* Ref.make<ReadonlyArray<NotificationEvent>>([])
+
+  return {
+    /** The one notice the person gate sends the owner: none when nobody's step was told. */
+    gate: Ref.get(told).pipe(Effect.map(events => events.filter(event => event.kind === 'person-gate.acted').map(event => event.body))),
+    keep: (event: NotificationEvent) => Ref.update(told, events => [...events, event]),
+  }
+})
 
 /**
  * A built-in that refuses the next read of a thread's turns and allows the one after it, as a read does while older
@@ -579,6 +604,94 @@ describe.concurrent('changing an installed plugin', () => {
             yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'reads the network', grant: ['net'] })
             assert.strictEqual(yield* readAnswer('note.read'), 'wide')
             assert.deepStrictEqual((yield* lockOf(dirs.home)).plugins['note']?.grant, ['net', 'trusted'])
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'the owner’s own agent applies a change in full access, and the owner is told the plugin, what it asks for and the undo',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const told = yield* notices
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* fullAccessMode(dirs.home)
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, plugins: [personGateStandIn(true, told.keep)] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            const applied = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+              .pipe(asAgent)
+            // It took the step the person would have, and the version that runs is the one the draft held.
+            assert.notStrictEqual(applied.to, installed.lock.integrity)
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            // One notice, naming the plugin, what the change asks for and the command that puts the version before it back.
+            assert.deepStrictEqual(yield* told.gate, [
+              'It did what you would: apply your change to note, which asks for no permission beyond what this installation grants. To undo it: notre plugins edit undo note.',
+            ])
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'a person’s own apply tells nobody: the step was theirs to take',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const told = yield* notices
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, plugins: [personGateStandIn(false, told.keep)] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            yield* kernel.invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+            assert.strictEqual(yield* readAnswer('note.read'), 'narrow')
+            assert.deepStrictEqual(yield* told.gate, [], 'nobody is told that a person took their own step')
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    boots,
+  )
+
+  it.live(
+    'an agent’s apply outside full access is a person’s to answer, and tells nobody',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* fixtures
+        const told = yield* notices
+        yield* writeNote({ directory: dirs.note, answer: 'note' })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, plugins: [personGateStandIn(false, told.keep)] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const installed = yield* installFixture(dirs.note)
+            const request = yield* personThread('make the note narrower')
+            const started = yield* kernel.invoke(pluginsEditStart, { plugin: 'note', directory: dirs.draft })
+            yield* writeNote({ directory: started.directory, answer: 'narrow' })
+            const asked = yield* kernel
+              .invoke(pluginsEditApply, { plugin: 'note', directory: dirs.draft, request, summary: 'made the note narrower' })
+              .pipe(asAgent, Effect.flip)
+            if (asked._tag !== 'ApprovalRequired') return yield* Effect.die(new Error(`expected a person to be asked, got ${asked._tag}`))
+            assert.strictEqual(asked.operationId, 'plugins.edit.apply')
+            assert.strictEqual(yield* readAnswer('note.read'), 'note', 'nothing went live')
+            assert.strictEqual((yield* lockOf(dirs.home)).plugins['note']?.integrity, installed.lock.integrity)
+            assert.deepStrictEqual(yield* told.gate, [], 'the card reaches the person; a notice would reach them a second time')
           }),
         })
       }).pipe(Effect.provide(NodeServices.layer)),
@@ -1636,16 +1749,17 @@ describe.concurrent('changing a built-in plugin', () => {
   )
 
   it.live(
-    "an agent's apply of a built-in's change runs in full access without asking",
+    "an agent's apply of a built-in's change runs in full access without asking, and the owner is told what it did",
     () =>
       Effect.gen(function* () {
         const dirs = yield* fixtures
         const path = yield* Path.Path
+        const told = yield* notices
         // The installation's own mode, read before the boot: full access is what a person set, and it asks them nothing.
         yield* enableInspect(dirs.home, 'full-access')
         yield* session({
           home: dirs.home,
-          profile: { project: dirs.project },
+          profile: { project: dirs.project, plugins: [personGateStandIn(true, told.keep)] },
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
             const request = yield* personThread('make the inspect panel narrower')
@@ -1656,6 +1770,10 @@ describe.concurrent('changing a built-in plugin', () => {
               .pipe(asAgent)
             assert.strictEqual(applied.plugin, 'inspect')
             assert.isUndefined(applied.generation, 'nothing reloads')
+            // One notice: the built-in it changed, that its copy keeps the built-in's own rights, and the undo.
+            assert.deepStrictEqual(yield* told.gate, [
+              'It did what you would: apply your change to the built-in inspect, which keeps its own rights. To undo it: notre plugins edit undo inspect.',
+            ])
             const record = yield* overridesOf(dirs.home)
             assert.isTrue(record._tag === 'Some', 'the copy was recorded')
             if (record._tag !== 'Some') return

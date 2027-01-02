@@ -43,7 +43,7 @@ const frozen: ReadonlyMap<string, number> = new Map([
   ['plugins/paired-servers/src/server-thread-routes.ts', 1],
   ['plugins/plans/src/run-kind.ts', 2],
   ['plugins/plugin-manager/src/conformance.ts', 1],
-  ['plugins/plugin-manager/src/manager.ts', 5],
+  ['plugins/plugin-manager/src/manager.ts', 4],
   ['plugins/plugin-manager/src/onboarding.ts', 1],
   ['plugins/project-checks/src/plugin.ts', 1],
   ['plugins/prompt-stash/src/plugin.ts', 1],
