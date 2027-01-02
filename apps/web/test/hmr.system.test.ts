@@ -72,8 +72,10 @@ describe('hot reload keeps the page’s state', () => {
           const url = page.url()
 
           // The island, mounted as the shell mounts one. The page's own imports are bare specifiers Vite rewrites, so
-          // the start call goes through a module the dev server serves.
-          yield* Effect.promise(() => page.addScriptTag({ type: 'module', content: "import('/test/fixtures/hmr-island.ts').then(module => module.start())" }))
+          // the start call goes through a module the dev server serves. A script tag would be refused there: the dev
+          // page carries the served page's CSP since 2937d3a638cf (`script-src 'self'`, no inline), while the debugger's
+          // own evaluation is no script of the page; the import it makes is same-origin either way.
+          yield* Effect.promise(() => page.evaluate("import('/test/fixtures/hmr-island.ts').then(module => module.start())"))
           yield* seeVisible(page, '[data-hmr-island="0"]')
           yield* Effect.promise(() => page.getByRole('button', { name: 'tap', exact: true }).click())
           yield* Effect.promise(() => page.getByRole('button', { name: 'tap', exact: true }).click())

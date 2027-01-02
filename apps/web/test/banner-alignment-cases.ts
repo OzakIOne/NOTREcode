@@ -5,7 +5,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 import { openStatus, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
- * The four folded bands above the composer — Working, Goal, Automations and Since you left — share one left column and one
+ * The four folded bands above the composer — Working, Goal, Triggers and Since you left — share one left column and one
  * geometry: their titles start on the same x, only Working wears a dot (a goal wears one when it needs a person, and a
  * goal paused by a person does not), and no row is covered by the context strip or the composer, at 1280 and 390 px
  * (owner 2026-12-21, and the mock-up of 2026-12-24).
@@ -107,7 +107,7 @@ const geometry = (page: Page, panel: string) =>
       const banners = [
         ...banner('Working', '[data-part="working"]'),
         ...banner('Goal', '[data-goal-row]'),
-        ...banner('Automations', '[data-part="reminders"]'),
+        ...banner('Triggers', '[data-part="reminders"]'),
         ...banner('Since you left', '[data-catch-up="bar"]'),
       ]
       const strip = root.querySelector('[data-part="context-strip"]')
@@ -133,12 +133,12 @@ const assertGeometry = (label: string, measured: BannerGeometry | null, sheet: b
   const titles = measured.titles
   assert.includeMembers(
     titles.map(entry => entry.text),
-    ['Working', 'Goal', 'Automations', 'Since you left'],
+    ['Working', 'Goal', 'Triggers', 'Since you left'],
   )
   const xs = [...new Set(titles.map(entry => entry.x))]
   assert.deepStrictEqual(xs.length, 1, `${label}: every banner title starts on the same x: ${JSON.stringify(titles)}`)
   // Owner 2026-12-25: the `>` stands left of the titles in every row, a finger's width on a phone.
-  assert.strictEqual(measured.folds.length, 3, `${label}: Working, Goal and Automations each have a fold`)
+  assert.strictEqual(measured.folds.length, 3, `${label}: Working, Goal and Triggers each have a fold`)
   for (const fold of measured.folds) {
     assert.isBelow(fold.right, xs[0] ?? 0, `${label}: the fold is left of the title: ${JSON.stringify(measured.folds)}`)
     if (sheet) assert.isTrue(fold.w >= 44 && fold.h >= 44, `${label}: the fold is 44 px: ${JSON.stringify(fold)}`)
@@ -149,9 +149,9 @@ const assertGeometry = (label: string, measured: BannerGeometry | null, sheet: b
     if (measured.strip !== null) assert.isFalse(intersects(banner.box, measured.strip), `${label}: ${banner.name} is not covered by the context strip`)
     if (composer !== null) assert.isFalse(intersects(banner.box, composer), `${label}: ${banner.name} is not covered by the composer`)
   }
-  const automations = measured.banners.find(banner => banner.name === 'Automations')
-  assert.isDefined(automations, `${label}: the Automations banner is drawn`)
-  if (automations !== undefined && composer !== null) assert.isAtMost(automations.box.bottom, composer.y, `${label}: Automations sits fully above the composer`)
+  const triggers = measured.banners.find(banner => banner.name === 'Triggers')
+  assert.isDefined(triggers, `${label}: the Triggers banner is drawn`)
+  if (triggers !== undefined && composer !== null) assert.isAtMost(triggers.box.bottom, composer.y, `${label}: Triggers sits fully above the composer`)
 }
 
 export const runBannerAlignment = (input: {
