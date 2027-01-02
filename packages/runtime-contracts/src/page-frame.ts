@@ -12,6 +12,11 @@ const contentPolicy = "default-src 'none'; img-src data: blob:; style-src 'unsaf
 const messageType = 'notre.page'
 /** What the frame says once it listens, also after the browser loaded it again. */
 const readyType = 'notre.page-ready'
+/**
+ * What a frame is told when the app's theme is painted again: the page's stylesheet and the scheme it paints, so a page
+ * follows a theme a person picked, or the system's, without loading again.
+ */
+const themeType = 'notre.page-theme'
 
 export const PageFrame = {
   path: '/ui/frame/page',
@@ -19,4 +24,5 @@ export const PageFrame = {
   securityPolicy: `sandbox allow-scripts; ${contentPolicy}; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types default`,
   messageType,
   readyType,
+  themeType,
 } as const

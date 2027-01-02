@@ -41,6 +41,27 @@ const defaultLimits: PanelLimits = { keys: 1_000, valueBytes: 16_000, totalBytes
 /** `people`: only a person acting for themselves writes. `anyone`: agents and programs too. */
 const Writers = Schema.Literals(['people', 'anyone'])
 
+/**
+ * How a kind's keys read to a person, in the one line a notice shows in the thread (`plugins/shared-panels/src/hear.ts`):
+ * the words of each key, the keys nobody reads, and the key holding the labels somebody picked. A kind that declares none
+ * reads its keys as it stores them ("Sam changed jackets, torch and towels"); a declared kind never names a key it keeps
+ * for itself.
+ */
+export const PanelReading = Schema.Struct({
+  /**
+   * What a changed key reads as: the longest `start` that starts the key decides, and the rest of the key is what it names
+   * (`{ start: 'var/', words: 'changed' }` reads `var/towels` as "changed towels"). A key no row starts reads as itself.
+   */
+  words: Schema.Array(Schema.Struct({ start: Schema.String, words: Schema.NonEmptyString })),
+  /** The keys a person never reads because the panel keeps them for itself: an exact key, or the start of one. */
+  hidden: Schema.Array(Schema.String),
+  /** The key that holds the labels somebody picked, oldest first: the line names the newest, so it says what was picked. */
+  picked: Schema.NullOr(PanelKey),
+  /** What the panel is called when a change names no key a person reads: "the card". */
+  noun: Schema.NonEmptyString,
+})
+export type PanelReading = typeof PanelReading.Type
+
 const SharedPanelKind = Schema.Struct({
   kind: PanelKind,
   /** The id of the plugin that declares it. */
@@ -62,6 +83,8 @@ const SharedPanelKind = Schema.Struct({
    * name either. False shows every person's values to everybody who reads the thread.
    */
   secret: Schema.Boolean,
+  /** How this kind's keys read to a person; null when it declares nothing and reads them as they are stored. */
+  reads: Schema.NullOr(PanelReading),
 })
 
 /**
@@ -302,6 +325,12 @@ export const sharePanel = (options: {
    */
   readonly secret?: boolean
   /**
+   * How this kind's keys read to a person in the one line a notice shows in the thread: the words of each key, the keys
+   * it keeps for itself, and the key holding the labels somebody picked ("Sam answered Canary"). A kind that declares
+   * nothing reads its keys as they are stored, which is where a key of its own bookkeeping would show.
+   */
+  readonly reads?: PanelReading
+  /**
    * Looks at a call as a whole, after `resolve`: the values its kind does not take beyond their Schema, and the
    * conditions the store checks inside the write, such as "not answered yet". Derive the conditions from the keys the
    * call changes, so that no client can leave one out. It runs before the write and never calls `sharedPanels.set`.
@@ -317,6 +346,7 @@ export const sharePanel = (options: {
     whenThreadGoes: options.whenThreadGoes ?? ('removed' as const),
     personal: options.personal === true,
     secret: options.secret === true,
+    reads: options.reads ?? null,
   }
   const resolve: Resolve = options.resolve ?? (input => Effect.succeed({ panel: input.id }))
   const { value } = options

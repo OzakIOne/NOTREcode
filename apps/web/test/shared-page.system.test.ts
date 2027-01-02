@@ -143,6 +143,41 @@ const pageDrawn = (page: Page, step: string) =>
 
 const tick = (page: Page, selector: string, label: string) => Effect.promise(() => pageIn(page, selector).getByLabel(label, { exact: true }).click())
 
+/** The background the app itself paints, as a probe takes it from the app's own `--notre-color-bg`. */
+const appBackground = (page: Page) =>
+  Effect.promise(() =>
+    page.evaluate(() => {
+      const probe = document.createElement('div')
+      probe.style.background = 'var(--notre-color-bg)'
+      document.body.append(probe)
+      const painted = getComputedStyle(probe).backgroundColor
+      probe.remove()
+
+      return painted
+    }),
+  )
+
+/**
+ * Waits until the page in the newest card paints the scheme the app just switched to, and checks that its own background
+ * is the app's: a theme reaches a frame that is already open, so a person who picks another theme, or whose system
+ * changes scheme, never reads a dark page inside a light app.
+ */
+const followsTheApp = Effect.fn('shared page follows the app')(function* (page: Page, viewport: Viewport, scheme: 'light' | 'dark') {
+  yield* waitStep({
+    page,
+    step: `${viewport.name}: the page paints the ${scheme} theme the app switched to`,
+    locator: pageIn(page, cardFrame).locator(`html[data-scheme="${scheme}"]`),
+    timeout: 10_000,
+  })
+  const painted = yield* appBackground(page)
+  const own = yield* Effect.promise(() =>
+    pageIn(page, cardFrame)
+      .locator('body')
+      .evaluate(node => getComputedStyle(node).backgroundColor),
+  )
+  assert.strictEqual(own, painted, `${viewport.name}: the page's background is the app's`)
+})
+
 /** Waits until exactly these keys are ticked in the page. */
 const showsTicks = Effect.fn('shared page ticks wait')(function* (page: Page, selector: string, step: string, keys: ReadonlyArray<string>) {
   const drawn = pageIn(page, selector)
@@ -220,7 +255,7 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
             page.on('console', message => {
               if (message.type() === 'error') errors.push(`${who}: ${message.text()}`)
             })
-          /** The frame takes the colours of the app when it is drawn, so each scheme is a reload. */
+          /** A reload draws the app and the frames it holds in one scheme; a scheme that changes with pages open is below. */
           const inBothSchemes = Effect.fn('shared page pictures')(function* <E, R>(
             page: Page,
             viewport: Viewport,
@@ -290,6 +325,16 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
               Effect.andThen(fullScreen(page, true), showsTicks(page, fullFrame, 'the picture in full screen', ['towels', 'torch'])),
             )
             yield* fullScreen(page, false)
+          }
+
+          // A theme the app switches to while a page is open reaches the page: nobody reloads, and nobody reads a dark
+          // page inside a light app.
+          const switching = ['dark', 'light'] as const
+          for (const { page, viewport } of people) {
+            for (const scheme of switching) {
+              yield* Effect.promise(() => page.emulateMedia({ colorScheme: scheme }))
+              yield* followsTheApp(page, viewport, scheme)
+            }
           }
 
           // Full screen is another frame of the same page.
