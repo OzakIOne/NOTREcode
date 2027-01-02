@@ -72,8 +72,9 @@ export const pluginApiModules: ReadonlyArray<PluginApiModule> = [
   { specifier: '@notrecode/runtime-contracts/wall-clock', load: () => import('@notrecode/runtime-contracts/wall-clock') },
   // A plugin file declares and publishes its notification kinds as a built-in does (M65): one `NotificationKinds`.
   { specifier: '@notrecode/runtime-contracts/notifications', load: () => import('@notrecode/runtime-contracts/notifications') },
-  // A plugin outside this repository declares its texts and answers a `Text` (T0.6, `plans/work/i18n.md`): one declaration
-  // and one text schema, the host's.
+  // A plugin outside this repository declares its texts, hands them to the texts plugin and answers a `Text` (T0.6, T1,
+  // `plans/work/i18n.md`): one declaration, one contribution and one text schema, the host's.
+  { specifier: '@notrecode/runtime-contracts/texts/declarations', load: () => import('@notrecode/runtime-contracts/texts/declarations') },
   { specifier: '@notrecode/runtime-contracts/texts/define', load: () => import('@notrecode/runtime-contracts/texts/define') },
   { specifier: '@notrecode/runtime-contracts/texts/text', load: () => import('@notrecode/runtime-contracts/texts/text') },
 ]

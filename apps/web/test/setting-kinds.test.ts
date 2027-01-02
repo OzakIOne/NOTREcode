@@ -138,6 +138,8 @@ describe('a setting that holds a model, a secret or an account declares it (x-ki
         // A switch: whether purify asks a judge about its residue notes, not a model id (the route it asks is
         // `purifyModelName`, which declares its kind).
         'memory: purifyModel',
+        // A switch: whether a model reads this override too, not a model id (the id it marks is the catalogue's key).
+        'texts: overrides.*.overrides.*.overrides.forModels',
       ])
       for (const entry of builtinPlugins) {
         if (entry.configSchema === undefined) continue

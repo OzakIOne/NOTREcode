@@ -546,6 +546,12 @@ export const exposedOperationIds: ReadonlyArray<string> = [
   "skills.importable",
   "skills.list",
   "skills.remove",
+  "texts.catalogue",
+  "texts.check",
+  "texts.list",
+  "texts.set",
+  "texts.setForModels",
+  "texts.unset",
   "thread.pullRequest.list",
   "thread.pullRequest.open",
   "threads.access",
@@ -1108,6 +1114,8 @@ export type PluginsItem2 = { readonly id: string; readonly name: string; readonl
 export type SetsItem = { readonly profile: "solo" | "team"; readonly plugins: ReadonlyArray<PluginsItem2> }
 export type Status2 = { readonly on: boolean; readonly reason: "profile" | "setting" | "tokens" | "plugin" | "data" | "solo"; readonly detail?: string; readonly summary: string; readonly adds: ReadonlyArray<AddsItem>; readonly mode: "solo" | "shared" | "team"; readonly profile: string | null; readonly holds: ReadonlyArray<HoldsItem>; readonly optional?: ReadonlyArray<OptionalItem>; readonly sets?: ReadonlyArray<SetsItem> }
 export type SkillsAddOutput = { readonly name: string; readonly description: string; readonly origin: "installed" | "project"; readonly path: string; readonly files: ReadonlyArray<string>; readonly pack: string | null }
+export type LanguagesValue = { readonly message: string; readonly source: string | null; readonly layer: "plugin" | "pack" | "override"; readonly stale: boolean; readonly forModels: boolean }
+export type TextsItem = { readonly key: string; readonly plugin: string; readonly en: string; readonly h: string; readonly note: string | null; readonly languages: { readonly [key: string]: LanguagesValue } }
 export type PullRequestsItem = { readonly number: number; readonly title: string; readonly url: string; readonly state: "open" | "closed"; readonly head: string; readonly base: string }
 export type LentItem = { readonly rights: ReadonlyArray<"read" | "comment" | "edit" | "queue" | "steer" | "approve" | "manage">; readonly until: number }
 export type GrantsItem = { readonly participant: string; readonly rights: ReadonlyArray<"read" | "comment" | "edit" | "queue" | "steer" | "approve" | "manage">; readonly grantedBy: string; readonly at: number; readonly until?: number | null; readonly via?: "project-rule"; readonly lent?: ReadonlyArray<LentItem> }
@@ -1792,6 +1800,12 @@ export interface ExposedOperations {
   readonly "skills.importable": { readonly kind: "query"; readonly input: { readonly source?: "claude" | "codex" | "opencode" | "pi" | "agents" }; readonly output: ReadonlyArray<{ readonly source: "claude" | "codex" | "opencode" | "pi" | "agents"; readonly profile?: string | null; readonly name: string; readonly description: string; readonly path: string; readonly files: ReadonlyArray<string>; readonly status: "new" | "installed" | "differs" | "invalid"; readonly reason: string | null }> }
   readonly "skills.list": { readonly kind: "query"; readonly input: { readonly thread?: string; readonly project?: string; readonly query?: string }; readonly output: ReadonlyArray<SkillsAddOutput> }
   readonly "skills.remove": { readonly kind: "mutation"; readonly input: DocklayoutPresetsRemoveInput; readonly output: McpServersRemoveOutput }
+  readonly "texts.catalogue": { readonly kind: "query"; readonly input: { readonly plugin?: string; readonly forModels?: boolean }; readonly output: { readonly [key: string]: { readonly en: string; readonly messages: { readonly [key: string]: string } } } }
+  readonly "texts.check": { readonly kind: "query"; readonly input: { readonly plugin?: string }; readonly output: { readonly findings: ReadonlyArray<{ readonly kind: "unknown-key" | "duplicate-key" | "outside-subset" | "stale"; readonly key: string; readonly plugin: string | null; readonly language: string | null; readonly problem: string; readonly hint: string }> } }
+  readonly "texts.list": { readonly kind: "query"; readonly input: { readonly plugin?: string; readonly language?: string }; readonly output: { readonly texts: ReadonlyArray<TextsItem>; readonly languages: ReadonlyArray<string> } }
+  readonly "texts.set": { readonly kind: "mutation"; readonly input: { readonly key: string; readonly language?: string; readonly message: string; readonly forModels?: false }; readonly output: TextsItem }
+  readonly "texts.setForModels": { readonly kind: "mutation"; readonly input: { readonly key: string; readonly message: string }; readonly output: TextsItem }
+  readonly "texts.unset": { readonly kind: "mutation"; readonly input: { readonly key: string; readonly language?: string }; readonly output: { readonly key: string; readonly language: string; readonly text: TextsItem | null } }
   readonly "thread.pullRequest.list": { readonly kind: "query"; readonly input: { readonly thread: string; readonly head?: string; readonly state?: "open" | "closed" | "all" }; readonly output: { readonly pullRequests: ReadonlyArray<PullRequestsItem> } }
   readonly "thread.pullRequest.open": { readonly kind: "mutation"; readonly input: { readonly thread: string; readonly repository?: string; readonly title: string; readonly body?: string; readonly head?: string; readonly base?: string; readonly confirm: true }; readonly output: PullRequestsItem }
   readonly "threads.access": { readonly kind: "query"; readonly input: { readonly thread: string }; readonly output: ThreadsAccessOutput }

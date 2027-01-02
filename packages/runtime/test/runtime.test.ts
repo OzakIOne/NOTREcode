@@ -163,6 +163,7 @@ describe('local profile', () => {
               'agents',
               'agent-toolkit',
               'timestamps',
+              'texts',
               'diagrams',
               'notreui',
               'fork-sync',

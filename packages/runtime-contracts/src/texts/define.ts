@@ -158,6 +158,37 @@ type BranchList<Source extends string, Arguments, Keys extends string> =
           : Branched<Arguments, Keys, ''>
       : Branched<Arguments, Keys, ''>
 
+/* -------------------------------------------------- the catalogues -------------------------------------------------- */
+
+/**
+ * One translated message as a catalogue document keeps it: what the language says, and the `ContentHash.short` of the
+ * English it was written from (`plans/work/i18n.md`, "Stale, missing, reviewed"). A change to that English leaves the
+ * translation readable and marks it stale, which `texts.check` lists: better a slightly old French than English
+ * mid-sentence.
+ */
+export const TranslatedText = Schema.Struct({
+  message: Schema.String.check(Schema.isMinLength(1)),
+  source: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(/^[0-9a-f]{8}$/u, {
+        message: 'a translation’s `source` is the eight hex digits of `ContentHash.short` of the English it was written from',
+      }),
+    ),
+  ),
+})
+export type TranslatedText = typeof TranslatedText.Type
+
+/**
+ * The catalogues a plugin keeps beside its code, as its `texts/<language>.json` files hold them: a language, a key, and
+ * what that language says for it. A message written straight beside its key (a bare string) was made from the English the
+ * declaration holds now; one that names its `source` turns stale when that English moves.
+ *
+ * A language pack carries the same shape for other plugins' keys, so one plugin translates many (`plans/work/i18n.md`,
+ * "Layers and overrides").
+ */
+export const TextCatalogues = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Union([Schema.String, TranslatedText])))
+export type TextCatalogues = typeof TextCatalogues.Type
+
 /* -------------------------------------------------- the declaration -------------------------------------------------- */
 
 /** One key's declaration: the English message, or the message with a note a translator needs. */
@@ -202,6 +233,16 @@ export type DeclaredText = typeof DeclaredText.Type
 export const TextsContribution = Schema.Struct({
   plugin: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]*$/u, { message: 'a plugin id is lowercase letters, digits, ".", "_" or "-"' })),
   keys: Schema.Array(DeclaredText),
+  /**
+   * The translations this plugin carries for its own keys, as its `texts/<language>.json` files hold them: the layer over
+   * its English, under every language pack and every installation override.
+   */
+  catalogues: Schema.optionalKey(TextCatalogues),
+  /**
+   * The messages this plugin carries for other plugins' keys, as a language pack does: the layer over every plugin's own
+   * catalogues, under the installation's overrides.
+   */
+  pack: Schema.optionalKey(TextCatalogues),
 })
 export type TextsContribution = typeof TextsContribution.Type
 

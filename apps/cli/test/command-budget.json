@@ -661,6 +661,18 @@
       "spawns": 0,
       "bytes": 0
     },
+    "texts catalogue": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "texts check": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "texts": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "threads access": {
       "spawns": 0,
       "bytes": 0

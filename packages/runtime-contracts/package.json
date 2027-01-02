@@ -115,6 +115,7 @@
     "./status-items": "./src/status-items.ts",
     "./status-rows": "./src/status-rows.ts",
     "./text": "./src/text.ts",
+    "./texts/declarations": "./src/texts/declarations.ts",
     "./texts/define": "./src/texts/define.ts",
     "./texts/format": "./src/texts/format.ts",
     "./texts/text": "./src/texts/text.ts",

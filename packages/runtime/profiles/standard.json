@@ -379,6 +379,9 @@
         "timestamps": {
           "source": "notrecode:standard"
         },
+        "texts": {
+          "source": "notrecode:standard"
+        },
         "diagrams": {
           "source": "notrecode:standard"
         },
