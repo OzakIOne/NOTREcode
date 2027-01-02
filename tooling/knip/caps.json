@@ -8,7 +8,5 @@
   "packages/conformance devDependencies": 1,
   "plugins/agent-loop dependencies": 1,
   "plugins/docklayout exports": 6,
-  "plugins/docklayout types": 5,
-  "plugins/models exports": 12,
-  "plugins/models types": 12
+  "plugins/docklayout types": 5
 }

@@ -16,7 +16,7 @@ export const modelsConfig = (settings: ModelsSettings): Layer.Layer<ModelsConfig
  * to outlast a provider's rate-limit window when parallel subagents share one account
  * (verification/evals/delegation-limits/README.md: 7/7 delegating runs failed on 429s with 2 tries from 1 s).
  */
-export interface RetrySettings {
+interface RetrySettings {
   readonly retries: number
   readonly baseDelayMillis: number
   readonly maxDelayMillis: number

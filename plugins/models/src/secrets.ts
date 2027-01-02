@@ -1,8 +1,8 @@
-import { SecretNotFound, Secrets, type SecretsShape } from '@notrecode/runtime-contracts/secrets'
+import { SecretNotFound, Secrets } from '@notrecode/runtime-contracts/secrets'
 import { Config, Effect, Layer, Redacted } from 'effect'
 
 /** The credential contract lives in the runtime; one `Secrets` layer serves models, transport tokens and the tools. */
-export { Secrets, type SecretsShape }
+export { Secrets }
 
 const prefix = 'secret:'
 
