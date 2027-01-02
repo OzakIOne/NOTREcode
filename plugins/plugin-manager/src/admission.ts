@@ -42,9 +42,6 @@ export const AdmissionReport = Schema.Struct({
 })
 export type AdmissionReport = typeof AdmissionReport.Type
 
-/** Never part of a plugin's source: version control metadata and installed dependencies, as `contentHash` skips them. */
-const skipped = new Set(['.git', 'node_modules', '.DS_Store'])
-
 /**
  * What a draft of a built-in copies from its package folder: the source a person edits, without the dependencies, the
  * version control metadata or the folders a build wrote into.

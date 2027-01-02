@@ -213,8 +213,7 @@ export const renderLentMembers = () => {
     const fields: Array<string> = []
     for (const [name, members] of Object.entries(lends).sort(([left], [right]) => left.localeCompare(right))) {
       const lent = members === 'all' ? 'all' : members.filter(member => !lentTypes.has(`${specifier} ${name}.${member}`))
-      const field = (local: string) =>
-        lent === 'all' ? `${name}: ${local}` : `${name}: { ${lent.map(member => `${member}: ${local}.${member}`).join(', ')} }`
+      const field = (local: string) => (lent === 'all' ? `${name}: ${local}` : `${name}: { ${lent.map(member => `${member}: ${local}.${member}`).join(', ')} }`)
       const copy = lentFromCopy.get(`${specifier} ${name}`)
       // A barrel's whole namespace comes by its own path, under the name it forwards: `keep-effect-import-names` asks for
       // that, and the name a member's object is read from has to stay the module's.

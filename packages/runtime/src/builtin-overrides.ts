@@ -4,7 +4,7 @@ import { loadingFrom } from './builtin.ts'
 import type { BuiltinEdit, BuiltinEditProblem, BuiltinPlugin, RuntimeServices } from './builtins.ts'
 import type { EntryModule } from './distribution-bundle.ts'
 import { entryDeclarationOf, type EntryDeclaration } from './distribution-entries.ts'
-import { packageDirectory } from './plugin-index.ts'
+import { PluginSources } from './plugin-index.ts'
 import { preparePluginApiSource } from './plugin-api.ts'
 
 /**
@@ -68,6 +68,7 @@ const readBuiltinOverrides = Effect.fn('builtin overrides read')(function* (home
 
 /** What one selected copy loads with: the declaration of its entry, imported by file URL. */
 const copyLoad = (options: { readonly plugin: string; readonly entry: string; readonly url: string }) => {
+  // oxlint-disable-next-line antislop/no-broad-object-parameters -- the config its own entry Schema decoded; an edited copy loads it by file URL, so its type is not known here
   return async (config: object): Promise<ReadonlyArray<Plugin<RuntimeServices>>> => {
     const module: EntryModule = await import(options.url)
     const declaration: EntryDeclaration | undefined = entryDeclarationOf(module, options.plugin)
@@ -84,7 +85,7 @@ type CopyOf = { readonly edit: Omit<BuiltinEdit, 'skipped'> } | { readonly probl
 const copyIn = Effect.fn('builtin overrides copy')(function* (override: BuiltinOverride, home: string) {
   const path = yield* Path.Path
   const directory = path.resolve(home, override.directory)
-  const read = yield* packageDirectory(directory)
+  const read = yield* PluginSources.packageDirectory(directory)
   if (Option.isNone(read))
     return {
       problem: {
@@ -151,10 +152,12 @@ export const selectedBuiltinEdits = Effect.fn('builtin overrides select')(functi
   const problems: globalThis.Array<readonly [string, BuiltinEditProblem]> = []
   const copies: globalThis.Array<readonly [string, Omit<BuiltinEdit, 'skipped'>]> = []
   const named = new Set<string>()
+  const wanted: globalThis.Array<BuiltinOverride> = []
   for (const override of read.overrides) {
     if (named.has(override.plugin)) continue
     named.add(override.plugin)
-    if (!known.has(override.plugin)) {
+    if (known.has(override.plugin)) wanted.push(override)
+    else
       problems.push([
         override.plugin,
         {
@@ -162,11 +165,11 @@ export const selectedBuiltinEdits = Effect.fn('builtin overrides select')(functi
           hint: `Delete that entry of ${builtinOverridesFile}, or correct the id: \`notre plugins list\` names every built-in this installation has.`,
         },
       ])
-      continue
-    }
-    const found = yield* copyIn(override, options.home)
-    if ('problem' in found) problems.push([override.plugin, found.problem])
-    else copies.push([override.plugin, found.edit])
+  }
+  const found = yield* Effect.forEach(wanted, override => Effect.map(copyIn(override, options.home), one => [override.plugin, one] as const))
+  for (const [plugin, one] of found) {
+    if ('problem' in one) problems.push([plugin, one.problem])
+    else copies.push([plugin, one.edit])
   }
   const chosen = new Map(copies)
 

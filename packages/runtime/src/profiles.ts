@@ -53,6 +53,7 @@ import {
   Option,
   Path,
   PubSub,
+  Record,
   Redacted,
   Ref,
   Scope,
@@ -663,7 +664,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             // apply's answer counts too. A copy the record names but nothing selects, and a record nothing could read, are
             // named here as well: `plugins.list` shows the first per plugin, and no copy runs in either case.
             edits: {
-              ...Object.fromEntries(Object.entries(composed.skipped).map(([id, problem]) => [id, `${problem.reason}. ${problem.hint}`])),
+              ...Record.map(composed.skipped, problem => `${problem.reason}. ${problem.hint}`),
               ...Object.fromEntries(
                 catalog.flatMap(entry => {
                   const problem = entry.edit?.skipped() ?? null

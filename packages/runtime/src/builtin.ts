@@ -107,6 +107,7 @@ const loadedConfig = <A extends object, Live extends keyof A & string>(live: Rea
  * `loadedConfig` for the config an entry's own Schema already decoded, as a copy of its source receives it: the values
  * that Schema read, without the fields the entry reads in each call.
  */
+// oxlint-disable-next-line antislop/no-broad-object-parameters -- the config its own entry Schema decoded; an edited copy loads it by file URL, so its type is not known here
 const withoutLive = (live: ReadonlyArray<string>, config: object): object => {
   if (live.length === 0) return config
   // SAFETY: the names are this entry's own `liveSettings`, which are fields of the config its Schema decoded, so the key

@@ -1,8 +1,8 @@
 import { assert, describe, it } from '@effect/vitest'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Effect, FileSystem, Path } from 'effect'
-import { draftSourceSkip } from '../../../plugins/plugin-manager/src/admission.ts'
-import { Store } from '../../../plugins/plugin-manager/src/store.ts'
+import { contentSkip, listFiles } from '@notrecode/runtime/content-hash'
+import { SourceRule } from '@notrecode/runtime/plugin-source'
 import { buildIslands } from '../src/island-build.ts'
 
 /**
@@ -40,7 +40,11 @@ describe('a built-in view, built from the draft of its plugin', () => {
           const draft = yield* fs.makeTempDirectoryScoped({ directory: scratch, prefix: `${view.plugin}-` })
           const files = path.join(draft, 'files')
           const folder = path.join(repo, 'plugins', view.plugin)
-          yield* Store.copyTree({ from: folder, to: files, skip: draftSourceSkip })
+          // What `plugins.edit.start` copies into a draft: the source, without the dependencies or a build's output.
+          for (const file of yield* listFiles(folder, new Set([...contentSkip, ...SourceRule.outputFolders]))) {
+            yield* fs.makeDirectory(path.dirname(path.join(files, file)), { recursive: true })
+            yield* fs.copyFile(path.join(folder, file), path.join(files, file))
+          }
           assert.isFalse(yield* fs.exists(path.join(files, 'node_modules')), 'a draft holds no installed dependencies')
 
           yield* buildIslands({

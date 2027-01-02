@@ -118,6 +118,15 @@ export class PluginSources {
    */
   static readonly withoutQuarantined = (sources: ReadonlyArray<PluginSource>, quarantined: Readonly<Record<string, unknown>>) =>
     sources.filter(source => !isInstalledSource(source) || quarantined[source.name.slice('installed-'.length)] === undefined)
+
+  /**
+   * One package folder read on its own, without a profile or a source list: the manifest, the version and the file its
+   * `entries.builtin` resolves to. `none` when the folder holds no package at all; an answer with a `problem` when it
+   * holds one whose manifest or entry cannot be read.
+   */
+  static packageDirectory(directory: string) {
+    return readPackage({ kind: 'directory', directory })
+  }
 }
 
 export const PackageExports = Schema.Union([
@@ -233,13 +242,6 @@ const readPackage = Effect.fn('plugin index read package')(function* (options: {
 })
 
 const isInvalid = (read: Found | PluginIndexInvalid): read is PluginIndexInvalid => 'problem' in read
-
-/**
- * One package folder read on its own, without a profile or a source list: the manifest, the version and the file its
- * `entries.builtin` resolves to. `none` when the folder holds no package at all; an answer with a `problem` when it holds
- * one whose manifest or entry cannot be read.
- */
-export const packageDirectory = (directory: string) => readPackage({ kind: 'directory', directory })
 
 /** Every package a source holds: the directory itself when it is one, else each child directory. */
 const readSource = Effect.fn('plugin index read source')(function* (source: PluginIndexSource) {

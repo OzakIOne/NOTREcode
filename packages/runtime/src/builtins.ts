@@ -189,6 +189,7 @@ export interface BuiltinEdit {
    * The entry declaration the copy's module exports for this id, loaded in place of the built-in's own package. The
    * config it receives is the one this entry's own Schema decoded.
    */
+  // oxlint-disable-next-line antislop/no-broad-object-parameters -- the config its own entry Schema decoded; an edited copy loads it by file URL, so its type is not known here
   readonly load: (config: object) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>
   /**
    * Why the copy did not run the last time the entry resolved, with the one next step, `null` while it loads: the boot
