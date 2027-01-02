@@ -42,6 +42,7 @@
   "test/default-interface-pty.system.test.ts": [],
   "test/default-interface.system.test.ts": [],
   "test/detach-help.test.ts": [],
+  "test/detach-one-shot.system.test.ts": [],
   "test/device-cockpit-rights.test.ts": ["deviceCockpit.accessibility.read","deviceCockpit.action.run","deviceCockpit.close","deviceCockpit.detail.read","deviceCockpit.eventLog.watch","deviceCockpit.foreground.watch","deviceCockpit.live.ticket","deviceCockpit.open","deviceCockpit.screenshot","devices.list","health.list","members.add","orgs.create","runs.recover","runs.watch","shares.list","threads.ancestry","threads.create","threads.share","threads.unshare"],
   "test/docklayout.test.ts": ["docklayout.get","docklayout.presets.get","docklayout.presets.list","docklayout.presets.remove","docklayout.presets.save","ui.contributions"],
   "test/doctor.test.ts": ["accounts.list","events.watch","harness.versionTargets","harness.versions","health.list","inbox.watch","installation.doctor","integrations.watch","models.list","models.recommend","runs.kinds","runs.recover","runs.takeOver","runs.watch","secrets.used","threads.unlistedKinds","threads.watch","tools.exposed","tools.list","tools.surface","triggers.get","triggers.run","web.signIn","web.publicOrigin","workspaces.list"],
