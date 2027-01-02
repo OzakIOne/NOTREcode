@@ -379,9 +379,14 @@ then explain how it works & show me how anyone can locally update any plugin (wh
         imports the edited copy with the built-in's own manifest and rights. One active copy; a copy that fails to load
         is skipped, the built-in runs and `plugins.list` says why, the plugin manager's own included. The recovery read
         needs neither the kernel nor the plugin manager (run `ea71e2dfb32d4d16`) waits:ps3drf7k ^ps3ovr5m
-  - [ ] Step 3.3 `plugins.edit.apply` and `plugins.edit.undo` on a built-in: write or drop the override record, then restart
-        into it where a live swap is not supported; added rights or a new dependency ask once, and unchanged rights ask
-        nothing. Proof on a scratch home with a picture: a narrower built-in view, then undo waits:ps3ovr5m ^ps3apl8q
+  - [x] Step 3.3 `plugins.edit.apply` and `plugins.edit.undo` on a built-in: write or drop the override record, and the
+        next restart runs the kept copy or the shipped one; added rights or a new dependency are named in the question.
+        Proof: revision `67d56933a225`, tests `410cddfe4500fba0` (38 of 38), preflight `ecd0c3c881a7802b` waits:ps3ovr5m ^ps3apl8q
+  - [ ] A command that boots while a start is still running reads that start as unfinished; the start mark needs to tell
+        a start in progress from one that ended. Tests: a hang, a kill and a slow start (finish list, 2 January 2027;
+        ask `h1pwavw0`) waits:ps3apl8q ^psb7rn4k
+  - [ ] The picture Step 3.3 asked for, on a scratch home: a built-in view made narrower by a draft, then the shipped one
+        again after undo, desktop and phone (ask `h1pwavw0`) waits:ps3apl8q ^pspc4t8m
   - [x] Step 3.4 The views that failed to build (files, thread list) build from their source with `buildIslands`
         (`apps/web/src/island-build.ts`); first write down why each fails today (run `f8bf152f4ecde632`) waits:ps3drf7k ^ps3isl6w
   - [ ] Step 3.5 A release finds a built-in's exact source, so Step 3.1 works on a release as on a checkout: fetched on
