@@ -592,7 +592,7 @@ export const delegationSuggestTasks = defineOperation({
   id: 'delegation.suggestTasks',
   kind: 'mutation',
   description:
-    'Posts a card of up to 8 follow-up tasks in a thread for a person to start: one message holding a `delegation.suggestedTasks` part with one id per task, each a title, prompt and optional absolute folder. A person starts one from the card, in its own workspace or in this thread. Starts nothing; a person starts a task from the card.',
+    'Posts a card of up to 8 follow-up tasks in a thread for a person to start: one message holding a `delegation.suggestedTasks` part with one id per task, each a title, prompt and optional absolute folder. A person starts one from the card, in its own workspace or in this thread. Starts nothing; a person starts a task from the card. Runs only when there is follow-up work to propose.',
   input: Schema.Struct({
     thread: Schema.String.annotate({ description: 'The thread the card is posted in.' }),
     tasks: Schema.NonEmptyArray(SuggestedTaskInput).check(Schema.isMaxLength(8)).annotate({ description: 'One suggested task per entry; 1 to 8.' }),
