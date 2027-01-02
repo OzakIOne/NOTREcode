@@ -45,6 +45,11 @@ A follow slows down once nothing was printed or typed for 3 s (`src/follow-pace.
 and a `ps` and a record read every 5 s instead of every second. `terminal.input` and `terminal.close` wake it at once, so
 an echo is as fast as before; output nobody typed for can show up to 250 ms late (`followIdlePollMs`).
 
+**Show or hide the terminal** (`page.terminal.show`, person only): while a terminal has the focus in the shown bottom
+panel it hides the bottom panel; else it shows and focuses the open thread's terminal wherever it is, or opens one in
+the bottom panel. It is data, an `OpenPanel` page command with `toggle` (`Layouts.togglePanel` chooses), so the shell
+knows no terminal. No key is bound by default: the page's key grammar cannot spell ``Ctrl+` ``; a person binds it.
+
 **Run in terminal** (a shell block of an answer, a package.json script) runs the code in the first of the open terminals
 it may go to that is at its prompt and not taken, else in a
 new one; a terminal that runs something (`npm start`) is passed over. The page sends `open` keys and shows the terminal
@@ -128,6 +133,8 @@ with `host-open`, so no shell is involved.
 - `test/shell-reader.test.ts` covers the prompt check, unreadable state and when to list all processes.
 - `test/fresh-prompt.test.ts` covers resizing before and after a prompt and output arriving during a check.
 - `test/terminal-ui.effect.test.ts`: the panel's close question while its shell runs something, its alert on a failing exit.
+- `test/terminal-show.test.ts`: `page.terminal.show` is a person-only `OpenPanel` page command with `toggle`; the
+  toggle's choice is tested in `packages/runtime-contracts/test/layout.test.ts`.
 - `test/terminal.system.test.ts` (real supervisor): open by key, type, follow the echo, reopen the same key returns the
   same pid, it lists as a terminal process, close ends the follow with `Ended`; `terminal.run` takes a free
   terminal, drops a half-typed line, and opens a new one while `cat` or `read` runs.

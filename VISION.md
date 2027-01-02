@@ -91,6 +91,7 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 26. ◐ Export my whole setup in one step: settings, installed plugins with their settings, the plugin set, layouts, themes and packs, previewed before import, and a profile diff that shows theme, layout and plugin differences, not only settings. missing: user themes (not stored as data yet); the profile diff (CLI, terminal, Settings › Profiles › Compare) does not cover an installed plugin's switch or a theme's tokens.
 27. ◐ A settings change or a plugin switch saves at once where it wins: the layer that already sets it, else the active profile for what a profile carries and the machine for machine things; the settings and plugins pages say where it saves before I change anything, a change another layer overrides says so with the fix, a built-in profile offers to become my own profile on the first edit, and I can undo the last change from `notre config undo`, the palette, an agent or the Settings page Undo button. missing: New profile is offered next to Saving to, not on the first edit.
 28. ✓ A Codex account says whether its shell guard is on, and a person turns it on or off with one action; notrecode never trusts the guard in a Codex home it did not make on its own. missing: nothing.
+29. ◐ Settings › Code gathers the settings a thread that writes code needs in one section — where workspaces go, whether a thread gets its own workspace, whether the permission mode is remembered per folder, and automatic archiving — each built from the settings its own plugin owns, with a key left out while its plugin is off. missing: allow bypass setting, suggested prompt on the page, the branch prefix on workspaces, and archiving a thread after its pull request merges.
 
 ## 3. Agent harness
 
@@ -158,6 +159,7 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 
 52. ◐ When an agent writes several calls of one kind in a turn and each needs my yes, one card lists them all and one answer decides them; a call whose question depends on what it changes keeps its own card. missing: an answer for some of the listed calls.
 53. ◐ I see the pages that run on my instance in a browser inside NOTREcode, live, and click and type in them from any device, on the same page as my agents; a Browser button in the left rail opens it beside the thread, and it follows the thread in front; I take it over and give it back. The picture is fluid, as sharp as the text around it on a Retina screen, and answers a click or a key without waiting for the one before, and its bar gives the page the size of a device, as Cursor's does, and opens Chrome's own DevTools under it. Its address offers the pages I saw while I type, and searches Google for words that are no address. I choose among several browsers: a fresh Chromium, a Chrome that already runs reached over CDP, or my own Chrome through its extension. missing: the owner's look at it on the live instance, a hosted browser tried, copying text out of the page, drop-down lists and downloads.
+54. ◐ Agents can suggest follow-up tasks without starting them; each task shows as a card in the thread where a person presses Start thread, opens Options, presses Start all, or Do it here, and a started row links to its thread. missing: look checked against the reference.
 
 ## 4. Tools and code intelligence
 
@@ -689,6 +691,16 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 215. ◐ Comments keep their excerpt when a target is gone and follow a file line when edits move it. missing: verification and shared text positions after plan 39 T1.
 
 216. ○ Every text NOTREcode or a plugin shows sits in one catalogue: I change any label, message or hint in one line without touching code, pick my own language, and a plugin, a third-party one included, adds a translation as one file or a language pack. Agents keep reading English. missing: everything; a plan weighs libraries against our own small primitive and starts with one small plugin.
+
+217. ◐ One command, page.terminal.show, shows the open thread's terminal in the bottom panel and focuses it; while the bottom panel shows a focused terminal it hides the panel, and with no terminal open it opens one in the bottom panel. The palette offers it. missing: ``Ctrl+` `` in the pack keymap (no default is bound here: the page's key grammar cannot spell it and this base has no keymap preset; a preset or the person binds it), the terminal pane's `+` opening a second terminal tab, and visual review.
+
+218. ◐ A Customize panel gathers the places plugins add for setup and customization: its tabs are declared as data, so MCP servers and Plugins sit in one panel and a plugin adds a tab of its own; two panels keep their own tab. missing: look against the reference, visual review.
+
+219. ◐ MCP servers show as a tab of the Customize panel, the same view Settings and the composer use. missing: look against the reference, visual review.
+
+220. ◐ An agent can suggest a plugin in a thread without installing it; the card names the plugin, its pitch and the reason, and nothing is installed until a person presses Install (Enable for an installed plugin that is off). missing: look against the reference, visual review.
+
+221. ◐ A plugin suggestion card in a thread installs and enables the plugin on one press with Install (Enable when it is installed and off), opens its settings, or hides with Not now for that message; only a person presses it and errors offer Retry. missing: look against the reference, visual review.
 
 ## 11. Distribution: federation, fleet, relay and pools
 

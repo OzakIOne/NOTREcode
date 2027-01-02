@@ -2195,6 +2195,55 @@ export const MarketPack = Schema.Struct({
 })
 export type MarketPack = typeof MarketPack.Type
 
+/** The kind of the Extension part a plugin suggestion card stands for. */
+export const suggestionPartKind = 'plugin-manager.suggestion'
+
+/** Why `plugins.suggest` or `plugins.installSuggested` refused a plugin. */
+export class PluginSuggestionRefused extends Schema.TaggedError<PluginSuggestionRefused>()('PluginSuggestionRefused', {
+  plugin: Schema.String,
+  reason: Schema.Literals(['not-in-catalog', 'enabled']),
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+/**
+ * A plugin an agent suggests in a thread: one message with a `plugin-manager.suggestion` part, drawn by the suggestion
+ * card. Nothing is installed and no plugin changes state.
+ */
+export const pluginsSuggest = defineOperation({
+  id: 'plugins.suggest',
+  kind: 'mutation',
+  callsOthersById: ['messages.send'],
+  description:
+    'Suggest a plugin to the person in a thread: posts one message whose `plugin-manager.suggestion` part names the plugin id from plugins.catalog and the reason. Refuses an id not in the catalog or one already enabled. Runs only when the person or agent asked. Installs nothing; the person adds it from the card.',
+  input: Schema.Struct({
+    thread: Schema.NonEmptyString.annotate({ description: 'The thread the suggestion card is posted in.' }),
+    plugin: Schema.NonEmptyString.annotate({ description: 'The plugin id from plugins.catalog.' }),
+    reason: Schema.NonEmptyString.check(Schema.isMaxLength(300)).annotate({ description: 'Why this plugin helps, at most 300 characters.' }),
+  }),
+  output: Schema.Struct({ messageId: Schema.String, thread: Schema.String, plugin: Schema.String }),
+  error: Schema.Union([PluginManagerError, PluginSuggestionRefused]),
+})
+
+/**
+ * Installs the plugin a person pressed Install (or Enable) on in a suggestion card: installs it when it is not installed, then enables it.
+ * Only a person may call it: the person gate refuses every other caller (the owner's agent in full access passes and the owner is told).
+ */
+export const pluginsInstallSuggested = defineOperation({
+  id: 'plugins.installSuggested',
+  kind: 'mutation',
+  exposure: ['ui'],
+  personOnly: {
+    step: 'press Install or Enable on the plugin suggestion card',
+    undo: 'disable the plugin in Settings › Plugins, or run `notre plugins disable <id>`',
+  },
+  description:
+    'Install the plugin a suggestion card names: installs it from plugins.catalog when it is not installed, then enables it. Refuses an id not in the catalog. Runs only when the person pressed Install or Enable on the suggestion card.',
+  input: Schema.Struct({ plugin: Schema.NonEmptyString.annotate({ description: 'The plugin id from the suggestion card.' }) }),
+  output: Schema.Struct({ id: Schema.String, installed: Schema.Boolean }),
+  error: Schema.Union([PluginManagerError, PluginSuggestionRefused]),
+})
+
 export const pluginsCatalog = defineOperation({
   id: 'plugins.catalog',
   kind: 'query',
@@ -2440,6 +2489,8 @@ export const operations = [
   pluginsConformance,
   pluginsPublish,
   pluginsCatalog,
+  pluginsSuggest,
+  pluginsInstallSuggested,
   pluginsCatalogSources,
   pluginsCatalogCheckSource,
   pluginsCatalogAddSource,
