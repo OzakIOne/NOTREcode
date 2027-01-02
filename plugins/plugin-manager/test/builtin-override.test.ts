@@ -7,7 +7,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin, type BuiltinPlugin } from '@notrecode/runtime'
 import { registerPluginApiModules } from '@notrecode/runtime/plugin-api-registry'
 import { PluginControl } from '@notrecode/runtime-contracts/services'
-import { Effect, FileSystem, Option, Path, Ref, Schema, Stream } from 'effect'
+import { Clock, Duration, Effect, FileSystem, Option, Path, Ref, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { pluginsList } from '../src/contracts.ts'
 import { managerBuiltins, scratch, session } from './harness.ts'
@@ -20,14 +20,16 @@ import { managerBuiltins, scratch, session } from './harness.ts'
  * step 3.3's operation, so these tests write it themselves, the way a person's installation would hold it.
  *
  * A copy that does load and then fails while it sets up — or never answers at all — is the other half: the start marks it
- * in `<home>/plugin-trying/<id>.json` before it runs the copy, and only every setup of the copy succeeding clears that
- * mark, so the start after a bad one skips the copy and runs the built-in that ships.
+ * in `<home>/plugin-trying/<id>.json` before it runs the copy, keeps that mark's lease ahead of the clock while the copy's
+ * setups are still answering, and ends it the moment one of them fails, so the start after a bad one skips the copy and
+ * runs the built-in that ships. A start whose process was stopped instead lapses, one lease later: a boot that reads the
+ * mark meanwhile is reading a start that may still be going, and leaves the copy alone.
  */
 
 // Each test boots a runtime (SQLite, the built-ins, the plugin host) and imports plugin modules from disk: seconds each.
 const boots = 30_000
 
-// A start this test stops itself: the copy's second plugin never answers, so the boot hangs until it is killed.
+// A start this test stops itself, and the lease it left that the test waits out (15 s) before the next one starts.
 const stopped = 120_000
 
 // A copy is imported in this process, so its shims export the very modules the runtime runs: a second copy of the kernel
@@ -249,8 +251,31 @@ export const noteBuiltin = {
     )
   })
 
-/** Where a start marks the copy of `plugin` it is running: the file whose presence skips that copy on the next start. */
+/** Where a start marks the copy of `plugin` it is running: the file whose lease a boot reads before it runs that copy. */
 const markOf = (home: string, plugin: string) => `${home}/plugin-trying/${plugin}.json`
+
+/** When the lease a mark holds lapses, as the start that wrote it put it there. */
+const leaseOf = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const text = yield* fs.readFileString(file)
+
+    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ until: Schema.NullOr(Schema.Number) })))(text)
+  })
+
+/**
+ * What a boot reads a stopped start as, once the lease it left lapsed: the same installation an hour later. A mark that
+ * holds its lease is a start another process may still be running, so this is the one wait in this file that costs the
+ * lease's length — and it is the clock passing, not a sleep a test guessed at.
+ */
+const afterLeaseLapses = (file: string) =>
+  Effect.gen(function* () {
+    const written = yield* leaseOf(file)
+    assert.isNotNull(written.until, 'a start that was stopped left a mark holding a lease')
+    const left = (written.until ?? 0) - (yield* Clock.currentTimeMillis)
+    // oxlint-disable-next-line notrecode/no-wall-clock-in-tests -- the lease is a wall-clock fact the stopped start wrote, and nothing else says it lapsed: this waits for that one deadline, and no more.
+    yield* Effect.sleep(Duration.millis(Math.max(left, 0) + 1))
+  })
 
 /**
  * The start after one the copy did not finish: the built-in this build ships answers again, and `plugins.list` says which
@@ -310,6 +335,10 @@ describe.concurrent('the record of edited built-ins a boot reads', () => {
             assert.isUndefined(active.edits.note, 'the copy of note serves, so no reason is reported for it')
             assert.isNull(active.editsUnreadable)
             assert.deepStrictEqual(active.members.note, ['note'], 'one copy of the built-in serves')
+            // Every setup of the copy answered, so the start forgot its mark: the lease it kept while starting is gone, and
+            // the renewal that kept it is not left writing it back.
+            const fs = yield* FileSystem.FileSystem
+            assert.isFalse(yield* fs.exists(markOf(dirs.home, 'note')), 'a start every setup of which answered leaves no mark')
           }),
         })
       }).pipe(Effect.provide(NodeServices.layer)),
@@ -538,7 +567,10 @@ describe.concurrent('a copy of a built-in whose start did not finish', () => {
           // is meant to end with.
           yield* child.exitCode.pipe(Effect.exit)
           assert.isTrue(yield* fs.exists(mark), 'a start nothing finished leaves its mark behind, whatever ended it')
-          // Here the same installation starts again, with the mark still there.
+          // The lease it left is what a boot reads first: while it holds, the start it was written for may still be going,
+          // so the copy is not dropped for it. One lease later the start has to be over — nothing of that process runs —
+          // and the same installation started again runs the built-in that ships.
+          yield* afterLeaseLapses(mark)
           yield* session({ home: dirs.home, profile: { project: dirs.project, builtins: catalog }, use: skippedOnNextStart(draft) })
         }).pipe(Effect.provide(NodeServices.layer)),
       ),

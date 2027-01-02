@@ -212,18 +212,28 @@ export interface BuiltinEditProblem {
 }
 
 /**
- * What the installation's data says about a copy that is starting: the file its start marks, and how that start clears
- * it. `builtin-overrides.ts` builds one from the record it selects, and `loadingFrom` writes the mark before the copy's
- * first setup runs and clears it once every one of them succeeded — so the next boot knows a copy whose setup failed or
- * never answered, and runs the built-in that ships instead.
+ * What the installation's data says about a copy that is starting: the file its start marks, how that start keeps the
+ * mark fresh while its setups are still answering, and how it ends. `builtin-overrides.ts` builds one from the record it
+ * selects, and `loadingFrom` writes the mark before the copy's first setup runs and clears it once every one of them
+ * succeeded — so a boot reads a copy whose setup failed, or a start that stopped before every one of them answered, and
+ * runs the built-in that ships instead.
+ *
+ * The mark is a lease (`builtin-overrides.ts` `tryingCopy`): while it still holds, the start it was written for is a
+ * start another process is running right now, and a boot that reads it then runs the copy too and says nothing about it. A
+ * boot whose own start of that copy answered lets the mark go when nobody renewed it since it read it: the writer died, and
+ * the mark would otherwise drop a copy that has just proven itself.
  */
 export interface BuiltinEditTrying {
   /** The mark's file, in the installation's data. */
   readonly file: string
-  /** Records that the copy is starting now: written before its first setup runs. */
+  /** Records that the copy is starting now, with a lease that holds for one start's wait: written before its first setup. */
   readonly mark: Effect.Effect<void>
+  /** Keeps that lease ahead of the clock, until interrupted: forked by the copy's first setup, for as long as they answer. */
+  readonly renewing: Effect.Effect<void>
   /** Forgets it: every setup of the copy succeeded, or the start was interrupted before one of them failed. */
   readonly clear: Effect.Effect<void>
+  /** Keeps it, as the mark of a start that ended without finishing: the next boot runs the built-in that ships. */
+  readonly end: Effect.Effect<void>
 }
 
 /** Whether changing a config field from `before` to `after` asks a person less, or confines a command less. */

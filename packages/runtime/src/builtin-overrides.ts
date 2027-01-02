@@ -1,4 +1,4 @@
-import { Clock, Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Clock, Duration, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import type { Plugin } from '@notrecode/kernel/plugin'
 import { loadingFrom } from './builtin.ts'
 import type { BuiltinEdit, BuiltinEditProblem, BuiltinEditTrying, BuiltinPlugin, RuntimeServices } from './builtins.ts'
@@ -40,7 +40,19 @@ const BuiltinOverrides = Schema.Struct({ overrides: Schema.Array(BuiltinOverride
 /** The folder a starting copy is marked in, beside `plugin-edits/` and `plugin-updates/`. */
 const builtinTryingFolder = 'plugin-trying'
 
-/** One copy that is starting: the built-in, the folder it runs from, and when its start was marked. */
+/**
+ * How long a start's lease holds without a renewal, and how often the starting process renews it: the pair the runs'
+ * lease uses (`plugins/runs` `leaseMillis` and `heartbeatMillis`), so a reader of either waits the same time for an owner
+ * that stopped renewing. Only a process that is gone — killed, or frozen hard enough that nothing of it runs — stops
+ * writing inside the window, so this is how long a boot must assume a start it cannot ask may still be going.
+ */
+const leaseMillis = 15_000
+const renewEveryMillis = 5_000
+
+/**
+ * One copy that is starting: the built-in, the folder it runs from, when its start was marked, and how long that start's
+ * lease holds.
+ */
 const TryingCopy = Schema.Struct({
   /** The built-in's id, as the catalog and `plugins.list` name it. */
   plugin: Schema.NonEmptyString,
@@ -48,32 +60,62 @@ const TryingCopy = Schema.Struct({
   directory: Schema.NonEmptyString,
   /** When its start was marked, in milliseconds since the epoch. */
   since: Schema.Number,
+  /**
+   * When that start's lease lapses, in milliseconds since the epoch, renewed every `renewEveryMillis` while it still waits
+   * for its setups; `null` once it ended without finishing, which is what a setup that failed leaves.
+   */
+  until: Schema.NullOr(Schema.Number),
 })
 
-/** The mark of one built-in's copy: `<home>/plugin-trying/<id>.json`, whose presence a boot skips the copy on. */
+/** The mark of one built-in's copy: `<home>/plugin-trying/<id>.json`, which a boot reads to tell how its last start ended. */
 const tryingFile = (path: Path.Path, home: string, plugin: string) => path.join(home, builtinTryingFolder, `${plugin}.json`)
 
+/** The mark a boot reads in the installation's data, as it decodes: absent, unreadable or a hand edit that broke it is `none`. */
+const readMark = (fs: FileSystem.FileSystem, file: string) =>
+  fs.readFileString(file).pipe(
+    Effect.option,
+    Effect.map(text => Option.flatMap(text, value => Schema.decodeUnknownOption(Schema.fromJsonString(TryingCopy))(value))),
+  )
+
 /**
- * Why a copy whose earlier start never finished does not run this time, with the one next step; `null` when its last
- * start did. The mark is a file in the installation's data: `loadingFrom` writes it before the copy's first setup runs and
- * clears it once every setup of it succeeded, so a setup that failed or never answered is known to the next boot — and the
- * built-in that ships runs instead. A file nothing can read is still a mark: that start did not say it ended well.
+ * What the mark says about the copy's last start: no start at all, one another process is running now with the lease it
+ * holds, or one that ended badly.
  */
-const unfinishedStart = Effect.fn('builtin overrides unfinished start')(function* (options: {
+type LastStart =
+  | { readonly state: 'none' }
+  | { readonly state: 'going'; readonly until: number }
+  | { readonly state: 'unfinished'; readonly problem: BuiltinEditProblem }
+
+/**
+ * What the mark of a copy says about its last start, with the one next step when that start ended without finishing. The
+ * mark is a lease in the installation's data: `loadingFrom` writes it before the copy's first setup runs and `watchSetups`
+ * keeps it ahead of the clock until every setup of the copy answered, so the two cases a boot can meet are apart —
+ *
+ * - the lease still holds: a start another process is running right now. This boot runs the copy too, says nothing about a
+ *   start that has not ended, and leaves the mark to the process that renews it — the lease it read goes with the answer, so
+ *   that a start of the copy proving itself can let the mark go when nobody renewed it (`tryingCopy`);
+ * - anything else — a setup that failed, a process killed or frozen before it cleared the mark, a file nothing can read —
+ *   is a start that ended, and the built-in that ships runs instead.
+ */
+const lastStart = Effect.fn('builtin overrides last start')(function* (options: {
   readonly file: string
   readonly plugin: string
   readonly directory: string
 }) {
   const fs = yield* FileSystem.FileSystem
-  if (!(yield* fs.exists(options.file))) return null
-  const read = yield* fs.readFileString(options.file).pipe(Effect.option)
-  const named = Option.flatMap(read, text => Schema.decodeUnknownOption(Schema.fromJsonString(TryingCopy))(text))
+  if (!(yield* fs.exists(options.file))) return { state: 'none' } satisfies LastStart
+  const named = yield* readMark(fs, options.file)
+  const until = Option.flatMap(named, copy => Option.fromNullishOr(copy.until))
+  if (Option.isSome(until) && until.value > (yield* Clock.currentTimeMillis)) return { state: 'going', until: until.value } satisfies LastStart
   const from = Option.match(named, { onNone: () => options.directory, onSome: copy => copy.directory })
 
   return {
-    reason: `the last start of the edited copy of ${options.plugin} in ${from} never finished: a plugin it loads failed to set up, or never answered, so ${options.plugin} runs the version that ships with notrecode`,
-    hint: `Run \`notre plugins edit undo ${options.plugin}\` to drop that copy, or fix the draft and apply it again (\`notre plugins edit apply ${options.plugin}\`), then restart NOTREcode: nothing of that copy ran this time.`,
-  } satisfies BuiltinEditProblem
+    state: 'unfinished',
+    problem: {
+      reason: `the last start of the edited copy of ${options.plugin} in ${from} never finished: a plugin it loads failed to set up, or the start stopped before every one of them answered, so ${options.plugin} runs the version that ships with notrecode`,
+      hint: `Run \`notre plugins edit undo ${options.plugin}\` to drop that copy, or fix the draft and apply it again (\`notre plugins edit apply ${options.plugin}\`), then restart NOTREcode: nothing of that copy ran this time.`,
+    },
+  } satisfies LastStart
 })
 
 /** What the record says, and whether it could be read at all. */
@@ -189,16 +231,86 @@ const copyLoad = (options: { readonly plugin: string; readonly entry: string; re
 /** What the record names for one built-in: the copy that runs with its mark, else why it cannot. */
 type CopyOf = { readonly edit: Omit<BuiltinEdit, 'skipped'>; readonly tried: BuiltinEditTrying } | { readonly problem: BuiltinEditProblem }
 
+/**
+ * The mark one copy's start writes in the installation's data (`<home>/plugin-trying/<id>.json`): a lease, `until`, that
+ * `renewing` keeps ahead of the clock for as long as the copy's setups are still answering.
+ *
+ * `otherStart` is the lease another process's start of that copy held when this boot read it (`lastStart`): this boot then
+ * writes, renews and ends nothing, because a boot that made no start must not end somebody else's. It may let that mark go,
+ * though, when every setup of its own start of the copy answered and nobody moved the lease since — the writer died, and the
+ * mark would otherwise drop a copy that has just proven itself, a lease later, as a start that never finished. A mark a live
+ * start still renews stays, and a renewal that lands between this look and the removal only writes the mark again.
+ */
+export const tryingCopy = Effect.fn('builtin overrides trying copy')(function* (options: {
+  readonly file: string
+  readonly plugin: string
+  readonly directory: string
+  readonly otherStart: { readonly until: number } | null
+}) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  if (options.otherStart !== null) {
+    const theirs = options.otherStart.until
+    /** Whether that start is still renewing: a lease it moved past the one this boot read, and still ahead of the clock. */
+    const stillHeld = Effect.gen(function* () {
+      const until = Option.flatMap(yield* readMark(fs, options.file), copy => Option.fromNullishOr(copy.until))
+
+      return Option.isSome(until) && until.value > (yield* Clock.currentTimeMillis) && until.value > theirs
+    })
+
+    return {
+      file: options.file,
+      mark: Effect.void,
+      renewing: Effect.void,
+      end: Effect.void,
+      clear: Effect.andThen(stillHeld, held => (held ? Effect.void : fs.remove(options.file, { force: true }).pipe(Effect.ignore))),
+    } satisfies BuiltinEditTrying
+  }
+  let since = 0
+  /**
+   * The mark as this start's: `since` the moment it was marked, `until` when its lease holds to, `null` once it ended.
+   * Written aside and renamed into place, because another boot may read the file at any moment and must see a mark whole,
+   * never half of a renewal. Every write is ignored and uninterruptible: an installation whose data cannot be written still
+   * runs the copy, and a renewal cut in half by the interrupt that ends the start could land behind the file's removal.
+   */
+  const write = (until: number | null) =>
+    Effect.gen(function* () {
+      const aside = `${options.file}.next`
+      yield* fs.makeDirectory(path.dirname(options.file), { recursive: true })
+      yield* fs.writeFileString(aside, `${JSON.stringify({ plugin: options.plugin, directory: options.directory, since, until }, null, 2)}\n`)
+      yield* fs.rename(aside, options.file)
+    }).pipe(Effect.ignore, Effect.uninterruptible)
+
+  return {
+    file: options.file,
+    mark: Effect.gen(function* () {
+      since = yield* Clock.currentTimeMillis
+      yield* write(since + leaseMillis)
+    }),
+    // The mark `mark` wrote already holds for `leaseMillis`, so the first renewal is not due before one interval of waiting:
+    // each one moves the lease a whole wait ahead, and only a start that stopped writing lapses before a boot reads it.
+    renewing: Effect.forever(
+      Effect.gen(function* () {
+        yield* Effect.sleep(Duration.millis(renewEveryMillis))
+        yield* write((yield* Clock.currentTimeMillis) + leaseMillis)
+      }),
+    ),
+    clear: fs.remove(options.file, { force: true }).pipe(Effect.ignore),
+    end: Effect.suspend(() => write(null)),
+  } satisfies BuiltinEditTrying
+})
+
 /** One built-in's edited copy, read off the folder the record names: it must be that plugin's package, with an entry. */
 const copyIn = Effect.fn('builtin overrides copy')(function* (override: BuiltinOverride, home: string) {
-  const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const directory = path.resolve(home, override.directory)
   const file = tryingFile(path, home, override.plugin)
-  // A copy whose earlier start never finished does not run again: the built-in that ships serves, and the reason says
-  // which copy it was and the one step that drops it.
-  const unfinished = yield* unfinishedStart({ file, plugin: override.plugin, directory })
-  if (unfinished !== null) return { problem: unfinished } satisfies CopyOf
+  // A copy whose last start did not finish does not run again: the built-in that ships serves, and the reason says which
+  // copy it was and the one step that drops it. A start that is still going is not that: the copy runs, and the mark stays
+  // the other process's to renew and to clear — unless this boot's own start of that copy answered and nobody renewed it
+  // since, which is a writer that died and a copy that proved itself (`tryingCopy`).
+  const start = yield* lastStart({ file, plugin: override.plugin, directory })
+  if (start.state === 'unfinished') return { problem: start.problem } satisfies CopyOf
   const read = yield* PluginSources.packageDirectory(directory)
   if (Option.isNone(read))
     return {
@@ -243,17 +355,12 @@ const copyIn = Effect.fn('builtin overrides copy')(function* (override: BuiltinO
       base: override.base,
       load: copyLoad({ plugin: override.plugin, entry: read.value.entryPath, url }),
     },
-    tried: {
+    tried: yield* tryingCopy({
       file,
-      // Both are ignored: an installation whose data cannot be written still runs the copy, as an edited copy did before
-      // this mark existed, and the boot is never stopped by it.
-      mark: Effect.gen(function* () {
-        const since = yield* Clock.currentTimeMillis
-        yield* fs.makeDirectory(path.dirname(file), { recursive: true })
-        yield* fs.writeFileString(file, `${JSON.stringify({ plugin: override.plugin, directory, since }, null, 2)}\n`)
-      }).pipe(Effect.ignore),
-      clear: fs.remove(file, { force: true }).pipe(Effect.ignore),
-    },
+      plugin: override.plugin,
+      directory,
+      otherStart: start.state === 'going' ? { until: start.until } : null,
+    }),
   } satisfies CopyOf
 })
 

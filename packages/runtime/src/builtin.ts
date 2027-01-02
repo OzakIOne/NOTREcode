@@ -1,6 +1,6 @@
 import type { Plugin } from '@notrecode/kernel/plugin'
 import type { PersonOnlyStays } from '@notrecode/kernel/operation'
-import { Cause, Effect, Exit, Option, Schema, Struct, type Layer, type Types } from 'effect'
+import { Cause, Effect, Exit, Fiber, Option, Schema, Struct, type Layer, type Types } from 'effect'
 import type {
   AsksWhile,
   BuiltinEdit,
@@ -182,37 +182,61 @@ export const builtin = <A extends object, const Live extends keyof A & string = 
 }
 
 /**
- * The copy's plugins with every setup watched: the installation's trying mark is written before the first one runs, and
- * cleared once every one of them succeeded. One entry can return several plugins (`plugins/acp`), and the kernel sets them
- * up side by side, so the count is what decides: a setup that fails leaves the mark whatever a later one does, and a start
- * that is interrupted before any failure clears it — nothing of that copy answered wrongly, so the next boot tries again.
+ * The copy's plugins with every setup watched: the installation's trying mark is written before the first one runs
+ * (`loadingFrom`), its lease is kept ahead of the clock while they are still answering, and it is cleared once every one of
+ * them succeeded. One entry can return several plugins (`plugins/acp`), and the kernel sets them up side by side, so the
+ * count is what decides: a setup that fails ends the mark whatever a later one does, and a start that is interrupted
+ * before any failure clears it — nothing of that copy answered wrongly, so the next boot tries again.
  */
-const watchSetups = (plugins: ReadonlyArray<Plugin<RuntimeServices>>, tried: BuiltinEditTrying) => {
-  if (plugins.length === 0) return tried.clear.pipe(Effect.as(plugins))
+const watchSetups = Effect.fn('builtin copy setups watch')(function* (plugins: ReadonlyArray<Plugin<RuntimeServices>>, tried: BuiltinEditTrying) {
+  if (plugins.length === 0) return yield* tried.clear.pipe(Effect.as(plugins))
+  /** The fiber that keeps the mark's lease ahead, `undefined` until a setup of the copy is running. */
+  let keeping: Fiber.Fiber<void> | undefined
+  let renewing = false
+  // The lease is renewed for the whole start, not for one setup: a copy whose third plugin takes a minute to answer is a
+  // start still going, and a boot that read the mark then leaves the copy alone. It starts with the first setup to run,
+  // and not when the entry resolved, because a resolved copy can still never be set up — another entry's config fails the
+  // boot, or something this one requires is not installed — and a mark nobody is starting must lapse: a timer left behind
+  // would hold it for the life of the process, and keep a one-shot command from ending. The lease `mark` wrote already
+  // covers the load, and once a setup runs every way the start can end interrupts this fiber.
+  const startRenewing = Effect.uninterruptible(
+    Effect.suspend(() => {
+      if (renewing) return Effect.void
+      renewing = true
+
+      return Effect.map(Effect.forkDetach(tried.renewing), fiber => {
+        keeping = fiber
+      })
+    }),
+  )
   const state = { done: 0, failed: false }
+  /** Stops the lease, then says how the start ended: once, whatever the setups after it do. */
+  const stopped = (ended: Effect.Effect<void>) =>
+    Effect.suspend(() => (keeping === undefined ? Effect.void : Fiber.interrupt(keeping))).pipe(Effect.andThen(ended))
   const watched = plugins.map(plugin => ({
     ...plugin,
-    setup: plugin.setup.pipe(
+    setup: startRenewing.pipe(
+      Effect.andThen(plugin.setup),
       Effect.onExit(exit =>
         Exit.isSuccess(exit)
           ? Effect.suspend(() => {
               state.done += 1
 
-              return state.done === plugins.length && !state.failed ? tried.clear : Effect.void
+              return state.done === plugins.length && !state.failed ? stopped(tried.clear) : Effect.void
             })
           : Cause.hasInterruptsOnly(exit.cause)
-            ? Effect.suspend(() => (state.failed ? Effect.void : tried.clear))
+            ? Effect.suspend(() => (state.failed ? Effect.void : stopped(tried.clear)))
             : Effect.suspend(() => {
                 state.failed = true
 
-                return Effect.void
+                return stopped(tried.end)
               }),
       ),
     ),
   }))
 
-  return Effect.succeed(watched)
-}
+  return watched
+})
 
 /**
  * The same built-in, loading its plugins through an edited copy of its source instead of its own package: what an
@@ -220,8 +244,10 @@ const watchSetups = (plugins: ReadonlyArray<Plugin<RuntimeServices>>, tried: Bui
  *
  * The entry keeps everything the built-in declares — its config Schema, its manifest and so its rights — and only the
  * module that produces the plugins comes from the copy. A copy that cannot load is skipped: the built-in runs, and
- * `plugins.list` reads the reason from `edit.skipped()`. A copy that loads and then fails to set up, or never answers, is
- * marked while it starts (`watchSetups`): the built-in keeps serving, and the next boot runs the built-in that ships.
+ * `plugins.list` reads the reason from `edit.skipped()`. A start of the copy is marked before it loads, with a lease
+ * `watchSetups` keeps ahead of the clock until the copy's setups answered: the built-in keeps serving, a boot that reads
+ * the mark meanwhile leaves the copy alone, and the next boot after a start that failed — or stopped renewing — runs the
+ * built-in that ships.
  */
 export const loadingFrom = (entry: BuiltinPlugin, edit: Omit<BuiltinEdit, 'skipped'>, tried: BuiltinEditTrying): BuiltinPlugin => {
   let skipped: BuiltinEditProblem | null = null

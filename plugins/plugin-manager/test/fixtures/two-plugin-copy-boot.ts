@@ -8,8 +8,9 @@ import { ConfigProvider, Effect, Layer, Schema } from 'effect'
  * One start of an installation whose edited built-in never lets it finish: the record names a copy of `note` whose entry
  * returns two plugins, and the second one never answers its setup, so the kernel is still setting them up when the test
  * stops this process. What outlives the process is the mark that the copy is starting
- * (`<home>/plugin-trying/note.json`), which the next start reads and skips the copy on
- * (`packages/runtime/src/builtin-overrides.ts`).
+ * (`<home>/plugin-trying/note.json`) with the lease this start keeps renewing while it waits
+ * (`packages/runtime/src/builtin-overrides.ts`): a boot that reads it before that lease lapses runs the copy too, and one
+ * that reads it after runs the built-in that ships.
  *
  * A copy imports the public API through the shims written beside it, so this start registers the very modules it runs, as
  * `notre serve` does. argv: <home>.
