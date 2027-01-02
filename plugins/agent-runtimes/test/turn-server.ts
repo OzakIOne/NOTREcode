@@ -8,9 +8,10 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { agentRun } from '@notrecode/agent-loop'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { definePlugin } from '@notrecode/kernel/plugin'
+import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { runsStart } from '@notrecode/runs'
 import { runsDrive } from '@notrecode/runs/contracts'
+import type { RuntimeServices } from '@notrecode/runtime'
 import { messagesSend } from '@notrecode/threads/contracts'
 import { Console, Effect, Queue, Schema, Stdio, Stream } from 'effect'
 import { session } from './harness.ts'
@@ -35,7 +36,20 @@ export const TurnServerOptions = Schema.Struct({
       hungCallAfterMillis: Schema.optionalKey(Schema.Number),
     }),
   ),
+  /**
+   * Plugins this server appends to its boot, by the file of the module that builds each: a case cannot hand a plugin
+   * value to a process, so its fixture builds itself from it. `session` runs the module's default export on these options.
+   */
+  plugins: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** What every CLI this server loads takes, beside the sessions every case here runs on. */
+  runtimeOptions: Schema.optionalKey(Schema.Struct({ quotaResume: Schema.optionalKey(Schema.Boolean) })),
 })
+
+/**
+ * What a module named in `plugins` exports: one plugin, built from the options this server was given, which name its home
+ * and workspace. It is appended to the boot, so it can fill an account, a plan or a route the case needs instead.
+ */
+export type TurnServerPluginModule = (options: typeof TurnServerOptions.Type) => Plugin<RuntimeServices>
 
 /**
  * `ask` starts a turn for the thread: `holdAt: start` stops before the first `runs.start` until `go`, `holdAt: drive` once
@@ -115,14 +129,22 @@ const serve = Effect.gen(function* () {
       }),
     ]),
   })
-  const { runs, ...paths } = options
+  const { runs, plugins: modules, runtimeOptions, ...paths } = options
+  const extra = yield* Effect.forEach(modules ?? [], (module): Effect.Effect<Plugin<RuntimeServices>> =>
+    Effect.promise(async () => {
+      // A module the case wrote, whose default export builds the plugin from the server it is booting.
+      const loaded: { readonly default: TurnServerPluginModule } = await import(module)
+
+      return loaded.default(options)
+    }),
+  )
   yield* session(
     {
       ...paths,
       mode: 'claude',
       keepers: true,
-      runtimeOptions: { claudeSessions: true },
-      plugins: [holding],
+      runtimeOptions: { claudeSessions: true, ...runtimeOptions },
+      plugins: [holding, ...extra],
       ...(runs === undefined ? {} : { runs }),
     },
     Effect.gen(function* () {
