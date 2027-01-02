@@ -106,10 +106,11 @@ describe('web: thread panel scroll', () => {
             // A full page reload (the build-skew update path) puts the reader back, not at the newest message.
             await page.waitForURL(url => url.searchParams.get('thread') === long)
             const loaded = page.waitForEvent('load')
-            await page.addScriptTag({
-              type: 'module',
-              content: "setTimeout(() => import('/src/web/reload-moment.ts').then(module => module.ReloadMoment.reload({ wallClockMs: Date.now() })), 50)",
-            })
+            // An expression, not an inline `<script>`: the page's own policy refuses inline scripts, and vitest's transform
+            // rewrites a dynamic `import()` written in this module (the composer-cursors probe says the same).
+            await page.evaluate(
+              "setTimeout(() => import('/src/web/reload-moment.ts').then(module => module.ReloadMoment.reload({ wallClockMs: Date.now() })), 50)",
+            )
             await loaded
             const reloaded = page.locator(`${activeGroup} [data-part="thread-scroll"]`).first()
             await reloaded.getByText(back.text, { exact: true }).waitFor({ timeout: 15_000 })
