@@ -202,6 +202,9 @@ export const kernelClientLayer = (options: {
         () => client,
         (wrapped, part) => part.wrap(wrapped),
       )
+      // A page that opens on a session keeps the person's shared-panel changes again: every page of this browser learns of
+      // the sign-in, so none of them holds an older one back.
+      yield* KeptChanges.signedIn(kept.participant)
 
       // Signing this device out drops the kept answers too, not only the thread pages, the arrangement it drew last and the
       // shared panels' unsent changes this tab kept (the question before it counted them).

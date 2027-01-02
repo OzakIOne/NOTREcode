@@ -51,6 +51,42 @@ type Participant = TransportClient['participant']
 export const scopeOf = (participant: Participant) => `${participant.installation ?? ''}/${participant.id}`
 /** The people who signed out in this page: nothing more is kept for them until the page loads again. */
 export const signedOut = new Set<string>()
+/**
+ * The mark a sign-out leaves in this browser, one per person: every page reads it before it keeps a change, so a page that
+ * was not open when the sign-out went out keeps nothing either, until the person signs in again.
+ */
+const markPrefix = 'notrecode.signed-out/'
+const markKey = (scope: string) => `${markPrefix}${scope}`
+/** Writes or clears one person's mark; a browser that refuses storage keeps nothing, and needs none. */
+const mark = (scope: string, on: boolean) => {
+  try {
+    if (on) globalThis.localStorage.setItem(markKey(scope), '1')
+    else globalThis.localStorage.removeItem(markKey(scope))
+  } catch {
+    // A browser that refuses storage keeps nothing to mark.
+  }
+}
+/** The channel every page of this browser listens on beside the mark: a page that is open hears a sign-out at once. */
+const tellName = 'notrecode.signed-out'
+let told: BroadcastChannel | undefined
+const toldChannel = () => {
+  if (typeof globalThis.BroadcastChannel === 'undefined') return undefined
+  if (told === undefined) {
+    try {
+      told = new BroadcastChannel(tellName)
+    } catch {
+      return undefined
+    }
+  }
+  return told
+}
+const tell = (scope: string) => {
+  try {
+    toldChannel()?.postMessage(scope)
+  } catch {
+    // A browser that gives no channel still has the mark.
+  }
+}
 /** Every change kept in this browser, for the question before a sign-out. */
 const keptCount = () =>
   keptPanels
@@ -60,9 +96,23 @@ const keptCount = () =>
 /** What the page tells a person before they sign out, and what it deletes when they did. */
 export class KeptChanges {
   static readonly count = keptCount
+  /** Where the mark of a sign-out stands and the channel that tells of it, for the panel that listens (`shared-panel.ts`). */
+  static readonly markPrefix = markPrefix
+  static readonly markKey = markKey
+  static readonly toldChannel = toldChannel
   static readonly forget = (participant: Participant) =>
     Effect.sync(() => {
-      signedOut.add(scopeOf(participant))
+      const scope = scopeOf(participant)
+      signedOut.add(scope)
+      mark(scope, true)
+      tell(scope)
       keptPanels.dropAll()
+    })
+  /** The person signed in again: every page of this browser keeps their changes again. */
+  static readonly signedIn = (participant: Participant) =>
+    Effect.sync(() => {
+      const scope = scopeOf(participant)
+      signedOut.delete(scope)
+      mark(scope, false)
     })
 }

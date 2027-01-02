@@ -7,7 +7,7 @@ import { human } from '@notrecode/kernel-test/invocation'
 import { sharedPanelsWatch } from '@notrecode/runtime-contracts/shared-panel-feed'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { openSharedPanel } from '@notrecode/web-plugin/shared-panel'
-import { KeptChanges, keptPanels, scopeOf } from '@notrecode/web-plugin/shared-panel-kept'
+import { KeptChanges, keptPanels, scopeOf, signedOut } from '@notrecode/web-plugin/shared-panel-kept'
 import { Effect, Equal, Exit, Option, Path, type Schema, Scope, Stream } from 'effect'
 import type { SqlClient } from 'effect/sql'
 import { sharedPanelsPlugin } from '../src/index.ts'
@@ -126,6 +126,8 @@ const open = Effect.fnUntraced(function* (device: Device, id: string) {
 })
 
 const keptWords = 'Not connected. Your changes are kept in this browser and saved when the connection is back.'
+/** The entries this browser keeps, without the mark a sign-out leaves beside them. */
+const keptIn = (items: ReadonlyMap<string, string>) => [...items.keys()].filter(key => key.startsWith('notrecode.outbox.'))
 const openWords = 'Not connected. Keep this open: your changes are saved when the connection is back.'
 
 /** The revision of the change that set a key: another call that saves it again counts one more. */
@@ -317,7 +319,41 @@ describe('a change made without a connection', () => {
         assert.strictEqual(KeptChanges.count(), 0)
         yield* a.set('count', 4)
         yield* a.reads(openWords)
-        assert.strictEqual(items.size, 0)
+        assert.deepStrictEqual(keptIn(items), [])
+      }),
+    ),
+  )
+
+  it.effect('keeps nothing once another page of this browser signs the person out', () =>
+    run(
+      Effect.gen(function* () {
+        const { items } = yield* browser
+        // The sign-out of the test before it was another browser's: this one starts with the person signed in.
+        signedOut.clear()
+        const kernel = yield* makeKernelWithBus([sharedPanelsPlugin(), counterPlugin])
+        const device = yield* makeDevice(kernel)
+        const view = yield* open(device, 'cleared-elsewhere')
+        yield* view.shows({})
+        yield* device.cut
+        yield* view.set('count', 3)
+        yield* view.reads(keptWords)
+        assert.deepStrictEqual(keptIn(items).length, 1, 'the change is kept')
+
+        // Another page of this browser signs the person out: the entries go, and no page keeps more for them.
+        yield* KeptChanges.forget(device.client.participant)
+        assert.deepStrictEqual(keptIn(items), [], 'the entry goes with the sign-out')
+        // A page that was not open when it went out reads the browser, not its own memory.
+        signedOut.delete(scopeOf(device.client.participant))
+        yield* view.set('other', 1)
+        yield* view.reads(openWords)
+        assert.deepStrictEqual(keptIn(items), [], 'nothing is kept after the sign-out')
+        assert.strictEqual(KeptChanges.count(), 0)
+
+        // The person signs in again: this browser keeps their changes again.
+        yield* KeptChanges.signedIn(device.client.participant)
+        yield* view.set('third', 1)
+        yield* view.reads(keptWords)
+        assert.deepStrictEqual(keptIn(items).length, 1, 'the change is kept again')
       }),
     ),
   )

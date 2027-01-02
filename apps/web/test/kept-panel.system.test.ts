@@ -400,6 +400,8 @@ describe('web: a tick made without a connection', () => {
           })
           const shootTo = shootInto({ directory: new URL('../../../plugins/shared-panels/artifacts', import.meta.url).pathname })
           yield* call('owner', 'config.set', { key: 'approvals.mode', value: 'full-access' })
+          // The sign-out is pressed in the Settings dialog, which a served session opens in a tab by default.
+          yield* call('owner', 'config.set', { key: 'web.settingsOpensIn', value: 'overlay' })
           const thread = Schema.decodeUnknownSync(Created)(yield* call('owner', 'threads.create', { title: 'A weekend by the lake, two tabs' })).id
           yield* call('owner', 'messages.send', { thread, parts: [{ _tag: 'Text', text: ask }] })
           yield* call('owner', 'agent.run', { threadId: thread, wait: true })
@@ -529,7 +531,7 @@ describe('web: a tick made without a connection', () => {
           // The first tab closes, and the same person's next tab sends what it left.
           yield* Effect.promise(() => first.page.close())
           const secondTab = yield* beside(browser, 'second tab')
-          yield* wired(secondTab)
+          const secondWire = yield* wired(secondTab)
           yield* visit(secondTab)
           yield* ticked(secondTab, 'the second tab shows the tick the closed tab kept', 'towels')
           yield* shootTo(secondTab, 'kept-tab-second-sent.png')
@@ -552,6 +554,22 @@ describe('web: a tick made without a connection', () => {
           yield* visit(reader.page)
           yield* checkedIs(reader.page, 'a change kept over a month ago was never sent', 'torch', false)
           yield* checkedIs(reader.page, 'the tick kept by the closed tab is still saved', 'towels', true)
+
+          // A tab of this browser has a change it has not sent when another tab of it signs the person out.
+          yield* cut(secondWire)
+          yield* tick(secondTab, 'Torch')
+          yield* says(secondTab, 'the second tab says its tick is kept', keptWords)
+          const thirdTab = yield* beside(browser, 'third tab')
+          yield* wired(thirdTab)
+          yield* visit(thirdTab)
+          yield* openSettings(thirdTab, desktop)
+          yield* settingsTab(thirdTab, 'Signed-in browsers')
+          yield* Effect.promise(() => thirdTab.locator('[data-sessions-action="sign-out"]').click())
+          yield* Effect.promise(() => thirdTab.locator('[data-page-dialog]').getByRole('button', { name: 'Sign out', exact: true }).click())
+          yield* keepsOnly(secondTab, 'signing out in another tab keeps nothing for the person', 0)
+          // Nothing this tab does afterwards is kept either, until the person signs in again.
+          yield* tick(secondTab, 'Jackets')
+          yield* keepsOnly(secondTab, 'a change made after the sign-out is kept nowhere', 0)
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }),
       // Justified: one served process, Chromium, four tabs (two of one browser), two reloads and a reconnect.

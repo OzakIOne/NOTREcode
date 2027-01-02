@@ -15,7 +15,7 @@ import { Clock, Effect, Equal, Option, Queue, Schema, Semaphore, type Scope, Str
 import { Connection, Intent, KernelClient } from './client.ts'
 import { describeError } from './errors.ts'
 import { Notice } from './notice.ts'
-import { claimPatience, keptFor, keptPanels, type KeptPanel, scopeOf, signedOut } from './shared-panel-kept.ts'
+import { claimPatience, KeptChanges, keptFor, keptPanels, type KeptPanel, scopeOf, signedOut } from './shared-panel-kept.ts'
 import { followingAttribute, followingSharedAttribute } from './page-focus.ts'
 import {
   answered,
@@ -177,6 +177,43 @@ const claimed = (lock: string): Effect.Effect<boolean, never, Scope.Scope> => {
   ).pipe(Effect.map(({ held }) => held))
 }
 
+// Here and not beside the mark: only a page that shows a shared panel reads it, and the mark's own module loads with the page.
+const marked = (scope: string) => {
+  try {
+    return globalThis.localStorage.getItem(KeptChanges.markKey(scope)) !== null
+  } catch {
+    return false
+  }
+}
+/** Whether this page keeps nothing more for the person `scope` names: it was told, or the browser's mark says so. */
+const signedOutFor = (scope: string) => signedOut.has(scope) || marked(scope)
+/**
+ * Each sign-out another page of this browser writes down, as the browser tells this page: the person's scope, or `''` when
+ * the whole storage went. Outside a page nothing happens.
+ */
+const signOuts: Stream.Stream<string> =
+  typeof globalThis.window === 'undefined'
+    ? Stream.empty
+    : Stream.merge(
+        Stream.callback<string>(queue =>
+          Stream.fromEventListener<StorageEvent>(globalThis.window, 'storage').pipe(
+            Stream.filter(event => event.key === null || event.key.startsWith(KeptChanges.markPrefix)),
+            Stream.runForEach(event => Queue.offer(queue, event.key === null ? '' : event.key.slice(KeptChanges.markPrefix.length))),
+          ),
+        ),
+        Stream.callback<string>(queue =>
+          Effect.suspend(() => {
+            const channel = KeptChanges.toldChannel()
+            if (channel === undefined) return Effect.void
+            const heard = (message: MessageEvent) => Queue.offerUnsafe(queue, String(message.data))
+            return Effect.acquireRelease(
+              Effect.sync(() => channel.addEventListener('message', heard)),
+              () => Effect.sync(() => channel.removeEventListener('message', heard)),
+            )
+          }),
+        ),
+      )
+
 /**
  * Brings back what this browser kept of this panel, and keeps every unsent change from then on. Returns the writer: the
  * kept one when its entry came back, else a new one. An entry whose page still holds its writer (another tab of this
@@ -195,7 +232,7 @@ const keepChanges = Effect.fnUntraced(function* (client: TransportClient, name: 
   for (const entry of entries) {
     const id = keptId(name, entry.body.writer)
     // A change kept over a month ago is not the newest one: it goes, rather than over a value kept since.
-    if (now - entry.at > keptFor || signedOut.has(scope)) {
+    if (now - entry.at > keptFor || signedOutFor(scope)) {
       keptPanels.drop(scope, entry.id)
       continue
     }
@@ -221,7 +258,7 @@ const keepChanges = Effect.fnUntraced(function* (client: TransportClient, name: 
   }
   const save = Effect.gen(function* () {
     const current = SubscriptionRef.getUnsafe(state)
-    const body = signedOut.has(scope) ? undefined : keptOf(current, writer)
+    const body = signedOutFor(scope) ? undefined : keptOf(current, writer)
     if (body === undefined) keptPanels.drop(scope, keptId(name, writer))
     const at = yield* Clock.currentTimeMillis
     const kept = body !== undefined && keptPanels.put(scope, { id: keptId(name, writer), person: client.participant.id, at, body })
@@ -236,11 +273,17 @@ const keepChanges = Effect.fnUntraced(function* (client: TransportClient, name: 
     Stream.runForEach(() => save),
     Effect.forkScoped,
   )
+  // Another page of this browser signs the person out: this one keeps nothing more for them, from then on.
+  yield* signOuts.pipe(
+    Stream.filter(signed => signed === '' || signed === scope),
+    Stream.runForEach(() => save),
+    Effect.forkScoped,
+  )
   // Taken over only once kept under this writer, so that no moment holds them nowhere.
   const takeOver = Effect.fnUntraced(function* (id: string) {
     const left = keptPanels.read(scope).find(each => each.id === id)
     const at = yield* Clock.currentTimeMillis
-    if (left !== undefined && !signedOut.has(scope) && at - left.at <= keptFor) {
+    if (left !== undefined && !signedOutFor(scope) && at - left.at <= keptFor) {
       yield* SubscriptionRef.update(state, current => inherited(current, left.body))
       yield* save
     }
