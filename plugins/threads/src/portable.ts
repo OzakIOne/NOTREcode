@@ -294,6 +294,30 @@ const folderOperations = new Set([
 /** `messages.list` reads running at once across every thread; the rest queue, served thread by thread in turn. */
 const concurrentPageReads = 4
 
+/**
+ * Which page a read of `messages.list` asks for: the thread, where the page starts and every filter that keeps a message
+ * out of it, in a fixed order. Two reads of the same page share one read (`PageTurns.share`). `view` is part of it: a
+ * page the store cuts down to its first fields holds less of each message than a full one. What only the caller does with
+ * the page afterwards (`maxBytes`, `lines`) stays out, so two of those share the read.
+ */
+const pageKey = (input: typeof messagesList.input.Type, limit: number) =>
+  JSON.stringify([
+    input.thread,
+    input.cursor,
+    input.around,
+    input.aroundSeq,
+    input.order ?? 'asc',
+    limit,
+    input.view ?? 'full',
+    input.correlationId,
+    input.runIds,
+    input.extension,
+    input.comment,
+    input.author,
+    input.notBy,
+    input.within,
+  ])
+
 /** Thread changes kept for a `threads.watch` that resumes: a client away for more of them relists once. */
 const defaultWatchHistory = 1024
 
@@ -1950,31 +1974,52 @@ export const makePortableThreadsPlugin = (
               // A place before the first message still has the messages after it.
               const start = ahead ?? (typeof around === 'number' ? Math.max(1, around) : undefined)
               if (around !== undefined && start === undefined) return { messages: [], next: null }
-              // One extra row says whether another page exists without a COUNT.
-              let goesOn: number | undefined
               // The tracing plugin already measures output.bytes. Accumulate across shared thread stretches.
               const timing = { messagesSteps: 0, messagesSqlMs: 0, messagesWaitMs: 0 }
-              const rows = yield* store.listMessages({
-                timing,
-                thread: input.thread,
-                cursor: start === undefined ? input.cursor : start - 1,
-                order: start === undefined ? (input.order ?? 'asc') : 'asc',
-                limit: limit + 1,
-                correlationId: input.correlationId,
-                runIds: input.runIds,
-                extension: input.extension,
-                comment: input.comment,
-                author: input.author,
-                notBy: input.notBy,
-                within: input.within,
-                only: input.view === 'brief' || input.view === 'authors' ? input.view : undefined,
-                endsEarly: at => {
-                  goesOn = at
-                },
-              })
+              // A page another read is already reading costs no second read: the caller takes its rows, and the steps, the
+              // SQL time and the cursor they came with, so its own span and its own `next` say what its read found. Inside a
+              // transaction it reads for itself: only that transaction's own reads see what it sees.
+              const page = Effect.suspend(() => {
+                // One extra row says whether another page exists without a COUNT.
+                const own = { messagesSteps: 0, messagesSqlMs: 0, messagesWaitMs: 0 }
+                let crossed: number | undefined
+                let ends: number | undefined
 
+                return store
+                  .listMessages({
+                    timing: own,
+                    thread: input.thread,
+                    cursor: start === undefined ? input.cursor : start - 1,
+                    order: start === undefined ? (input.order ?? 'asc') : 'asc',
+                    limit: limit + 1,
+                    correlationId: input.correlationId,
+                    runIds: input.runIds,
+                    extension: input.extension,
+                    comment: input.comment,
+                    author: input.author,
+                    notBy: input.notBy,
+                    within: input.within,
+                    only: input.view === 'brief' || input.view === 'authors' ? input.view : undefined,
+                    walked: places => {
+                      crossed = places
+                    },
+                    endsEarly: at => {
+                      ends = at
+                    },
+                  })
+                  .pipe(Effect.map(rows => ({ rows, timing: own, walked: crossed, endsEarly: ends })))
+              })
+              const inTransaction = Option.isSome(yield* Effect.serviceOption(sql.transactionService))
+              const read = yield* inTransaction ? page : pageReads.share(pageKey(input, limit), page)
+              timing.messagesSteps += read.timing.messagesSteps
+              timing.messagesSqlMs += read.timing.messagesSqlMs
+              timing.messagesWaitMs += read.timing.messagesWaitMs
+              const goesOn = read.endsEarly
+              const rows = read.rows
               const messages = rows.slice(0, limit)
               yield* Effect.annotateCurrentSpan({ ...timing, messagesRows: messages.length })
+              // What the page went over, on its own span: a caller that took a page read by another says what that read did.
+              if (read.walked !== undefined) yield* Effect.annotateCurrentSpan({ messagesWalked: read.walked })
               ;(yield* StoredPages)?.(messages)
               const last = messages.at(-1)
               const next = rows.length > limit && last ? last.seq : (goesOn ?? null)
@@ -1994,7 +2039,13 @@ export const makePortableThreadsPlugin = (
         // A page can weigh 1 MB and a burst of views asked for hundreds at once, which held them all in the heap together:
         // an around, so every implementation (SQLite, a paired server's, a shared thread's) waits its turn the same way.
         // Thread by thread, so neither a burst on one thread nor a walk over many holds another thread's page behind all of it.
-        contribute(messagesList).around({ name: 'bounded-reads', band: 'resilience', wrap: next => input => pageReads.read(input.thread)(next(input)) }),
+        // Page by page: a read of the page another read is on takes no second place, so a burst of views on one page waits
+        // for nobody and reads it once.
+        contribute(messagesList).around({
+          name: 'bounded-reads',
+          band: 'resilience',
+          wrap: next => input => pageReads.read(input.thread, pageKey(input, input.limit ?? defaultPageSize))(next(input)),
+        }),
         // A finalize, so every implementation (a paired server's, a shared thread's) answers the text and page views the
         // same way. `page` is what a tab draws before a row is opened, and counts what it left out.
         contribute(messagesList).finalize({
