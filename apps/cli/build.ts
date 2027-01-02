@@ -372,8 +372,12 @@ const buildCli = Effect.fn('cli build')(function* () {
       Effect.provide(Digest.layerWebCrypto),
       Effect.mapError(error => new BuildFailed({ message: error.message, hint: error.hint })),
     )
-    yield* fs.writeFileString(path.join(stage, 'builtin-sources.json'), builtinSources)
-    yield* Console.log(`dist/builtin-sources.json\t${packages.length} packages\t${(new TextEncoder().encode(builtinSources).length / 1024).toFixed(0)} KiB`)
+    // No index for a checkout that moved past its commit: the writer names the folders and why in one line, and this
+    // build ships none rather than one a fetch would read as the commit's files.
+    if (Option.isSome(builtinSources)) {
+      yield* fs.writeFileString(path.join(stage, 'builtin-sources.json'), builtinSources.value)
+      yield* Console.log(`dist/builtin-sources.json\t${packages.length} packages\t${(new TextEncoder().encode(builtinSources.value).length / 1024).toFixed(0)} KiB`)
+    }
   } else yield* Console.log('dist/builtin-sources.json\tskipped (no Git commit here: a release has no source to fetch)')
   if (!binaries) return yield* publishDist({ stage, dist, build: buildId })
 

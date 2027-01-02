@@ -1,5 +1,6 @@
-import { Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Console, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { listFiles } from './content-hash.ts'
 
 /**
@@ -8,8 +9,10 @@ import { listFiles } from './content-hash.ts'
  * A bundle carries the built-in plugins' code, not their files: someone who wants to read or change one has nothing to
  * open. This index says, at the commit the release was built from, which folder of the source repository each built-in
  * package was built from, its version, and the sha256 of every file that folder held, so a later line can fetch a
- * package's folder at `sourceCommit` and refuse a file whose hash differs. The files listed are the ones the draft copy
- * reads (`listFiles` in `content-hash.ts`), so a plugin's source is the same set of files wherever it is read.
+ * package's folder at `sourceCommit` and refuse a file whose hash differs. The files listed are the ones git tracks at
+ * that commit that the draft copy reads (`listFiles` in `content-hash.ts`), so a plugin's source is the same set of files
+ * wherever it is read: a fetch of the commit can answer every one of them, and a file the working tree gained has no
+ * business in an index of a commit it is not part of.
  */
 
 /** One file of a built-in package's source. */
@@ -55,27 +58,89 @@ interface BuiltinSourcePackageSource {
 }
 
 /**
+ * What `git`, run in a checkout, prints for `args`: one entry per path, NUL-separated so a name that holds a newline
+ * stays one entry. A git that cannot answer is a typed refusal, because an index nobody could read from the commit is
+ * worse than no index: a build that cannot say what it tracks writes none.
+ */
+const gitPaths = Effect.fn('builtin sources git')(function* (options: {
+  readonly root: string
+  readonly commit: string
+  readonly args: ReadonlyArray<string>
+}): Effect.fn.Return<ReadonlyArray<string>, BuiltinSourceInvalid, ChildProcessSpawner.ChildProcessSpawner> {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
+  return yield* spawner.string(ChildProcess.make('git', options.args, { cwd: options.root })).pipe(
+    Effect.mapError(
+      error =>
+        new BuiltinSourceInvalid({
+          message: `git could not say what ${options.commit.slice(0, 12)} holds: ${error.message}`,
+          hint: 'Build inside the checkout with git installed, then rebuild: the build reads this index from git.',
+        }),
+    ),
+    Effect.map(text => text.split('\0').filter(entry => entry !== '')),
+  )
+})
+
+/**
  * The `builtin-sources.json` a build writes: every built-in package it ships, with the version of its `package.json` and
- * the sha256 of each file of its folder (`listFiles`, the rule the draft copy uses). A package that cannot be read is a
- * typed refusal rather than an entry with no files: an index that lists a package it does not know is worse than none.
+ * the sha256 of each file of its folder that git tracks at `sourceCommit` and that the draft copy reads (`listFiles`).
+ * `None` is a checkout that moved past the commit: the index would name files the release does not ship, or hash files
+ * the commit does not have, so the build writes none and says why in one line. A package that cannot be read is a typed
+ * refusal rather than an entry with no files: an index that lists a package it does not know is worse than none.
  */
 export const builtinSourcesText = Effect.fn('builtin sources text')(function* (options: {
   readonly root: string
   /** The commit the release is built from (`git rev-parse HEAD`); the fetch of a package's source reads it. */
   readonly sourceCommit: string
   readonly packages: ReadonlyArray<BuiltinSourcePackageSource>
-}): Effect.fn.Return<string, BuiltinSourceInvalid, FileSystem.FileSystem | Path.Path | Digest.Digest> {
+}): Effect.fn.Return<
+  Option.Option<string>,
+  BuiltinSourceInvalid,
+  FileSystem.FileSystem | Path.Path | Digest.Digest | ChildProcessSpawner.ChildProcessSpawner
+> {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const digest = yield* Digest.Digest
+  const folders = options.packages.map(packageSource => packageSource.directory)
+  // A tracked file the working tree changed is the commit's file at another content: hashing it here and fetching the
+  // commit later would disagree. An untracked file is not part of the commit either, so neither side lists it.
+  const changed = yield* gitPaths({
+    root: options.root,
+    commit: options.sourceCommit,
+    args: ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=no', '--', ...folders],
+  })
+  if (changed.length > 0) {
+    const named = [
+      ...new Set(
+        changed.map(entry => {
+          const file = entry.slice(3)
+
+          return folders.find(folder => file === folder || file.startsWith(`${folder}/`)) ?? file
+        }),
+      ),
+    ]
+    yield* Console.log(
+      `builtin-sources.json\tnot written: ${named.join(', ')} ${named.length === 1 ? 'holds' : 'hold'} uncommitted changes, and an index of ${options.sourceCommit.slice(0, 12)} would name files this release does not ship`,
+    )
+
+    return Option.none()
+  }
   const listed = yield* Effect.forEach(
     options.packages,
     packageSource =>
       Effect.gen(function* () {
         const folder = path.join(options.root, packageSource.directory)
         const { version } = yield* fs.readFileString(path.join(folder, 'package.json')).pipe(Effect.flatMap(Schema.decodeUnknownEffect(PackageVersion)))
+        // What the commit holds, not what the folder holds: a fetch of this folder at the commit answers exactly these.
+        const tracked = new Set(
+          (yield* gitPaths({
+            root: options.root,
+            commit: options.sourceCommit,
+            args: ['ls-tree', '-r', '-z', '--name-only', options.sourceCommit, '--', packageSource.directory],
+          })).map(entry => entry.slice(packageSource.directory.length + 1)),
+        )
         const files = yield* Effect.forEach(
-          yield* listFiles(folder),
+          (yield* listFiles(folder)).filter(file => tracked.has(file)),
           file =>
             Effect.flatMap(fs.readFile(path.join(folder, file)), bytes => digest.digestHex(Digest.sha256, bytes)).pipe(
               Effect.map(sha256 => ({ path: file, sha256 })),
@@ -104,7 +169,7 @@ export const builtinSourcesText = Effect.fn('builtin sources text')(function* (o
     packages: Object.fromEntries(listed),
   }
 
-  return `${JSON.stringify(index, null, 2)}\n`
+  return Option.some(`${JSON.stringify(index, null, 2)}\n`)
 })
 
 const decodeIndex = Schema.decodeUnknownEffect(Schema.fromJsonString(BuiltinSourceIndex))
