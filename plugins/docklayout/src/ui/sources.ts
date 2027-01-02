@@ -423,6 +423,18 @@ const frameBody = (options: {
         const reply = (data: FrameReply) => frame.contentWindow?.postMessage(encodeFrameReply(data), '*')
         const thread = input['threadId'] === undefined || input['threadId'] === '' ? undefined : input['threadId']
         const shared = options.shared
+        // The frame asks for its values once, as it loads, and opening the panel can take longer: that ask is kept for the
+        // listener below, which starts only once there is a panel to attach to.
+        let early: MessageEvent | undefined
+        const onEarly = (event: MessageEvent) => {
+          if (event.source !== frame.contentWindow || event.origin !== sandboxOrigin) return
+          if (Option.contains(stateMessageType(event), 'notre.state-on')) early = event
+        }
+        if (shared !== undefined)
+          yield* Effect.acquireRelease(
+            Effect.sync(() => window.addEventListener('message', onEarly)),
+            () => Effect.sync(() => window.removeEventListener('message', onEarly)),
+          )
         // Named by the declaration and the panel's params alone: what the frame sends never chooses a thread or a panel.
         const state: FrameState | undefined =
           shared === undefined
@@ -574,7 +586,9 @@ const frameBody = (options: {
         const painted = new MutationObserver(onScheme)
         yield* Effect.acquireRelease(
           Effect.sync(() => {
+            window.removeEventListener('message', onEarly)
             window.addEventListener('message', onMessage)
+            if (early !== undefined) onMessage(early)
             frame.addEventListener('load', onLoad)
             scheme.addEventListener('change', onScheme)
             painted.observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme', 'data-theme'] })

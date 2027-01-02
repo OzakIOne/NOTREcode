@@ -1077,9 +1077,9 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               pendingRestart,
             }))
             const previousMount = yield* Ref.getAndSet(federationMount, Option.none())
-            // The page and the session resolver belong to a generation: cleared here, so a built-in switched off stops serving
-            // instead of leaving the last generation's route mounted, and re-registered by the next generation's setup.
-            const previousWebApp = yield* Ref.getAndSet(webAppMount.app, Option.none())
+            // The page and the session resolver belong to a generation, which registers its own in its setup. The last page
+            // stays until the swap is done: an open page asks for its files meanwhile, and a 404 there is a broken page.
+            const previousWebApp = yield* Ref.get(webAppMount.app)
             const previousWebCredentials = yield* Ref.getAndSet(webAppMount.credentials, Option.none())
             const settle = <A, E>(swap: Effect.Effect<A, E>) =>
               swap.pipe(
@@ -1122,6 +1122,8 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
                 ),
               )
             }
+            // Nobody registered a new page: the built-in was switched off, so its last one stops being served.
+            yield* Ref.update(webAppMount.app, current => (current === previousWebApp ? Option.none() : current))
             yield* Ref.set(trustUnsettled, false)
             const sources = Option.isSome(hosting) ? yield* hosting.value.sources : []
             yield* Ref.update(activeRef, current => ({ ...current, installed: PluginSources.installedIds(sources) }))
